@@ -19,7 +19,6 @@ import uuid
 import proof
 from proof import ROOT, peer, save
 import program_colors
-import reconnect
 import spinner
 import text_blink
 import toolbar
@@ -497,7 +496,7 @@ def main():
         parser.error("A scene name must contain only letters, digits, underscores or hyphens.")
     if args.layout_only and not args.scene:
         parser.error("--layout-only requires a named scene and provides native metadata only.")
-    if args.scene in {"render-benchmark", "cursor-spinners", *SPINNER_SCENES, "reconnect-typing", "toolbar-proof", "text-blink", "program-colors", "under-bars"} and args.layout_only:
+    if args.scene in {"render-benchmark", "cursor-spinners", *SPINNER_SCENES, "toolbar-proof", "text-blink", "program-colors", "under-bars"} and args.layout_only:
         parser.error("The named workload produces its own evidence.")
     os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
     out = args.output.resolve()
@@ -523,7 +522,7 @@ def main():
         try:
             phone = Phone(device, endpoint, app, out, Path(work))
             phone.pin_status_bar()
-            opens_keyboard = not args.scene or args.keyboard == "visible" or args.scene == "reconnect-typing"
+            opens_keyboard = not args.scene or args.keyboard == "visible"
             if not args.layout_only and not spin and args.scene not in {"render-benchmark", "program-colors", "under-bars"} and opens_keyboard:
                 phone.warm_keyboard(args.appearance if args.scene else "dark")
             if args.scene == "render-benchmark":
@@ -536,8 +535,6 @@ def main():
                 under_bars.capture(phone, args, sim)
             elif spin:
                 phone.capture_spinners(args, under_toolbar=args.scene == "toolbar-proof")
-            elif args.scene == "reconnect-typing":
-                reconnect.record(phone, args.appearance)
             elif args.scene:
                 phone.capture_named(args.scene, args)
             else:

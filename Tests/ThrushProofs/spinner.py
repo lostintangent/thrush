@@ -18,12 +18,12 @@ def grid_pixels(state, image):
     return scale, grid
 
 
-def measure(image, state, appearance, row, column, expected_label, *, use_adjacent_canvas=False):
+def measure(image, state, appearance, row, column, expected_label):
     label = state.get("cursorSpinnerLabel")
     if label != expected_label:
         raise ValueError(f"Expected native spinner label {expected_label!r}, observed {label!r}.")
     pixels = Capture(image, appearance)
-    scale, grid = grid_pixels(state, pixels)
+    scale, _ = grid_pixels(state, pixels)
     spinner = state.get("cursorSpinner") or state.get("spinnerFrame")
     if not spinner or not state.get("cursorCellFrame") or not state.get("firstCellFrame"):
         raise ValueError("Missing native spinner, cursor cell or first-cell geometry.")
@@ -49,16 +49,7 @@ def measure(image, state, appearance, row, column, expected_label, *, use_adjace
               math.ceil((sx+sw)*scale)-math.floor(sx*scale)+2, math.ceil((sy+sh)*scale)-math.floor(sy*scale)+2]
     # The native spinner replaces the block cursor on an empty cell in these scenes.
     # Its visible spokes must differ from the nearby canvas, even in an inactive window.
-    background_pixels = None
-    if use_adjacent_canvas:
-        # The reconnect-typing movie has an empty cell after the insertion point.
-        # Sample its interior to avoid H.264 color bleed at the animated spoke edges.
-        left, top = math.ceil((cx + 1.25 * w) * scale), math.ceil((cy + 0.25 * h) * scale)
-        right, bottom = math.floor((cx + 1.75 * w) * scale), math.floor((cy + 0.75 * h) * scale)
-        if not (grid[0] <= left < right < grid[2] and grid[1] <= top < bottom < grid[3]):
-            raise ValueError("No adjacent canvas cell inside the terminal grid.")
-        background_pixels = pixels.crop((left, top, right, bottom))
-    ratio, point, ink, background = measure_pixels(pixels, region, background_pixels=background_pixels)
+    ratio, point, ink, background = measure_pixels(pixels, region)
     if ratio < 3:
         raise ValueError(f"Leading spoke contrast {ratio:.3f}:1 is below 3:1 at {point}.")
     return dict(accessibilityLabel=label, expectedCursorCell=[row, column], spinnerPoints=spinner, cellPoints=state["cursorCellFrame"],
@@ -68,14 +59,13 @@ def measure(image, state, appearance, row, column, expected_label, *, use_adjace
 # Measures a spinner's region in top-left physical pixels: its native frame plus 2 pt of padding on
 # each side. The outermost pixel ring supplies the local background. Within the spoke ring, use the
 # strongest adjacent pair's lower WCAG contrast to avoid counting a single antialiased outlier.
-def measure_pixels(capture, region, *, background_pixels=None):
+def measure_pixels(capture, region):
     x, y, width, height = region
     if min(x, y) < 0 or min(width, height) < 5 or x + width > capture.width or y + height > capture.height:
         raise ValueError(f"Spinner region {region} falls outside the {capture.width}×{capture.height} frame or is too small.")
     pixels = capture.crop((x, y, x + width - 1, y + height - 1))
-    if background_pixels is None:
-        background_pixels = [pixel for index, pixel in enumerate(pixels)
-                             if index % width in (0, width - 1) or index // width in (0, height - 1)]
+    background_pixels = [pixel for index, pixel in enumerate(pixels)
+                         if index % width in (0, width - 1) or index // width in (0, height - 1)]
     background, _ = Counter(background_pixels).most_common(1)[0]
     if any(max(abs(a - b) for a, b in zip(pixel, background)) > 2 for pixel in background_pixels):
         raise ValueError("The spinner needs uniform local background pixels for its contrast measurement.")

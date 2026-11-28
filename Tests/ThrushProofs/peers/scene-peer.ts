@@ -2,7 +2,6 @@
 import type { ServerWebSocket } from "bun";
 import shellFixture from "../../Fixtures/recordings/shell-log.json";
 import vimFixture from "../../Fixtures/recordings/vim-edit.json";
-import { ReconnectRecording } from "./reconnect-peer";
 
 const esc = "\x1b[";
 const reset = esc + "0m";
@@ -126,7 +125,7 @@ const testRun = [prompt + "swift test", "Building for debugging…", "", "✓  T
     "✓  ConnectionTests passed", "", "Test run passed.", "", prompt].join("\r\n");
 
 // The lifecycle scenes change the session itself as their captures advance them through the endpoints below.
-const lifecycle = ["spinner-opening", "spinner-reconnecting", "shell-ended", "reconnect-typing"] as const;
+const lifecycle = ["spinner-opening", "spinner-reconnecting", "shell-ended"] as const;
 type Scene = "shell" | "editor" | "log" | "vim" | "prompt" | "glyphs" | "styles" | "colors" | "links" | typeof lifecycle[number];
 type Appearance = "light" | "dark";
 type Session = {
@@ -222,7 +221,6 @@ function reportedAppearance(bytes: Buffer): Appearance | undefined {
 const scenes = new Set<Scene>(["shell", "editor", "log", "vim", "prompt", "glyphs", "styles", "colors", "links", ...lifecycle]);
 const sockets = new Set<Socket>();
 const attachments = new Map<string, number>();
-const motion = new ReconnectRecording();
 const toolbar = { opened: 0, acknowledged: 0, exited: 0 };
 const ready = (socket: Socket) => socket.sendText(JSON.stringify({ type: "ready", resumed: false }));
 const attached = (scene: Scene, acknowledged: boolean) =>
@@ -233,7 +231,6 @@ const server = Bun.serve({
     fetch(request, server) {
         const url = new URL(request.url);
         const query = url.searchParams;
-        if (url.pathname.startsWith("/motion/")) return motion.control(request, url.pathname);
         if (request.method === "POST" && url.pathname === "/release-opening") {
             const opening = attached("spinner-opening", false);
             if (opening.length !== 1) return new Response("Expected one waiting shell.", { status: 409 });
@@ -295,7 +292,6 @@ const server = Bun.serve({
             sockets.add(socket);
             state.index = (attachments.get(state.clientId) ?? 0) + 1;
             attachments.set(state.clientId, state.index);
-            if (state.scene === "reconnect-typing") { motion.attach(socket, state.index, testRun); return; }
             // An opening shell waits for POST /release-opening, and a lost one never comes back.
             if (state.scene === "spinner-opening" || (state.scene === "spinner-reconnecting" && state.index > 1)) return;
             if (state.scene === "shell-ended") toolbar.opened++;
@@ -320,7 +316,6 @@ const server = Bun.serve({
                 }
                 return;
             }
-            if (state.scene === "reconnect-typing") { motion.input(message); return; }
             if ((lifecycle as readonly Scene[]).includes(state.scene)) {
                 if (!state.acknowledged && /^\x1b\[\d+;\d+R$/.test(message.toString())) {
                     state.acknowledged = true;
