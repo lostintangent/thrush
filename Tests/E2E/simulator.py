@@ -392,7 +392,6 @@ class Phone:
                 print(f"{label}: {error}", file=sys.stderr, flush=True)
                 save(self.out / "failures.json", failures)
 
-        attempt("render-benchmark", self.benchmark)
         for test, appearance, orientation in [
             ("prompt", "dark", "portrait"), ("shell", "dark", "portrait"), ("editor", "dark", "portrait"),
             ("editor", "dark", "landscape"), ("prompt", "light", "portrait"), ("shell", "light", "portrait"),
@@ -455,19 +454,6 @@ class Phone:
         if light["rowsPrepared"] or light["glyphUploads"]:
             raise RuntimeError("Appearance change rebuilt rows or rasterized new glyphs.")
 
-    def benchmark(self):
-        report = self.out / "render.json"
-        result = run("Tests/E2E/benchmark-simulator.sh", self.device, str(self.app), str(report), "--installed",
-                     str(self.state_path.parent), timeout=270, check=False)
-        (self.out / "benchmark.log").write_text(result.stdout + result.stderr)
-        if result.returncode:
-            raise RuntimeError("Simulator benchmark failed: " + (result.stdout + result.stderr)[-1800:])
-        environment = json.loads(report.read_text())["environment"]
-        source = json.loads((self.out / "source.json").read_text())
-        if environment["commit"] != source["commit"]:
-            raise RuntimeError("Benchmark and captured app report different source revisions.")
-        print(result.stdout.strip(), flush=True)
-
 
 def prepare_workflow_phone(device, app, output):
     # Let the first keyboard attach to a throwaway prompt before the recorded terminal opens.
@@ -482,7 +468,7 @@ def prepare_workflow_phone(device, app, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True, help="An empty directory for captures, metadata, logs and video.")
-    parser.add_argument("--test", default="", help="A test, 'cursor-spinners' for opening and reconnecting, 'text-blink' for blinking and concealed text, 'program-colors' for colors a program sets, 'under-bars' for the view beneath a navigation bar, or 'render-benchmark'. Leave empty for the full rendering test.")
+    parser.add_argument("--test", default="", help="A test, 'cursor-spinners' for opening and reconnecting, 'text-blink' for blinking and concealed text, 'program-colors' for colors a program sets, or 'under-bars' for the view beneath a navigation bar. Leave empty for the full rendering test.")
     parser.add_argument("--layout-only", action="store_true", help="Save a stable named-test layout without screenshot IO.")
     parser.add_argument("--appearance", choices=("dark", "light"), default="dark")
     parser.add_argument("--orientation", choices=("portrait", "landscape"), default="portrait")
@@ -492,7 +478,7 @@ def main():
         parser.error("A test name must contain only letters, digits, underscores or hyphens.")
     if args.layout_only and not args.test:
         parser.error("--layout-only requires a named test and provides native metadata only.")
-    if args.test in {"render-benchmark", "cursor-spinners", *SPINNER_TESTS, "text-blink", "program-colors", "under-bars"} and args.layout_only:
+    if args.test in {"cursor-spinners", *SPINNER_TESTS, "text-blink", "program-colors", "under-bars"} and args.layout_only:
         parser.error("The named workload produces its own evidence.")
     os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
     out = args.output.resolve()
@@ -519,11 +505,9 @@ def main():
             phone = Phone(device, endpoint, app, out, Path(work))
             phone.pin_status_bar()
             opens_keyboard = not args.test or args.keyboard == "visible"
-            if not args.layout_only and not spin and args.test not in {"render-benchmark", "program-colors", "under-bars"} and opens_keyboard:
+            if not args.layout_only and not spin and args.test not in {"program-colors", "under-bars"} and opens_keyboard:
                 phone.warm_keyboard(args.appearance if args.test else "dark")
-            if args.test == "render-benchmark":
-                phone.benchmark()
-            elif args.test == "text-blink":
+            if args.test == "text-blink":
                 text_blink.capture(phone, sim)
             elif args.test == "program-colors":
                 program_colors.capture(phone, args, TEXT_CHECKER)

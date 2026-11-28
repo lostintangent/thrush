@@ -19,11 +19,6 @@ struct NativeInteractionProbe {
         self.reading = reading
     }
 
-    func mark(_ text: String) throws {
-        input.setMarkedText(text, selectedRange: NSRange(location: text.utf16.count, length: 0))
-        guard input.markedTextRange != nil else { throw Failure("UIKit did not retain the marked text.") }
-    }
-
     func commit(_ text: String) throws {
         input.insertText(text)
         input.unmarkText()
@@ -88,19 +83,6 @@ struct NativeInteractionProbe {
             return
         }
         throw Failure("The accessible selection did not match the wrapped terminal text.")
-    }
-
-    func latest() throws {
-        guard let button = (reading.accessibilityElements ?? []).compactMap({ $0 as? UIButton })
-            .first(where: { $0.accessibilityIdentifier == "terminal.latest" }) else {
-            throw Failure("Latest was unavailable in history.")
-        }
-        button.sendActions(for: .touchUpInside)
-    }
-
-    func readLine(_ row: Int) -> String? {
-        let visible = lines
-        return visible.indices.contains(row) ? visible[row].accessibilityLabel : nil
     }
 }
 #endif

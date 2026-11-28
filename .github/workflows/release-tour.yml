@@ -15,6 +15,7 @@ jobs:
           - proof: rendering
           - proof: interactions
           - proof: links
+          - proof: benchmark
           - { test: cursor-spinners, appearance: dark }
           - { test: cursor-spinners, appearance: light }
           - test: program-colors
@@ -30,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        proof: [spinners, text-blink, program-colors, appearance-reports, links, voiceover]
+        proof: [spinners, text-blink, program-colors, appearance-reports, links, voiceover, benchmark]
     uses: ./.github/workflows/mac-proofs.yml
     with:
       proof: ${{ matrix.proof }}

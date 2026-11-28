@@ -38,7 +38,7 @@ struct E2EWindow: View {
 
     @ViewBuilder private var content: some View {
         let options = host.options
-        if options.benchmarkURL != nil {
+        if host.showsBareView {
             RendererSurface(view: host.view)
         } else if options.showsToolbar {
             #if os(macOS)
@@ -67,7 +67,7 @@ private struct ThemedWindow: View {
     }
 }
 
-/// The render benchmark mounts the Metal view without a session.
+/// The app benchmark draws on the Metal view before the sample opens a session on it.
 #if os(macOS)
 private struct RendererSurface: NSViewRepresentable {
     let view: TerminalMetalView

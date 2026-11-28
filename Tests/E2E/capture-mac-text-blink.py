@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Measure blinking text in the packaged Mac renderer, then burst-capture the styles test in both
-appearances, first blinking and then under Reduce Motion. Runs only on a disposable GitHub
-runner, because it changes the Reduce Motion preference."""
+"""Burst-capture the styles test in the packaged Mac app in both appearances, first blinking and
+then under Reduce Motion. Runs only on a disposable GitHub runner, because it changes the Reduce
+Motion preference."""
 import argparse
 import os
 from pathlib import Path
@@ -11,18 +11,8 @@ import tempfile
 import time
 
 import harness
-from harness import ROOT, Capture, capture, wait
+from harness import Capture, capture, wait
 import text_blink
-
-
-def benchmark(bundle, out):
-    report = out / "render.json"
-    result = subprocess.run([bundle / "Contents/MacOS/ThrushE2E", "--benchmark", report],
-                            cwd=ROOT, text=True, capture_output=True, timeout=150)
-    (out / "render.log").write_text(result.stdout + result.stderr)
-    if result.returncode:
-        raise RuntimeError("Mac render benchmark failed: " + (result.stdout + result.stderr)[-1800:])
-    subprocess.run([ROOT / "Benchmarks/check-render-report.py", report], check=True, timeout=60)
 
 
 def burst(pid, folder, appearance, count):
@@ -59,7 +49,6 @@ def main():
         parser.error("This capture changes Reduce Motion and runs only on a disposable GitHub runner.")
     bundle = harness.mac_app(out)
     harness.prepare_hosted_motion(out)
-    benchmark(bundle, out)
     bursts = {}
     with tempfile.TemporaryDirectory(dir=out.parent, prefix="thrush-text-blink-") as scratch, harness.mock_server(out) as endpoint:
         for reduced in (False, True):

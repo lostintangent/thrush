@@ -28,11 +28,6 @@ struct NativeInteractionProbe {
         return board.string(forType: .string)
     }
 
-    func mark(_ text: String) throws {
-        client.setMarkedText(text, selectedRange: NSRange(location: 0, length: text.utf16.count), replacementRange: unspecified)
-        guard client.hasMarkedText() else { throw Failure("Missing local marked text.") }
-    }
-
     func commit(_ text: String) throws {
         client.insertText(text, replacementRange: unspecified)
         client.unmarkText()
@@ -52,15 +47,6 @@ struct NativeInteractionProbe {
               surface.accessibilitySelectedText() == (fullText as NSString).substring(with: range) else {
             throw Failure("VoiceOver and the terminal selection disagree.")
         }
-    }
-
-    func latest() throws {
-        guard let action = surface.accessibilityCustomActions()?.first(where: { $0.name == "Return to latest output" }),
-              action.handler?() == true else { throw Failure("The Latest action is unavailable.") }
-    }
-
-    func readLine(_ row: Int) -> String? {
-        surface.accessibilityString(for: surface.accessibilityRange(forLine: row))
     }
 }
 #endif

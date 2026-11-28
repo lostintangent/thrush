@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       proof:
-        description: The rendering proof, the interaction proof or one of its swipes and links scopes
+        description: The rendering proof, the interaction proof, one of its swipes and links scopes, or the app benchmark
         type: choice
-        options: [rendering, interactions, swipes, links]
+        options: [rendering, interactions, swipes, links, benchmark]
         default: rendering
       test:
         description: A registered test for the rendering run to capture alone
@@ -70,6 +70,7 @@ jobs:
               python3 Tests/E2E/simulator.py --output "$out" "${flags[@]}" ;;
             interactions) python3 Tests/E2E/run.py --output "$out" ;;
             swipes | links) python3 Tests/E2E/run.py --output "$out" "--$PROOF-only" ;;
+            benchmark) scripts/benchmark-app.sh simulator "$out" ;;
             *) echo "::error::Unknown iPhone proof $PROOF"; exit 1 ;;
           esac
       - name: Upload captures and checks

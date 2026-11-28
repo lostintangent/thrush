@@ -38,8 +38,8 @@ struct E2EOptions {
     let appearance: Appearance
     let cyclesAppearance: Bool
     let keyboard: Bool
+    /// Where the app benchmark writes its report.
     let benchmarkURL: URL?
-    let interactionURL: URL?
     let runsWorkflowDriver: Bool
     let showsToolbar: Bool
     /// The toolbar window adds the `.ignoresSafeArea()` apps wrote before the view extended under bars itself.
@@ -73,15 +73,9 @@ struct E2EOptions {
         cyclesAppearance = arguments.contains("--cycle-appearance")
         if arguments.contains("--benchmark") {
             benchmarkURL = value(after: "--benchmark").map { URL(fileURLWithPath: $0) }
-                ?? URL.documentsDirectory.appending(path: "render.json")
+                ?? URL.documentsDirectory.appending(path: "app.json")
         } else {
             benchmarkURL = nil
-        }
-        if arguments.contains("--interaction-check") {
-            interactionURL = value(after: "--interaction-check").map { URL(fileURLWithPath: $0) }
-                ?? URL.documentsDirectory.appending(path: "interactions.json")
-        } else {
-            interactionURL = nil
         }
         keyboard = arguments.contains("--keyboard") || (!arguments.contains("--hide-keyboard") && benchmarkURL == nil)
     }
@@ -111,6 +105,8 @@ final class E2EHost: ObservableObject {
     @Published var theme: TerminalTheme?
     /// The workflow driver detaches and resumes the sample's view through the probe.
     @Published private(set) var isDetached = false
+    /// The app benchmark draws on the bare view, then types into the sample's window.
+    @Published private(set) var showsBareView: Bool
     /// The session the sample's view shows.
     private(set) var session: TerminalSession?
     private(set) var hasUsableSession = false
@@ -119,13 +115,13 @@ final class E2EHost: ObservableObject {
     var onFirstUsable: (() -> Void)?
     private let trace: WorkflowFrameTrace?
     private var nextShellTrace: (any WebSocketFrameTrace)?
-    private var interaction: InteractionBenchmark?
     private var benchmarkTask: Task<Void, Never>?
     private var benchmarkStarted = false
     private var isRendering = false
 
     init(options: E2EOptions) {
         self.options = options
+        showsBareView = options.benchmarkURL != nil
         if let endpoint = options.endpoint {
             // The sample reads its endpoint from user defaults, as `-endpoint URL` on its command line would set it.
             let defaults = UserDefaults.standard
@@ -141,26 +137,26 @@ final class E2EHost: ObservableObject {
         }
         nextShellTrace = trace
         if options.benchmarkURL != nil {
-            view.onGridSizeChange = { [weak self] _ in self?.scheduleRenderBenchmark() }
+            view.onGridSizeChange = { [weak self] _ in self?.scheduleBenchmark() }
         }
     }
 
     var probe: TerminalView.Probe {
-        let assumesVisible = options.interactionURL != nil || options.runsWorkflowDriver || options.cyclesAppearance
+        let assumesVisible = options.benchmarkURL != nil || options.runsWorkflowDriver || options.cyclesAppearance
         return TerminalView.Probe(metalView: view, isVisible: isDetached ? false : assumesVisible ? true : nil,
                                   observe: { [weak self] in self?.observe($0) },
                                   prepare: { [weak self] in await self?.prepare($0) })
     }
 
-    /// The render benchmark draws while the app is in front, and its Mac app pauses while hidden.
+    /// The app benchmark draws while the app is in front, and its Mac app pauses while hidden.
     func setRendering(_ rendering: Bool) {
         guard options.benchmarkURL != nil, isRendering != rendering else { return }
         isRendering = rendering
         view.setDrawingVisible(rendering)
-        if rendering { scheduleRenderBenchmark() }
+        if rendering { scheduleBenchmark() }
     }
 
-    /// Runs beside the window while it shows: the render benchmark's focus on the Mac, and the iPhone's
+    /// Runs beside the window while it shows: the app benchmark's focus on the Mac, and the iPhone's
     /// orientation, keyboard and capture state.
     func attend() async {
         #if os(macOS)
@@ -245,13 +241,11 @@ final class E2EHost: ObservableObject {
             }
             if !resumed { markSessionUsable(session) }
             onReady?(resumed)
-        case .output(let generation, let receivedAt):
+        case .output:
             markSessionUsable(session)
-            interaction?.received(generation: generation, at: receivedAt)
             let first = onFirstOutput
             onFirstOutput = nil
             first?()
-            startInteractionCheck(session)
         }
     }
 
@@ -262,18 +256,7 @@ final class E2EHost: ObservableObject {
         onFirstUsable = nil
     }
 
-    private func startInteractionCheck(_ session: TerminalSession) {
-        guard !benchmarkStarted, let url = options.interactionURL else { return }
-        benchmarkStarted = true
-        let probe = InteractionBenchmark(view: view, session: session)
-        interaction = probe
-        benchmarkTask = Task {
-            defer { interaction = nil }
-            await runBenchmark(at: url, errorFile: "interaction-error.txt") { try await probe.run(reportURL: url) }
-        }
-    }
-
-    private func scheduleRenderBenchmark() {
+    private func scheduleBenchmark() {
         guard !benchmarkStarted, isRendering, let url = options.benchmarkURL, view.gridSize != nil else { return }
         benchmarkStarted = true
         benchmarkTask = Task {
@@ -281,27 +264,38 @@ final class E2EHost: ObservableObject {
                 benchmarkStarted = false
                 return
             }
-            await runBenchmark(at: url, errorFile: "render-error.txt") {
-                try await RenderBenchmark.run(on: view, size: size, reportURL: url)
+            var success = true
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try await AppBenchmark.run(in: self, size: size, reportURL: url)
+            } catch {
+                success = false
+                let message = "Thrush app benchmark failed: \(error)\n"
+                FileHandle.standardError.write(Data(message.utf8))
+                try? message.write(to: url.deletingLastPathComponent().appending(path: "app-error.txt"),
+                                   atomically: true, encoding: .utf8)
             }
+            #if os(macOS)
+            if success { NSApp.terminate(nil) } else { exit(EXIT_FAILURE) }
+            #endif
         }
     }
 
-    private func runBenchmark(at url: URL, errorFile: String, run: () async throws -> Void) async {
-        var success = true
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try await run()
-        } catch {
-            success = false
-            let message = "Thrush benchmark failed: \(error)\n"
-            FileHandle.standardError.write(Data(message.utf8))
-            try? message.write(to: url.deletingLastPathComponent().appending(path: errorFile),
-                               atomically: true, encoding: .utf8)
+    /// Swaps the bare view for the sample's window, which opens its session on the same view,
+    /// and returns that session once its first output shows.
+    func showSample() async throws -> TerminalSession {
+        var shown = false
+        onFirstOutput = { shown = true }
+        showsBareView = false
+        let deadline = ContinuousClock.now.advanced(by: .seconds(30))
+        while !shown {
+            guard .now < deadline else {
+                throw Failure("The sample's window showed no output from \(options.endpoint?.absoluteString ?? "its endpoint") within 30 s.")
+            }
+            try await Task.sleep(for: .milliseconds(10))
         }
-        #if os(macOS)
-        if success { NSApp.terminate(nil) } else { exit(EXIT_FAILURE) }
-        #endif
+        guard let session else { throw Failure("The sample's window showed output without a session.") }
+        return session
     }
 
     static var customTheme: TerminalTheme {

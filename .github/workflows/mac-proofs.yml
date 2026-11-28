@@ -21,7 +21,7 @@ on:
       proof:
         description: The proof to run in the packaged Mac window on a disposable runner
         type: choice
-        options: [window-lifecycle, voiceover, spinners, text-blink, program-colors, appearance-reports, links]
+        options: [window-lifecycle, voiceover, spinners, text-blink, program-colors, appearance-reports, links, benchmark]
         default: window-lifecycle
   workflow_call:
     inputs:
@@ -59,6 +59,7 @@ jobs:
             voiceover | links) python3 Tests/E2E/mac-ui-test.py "$PROOF" --output "$out" ;;
             spinners) python3 Tests/E2E/capture-mac-spinners.py --prepare-hosted-motion --output "$out" ;;
             text-blink | program-colors) python3 "Tests/E2E/capture-mac-$PROOF.py" --output "$out" ;;
+            benchmark) scripts/benchmark-app.sh mac "$out" ;;
             appearance-reports)
               brew install neovim
               python3 Tests/E2E/capture-mac-appearance-reports.py --output "$out" ;;
