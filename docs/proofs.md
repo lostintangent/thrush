@@ -9,7 +9,7 @@ scripts/build-app.sh e2e simulator
 
 The Mac app is `.build/e2e/mac/Thrush.app`. The iPhone app at `.build/e2e/simulator/Thrush.app` installs as `app.thrush.e2e`. Pass `--endpoint` with the http or ws base URL of a server, and the app hands it to the sample as its `endpoint` default.
 
-Each proof runs on a disposable hosted runner through one workflow per platform, fails unless its checks pass and uploads its captures and checks as an artifact. A failing runner ends its output with the first failure, including the first assertion or compiler error from the xcodebuild or build log it read, and the folder of captures and logs.
+The runners live in `Tests/E2E/mac` and `Tests/E2E/iphone`, and the modules they share live in `Tests/E2E`. Each proof runs on a disposable hosted runner through one workflow per platform, fails unless its checks pass and uploads its captures and checks as an artifact. A failing runner ends its output with the first failure, including the first assertion or compiler error from the xcodebuild or build log it read, and the folder of captures and logs.
 
 ## Tests and appearance
 
@@ -53,10 +53,10 @@ These named tests run their own checks:
 
 ### Interactions
 
-`-f proof=interactions` drives the installed end-to-end test app with XCUITest and runs the UIKit tests. In each appearance it captures the shell in portrait and landscape, the modifier chooser with keys armed, the keyboard hidden and a word selected on the last row under the home indicator, and records the chooser, the keyboard, selection and history. Every still must show the terminal, a selection must show the Metal selection, the chooser its armed key and choice, and landscape the shell's checks above the prompt. The simulated Duo's scene doesn't turn with the device, so the proof opens the shell already turned, and the UIKit tests cover the turn. `-f proof=swipes` or `links` runs one of the scopes below instead, also with the UIKit tests. On a Mac with Xcode, `run.py` runs the same proofs into an empty directory, with `--swipes-only` or `--links-only` for a scope.
+`-f proof=interactions` drives the installed end-to-end test app with XCUITest and runs the UIKit tests. In each appearance it captures the shell in portrait and landscape, the modifier chooser with keys armed, the keyboard hidden and a word selected on the last row under the home indicator, and records the chooser, the keyboard, selection and history. Every still must show the terminal, a selection must show the Metal selection, the chooser its armed key and choice, and landscape the shell's checks above the prompt. The simulated Duo's scene doesn't turn with the device, so the proof opens the shell already turned, and the UIKit tests cover the turn. `-f proof=swipes` or `links` runs one of the scopes below instead, also with the UIKit tests. On a Mac with Xcode, `interactions.py` runs the same proofs into an empty directory, with `--swipes-only` or `--links-only` for a scope.
 
 ```sh
-python3 Tests/E2E/run.py --output /tmp/thrush-iphone-interactions
+python3 Tests/E2E/iphone/interactions.py --output /tmp/thrush-iphone-interactions
 ```
 
 - `swipes` swipes through `less`, Vim and the shell's history on a real Bash in both appearances, then makes the same gestures in Settings. Each glide must land within two rows of UIKit's own glide for its lift velocity and finish within a quarter second of it. A finger that rests before lifting must stop the program where the finger stopped. A touch that catches a flick 150 ms after it lifts must stop it too, without clicking or raising the keyboard, and a tap after a glide comes to rest must bring the keyboard back. `swipes-dark.json` and `swipes-light.json` report each gesture.
@@ -79,7 +79,7 @@ A simulator speaks nothing, and a person judges typing and legibility best on th
 
 `gh workflow run mac-proofs.yml --ref main -f proof=NAME` runs one proof in a packaged window on a disposable Mac. A push to main that could change the window runs `window-lifecycle`.
 
-- `window-lifecycle` covers the window with a second app, minimizes it, then hides the app, each for longer than the server's 30-second orphan deadline. Throughout, the same shell must keep one socket and keep parsing its output while the window submits no frames, and the window must show the latest output when it returns, as the [lifetime rules](design/lifecycle.md) promise. On an unlocked Mac, run `python3 Tests/E2E/check-window.py --output /tmp/thrush-window-proof`.
+- `window-lifecycle` covers the window with a second app, minimizes it, then hides the app, each for longer than the server's 30-second orphan deadline. Throughout, the same shell must keep one socket and keep parsing its output while the window submits no frames, and the window must show the latest output when it returns, as the [lifetime rules](design/lifecycle.md) promise. On an unlocked Mac, run `python3 Tests/E2E/mac/window-lifecycle.py --output /tmp/thrush-window-lifecycle`.
 - `voiceover` has VoiceOver navigate the build log line by line. It must read `Build complete.` while the displayed text stays unchanged. The test restores the previous VoiceOver setting and keeps the spoken text in `voiceover.log`.
 - `spinners` makes the cursor spinner checks in each appearance with the window active and inactive. A separate pair of shell attachments must show the sample's **New Shell** toolbar item when the shell exits, and the item must start another shell in the same view.
 - `text-blink` makes the iPhone's text blink captures and checks in a real window.
@@ -88,7 +88,7 @@ A simulator speaks nothing, and a person judges typing and legibility best on th
 - `appearance-reports` cycles a real shell's window through Dark, Light and the dark custom theme under programs that set mode 2031. A printer must receive `CSI ? 997 ; 2 n` for Light and `CSI ? 997 ; 1 n` for the custom theme, once each, and nothing for Dark again or for a background it sets itself. Neovim's `background` option must follow each flip.
 - `links` points at the links test's links in both appearances. Holding ⌘ over a link must engage it under a pointing hand, including when output clears it and draws it again under the resting pointer, and letting go must restore the pointer. A ⌘-click must open it in the browser, while a plain click or a ⌘-click dragged off it must not. A right-click must put Open Link and Copy Link above Copy, Paste and Select All, with no AutoFill anywhere, and a ⌘-click on a file name must offer only Copy Path. The wrapped `gh browse` address must act as one link from its second row. `MacLinkTests.swift` holds every check.
 
-`python3 Tests/E2E/mac-ui-test.py links` or `voiceover`, with `--output` and an empty directory, runs either UI test on your own Mac.
+`python3 Tests/E2E/mac/ui-test.py links` or `voiceover`, with `--output` and an empty directory, runs either UI test on your own Mac.
 
 ## Drive a workflow
 

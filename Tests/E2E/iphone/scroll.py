@@ -12,7 +12,7 @@ import sys
 import launch
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = HERE.parents[2]
 PROGRAMS = ("less", "vim")
 GESTURES = ("slow", "slow-back", "flick", "fast", "catch", "return")
 BIRDS = ("American robin", "Hermit thrush", "Wood thrush", "Song sparrow", "Cedar waxwing", "Barn swallow",

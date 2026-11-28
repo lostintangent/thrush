@@ -208,7 +208,7 @@ final class E2EHost: ObservableObject {
         while view.window == nil { try? await Task.sleep(for: .milliseconds(10)) }
         if let window = view.window {
             MacSpinnerCapture.startIfRequested(host: self, window: window)
-            MacWindowLifecycleCheck.startIfRequested(host: self, window: window)
+            MacWindowLifecycleProbe.startIfRequested(host: self, window: window)
         }
         #endif
     }

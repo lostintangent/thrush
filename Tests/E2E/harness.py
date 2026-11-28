@@ -175,7 +175,7 @@ def capture(pid, path):
     found = window_id(pid)
     if found and subprocess.run(["/usr/sbin/screencapture", "-x", "-o", "-l", found, path], timeout=30).returncode == 0:
         return
-    subprocess.run(["xcrun", "swift", HERE / "capture-window.swift", str(pid), path], check=True, timeout=60)
+    subprocess.run(["xcrun", "swift", HERE / "mac/window-screenshot.swift", str(pid), path], check=True, timeout=60)
 
 
 def build_cover(scratch):
@@ -186,7 +186,7 @@ def build_cover(scratch):
     with (contents / "Info.plist").open("wb") as f:
         plistlib.dump(dict(CFBundleIdentifier="app.thrush.lifecycle-cover", CFBundleName="Thrush Cover",
                            CFBundleExecutable="Cover", CFBundlePackageType="APPL"), f)
-    subprocess.run(["xcrun", "swiftc", "-parse-as-library", HERE / "cover-window.swift",
+    subprocess.run(["xcrun", "swiftc", "-parse-as-library", HERE / "mac/cover-window.swift",
                     "-o", contents / "MacOS/Cover"], check=True)
     subprocess.run(["codesign", "--force", "--sign", "-", cover], check=True)
     return cover

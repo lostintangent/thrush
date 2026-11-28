@@ -11,7 +11,7 @@ func fail(_ message: String) -> Never {
 }
 
 guard CommandLine.arguments.count == 3, let pid = Int32(CommandLine.arguments[1]), pid > 0 else {
-    fail("Usage: capture-window.swift PID OUTPUT.png")
+    fail("Usage: window-screenshot.swift PID OUTPUT.png")
 }
 
 // ScreenCaptureKit can block inside either await when the desktop is locked. A process

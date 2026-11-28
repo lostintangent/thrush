@@ -7,9 +7,12 @@ import os
 from pathlib import Path
 import random
 import subprocess
+import sys
 import tempfile
 import time
 
+# Runners in mac/ and iphone/ import their modules from Tests/E2E.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import harness
 from harness import Capture, capture, wait
 import text_blink

@@ -12,9 +12,12 @@ import collections
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import urllib.request
 
+# Runners in mac/ and iphone/ import their modules from Tests/E2E.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import harness
 from harness import HERE, Capture, application, capture, luminance, wait, window
 
@@ -156,7 +159,7 @@ def main():
     failures = {}
     with tempfile.TemporaryDirectory(dir=out.parent, prefix="thrush-program-colors-") as scratch, harness.mock_server(out) as endpoint:
         checker = Path(scratch) / "check"
-        subprocess.run(["xcrun", "swiftc", HERE / "check-visible-text.swift", "-o", checker], check=True, timeout=300)
+        subprocess.run(["xcrun", "swiftc", HERE / "visible-text.swift", "-o", checker], check=True, timeout=300)
         for appearance in ("dark", "light"):
             for name, extra in WINDOWS.items():
                 label, palette = f"{name}-{appearance}", PROGRAM[appearance]

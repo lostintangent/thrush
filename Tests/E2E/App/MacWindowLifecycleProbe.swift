@@ -5,7 +5,7 @@ import Thrush
 
 /// Opt-in test running inside the normal packaged terminal view. No visibility or input overrides.
 @MainActor
-final class MacWindowLifecycleCheck {
+final class MacWindowLifecycleProbe {
     private enum Phase: String, CaseIterable { case covered, minimized, hidden }
     private struct Marker { let pid, tick: Int }
     private struct Interval: Encodable {
@@ -41,7 +41,7 @@ final class MacWindowLifecycleCheck {
 
     static func startIfRequested(host: E2EHost, window: NSWindow) {
         let arguments = CommandLine.arguments
-        guard let index = arguments.firstIndex(of: "--window-lifecycle-check"), index + 2 < arguments.count else { return }
+        guard let index = arguments.firstIndex(of: "--window-lifecycle"), index + 2 < arguments.count else { return }
         let destination = URL(fileURLWithPath: arguments[index + 1])
         let check = Self(host, window, URL(fileURLWithPath: arguments[index + 2]))
         check.observe()

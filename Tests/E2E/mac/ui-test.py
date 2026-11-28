@@ -5,8 +5,11 @@ on for the test. Both drive this Mac's pointer and keyboard."""
 import argparse
 import os
 from pathlib import Path
+import sys
 import tempfile
 
+# Runners in mac/ and iphone/ import their modules from Tests/E2E.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import harness
 
 TESTS = {"links": "MacLinkTests", "voiceover": "MacVoiceOverTests"}

@@ -67,9 +67,9 @@ jobs:
             rendering)
               flags=(--test "$TEST" --appearance "${APPEARANCE:-dark}" --orientation "${ORIENTATION:-portrait}" --keyboard "${KEYBOARD:-any}")
               if [[ "$LAYOUT_ONLY" == true ]]; then flags+=(--layout-only); fi
-              python3 Tests/E2E/simulator.py --output "$out" "${flags[@]}" ;;
-            interactions) python3 Tests/E2E/run.py --output "$out" ;;
-            swipes | links) python3 Tests/E2E/run.py --output "$out" "--$PROOF-only" ;;
+              python3 Tests/E2E/iphone/simulator.py --output "$out" "${flags[@]}" ;;
+            interactions) python3 Tests/E2E/iphone/interactions.py --output "$out" ;;
+            swipes | links) python3 Tests/E2E/iphone/interactions.py --output "$out" "--$PROOF-only" ;;
             benchmark) scripts/benchmark-app.sh simulator "$out" ;;
             *) echo "::error::Unknown iPhone proof $PROOF"; exit 1 ;;
           esac

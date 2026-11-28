@@ -16,18 +16,19 @@ import tempfile
 import time
 import uuid
 
+# Runners in mac/ and iphone/ import their modules from Tests/E2E.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import harness
 from harness import ROOT, mock_server, save
-import program_colors
+from iphone import program_colors, under_bars
 import spinner
 import text_blink
-import under_bars
 
 APP_ID = "app.thrush.e2e"
 PIXEL_CHECKED_TESTS = {"glyphs", "shell", "editor", "prompt"}
 SPINNER_TESTS = ("spinner-opening", "spinner-reconnecting")
 TERMINAL_TESTS = PIXEL_CHECKED_TESTS | {"log", "vim", "styles", "colors", "links"}
-TEXT_CHECKER = ROOT / ".build/e2e/check-visible-text"
+TEXT_CHECKER = ROOT / ".build/e2e/visible-text"
 PHONE = "iPhone Duo"
 
 
@@ -495,7 +496,7 @@ def main():
     if args.test == "program-colors":
         # A booted simulator has starved a hosted runner past two minutes for this compile, so it comes first.
         TEXT_CHECKER.parent.mkdir(parents=True, exist_ok=True)
-        run("xcrun", "swiftc", "Tests/E2E/check-visible-text.swift", "-o", TEXT_CHECKER, timeout=300)
+        run("xcrun", "swiftc", "Tests/E2E/visible-text.swift", "-o", TEXT_CHECKER, timeout=300)
     spin = args.test in SPINNER_TESTS or args.test == "cursor-spinners"
     with mock_server(out) as endpoint, disposable_phone(out) as device, tempfile.TemporaryDirectory(dir=out) as work:
         phone = None

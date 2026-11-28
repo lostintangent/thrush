@@ -12,8 +12,8 @@ on:
       - examples/swiftui/**
       - scripts/build-app.sh
       - Tests/E2E/App/**
-      - Tests/E2E/check-window.py
-      - Tests/E2E/cover-window.swift
+      - Tests/E2E/mac/window-lifecycle.py
+      - Tests/E2E/mac/cover-window.swift
       - Tests/E2E/harness.py
       - .github/workflows/mac-proofs.yml
   workflow_dispatch:
@@ -55,14 +55,14 @@ jobs:
         run: |
           out="$RUNNER_TEMP/e2e"
           case "$PROOF" in
-            window-lifecycle) python3 Tests/E2E/check-window.py --sample-server --output "$out" ;;
-            voiceover | links) python3 Tests/E2E/mac-ui-test.py "$PROOF" --output "$out" ;;
-            spinners) python3 Tests/E2E/capture-mac-spinners.py --prepare-hosted-motion --output "$out" ;;
-            text-blink | program-colors) python3 "Tests/E2E/capture-mac-$PROOF.py" --output "$out" ;;
+            window-lifecycle) python3 Tests/E2E/mac/window-lifecycle.py --sample-server --output "$out" ;;
+            voiceover | links) python3 Tests/E2E/mac/ui-test.py "$PROOF" --output "$out" ;;
+            spinners) python3 Tests/E2E/mac/spinners.py --prepare-hosted-motion --output "$out" ;;
+            text-blink | program-colors) python3 "Tests/E2E/mac/$PROOF.py" --output "$out" ;;
             benchmark) scripts/benchmark-app.sh mac "$out" ;;
             appearance-reports)
               brew install neovim
-              python3 Tests/E2E/capture-mac-appearance-reports.py --output "$out" ;;
+              python3 Tests/E2E/mac/appearance-reports.py --output "$out" ;;
             *) echo "::error::Unknown Mac proof $PROOF"; exit 1 ;;
           esac
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

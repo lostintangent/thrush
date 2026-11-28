@@ -13,6 +13,8 @@ import tempfile
 import time
 from urllib.request import urlopen
 
+# Runners in mac/ and iphone/ import their modules from Tests/E2E.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import harness
 from harness import HERE, advance, application, save, wait
 import spinner
@@ -176,7 +178,7 @@ def check_new_shell(out, bundle, endpoint, focus, work):
         if min(w, h) <= 0 or y < 0 or y + h > grid_top + 1:
             raise ValueError("The New Shell toolbar button is not above the terminal grid.")
         checker = work / "check-toolbar-label"
-        subprocess.run(["xcrun", "swiftc", HERE / "check-visible-text.swift", "-o", checker], check=True, timeout=120)
+        subprocess.run(["xcrun", "swiftc", HERE / "visible-text.swift", "-o", checker], check=True, timeout=120)
         # ScreenCaptureKit and screencapture can return different image scales.
         _, (window_w, _) = ended["windowFrame"]
         with image.open("rb") as png:

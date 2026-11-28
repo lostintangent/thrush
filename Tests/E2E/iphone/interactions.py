@@ -12,10 +12,11 @@ import sys
 import tempfile
 import time
 
+# Runners in mac/ and iphone/ import their modules from Tests/E2E.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import harness
 from harness import ROOT, HERE, run_logged, export_attachments
-import scroll
-import simulator
+from iphone import scroll, simulator
 
 APPEARANCES = ("dark", "light")
 PICS = ("shell-{}-portrait", "control-{}-armed", "control-{}-shift", "control-{}-option", "control-{}-landscape",

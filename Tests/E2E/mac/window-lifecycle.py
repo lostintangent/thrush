@@ -7,8 +7,11 @@ from pathlib import Path
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 
+# Runners in mac/ and iphone/ import their modules from Tests/E2E.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import harness
 
 
@@ -55,7 +58,7 @@ def main():
             shutil.copyfile(root / "data" / "source.json", out / "server.json")
             launch = ["/usr/bin/open", "-W", "-n", "-a", app, "--stdout", out / "host.stdout.log",
                       "--stderr", out / "host.log", "--args", "--endpoint", endpoint, "--appearance", "dark",
-                      "--window-lifecycle-check", report, cover]
+                      "--window-lifecycle", report, cover]
             with subprocess.Popen(launch) as host:
                 try:
                     if args.sample_server:

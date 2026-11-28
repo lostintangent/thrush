@@ -21,7 +21,7 @@ from urllib.request import urlopen
 
 import harness
 from harness import ROOT
-import simulator
+from iphone import simulator
 
 WORKFLOWS = ("shell", "vim", "codex", "lifecycle")
 RECORDINGS = {"shell": "shell-workflow", "vim": "vim-resume", "codex": "codex-session"}
@@ -221,7 +221,7 @@ def collect_capture(marker, output, platform, target, *, require_keyboard=False)
                                    stdout=log, stderr=subprocess.STDOUT, timeout=10)
                 else:
                     raw.replace(image)
-                verify = [sys.executable, ROOT / "Tests/E2E/check-workflow-capture.py", image, marker]
+                verify = [sys.executable, ROOT / "Tests/E2E/workflow-pixels.py", image, marker]
                 if require_keyboard:
                     verify.append("--require-keyboard")
                 subprocess.run(verify, check=True, stdout=log, stderr=subprocess.STDOUT, timeout=15)
@@ -316,7 +316,7 @@ def verify_vim_replay(driver, output):
         marker = driver / f"capture-{index[name]:03d}.json"
         pair += [image_path(output, marker, name), marker]
     cursor = events[index["Vim before detach"]]["checkpoint"]["cursor"]
-    subprocess.run([sys.executable, ROOT / "Tests/E2E/check-workflow-capture.py", *pair[:2], "--compare-grid", *pair[2:],
+    subprocess.run([sys.executable, ROOT / "Tests/E2E/workflow-pixels.py", *pair[:2], "--compare-grid", *pair[2:],
                     "--block-cursor", str(cursor["row"]), str(cursor["column"])], check=True, timeout=60)
 
 
