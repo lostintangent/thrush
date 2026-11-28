@@ -1,29 +1,29 @@
 {
   "schemaVersion": 1,
-  "recordedAt": "2026-11-28T10:08:07+00:00",
+  "recordedAt": "2026-11-28T15:13:25+00:00",
   "environment": {
-    "commit": "a849ccdbeade1a00e008ba941f23675a365fea76",
+    "commit": "6c3a2f0bd759df2c0afc08c4bc515802381b106a",
     "worktreeDirty": false,
     "processor": "Apple M1 Max",
     "coreCount": 10,
     "os": "27.2.1",
     "loadAverage": {
-      "oneMinute": 4.08837890625,
-      "fiveMinutes": 15.927734375,
-      "fifteenMinutes": 21.9296875
+      "oneMinute": 3.5361328125,
+      "fiveMinutes": 21.81640625,
+      "fifteenMinutes": 123.83251953125
     },
     "swift": "Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)"
   },
   "environmentAfter": {
-    "commit": "a849ccdbeade1a00e008ba941f23675a365fea76",
+    "commit": "6c3a2f0bd759df2c0afc08c4bc515802381b106a",
     "worktreeDirty": false,
     "processor": "Apple M1 Max",
     "coreCount": 10,
     "os": "27.2.1",
     "loadAverage": {
-      "oneMinute": 5.5751953125,
-      "fiveMinutes": 14.7373046875,
-      "fifteenMinutes": 21.18408203125
+      "oneMinute": 4.4013671875,
+      "fiveMinutes": 19.50390625,
+      "fifteenMinutes": 117.72607421875
     },
     "swift": "Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)"
   },
@@ -123,56 +123,56 @@
       "rows": 24,
       "cores": {
         "xterm-bun": {
-          "medianWallNanoseconds": 25036750,
+          "medianWallNanoseconds": 24640084,
           "roundMedianWallNanoseconds": [
-            25795375,
-            25338458,
-            24590208,
-            25036750,
-            24866750
+            24544083,
+            24318417,
+            24643417,
+            24864666,
+            24640084
           ],
           "samples": 15,
-          "mibPerSecond": 43.64605300959543,
+          "mibPerSecond": 44.34868475643136,
           "history": 1000
         },
         "thrush": {
-          "medianWallNanoseconds": 3202292,
+          "medianWallNanoseconds": 3127500,
           "roundMedianWallNanoseconds": [
-            3292375,
-            3202292,
-            3155459,
-            3297916,
-            3150542
+            3300000,
+            3097375,
+            3094375,
+            3101125,
+            3151458
           ],
           "samples": 15,
-          "mibPerSecond": 341.2416224654055,
+          "mibPerSecond": 349.40217991622325,
           "history": 1000,
           "allocations": 3673
         },
         "xterm-node": {
-          "medianWallNanoseconds": 19379458,
+          "medianWallNanoseconds": 18874916,
           "roundMedianWallNanoseconds": [
-            19379458,
-            19200125,
-            19367458,
-            20201125,
-            18756583
+            20915875,
+            18874916,
+            18397208,
+            18564416,
+            18814916
           ],
           "samples": 15,
-          "mibPerSecond": 56.387300289202535,
+          "mibPerSecond": 57.89457911696075,
           "history": 1000
         },
         "ghostty": {
-          "medianWallNanoseconds": 3462416,
+          "medianWallNanoseconds": 3449583,
           "roundMedianWallNanoseconds": [
-            4467583,
-            3461333,
-            3459833,
-            3445583,
-            3465416
+            4583666,
+            3463916,
+            3372791,
+            3413333,
+            3442333
           ],
           "samples": 15,
-          "mibPerSecond": 315.6048602155224,
+          "mibPerSecond": 316.77896072887313,
           "history": 784,
           "allocations": 134
         }
@@ -180,17 +180,17 @@
       "fastestXterm": "xterm-node",
       "speedup": {
         "ghostty": {
-          "median": 1.0964595008206413,
+          "median": 1.1006757225200532,
           "roundRange": [
-            1.04477585238678,
-            1.3569484035081059
+            1.0899748737628763,
+            1.3889896969696969
           ]
         },
         "xterm": {
-          "median": 5.9957446104227845,
+          "median": 5.986348825023177,
           "roundRange": [
-            5.886163635673336,
-            6.1377625251983945
+            5.945371197737831,
+            6.338143939393939
           ]
         }
       },
@@ -202,74 +202,74 @@
       "rows": 60,
       "cores": {
         "xterm-bun": {
-          "medianWallNanoseconds": 27428334,
+          "medianWallNanoseconds": 26571125,
           "roundMedianWallNanoseconds": [
-            27494750,
-            28688291,
-            26223750,
-            26009500,
-            27428334
+            29730333,
+            26812334,
+            26571125,
+            26521333,
+            26333709
           ],
           "samples": 15,
-          "mibPerSecond": 39.84038249235219,
+          "mibPerSecond": 41.125669977766776,
           "history": 1000
         },
         "ghostty": {
-          "medianWallNanoseconds": 5990916,
+          "medianWallNanoseconds": 6035541,
           "roundMedianWallNanoseconds": [
-            6007000,
-            5960083,
-            6006458,
-            5994208,
-            5970000
+            6210708,
+            5850333,
+            6081208,
+            5974000,
+            6035541
           ],
           "samples": 15,
-          "mibPerSecond": 182.40204297439462,
+          "mibPerSecond": 181.05341636946685,
           "history": 843,
           "allocations": 140
         },
         "thrush": {
-          "medianWallNanoseconds": 3197334,
+          "medianWallNanoseconds": 3141000,
           "roundMedianWallNanoseconds": [
-            3225875,
-            3210208,
-            3197041,
-            3197334,
-            3188125
+            3349208,
+            3127459,
+            3135167,
+            3140584,
+            3340542
           ],
           "samples": 15,
-          "mibPerSecond": 341.7707745540467,
+          "mibPerSecond": 347.9004513492481,
           "history": 1000,
           "allocations": 3935
         },
         "xterm-node": {
-          "medianWallNanoseconds": 20833459,
+          "medianWallNanoseconds": 20702167,
           "roundMedianWallNanoseconds": [
-            20834583,
-            21847500,
-            20657084,
-            20833459,
-            20497083
+            21764708,
+            20559000,
+            19984166,
+            20674583,
+            21026750
           ],
           "samples": 15,
-          "mibPerSecond": 52.451938858928244,
+          "mibPerSecond": 52.78458615892666,
           "history": 1000
         }
       },
       "fastestXterm": "xterm-node",
       "speedup": {
         "ghostty": {
-          "median": 1.8725740050970399,
+          "median": 1.870634595049847,
           "roundRange": [
-            1.8566033727409563,
-            1.8787553866215667
+            1.8067550116118882,
+            1.9396759407074646
           ]
         },
         "xterm": {
-          "median": 6.4613134457768915,
+          "median": 6.4984641145011,
           "roundRange": [
-            6.4291967849441285,
-            6.805633778247391
+            6.294412703088301,
+            6.583037740751402
           ]
         }
       },
@@ -291,74 +291,74 @@
       "rows": 24,
       "cores": {
         "thrush": {
-          "medianWallNanoseconds": 2192542,
+          "medianWallNanoseconds": 2161709,
           "roundMedianWallNanoseconds": [
-            2191375,
-            2431958,
-            2221792,
-            2184709,
-            2188875
+            2375334,
+            2151208,
+            2147959,
+            2153583,
+            2190166
           ],
           "samples": 15,
-          "mibPerSecond": 465.78605708080505,
+          "mibPerSecond": 472.4296809441338,
           "history": 101,
           "allocations": 6987
         },
         "xterm-node": {
-          "medianWallNanoseconds": 18219500,
+          "medianWallNanoseconds": 17822583,
           "roundMedianWallNanoseconds": [
-            17870750,
-            19071667,
-            18219500,
-            17855875,
-            18010750
+            19608000,
+            17786708,
+            17822583,
+            17708291,
+            17799917
           ],
           "samples": 15,
-          "mibPerSecond": 56.052882524990395,
+          "mibPerSecond": 57.30120562008675,
           "history": 101
         },
         "ghostty": {
-          "medianWallNanoseconds": 2854041,
+          "medianWallNanoseconds": 2814416,
           "roundMedianWallNanoseconds": [
-            2845500,
-            3037458,
-            2852750,
-            2853500,
-            2868833
+            2957750,
+            2802041,
+            2813041,
+            2789750,
+            2842041
           ],
           "samples": 15,
-          "mibPerSecond": 357.82789846539083,
+          "mibPerSecond": 362.8658638822628,
           "history": 101,
           "allocations": 1374
         },
         "xterm-bun": {
-          "medianWallNanoseconds": 17863542,
+          "medianWallNanoseconds": 17615125,
           "roundMedianWallNanoseconds": [
-            17863542,
-            17005208,
-            17213250,
-            18252125,
-            17989708
+            18645583,
+            17615125,
+            17515667,
+            16595792,
+            17462917
           ],
           "samples": 15,
-          "mibPerSecond": 57.169820697600876,
+          "mibPerSecond": 57.97605711932572,
           "history": 101
         }
       },
       "fastestXterm": "xterm-bun",
       "speedup": {
         "ghostty": {
-          "median": 1.2984998003536592,
+          "median": 1.2976372567193537,
           "roundRange": [
-            1.2489763392295425,
-            1.3106426817429044
+            1.2451933075516959,
+            1.3096344017739632
           ]
         },
         "xterm": {
-          "median": 8.151750385032228,
+          "median": 7.973330332038759,
           "roundRange": [
-            6.99239378311632,
-            8.35448794324553
+            7.706130666893266,
+            8.188480611823682
           ]
         }
       },
@@ -370,56 +370,56 @@
       "rows": 60,
       "cores": {
         "xterm-node": {
-          "medianWallNanoseconds": 35731584,
+          "medianWallNanoseconds": 35564083,
           "roundMedianWallNanoseconds": [
-            35731584,
-            35696167,
-            35786542,
-            35690250,
-            36124000
+            38644750,
+            35315875,
+            35378666,
+            35161667,
+            35564083
           ],
           "samples": 15,
-          "mibPerSecond": 28.581310393741923,
+          "mibPerSecond": 28.715923679631004,
           "history": 65
         },
         "xterm-bun": {
-          "medianWallNanoseconds": 30917875,
+          "medianWallNanoseconds": 29090250,
           "roundMedianWallNanoseconds": [
-            30914291,
-            31027792,
-            29572042,
-            29467917,
-            32619042
+            31117250,
+            29090250,
+            28852000,
+            28601000,
+            28421584
           ],
           "samples": 15,
-          "mibPerSecond": 33.0312317118839,
+          "mibPerSecond": 35.10645295808948,
           "history": 65
         },
         "thrush": {
-          "medianWallNanoseconds": 2365916,
+          "medianWallNanoseconds": 2316917,
           "roundMedianWallNanoseconds": [
-            2366042,
-            2357750,
-            2360750,
-            2365916,
-            2479542
+            2306417,
+            2380292,
+            2310666,
+            2315583,
+            2330792
           ],
           "samples": 15,
-          "mibPerSecond": 431.65331869942236,
+          "mibPerSecond": 440.7820794461185,
           "history": 65,
           "allocations": 7854
         },
         "ghostty": {
-          "medianWallNanoseconds": 4194291,
+          "medianWallNanoseconds": 4138250,
           "roundMedianWallNanoseconds": [
-            4221500,
-            4188791,
-            4186833,
-            4194291,
-            4394250
+            4105000,
+            4168958,
+            4138083,
+            4335750,
+            4120416
           ],
           "samples": 15,
-          "mibPerSecond": 243.48703825367923,
+          "mibPerSecond": 246.784387884749,
           "history": 101,
           "allocations": 1374
         }
@@ -427,17 +427,17 @@
       "fastestXterm": "xterm-bun",
       "speedup": {
         "ghostty": {
-          "median": 1.7735181616011861,
+          "median": 1.7798169194902742,
           "roundRange": [
-            1.7722022857447062,
-            1.7842033235251107
+            1.75144814165657,
+            1.8724226253172527
           ]
         },
         "xterm": {
-          "median": 13.065825120602256,
+          "median": 12.351533069641642,
           "roundRange": [
-            12.455183108783237,
-            13.159916021630792
+            12.193959821382602,
+            13.491597573205539
           ]
         }
       },
@@ -470,56 +470,56 @@
       "rows": 24,
       "cores": {
         "xterm-bun": {
-          "medianWallNanoseconds": 15616584,
+          "medianWallNanoseconds": 15366375,
           "roundMedianWallNanoseconds": [
-            15581625,
-            15920000,
-            15312750,
-            15555375,
-            15616584
+            15366375,
+            15685125,
+            15155417,
+            15095583,
+            15825209
           ],
           "samples": 15,
-          "mibPerSecond": 65.10806681425477,
+          "mibPerSecond": 66.16821433047299,
           "history": 267
         },
         "xterm-node": {
-          "medianWallNanoseconds": 16212500,
+          "medianWallNanoseconds": 16003958,
           "roundMedianWallNanoseconds": [
-            16589458,
-            16064459,
-            17108625,
-            16138291,
-            15959167
+            16170416,
+            16469042,
+            15786291,
+            15718750,
+            15843416
           ],
           "samples": 15,
-          "mibPerSecond": 62.714917161598876,
+          "mibPerSecond": 63.53213339365312,
           "history": 267
         },
         "ghostty": {
-          "medianWallNanoseconds": 3718416,
+          "medianWallNanoseconds": 3641750,
           "roundMedianWallNanoseconds": [
-            3751583,
-            3730291,
-            3718416,
-            3703666,
-            3707958
+            3634125,
+            3861291,
+            3635916,
+            3644458,
+            3643166
           ],
           "samples": 15,
-          "mibPerSecond": 273.44051727467337,
+          "mibPerSecond": 279.19697795906416,
           "history": 267,
           "allocations": 475
         },
         "thrush": {
-          "medianWallNanoseconds": 3484250,
+          "medianWallNanoseconds": 3397125,
           "roundMedianWallNanoseconds": [
-            3484250,
-            3574708,
-            3596708,
-            3457375,
-            3439583
+            3384125,
+            3602250,
+            3391333,
+            3441500,
+            3382208
           ],
           "samples": 15,
-          "mibPerSecond": 291.8176349235623,
+          "mibPerSecond": 299.3017903322433,
           "history": 267,
           "allocations": 3318
         }
@@ -527,17 +527,17 @@
       "fastestXterm": "xterm-bun",
       "speedup": {
         "ghostty": {
-          "median": 1.0712364149101559,
+          "median": 1.0721200188834301,
           "roundRange": [
-            1.033838721408577,
-            1.0780254466893224
+            1.0589737033270377,
+            1.077156106306886
           ]
         },
         "xterm": {
-          "median": 4.4720169333429,
+          "median": 4.468867256621511,
           "roundRange": [
-            4.257434854316781,
-            4.540255025100427
+            4.354257755569436,
+            4.678957946997937
           ]
         }
       },
@@ -549,56 +549,56 @@
       "rows": 60,
       "cores": {
         "xterm-bun": {
-          "medianWallNanoseconds": 17261125,
+          "medianWallNanoseconds": 20581833,
           "roundMedianWallNanoseconds": [
-            17031000,
-            17280834,
-            16802875,
-            17366666,
-            17261125
+            20675917,
+            20865917,
+            20581833,
+            20155333,
+            20333167
           ],
           "samples": 15,
-          "mibPerSecond": 58.90494359333021,
+          "mibPerSecond": 49.40111964189107,
           "history": 231
         },
         "ghostty": {
-          "medianWallNanoseconds": 4322416,
+          "medianWallNanoseconds": 4229666,
           "roundMedianWallNanoseconds": [
-            4290500,
-            4334958,
-            4327000,
-            4512583,
-            4316000
+            4362416,
+            4424875,
+            4229666,
+            4221333,
+            4224875
           ],
           "samples": 15,
-          "mibPerSecond": 235.2308510986499,
+          "mibPerSecond": 240.38909797663027,
           "history": 231,
           "allocations": 477
         },
         "xterm-node": {
-          "medianWallNanoseconds": 22932958,
+          "medianWallNanoseconds": 22621292,
           "roundMedianWallNanoseconds": [
-            22932958,
-            22669042,
-            23300958,
-            23165500,
-            22621625
+            23169708,
+            24259375,
+            22366958,
+            22621292,
+            22479125
           ],
           "samples": 15,
-          "mibPerSecond": 44.33643468419651,
+          "mibPerSecond": 44.94728216595329,
           "history": 231
         },
         "thrush": {
-          "medianWallNanoseconds": 3510584,
+          "medianWallNanoseconds": 3548333,
           "roundMedianWallNanoseconds": [
-            3506875,
-            3510250,
-            3510500,
-            3592458,
-            3514833
+            3556708,
+            3587709,
+            3554417,
+            3445125,
+            3448792
           ],
           "samples": 15,
-          "mibPerSecond": 289.6286186236882,
+          "mibPerSecond": 286.5473997176764,
           "history": 231,
           "allocations": 3318
         }
@@ -606,17 +606,17 @@
       "fastestXterm": "xterm-bun",
       "speedup": {
         "ghostty": {
-          "median": 1.232587950434411,
+          "median": 1.2253061935343421,
           "roundRange": [
-            1.2234539297807878,
-            1.2561268635569296
+            1.1899746146836456,
+            1.2333427822602112
           ]
         },
         "xterm": {
-          "median": 4.856460523970772,
+          "median": 5.81594465994873,
           "roundRange": [
-            4.7864620424440965,
-            4.922963891460722
+            5.790494756242726,
+            5.89573595624207
           ]
         }
       },
@@ -628,74 +628,74 @@
       "rows": 24,
       "cores": {
         "ghostty": {
-          "medianWallNanoseconds": 946416,
+          "medianWallNanoseconds": 918083,
           "roundMedianWallNanoseconds": [
-            1100833,
-            946291,
-            939416,
-            963458,
-            942375
+            1010000,
+            911666,
+            928750,
+            919875,
+            907416
           ],
           "samples": 15,
-          "mibPerSecond": 1056.676253476644,
+          "mibPerSecond": 1089.2863859916276,
           "history": 828,
           "allocations": 2
         },
         "thrush": {
-          "medianWallNanoseconds": 819750,
+          "medianWallNanoseconds": 796291,
           "roundMedianWallNanoseconds": [
-            879833,
-            810916,
-            815000,
-            817375,
-            824834
+            846292,
+            790958,
+            794750,
+            814916,
+            791833
           ],
           "samples": 15,
-          "mibPerSecond": 1219.9515865939024,
+          "mibPerSecond": 1255.8917696047697,
           "history": 1000,
           "allocations": 1035
         },
         "xterm-bun": {
-          "medianWallNanoseconds": 13780667,
+          "medianWallNanoseconds": 13690625,
           "roundMedianWallNanoseconds": [
-            13929750,
-            13647667,
-            13780667,
-            14180000,
-            13912125
+            14360125,
+            13690625,
+            13658209,
+            13694625,
+            13671292
           ],
           "samples": 15,
-          "mibPerSecond": 72.56944189351296,
+          "mibPerSecond": 73.0467245367068,
           "history": 1000
         },
         "xterm-node": {
-          "medianWallNanoseconds": 11514958,
+          "medianWallNanoseconds": 11377333,
           "roundMedianWallNanoseconds": [
-            11776625,
-            11442500,
-            11660292,
-            11267167,
-            11514958
+            10894209,
+            11377333,
+            11479833,
+            11433458,
+            11659833
           ],
           "samples": 15,
-          "mibPerSecond": 86.84836827979325,
+          "mibPerSecond": 87.89892263066851,
           "history": 1000
         }
       },
       "fastestXterm": "xterm-node",
       "speedup": {
         "ghostty": {
-          "median": 1.166940842208071,
+          "median": 1.1526098730906065,
           "roundRange": [
-            1.1425026126469084,
-            1.2511840315150715
+            1.1287973238959599,
+            1.1934415071866449
           ]
         },
         "xterm": {
-          "median": 13.960333836868994,
+          "median": 14.384244169728355,
           "roundRange": [
-            13.385068530050589,
-            14.307106748466257
+            12.87287248372902,
+            14.725116280831942
           ]
         }
       },
@@ -707,56 +707,56 @@
       "rows": 60,
       "cores": {
         "xterm-node": {
-          "medianWallNanoseconds": 10130292,
+          "medianWallNanoseconds": 10377583,
           "roundMedianWallNanoseconds": [
-            10051208,
-            10470208,
-            10062625,
-            10040000,
-            10130292
+            10502583,
+            10061458,
+            10431542,
+            10286291,
+            10377583
           ],
           "samples": 15,
-          "mibPerSecond": 98.71929783567458,
+          "mibPerSecond": 96.36688168240636,
           "history": 1000
         },
         "xterm-bun": {
-          "medianWallNanoseconds": 8268709,
+          "medianWallNanoseconds": 8127917,
           "roundMedianWallNanoseconds": [
-            8140916,
-            8242292,
-            8521250,
-            8268709,
-            8358458
+            7956042,
+            8298375,
+            8039584,
+            8127917,
+            8336250
           ],
           "samples": 15,
-          "mibPerSecond": 120.94455290545979,
+          "mibPerSecond": 123.03955775020236,
           "history": 1000
         },
         "ghostty": {
-          "medianWallNanoseconds": 870125,
+          "medianWallNanoseconds": 857625,
           "roundMedianWallNanoseconds": [
-            860750,
-            886083,
-            865875,
-            888500,
-            844208
+            866833,
+            881250,
+            848208,
+            851750,
+            858083
           ],
           "samples": 15,
-          "mibPerSecond": 1149.3237329238345,
+          "mibPerSecond": 1166.0752812830217,
           "history": 964,
           "allocations": 9
         },
         "thrush": {
-          "medianWallNanoseconds": 667833,
+          "medianWallNanoseconds": 660250,
           "roundMedianWallNanoseconds": [
-            662417,
-            699875,
-            671875,
-            667833,
-            662208
+            693459,
+            651250,
+            675959,
+            660250,
+            650417
           ],
           "samples": 15,
-          "mibPerSecond": 1497.4631578708324,
+          "mibPerSecond": 1514.6615874446823,
           "history": 1000,
           "allocations": 1071
         }
@@ -764,17 +764,17 @@
       "fastestXterm": "xterm-bun",
       "speedup": {
         "ghostty": {
-          "median": 1.2887441860465116,
+          "median": 1.2900416508898145,
           "roundRange": [
-            1.266058939096267,
-            1.3304224259657729
+            1.250013338928473,
+            1.3531669865642995
           ]
         },
         "xterm": {
-          "median": 12.381402236786741,
+          "median": 12.31036274138584,
           "roundRange": [
-            11.776805858188963,
-            12.682790697674418
+            11.472981099098865,
+            12.81677754425238
           ]
         }
       },
@@ -786,56 +786,56 @@
       "rows": 24,
       "cores": {
         "ghostty": {
-          "medianWallNanoseconds": 6235208,
+          "medianWallNanoseconds": 6113375,
           "roundMedianWallNanoseconds": [
-            6195375,
-            6387666,
-            6161666,
-            6593375,
-            6235208
+            6226666,
+            6313083,
+            6070208,
+            6102625,
+            6071500
           ],
           "samples": 15,
-          "mibPerSecond": 160.50055689950958,
+          "mibPerSecond": 163.69916067381396,
           "history": 578,
           "allocations": 6
         },
         "xterm-node": {
-          "medianWallNanoseconds": 13960084,
+          "medianWallNanoseconds": 13415041,
           "roundMedianWallNanoseconds": [
-            13650625,
-            13960084,
-            13922708,
-            14291500,
-            14128625
+            13555708,
+            13281334,
+            13531500,
+            13332000,
+            13415041
           ],
           "samples": 15,
-          "mibPerSecond": 71.686843459128,
+          "mibPerSecond": 74.59942585224132,
           "history": 1000
         },
         "xterm-bun": {
-          "medianWallNanoseconds": 17360208,
+          "medianWallNanoseconds": 17301125,
           "roundMedianWallNanoseconds": [
-            17396416,
-            17199250,
-            16980750,
-            17485750,
-            17360208
+            17122750,
+            17800041,
+            17959750,
+            17301125,
+            17035375
           ],
           "samples": 15,
-          "mibPerSecond": 57.64644964992801,
+          "mibPerSecond": 57.84331113637277,
           "history": 1000
         },
         "thrush": {
-          "medianWallNanoseconds": 4508750,
+          "medianWallNanoseconds": 4547958,
           "roundMedianWallNanoseconds": [
-            4505000,
-            4502250,
-            4480333,
-            4718042,
-            4565583
+            4579333,
+            4548709,
+            4494875,
+            4523417,
+            4546209
           ],
           "samples": 15,
-          "mibPerSecond": 221.9582714464713,
+          "mibPerSecond": 220.04476654891653,
           "history": 1000,
           "allocations": 3083
         }
@@ -843,17 +843,17 @@
       "fastestXterm": "xterm-node",
       "speedup": {
         "ghostty": {
-          "median": 1.3752696507156945,
+          "median": 1.350473149976362,
           "roundRange": [
-            1.3656980937593293,
-            1.4187719473596534
+            1.3355083323270003,
+            1.387884562411005
           ]
         },
         "xterm": {
-          "median": 3.094593833909054,
+          "median": 2.950819243022043,
           "roundRange": [
-            3.029116739528813,
-            3.107516338629294
+            2.9198029594770736,
+            3.010428543619122
           ]
         }
       },
@@ -865,74 +865,74 @@
       "rows": 60,
       "cores": {
         "ghostty": {
-          "medianWallNanoseconds": 6901583,
+          "medianWallNanoseconds": 7001833,
           "roundMedianWallNanoseconds": [
-            6924083,
-            6897291,
-            6877666,
-            6881375,
-            6918125
+            7190083,
+            7045333,
+            6797333,
+            7005916,
+            6783375
           ],
           "samples": 15,
-          "mibPerSecond": 145.0035964769644,
+          "mibPerSecond": 142.92748147296248,
           "history": 935,
           "allocations": 15
         },
         "thrush": {
-          "medianWallNanoseconds": 4527042,
+          "medianWallNanoseconds": 4511833,
           "roundMedianWallNanoseconds": [
-            4530917,
-            4530875,
-            4522083,
-            4519917,
-            4598000
+            4687083,
+            4542959,
+            4443333,
+            4436583,
+            4511833
           ],
           "samples": 15,
-          "mibPerSecond": 221.06142518321616,
+          "mibPerSecond": 221.80660418598768,
           "history": 1000,
           "allocations": 3191
         },
         "xterm-node": {
-          "medianWallNanoseconds": 13975334,
+          "medianWallNanoseconds": 14324125,
           "roundMedianWallNanoseconds": [
-            14021625,
-            14019125,
-            13805959,
-            13601959,
-            13975334
+            14449333,
+            14438625,
+            14808875,
+            14168416,
+            13796500
           ],
           "samples": 15,
-          "mibPerSecond": 71.60861818288402,
+          "mibPerSecond": 69.86495554767062,
           "history": 1000
         },
         "xterm-bun": {
-          "medianWallNanoseconds": 17051708,
+          "medianWallNanoseconds": 16780542,
           "roundMedianWallNanoseconds": [
-            17247083,
-            17051708,
-            17112167,
-            16832208,
-            16833125
+            16665750,
+            16804958,
+            16771334,
+            16919125,
+            16780542
           ],
           "samples": 15,
-          "mibPerSecond": 58.68939090349644,
+          "mibPerSecond": 59.637785024123616,
           "history": 1000
         }
       },
       "fastestXterm": "xterm-node",
       "speedup": {
         "ghostty": {
-          "median": 1.5222867547659116,
+          "median": 1.5340208398272444,
           "roundRange": [
-            1.5045943888647237,
-            1.5281857955023233
+            1.5034632265866223,
+            1.5791242945302726
           ]
         },
         "xterm": {
-          "median": 3.0530087572474898,
+          "median": 3.1782424186526885,
           "roundRange": [
-            3.0093382245735927,
-            3.0946550113365574
+            3.057848107410004,
+            3.332830332545411
           ]
         }
       },
@@ -944,74 +944,74 @@
       "rows": 24,
       "cores": {
         "ghostty": {
-          "medianWallNanoseconds": 2830333,
+          "medianWallNanoseconds": 2767958,
           "roundMedianWallNanoseconds": [
-            2796958,
-            2820333,
-            2922666,
-            2851875,
-            2830333
+            2891583,
+            2750166,
+            2763916,
+            2984500,
+            2750333
           ],
           "samples": 15,
-          "mibPerSecond": 353.32879451734345,
+          "mibPerSecond": 361.2909397370394,
           "history": 671,
           "allocations": 2
         },
         "thrush": {
-          "medianWallNanoseconds": 2805500,
+          "medianWallNanoseconds": 2751125,
           "roundMedianWallNanoseconds": [
-            2799333,
-            2805125,
-            2839333,
-            2834833,
-            2802333
+            2758084,
+            2749250,
+            2747875,
+            2929375,
+            2748458
           ],
           "samples": 15,
-          "mibPerSecond": 356.4562990456804,
+          "mibPerSecond": 363.5015300913831,
           "history": 1000,
           "allocations": 1035
         },
         "xterm-node": {
-          "medianWallNanoseconds": 12172750,
+          "medianWallNanoseconds": 12228458,
           "roundMedianWallNanoseconds": [
-            12172750,
-            12092000,
-            12303375,
-            12417708,
-            12049417
+            12398541,
+            11793458,
+            11888708,
+            12514833,
+            11943459
           ],
           "samples": 15,
-          "mibPerSecond": 82.15383926989844,
+          "mibPerSecond": 81.77957899292423,
           "history": 1000
         },
         "xterm-bun": {
-          "medianWallNanoseconds": 13271958,
+          "medianWallNanoseconds": 13457750,
           "roundMedianWallNanoseconds": [
-            13292250,
-            13368667,
-            13091334,
-            13209625,
-            12972500
+            13609625,
+            12869459,
+            13023084,
+            13505208,
+            12933792
           ],
           "samples": 15,
-          "mibPerSecond": 75.34970702684986,
+          "mibPerSecond": 74.30946086624111,
           "history": 1000
         }
       },
       "fastestXterm": "xterm-node",
       "speedup": {
         "ghostty": {
-          "median": 1.006011641602874,
+          "median": 1.005837601783196,
           "roundRange": [
-            0.9991515836093813,
-            1.0293494986322491
+            1.0003331817768482,
+            1.04840280426557
           ]
         },
         "xterm": {
-          "median": 4.33319198558253,
+          "median": 4.326509757539918,
           "roundRange": [
-            4.2997805756846175,
-            4.380401949603381
+            4.272185363772135,
+            4.495345682002434
           ]
         }
       },
@@ -1023,56 +1023,56 @@
       "rows": 60,
       "cores": {
         "thrush": {
-          "medianWallNanoseconds": 2688833,
+          "medianWallNanoseconds": 2613542,
           "roundMedianWallNanoseconds": [
-            2689625,
-            2661583,
-            2713666,
-            2659833,
-            2659417
+            2706500,
+            2607833,
+            2612625,
+            2813417,
+            2611084
           ],
           "samples": 15,
-          "mibPerSecond": 371.9227437972742,
+          "mibPerSecond": 382.6371058787868,
           "history": 1000,
           "allocations": 1071
         },
         "xterm-node": {
-          "medianWallNanoseconds": 12041333,
+          "medianWallNanoseconds": 11770292,
           "roundMedianWallNanoseconds": [
-            12071625,
-            11911084,
-            11712416,
-            12048958,
-            12041333
+            11641000,
+            11740459,
+            11945500,
+            12091833,
+            11388083
           ],
           "samples": 15,
-          "mibPerSecond": 83.05045188706734,
+          "mibPerSecond": 84.96290040830391,
           "history": 1000
         },
         "xterm-bun": {
-          "medianWallNanoseconds": 11203750,
+          "medianWallNanoseconds": 10932333,
           "roundMedianWallNanoseconds": [
-            11137208,
-            11203750,
-            11230375,
-            11136542,
-            11570375
+            10842791,
+            11120792,
+            10845250,
+            12128542,
+            10932333
           ],
           "samples": 15,
-          "mibPerSecond": 89.25923436105377,
+          "mibPerSecond": 91.47527311623752,
           "history": 1000
         },
         "ghostty": {
-          "medianWallNanoseconds": 2812166,
+          "medianWallNanoseconds": 2757750,
           "roundMedianWallNanoseconds": [
-            2800458,
-            2792583,
-            2924958,
-            2805083,
-            2844833
+            2750083,
+            2760000,
+            2746083,
+            2964291,
+            2757750
           ],
           "samples": 15,
-          "mibPerSecond": 355.6113497470122,
+          "mibPerSecond": 362.62828282935595,
           "history": 833,
           "allocations": 9
         }
@@ -1080,17 +1080,17 @@
       "fastestXterm": "xterm-bun",
       "speedup": {
         "ghostty": {
-          "median": 1.054608691598307,
+          "median": 1.0536266042325044,
           "roundRange": [
-            1.0412076032904216,
-            1.0778621982218888
+            1.0161030851653428,
+            1.0583499786987893
           ]
         },
         "xterm": {
-          "median": 4.186932788637482,
+          "median": 4.186894408605775,
           "roundRange": [
-            4.138451452758003,
-            4.350718597346711
+            4.006203953445409,
+            4.310964922725639
           ]
         }
       },
@@ -1102,56 +1102,56 @@
       "rows": 24,
       "cores": {
         "xterm-node": {
-          "medianWallNanoseconds": 23891708,
+          "medianWallNanoseconds": 24191125,
           "roundMedianWallNanoseconds": [
-            23808708,
-            23818375,
-            23891708,
-            24098292,
-            24010166
+            23722833,
+            24660791,
+            24191125,
+            24338875,
+            23556958
           ],
           "samples": 15,
-          "mibPerSecond": 41.8921292420008,
+          "mibPerSecond": 41.37362439109982,
           "history": 0
         },
         "thrush": {
-          "medianWallNanoseconds": 4482417,
+          "medianWallNanoseconds": 4488500,
           "roundMedianWallNanoseconds": [
-            4531542,
-            4469458,
-            4488250,
-            4470125,
-            4481333
+            4391750,
+            4400292,
+            4526708,
+            4488500,
+            4538500
           ],
           "samples": 15,
-          "mibPerSecond": 223.28902450355346,
+          "mibPerSecond": 222.98641402431647,
           "history": 0,
           "allocations": 24
         },
         "xterm-bun": {
-          "medianWallNanoseconds": 21306083,
+          "medianWallNanoseconds": 21420083,
           "roundMedianWallNanoseconds": [
-            21451875,
-            21306083,
-            21172166,
-            21005708,
-            21273792
+            21420083,
+            20989167,
+            21543167,
+            21370916,
+            21668416
           ],
           "samples": 15,
-          "mibPerSecond": 46.97599832630637,
+          "mibPerSecond": 46.7259869790488,
           "history": 0
         },
         "ghostty": {
-          "medianWallNanoseconds": 5679833,
+          "medianWallNanoseconds": 5592458,
           "roundMedianWallNanoseconds": [
-            5666041,
-            5691791,
-            5661916,
-            5692166,
-            5762958
+            5737416,
+            5581833,
+            5757375,
+            5592458,
+            5564583
           ],
           "samples": 15,
-          "mibPerSecond": 176.21548368554932,
+          "mibPerSecond": 178.96862512836833,
           "history": 0,
           "allocations": 0
         }
@@ -1159,17 +1159,17 @@
       "fastestXterm": "xterm-bun",
       "speedup": {
         "ghostty": {
-          "median": 1.27337960347865,
+          "median": 1.2685142258741011,
           "roundRange": [
-            1.2503560598136352,
-            1.2859919135667892
+            1.2260841687782307,
+            1.306407696248648
           ]
         },
         "xterm": {
-          "median": 4.733901837387803,
+          "median": 4.769948676133311,
           "roundRange": [
-            4.699132127177652,
-            4.767039538127442
+            4.759124511676035,
+            4.8773457050150855
           ]
         }
       },
@@ -1181,56 +1181,56 @@
       "rows": 60,
       "cores": {
         "thrush": {
-          "medianWallNanoseconds": 4866208,
+          "medianWallNanoseconds": 4910791,
           "roundMedianWallNanoseconds": [
-            4865584,
-            4869292,
-            4865000,
-            4876417,
-            4859209
+            4911125,
+            4784541,
+            4778666,
+            4935417,
+            4967334
           ],
           "samples": 15,
-          "mibPerSecond": 205.6785323085541,
+          "mibPerSecond": 203.8112636738449,
           "history": 0,
           "allocations": 24
         },
         "xterm-node": {
-          "medianWallNanoseconds": 133666250,
+          "medianWallNanoseconds": 134176916,
           "roundMedianWallNanoseconds": [
-            133237292,
-            133393000,
-            133527084,
-            135621708,
-            134241417
+            131552958,
+            134166875,
+            136721917,
+            134954042,
+            133661542
           ],
           "samples": 15,
-          "mibPerSecond": 7.487862638086613,
+          "mibPerSecond": 7.459364465853012,
           "history": 0
         },
         "xterm-bun": {
-          "medianWallNanoseconds": 93104875,
+          "medianWallNanoseconds": 92541459,
           "roundMedianWallNanoseconds": [
-            93104875,
-            94755209,
-            92103375,
-            93388916,
-            92923125
+            90255250,
+            95169416,
+            92745750,
+            92541459,
+            92146625
           ],
           "samples": 15,
-          "mibPerSecond": 10.74996899301078,
+          "mibPerSecond": 10.815417545428417,
           "history": 0
         },
         "ghostty": {
-          "medianWallNanoseconds": 9372750,
+          "medianWallNanoseconds": 9203041,
           "roundMedianWallNanoseconds": [
-            9341125,
-            9504125,
-            9349125,
-            9420416,
-            9372750
+            9190625,
+            9450958,
+            9180875,
+            9193166,
+            9782083
           ],
           "samples": 15,
-          "mibPerSecond": 106.78557726901332,
+          "mibPerSecond": 108.7547604480024,
           "history": 0,
           "allocations": 0
         }
@@ -1238,17 +1238,17 @@
       "fastestXterm": "xterm-bun",
       "speedup": {
         "ghostty": {
-          "median": 1.928863319112226,
+          "median": 1.9212213199248493,
           "roundRange": [
-            1.9198363444141546,
-            1.9518494680540825
+            1.862692858577097,
+            1.97531132035445
           ]
         },
         "xterm": {
-          "median": 19.135395668844687,
+          "median": 18.750484305581473,
           "roundRange": [
-            18.9318345323741,
-            19.45975082209077
+            18.37771386393138,
+            19.89102319323839
           ]
         }
       },
@@ -1260,56 +1260,56 @@
       "rows": 24,
       "cores": {
         "xterm-node": {
-          "medianWallNanoseconds": 16181958,
+          "medianWallNanoseconds": 15931875,
           "roundMedianWallNanoseconds": [
-            16181958,
-            15975500,
-            16372959,
-            16222792,
-            16147125
+            15799875,
+            15931875,
+            16375000,
+            15839875,
+            16044167
           ],
           "samples": 15,
-          "mibPerSecond": 61.79786713186874,
+          "mibPerSecond": 62.76790964136239,
           "history": 1000
         },
         "xterm-bun": {
-          "medianWallNanoseconds": 15457333,
+          "medianWallNanoseconds": 15844916,
           "roundMedianWallNanoseconds": [
-            15348916,
-            15457333,
-            15723834,
-            15521083,
-            15063333
+            16080125,
+            15066791,
+            16445167,
+            15345375,
+            15188125
           ],
           "samples": 15,
-          "mibPerSecond": 64.6948920889186,
+          "mibPerSecond": 63.11238825232525,
           "history": 1000
         },
         "ghostty": {
-          "medianWallNanoseconds": 2351666,
+          "medianWallNanoseconds": 2305583,
           "roundMedianWallNanoseconds": [
-            2351666,
-            2351083,
-            2351916,
-            2347000,
-            2377125
+            2302791,
+            2412166,
+            2447000,
+            2302083,
+            2301666
           ],
           "samples": 15,
-          "mibPerSecond": 425.2349144893367,
+          "mibPerSecond": 433.7343268134266,
           "history": 680,
           "allocations": 2
         },
         "thrush": {
-          "medianWallNanoseconds": 2102042,
+          "medianWallNanoseconds": 2094708,
           "roundMedianWallNanoseconds": [
-            2084750,
-            2100792,
-            2102042,
-            2103000,
-            2113959
+            2066917,
+            2097000,
+            2209792,
+            2051666,
+            2120875
           ],
           "samples": 15,
-          "mibPerSecond": 475.73287803834575,
+          "mibPerSecond": 477.39851588740794,
           "history": 1000,
           "allocations": 1035
         }
@@ -1317,17 +1317,17 @@
       "fastestXterm": "xterm-bun",
       "speedup": {
         "ghostty": {
-          "median": 1.1191412572020456,
+          "median": 1.1141187575504967,
           "roundRange": [
-            1.1160247265810745,
-            1.1280326178198825
+            1.0852435904992044,
+            1.1502937529804482
           ]
         },
         "xterm": {
-          "median": 7.3624731982252065,
+          "median": 7.441952455253707,
           "roundRange": [
-            7.125650497478901,
-            7.480266331500513
+            7.161254199328107,
+            7.77976328996278
           ]
         }
       },
@@ -1339,56 +1339,56 @@
       "rows": 60,
       "cores": {
         "thrush": {
-          "medianWallNanoseconds": 2110208,
+          "medianWallNanoseconds": 2063000,
           "roundMedianWallNanoseconds": [
-            2112750,
-            2110208,
-            2106500,
-            2092834,
-            2134875
+            2058209,
+            2076583,
+            2053833,
+            2060000,
+            2079625
           ],
           "samples": 15,
-          "mibPerSecond": 473.89190564033515,
+          "mibPerSecond": 484.73605933954457,
           "history": 1000,
           "allocations": 1071
         },
         "xterm-bun": {
-          "medianWallNanoseconds": 19773916,
+          "medianWallNanoseconds": 19773042,
           "roundMedianWallNanoseconds": [
-            18153458,
-            20523125,
-            18299833,
-            19892542,
-            20274542
+            19634167,
+            20130208,
+            20594333,
+            19535583,
+            19773042
           ],
           "samples": 15,
-          "mibPerSecond": 50.57220281594604,
+          "mibPerSecond": 50.57443818798748,
           "history": 1000
         },
         "xterm-node": {
-          "medianWallNanoseconds": 18733000,
+          "medianWallNanoseconds": 18500250,
           "roundMedianWallNanoseconds": [
-            18624250,
-            18832209,
-            18763333,
-            18590792,
-            18733000
+            18299584,
+            18603125,
+            18391334,
+            18757583,
+            18500250
           ],
           "samples": 15,
-          "mibPerSecond": 53.38229276770835,
+          "mibPerSecond": 54.053890645665895,
           "history": 1000
         },
         "ghostty": {
-          "medianWallNanoseconds": 3078708,
+          "medianWallNanoseconds": 3093333,
           "roundMedianWallNanoseconds": [
-            3072958,
-            3328416,
-            3080583,
-            3063958,
-            3046791
+            3048000,
+            3032625,
+            3093333,
+            3670291,
+            3144333
           ],
           "samples": 15,
-          "mibPerSecond": 324.814984213339,
+          "mibPerSecond": 323.2792882038502,
           "history": 900,
           "allocations": 9
         }
@@ -1396,17 +1396,17 @@
       "fastestXterm": "xterm-node",
       "speedup": {
         "ghostty": {
-          "median": 1.4624177545691905,
+          "median": 1.5061268369921021,
           "roundRange": [
-            1.427151940980151,
-            1.5772928545432487
+            1.4603919034298172,
+            1.7816946601941748
           ]
         },
         "xterm": {
-          "median": 8.88307051586509,
+          "median": 8.95463944731631,
           "roundRange": [
-            8.774752620176825,
-            8.924337790397914
+            8.891023214843585,
+            9.10562281553398
           ]
         }
       },
@@ -1418,56 +1418,56 @@
       "rows": 24,
       "cores": {
         "xterm-bun": {
-          "medianWallNanoseconds": 22569167,
+          "medianWallNanoseconds": 22542583,
           "roundMedianWallNanoseconds": [
-            22840334,
-            22538375,
-            22569167,
-            22219167,
-            22981750
+            22492083,
+            22542583,
+            22690041,
+            22603125,
+            22496167
           ],
           "samples": 15,
-          "mibPerSecond": 44.35636614529844,
+          "mibPerSecond": 44.40867468676445,
           "history": 0
         },
         "ghostty": {
-          "medianWallNanoseconds": 2084958,
+          "medianWallNanoseconds": 2101250,
           "roundMedianWallNanoseconds": [
-            2089666,
-            2098833,
-            2083750,
-            2080500,
-            2081500
+            2055000,
+            2051166,
+            2198541,
+            2101250,
+            2118208
           ],
           "samples": 15,
-          "mibPerSecond": 480.14695502086215,
+          "mibPerSecond": 476.42414517377125,
           "history": 0,
           "allocations": 0
         },
         "xterm-node": {
-          "medianWallNanoseconds": 27380416,
+          "medianWallNanoseconds": 27457000,
           "roundMedianWallNanoseconds": [
-            26808208,
-            28712500,
-            26768292,
-            27423000,
-            27637708
+            26472166,
+            26552458,
+            29942167,
+            27913125,
+            32646583
           ],
           "samples": 15,
-          "mibPerSecond": 36.56212655959598,
+          "mibPerSecond": 36.46014623033786,
           "history": 0
         },
         "thrush": {
-          "medianWallNanoseconds": 2899541,
+          "medianWallNanoseconds": 2844625,
           "roundMedianWallNanoseconds": [
-            2903375,
-            2898250,
-            2886292,
-            2920666,
-            2923917
+            2842666,
+            2837417,
+            2840959,
+            2919250,
+            2893666
           ],
           "samples": 15,
-          "mibPerSecond": 345.2567958329911,
+          "mibPerSecond": 351.9220407070833,
           "history": 0,
           "allocations": 21
         }
@@ -1475,17 +1475,17 @@
       "fastestXterm": "xterm-bun",
       "speedup": {
         "ghostty": {
-          "median": 0.7197368579670211,
+          "median": 0.7229129275124127,
           "roundRange": [
-            0.7118875125388306,
-            0.724172517898732
+            0.7197910422197482,
+            0.7738728366020066
           ]
         },
         "xterm": {
-          "median": 7.819433030337887,
+          "median": 7.912319984127576,
           "roundRange": [
-            7.607568616199182,
-            7.866821888319628
+            7.742784961890897,
+            7.9867541207036075
           ]
         }
       },
@@ -1497,74 +1497,74 @@
       "rows": 60,
       "cores": {
         "ghostty": {
-          "medianWallNanoseconds": 2792583,
+          "medianWallNanoseconds": 2756916,
           "roundMedianWallNanoseconds": [
-            2798916,
-            2787208,
-            2792583,
-            2793875,
-            2790791
+            2750458,
+            2756916,
+            2966041,
+            2803750,
+            2752625
           ],
           "samples": 15,
-          "mibPerSecond": 358.4803871707257,
+          "mibPerSecond": 363.11814906452963,
           "history": 0,
           "allocations": 0
         },
         "thrush": {
-          "medianWallNanoseconds": 2897459,
+          "medianWallNanoseconds": 2846042,
           "roundMedianWallNanoseconds": [
-            2881292,
-            2891208,
-            2902792,
-            2893125,
-            2898417
+            2836667,
+            2833542,
+            2849834,
+            2886375,
+            2878458
           ],
           "samples": 15,
-          "mibPerSecond": 345.504883777954,
+          "mibPerSecond": 351.7468242023086,
           "history": 0,
           "allocations": 21
         },
         "xterm-node": {
-          "medianWallNanoseconds": 30780166,
+          "medianWallNanoseconds": 32323583,
           "roundMedianWallNanoseconds": [
-            30660916,
-            30780166,
-            30175541,
-            33077041,
-            30694125
+            32638000,
+            30849666,
+            33397208,
+            32777833,
+            31313208
           ],
           "samples": 15,
-          "mibPerSecond": 32.523743863057355,
+          "mibPerSecond": 30.97076939293477,
           "history": 0
         },
         "xterm-bun": {
-          "medianWallNanoseconds": 30264958,
+          "medianWallNanoseconds": 28568833,
           "roundMedianWallNanoseconds": [
-            29343542,
-            30264958,
-            28633917,
-            28705791,
-            30989000
+            28314375,
+            28547042,
+            31022083,
+            28568833,
+            28537292
           ],
           "samples": 15,
-          "mibPerSecond": 33.07740374351045,
+          "mibPerSecond": 35.04120154457785,
           "history": 0
         }
       },
       "fastestXterm": "xterm-bun",
       "speedup": {
         "ghostty": {
-          "median": 0.9640288765111331,
+          "median": 0.9713741284483132,
           "roundRange": [
-            0.962033449175828,
-            0.971410047992359
+            0.9562845801467313,
+            1.040776761032397
           ]
         },
         "xterm": {
-          "median": 10.18416113326938,
+          "median": 9.981564632013557,
           "roundRange": [
-            9.864267574114852,
-            10.691698261499294
+            9.897824433762072,
+            10.885575440534431
           ]
         }
       },
