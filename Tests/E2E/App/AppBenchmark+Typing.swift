@@ -1,6 +1,9 @@
 import Foundation
 import QuartzCore
 import Thrush
+#if os(iOS)
+import UIKit
+#endif
 
 extension AppBenchmark {
     struct Key: Encodable {
@@ -25,10 +28,9 @@ extension AppBenchmark {
                             interval: Double) async throws -> Typing {
             let writes = InputWrites()
             await session.actor.trace(with: writes)
-            view.focusInput()
+            guard view.focusInput() else { throw Failure("The terminal couldn't take input focus for typing.") }
             let probe = try NativeInteractionProbe(view: view)
-            // Let the keyboard and layout settle before the first key.
-            try await Task.sleep(for: .milliseconds(450))
+            try await settle(view)
             var keys: [Key] = []
             var typed = ""
             for key in "abcdefghijklmnopqrst".map(String.init) {
@@ -57,6 +59,60 @@ extension AppBenchmark {
                           receiptToPresentationP95Milliseconds: p95(echoes),
                           keyToVisibleEchoP95Milliseconds: p95(presented.map { $0.frame.presentedTime! - $0.keyAt }),
                           overTwoDisplayIntervals: echoes.filter { $0 > 2 * interval }.count)
+        }
+
+        /// Waits until focusing the input has stopped moving the layout and the screen has taken the grid
+        /// it settled on. Otherwise the keyboard's resize can land between an echo and the frame that draws it.
+        @MainActor private static func settle(_ view: TerminalMetalView) async throws {
+            struct Layout: Equatable {
+                var frame: CGRect
+                var keyboard: CGRect?
+                var grid, screen: Terminal.Size?
+                var generation: UInt64?
+                var ready: Bool
+            }
+            func layout() -> Layout {
+                let frame = view.convert(view.bounds, to: nil)
+                var ready = view.gridSize != nil && view.gridSize == view.snapshot?.size
+                #if os(iOS)
+                // The keyboard covers at least the input's accessory row. While it moves, the view keeps its
+                // earlier height under the keyboard, and it ends where the keyboard begins once the grid follows.
+                var keyboard: CGRect?
+                if let root = view.window?.rootViewController?.viewIfLoaded,
+                   root.keyboardLayoutGuide.layoutFrame.height > root.safeAreaInsets.bottom + 1 {
+                    keyboard = root.convert(root.keyboardLayoutGuide.layoutFrame, to: nil)
+                }
+                ready = ready && keyboard.map { abs(frame.maxY - $0.minY) <= 1 } == true
+                #else
+                let keyboard: CGRect? = nil
+                #endif
+                return Layout(frame: frame, keyboard: keyboard, grid: view.gridSize, screen: view.snapshot?.size,
+                              generation: view.snapshot?.generation, ready: ready)
+            }
+            let deadline = CACurrentMediaTime() + 30
+            var last = layout()
+            var unchangedSince = CACurrentMediaTime()
+            var checks = 0
+            while true {
+                try await Task.sleep(for: .milliseconds(20))
+                let now = CACurrentMediaTime()
+                let next = layout()
+                if next != last || !next.ready {
+                    last = next
+                    unchangedSince = now
+                    checks = 0
+                } else {
+                    // A stalled main thread can't stand in for watching the layout hold still.
+                    checks += 1
+                    if checks >= 10, now - unchangedSince >= 0.3 { return }
+                }
+                guard now < deadline else {
+                    func describe(_ size: Terminal.Size?) -> String { size.map { "\($0.columns)×\($0.rows)" } ?? "none" }
+                    let edge = next.keyboard.map { "keyboard top \($0.minY), view bottom \(next.frame.maxY)" } ?? "no keyboard"
+                    throw Failure("The layout didn't settle within 30 s of focusing the terminal: \(edge), "
+                                  + "grid \(describe(next.grid)), screen \(describe(next.screen)).")
+                }
+            }
         }
 
         /// Waits for the screen to end with every typed key, and returns the generation that shows them.

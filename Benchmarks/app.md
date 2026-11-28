@@ -22,7 +22,7 @@ The view must then submit nothing for a second at the settled screen, nothing fo
 
 ## Typing
 
-After drawing, the app opens the sample's terminal on the same view against the mock server's `prompt` test, which echoes input. It types `a` through `t` through the native text responder, one key at a time. Each key records the responder action, the start of its WebSocket write, receipt of the echo, the frame's submission and the drawable's presentation. The next key waits until the screen shows the echo and its frame completes. The plan's budget is visible echo within two display intervals of receipt, at p95 under recorded load. Key to visible echo includes the mock server, so the table reports it separately.
+After drawing, the app opens the sample's terminal on the same view against the mock server's `prompt` test, which echoes input. Once focusing the input stops moving the layout and the screen has taken the settled grid, it types `a` through `t` through the native text responder, one key at a time. Each key records the responder action, the start of its WebSocket write, receipt of the echo, the frame's submission and the drawable's presentation. The next key waits until the screen shows the echo and its frame completes. The plan's budget is visible echo within two display intervals of receipt, at p95 under recorded load. Key to visible echo includes the mock server, so the table reports it separately.
 
 ## Finding plain-text links
 
