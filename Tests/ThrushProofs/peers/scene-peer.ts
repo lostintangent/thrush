@@ -313,6 +313,7 @@ const server = Bun.serve({
                     state.cols = control.cols;
                     state.rows = control.rows;
                     recordGrid("resize", state);
+                    socket.sendText(JSON.stringify({ type: "resize", cols: state.cols, rows: state.rows }));
                     if (state.scene === "editor") await draw(socket);
                     // Claude lays its prompt out again at a new width. The scene starts over with it.
                     if (state.scene === "links" && widthChanged) socket.sendBinary(encode(esc + "H" + esc + "2J" + esc + "3J" + buildLinks(state.cols)));

@@ -27,8 +27,8 @@ struct LifecycleCheck {
         let wide = Terminal.Size(columns: 18, rows: 3)
         try await first.sendResize(to: wide)
         try await first.sendResize(to: wide)
+        try await expectAnswer(first, to: wide)
         try await expectOutput(first, rows: ["old-only", "old.", ""])
-        guard await first.snapshot().size == wide else { throw Failure("Lost the active resize") }
 
         let beforeHide = await first.snapshot()
         try await resumeWithPendingRead(first)
@@ -60,7 +60,7 @@ struct LifecycleCheck {
         try expectRetained(beforeReclaim, in: await first.snapshot())
         try await checkpoint("replay")
         try await expectEditorReplay(first, row: "alt!A!B")
-        guard await first.snapshot().size == editorSize else { throw Failure("Lost the resize during replay") }
+        try await expectAnswer(first, to: editorSize)
         try await expectDisplacement(second)
         try await expectOutput(first, rows: ["alt!A!BR", "", ""])
         try await expectOutput(first, rows: ["one", "two", "shell$"])
@@ -154,6 +154,12 @@ struct LifecycleCheck {
         guard event == .output else { throw Failure("Expected output for \(rows), got \(event)") }
         let actual = await session.snapshot().rows.map(\.text)
         guard actual == rows else { throw Failure("Expected \(rows), got \(actual)") }
+    }
+
+    private func expectAnswer(_ session: SessionActor, to grid: Terminal.Size) async throws {
+        let event = try await session.nextEvent()
+        let size = await session.snapshot().size
+        guard event == .output, size == grid else { throw Failure("Expected the answer for \(grid), got \(event) at \(size)") }
     }
 
     private func expectEditorReplay(_ session: SessionActor, row: String) async throws {

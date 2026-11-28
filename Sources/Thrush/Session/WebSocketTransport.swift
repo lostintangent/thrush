@@ -9,7 +9,6 @@ final class WebSocketTransport: SessionActor.Transport {
         enum Kind: String, Decodable { case ready, resize, exit }
         let type: Kind
         let resumed: Bool?
-        let answersResize: Bool?
         let cols: Int?
         let rows: Int?
     }
@@ -19,13 +18,10 @@ final class WebSocketTransport: SessionActor.Transport {
         private let type: Kind
         private let cols: Int?
         private let rows: Int?
-        private let answer: Bool?
 
-        static func resize(_ size: Terminal.Size, answered: Bool) -> Self {
-            Self(type: .resize, cols: size.columns, rows: size.rows, answer: answered ? true : nil)
-        }
+        static func resize(_ size: Terminal.Size) -> Self { Self(type: .resize, cols: size.columns, rows: size.rows) }
 
-        static let close = Self(type: .close, cols: nil, rows: nil, answer: nil)
+        static let close = Self(type: .close, cols: nil, rows: nil)
     }
 
     private struct HeldInput {
@@ -39,8 +35,6 @@ final class WebSocketTransport: SessionActor.Transport {
     private var socket: URLSessionWebSocketTask?
     /// The grid this attachment last gave the server, starting with the one in its URL.
     private var sentSize = Terminal.Size(columns: 80, rows: 24)
-    /// The server answers each resize at the point in its output where its terminal took the grid.
-    private var answersResize = false
     private var retryWait: Task<Void, Error>?
     private var retryMilliseconds = 250
     private var pendingEvent: SessionActor.Event?
@@ -188,7 +182,6 @@ final class WebSocketTransport: SessionActor.Transport {
                     frameTrace?.record("ready", attachment: attachment, message: message)
                     let replaced = session.hasSeenReady && !resumed
                     session.hasSeenReady = true
-                    answersResize = control.answersResize == true
                     retryMilliseconds = 250
                     if resumed {
                         nextReplay = .resumed
@@ -214,7 +207,7 @@ final class WebSocketTransport: SessionActor.Transport {
                     nextReplay = .live
                     return nil
                 case (.resize, .live), (.resize, .closing):
-                    guard answersResize, let columns = control.cols, let rows = control.rows, columns > 0, rows > 0 else {
+                    guard let columns = control.cols, let rows = control.rows, columns > 0, rows > 0 else {
                         throw TransportError.unexpectedMessage
                     }
                     frameTrace?.record("resize", attachment: attachment, message: message)
@@ -310,14 +303,13 @@ final class WebSocketTransport: SessionActor.Transport {
         try await resizeIfNeeded(current, in: session)
     }
 
-    /// A server that answers resizes the terminal at its answer, so every byte meets the grid the server
-    /// parsed it at. Otherwise the terminal takes the grid at once.
+    /// The terminal keeps the old grid until the server's answer, so every byte meets the grid the server
+    /// parsed it at.
     private func resizeIfNeeded(_ current: URLSessionWebSocketTask, in session: isolated SessionActor) async throws {
         let size = session.requestedSize
         guard size != sentSize else { return }
         sentSize = size
-        if !answersResize { session.terminal.resize(to: size) }
-        try await writeControl(.resize(size, answered: answersResize), to: current, in: session)
+        try await writeControl(.resize(size), to: current, in: session)
     }
 
     func close(in session: isolated SessionActor) async throws {

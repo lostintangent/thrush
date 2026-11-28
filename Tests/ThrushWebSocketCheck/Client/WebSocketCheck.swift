@@ -60,7 +60,11 @@ struct WebSocketCheck {
             try event.verify(snapshot)
             last = snapshot
         }
-        try await session.sendResize(to: .init(columns: size.columns + 1, rows: size.rows + 1))
+        let grown = Terminal.Size(columns: size.columns + 1, rows: size.rows + 1)
+        try await session.sendResize(to: grown)
+        guard try await session.nextEvent() == .output, await session.snapshot().size == grown else {
+            throw CheckFailure("Expected the answer to the last resize")
+        }
         guard try await session.nextEvent() == .ended, let last,
               await session.text(inRow: last.cursorRow) == last.rows[last.cursorRow].text
         else { throw CheckFailure("Expected the last output to remain readable at exit") }
@@ -85,6 +89,11 @@ struct WebSocketCheck {
         try await next.sendResize(to: .init(columns: 5, rows: 3))
         try await next.sendResize(to: minimum)
         try await next.sendResize(to: .init(columns: 2, rows: 2))
+        for grid in [Terminal.Size(columns: 5, rows: 3), Terminal.Size(columns: 2, rows: 2)] {
+            guard try await next.nextEvent() == .output, await next.snapshot().size == grid else {
+                throw CheckFailure("Expected the answer for \(grid)")
+            }
+        }
         guard try await next.nextEvent() == .output, await next.text(inRow: 0) == "XY",
               await next.text(inRow: 1) == "Z"
         else { throw CheckFailure("The peer and the resized terminal must share a two-column grid") }

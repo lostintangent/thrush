@@ -79,6 +79,7 @@ const server = Bun.serve({
                     const controls = [{ type: "resize", cols: 5, rows: 3 }, { type: "resize", cols: 2, rows: 2 }];
                     if (state.received <= controls.length) {
                         assert.deepEqual(control, controls[state.received - 1]);
+                        socket.sendText(JSON.stringify(control));
                         state.received++;
                         if (state.received === 3) socket.sendBinary(new TextEncoder().encode("\x1b[HXYZ" + backgroundQuery));
                         return;
@@ -99,6 +100,7 @@ const server = Bun.serve({
                     });
                     state.complete = true;
                     fixturesAccepted++;
+                    socket.sendText(message as string);
                     socket.sendText(JSON.stringify({ type: "exit" }));
                 }
             } catch (error) {

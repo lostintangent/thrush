@@ -173,6 +173,8 @@ class Run {
                 if (message.kind !== "resize" || !sameGrid(message.grid, event.resize))
                     throw Error("Expected resize to " + gridLabel(event.resize));
                 this.grid = message.grid;
+                const answer = JSON.stringify({ type: "resize", cols: this.grid.columns, rows: this.grid.rows });
+                if (!this.socket || this.socket.sendText(answer) === 0) throw Error("Could not answer the resize");
                 sync();
             }
             if (event.bytes) {

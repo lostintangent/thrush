@@ -115,8 +115,10 @@ const reply = terminal.write(output);
 if (client) client.send(output);
 else if (reply) pty.write(reply);
 
-// Resize the terminal with the shell's PTY.
+// Resize the terminal with the shell's PTY, then answer the client. It keeps the old grid until the
+// answer, so both terminals take the new one between the same bytes of output.
 terminal.resize(120, 40);
+client.send(JSON.stringify({ type: "resize", cols: 120, rows: 40 }));
 
 // A client that attaches at the terminal's size gets the replay, and then live output.
 client.send(terminal.replay());

@@ -339,12 +339,12 @@ private func control(_ json: String) -> NSDictionary? {
     }
     func rows() async -> [String] { await session.actor.snapshot().rows.map(\.text) }
 
-    // The keyboard rises while the shell opens. The resize goes out once, marked, after the promise.
+    // The keyboard rises while the shell opens. The resize goes out once, after ready.
     try await session.actor.sendResize(to: tall)
     try #require(await session.actor.show())
     try await waitFor("The session must open its socket.") { peer.opens == 1 }
     try await session.actor.sendResize(to: short)
-    try peer.send(#"{"type":"ready","resumed":false,"answersResize":true}"#, opcode: .text)
+    try peer.send(#"{"type":"ready","resumed":false}"#, opcode: .text)
     #expect(try await session.actor.nextEvent() == .ready(resumed: false))
     try await session.actor.sendResize(to: short)
     try await waitFor("The shell must hear the resize.") { !peer.receivedText.isEmpty }
@@ -364,36 +364,5 @@ private func control(_ json: String) -> NSDictionary? {
     try peer.send(String(decoding: server.replayBytes(), as: UTF8.self), opcode: .binary)
     #expect(try await session.actor.nextEvent() == .replay)
     #expect(await rows() == ["one", "two!"])
-    #expect(peer.receivedText.compactMap(control) == [["type": "resize", "cols": 6, "rows": 2, "answer": true] as NSDictionary])
-}
-
-@MainActor @Test func aServerThatPromisesNoAnswerSeesEachResizeAtOnce() async throws {
-    let peer = try ShellTestPeer()
-    defer { peer.stop() }
-    let deadline = ContinuousClock.now + .seconds(5)
-    func waitFor(_ expected: Comment, until condition: () -> Bool) async throws {
-        while !condition(), ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        try #require(condition(), expected)
-    }
-    try await waitFor("The loopback peer must be listening.") { peer.port != nil }
-    let port = try #require(peer.port)
-    let endpoint = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
-    let sockets = URLSession(configuration: .ephemeral)
-    defer { sockets.invalidateAndCancel() }
-    let session = TerminalSession { _ in sockets.webSocketTask(with: endpoint) }
-    let short = Terminal.Size(columns: 6, rows: 2)
-
-    try #require(await session.actor.show())
-    #expect(try await session.actor.nextEvent() == .ready(resumed: false))
-    try await session.actor.sendResize(to: short)
-    #expect(await session.actor.terminal.size == short)
-    try await waitFor("The shell must hear the resize.") { !peer.receivedText.isEmpty }
     #expect(peer.receivedText.compactMap(control) == [["type": "resize", "cols": 6, "rows": 2] as NSDictionary])
-
-    // An answer the server never promised breaks the protocol.
-    try peer.send(#"{"type":"resize","cols":6,"rows":2}"#, opcode: .text)
-    await #expect(throws: (any Error).self) { try await session.actor.nextEvent() }
-    #expect(await session.actor.state == .idle)
 }

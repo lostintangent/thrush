@@ -296,6 +296,10 @@ const server = Bun.serve({
                     assert.deepEqual(JSON.parse(message), exchange.input);
                 }
                 startInterval(socket);
+                // A peer that keeps no terminal answers a resize with the grid the client asked for.
+                if (typeof exchange.input !== "string" && exchange.input.type === "resize") {
+                    assert(socket.sendText(JSON.stringify(exchange.input)) > 0, "Failed to answer the resize");
+                }
                 if (exchange.output) output(socket, exchange.output);
                 if (state.script.name === "slow reader" && state.received === 1) inputDuringStall.resolve();
                 if (typeof exchange.input !== "string" && exchange.input.type === "close") {

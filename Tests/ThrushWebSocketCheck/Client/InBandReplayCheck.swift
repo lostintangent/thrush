@@ -48,7 +48,7 @@ struct InBandReplayCheck {
               try await repair.value == .replay else { throw Failure("Expected exactly one replay event") }
         let restored = await session.snapshot()
         guard await session.state == .live, !(await session.awaitingReplay),
-              restored.palette == palette, restored.size == resized,
+              restored.palette == palette, restored.size == size,
               restored.history.map(\.text) == ["oldest", "newer"], restored.rows.map(\.text) == ["one", "two", "three"],
               restored.cursorRow == 2, restored.cursorColumn == 5,
               !restored.modes.applicationCursorKeys, restored.modes.bracketedPaste else {
@@ -56,6 +56,10 @@ struct InBandReplayCheck {
         }
         guard try await session.nextEvent() == .output, await session.text(inRow: 2) == "three!" else {
             throw Failure("Live output must follow the complete repaired screen exactly once")
+        }
+        // The resize held through the replay goes out after it, and the terminal takes the grid at the answer.
+        guard try await session.nextEvent() == .output, await session.snapshot().size == resized else {
+            throw Failure("Expected the answer to the resize held through the replay")
         }
         try await session.send(.key(.up))
         try await session.send(.paste("a\nb"))

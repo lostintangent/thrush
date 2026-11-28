@@ -37,6 +37,9 @@ extension WebSocketCheck {
             if let requested = event.resize {
                 size = .init(columns: requested.columns, rows: requested.rows)
                 try await session.sendResize(to: size)
+                guard try await session.nextEvent() == .output, await session.snapshot().size == size else {
+                    throw CheckFailure("Expected the answer to the resize at \(event.name)")
+                }
             }
             if let input = event.semanticInput { try await session.send(input) }
             if !event.bytes.isEmpty {

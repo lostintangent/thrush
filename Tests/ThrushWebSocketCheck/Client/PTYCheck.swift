@@ -69,10 +69,7 @@ extension WebSocketCheck {
         guard UUID(uuidString: token) != nil, ["paced", "live", "suspended", "resize"].contains(scenario) else {
             throw CheckFailure("Run scripts/check-pty.sh")
         }
-        if scenario == "resize" {
-            try await checkUnmarkedResize(at: endpoint)
-            return try await checkResize(at: endpoint, token: token, directory: directory)
-        }
+        if scenario == "resize" { return try await checkResize(at: endpoint, token: token, directory: directory) }
         let capture = WireCapture(), clientID = UUID().uuidString
         let size = Terminal.Size(columns: 80, rows: 24)
         let socket = terminalSocket(at: endpoint, clientID: clientID)
@@ -183,28 +180,5 @@ extension WebSocketCheck {
         let grids = [Terminal.Size(columns: 80, rows: 24)] + steps.joined()
         try JSONEncoder().encode(["grids": grids.map { "\($0.columns)x\($0.rows)" }, "rows": rows])
             .write(to: directory.appending(path: "client.json"))
-    }
-
-    /// A client from before resize answers marks none of its resizes, so the server sends it none.
-    private static func checkUnmarkedResize(at endpoint: URL) async throws {
-        let task = try terminalSocket(at: endpoint, clientID: UUID().uuidString)(.init(columns: 80, rows: 24))
-        task.resume()
-        defer { task.cancel(with: .normalClosure, reason: nil) }
-        guard case .string(let ready) = try await task.receive(),
-              let control = try JSONSerialization.jsonObject(with: Data(ready.utf8)) as? [String: Any],
-              control["type"] as? String == "ready", control["answersResize"] as? Bool == true else {
-            throw CheckFailure("Expected a ready that promises resize answers")
-        }
-        try await task.send(.string(#"{"type":"resize","cols":40,"rows":12}"#))
-        try await task.send(.data(Data(#"printf 'OLD-%s\n' "$(stty size)"\#r"#.utf8)))
-        var output = Data()
-        while output.range(of: Data("OLD-12 40".utf8)) == nil {
-            switch try await task.receive() {
-            case .data(let bytes): output.append(bytes)
-            case .string(let text): throw CheckFailure("An unmarked resize got \(text)")
-            @unknown default: throw CheckFailure("Unexpected message")
-            }
-        }
-        try await task.send(.string(#"{"type":"close"}"#))
     }
 }

@@ -28,7 +28,9 @@ const peer = Bun.serve({
         },
         message(socket, message) {
             if (typeof message === "string") {
-                if (JSON.parse(message).type !== "resize") failure = "Unexpected control frame";
+                const control = JSON.parse(message);
+                if (control.type !== "resize") failure = "Unexpected control frame";
+                else socket.sendText(JSON.stringify({ type: "resize", cols: control.cols, rows: control.rows }));
                 return;
             }
             if (!expected[writes]?.equals(message)) {

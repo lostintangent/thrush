@@ -171,14 +171,9 @@ export class LiveRun {
         this.observe(link, ++link.clientFrame, "receivedFromNative", raw);
         if (typeof raw === "string") {
             const control = JSON.parse(raw);
-            if (control.type === "resize") {
-                this.grid = { columns: control.cols, rows: control.rows };
-                // An answered resize reaches the reference where the server's answer falls in its output.
-                if (!control.answer) {
-                    link.grid = this.grid;
-                    this.reference.resize(control.cols, control.rows);
-                }
-            } else if (control.type === "close") this.explicitCloses++;
+            // The reference takes the grid where the server's answer falls in its output.
+            if (control.type === "resize") this.grid = { columns: control.cols, rows: control.rows };
+            else if (control.type === "close") this.explicitCloses++;
             else throw Error("Unknown terminal control " + control.type);
             this.wire.clientControls++;
         } else {
@@ -303,7 +298,7 @@ export class LiveRun {
     async layout(index: number, phase: "layout" | "resize" | "focus" = index === -1 ? "layout" : "resize") {
         this.phase(phase, index);
         await this.until(() => this.accepted, "native and wire grid agreement", 40_000, false);
-        // The native terminal takes an answered grid only where the server's answer falls in the output.
+        // The native terminal takes the grid only where the server's answer falls in the output.
         await this.until(() => !this.active?.open || same(this.active.grid, this.grid), "the server's resize answer");
     }
     settle(index: number, grid: Grid) {

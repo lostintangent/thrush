@@ -34,10 +34,12 @@ test("shell keeps output frames intact when stdin spans multiple recorded key ev
             .map((e: {input: string}) => Buffer.from(e.input, "base64")));
         for (const event of fixture.events) {
             if (event.resize) {
-                socket.send(JSON.stringify({ type: "resize", cols: event.resize.columns, rows: event.resize.rows }));
+                const resize = { type: "resize", cols: event.resize.columns, rows: event.resize.rows };
+                socket.send(JSON.stringify(resize));
                 // Split one key sequence, then coalesce every remaining action into one socket write.
                 socket.send(input.subarray(0, 2));
                 socket.send(input.subarray(2));
+                expect(JSON.parse(await next() as string)).toEqual(resize);
             }
             if (event.bytes) {
                 const frame = await next();
@@ -82,8 +84,11 @@ test("immediate same-ID reconnect at the detach boundary ignores the displaced s
                 expect(JSON.parse(await connection.next() as string)).toEqual({ type: "ready", resumed: true });
                 replacements++;
             }
-            if (event.resize) connection.socket.send(JSON.stringify({ type: "resize", cols: event.resize.columns,
-                                                                      rows: event.resize.rows }));
+            if (event.resize) {
+                const resize = { type: "resize", cols: event.resize.columns, rows: event.resize.rows };
+                connection.socket.send(JSON.stringify(resize));
+                expect(JSON.parse(await connection.next() as string)).toEqual(resize);
+            }
             if (event.input) connection.socket.send(Buffer.from(event.input, "base64"));
             if (event.bytes) {
                 const frame = await connection.next();
