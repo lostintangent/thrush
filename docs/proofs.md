@@ -36,9 +36,9 @@ xcrun simctl launch --terminate-running-process "$udid" app.thrush.e2e --test gl
 
 ## iPhone proofs
 
-`gh workflow run iphone-proofs.yml --ref main` runs the rendering proof on a disposable iPhone Duo with its own mock server. It runs the packaged render benchmark, then captures the prompt, shell and editor tests in both appearances with the keyboard up, and the editor in landscape. Each capture's pixels must pass its test's checks and the keyboard's. A recorded switch from dark to light must keep the process, grid and selection without preparing rows or rasterizing glyphs.
+`gh workflow run iphone-proofs.yml --ref main` runs the rendering proof on a disposable iPhone Duo with its own mock server. It captures the prompt, shell and editor tests in both appearances with the keyboard up, and the editor in landscape. Each capture's pixels must pass its test's checks and the keyboard's. A recorded switch from dark to light must keep the process, grid and selection without preparing rows or rasterizing glyphs.
 
-Pass `-f proof=` for one of the interaction proofs below, or `-f test=` with an optional `-f appearance=light` for one test. A terminal test also takes `-f orientation=landscape` and `-f keyboard=visible` or `hidden`. Add `-f layout_only=true` to save only the settled columns, rows, keyboard and key row measurements a PTY recording needs.
+Pass `-f proof=` for one of the interaction proofs below or `benchmark` for [the app benchmark](../Benchmarks/app.md), or `-f test=` with an optional `-f appearance=light` for one test. A terminal test also takes `-f orientation=landscape` and `-f keyboard=visible` or `hidden`. Add `-f layout_only=true` to save only the settled columns, rows, keyboard and key row measurements a PTY recording needs.
 
 ```sh
 gh workflow run iphone-proofs.yml --ref main -f test=editor -f appearance=light -f orientation=landscape -f keyboard=visible
@@ -46,7 +46,6 @@ gh workflow run iphone-proofs.yml --ref main -f test=editor -f appearance=light 
 
 These named tests run their own checks:
 
-- `render-benchmark` runs the packaged render benchmark alone.
 - `cursor-spinners` captures the opening and reconnecting spinners around a controlled handshake and interruption. Each must reach contrast at the expected cursor cell and leave every other grid pixel as the live capture has it.
 - `text-blink` bursts screenshots of the styles test in both appearances, with motion and then with Reduce Motion. Blinking rows must alternate between fully shown and fully hidden while other rows hold still, Reduce Motion must hold the shown text, and concealed text must leave its cells blank.
 - `program-colors` captures the colors test in both appearances, full screen and under a navigation stack. The program's canvas, never the theme's, must show around the first row, above the grid, beneath the status bar's clock and beside the home indicator, and the navigation title must reach 4.5:1 against it. Full screen, the app must ask for the status bar style that contrasts with the canvas, and under the navigation stack it must leave the style to the bar.
@@ -83,7 +82,8 @@ A simulator speaks nothing, and a person judges typing and legibility best on th
 - `window-lifecycle` covers the window with a second app, minimizes it, then hides the app, each for longer than the server's 30-second orphan deadline. Throughout, the same shell must keep one socket and keep parsing its output while the window submits no frames, and the window must show the latest output when it returns, as the [lifetime rules](design/lifecycle.md) promise. On an unlocked Mac, run `python3 Tests/E2E/check-window.py --output /tmp/thrush-window-proof`.
 - `voiceover` has VoiceOver navigate the build log line by line. It must read `Build complete.` while the displayed text stays unchanged. The test restores the previous VoiceOver setting and keeps the spoken text in `voiceover.log`.
 - `spinners` makes the cursor spinner checks in each appearance with the window active and inactive. A separate pair of shell attachments must show the sample's **New Shell** toolbar item when the shell exits, and the item must start another shell in the same view.
-- `text-blink` runs the packaged Mac render benchmark, then the iPhone's text blink captures and checks in a real window.
+- `text-blink` makes the iPhone's text blink captures and checks in a real window.
+- `benchmark` runs [the app benchmark](../Benchmarks/app.md).
 - `program-colors` makes the iPhone's program color checks under the sample's title bar, a full-size window toolbar with and without its background, and a split view's detail beside a sidebar. The window title and Close must reach 4.5:1, and the sidebar's toolbar buttons must keep the window's appearance. Every check must hold again after the program's palette and the system appearance switch under one open window. `--toolbar`, `--toolbar split` and `--toolbar-background` open these windows.
 - `appearance-reports` cycles a real shell's window through Dark, Light and the dark custom theme under programs that set mode 2031. A printer must receive `CSI ? 997 ; 2 n` for Light and `CSI ? 997 ; 1 n` for the custom theme, once each, and nothing for Dark again or for a background it sets itself. Neovim's `background` option must follow each flip.
 - `links` points at the links test's links in both appearances. Holding ⌘ over a link must engage it under a pointing hand, including when output clears it and draws it again under the resting pointer, and letting go must restore the pointer. A ⌘-click must open it in the browser, while a plain click or a ⌘-click dragged off it must not. A right-click must put Open Link and Copy Link above Copy, Paste and Select All, with no AutoFill anywhere, and a ⌘-click on a file name must offer only Copy Path. The wrapped `gh browse` address must act as one link from its second row. `MacLinkTests.swift` holds every check.
