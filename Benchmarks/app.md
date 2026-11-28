@@ -24,6 +24,30 @@ The view must then submit nothing for a second at the settled screen, nothing fo
 
 After drawing, the app opens the sample's terminal on the same view against the mock server's `prompt` test, which echoes input. Once focusing the input stops moving the layout and the screen has taken the settled grid, it types `a` through `t` through the native text responder, one key at a time. Each key records the responder action, the start of its WebSocket write, receipt of the echo, the frame's submission and the drawable's presentation. The next key waits until the screen shows the echo and its frame completes. The plan's budget is visible echo within two display intervals of receipt, at p95 under recorded load. Key to visible echo includes the mock server, so the table reports it separately.
 
+## Recorded Mac measurements
+
+Five Release passes of `scripts/benchmark-app.sh mac` used clean revision `5d8c657` on a 10-core Apple M1 Max with macOS 27.2.1 and Swift 6.4.2, at 80 × 24 on a 60 Hz display with a 16.667 ms interval. The Mac was on AC power with low-power mode off, and thermal state stayed nominal. None of the five reported contention, with one-minute load averages from 4.8 to 9.4. Three other passes of the same build reported contention, at loads from 10.9 to 21.6, and are left out.
+
+| Pass | Full redraw CPU p95 (ms) | Full redraw GPU p95 (ms) | One-minute load |
+| --- | ---: | ---: | ---: |
+| 1 | 0.995 | 0.988 | 8.7 |
+| 2 | 1.524 | 1.255 | 6.9 |
+| 3 | 1.089 | 1.085 | 4.8 |
+| 4 | 1.799 | 0.987 | 9.4 |
+| 5 | 1.344 | 0.948 | 7.8 |
+
+Each drawing value below is the median of the five passes' p95s, with their range. With ten frames a pass, each p95 is that pass's slowest frame, so the ranges are wide. Across all 50 frames, a full redraw's median is 0.845 ms of CPU and 0.325 ms of GPU, and cursor, one-row and scroll frames take 0.26 to 0.29 ms of CPU.
+
+| Frame | CPU p95 (ms) | GPU p95 (ms) | Receipt to presentation p95 (ms) | Over two intervals |
+| --- | --- | --- | ---: | ---: |
+| Cold | 7.773 (7.121 to 13.731) | 1.413 (1.291 to 3.180) | 38.286 | 4 of 5 |
+| Cursor | 0.885 (0.353 to 1.412) | 0.410 (0.140 to 1.126) | 31.648 | 0 of 50 |
+| One row | 0.905 (0.725 to 1.002) | 0.663 (0.330 to 1.185) | 32.053 | 0 of 50 |
+| Scroll | 0.863 (0.363 to 0.990) | 0.526 (0.134 to 0.845) | 32.667 | 1 of 50 |
+| Full redraw | 1.344 (0.995 to 1.799) | 0.988 (0.948 to 1.255) | 31.596 | 1 of 50 |
+
+Typing's p95 medians over the same passes are 0.294 ms from key to send, 2.470 ms from key to receipt, 31.356 ms from receipt to presentation and 32.081 ms from key to visible echo. Every pass kept receipt to visible echo within the plan's two display intervals, with no typed frame over them. Every pass presented every frame and submitted nothing while settled, hidden or in the background.
+
 ## Finding plain-text links
 
 The view looks for plain `http` and `https` addresses only on lines whose rows changed. Timed over the recordings on the M1 Max at `933e55b`, that costs 5 to 8 µs on a frame whose visible lines haven't changed and about a quarter of CPU preparation on an output frame, under 1% of a 60 Hz refresh.

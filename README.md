@@ -164,7 +164,7 @@ Launch either app with `-endpoint ws://host:port` to use another server.
 | Sustained output | 1,596 MiB/s at 80 × 24, against a 100 MiB/s target | [Headless](Benchmarks/headless.md#recorded-mac-measurements) |
 | Recorded workflows | Shell 199, resumable Vim 570 and Codex 270 MiB/s, with every checkpoint matching the reference | [Headless](Benchmarks/headless.md#recorded-interaction-measurements) |
 | Resize with full history | Worst p95 0.662 ms, against one 120 Hz frame of 8.333 ms | [Headless](Benchmarks/headless.md#recorded-mac-measurements) |
-| Warm full-grid redraw | p95 0.340 ms CPU and 0.947 ms GPU in the Mac app | [App](Benchmarks/app.md) |
+| Warm full-grid redraw | Median p95 1.344 ms CPU and 0.988 ms GPU over five passes in the Mac app | [App](Benchmarks/app.md#recorded-mac-measurements) |
 | Idle | Zero frames while idle or hidden | [App](Benchmarks/app.md) |
 
 The timings come from one M1 Max, so they show headroom rather than a timing baseline. [All benchmarks](Benchmarks/README.md) covers each command and what it checks.
