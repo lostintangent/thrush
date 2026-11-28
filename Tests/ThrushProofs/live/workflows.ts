@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { LiveRun, Recording } from "./run";
-import { logicalLines, userPromptRows } from "../../../Fixtures/reference/workflows/live.mjs";
+import { logicalLines, userPromptRows } from "../../Fixtures/reference/workflows/live.mjs";
 
 export const names = { shell: "shell-workflow", vim: "vim-resume", codex: "codex-session" } as const;
 export type Workflow = keyof typeof names;

@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { LiveRun, Recording } from "./run";
-import { logicalLines } from "../../../Fixtures/reference/workflows/live.mjs";
+import { logicalLines } from "../../Fixtures/reference/workflows/live.mjs";
 
 const token = "build-" + randomUUID().slice(0, 8);
 const driver = "/usr/bin/python3 -B recovery-producer.py";

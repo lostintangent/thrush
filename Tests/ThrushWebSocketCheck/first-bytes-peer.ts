@@ -1,7 +1,7 @@
 // The WebSocket check, scripts/check-websocket.sh, runs this peer with the platform check client and verifies the complete wire exchange.
 import assert from "node:assert/strict";
 import type { ServerWebSocket } from "bun";
-import fixture from "../../Fixtures/recordings/first-bytes.json";
+import fixture from "../Fixtures/recordings/first-bytes.json";
 
 type Session = {
     minimumGrid: boolean;

@@ -8,7 +8,7 @@ import { Terminal } from "../out/package/index.js";
 // return the same reply and the same replay, byte for byte.
 // Usage: bun test/identity.mjs <path to NativeReplay>
 
-const fixtures = new URL("../../Fixtures/reference/", import.meta.url).pathname;
+const fixtures = new URL("../../Tests/Fixtures/reference/", import.meta.url).pathname;
 const captures = readdirSync(fixtures, { recursive: true })
   .filter((path) => path.endsWith(".capture.json"))
   .sort()

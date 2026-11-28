@@ -93,11 +93,11 @@ def configure_workspace(work, home, env, codex, responses):
     bin_dir = home / "bin"
     bin_dir.mkdir()
     (home / "inputrc").write_text("set editing-mode emacs\nset enable-bracketed-paste on\n")
-    vim = load(ROOT / "Fixtures/reference/shell-and-vim/capture-shell-and-vim.py")
+    vim = load(ROOT / "Tests/Fixtures/reference/shell-and-vim/capture-shell-and-vim.py")
     executable(bin_dir / "vim", vim.VIM)
     (home / "vimrc").write_text(vim.VIMRC)
     (work / "scratch.txt").write_text("first line\nsecond line\n")
-    shutil.copyfile(ROOT / "Fixtures/reference/shell-and-vim/build-log.py", work / "build")
+    shutil.copyfile(ROOT / "Tests/Fixtures/reference/shell-and-vim/build-log.py", work / "build")
     (work / "build").chmod(0o700)
     subprocess.run(["/usr/bin/git", "init", "-q", work], env=env, check=True)
     if responses:
@@ -147,7 +147,7 @@ def live_pty(root, output, bash, codex, workflows):
     with ExitStack() as stack:
         responses = None
         if "codex" in workflows:
-            provider = load(ROOT / "Fixtures/reference/workflows/songbird_stream.py")
+            provider = load(ROOT / "Tests/Fixtures/reference/workflows/songbird_stream.py")
             responses = stack.enter_context(provider.local_responses(provider.QUESTION, provider.MODEL))
         server = proof.build_server(output)
         digest = hashlib.sha256(server.read_bytes()).hexdigest()
@@ -292,7 +292,7 @@ def retain_crash_reports(output, since):
 
 
 def recorded_events(name):
-    return json.loads((ROOT / "Fixtures/recordings" / f"{RECORDINGS[name]}.json").read_bytes())["events"]
+    return json.loads((ROOT / "Tests/Fixtures/recordings" / f"{RECORDINGS[name]}.json").read_bytes())["events"]
 
 
 def verify_duo_grids(name, checkpoints):
@@ -472,7 +472,7 @@ def main():
         subprocess.run([ROOT / "scripts/build-app.sh", "proofs", args.platform], stdout=log,
                        stderr=subprocess.STDOUT, timeout=900, check=True)
     with (out / "reference-install.log").open("xb") as log:
-        subprocess.run(["bun", "install", "--cwd", "Fixtures/reference", "--frozen-lockfile"], stdout=log,
+        subprocess.run(["bun", "install", "--cwd", "Tests/Fixtures/reference", "--frozen-lockfile"], stdout=log,
                        stderr=subprocess.STDOUT, timeout=120, check=True)
     with tempfile.TemporaryDirectory(prefix="thrush-live-") as scratch, ExitStack() as stack:
         endpoint, work, env = stack.enter_context(live_pty(Path(scratch), out, bash, codex, workflows))

@@ -20,17 +20,17 @@ let package = Package(
         .target(
             name: "ThrushFixtures",
             dependencies: ["ThrushCore"],
-            path: "Fixtures",
+            path: "Tests/Fixtures",
             exclude: ["reference"],
             resources: [.copy("recordings")]
         ),
         .executableTarget(name: "ThrushBench", dependencies: ["ThrushCore", "ThrushFixtures"],
                           path: "Benchmarks/ThrushBench"),
-        .executableTarget(name: "ThrushConformance", dependencies: ["ThrushCore", "ThrushFixtures"],
-                          path: "Tests/ThrushConformance"),
+        .executableTarget(name: "ConformanceRunner", dependencies: ["ThrushCore", "ThrushFixtures"],
+                          path: "Tests/Fixtures/reference/conformance/runner"),
         .testTarget(
             name: "ThrushConformanceTests",
-            dependencies: ["ThrushConformance", "ThrushFixtures"],
+            dependencies: ["ThrushCore", "ThrushFixtures"],
             resources: [.copy("Cases"), .copy("KnownGaps.json"), .copy("ReferenceDefects.json")]
         ),
         .executableTarget(name: "ThrushWebSocketCheck", dependencies: ["Thrush", "ThrushFixtures"],

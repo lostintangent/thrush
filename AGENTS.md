@@ -10,7 +10,7 @@ Thrush is a general-purpose Swift terminal for macOS and iOS apps. [docs/plan.md
 - ThrushCore is fast, correct and simple, and none of them is traded for another. The simplest, clearest design is the goal, and code that plain is also code people can learn from. Get speed from structure a reader would recognize, such as text runs, flat rows, a ring buffer and a table-driven parser, never from awkward or surprising code. Keep the few low-level techniques in the files [the emulator design](docs/emulator.md) names, explained where they live.
 - A change that slows any ThrushBench workload doesn't land without the lead's agreement.
 - Reference expectations come from outside Thrush. Never generate a fixture's expected output with Thrush itself.
-- A pinned reference emulator is the conformance oracle and nothing more. Only the tooling that runs it, under `Fixtures/reference` and the scripts that drive it, names it. The comparison benchmark names the cores it measures. Code, tests and docs describe terminal behavior in their own terms, and code follows [the emulator design](docs/emulator.md) rather than another project's structure.
+- A pinned reference emulator is the conformance oracle and nothing more. Only the tooling that runs it, under `Tests/Fixtures/reference` and the scripts that drive it, names it. The comparison benchmark names the cores it measures. Code, tests and docs describe terminal behavior in their own terms, and code follows [the emulator design](docs/emulator.md) rather than another project's structure.
 - Every noun earns its place. Use one word per concept across the API, code, docs and UI. Name a type with a public noun, a term [the emulator design](docs/emulator.md) defines, or a mechanism a reader already knows, such as a parser, renderer or scroll view. A new noun needs the lead's agreement.
 - Build and test from the command line. There is no checked-in Xcode project.
 - Write plans, specs, designs and reviews as Markdown that describes Thrush as it is today. History belongs in commit messages. Never use `.brief` files. Visuals such as SVG or PNG mockups live beside the Markdown that explains them.
@@ -42,7 +42,7 @@ scripts/check-pty.sh
 swift run -c release ThrushBench
 ```
 
-The sample in `examples/swiftui` builds the README integration using only the `Thrush` library product. The Release benchmark writes `.build/benchmarks/headless.json`. See [headless profiling and measurements](Benchmarks/headless.md) and [the shell and Vim fixture reference](Fixtures/reference/shell-and-vim/README.md).
+The sample in `examples/swiftui` builds the README integration using only the `Thrush` library product. The Release benchmark writes `.build/benchmarks/headless.json`. See [headless profiling and measurements](Benchmarks/headless.md) and [the shell and Vim fixture reference](Tests/Fixtures/reference/shell-and-vim/README.md).
 
 To measure ThrushCore against libghostty-vt and @xterm/headless on the same workloads, run `python3 Benchmarks/comparison/run.py`. It downloads and builds the pinned libghostty-vt with Zig on first use, checks that every core ends on the same screen, and writes `.build/benchmarks/comparison.json`. To see where ThrushCore spends its time on those workloads, run the Comparison profile workflow, which samples it on a hosted Mac with `Benchmarks/comparison/profile.py`. See [the comparison report](Benchmarks/comparison.md).
 

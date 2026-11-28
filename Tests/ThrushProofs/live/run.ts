@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { ServerWebSocket } from "bun";
-import { openReference, referenceDocument, observeBackgrounds } from "../../../Fixtures/reference/workflows/live.mjs";
+import { openReference, referenceDocument, observeBackgrounds } from "../../Fixtures/reference/workflows/live.mjs";
 
 export type Grid = { columns: number; rows: number };
 export type WorkflowEvent = {

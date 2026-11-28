@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-@testable import ThrushConformance
 import ThrushFixtures
 
 // Each generated case replays through ThrushCore and must reach every checkpoint the reference emulator reached.

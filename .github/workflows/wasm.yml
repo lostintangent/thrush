@@ -8,14 +8,14 @@ on:
     paths:
       - Sources/ThrushCore/**
       - Wasm/**
-      - Fixtures/reference/**
+      - Tests/Fixtures/reference/**
       - scripts/check-wasm.sh
       - .github/workflows/wasm.yml
   pull_request:
     paths:
       - Sources/ThrushCore/**
       - Wasm/**
-      - Fixtures/reference/**
+      - Tests/Fixtures/reference/**
       - scripts/check-wasm.sh
       - .github/workflows/wasm.yml
   release:

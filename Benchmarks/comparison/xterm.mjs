@@ -1,7 +1,7 @@
 // Feeds one comparison workload to the pinned @xterm/headless and reports pass times and the final screen.
 // Usage: bun|node xterm.mjs WORKLOAD COLUMNS ROWS CHUNK WARMUPS PASSES HISTORY
 import { readFileSync } from 'node:fs';
-import { headless } from '../../Fixtures/reference/headless.mjs';
+import { headless } from '../../Tests/Fixtures/reference/headless.mjs';
 
 const [workload, ...numbers] = process.argv.slice(2);
 const [columns, rows, chunk, warmups, passes, history] = numbers.map(Number);

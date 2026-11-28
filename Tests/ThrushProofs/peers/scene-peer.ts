@@ -1,7 +1,7 @@
 // The proofs' scene peer. Only the endpoint changes when the host points at a PTY.
 import type { ServerWebSocket } from "bun";
-import shellFixture from "../../../Fixtures/recordings/shell-log.json";
-import vimFixture from "../../../Fixtures/recordings/vim-edit.json";
+import shellFixture from "../../Fixtures/recordings/shell-log.json";
+import vimFixture from "../../Fixtures/recordings/vim-edit.json";
 import { ReconnectRecording } from "./reconnect-peer";
 
 const esc = "\x1b[";
@@ -200,7 +200,7 @@ async function editorFrames(columns: number, rows: number, appearance: Appearanc
         Math.abs(b.columns - columns) - Math.abs(b.rows - rows) * 2)[0];
     let file = recordings.get(appearance);
     if (!file) {
-        file = Bun.file(new URL(`../../../Fixtures/recordings/vim-swift-${appearance}.json`, import.meta.url)).json();
+        file = Bun.file(new URL(`../../Fixtures/recordings/vim-swift-${appearance}.json`, import.meta.url)).json();
         recordings.set(appearance, file);
     }
     const { events } = await file;

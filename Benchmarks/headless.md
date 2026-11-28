@@ -36,7 +36,7 @@ Resizing the normal screen can reflow its history even while Vim’s alternate s
 
 ## Recorded interaction measurements
 
-Each recording first passes an independent reference check for cells, attributes, wraps, cursor, history and modes. The runner then drains 25 replays through the same queue, checking reply bytes and encoded input. All **64 reference checkpoints** passed. Every recording sustained more than twice its largest recorded one-second output volume. [Recording fixtures](../Fixtures/recordings)
+Each recording first passes an independent reference check for cells, attributes, wraps, cursor, history and modes. The runner then drains 25 replays through the same queue, checking reply bytes and encoded input. All **64 reference checkpoints** passed. Every recording sustained more than twice its largest recorded one-second output volume. [Recording fixtures](../Tests/Fixtures/recordings)
 
 | Recording | Output bytes per replay | Checkpoints | Receive (MiB/s) | Burst drain p95 (µs) |
 | --- | ---: | ---: | ---: | ---: |

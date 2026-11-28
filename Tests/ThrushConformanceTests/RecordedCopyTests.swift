@@ -1,6 +1,6 @@
 import Testing
-@testable import ThrushConformance
 import ThrushCore
+import ThrushFixtures
 
 /// Neovim and Helix, set to copy through the terminal, yank lines that reach the app's pasteboard.
 /// The reference has no pasteboard, so the recordings prove these copies on Thrush alone.

@@ -6,9 +6,9 @@
 #
 #   scripts/check-conformance.sh [--write]
 #
-# The reference is the exact npm packages in Fixtures/reference/package.json, installed from its lockfile.
+# The reference is the exact npm packages in Tests/Fixtures/reference/package.json, installed from its lockfile.
 # --write regenerates the files instead of checking them, and lists the known gaps and reference defects
-# from a release build of ThrushConformance.
+# from a release build of ConformanceRunner.
 set -eu
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
@@ -20,13 +20,13 @@ case "${1-}" in
     *) echo "Usage: scripts/check-conformance.sh [--write]" >&2; exit 64 ;;
 esac
 
-bun install --cwd Fixtures/reference --frozen-lockfile --silent
-swift build --product ThrushConformance -c release
-thrush="$(swift build -c release --show-bin-path)/ThrushConformance"
+bun install --cwd Tests/Fixtures/reference --frozen-lockfile --silent
+swift build --product ConformanceRunner -c release
+thrush="$(swift build -c release --show-bin-path)/ConformanceRunner"
 if [ "$check" ]; then
-    bun Fixtures/reference/conformance/harness.mjs --check
+    bun Tests/Fixtures/reference/conformance/harness.mjs --check
 else
-    bun Fixtures/reference/conformance/harness.mjs --thrush "$thrush"
+    bun Tests/Fixtures/reference/conformance/harness.mjs --thrush "$thrush"
 fi
-bun Fixtures/reference/conformance/replays.mjs --thrush "$thrush" $check
+bun Tests/Fixtures/reference/conformance/replays.mjs --thrush "$thrush" $check
 swift test --filter ThrushConformanceTests

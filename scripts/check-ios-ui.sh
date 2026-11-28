@@ -12,7 +12,6 @@ package=$(mktemp -d "${TMPDIR:-/tmp}/thrush-ios-ui.XXXXXX")
 trap 'rm -rf "$package"' EXIT
 ln -s "$root/Sources" "$package/Sources"
 ln -s "$root/Tests" "$package/Tests"
-ln -s "$root/Fixtures" "$package/Fixtures"
 
 # Xcode's package-wide scheme includes the Mac-only benchmark executable. Use the
 # same sources and fixtures with only the targets needed by these tests.
@@ -27,7 +26,7 @@ let package = Package(
     targets: [
         .target(name: "ThrushCore"),
         .target(name: "Thrush", dependencies: ["ThrushCore"]),
-        .target(name: "ThrushFixtures", dependencies: ["ThrushCore"], path: "Fixtures",
+        .target(name: "ThrushFixtures", dependencies: ["ThrushCore"], path: "Tests/Fixtures",
                 exclude: ["reference"], resources: [.copy("recordings")]),
         .testTarget(name: "ThrushTests", dependencies: ["Thrush", "ThrushCore", "ThrushFixtures"]),
     ],

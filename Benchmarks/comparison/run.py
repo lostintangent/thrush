@@ -37,7 +37,7 @@ CHUNK = 4096
 WARMUPS = 3
 PASSES = 3
 CORES = ["thrush", "ghostty", "xterm-node", "xterm-bun"]
-REFERENCE = ROOT / "Fixtures" / "reference"
+REFERENCE = ROOT / "Tests" / "Fixtures" / "reference"
 
 ZIG = ("0.17.1", "zig-aarch64-macos-0.17.1.tar.xz",
        "75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d",

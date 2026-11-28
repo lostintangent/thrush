@@ -3,7 +3,7 @@
 Each workload is about 1 MiB and is written once, so all cores parse identical bytes.
 Synthetic workloads use a fixed-seed generator and only control functions every
 measured core implements, so no core is credited for skipping work. Recorded
-workloads repeat the program output captured in Fixtures/recordings, without resizes.
+workloads repeat the program output captured in Tests/Fixtures/recordings, without resizes.
 """
 
 import base64
@@ -158,7 +158,7 @@ def scroll_region():
 
 
 def recorded(names):
-    recordings = Path(__file__).resolve().parents[2] / "Fixtures" / "recordings"
+    recordings = Path(__file__).resolve().parents[2] / "Tests" / "Fixtures" / "recordings"
     output = b""
     for name in names:
         events = json.loads((recordings / f"{name}.json").read_text())["events"]
