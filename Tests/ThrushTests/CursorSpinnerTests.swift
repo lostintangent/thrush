@@ -164,4 +164,22 @@ import UIKit
     #expect(reclaims == 1 && writes == 0 && !view.phoneInput.isFirstResponder)
     #expect(line() === original && original.accessibilityCustomActions?.contains { $0.name == "Reconnect" } == false)
 }
+
+@MainActor @Test func voiceOverKeepsItsLineWhileReconnecting() throws {
+    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
+    let window = mountTestView(view)
+    defer { withExtendedLifetime(window) {} }
+    var terminal = Terminal(size: try #require(view.gridSize))
+    _ = terminal.write("Test run passed.".utf8)
+    view.display(terminal)
+    let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
+    func line() -> UIAccessibilityElement? {
+        history.accessibilityElements?.compactMap { $0 as? UIAccessibilityElement }
+            .first { $0.accessibilityLabel == "Test run passed." }
+    }
+    let original = try #require(line())
+    view.setInputAvailability(.holdingKeys, dismissKeyboard: false)
+    view.setWaiting("Reconnecting")
+    #expect(line() === original)
+}
 #endif

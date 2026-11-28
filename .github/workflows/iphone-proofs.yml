@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       proof:
-        description: The rendering proof, the interaction proof or one of its swipes, links and accessibility scopes
+        description: The rendering proof, the interaction proof or one of its swipes and links scopes
         type: choice
-        options: [rendering, interactions, swipes, links, accessibility]
+        options: [rendering, interactions, swipes, links]
         default: rendering
       scene:
         description: A registered scene for the rendering proof to capture alone
@@ -69,7 +69,7 @@ jobs:
               if [[ "$LAYOUT_ONLY" == true ]]; then flags+=(--layout-only); fi
               python3 Tests/ThrushProofs/simulator.py --output "$out" "${flags[@]}" ;;
             interactions) python3 Tests/ThrushProofs/run.py --output "$out" ;;
-            swipes | links | accessibility) python3 Tests/ThrushProofs/run.py --output "$out" "--$PROOF-only" ;;
+            swipes | links) python3 Tests/ThrushProofs/run.py --output "$out" "--$PROOF-only" ;;
             *) echo "::error::Unknown iPhone proof $PROOF"; exit 1 ;;
           esac
       - name: Upload captures and checks

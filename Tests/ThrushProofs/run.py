@@ -210,46 +210,11 @@ def check_armed(capture, name):
             raise ValueError(f"{name} has a selection chip without the selection's ink at rows {top} to {bottom}.")
 
 
-def check_voiceover(phone, device, endpoint, plan, out, work):
-    proof.configure(plan, THRUSH_CAPTURE_ENDPOINT=endpoint)
-    result = work / "voiceover.xcresult"
-    try:
-        run_logged(["xcodebuild", "test-without-building", "-xctestrun", plan, "-destination",
-                    f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
-                    "-resultBundlePath", result], out / "voiceover.log", 600)
-    finally:
-        observed = phone.state_path.parent / "accessibility-spinner-reconnecting.json"
-        if observed.exists():
-            shutil.copyfile(observed, out / observed.name)
-
-
-def check_accessibility_settings(events):
-    if not any(event["reduceMotion"] and event["reduceTransparency"]
-               and event["contentSize"] == "UICTContentSizeCategoryAccessibilityXXXL" for event in events):
-        raise ValueError("UIKit did not observe both reduced effects and the largest text size.")
-
-
-def check_voiceover_focus(events):
-    reconnect = next((i for i, event in enumerate(events) if event.get("cursorSpinnerLabel") == "Reconnecting"), None)
-    if reconnect is None:
-        raise ValueError("UIKit did not observe the reconnecting spinner.")
-    # A reconnect announcement can change the last spoken phrase while the reading cursor stays on its row.
-    before = [event for event in events[:reconnect] if event["voiceOverRunning"]]
-    during = [event for event in events[reconnect:] if event["voiceOverRunning"]
-              and event.get("cursorSpinnerLabel") == "Reconnecting"]
-    if not before or before[-1].get("focusedLabel") != "Test run passed.":
-        raise ValueError("VoiceOver did not focus the terminal line before the interruption.")
-    if not during or any(event.get("focusedLabel") != "Test run passed." for event in during):
-        raise ValueError("VoiceOver did not retain the terminal line during reconnect.")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True, help="A new or empty directory for captures and logs.")
     parser.add_argument("--build-runner-only", action="store_true", help="Compile the gesture runner without booting a simulator.")
     scope = parser.add_mutually_exclusive_group()
-    scope.add_argument("--accessibility-only", action="store_true",
-                       help="Exercise VoiceOver and the view's accessible controls on a fresh iPhone at the largest text size.")
     scope.add_argument("--swipes-only", action="store_true",
                        help="Swipe through less, vim and the shell's history on a real shell in both appearances, and check "
                             "that a program glides as far as the history and stops under a resting or catching finger.")
@@ -264,8 +229,7 @@ def main():
         parser.error("Use an empty output directory.")
     with tempfile.TemporaryDirectory(prefix="thrush-iphone-interactions-") as scratch:
         work = Path(scratch)
-        source = HERE / "UITests" / ("PhoneVoiceOverProof.swift" if options.accessibility_only else
-                         "ScrollSwipeProof.swift" if options.swipes_only else
+        source = HERE / "UITests" / ("ScrollSwipeProof.swift" if options.swipes_only else
                          "PhoneLinkProof.swift" if options.links_only else "PhoneInteractionProof.swift")
         plan = proof.build_test_runner(work, out, source)
         if options.build_runner_only:
@@ -291,48 +255,27 @@ def main():
                     failures[name] = str(error)
                     print(f"{name} failed: {error}", file=sys.stderr, flush=True)
 
-            if options.accessibility_only:
-                # simctl may return late after applying a setting. Record command failures,
-                # then let UIKit report the effective values in the test process.
-                try:
-                    simulator.sim("ui", device, "content_size", "accessibility-extra-extra-extra-large")
-                except (RuntimeError, subprocess.TimeoutExpired) as error:
-                    print(f"Dynamic Type setting: {error}", file=sys.stderr, flush=True)
-                for setting in ("ReduceMotionEnabled", "EnhancedBackgroundContrastEnabled"):
-                    simulator.sim("spawn", device, "defaults", "write", "com.apple.Accessibility", setting, "-bool", "true")
-                attempt("VoiceOver", check_voiceover, phone, device, endpoint, plan, out, work)
+            # The simulator streams every log message live, and UIKit logs five render-factory
+            # errors per key each time it lays out a keyboard. Turning that category off keeps
+            # the gate from adding about 1,250 synchronous log sends to every keyboard turn.
+            attempt("quiet keyboard render log", simulator.sim, "spawn", device, "log", "config", "--subsystem",
+                    "com.apple.UIKit", "--category", "UIKBRenderingLog", "--mode", "level:off")
+            attempt("pinned status bar", phone.pin_status_bar)
+            attempt("keyboard warm-up", phone.warm_keyboard, "dark")
+            if options.swipes_only:
+                attempt("swipe capture", collect_swipes, phone, device, endpoint, plan, out, work, attempt)
+                for appearance in APPEARANCES:
+                    attempt(f"{appearance} swipes", scroll.check, out, appearance)
+            elif options.links_only:
+                attempt("link capture", collect_links, phone, device, endpoint, plan, out, work, attempt)
             else:
-                # The simulator streams every log message live, and UIKit logs five render-factory
-                # errors per key each time it lays out a keyboard. Turning that category off keeps
-                # the gate from adding about 1,250 synchronous log sends to every keyboard turn.
-                attempt("quiet keyboard render log", simulator.sim, "spawn", device, "log", "config", "--subsystem",
-                        "com.apple.UIKit", "--category", "UIKBRenderingLog", "--mode", "level:off")
-                attempt("pinned status bar", phone.pin_status_bar)
-                attempt("keyboard warm-up", phone.warm_keyboard, "dark")
-                if options.swipes_only:
-                    attempt("swipe capture", collect_swipes, phone, device, endpoint, plan, out, work, attempt)
-                    for appearance in APPEARANCES:
-                        attempt(f"{appearance} swipes", scroll.check, out, appearance)
-                elif options.links_only:
-                    attempt("link capture", collect_links, phone, device, endpoint, plan, out, work, attempt)
-                else:
-                    attempt("gesture capture", collect, phone, device, endpoint, plan, out, work, attempt)
-                    attempt("interaction screenshots", check_images, out)
+                attempt("gesture capture", collect, phone, device, endpoint, plan, out, work, attempt)
+                attempt("interaction screenshots", check_images, out)
             attempt("UIKit tests", run_logged, ["scripts/check-ios-ui.sh", device], out / "uikit-tests.log", 720)
-            if options.accessibility_only:
-                report = out / "accessibility-spinner-reconnecting.json"
-                if report.exists():
-                    events = json.loads(report.read_text())["events"]
-                    attempt("accessibility settings", check_accessibility_settings, events)
-                    attempt("VoiceOver reading position", check_voiceover_focus, events)
-                else:
-                    failures["accessibility observations"] = "The mounted app did not record its accessibility state."
             proof.save(out / "checks.json", {"failures": failures})
             if failures:
                 raise RuntimeError("Failed interaction checks: " + ", ".join(failures))
-    if options.accessibility_only:
-        print("Verified VoiceOver, Dynamic Type, Reduce Motion and Reduce Transparency on the mounted iPhone view.")
-    elif options.swipes_only:
+    if options.swipes_only:
         print("Verified that swipes glide through less and vim as far as through the shell's history and stop under a finger.")
     elif options.links_only:
         print("Verified that iPhone links open with a tap, show their menus and lift under a long press.")

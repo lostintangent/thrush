@@ -98,7 +98,6 @@ enum PhoneCapture {
     static func observe(_ proof: Proof, view: TerminalMetalView, in root: UIView) -> (() -> Void)? {
         guard CommandLine.arguments.contains("--capture-state") else { return nil }
         let destination = URL.documentsDirectory.appending(path: "capture-state.json")
-        let accessibility = PhoneAccessibilityCapture(scene: proof.options.scene, view: view)
         var releases: [[Double]] = []
         let layout: () -> (state: State, drawing: Drawing?)? = { [weak proof, weak view, weak root] in
             guard let proof, let view, let root, let scene = root.window?.windowScene, !root.bounds.isEmpty else { return nil }
@@ -147,7 +146,6 @@ enum PhoneCapture {
         var lastWritten: State?
         func write(_ state: State) {
             guard state != lastWritten else { return }
-            accessibility?.observe(state)
             do {
                 try JSONEncoder().encode(state).write(to: destination, options: .atomic)
                 lastWritten = state

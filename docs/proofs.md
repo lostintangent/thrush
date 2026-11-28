@@ -55,7 +55,7 @@ These named scenes run their own checks:
 
 ### Interactions
 
-`-f proof=interactions` drives the installed proofs app with XCUITest and runs the UIKit tests. In each appearance it captures the shell in portrait and landscape, the modifier chooser with keys armed, the keyboard hidden and a word selected on the last row under the home indicator, and records the chooser, the keyboard, selection and history. Every still must show the terminal, a selection must show the Metal selection, the chooser its armed key and choice, and landscape the shell's checks above the prompt. The simulated Duo's scene doesn't turn with the device, so the proof opens the shell already turned, and the UIKit tests cover the turn. `-f proof=swipes`, `links` or `accessibility` runs one of the scopes below instead, also with the UIKit tests. On a Mac with Xcode, `run.py` runs the same proofs into an empty directory, with `--swipes-only`, `--links-only` or `--accessibility-only` for a scope.
+`-f proof=interactions` drives the installed proofs app with XCUITest and runs the UIKit tests. In each appearance it captures the shell in portrait and landscape, the modifier chooser with keys armed, the keyboard hidden and a word selected on the last row under the home indicator, and records the chooser, the keyboard, selection and history. Every still must show the terminal, a selection must show the Metal selection, the chooser its armed key and choice, and landscape the shell's checks above the prompt. The simulated Duo's scene doesn't turn with the device, so the proof opens the shell already turned, and the UIKit tests cover the turn. `-f proof=swipes` or `links` runs one of the scopes below instead, also with the UIKit tests. On a Mac with Xcode, `run.py` runs the same proofs into an empty directory, with `--swipes-only` or `--links-only` for a scope.
 
 ```sh
 python3 Tests/ThrushProofs/run.py --output /tmp/thrush-iphone-interactions
@@ -63,7 +63,14 @@ python3 Tests/ThrushProofs/run.py --output /tmp/thrush-iphone-interactions
 
 - `swipes` swipes through `less`, Vim and the shell's history on a real Bash in both appearances, then makes the same gestures in Settings. Each glide must land within two rows of UIKit's own glide for its lift velocity and finish within a quarter second of it. A finger that rests before lifting must stop the program where the finger stopped. A touch that catches a flick 150 ms after it lifts must stop it too, without clicking or raising the keyboard, and a tap after a glide comes to rest must bring the keyboard back. `swipes-dark.json` and `swipes-light.json` report each gesture.
 - `links` taps and presses the links scene's links with the keyboard down in both appearances. A tap on a wrapped file name must show a Copy Path menu titled with its destination, clear of the name's rows, opening upward when the name wraps across the bottom rows, and without raising the keyboard. A long press on a web link must lift it into a menu with Open Link, Copy Link and Share…, and the wrapped `gh browse` address must act as one link from its last row. A tap on a link must bring Safari forward, while a tap beside it raises the keyboard. `PhoneLinkProof.swift` holds every check.
-- `accessibility` runs at the largest Dynamic Type size with Reduce Motion and Reduce Transparency. UIKit must observe all three, and VoiceOver's focus must stay on a terminal line while the socket reconnects. The hosted simulator speaks nothing, so listen on a physical iPhone. VoiceOver must say “Reconnecting” once when the socket drops, with its cursor still on the line, “New shell” once when you return to the tab after the orphan expires, with a prompt that accepts input, and “Shell ended” once when the shell ends, then nothing when that session reopens.
+
+### On a physical iPhone
+
+A simulator speaks nothing, and a person judges typing and legibility best on the device itself. Check these on a physical iPhone before a release.
+
+- With VoiceOver on, rest its cursor on a terminal line and drop the socket. VoiceOver must say “Reconnecting” once with its cursor still on the line, “New shell” once when you return to the tab after the orphan expires, with a prompt that accepts input, and “Shell ended” once when the shell ends, then nothing when that session reopens.
+- Type a command on the English software keyboard. It must reach the shell as typed, without capitals, corrections or smart punctuation.
+- At the largest Dynamic Type size, with Reduce Motion and Reduce Transparency on, run the checks in [the glass design](design/glass.md#checking-a-running-app).
 
 ### UIKit tests
 
