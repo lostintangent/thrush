@@ -295,16 +295,25 @@ func keyboardHoldDrawsEveryRowWhereTheResizedGridWill(reading offset: Int, lower
 }
 
 /// The turn grows the viewport toward a stale guide while the keyboard animates its height, then
-/// the destination guide shortens it without an animation. The viewport must keep presenting the
-/// held prompt.
-@MainActor @Test func viewportKeepsPresentingWhenTheGuideSettlesMidTurn() async throws {
+/// the destination guide shortens it without an animation, early in the turn or after the turn has
+/// carried it past the destination height. The viewport must keep presenting the held prompt,
+/// moving from where it was to where it's going on the turn's own curve. The test runs the window's
+/// animation clock itself, so a loaded runner can't move the guide's change to a different point.
+@MainActor @Test(arguments: [0.15, 0.75]) func viewportKeepsPresentingWhenTheGuideSettlesMidTurn(at settle: Double) throws {
     let host = RotationHost()
     host.window.isHidden = false
     host.resize(to: host.landscape)
     let viewport = try #require(host.terminal.superview)
     func presentedHeight() -> CGFloat { viewport.layer.presentation()?.bounds.height ?? viewport.bounds.height }
+    let clock = host.window.layer
+    clock.timeOffset = clock.convertTime(CACurrentMediaTime(), from: nil)
+    clock.speed = 0
+    defer { clock.speed = 1 }
+    func advance(_ seconds: CFTimeInterval) {
+        CATransaction.flush()
+        clock.timeOffset += seconds
+    }
 
-    let start = viewport.bounds.height
     host.canvas.beginHold()
     // UIKit lists a later transaction's animations first, so the keyboard's comes after the turn.
     for (key, from, to) in [("bounds.size", NSValue(cgSize: CGSize(width: 0, height: -20)), NSValue(cgSize: .zero)),
@@ -316,24 +325,26 @@ func keyboardHoldDrawsEveryRowWhereTheResizedGridWill(reading offset: Int, lower
         keyboard.duration = 1
         viewport.layer.add(keyboard, forKey: "keyboard " + key)
     }
-    try await Task.sleep(for: .milliseconds(20))
+    advance(0.02)
     UIView.animate(withDuration: 1) { host.resize(to: CGSize(width: 402, height: 768)) }
-    // A loaded runner can take a while to show the turn growing the viewport past the keyboard's shrink.
-    let turning = ContinuousClock.now + .seconds(2)
-    while presentedHeight() <= start + 1 && ContinuousClock.now < turning { try await Task.sleep(for: .milliseconds(8)) }
+    advance(settle)
     let before = presentedHeight()
-    #expect(before > start + 1)
     host.resize(to: host.portrait)
+    CATransaction.flush()
+    let after = viewport.bounds.height
+    #expect(abs(before - after) > 50)
+    #expect(abs(presentedHeight() - before) <= 1, "presented \(presentedHeight()) after \(before)")
 
-    var lowest = presentedHeight()
-    var topDrift: CGFloat = 0
-    let deadline = ContinuousClock.now + .seconds(3)
-    while viewport.layer.animationKeys() != nil && ContinuousClock.now < deadline {
-        try await Task.sleep(for: .milliseconds(8))
+    var lowest = before, highest = before, topDrift: CGFloat = 0
+    for _ in 0..<Int((1 - settle) * 120) + 6 {
+        advance(1.0 / 120)
         lowest = min(lowest, presentedHeight())
+        highest = max(highest, presentedHeight())
         topDrift = max(topDrift, abs((viewport.layer.presentation()?.frame.minY ?? 0) - viewport.frame.minY))
     }
-    #expect(lowest >= before - 1, "presented \(lowest) after \(before)")
+    #expect(lowest >= min(before, after) - 1 && highest <= max(before, after) + 1,
+            "presented \(lowest) to \(highest) between \(before) and \(after)")
+    #expect(abs(presentedHeight() - after) <= 0.5)
     #expect(topDrift <= 1)
     host.canvas.endHold()
 }
