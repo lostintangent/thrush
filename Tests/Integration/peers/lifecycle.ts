@@ -1,11 +1,10 @@
-// The WebSocket check, scripts/check-websocket.sh, runs the platform client against this peer. It serves fourteen
-// attachments through fresh shells, detach and return, takeover, reclaim, orphan expiry, recovery, in-band replay,
-// explicit close and exit.
+// Serves the integration client fourteen attachments through fresh shells, detach and return, takeover, reclaim,
+// orphan expiry, recovery, in-band replay, explicit close and exit.
 import assert from "node:assert/strict";
 import type { ServerWebSocket } from "bun";
 
 if (process.argv.length !== 3) {
-    throw new Error("Usage: bun Tests/ThrushWebSocketCheck/lifecycle-peer.ts PATH_TO_CHECK_EXECUTABLE");
+    throw new Error("Usage: bun Tests/Integration/peers/lifecycle.ts PATH_TO_CLIENT");
 }
 
 type Control = { type: "resize"; cols: number; rows: number } | { type: "close" };
@@ -129,35 +128,35 @@ async function checkpoint(path: string) {
     assert(!checkpoints.has(path), "Repeated checkpoint " + path);
     checkpoints.add(path);
     switch (path) {
-    case "/check/detached":
+    case "/checkpoint/detached":
         await detached.promise;
         advanceClock(1_000);
         assert(shell && !shell.owner, "Brief detach should retain the shell");
         foreground.resolve();
         break;
-    case "/check/owner-b":
+    case "/checkpoint/owner-b":
         assert.equal(shell?.owner?.data.script.name, "second owner");
         assert.equal(shell.owner.data.received, 1, "Second owner must still receive its input echo");
         break;
-    case "/check/replay": {
+    case "/checkpoint/replay": {
         const socket = shell?.owner;
         assert.equal(socket?.data.script.name, "reclaimed");
         output(socket, socket.data.script.output);
         socket.data.acceptsInput = true;
         break;
     }
-    case "/check/expire":
+    case "/checkpoint/expire":
         await leftAfterReclaim.promise;
         advanceClock(orphanLifetime - 1);
         assert(shell && !shell.owner, "Orphan should still exist before its deadline");
         advanceClock(1);
         assert.equal(shell, undefined, "Orphan should expire at its deadline");
         break;
-    case "/check/ready":
-        assert(checkpoints.has("/check/expire"), "Expiry must precede the fresh handshake");
+    case "/checkpoint/ready":
+        assert(checkpoints.has("/checkpoint/expire"), "Expiry must precede the fresh handshake");
         allowFreshReady.resolve();
         break;
-    case "/check/replacement-replay": {
+    case "/checkpoint/replacement-replay": {
         const socket = shell?.owner;
         assert.equal(socket?.data.script.name, "after expiry");
         assert.equal(socket.data.received, 1, "Only the fresh Up may reach the replacement");
@@ -165,14 +164,14 @@ async function checkpoint(path: string) {
         output(socket, ["new$ N"]);
         break;
     }
-    case "/check/closed":
+    case "/checkpoint/closed":
         await explicitlyClosed.promise;
         assert.equal(shell, undefined, "Explicit close must release the shell");
         break;
-    case "/check/interrupted":
+    case "/checkpoint/interrupted":
         await interruptedSocketClosed.promise;
         break;
-    case "/check/live-replay": {
+    case "/checkpoint/live-replay": {
         await inputDuringStall.promise;
         const socket = shell?.owner;
         assert.equal(socket?.data.script.name, "slow reader");
@@ -218,7 +217,7 @@ const server = Bun.serve({
         try {
             const { pathname, searchParams } = new URL(request.url);
             assert.equal(request.method, "GET");
-            if (pathname.startsWith("/check/")) {
+            if (pathname.startsWith("/checkpoint/")) {
                 await checkpoint(pathname);
                 return new Response(null, { status: 204 });
             }
@@ -231,8 +230,8 @@ const server = Bun.serve({
             const script = attachments[attachmentCount++];
             assert(script, "Unexpected additional attachment");
             if (script.name === "foreground") await foreground.promise;
-            if (script.name === "reclaimed") assert(checkpoints.has("/check/owner-b"), "Displaced owner reconnected before user input");
-            if (script.name === "after explicit close") assert(checkpoints.has("/check/closed"));
+            if (script.name === "reclaimed") assert(checkpoints.has("/checkpoint/owner-b"), "Displaced owner reconnected before user input");
+            if (script.name === "after explicit close") assert(checkpoints.has("/checkpoint/closed"));
             if (script.name === "before outage") await originalLifecycleEnded.promise;
             if (script.name === "automatic resume") await interruptedSocketClosed.promise;
             assert(server.upgrade(request, { data: { script, received: 0, acceptsInput: false } }), "Expected a WebSocket upgrade");

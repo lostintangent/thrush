@@ -1,7 +1,7 @@
-// The WebSocket check, scripts/check-websocket.sh, runs this peer with the platform check client and verifies the complete wire exchange.
+// Plays the first-bytes recording to the integration client and verifies the complete wire exchange.
 import assert from "node:assert/strict";
 import type { ServerWebSocket } from "bun";
-import fixture from "../Fixtures/recordings/first-bytes.json";
+import fixture from "../../Fixtures/recordings/first-bytes.json";
 
 type Session = {
     minimumGrid: boolean;
@@ -9,7 +9,7 @@ type Session = {
     complete: boolean;
 };
 
-if (process.argv.length !== 3) throw new Error("Usage: bun Tests/ThrushWebSocketCheck/first-bytes-peer.ts PATH_TO_CHECK_EXECUTABLE");
+if (process.argv.length !== 3) throw new Error("Usage: bun Tests/Integration/peers/first-bytes.ts PATH_TO_CLIENT");
 const command = process.argv[2];
 const backgroundQuery = "\x1b]11;?\x07";
 const bytes = (base64: string) => [...Buffer.from(base64, "base64")];
@@ -42,7 +42,7 @@ const server = Bun.serve({
             const minimumGrid = attachmentCount === 1;
             assert.equal(items.get("cols"), String(minimumGrid ? 2 : fixture.columns));
             assert.equal(items.get("rows"), String(minimumGrid ? 2 : fixture.rows));
-            assert.equal(items.get("clientId"), "thrush + check");
+            assert.equal(items.get("clientId"), "thrush + client");
             assert(attachmentCount < 2, "Unexpected extra attachment");
             if (minimumGrid) assert.equal(fixturesAccepted, 1);
             if (!server.upgrade(request, { data: { minimumGrid, received: 0, complete: false } })) {

@@ -4,8 +4,7 @@ import Thrush
 
 /// A lagging but connected host gets one new snapshot on its existing socket. Input continues
 /// using the visible grid's modes while the peer is holding the serialized binary frame.
-struct InBandReplayCheck {
-    typealias Failure = WebSocketCheck.CheckFailure
+struct InBandReplay {
     let endpoint: URL
 
     func run() async throws {
@@ -43,7 +42,7 @@ struct InBandReplayCheck {
             throw Failure("The active screen changed before the promised in-band replay arrived")
         }
 
-        let (_, response) = try await URLSession.shared.data(from: endpoint.appending(path: "check/live-replay"))
+        let (_, response) = try await URLSession.shared.data(from: endpoint.appending(path: "checkpoint/live-replay"))
         guard (response as? HTTPURLResponse)?.statusCode == 204,
               try await repair.value == .replay else { throw Failure("Expected exactly one replay event") }
         let restored = await session.snapshot()

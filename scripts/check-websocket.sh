@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-swift build --product ThrushWebSocketCheck
+swift build --product ThrushIntegration
 bin=$(swift build --show-bin-path)
-bun Tests/ThrushWebSocketCheck/first-bytes-peer.ts "$bin/ThrushWebSocketCheck"
-exec bun Tests/ThrushWebSocketCheck/lifecycle-peer.ts "$bin/ThrushWebSocketCheck"
+bun Tests/Integration/peers/first-bytes.ts "$bin/ThrushIntegration"
+exec bun Tests/Integration/peers/lifecycle.ts "$bin/ThrushIntegration"

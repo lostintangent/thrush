@@ -1,11 +1,11 @@
 import Foundation
 import Thrush
 
-private let checkSockets = URLSession(configuration: .ephemeral)
+private let sockets = URLSession(configuration: .ephemeral)
 
 /// Builds each attachment's socket the way an app's factory does. Pass a separate URLSession
 /// to act as a second app.
-func terminalSocket(at endpoint: URL, clientID: String, in urlSession: URLSession = checkSockets)
+func terminalSocket(at endpoint: URL, clientID: String, in urlSession: URLSession = sockets)
     -> @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask {
     { size in
         guard var socket = URLComponents(url: endpoint.appending(path: "socket"), resolvingAgainstBaseURL: false) else {

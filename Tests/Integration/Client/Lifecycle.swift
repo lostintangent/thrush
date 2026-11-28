@@ -4,9 +4,7 @@ import Thrush
 
 /// Two apps share a shell ID. The peer controls orphan time and acknowledges each
 /// expected write on the socket that owns the shell.
-struct LifecycleCheck {
-    typealias Failure = WebSocketCheck.CheckFailure
-
+struct Lifecycle {
     let endpoint: URL
     private let size = Terminal.Size(columns: 16, rows: 3)
     private let palette = Terminal.Palette(
@@ -226,7 +224,7 @@ struct LifecycleCheck {
     }
 
     private func checkpoint(_ name: String) async throws {
-        let (_, response) = try await URLSession.shared.data(from: endpoint.appending(path: "check/\(name)"))
+        let (_, response) = try await URLSession.shared.data(from: endpoint.appending(path: "checkpoint/\(name)"))
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw Failure("Peer rejected lifecycle checkpoint \(name)")
         }

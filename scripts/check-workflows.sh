@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-bun test Tests/ThrushWebSocketCheck/workflow-peer.test.ts
-swift build --product ThrushWebSocketCheck
+bun test Tests/Integration/peers/workflow.test.ts
+swift build --product ThrushIntegration
 bin=$(swift build --show-bin-path)
-exec bun Tests/ThrushWebSocketCheck/check-workflows.ts "$bin/ThrushWebSocketCheck"
+exec bun Tests/Integration/peers/workflow.ts "$bin/ThrushIntegration"

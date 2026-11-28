@@ -33,8 +33,8 @@ let package = Package(
             dependencies: ["ThrushCore", "ThrushFixtures"],
             resources: [.copy("Cases"), .copy("KnownGaps.json"), .copy("ReferenceDefects.json")]
         ),
-        .executableTarget(name: "ThrushWebSocketCheck", dependencies: ["Thrush", "ThrushFixtures"],
-                          path: "Tests/ThrushWebSocketCheck/Client"),
+        .executableTarget(name: "ThrushIntegration", dependencies: ["Thrush", "ThrushFixtures"],
+                          path: "Tests/Integration/Client"),
         .testTarget(name: "ThrushCoreTests", dependencies: ["ThrushCore", "ThrushFixtures"]),
     ],
     swiftLanguageModes: [.v6]

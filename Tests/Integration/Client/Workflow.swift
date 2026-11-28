@@ -2,7 +2,7 @@ import Foundation
 import Thrush
 import ThrushFixtures
 
-extension WebSocketCheck {
+extension Integration {
     /// Exercise the same socket and parser as the native hosts against an input-gated recorded PTY.
     static func runWorkflow(named name: String, at endpoint: URL) async throws {
         let fixture = try Recording.load(named: name)
@@ -12,7 +12,7 @@ extension WebSocketCheck {
         let socket = terminalSocket(at: endpoint, clientID: clientID)
         var session = SessionActor(size: size, palette: palette, makeSocket: socket)
         guard try await session.nextEvent() == .ready(resumed: false) else {
-            throw CheckFailure("Expected a fresh attachment for \(name)")
+            throw Failure("Expected a fresh attachment for \(name)")
         }
         var expectedOutput = SessionActor.Event.output
         var checked = 0, received = 0
@@ -26,7 +26,7 @@ extension WebSocketCheck {
                     let resumed = lifecycle.resumed == true
                     expectedOutput = resumed ? .replay : .output
                     guard try await session.nextEvent() == .ready(resumed: resumed) else {
-                        throw CheckFailure("Unexpected attachment at \(event.name)")
+                        throw Failure("Unexpected attachment at \(event.name)")
                     }
                 }
             }
@@ -38,13 +38,13 @@ extension WebSocketCheck {
                 size = .init(columns: requested.columns, rows: requested.rows)
                 try await session.sendResize(to: size)
                 guard try await session.nextEvent() == .output, await session.snapshot().size == size else {
-                    throw CheckFailure("Expected the answer to the resize at \(event.name)")
+                    throw Failure("Expected the answer to the resize at \(event.name)")
                 }
             }
             if let input = event.semanticInput { try await session.send(input) }
             if !event.bytes.isEmpty {
                 guard try await session.nextEvent() == expectedOutput else {
-                    throw CheckFailure("Expected \(expectedOutput) at \(event.name)")
+                    throw Failure("Expected \(expectedOutput) at \(event.name)")
                 }
                 expectedOutput = .output
                 received += event.bytes.count
@@ -54,7 +54,7 @@ extension WebSocketCheck {
                 checked += 1
             }
         }
-        guard expectedOutput == .output else { throw CheckFailure("The recorded workflow ended before its replay") }
+        guard expectedOutput == .output else { throw Failure("The recorded workflow ended before its replay") }
         try await session.closeShell()
         print("\(name) passed \(checked) socket checkpoints across \(received) recorded output bytes.")
     }

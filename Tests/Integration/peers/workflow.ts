@@ -1,5 +1,6 @@
 // Plays a recording to a WebSocket client at its recorded grid and checks every input, reply and resize
-// the client sends. check-workflows.ts drives it with Apple's WebSocket client.
+// the client sends. Run directly, it plays the shell, Vim and Codex recordings to the integration client.
+import assert from "node:assert/strict";
 import type { ServerWebSocket } from "bun";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -205,7 +206,7 @@ class Run {
 export async function serveWorkflow(workflow: string) {
     if (!Object.hasOwn(recordings, workflow)) throw Error("Expected shell, vim, or codex workflow");
     const name = recordings[workflow as keyof typeof recordings];
-    const fixture: Recording = await Bun.file(new URL("../Fixtures/recordings/" + name + ".json", import.meta.url)).json();
+    const fixture: Recording = await Bun.file(new URL("../../Fixtures/recordings/" + name + ".json", import.meta.url)).json();
     const completed = Promise.withResolvers<Completion>();
     void completed.promise.catch(() => {}); // Each run also logs its failure to stderr.
     const runs = new Map<string, Run>();
@@ -250,4 +251,26 @@ export async function serveWorkflow(workflow: string) {
         },
     });
     return { server, completed: completed.promise };
+}
+
+if (import.meta.main) {
+    const client = process.argv[2];
+    if (!client) throw Error("Usage: bun Tests/Integration/peers/workflow.ts PATH_TO_CLIENT");
+    for (const [workflow, name] of Object.entries(recordings)) {
+        const { server, completed } = await serveWorkflow(workflow);
+        const child = Bun.spawn([client, "--workflow", name, server.url.origin], { stdout: "inherit", stderr: "inherit" });
+        const deadline = Promise.withResolvers<never>();
+        const timeout = setTimeout(() => deadline.reject(Error("Timed out playing the " + workflow + " workflow")), 90_000);
+        try {
+            const exchange = Promise.all([
+                completed, child.exited.then(code => assert.equal(code, 0, "Apple client failed for " + workflow)),
+            ]);
+            const [result] = await Promise.race([exchange, deadline.promise]);
+            assert.equal(result.attachments, workflow === "vim" ? 2 : 1);
+        } finally {
+            clearTimeout(timeout);
+            child.kill();
+            await server.stop(true);
+        }
+    }
 }

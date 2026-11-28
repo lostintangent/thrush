@@ -44,8 +44,7 @@ private final class InputWrites: WebSocketFrameTrace {
     }
 }
 
-struct ReconnectCheck {
-    typealias Failure = WebSocketCheck.CheckFailure
+struct Reconnect {
     let endpoint: URL
 
     func run() async throws {
@@ -61,7 +60,7 @@ struct ReconnectCheck {
             // The sixth retry returns a socket. This visits the cap twice.
             if (2...6).contains(attempt) { throw URLError(.notConnectedToInternet) }
             guard var url = URLComponents(url: endpoint.appending(path: "socket"), resolvingAgainstBaseURL: false) else {
-                throw Failure("Invalid reconnect check endpoint")
+                throw Failure("Invalid reconnect endpoint")
             }
             url.scheme = "ws"
             url.queryItems = [
@@ -82,7 +81,7 @@ struct ReconnectCheck {
         // The peer saw the first write. Cancel the task while the session still believes it is
         // active, so a second send takes URLSession's actual ambiguous-write failure path.
         latest.withLock { $0 }?.cancel(with: .goingAway, reason: nil)
-        let (_, interrupted) = try await urlSession.data(from: endpoint.appending(path: "check/interrupted"))
+        let (_, interrupted) = try await urlSession.data(from: endpoint.appending(path: "checkpoint/interrupted"))
         guard (interrupted as? HTTPURLResponse)?.statusCode == 204 else { throw Failure("Peer did not observe socket loss") }
         let writes = InputWrites()
         await session.trace(with: writes)
