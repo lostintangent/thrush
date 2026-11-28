@@ -39,10 +39,11 @@ extension Terminal {
             writer.restoreSaved(buffer.saved)
         }
         writer.position(row: buffer.row, column: buffer.column, in: buffer)
-        if !followsText && buffer.column == size.columns {
+        var paintedEdge = false
+        if !followsText && buffer.column >= size.columns {
             // A style or character-set control can leave the cursor just past the margin.
             // Paint the edge in replace mode with ASCII still active, then apply the controls.
-            writer.finishGlyph(in: buffer, insert: false)
+            paintedEdge = writer.finishGlyph(in: buffer, insert: false)
         }
         writer.setModes(modes)
         if !restoredSet { writer.setCharacterSets(characterSets) }
@@ -53,6 +54,8 @@ extension Terminal {
         } else {
             // An ignored SGR preserves the current style and pending wrap while ending the run of text.
             writer.output += "\u{1b}[999m"
+            // A lone combining mark at the pending wrap reaches no cell and takes the cursor one column beyond.
+            if paintedEdge && buffer.column > size.columns { writer.output += "\u{301}" }
         }
         return Array((writer.output + parser.replayPrefix).utf8) + parser.scanner.replayPrefix
     }
@@ -203,18 +206,21 @@ extension Terminal {
             output += csi + "\(row - originTop + 1);\(min(column, buffer.size.columns - 1) + 1)H"
         }
 
-        mutating func finishGlyph(in buffer: Buffer, insert: Bool) {
+        /// Prints the character that ends at the cursor, and returns whether there was one.
+        @discardableResult
+        mutating func finishGlyph(in buffer: Buffer, insert: Bool) -> Bool {
             let row = buffer.visible[buffer.row]
-            guard buffer.column > 0 else { return }
-            var start = buffer.column - 1
+            guard buffer.column > 0 else { return false }
+            var start = min(buffer.column, buffer.size.columns) - 1
             if row[start].width == 0 && row[start].text.isEmpty && start > 0 { start -= 1 }
             let cell = row[start]
-            guard !cell.text.isEmpty else { return }
+            guard !cell.text.isEmpty else { return false }
             position(row: buffer.row, column: start, in: buffer)
             if insert { output += csi + "\(max(1, cell.width))P" }
             setStyle(cell.style)
             if cell.width == 0 { output += csi + "999m" }
             output += cell.text
+            return true
         }
 
         mutating func setStyle(_ style: Style) {

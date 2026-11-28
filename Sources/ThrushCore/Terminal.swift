@@ -171,6 +171,14 @@ public struct Terminal: Sendable {
     package mutating func resize(to size: Size) {
         guard size != screen.size else { return }
         screen.resize(to: size)
+        // Narrowing can clamp the cursor and reflow can move its line, so the run of text continues only where
+        // printing could have left it, with a character in the pen ending at the cursor. A replay prints it again.
+        if followsText, let (column, cell) = precedingCharacter {
+            followsText = !cell.text.isEmpty && cell.width > 0 && cell.style == style
+                && column + cell.width == min(screen.column, size.columns)
+        } else {
+            followsText = false
+        }
         generation &+= 1
     }
 
@@ -573,18 +581,24 @@ public struct Terminal: Sendable {
     /// and without the character set. It prints at most 65,535 scalars, so a hostile count or cluster
     /// can't stall the reader.
     private mutating func repeatPrecedingCharacter(_ count: Int) {
-        var source = min(screen.column, size.columns) - 1
-        guard source >= 0 else { return }
-        let row = screen[row: screen.row]
-        if source > 0, row[source].width == 0, row[source].text.isEmpty { source -= 1 }
-        let scalars = Array(row[source].text.unicodeScalars)
-        guard !scalars.isEmpty else { return }
+        guard let scalars = precedingCharacter.map({ Array($0.cell.text.unicodeScalars) }), !scalars.isEmpty else {
+            return
+        }
         for _ in 0..<min(count, 65_535 / scalars.count) {
             for scalar in scalars {
                 screen.print(scalar, width: ColumnWidth.of(scalar), style: style, wraparound: modes.wraparound,
                              insert: modes.insert)
             }
         }
+    }
+
+    /// The cell left of the cursor, or the wide character whose second half is there.
+    private var precedingCharacter: (column: Int, cell: Cell)? {
+        var column = min(screen.column, size.columns) - 1
+        guard column >= 0 else { return nil }
+        let row = screen[row: screen.row]
+        if column > 0, row[column].width == 0, row[column].text.isEmpty { column -= 1 }
+        return (column, row[column])
     }
 
     /// EL first brings a cursor beyond a pending wrap back to it, as the reference does.

@@ -121,28 +121,52 @@ private struct ReplayFailure: Error, CustomStringConvertible {
         (6, e + "[>1u" + e + "[>5u" + e + "[?1049h" + e + "[>4u" + e + "[?1049l",
          e + "[?u" + e + "[<u" + e + "[?u" + e + "[?1049h" + e + "[?u" + e + "[<u" + e + "[?uZ"),
         (6, e + "[>1u" + e + "[?1049h" + e + "[=5u", e + "[?u" + e + "[?1049l" + e + "[?u" + e + "[<u" + e + "[?uZ"),
+        (5, e + "[1;5Ht" + e + "[m\u{0301}", "Z"),
     ]
-    func assertContinuation(_ columns: Int, prefix: [UInt8], suffix: [UInt8]) {
-        var before = Terminal(size: .init(columns: columns, rows: 3))
-        _ = before.write(prefix)
-        var resumed = Terminal(size: before.size)
-        #expect(resumed.write(before.replayBytes()).isEmpty)
-        #expect(before.write(suffix) == resumed.write(suffix))
-        let a = before.snapshot(), b = resumed.snapshot()
-        #expect(a.cursorColumn == b.cursorColumn && a.cursorRow == b.cursorRow)
-        #expect(a.modes == b.modes && before.title == resumed.title && before.copiedText == resumed.copiedText)
-        #expect(a.programColors == b.programColors)
-        for row in 0..<a.size.rows {
-            for col in 0..<columns { #expect(a.rows[row][col] == b.rows[row][col]) }
-        }
-    }
     for (cols, prefix, suffix) in cases {
-        assertContinuation(cols, prefix: Array(prefix.utf8), suffix: Array(suffix.utf8))
+        assertContinuation(.init(columns: cols, rows: 3), prefix: Array(prefix.utf8), suffix: Array(suffix.utf8))
     }
     for bytes in ["é", "界", "🐥"].map({ Array($0.utf8) }) {
         for split in 1..<bytes.count {
-            assertContinuation(8, prefix: Array(bytes.prefix(split)), suffix: Array(bytes.dropFirst(split)))
+            assertContinuation(.init(columns: 8, rows: 3), prefix: Array(bytes.prefix(split)),
+                               suffix: Array(bytes.dropFirst(split)))
         }
+    }
+}
+
+/// A resize keeps the run of text only where printing could have left it, so a mark and REP after
+/// the resize continue the same way in the resumed terminal.
+@Test func continuedPrintingAfterResize() {
+    let e = "\u{1b}"
+    let cases: [(columns: Int, prefix: String, resized: Terminal.Size)] = [
+        (6, e + "[1;4H界", .init(columns: 5, rows: 3)),
+        (10, e + "[44mabcdefgh" + e + "[mxy", .init(columns: 5, rows: 3)),
+        (10, e + "[1;8H" + e + "[31mxy" + e + "[mz", .init(columns: 6, rows: 3)),
+        (20, e + "[2;1H" + e + "[41m" + String(repeating: "R", count: 19) + e + "[m" + e + "[3;1H"
+            + String(repeating: "q", count: 90) + e + "[1;1Habc", .init(columns: 30, rows: 6)),
+    ]
+    for (columns, prefix, resized) in cases {
+        assertContinuation(.init(columns: columns, rows: resized.rows), prefix: Array(prefix.utf8),
+                           resizedTo: resized, suffix: Array(("\u{0301}" + e + "[2bZ").utf8))
+    }
+}
+
+/// Writes `prefix`, optionally resizes, resumes a second terminal from the replay, then writes `suffix`
+/// to both and expects the same screen, cursor, modes and replies.
+private func assertContinuation(_ size: Terminal.Size, prefix: [UInt8], resizedTo resized: Terminal.Size? = nil,
+                                suffix: [UInt8]) {
+    var before = Terminal(size: size)
+    _ = before.write(prefix)
+    if let resized { before.resize(to: resized) }
+    var resumed = Terminal(size: before.size)
+    #expect(resumed.write(before.replayBytes()).isEmpty)
+    #expect(before.write(suffix) == resumed.write(suffix))
+    let a = before.snapshot(), b = resumed.snapshot()
+    #expect(a.cursorColumn == b.cursorColumn && a.cursorRow == b.cursorRow)
+    #expect(a.modes == b.modes && before.title == resumed.title && before.copiedText == resumed.copiedText)
+    #expect(a.programColors == b.programColors)
+    for row in 0..<a.size.rows {
+        for col in 0..<a.size.columns { #expect(a.rows[row][col] == b.rows[row][col]) }
     }
 }
 

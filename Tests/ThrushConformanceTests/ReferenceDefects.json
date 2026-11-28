@@ -685,13 +685,49 @@
     ]
   },
   "resize · narrower onto a wide right half, then a combining mark": {
-    "reason": "Narrowing moves the cursor from past the new margin onto the second half of the 界 printed just before. The reference erases a wide character under the cursor when the next text arrives, even a combining mark that joins it, so the mark stands alone, two columns wide. Thrush adds the mark to the 界, as both do without the resize.",
+    "reason": "Narrowing moves the cursor from past the new margin onto the second half of the 界 printed just before. Printing couldn't leave the cursor there, so Thrush ends the run of text at the resize, as docs/protocol.md describes, and the mark erases the 界 and stands alone, as both do when a function comes between. The reference keeps the run, so it erases the 界 and joins the mark to the blank cell left behind, two columns wide, which is beyond a replay.",
     "differences": [
+      {
+        "checkpoint": "subject",
+        "path": "cursor.column",
+        "reference": "15",
+        "thrush": "16"
+      },
       {
         "checkpoint": "subject",
         "path": "active.visible[1][14]",
         "reference": "\"\\u{0301}\" width 2",
-        "thrush": "\"界́\" width 2"
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "cursor.row",
+        "reference": "1",
+        "thrush": "2"
+      },
+      {
+        "checkpoint": "end",
+        "path": "cursor.column",
+        "reference": "16",
+        "thrush": "1"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][15]",
+        "reference": "\"*\"",
+        "thrush": "\"\\u{0301}\" width 0"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][0]",
+        "reference": "blank",
+        "thrush": "\"*\""
       }
     ]
   },

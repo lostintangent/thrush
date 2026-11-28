@@ -11,7 +11,7 @@ That is the whole read path. `Terminal.write` is a loop that asks the parser for
 
 SGR is the one function `write` names itself. It never touches the screen. It only changes the pen the next text prints with, so `write` reads as three cases: text prints with the pen, SGR changes the pen, and everything else is performed.
 
-The parser holds the arguments of the token it just returned, and `print` and `perform` read them only through its `parameters`, `payload` and `glyphs`. Text keeps running until a function is performed, and `REP` and combining marks depend on that.
+The parser holds the arguments of the token it just returned, and `print` and `perform` read them only through its `parameters`, `payload` and `glyphs`. Text keeps running until a function is performed, and `REP` and combining marks depend on that. A resize keeps the run only where printing could have left it, with a character in the pen ending at the cursor, so a replay can always print its way back into the run.
 
 Some functions are questions, such as where the cursor is. `perform` adds its answer to the reply that `write` returns. Input runs the other way through `encode`, which turns a key, a paste or a click into the bytes the program expects, reading the modes its output set.
 
