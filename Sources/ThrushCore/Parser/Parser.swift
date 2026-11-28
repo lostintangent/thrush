@@ -103,16 +103,7 @@ struct Parser: Sendable {
                 guard let scalar = scanner.decode(byte), scalar != TextScanner.byteOrderMark else { continue }
                 code = scalar.value
             }
-            let transition = transition(from: state, scalar: code)
-            if transition.operation == .parameter {
-                // Digits, colons and semicolons are read as a run.
-                state = transition.nextState
-                let start = index - 1
-                index = Self.endOfParameters(in: bytes, from: index)
-                parameters.append(start..<index, of: bytes)
-                continue
-            }
-            if let function = advance(transition, code: code) { return function }
+            if let function = advance(transition(from: state, scalar: code), code: code) { return function }
             if state == .ground { return nil }
         }
         return nil

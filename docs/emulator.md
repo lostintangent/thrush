@@ -94,15 +94,14 @@ Each technique sits behind one name in one place, and none is spelled in `write`
 | --- | --- | --- |
 | Text and lone C0 controls never enter the state machine | the ground path of `Parser.next` | scroll +33%, region +19%, ascii +15% |
 | One table load per state and byte | `Parser.transition(from:scalar:)` | It's the state machine itself. Holding the table in each parser, instead of reading a lazy static through `swift_once` on every lookup, is worth codex +7.3% |
-| A control sequence that arrived whole is read in one pass, and one in pieces or with a private marker walks the table in `Parser.readSequence` | `Parser.readWholeSequence` | cursor +10.6%, codex +13.5%, vim +9.5%, sgr +11% |
+| A control sequence that arrived whole is read in one pass, and one in pieces or with a private marker walks the table in `Parser.readSequence` | `Parser.readWholeSequence` | sgr +55%, codex +43%, cursor +40%, vim +28% |
 | A whole SGR is lent from the chunk, not copied | `Parameters.lend`, read only by `write`'s SGR case | sgr +4.3% |
-| Parameter bytes are read as runs | `Parser.endOfParameters`, used by both readers | pointer input +11%, sgr +3.4% if inlined instead |
+| A whole sequence's parameter bytes are found as one run, by a scan kept out of line | `Parser.endOfParameters`, used by `readWholeSequence` | sgr +3.8%, cursor +2.1%, codex +2.1% if inlined |
 | String payloads are read as runs | the string states in `Parser.readSequence` | codex +22.8% |
 | SGR applies its operands as it reads them, in order | `Style.applySGR`, one reader kept out of line | sgr +41%, codex +21.5%, vim +17%, sgr +8% if inlined |
 | Each family's functions are performed by their own small function | `perform`'s family switch | scroll +10.3%, region +6.1%, ascii +5.1% |
 | C0's `perform` stays small enough to inline into `write`, with tabs kept out of line | `Terminal.tab` | scroll +8.9%, region +3.4%, ascii +2% in cycles |
 | Hot helpers are always inlined | `TextScanner`, `Parser`, `Parameters` and `GraphicsRendition` | wide +39.5%, cursor +29%, sgr +20.8%, codex +10.9% |
-| The cursor and margins are read without copying the screen, because their accessors are always inlined | `Screen.row`, `column` and `scrollRegion` | prompt-bom +11% and a one-byte write +10% in instructions |
 
 **Storage**, described in the next section
 
