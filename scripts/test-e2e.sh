@@ -16,9 +16,11 @@ usage="Usage: scripts/test-e2e.sh mac|iphone|live TEST [OPTIONS...]"
 platform=$1 test=$2
 shift 2
 
-# Codex 0.166.0, checked against its release's SHA-256 digests.
-codex() {
-    local dir=.build/e2e/codex-0.166.0 target cli host
+# Fetches Codex 0.166.0 into $codex_dir once, checked against its release's SHA-256 digests. Call it as a
+# plain command, since bash ignores set -e inside a command substitution.
+codex_dir=.build/e2e/codex-0.166.0
+fetch_codex() {
+    local dir=$codex_dir target cli host
     case "$(uname -m)" in
         arm64) target=aarch64-apple-darwin
             cli=c48824462fc57681eafb0925d97b11b589010475613904f570b42fea53e240d5
@@ -42,7 +44,6 @@ codex() {
         rm -rf "$dir/release" "$dir"/*.tar.gz
     fi
     test "$("$dir/codex" --version)" = "codex-cli 0.166.0"
-    echo "$PWD/$dir/codex"
 }
 
 case "$platform $test" in
@@ -61,7 +62,8 @@ case "$platform $test" in
         bash="$(brew --prefix 2>/dev/null || echo /opt/homebrew)/bin/bash"
         [[ -x "$bash" ]] || { echo "Live tests need Bash with bracketed paste. Run brew install bash." >&2; exit 1; }
         export LIBDISPATCH_COOPERATIVE_POOL_STRICT=1
-        run=(python3 -B Tests/E2E/launch.py --platform "$test" --bash "$bash" --codex-bin "$(codex)") ;;
+        fetch_codex
+        run=(python3 -B Tests/E2E/launch.py --platform "$test" --bash "$bash" --codex-bin "$PWD/$codex_dir/codex") ;;
     *) echo "$usage" >&2; exit 2 ;;
 esac
 
