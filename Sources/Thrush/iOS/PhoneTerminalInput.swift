@@ -53,6 +53,8 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
     // The history scroll view handles terminal selection, scrolling and keyboard focus.
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { false }
     override var hasText: Bool { true }
+    // The shell owns echo, so Shake to Undo and ⌘Z find nothing to undo here.
+    override var undoManager: UndoManager? { nil }
     private var acceptsInput: Bool { terminal?.acceptsTerminalInput == true }
     override var canBecomeFirstResponder: Bool { acceptsInput && super.canBecomeFirstResponder }
 
@@ -181,6 +183,8 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
         editingDepth += 1
         if markedTextRange != nil { super.unmarkText() }
         if !text.isEmpty { text = "" }
+        // UIKit still records each edit privately, so drop its steps along with the text they describe.
+        super.undoManager?.removeAllActions()
         editingDepth -= 1
         layoutComposition()
     }

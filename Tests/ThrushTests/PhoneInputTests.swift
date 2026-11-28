@@ -46,6 +46,29 @@ import UIKit
 }
 
 @MainActor
+@Test func phoneTextInputOffersNothingToUndo() throws {
+    let terminal = Terminal(size: .init(columns: 40, rows: 20))
+    let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 420))
+    let window = try #require(mountTestView(view) as? UIWindow)
+    defer { withExtendedLifetime(window) {} }
+    view.display(terminal)
+    window.makeKeyAndVisible()
+    try #require(view.focusInput())
+    let input = view.phoneInput
+    var sent: [[UInt8]] = []
+    view.onInput = { sent.append(terminal.encode($0)) }
+    // Shake to Undo and ⌘Z look for a responder that can undo. UIKit's own steps would
+    // describe text the shell already has, and undoing them throws.
+    let undo = Selector(("undo:"))
+    input.insertText("a")
+    input.setMarkedText("つ", selectedRange: NSRange(location: 1, length: 0))
+    #expect(input.target(forAction: undo, withSender: nil) == nil)
+    input.unmarkText()
+    #expect(input.target(forAction: undo, withSender: nil) == nil)
+    #expect(sent == [Array("a".utf8), Array("つ".utf8)])
+}
+
+@MainActor
 @Test func phoneKeyRowAndHardwareKeysUseTerminalModes() throws {
     var terminal = Terminal(size: .init(columns: 40, rows: 20))
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 390, height: 500))
