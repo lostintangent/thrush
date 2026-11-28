@@ -110,7 +110,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// Reports a new row and column count after layout. Apply the size to the terminal and its PTY.
     package var onGridSizeChange: ((Terminal.Size) -> Void)?
     /// Reports a change to the effective theme. Apply its palette to the terminal for OSC color replies.
-    package var onThemeChange: ((TerminalTheme) -> Void)?
+    var onThemeChange: ((TerminalTheme) -> Void)?
     /// Reports that the input gained or lost first responder. Read ``hasInputFocus`` for the result.
     var onInputFocusChange: (() -> Void)?
     /// Reports a change to the background the view draws, from the theme or the program.
