@@ -89,7 +89,7 @@ extension TerminalSession {
     struct Update: Sendable {
         let event: SessionActor.Event
         let screen: Terminal.Snapshot
-        /// When the latest output arrived.
+        /// When the first bytes this update includes arrived, or nil when it includes none, like a resize answer.
         let receivedAt: TimeInterval?
         /// The shell that input typed over this screen belongs to.
         let shellRevision: UInt64
@@ -138,7 +138,8 @@ extension SessionActor {
     }
 
     private func update(_ event: Event) -> TerminalSession.Update {
-        .init(event: event, screen: snapshot(), receivedAt: lastReceiptTime, shellRevision: shellRevision)
+        defer { pendingReceipt = nil }
+        return .init(event: event, screen: snapshot(), receivedAt: pendingReceipt, shellRevision: shellRevision)
     }
 
     func statusAfterError() -> TerminalSession.Update? {

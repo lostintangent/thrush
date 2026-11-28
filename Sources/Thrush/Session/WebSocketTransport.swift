@@ -193,7 +193,7 @@ final class WebSocketTransport: SessionActor.Transport {
                         } else {
                             session.resetTerminal(size: sentSize)
                         }
-                        session.lastReceiptTime = nil
+                        session.pendingReceipt = nil
                         discardHeldInput()
                         do { try await activate(current, in: session) }
                         catch { guard session.lifetime == stamp, pendingEvent != nil else { throw error } }

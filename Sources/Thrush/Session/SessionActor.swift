@@ -58,7 +58,8 @@ package actor SessionActor {
 
     package internal(set) var state: State
     var hasSeenReady = false
-    var lastReceiptTime: CFTimeInterval?
+    /// When the first bytes that no update has carried yet arrived.
+    var pendingReceipt: CFTimeInterval?
     /// The terminal applies every byte in the same turn that receives it.
     package private(set) var receivedBytes = 0
 
@@ -122,7 +123,7 @@ package actor SessionActor {
     func releaseSession() async { await transport.release(in: self) }
 
     func recordReceipt(of bytes: Data) {
-        lastReceiptTime = CACurrentMediaTime()
+        if pendingReceipt == nil { pendingReceipt = CACurrentMediaTime() }
         receivedBytes += bytes.count
     }
 

@@ -86,7 +86,7 @@ final class AppTransport: SessionActor.Transport {
         self.transport = transport
         scheduledSize = size
         session.resetTerminal(size: size)
-        session.lastReceiptTime = nil
+        session.pendingReceipt = nil
         await session.publishMetadata()
         try session.checkLifetime(stamp)
         // The view can rotate while the transport is opening.

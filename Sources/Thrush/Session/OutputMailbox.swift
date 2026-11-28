@@ -2,7 +2,7 @@ import Synchronization
 import ThrushCore
 
 /// The session keeps reading while the main actor presents the latest ordinary output.
-/// Rows travel as an immutable snapshot. The receipt belongs to the first update it includes.
+/// Rows travel as an immutable snapshot. Its receipt is the earliest of the updates it includes.
 final class OutputMailbox: Sendable {
     struct Frame: Sendable {
         let screen: Terminal.Snapshot
@@ -18,7 +18,7 @@ final class OutputMailbox: Sendable {
     /// Returns true when the view needs a wakeup. At most one wakeup can be queued.
     func offer(_ screen: Terminal.Snapshot, receivedAt receipt: Double?) -> Bool {
         state.withLock { state in
-            let firstReceipt = state.frame == nil ? receipt : state.frame?.receipt
+            let firstReceipt = state.frame?.receipt ?? receipt
             state.frame = Frame(screen: screen, receipt: firstReceipt)
             guard !state.notified else { return false }
             state.notified = true
