@@ -40,7 +40,6 @@ scripts/check-websocket.sh
 scripts/check-workflows.sh
 scripts/check-pty.sh
 swift run -c release ThrushBench
-python3 Benchmarks/check-benchmark-report.py
 ```
 
 The sample in `examples/swiftui` builds the README integration using only the `Thrush` library product. The Release benchmark writes `.build/benchmarks/headless.json`. See [headless profiling and measurements](Benchmarks/headless.md) and [the shell and Vim fixture reference](Fixtures/reference/shell-and-vim/README.md).

@@ -38,6 +38,13 @@ struct HeadlessReport: Encodable {
               vim.resizes.filter(\.alternate).map(\.to) == destinations else {
             throw BenchmarkError("The resize workloads require full shell history and a Vim alternate-screen round trip.")
         }
+        // Some recording must fill each of the queue's bounds, or the bounded feeder goes untested.
+        let slots = recordings.map(\.maximumQueuedSlots).max()!, bytes = recordings.map(\.maximumQueuedBytes).max()!
+        let limits = recordings[0]
+        guard slots == limits.queueSlotLimit, bytes == limits.queueByteLimit else {
+            throw BenchmarkError("Every queue bound must fill, but the recordings queued at most \(slots) of "
+                                 + "\(limits.queueSlotLimit) slots and \(bytes) of \(limits.queueByteLimit) bytes.")
+        }
         shellTransitions = try ShellTransitions.measure()
     }
 

@@ -10,7 +10,6 @@ struct ResizeTiming: Encodable {
     let historyRowsBefore: Int
     let normalHistoryRowsBefore: Int
     let timing: Timing
-    let withinDisplayInterval: Bool
 }
 
 struct HeadlessRecording: Encodable {
@@ -35,7 +34,6 @@ struct HeadlessRecording: Encodable {
     let chunkTime: Timing
     let fixturePeakBytesInOneSecond: Int
     let fixturePeakMultiple: Double
-    let meetsTwiceRecordedPeak: Bool
     let queueByteLimit = BurstQueue.byteLimit
     let queueSlotLimit = BurstQueue.slotLimit
     let maximumQueuedBytes: Int
@@ -53,6 +51,12 @@ struct HeadlessRecording: Encodable {
         let paletteChanges = fixture.events.filter { $0.palette != nil }.count
         let checkpoints = fixture.events.filter { $0.checkpoint != nil }.count
         guard bytesPerReplay > 0, checkpoints > 0 else { throw BenchmarkError("Empty recording \(name).") }
+        // The one-second peak reads offsets in order.
+        if let event = zip(fixture.events, fixture.events.dropFirst()).first(where: {
+            $0.offsetMicroseconds > $1.offsetMicroseconds
+        })?.1 {
+            throw BenchmarkError("\(name)'s offsets go backwards at \(event.name), \(event.offsetMicroseconds) µs.")
+        }
 
         // Use the same bounded feeder for reference verification and timings. Full-grid
         // comparisons run once before measurement and can walk 1,000 rows of history.
@@ -72,8 +76,11 @@ struct HeadlessRecording: Encodable {
             return ResizeTiming(from: measurement.from, requested: measurement.requested,
                                 to: measurement.to, alternate: measurement.alternate,
                                 historyRowsBefore: measurement.historyRows,
-                                normalHistoryRowsBefore: measurement.normalHistoryRows, timing: timing,
-                                withinDisplayInterval: timing.p95Nanoseconds <= displayIntervalNanoseconds)
+                                normalHistoryRowsBefore: measurement.normalHistoryRows, timing: timing)
+        }
+        if let slow = resizes.first(where: { $0.timing.p95Nanoseconds > displayIntervalNanoseconds }) {
+            let p95 = (Double(slow.timing.p95Nanoseconds) / 1e3).rounded() / 1e3
+            throw BenchmarkError("\(name) resized \(slow.from) → \(slow.to) in \(p95) ms at p95, over one 120 Hz frame of 8.333 ms.")
         }
         let applied = runs.reduce(0) { $0 + $1.appliedBytes }
         let paletteTimes = runs.flatMap(\.paletteChangeTimes)
@@ -81,6 +88,9 @@ struct HeadlessRecording: Encodable {
         let rate = throughput.mebibytesPerSecond
         let peak = peakBytesInOneSecond(fixture.events.map { ($0.offsetMicroseconds, $0.bytes.count) })
         let multiple = rate * 1_048_576 / Double(peak)
+        guard multiple >= 2 else {
+            throw BenchmarkError("\(name) sustained \((multiple * 100).rounded() / 100)× its recorded peak of \(peak) bytes a second, under the 2× budget.")
+        }
         return HeadlessRecording(
             name: name, fixtureSHA256: fixture.sha256,
             requestedGrid: .init(columns: fixture.columns, rows: fixture.rows), initialGrid: reference.initialGrid,
@@ -91,7 +101,7 @@ struct HeadlessRecording: Encodable {
             encodedInputBytes: runs.reduce(0) { $0 + $1.encodedInputBytes },
             receiveMiBPerSecond: rate, receiveReplaysPerSample: throughput.replaysPerSample,
             chunkTime: Timing(samples), fixturePeakBytesInOneSecond: peak,
-            fixturePeakMultiple: multiple, meetsTwiceRecordedPeak: multiple >= 2,
+            fixturePeakMultiple: multiple,
             maximumQueuedBytes: runs.map(\.maximumQueuedBytes).max()!,
             maximumQueuedSlots: runs.map(\.maximumQueuedSlots).max()!,
             queuedBytesAfterDrain: reference.queuedBytesAfterDrain, burstDrain: Timing(runs.map(\.drain)),

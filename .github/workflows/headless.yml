@@ -57,9 +57,7 @@ jobs:
       - name: Run the PTY server tests against real shells
         run: scripts/check-pty.sh
       - name: Verify the Release benchmarks
-        run: |
-          swift run -c release ThrushBench
-          python3 Benchmarks/check-benchmark-report.py
+        run: swift run -c release ThrushBench
 
   iphone-tests:
     name: iPhone UIKit tests
