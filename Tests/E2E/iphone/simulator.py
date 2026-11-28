@@ -197,7 +197,8 @@ class Phone:
     def launch(self, test, appearance, orientation, keyboard, *, extra_arguments=()):
         if appearance is not None:
             self.set_appearance(appearance)
-        args = ["--endpoint", self.endpoint, "--test", test, "--capture-state", *extra_arguments]
+        # Without a test, the app opens the terminal a real server serves at the endpoint's root.
+        args = ["--endpoint", self.endpoint, *(["--test", test] if test else []), "--capture-state", *extra_arguments]
         if orientation == "landscape":
             args.append("--capture-landscape")
         if keyboard == "hidden":
@@ -210,12 +211,12 @@ class Phone:
             raise RuntimeError("Missing simulator application PID: " + result.stdout)
         return int(match.group(1))
 
-    def warm_keyboard(self, appearance):
+    def warm_keyboard(self, appearance, test="prompt"):
         # Give the first keyboard attachment its own process before recording, and wait
         # for a drawn frame. A fresh simulator can take seconds to compile Thrush's
         # shaders, and a warm-up that quits first can leave the next launch showing
         # only the canvas until they compile.
-        pid = self.launch("prompt", appearance, "portrait", "visible")
+        pid = self.launch(test, appearance, "portrait", "visible")
         observed = None
         since = time.monotonic()
 

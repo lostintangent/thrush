@@ -263,7 +263,7 @@ def main():
             attempt("quiet keyboard render log", simulator.sim, "spawn", device, "log", "config", "--subsystem",
                     "com.apple.UIKit", "--category", "UIKBRenderingLog", "--mode", "level:off")
             attempt("pinned status bar", phone.pin_status_bar)
-            attempt("keyboard warm-up", phone.warm_keyboard, "dark")
+            attempt("keyboard warm-up", phone.warm_keyboard, "dark", None if options.swipes_only else "prompt")
             if options.swipes_only:
                 attempt("swipe capture", collect_swipes, phone, device, endpoint, plan, out, work, attempt)
                 for appearance in APPEARANCES:
