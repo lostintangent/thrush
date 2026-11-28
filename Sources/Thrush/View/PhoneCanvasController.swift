@@ -26,6 +26,14 @@ import UIKit
 
     override func loadView() { view = canvas }
 
+    /// SwiftUI asks this controller for the status bar's style, rather than reading the view's status bar
+    /// scheme, while the canvas starts inside the safe area, as it does below a host's header or where the
+    /// status bar sits beside the camera. Away from the status bar, the host's own style stands.
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        guard let scheme = canvas.statusBarScheme else { return parent?.preferredStatusBarStyle ?? .default }
+        return scheme == .dark ? .lightContent : .darkContent
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         canvas.terminal.beforeViewportResize = { [weak self] source in self?.keyboardLayoutBegan(source: source) }

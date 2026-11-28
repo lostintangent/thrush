@@ -30,6 +30,8 @@ enum PhoneCapture {
         var cursorCellFrame, firstCellFrame: CGRect?
         var keyboardLanguage: String?
         var toolbar: Toolbar?
+        /// The style UIKit last gave the scene's status bar: default, lightContent or darkContent.
+        var statusBarStyle: String?
         var reducesMotion = false
         var historyOffset = 0
         /// Each swipe's lift so far: seconds since 1970, points moved under the finger, and points per second.
@@ -123,6 +125,13 @@ enum PhoneCapture {
                 state.keyboardLanguage = input?.textInputMode?.primaryLanguage
             }
             if proof.options.checksToolbar { state.toolbar = PhoneToolbarProof.measure(view) }
+            state.statusBarStyle = scene.statusBarManager.map {
+                switch $0.statusBarStyle {
+                case .lightContent: "lightContent"
+                case .darkContent: "darkContent"
+                default: "default"
+                }
+            }
             state.reducesMotion = view.reducesMotion
             state.historyOffset = view.historyOffset
             // Every swipe draws before the next one lifts, so each lift is seen here at least once.

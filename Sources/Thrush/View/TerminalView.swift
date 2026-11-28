@@ -85,6 +85,7 @@ import ThrushCore
             .onDisappear { coordinator.setPresented(false) }
             #if os(iOS)
             .toolbarColorScheme(coordinator.barScheme, for: .navigationBar)
+            .toolbarColorScheme(coordinator.statusBarScheme, for: .statusBar)
             #endif
     }
 
@@ -104,6 +105,8 @@ import ThrushCore
         #if os(iOS)
         /// A navigation bar over the view takes the scheme of the background it draws, so its title stays readable.
         @Published private(set) var barScheme: ColorScheme?
+        /// The status bar takes the scheme while the view runs beneath it, so the clock stays readable.
+        @Published private(set) var statusBarScheme: ColorScheme?
         #endif
         private var view: TerminalView?
         private var probe = Probe()
@@ -140,9 +143,14 @@ import ThrushCore
             #if os(iOS)
             canvas.onBarSchemeChange = { [weak self] in
                 // Layout reports the scheme, and SwiftUI can't observe a change during its own update.
+                // UIKit holds a status bar request made during a commit until the next one, so the hop
+                // lays SwiftUI out with the new scheme and asks for the style again.
                 Task { @MainActor in
                     guard let self, let canvas = self.canvas else { return }
                     self.barScheme = canvas.barScheme
+                    self.statusBarScheme = canvas.statusBarScheme
+                    canvas.window?.layoutIfNeeded()
+                    (canvas.next as? UIViewController)?.setNeedsStatusBarAppearanceUpdate()
                 }
             }
             #endif

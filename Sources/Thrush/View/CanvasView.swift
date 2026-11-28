@@ -42,6 +42,9 @@ typealias PlatformView = UIView
     #if os(iOS)
     /// The scheme that keeps a navigation bar over the canvas readable, or nil when none overlaps it.
     private(set) var barScheme: ColorScheme?
+    /// The scheme that keeps the status bar readable over the canvas, or nil while the canvas doesn't run
+    /// along the window's top edge, so whatever the host shows there keeps its own.
+    private(set) var statusBarScheme: ColorScheme?
     var onBarSchemeChange: (() -> Void)?
     #else
     /// The title bar of the full-size window toolbar the canvas runs under, which takes the canvas's appearance
@@ -385,12 +388,23 @@ typealias PlatformView = UIView
         #if os(macOS)
         updateTitlebar(dark: dark)
         #else
-        let scheme: ColorScheme? = safeAreaInsets.top > 0 ? (dark ? .dark : .light) : nil
-        guard scheme != barScheme else { return }
-        barScheme = scheme
+        let scheme: ColorScheme = dark ? .dark : .light
+        let bar = safeAreaInsets.top > 0 ? scheme : nil
+        let statusBar = spansWindowTop ? scheme : nil
+        guard bar != barScheme || statusBar != statusBarScheme else { return }
+        (barScheme, statusBarScheme) = (bar, statusBar)
         onBarSchemeChange?()
         #endif
     }
+
+    #if os(iOS)
+    /// Whether the canvas runs along the window's whole top edge, where the status bar draws.
+    private var spansWindowTop: Bool {
+        guard let window else { return false }
+        let frame = convert(bounds, to: window)
+        return frame.minY <= 0.5 && frame.minX <= 0.5 && frame.maxX >= window.bounds.maxX - 0.5
+    }
+    #endif
 
     #if os(macOS)
     private func updateTitlebar(dark: Bool) {
