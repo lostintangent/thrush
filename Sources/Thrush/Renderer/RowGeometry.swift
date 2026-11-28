@@ -76,8 +76,8 @@ struct RowBuilder {
     let metrics: GridMetrics
     let atlas: GlyphAtlas
     let solid: any MTLTexture
-    private var quads: [Quad] = []
-    private var batches: [RowGeometry.Batch] = []
+    private(set) var quads: [Quad] = []
+    private(set) var batches: [RowGeometry.Batch] = []
     private var blinks = false
 
     init(metrics: GridMetrics, atlas: GlyphAtlas, solid: any MTLTexture) {

@@ -1,6 +1,6 @@
 # Rendering
 
-`TerminalView` draws terminal state with Metal, through the renderer in [Renderer/](../Sources/Thrush/Renderer). This document covers how shell output reaches a frame and when that frame draws. [The app benchmark](../Benchmarks/app.md) measures the result.
+`TerminalView` draws terminal state with Metal, through the renderer in [Renderer/](../Sources/Thrush/Renderer). This document covers how shell output reaches a frame, when that frame draws and what it prepares. [The app benchmark](../Benchmarks/app.md) measures the result.
 
 ## From output to a frame
 
@@ -41,3 +41,7 @@ One strict dispatch timer on the main queue wakes the pacer at the draw time. It
 The pacer owns the view's only display link and runs it only while something needs ticks. Output needs them until the first refresh after it arrives, which keeps the grid current. Blinking text needs them during its fades, at 30 to 60 Hz because an opacity fade looks smooth at 60 Hz. A view that's idle, hidden or outside a window has no running link or timer and draws nothing.
 
 Changes the user or the app makes, such as resizing, scrolling, selecting, focus or a theme, draw on MetalKit's next display pass without the pacer. So does each step of a blink fade.
+
+## Row buffers
+
+The renderer draws each row from its own Metal buffer of quads, one for each background, glyph or line. It caches each row's buffer under the row's generation, its drawn width, its selected columns and its links, so a frame prepares only the rows whose key it hasn't seen. Moving the cursor or fading blinking text prepares none. The cursor's few quads travel with its draw call rather than in a buffer, so those frames allocate no buffer either.

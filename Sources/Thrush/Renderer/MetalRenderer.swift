@@ -75,6 +75,7 @@ final class MetalRenderer {
         var dirty = 0
         var blinks = false
         var visible: [(Int, RowGeometry)] = []
+        var cursor: (row: Int, builder: RowBuilder)?
         if let snapshot {
             if priorSize != snapshot.size || priorBase != snapshot.isAlternate { discardGeometry() }
             priorSize = snapshot.size
@@ -117,7 +118,7 @@ final class MetalRenderer {
                 var x = min(snapshot.cursorColumn, columns - 1)
                 if x >= 0, x < count {
                     if x > 0, row[x].width == 0, row[x - 1].width == 2 { x -= 1 }
-                    var cursor = RowBuilder(metrics: metrics, atlas: atlas, solid: solid)
+                    var builder = RowBuilder(metrics: metrics, atlas: atlas, solid: solid)
                     let left = metrics.x(x)
                     let right = metrics.x(min(count, x + max(1, row[x].width)))
                     let thickness = max(1, Float((2 * metrics.scale).rounded()))
@@ -127,12 +128,12 @@ final class MetalRenderer {
                     switch snapshot.cursorShape {
                     case .block:
                         let marks = links.indices.contains(snapshot.cursorRow) ? links[snapshot.cursorRow] : RowLinks()
-                        try cursor.cell(row[x], column: x, availableWidth: count - x, underCursor: true, selected: selected,
-                                        link: mark(row[x], column: x, in: marks))
-                    case .bar: cursor.fill(x: left, y: 0, width: min(thickness, right - left), height: height, color: cursorPaint)
-                    case .underline: cursor.fill(x: left, y: height - thickness, width: right - left, height: thickness, color: cursorPaint)
+                        try builder.cell(row[x], column: x, availableWidth: count - x, underCursor: true, selected: selected,
+                                         link: mark(row[x], column: x, in: marks))
+                    case .bar: builder.fill(x: left, y: 0, width: min(thickness, right - left), height: height, color: cursorPaint)
+                    case .underline: builder.fill(x: left, y: height - thickness, width: right - left, height: thickness, color: cursorPaint)
                     }
-                    visible.append((snapshot.cursorRow, try cursor.finish(device: device)))
+                    cursor = (snapshot.cursorRow, builder)
                 }
             }
         }
@@ -145,15 +146,24 @@ final class MetalRenderer {
         let decorations = metrics.decorations
         var line = SIMD4(decorations.thickness, decorations.curl, Float(metrics.advancePixels), 0)
         enc.setFragmentBytes(&line, length: MemoryLayout.size(ofValue: line), index: 0)
-        for (index, row) in visible {
-            enc.setVertexBuffer(row.buffer, offset: 0, index: 0)
-            var params = SIMD4(Float(viewport.width), Float(viewport.height), metrics.y(index), blinkOpacity)
+        func draw(_ batches: [RowGeometry.Batch], onRow row: Int) {
+            var params = SIMD4(Float(viewport.width), Float(viewport.height), metrics.y(row), blinkOpacity)
             enc.setVertexBytes(&params, length: MemoryLayout.size(ofValue: params), index: 1)
-            for batch in row.batches {
+            for batch in batches {
                 enc.setFragmentTexture(batch.texture, index: 0)
                 enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4,
                                    instanceCount: batch.count, baseInstance: batch.first)
             }
+        }
+        for (index, row) in visible {
+            enc.setVertexBuffer(row.buffer, offset: 0, index: 0)
+            draw(row.batches, onRow: index)
+        }
+        // A cell is at most nine quads, well under the 4 KB `setVertexBytes` takes, so the cursor's quads go
+        // with its draw and moving it allocates nothing.
+        if let cursor, !cursor.builder.quads.isEmpty {
+            cursor.builder.quads.withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 0) }
+            draw(cursor.builder.batches, onRow: cursor.row)
         }
         enc.endEncoding()
         return Prepared(buffer: buffer, rowsPrepared: dirty, glyphUploads: atlas.uploadCount - initialUploads, blinks: blinks)

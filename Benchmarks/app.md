@@ -48,6 +48,8 @@ Each drawing value below is the median of the five passes' p95s, with their rang
 
 Typing's p95 medians over the same passes are 0.294 ms from key to send, 2.470 ms from key to receipt, 31.356 ms from receipt to presentation and 32.081 ms from key to visible echo. Every pass kept receipt to visible echo within the plan's two display intervals, with no typed frame over them. Every pass presented every frame and submitted nothing while settled, hidden or in the background.
 
+Five more passes of `708634c`, under one-minute loads from 150 to 420, took 0.135 ms of CPU at the median for a cursor frame and 0.156 to 0.158 ms for one-row and scroll frames. That's about half what the quiet passes recorded, with no Mac drawing code changed between the two revisions. It points to a quiet Mac running a short frame on a slower clock or an efficiency core, so light frames measure mostly the clock rather than their own work. Most of what remains is getting the render pass descriptor and making the command encoder, about 80 µs under that load. The cursor's quads travel with its draw call rather than in a buffer allocated each frame, which in a profile of 300 cursor frames took building the cursor from about 27 to 5 µs.
+
 ## Finding plain-text links
 
 The view looks for plain `http` and `https` addresses only on lines whose rows changed. Timed over the recordings on the M1 Max at `933e55b`, that costs 5 to 8 µs on a frame whose visible lines haven't changed and about a quarter of CPU preparation on an output frame, under 1% of a 60 Hz refresh.
