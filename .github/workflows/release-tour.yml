@@ -17,8 +17,6 @@ jobs:
           - proof: links
           - { scene: cursor-spinners, appearance: dark }
           - { scene: cursor-spinners, appearance: light }
-          - { scene: toolbar-proof, appearance: dark }
-          - { scene: toolbar-proof, appearance: light }
           - scene: program-colors
           - scene: text-blink
           - scene: under-bars

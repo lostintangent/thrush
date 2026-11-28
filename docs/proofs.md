@@ -48,7 +48,6 @@ These named scenes run their own checks:
 
 - `render-benchmark` runs the packaged render benchmark alone.
 - `cursor-spinners` captures the opening and reconnecting spinners around a controlled handshake and interruption. Each must reach contrast at the expected cursor cell and leave every other grid pixel as the live capture has it.
-- `toolbar-proof` makes the same captures under the app's own navigation title and Close button, with the spinner and first prompt inside the safe-area grid.
 - `text-blink` bursts screenshots of the styles scene in both appearances, with motion and then with Reduce Motion. Blinking rows must alternate between fully shown and fully hidden while other rows hold still, Reduce Motion must hold the shown text, and concealed text must leave its cells blank.
 - `program-colors` captures the colors scene in both appearances, full screen and under a navigation stack. The program's canvas, never the theme's, must show around the first row, above the grid, beneath the status bar's clock and beside the home indicator, and the navigation title must reach 4.5:1 against it. Full screen, the app must ask for the status bar style that contrasts with the canvas, and under the navigation stack it must leave the style to the bar.
 - `under-bars` mounts the view under an inline navigation bar in both appearances and orientations, with the keyboard hidden and shown. The canvas must reach every edge while the grid stays in the safe area above the keyboard, or runs under the home indicator while it's down, and a host's `.ignoresSafeArea()` must change no pixel.
@@ -98,7 +97,7 @@ The app's `WorkflowDriver.swift` and the runner's `controller.ts` talk over loop
 
 ## Tour a release
 
-Before a release, dispatch the **Release tour** workflow to see every visible surface on both platforms in both appearances. It runs the iPhone rendering, interaction and link proofs and the spinner, navigation bar, text blink, program color and under-bar scenes, the Mac spinner, text blink, program color, appearance report and link proofs, and the four live workflow runs. Each proof uploads its captures and checks as its own artifact. A job that failed because a `simctl` call hung past its limit or lost its booted device gets one rerun, and a job that failed a check gets a fix instead.
+Before a release, dispatch the **Release tour** workflow to see every visible surface on both platforms in both appearances. It runs the iPhone rendering, interaction and link proofs and the spinner, text blink, program color and under-bar scenes, the Mac spinner, text blink, program color, appearance report and link proofs, and the four live workflow runs. Each proof uploads its captures and checks as its own artifact. A job that failed because a `simctl` call hung past its limit or lost its booted device gets one rerun, and a job that failed a check gets a fix instead.
 
 ```sh
 gh workflow run release-tour.yml

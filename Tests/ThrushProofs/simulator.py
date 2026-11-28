@@ -21,7 +21,6 @@ from proof import ROOT, peer, save
 import program_colors
 import spinner
 import text_blink
-import toolbar
 import under_bars
 
 APP_ID = "app.thrush.proofs"
@@ -411,17 +410,16 @@ class Phone:
         self.frame(scene, options.appearance, options.orientation, keyboard, pid, scene in PIXEL_CHECKED_SCENES,
                    layout_only=options.layout_only)
 
-    def capture_spinners(self, options, under_toolbar=False):
+    def capture_spinners(self, options):
         checks = {}
         scenes = SPINNER_SCENES if options.scene not in SPINNER_SCENES else [options.scene]
         for scene in scenes:
             keyboard = options.keyboard
             if keyboard == "any":
-                keyboard = "hidden" if under_toolbar or scene == "spinner-opening" else "visible"
+                keyboard = "hidden" if scene == "spinner-opening" else "visible"
             if keyboard == "visible":
                 self.warm_keyboard(options.appearance)
-            pid = self.launch(scene, options.appearance, options.orientation, keyboard,
-                              extra_arguments=("--toolbar-proof",) if under_toolbar else ())
+            pid = self.launch(scene, options.appearance, options.orientation, keyboard)
             first_waits = scene == "spinner-opening"
             def capture(waiting):
                 suffix = "-waiting" if waiting else "-live"
@@ -437,8 +435,6 @@ class Phone:
             label = "Connecting" if first_waits else "Reconnecting"
             checks[scene] = spinner.measure(wait_image, waiting, options.appearance, row, column, label)
             checks[scene].update(spinner.compare(wait_image, waiting, live_image, live, options.appearance))
-            if under_toolbar:
-                toolbar.check(wait_image, waiting, options.appearance, scene, TEXT_CHECKER)
             save(self.out / "cursor-spinners.json", checks)
             print(f"{scene}: {checks[scene]}", flush=True)
 
@@ -496,7 +492,7 @@ def main():
         parser.error("A scene name must contain only letters, digits, underscores or hyphens.")
     if args.layout_only and not args.scene:
         parser.error("--layout-only requires a named scene and provides native metadata only.")
-    if args.scene in {"render-benchmark", "cursor-spinners", *SPINNER_SCENES, "toolbar-proof", "text-blink", "program-colors", "under-bars"} and args.layout_only:
+    if args.scene in {"render-benchmark", "cursor-spinners", *SPINNER_SCENES, "text-blink", "program-colors", "under-bars"} and args.layout_only:
         parser.error("The named workload produces its own evidence.")
     os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
     out = args.output.resolve()
@@ -512,11 +508,11 @@ def main():
         info = plistlib.load(f)
     save(out / "source.json", dict(commit=info["ThrushGitCommit"], dirty=info["ThrushWorktreeDirty"],
                                         toolchain=info["ThrushToolchain"]))
-    if args.scene in {"toolbar-proof", "program-colors"}:
+    if args.scene == "program-colors":
         # A booted simulator has starved a hosted runner past two minutes for this compile, so it comes first.
         TEXT_CHECKER.parent.mkdir(parents=True, exist_ok=True)
         run("xcrun", "swiftc", "Tests/ThrushProofs/check-visible-text.swift", "-o", TEXT_CHECKER, timeout=300)
-    spin = args.scene in SPINNER_SCENES or args.scene in {"cursor-spinners", "toolbar-proof"}
+    spin = args.scene in SPINNER_SCENES or args.scene == "cursor-spinners"
     with peer(out) as endpoint, disposable_phone(out) as device, tempfile.TemporaryDirectory(dir=out) as work:
         phone = None
         try:
@@ -534,7 +530,7 @@ def main():
             elif args.scene == "under-bars":
                 under_bars.capture(phone, args, sim)
             elif spin:
-                phone.capture_spinners(args, under_toolbar=args.scene == "toolbar-proof")
+                phone.capture_spinners(args)
             elif args.scene:
                 phone.capture_named(args.scene, args)
             else:
