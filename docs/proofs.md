@@ -69,6 +69,7 @@ A simulator speaks nothing, and a person judges typing and legibility best on th
 
 - With VoiceOver on, rest its cursor on a terminal line and drop the socket. VoiceOver must say “Reconnecting” once with its cursor still on the line, “New shell” once when you return to the tab after the orphan expires, with a prompt that accepts input, and “Shell ended” once when the shell ends, then nothing when that session reopens.
 - Type a command on the English software keyboard. It must reach the shell as typed, without capitals, corrections or smart punctuation.
+- Swipe through `less`, Vim and the shell's history, slowly, then with flicks. Each glide must feel like Settings' own, a finger that rests before lifting must stop the program where it rests, and a touch on a gliding flick must stop it without raising the keyboard. Hosted runners can't time these gestures steadily, so `-f proof=swipes` stays out of the release tour.
 - At the largest Dynamic Type size, with Reduce Motion and Reduce Transparency on, run the checks in [the glass design](design/glass.md#checking-a-running-app).
 
 ### UIKit tests
@@ -97,7 +98,7 @@ The app's `WorkflowDriver.swift` and the runner's `controller.ts` talk over loop
 
 ## Tour a release
 
-Before a release, dispatch the **Release tour** workflow to see every visible surface on both platforms in both appearances. It runs the iPhone rendering, interaction and link proofs and the spinner, text blink, program color and under-bar tests, the Mac spinner, text blink, program color, appearance report and link proofs, and the four live workflow runs. Each proof uploads its captures and checks as its own artifact. A job that failed because a `simctl` call hung past its limit or lost its booted device gets one rerun, and a job that failed a check gets a fix instead.
+Before a release, dispatch the **Release tour** workflow to see every visible surface on both platforms in both appearances. It runs the iPhone rendering, interaction and link proofs and the spinner, text blink, program color and under-bar tests, the Mac spinner, text blink, program color, appearance report, link and VoiceOver proofs, and the four live workflow runs. Each proof uploads its captures and checks as its own artifact. A job that failed because a `simctl` call hung past its limit or lost its booted device gets one rerun, and a job that failed a check gets a fix instead.
 
 ```sh
 gh workflow run release-tour.yml

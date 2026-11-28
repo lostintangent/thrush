@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        proof: [spinners, text-blink, program-colors, appearance-reports, links]
+        proof: [spinners, text-blink, program-colors, appearance-reports, links, voiceover]
     uses: ./.github/workflows/mac-proofs.yml
     with:
       proof: ${{ matrix.proof }}
