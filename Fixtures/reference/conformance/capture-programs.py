@@ -323,7 +323,7 @@ def prepare(home):
         if number % 17 == 0: line += " needle"
         lines.append(line)
     (home / "story.txt").write_text("\n".join(lines) + "\n")
-    shutil.copyfile(ROOT / "Sources/ThrushCore/Screen.swift", home / "Screen.swift")
+    shutil.copyfile(ROOT / "Sources/ThrushCore/Screen/Screen.swift", home / "Screen.swift")
     repository(home / "repo")
 
 

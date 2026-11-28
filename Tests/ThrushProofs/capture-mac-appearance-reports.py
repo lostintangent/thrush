@@ -129,7 +129,7 @@ def main():
                 # Startup detection can set 'background' before the first flip, so only the latest value counts.
                 if (values[-1:] or ["dark"]) != [expected]:
                     failures.append(f"After {step}, Neovim's 'background' history was {values}, not ending {expected}.")
-            sample = ROOT / "Sources/ThrushCore/TerminalInput.swift"
+            sample = ROOT / "Sources/ThrushCore/Input/Input.swift"
             take("neovim", [neovim, "--clean", "--cmd", f"source {script}", sample],
                  bundle, server_binary, out, scratch, check_neovim)
     save(out / "appearance-reports.json", dict(expected=EXPECTED, received=results, failures=failures))

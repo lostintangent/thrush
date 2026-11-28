@@ -1,5 +1,5 @@
 // Samples the pinned reference's Unicode provider through the addon's registration interface, and writes
-// Sources/ThrushCore/Unicode11Widths.swift.
+// Sources/ThrushCore/Parser/Unicode11Widths.swift.
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { Unicode11Addon, reference } from './headless.mjs';
@@ -48,4 +48,4 @@ const source = [
   '    static let widthWords: [UInt64] = [', lines(words, 4), '    ]',
   '}', ''
 ].join('\n');
-await writeFile(new URL('../../Sources/ThrushCore/Unicode11Widths.swift', import.meta.url), source);
+await writeFile(new URL('../../Sources/ThrushCore/Parser/Unicode11Widths.swift', import.meta.url), source);
