@@ -349,7 +349,8 @@ def run_workflow(name, upstream, work, env, app_executable, output, appearance, 
                   "--upstream", upstream, "--work", work, "--report", output / "controller-report.json"]
     trace = ["--trace-lifecycle-frames"] if trace_lifecycle_frames and name == "lifecycle" else []
     with service([*controller, *trace], log, env) as proxy:
-        endpoint, control = wait_for(proxy, log, lambda: controller_origins(log), 30)
+        # Like the scene peer, bun can take over a minute to listen on a starved hosted runner.
+        endpoint, control = wait_for(proxy, log, lambda: controller_origins(log), 180)
         driver = Path(tempfile.mkdtemp(prefix="thrush-live-", dir=documents)) if device else output
         try:
             options = ["--endpoint", endpoint, "--workflow-driver", control, "--workflow-output", str(driver),
