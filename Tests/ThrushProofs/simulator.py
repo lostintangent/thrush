@@ -117,6 +117,9 @@ def disposable_phone(out):
         with (out / "boot.log").open("w") as log:
             subprocess.run(["xcrun", "simctl", "bootstatus", device, "-b"], stdout=log, stderr=subprocess.STDOUT,
                            timeout=300, check=True)
+        # A new phone can cover any of its keyboards with the slide-to-type introduction.
+        sim("spawn", device, "defaults", "write", "com.apple.keyboard.preferences",
+            "DidShowContinuousPathIntroduction", "-bool", "true", timeout=60)
         print(f"Boot finished for {device}", flush=True)
         yield device
     except BaseException:
@@ -208,11 +211,10 @@ class Phone:
         return int(match.group(1))
 
     def warm_keyboard(self, appearance):
-        # A fresh runtime can cover its first keyboard with the system QuickPath
-        # introduction. Give that first attachment its own process before recording.
-        # It also waits for a drawn frame. A fresh simulator can take seconds to compile
-        # Thrush's shaders, and a warm-up that quits first can leave the next launch
-        # showing only the canvas until they compile.
+        # Give the first keyboard attachment its own process before recording, and wait
+        # for a drawn frame. A fresh simulator can take seconds to compile Thrush's
+        # shaders, and a warm-up that quits first can leave the next launch showing
+        # only the canvas until they compile.
         pid = self.launch("prompt", appearance, "portrait", "visible")
         observed = None
         since = time.monotonic()
@@ -472,8 +474,7 @@ class Phone:
 
 
 def prepare_workflow_phone(device, app, output):
-    # The first system keyboard can display a QuickPath introduction instead of its keys.
-    # Let it attach to a throwaway prompt before the recorded terminal opens.
+    # Let the first keyboard attach to a throwaway prompt before the recorded terminal opens.
     warmup = output / "keyboard-warmup"
     warmup.mkdir()
     with peer(warmup) as endpoint, tempfile.TemporaryDirectory(dir=warmup) as scratch:
