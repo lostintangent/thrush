@@ -54,6 +54,8 @@ jobs:
         run: scripts/check-websocket.sh
       - name: Verify recorded shell, Vim and Codex workflows over WebSocket
         run: scripts/check-workflows.sh
+      - name: Run the PTY server tests against real shells
+        run: scripts/check-pty.sh
       - name: Verify the Release benchmarks
         run: |
           swift run -c release ThrushBench

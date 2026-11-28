@@ -37,6 +37,7 @@ swift test
 scripts/check-sample.sh
 scripts/check-websocket.sh
 scripts/check-workflows.sh
+scripts/check-pty.sh
 swift run -c release ThrushBench
 python3 Benchmarks/check-benchmark-report.py
 ```
@@ -45,7 +46,7 @@ The sample in `examples/swiftui` builds the README integration using only the `T
 
 To measure ThrushCore against libghostty-vt and @xterm/headless on the same workloads, run `python3 Benchmarks/comparison/run.py`. It downloads and builds the pinned libghostty-vt with Zig on first use, checks that every core ends on the same screen, and writes `.build/benchmarks/comparison.json`. To see where ThrushCore spends its time on those workloads, run the Comparison profile workflow, which samples it on a hosted Mac with `Benchmarks/comparison/profile.py`. See [the comparison report](Benchmarks/comparison.md).
 
-For real WebSocket and PTY checks, run `scripts/check-pty.sh`. Start the standalone server with `swift run ThrushServer`. The [PTY measurements](Benchmarks/pty.md) also cover slow readers and exit.
+`scripts/check-pty.sh` runs the standalone server against real shells, with numbered logs, exit while the client is stopped and resizes. Start the server yourself with `swift run ThrushServer`. See [the PTY measurements](Benchmarks/pty.md).
 
 Some apps build for Mac with only Command Line Tools, so Thrush must build without Xcode. CI checks this, and you can run the same build in a fresh shell with `DEVELOPER_DIR=/Library/Developer/CommandLineTools swift build -c release --target Thrush --scratch-path .build/command-line-tools`. The separate scratch path keeps it from rebuilding the Xcode toolchain's products.
 
