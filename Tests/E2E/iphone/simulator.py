@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import shutil
 import signal
 import struct
 import subprocess
@@ -67,6 +68,47 @@ def keep_app_log(device, path):
         pass
 
 
+def device_state(device):
+    devices = json.loads(sim("list", "devices", "--json", timeout=15).stdout)["devices"]
+    return next((row["state"] for group in devices.values() for row in group if row["udid"] == device), None)
+
+
+def keep_shutdown_logs(device, out, since):
+    """Keep what the Mac and the phone logged in the ten minutes before a test found its phone shut down."""
+    print(f"{device} shut down during the test. Keeping the Mac's and the phone's logs of its shutdown.", flush=True)
+    stamp = lambda moment: time.strftime("%Y-%m-%d %H:%M:%S%z", time.localtime(moment))
+    ended = time.time()
+    window = ("--start", stamp(max(since, ended - 600)), "--end", stamp(ended), "--style", "compact", "--info")
+
+    def keep(path, *command, predicate):
+        try:
+            logs = run(*command, *window, "--predicate", predicate, timeout=180, check=False)
+            path.write_text((logs.stdout + logs.stderr)[-2_000_000:])
+        except subprocess.TimeoutExpired as error:
+            path.write_text(f"{error}\n")
+
+    # CoreSimulatorService shuts a phone down for a client such as simctl or xcodebuild, and the client
+    # names itself and its pid when it connects. The kernel logs any process it stops for memory.
+    keep(out / "simulator-host.log", "log", "show", "--debug", predicate=(
+        '(process BEGINSWITH "com.apple.CoreSimulator" AND NOT eventMessage CONTAINS "listener=true")'
+        ' OR eventMessage CONTAINS "name=com.apple.CoreSimulator.CoreSimulatorService"'
+        ' OR (process == "kernel" AND (eventMessage CONTAINS[c] "memorystatus" OR eventMessage CONTAINS[c] "jetsam"))'))
+    reports = out / "crash-reports"
+    for folder in (Path.home() / "Library/Logs/DiagnosticReports", Path("/Library/Logs/DiagnosticReports")):
+        for report in folder.glob("*.ips"):
+            if report.stat().st_birthtime >= since:
+                reports.mkdir(exist_ok=True)
+                shutil.copy2(report, reports / report.name)
+    # launchd_sim logs whether a signal or one of the phone's own processes started the shutdown, and the
+    # phone's log can only be read after the phone boots again.
+    harness.wait(f"{device} to finish shutting down", lambda: device_state(device) == "Shutdown", 60)
+    with (out / "simulator-reboot.log").open("w") as log:
+        subprocess.run(["xcrun", "simctl", "bootstatus", device, "-b"], stdout=log, stderr=subprocess.STDOUT,
+                       timeout=300, check=True)
+    keep(out / "simulator-shutdown.log", "xcrun", "simctl", "spawn", device, "log", "show",
+         predicate='process == "launchd_sim" OR messageType == fault')
+
+
 @contextlib.contextmanager
 def record_screen(device, movie):
     log = movie.parent / "recording.log"
@@ -105,7 +147,7 @@ def runtime():
 
 @contextlib.contextmanager
 def disposable_phone(out):
-    device = None
+    device = booted_at = None
     try:
         chosen = runtime()
         device_type = next(t["identifier"] for t in chosen["supportedDeviceTypes"] if t["name"] == PHONE)
@@ -123,13 +165,20 @@ def disposable_phone(out):
             subprocess.run(["xcrun", "simctl", "bootstatus", device, "-b"], stdout=log, stderr=subprocess.STDOUT,
                            timeout=300, check=True)
         print(f"Boot finished for {device}", flush=True)
+        booted_at = time.time()
         yield device
-    except BaseException:
+    except BaseException as failure:
         try:
             inventory = sim("list", "devices", "--json", timeout=15, check=False)
             (out / "simulator-inventory.log").write_text(inventory.stdout + inventory.stderr)
         except (OSError, subprocess.SubprocessError) as error:
             (out / "simulator-inventory.log").write_text(str(error) + "\n")
+        if booted_at and isinstance(failure, Exception):
+            try:
+                if device_state(device) != "Booted":
+                    keep_shutdown_logs(device, out, booted_at)
+            except Exception as error:
+                print(f"Could not keep the simulator's shutdown logs: {error}", file=sys.stderr, flush=True)
         raise
     finally:
         original_failure = sys.exc_info()[0] is not None

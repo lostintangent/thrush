@@ -95,7 +95,7 @@ xcrun simctl launch --terminate-running-process "$udid" app.thrush.e2e --test gl
 
 ### iPhone
 
-Each iPhone test runs on a disposable iPhone Duo with its own mock server.
+Each iPhone test runs on a disposable iPhone Duo with its own mock server. If the phone shuts down under a test, `live simulator` included, the runner keeps the last ten minutes of evidence. `simulator-host.log` has what the Mac's simulator service, the tools that called it and the kernel logged, and `crash-reports` has the run's crash reports. The runner then boots the phone once more to read its own log, and `simulator-shutdown.log` has what its launchd and any faulting process logged.
 
 - `rendering` captures the prompt, shell and editor in both appearances with the keyboard up, and the editor in landscape. Each capture's pixels must pass its screen's checks and the keyboard's. A recorded switch from dark to light must keep the process, grid and selection without preparing rows or rasterizing glyphs.
 - `cursor-spinners` captures the opening and reconnecting spinners around a controlled handshake and interruption. Each must reach contrast at the expected cursor cell and leave every other grid pixel as the live capture has it.
