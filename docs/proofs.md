@@ -9,7 +9,7 @@ scripts/build-app.sh e2e simulator
 
 The Mac app is `.build/e2e/mac/Thrush.app`. The iPhone app at `.build/e2e/simulator/Thrush.app` installs as `app.thrush.e2e`. Pass `--endpoint` with the http or ws base URL of a server, and the app hands it to the sample as its `endpoint` default.
 
-Each proof runs on a disposable hosted runner through one workflow per platform, fails unless its checks pass and uploads its captures and checks as an artifact.
+Each proof runs on a disposable hosted runner through one workflow per platform, fails unless its checks pass and uploads its captures and checks as an artifact. A failing runner ends its output with the first failure, including the first assertion or compiler error from the xcodebuild or build log it read, and the folder of captures and logs.
 
 ## Tests and appearance
 

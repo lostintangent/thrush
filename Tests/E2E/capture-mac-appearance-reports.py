@@ -99,6 +99,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         parser.error("Use an empty output directory.")
+    harness.report_failures(out)
     neovim = opts.neovim or (Path(found) if (found := shutil.which("nvim")) else None)
     version = subprocess.check_output([neovim, "--version"], text=True).splitlines()[0] if neovim else None
     bundle = harness.mac_app(out, neovim=version)
@@ -134,7 +135,7 @@ def main():
                  bundle, server_binary, out, scratch, check_neovim)
     save(out / "appearance-reports.json", dict(expected=EXPECTED, received=results, failures=failures))
     if failures:
-        raise SystemExit("\n".join(failures))
+        raise RuntimeError("\n".join(failures))
     print("Each flip reached the printer once" + (" and changed Neovim's background." if neovim else "."))
 
 

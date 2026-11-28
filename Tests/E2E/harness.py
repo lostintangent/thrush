@@ -13,6 +13,7 @@ import shutil
 import signal
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 from urllib.request import Request, urlopen
@@ -191,6 +192,11 @@ def build_cover(scratch):
     return cover
 
 
+# The first line of an XCTest assertion, a Swift Testing issue, a compiler error or a Swift trap.
+# A hosted simulator's boot also logs a harmless "Data Migration Failed", so the patterns stay narrow.
+FAILURE = re.compile(r"^.*(?::\d+: error: |recorded an issue|Fatal error: ).*$", re.M)
+
+
 def run_logged(args, log, timeout, observe=None):
     with log.open("w") as output, subprocess.Popen(args, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT) as result:
         deadline = time.monotonic() + timeout
@@ -213,7 +219,30 @@ def run_logged(args, log, timeout, observe=None):
                 except subprocess.TimeoutExpired:
                     result.kill()
     if result.returncode:
-        raise RuntimeError(f"{args[0]} exited {result.returncode}. See {log.name}.\n" + log.read_text()[-2800:])
+        text = log.read_text(errors="replace")
+        failure = FAILURE.search(text)
+        if failure:
+            raise RuntimeError(f"{args[0]} exited {result.returncode}: {failure[0].strip()}\nThe whole log is {log}.")
+        raise RuntimeError(f"{args[0]} exited {result.returncode}. The whole log is {log}, and it ends:\n"
+                           + "\n".join(text.splitlines()[-12:]))
+
+
+def failed(failures):
+    """One error for a run's failed steps, each on its own line in the order they failed."""
+    return RuntimeError("\n".join(f"{name}: {first_line(error)}" for name, error in failures.items()))
+
+
+def first_line(error):
+    return next(iter(str(error).splitlines()), "")
+
+
+def report_failures(out):
+    """Ends the traceback of any error this run doesn't catch with its first line and the folder of captures and logs,
+    so the last lines of a hosted job say what failed and where to look."""
+    def report(kind, error, trace):
+        sys.__excepthook__(kind, error, trace)
+        print(f"\nFirst failure: {kind.__name__}: {first_line(error)}\nCaptures and logs: {out}", file=sys.stderr)
+    sys.excepthook = report
 
 
 def build_test_runner(work, out, source, *, mac=False):

@@ -40,6 +40,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         parser.error("The output directory must be empty.")
+    harness.report_failures(out)
     app = harness.mac_app(out)
     server_binary = harness.build_server(out)
     with tempfile.TemporaryDirectory() as scratch:
@@ -71,10 +72,20 @@ def main():
             raise RuntimeError("The native window check did not finish. " + (out / "host.log").read_text()[-1200:])
         result = json.loads(report.read_text())
         rows = result["intervals"]
-        if ({r["phase"] for r in rows} != {"covered", "minimized", "hidden"} or
-                any(r["durationSeconds"] < 31 or r["hiddenSubmissions"] for r in rows) or
-                len({r["shellPID"] for r in rows}) != 1 or result["socketAttempts"] != 1 or result["readyEvents"] != 1):
-            raise RuntimeError("Window lifecycle measurements failed.")
+        problems = []
+        phases = sorted({r["phase"] for r in rows})
+        if phases != ["covered", "hidden", "minimized"]:
+            problems.append(f"Expected covered, hidden and minimized intervals, got {phases}.")
+        for r in rows:
+            if r["durationSeconds"] < 31 or r["hiddenSubmissions"]:
+                problems.append(f"Expected the {r['phase']} interval to last at least 31 s and submit no frames, "
+                                f"got {r['durationSeconds']} s and {r['hiddenSubmissions']} frames.")
+        for noun, count in [("shell", len({r["shellPID"] for r in rows})), ("socket attempt", result["socketAttempts"]),
+                            ("ready event", result["readyEvents"])]:
+            if count != 1:
+                problems.append(f"Expected one {noun}, got {count}.")
+        if problems:
+            raise RuntimeError("\n".join(problems))
         if pids.read_text().splitlines() != [str(rows[0]["shellPID"])]:
             raise RuntimeError("The terminal PID did not match the independent PTY process.")
         print(json.dumps(result, indent=2))

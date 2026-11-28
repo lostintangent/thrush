@@ -151,6 +151,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         parser.error("Use an empty output directory.")
+    harness.report_failures(out)
     bundle = harness.mac_app(out)
     failures = {}
     with tempfile.TemporaryDirectory(dir=out.parent, prefix="thrush-program-colors-") as scratch, harness.mock_server(out) as endpoint:
@@ -212,7 +213,7 @@ def main():
         finally:
             dark_mode(was_dark)
     if failures:
-        raise SystemExit(f"Program colors test failed: {failures}")
+        raise harness.failed(failures)
 
 
 if __name__ == "__main__":

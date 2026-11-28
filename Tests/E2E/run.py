@@ -227,6 +227,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         parser.error("Use an empty output directory.")
+    harness.report_failures(out)
     with tempfile.TemporaryDirectory(prefix="thrush-iphone-interactions-") as scratch:
         work = Path(scratch)
         source = HERE / "UITests" / ("PhoneSwipeTests.swift" if options.swipes_only else
@@ -274,7 +275,7 @@ def main():
             attempt("UIKit tests", run_logged, ["scripts/check-ios-ui.sh", device], out / "uikit-tests.log", 720)
             harness.save(out / "checks.json", {"failures": failures})
             if failures:
-                raise RuntimeError("Failed interaction checks: " + ", ".join(failures))
+                raise harness.failed(failures)
     if options.swipes_only:
         print("Verified that swipes glide through less and vim as far as through the shell's history and stop under a finger.")
     elif options.links_only:

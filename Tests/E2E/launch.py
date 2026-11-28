@@ -466,14 +466,12 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         parser.error("The output directory must be empty")
+    harness.report_failures(out)
     os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
     # Xcode can mount a read-only Metal toolchain under the build user's home.
-    with (out / "build.log").open("xb") as log:
-        subprocess.run([ROOT / "scripts/build-app.sh", "e2e", args.platform], stdout=log,
-                       stderr=subprocess.STDOUT, timeout=900, check=True)
-    with (out / "reference-install.log").open("xb") as log:
-        subprocess.run(["bun", "install", "--cwd", "Tests/Fixtures/reference", "--frozen-lockfile"], stdout=log,
-                       stderr=subprocess.STDOUT, timeout=120, check=True)
+    harness.run_logged(["scripts/build-app.sh", "e2e", args.platform], out / "build.log", 900)
+    harness.run_logged(["bun", "install", "--cwd", "Tests/Fixtures/reference", "--frozen-lockfile"],
+                       out / "reference-install.log", 120)
     with tempfile.TemporaryDirectory(prefix="thrush-live-") as scratch, ExitStack() as stack:
         endpoint, work, env = stack.enter_context(live_pty(Path(scratch), out, bash, codex, workflows))
         with (app / ("Contents/Info.plist" if args.platform == "mac" else "Info.plist")).open("rb") as file:

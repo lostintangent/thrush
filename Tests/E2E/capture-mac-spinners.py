@@ -107,6 +107,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         parser.error("Use an empty output directory.")
+    harness.report_failures(out)
     bundle = harness.mac_app(out)
     if opts.prepare_hosted_motion:
         harness.prepare_hosted_motion(out)

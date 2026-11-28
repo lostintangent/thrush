@@ -45,6 +45,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         parser.error("Use an empty output directory.")
+    harness.report_failures(out)
     if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
         parser.error("This capture changes Reduce Motion and runs only on a disposable GitHub runner.")
     bundle = harness.mac_app(out)

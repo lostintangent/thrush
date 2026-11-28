@@ -138,4 +138,4 @@ def capture(phone, options, sim):
                     print(f"{layout}: {error}", flush=True)
     sim("status_bar", phone.device, "clear", check=False)
     if failures:
-        raise RuntimeError(f"The under-bars test failed: {failures}")
+        raise harness.failed(failures)

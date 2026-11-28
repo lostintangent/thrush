@@ -117,4 +117,4 @@ def capture(phone, options, checker):
                 harness.save(phone.out / (prefix + "-last-state.json"), phone.state())
                 print(f"{prefix}: {error}", flush=True)
     if failures:
-        raise RuntimeError(f"Program colors test failed: {failures}")
+        raise harness.failed(failures)

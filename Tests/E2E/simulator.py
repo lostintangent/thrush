@@ -401,7 +401,7 @@ class Phone:
             attempt(f"{test}-{appearance}-{orientation}", self.capture_test, test, appearance, orientation)
         attempt("appearance-switch", self.capture_switch)
         if failures:
-            raise RuntimeError("iPhone checks failed: " + ", ".join(failures))
+            raise harness.failed(failures)
 
     def capture_named(self, test, options):
         keyboard = options.keyboard
@@ -485,11 +485,9 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         parser.error("The output directory must be empty.")
+    harness.report_failures(out)
     app = ROOT / ".build/e2e/simulator/Thrush.app"
-    build = run("scripts/build-app.sh", "e2e", "simulator", timeout=400, check=False)
-    (out / "build.log").write_text(build.stdout + build.stderr)
-    if build.returncode:
-        raise RuntimeError("Simulator packaging failed: " + (build.stdout + build.stderr)[-1600:])
+    harness.run_logged(["scripts/build-app.sh", "e2e", "simulator"], out / "build.log", 400)
     with (app / "Info.plist").open("rb") as f:
         info = plistlib.load(f)
     save(out / "source.json", dict(commit=info["ThrushGitCommit"], dirty=info["ThrushWorktreeDirty"],
