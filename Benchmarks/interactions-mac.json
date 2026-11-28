@@ -3,28 +3,28 @@
     "columns" : 80,
     "historyRows" : 1000,
     "milliseconds" : [
-      6.47899997420609,
-      6.160791730508208,
-      5.9103332459926605,
-      6.197500042617321,
-      5.940416711382568,
-      6.039125029928982,
-      5.853249924257398,
-      5.885999999009073,
-      6.0622915625572205,
-      6.282291724346578,
-      5.83899999037385,
-      5.558458273299038,
-      5.487458314746618,
-      5.729541648179293,
-      5.538708297535777,
-      5.831458372995257,
-      5.485583329573274,
-      5.687291617505252,
-      5.5903749307617545,
-      5.611791624687612
+      3.800666774623096,
+      2.9990000184625387,
+      2.756000030785799,
+      2.5839166482910514,
+      2.5449167005717754,
+      2.292666700668633,
+      2.268875017762184,
+      2.273250021971762,
+      2.2055417066439986,
+      2.0424582762643695,
+      2.0565000595524907,
+      2.0557083189487457,
+      1.9987082341685891,
+      1.8567083170637488,
+      1.8506665946915746,
+      1.8335833447054029,
+      1.8430417403578758,
+      1.8526667263358831,
+      1.811333349905908,
+      1.6764166066423059
     ],
-    "p95Milliseconds" : 6.282291724346578,
+    "p95Milliseconds" : 2.9990000184625387,
     "readingLine" : "Build step 512",
     "rows" : 24,
     "selectedLine" : "Build step 513"
@@ -32,193 +32,216 @@
   "columns" : 80,
   "committedEcho" : "翼",
   "copiedText" : "翼 a soft wrap a soft wrap a soft wrap a soft wrap a soft wrap a soft wrap a soft wrap a soft wrap ends here.",
+  "displayIntervalSeconds" : 0.016666666720993817,
   "environment" : {
-    "commit" : "2a3327e7f2b0551b22aacecb7213f5cd03035f9e",
-    "contended" : true,
+    "commit" : "ea88f0e3b6b67c90af0f661a066e973f5c5466ba",
+    "contended" : false,
     "coreCount" : 10,
     "destination" : "macOS",
     "hardwareModel" : "MacBookPro18,4",
     "loadAverage" : [
-      551.1748046875,
-      539.96826171875,
-      498.40185546875
+      3.7138671875,
+      6.630859375,
+      65.294921875
     ],
     "lowPowerMode" : false,
     "operatingSystem" : "Version 27.2.1 (Build 26B131)",
     "powerSource" : "AC Power",
-    "thermalState" : "fair",
+    "thermalState" : "nominal",
     "toolchain" : "Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)",
     "worktreeDirty" : false
   },
   "historyReadingLine" : "Line 53\n",
-  "historyScrollMilliseconds" : 0.21349999587982893,
-  "keyToReceiptP95Milliseconds" : 0.43958332389593124,
-  "keyToSendP95Milliseconds" : 0.0660833902657032,
-  "recordedAt" : "2026-11-25T06:54:00Z",
-  "returnToLatestMilliseconds" : 0.14308339450508356,
+  "historyScrollMilliseconds" : 0.32608327455818653,
+  "keyToReceiptP95Milliseconds" : 2.0582916913554072,
+  "keyToSendP95Milliseconds" : 0.28520834166556597,
+  "keyToVisibleEchoP95Milliseconds" : 32.72749995812774,
+  "receiptToPresentationP95Milliseconds" : 32.022916711866856,
+  "recordedAt" : "2026-11-28T15:22:12Z",
+  "returnToLatestMilliseconds" : 0.16904168296605349,
   "rows" : 24,
   "samples" : [
     {
       "generation" : 244,
-      "keyAt" : 711096.6628922918,
+      "keyAt" : 1000788.1378249585,
       "marker" : "a",
-      "receivedAt" : 711096.6633110001,
-      "sentAt" : 711096.6629583752,
-      "submittedAt" : 711096.6686645001
+      "presentedAt" : 1000788.1674227086,
+      "receivedAt" : 1000788.1382803336,
+      "sentAt" : 1000788.1379066668,
+      "submittedAt" : 1000788.1396411669
     },
     {
       "generation" : 245,
-      "keyAt" : 711096.6717671668,
+      "keyAt" : 1000788.1682035002,
       "marker" : "b",
-      "receivedAt" : 711096.6720753751,
-      "sentAt" : 711096.6717945834,
-      "submittedAt" : 711096.6842608335
+      "presentedAt" : 1000788.2007562502,
+      "receivedAt" : 1000788.1689911252,
+      "sentAt" : 1000788.1683005003,
+      "submittedAt" : 1000788.1711055002
     },
     {
       "generation" : 246,
-      "keyAt" : 711096.6870618335,
+      "keyAt" : 1000788.2032680003,
       "marker" : "c",
-      "receivedAt" : 711096.6874598751,
-      "sentAt" : 711096.6870936669,
-      "submittedAt" : 711096.7009648752
+      "presentedAt" : 1000788.2340896669,
+      "receivedAt" : 1000788.2037169168,
+      "sentAt" : 1000788.2033101253,
+      "submittedAt" : 1000788.2052775419
     },
     {
       "generation" : 247,
-      "keyAt" : 711096.7024557919,
+      "keyAt" : 1000788.2347401669,
       "marker" : "d",
-      "receivedAt" : 711096.7028881668,
-      "sentAt" : 711096.7024902084,
-      "submittedAt" : 711096.7173997918
+      "presentedAt" : 1000788.2674232502,
+      "receivedAt" : 1000788.2354003335,
+      "sentAt" : 1000788.2348211252,
+      "submittedAt" : 1000788.2370613336
     },
     {
       "generation" : 248,
-      "keyAt" : 711096.7209402085,
+      "keyAt" : 1000788.2694657919,
       "marker" : "e",
-      "receivedAt" : 711096.7213333335,
-      "sentAt" : 711096.7209889168,
-      "submittedAt" : 711096.7341655835
+      "presentedAt" : 1000788.3007567918,
+      "receivedAt" : 1000788.2702750419,
+      "sentAt" : 1000788.2695651669,
+      "submittedAt" : 1000788.2720830002
     },
     {
       "generation" : 249,
-      "keyAt" : 711096.7362448334,
+      "keyAt" : 1000788.3013953336,
       "marker" : "f",
-      "receivedAt" : 711096.7367253752,
-      "sentAt" : 711096.7363086669,
-      "submittedAt" : 711096.7508259168
+      "presentedAt" : 1000788.3340901252,
+      "receivedAt" : 1000788.3023017086,
+      "sentAt" : 1000788.3014886669,
+      "submittedAt" : 1000788.3040832502
     },
     {
       "generation" : 250,
-      "keyAt" : 711096.7527215835,
+      "keyAt" : 1000788.3359887919,
       "marker" : "g",
-      "receivedAt" : 711096.7531488752,
-      "sentAt" : 711096.7527604168,
-      "submittedAt" : 711096.7678197501
+      "presentedAt" : 1000788.3674237502,
+      "receivedAt" : 1000788.3367247919,
+      "sentAt" : 1000788.3360705419,
+      "submittedAt" : 1000788.3390979168
     },
     {
       "generation" : 251,
-      "keyAt" : 711096.7713071668,
+      "keyAt" : 1000788.3680060419,
       "marker" : "h",
-      "receivedAt" : 711096.7716993334,
-      "sentAt" : 711096.7713528752,
-      "submittedAt" : 711096.7841311669
+      "presentedAt" : 1000788.4007571669,
+      "receivedAt" : 1000788.3687223752,
+      "sentAt" : 1000788.3681168335,
+      "submittedAt" : 1000788.3705025002
     },
     {
       "generation" : 252,
-      "keyAt" : 711096.7868209168,
+      "keyAt" : 1000788.4013650418,
       "marker" : "i",
-      "receivedAt" : 711096.7872247085,
-      "sentAt" : 711096.7868915418,
-      "submittedAt" : 711096.8007953335
+      "presentedAt" : 1000788.4340907502,
+      "receivedAt" : 1000788.4020883335,
+      "sentAt" : 1000788.4014603336,
+      "submittedAt" : 1000788.4037177502
     },
     {
       "generation" : 253,
-      "keyAt" : 711096.8022278751,
+      "keyAt" : 1000788.4368790418,
       "marker" : "j",
-      "receivedAt" : 711096.8025607918,
-      "sentAt" : 711096.8022629168,
-      "submittedAt" : 711096.8175878335
+      "presentedAt" : 1000788.4674241252,
+      "receivedAt" : 1000788.4375678336,
+      "sentAt" : 1000788.4369604168,
+      "submittedAt" : 1000788.4395810836
     },
     {
       "generation" : 254,
-      "keyAt" : 711096.8194933335,
+      "keyAt" : 1000788.4697762085,
       "marker" : "k",
-      "receivedAt" : 711096.8198622501,
-      "sentAt" : 711096.8195298752,
-      "submittedAt" : 711096.8343746668
+      "presentedAt" : 1000788.5007576252,
+      "receivedAt" : 1000788.4702442503,
+      "sentAt" : 1000788.4698338752,
+      "submittedAt" : 1000788.4718330835
     },
     {
       "generation" : 255,
-      "keyAt" : 711096.8377030835,
+      "keyAt" : 1000788.5023817086,
       "marker" : "l",
-      "receivedAt" : 711096.8381305418,
-      "sentAt" : 711096.8377559584,
-      "submittedAt" : 711096.8510435001
+      "presentedAt" : 1000788.5340911252,
+      "receivedAt" : 1000788.5027891669,
+      "sentAt" : 1000788.5024277503,
+      "submittedAt" : 1000788.5042773335
     },
     {
       "generation" : 256,
-      "keyAt" : 711096.8525153751,
+      "keyAt" : 1000788.5369514585,
       "marker" : "m",
-      "receivedAt" : 711096.8529549584,
-      "sentAt" : 711096.8525707502,
-      "submittedAt" : 711096.8677101252
+      "presentedAt" : 1000788.5674246253,
+      "receivedAt" : 1000788.5373490002,
+      "sentAt" : 1000788.5369974169,
+      "submittedAt" : 1000788.5388934585
     },
     {
       "generation" : 257,
-      "keyAt" : 711096.8711186252,
+      "keyAt" : 1000788.5707742085,
       "marker" : "n",
-      "receivedAt" : 711096.8715435418,
-      "sentAt" : 711096.8711642502,
-      "submittedAt" : 711096.8841192918
+      "presentedAt" : 1000788.6007581252,
+      "receivedAt" : 1000788.5713677502,
+      "sentAt" : 1000788.5708349169,
+      "submittedAt" : 1000788.5728686252
     },
     {
       "generation" : 258,
-      "keyAt" : 711096.8865454585,
+      "keyAt" : 1000788.6013640836,
       "marker" : "o",
-      "receivedAt" : 711096.8869275418,
-      "sentAt" : 711096.8865892502,
-      "submittedAt" : 711096.9007301668
+      "presentedAt" : 1000788.6340915835,
+      "receivedAt" : 1000788.6021687086,
+      "sentAt" : 1000788.6014596252,
+      "submittedAt" : 1000788.6039174169
     },
     {
       "generation" : 259,
-      "keyAt" : 711096.9023302501,
+      "keyAt" : 1000788.6366000419,
       "marker" : "p",
-      "receivedAt" : 711096.9026437919,
-      "sentAt" : 711096.9023665418,
-      "submittedAt" : 711096.9174412085
+      "presentedAt" : 1000788.6674251253,
+      "receivedAt" : 1000788.6378293335,
+      "sentAt" : 1000788.6367446252,
+      "submittedAt" : 1000788.6404910835
     },
     {
       "generation" : 260,
-      "keyAt" : 711096.9208406252,
+      "keyAt" : 1000788.6690775002,
       "marker" : "q",
-      "receivedAt" : 711096.9211918334,
-      "sentAt" : 711096.9208793335,
-      "submittedAt" : 711096.9342150418
+      "presentedAt" : 1000788.7007586252,
+      "receivedAt" : 1000788.6712656668,
+      "sentAt" : 1000788.6692966252,
+      "submittedAt" : 1000788.6746638336
     },
     {
       "generation" : 261,
-      "keyAt" : 711096.9362785835,
+      "keyAt" : 1000788.7024475002,
       "marker" : "r",
-      "receivedAt" : 711096.9365670835,
-      "sentAt" : 711096.9363075835,
-      "submittedAt" : 711096.9507596669
+      "presentedAt" : 1000788.7340921252,
+      "receivedAt" : 1000788.7045057919,
+      "sentAt" : 1000788.7026787918,
+      "submittedAt" : 1000788.7067712086
     },
     {
       "generation" : 262,
-      "keyAt" : 711096.9516487501,
+      "keyAt" : 1000788.7362460418,
       "marker" : "s",
-      "receivedAt" : 711096.9520277085,
-      "sentAt" : 711096.9516827501,
-      "submittedAt" : 711096.9673928334
+      "presentedAt" : 1000788.7674256252,
+      "receivedAt" : 1000788.7381400003,
+      "sentAt" : 1000788.7365312502,
+      "submittedAt" : 1000788.7401890835
     },
     {
       "generation" : 263,
-      "keyAt" : 711096.9692002918,
+      "keyAt" : 1000788.7694004586,
       "marker" : "t",
-      "receivedAt" : 711096.9695605835,
-      "sentAt" : 711096.9692348335,
-      "submittedAt" : 711096.9840356668
+      "presentedAt" : 1000788.8007591253,
+      "receivedAt" : 1000788.7711080835,
+      "sentAt" : 1000788.7697075002,
+      "submittedAt" : 1000788.7732290835
     }
   ],
   "schemaVersion" : 1,
-  "selectionAndCopyMilliseconds" : 0.9040416916832328
+  "selectionAndCopyMilliseconds" : 0.5775833269581199
 }

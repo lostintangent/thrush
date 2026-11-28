@@ -32,43 +32,43 @@ For a capture of the running app, use `screencapture -iwo frame.png` and click t
 
 ## Mac measurement
 
-The clean Release bundle at `e627614` drew an 80 × 24 grid on an M1 Max running macOS 27.2.1 (26B131), on AC power with a nominal thermal state. The display link measured 16.667 ms. The one-minute load was 5.0 on ten cores. [Saved report](render-mac.json)
+The clean Release bundle at `ea88f0e` drew an 80 × 24 grid on an M1 Max running macOS 27.2.1 (26B131), on AC power with a nominal thermal state and an unlocked display. The display link measured 16.667 ms. The one-minute load was 3.3 on ten cores, down from a 15-minute average of 58.7. [Saved report](render-mac.json)
 
-The new process compiled its embedded Metal shader in 7.049 ms. Its first content submission came 125.032 ms after view creation.
+The new process compiled its embedded Metal shader in 11.100 ms. Its first content submission came 114.895 ms after view creation.
 
 | Operation | Frames | CPU p95, ms | GPU p95, ms | Receipt to presentation p95, ms | Glyph uploads | Maximum rows prepared |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Cold | 1 | 7.369 | 1.187 | 34.447 | 14 | 24 |
-| Cursor | 10 | 0.127 | 0.167 | 31.003 | 0 | 0 |
-| One row | 10 | 0.161 | 1.118 | 31.879 | 0 | 1 |
-| Scroll | 10 | 0.174 | 0.108 | 31.949 | 0 | 1 |
-| Full grid | 10 | 0.340 | 0.947 | 32.769 | 0 | 24 |
+| Cold | 1 | 6.156 | 1.151 | 25.809 | 14 | 24 |
+| Cursor | 10 | 0.687 | 0.588 | 35.769 | 0 | 0 |
+| One row | 10 | 0.796 | 0.678 | 32.210 | 0 | 1 |
+| Scroll | 10 | 0.821 | 0.445 | 31.068 | 0 | 1 |
+| Full grid | 10 | 1.243 | 0.714 | 32.453 | 0 | 24 |
 
-Every workload frame, theme switch and synchronized release has a presentation time. Each warm frame reached the display within two refresh intervals of its bytes arriving, and the cold frame took 34.447 ms.
+Every workload frame, theme switch and synchronized release has a presentation time. Thirty-nine of the 40 warm frames reached the display within two refresh intervals of their bytes arriving. One cursor frame took 35.769 ms, and the cold frame took 25.809 ms.
 
-All three theme switches reused every visible row and glyph. The foreground-idle observation lasted 1.019 s, the suspended-renderer observation 1.042 s and the hidden-window observation 1.238 s. Each recorded zero additional submissions. Blinking text submitted 48 frames in 2.433 s, within the allowed 8 to 56, then none under Reduce Motion and none once it stopped blinking.
+All three theme switches reused every visible row and glyph. The foreground-idle observation lasted 1.029 s, the suspended-renderer observation 1.065 s and the hidden-window observation 1.237 s. Each recorded zero additional submissions. Blinking text submitted 44 frames in 2.498 s, within the allowed 8 to 57, then none under Reduce Motion and none once it stopped blinking.
 
-Three partial generations inside synchronized output produced 0 submissions. Closing the block submitted one coherent screen. When the end marker was omitted, the watchdog submitted the latest generation 1006.312 ms after the block opened, followed by 1.066 s with zero further submissions.
+Three partial generations inside synchronized output produced 0 submissions. Closing the block submitted one coherent screen. When the end marker was omitted, the watchdog submitted the latest generation 1005.475 ms after the block opened, followed by 1.008 s with zero further submissions.
 
-Cursor frames hold near 0.106 ms of GPU time, while full-grid frames range from 0.095 to 0.947 ms on a presenting display. Five consecutive runs of this build put full-grid CPU p95 between 0.330 and 1.504 ms and GPU p95 between 0.503 and 1.126 ms, so one run shows headroom rather than a timing baseline.
+Cursor frames hold near 0.113 ms of GPU time, while full-grid frames range from 0.117 to 0.714 ms on a presenting display. Five consecutive runs of this build put cursor CPU p95 between 0.687 and 0.932 ms, full-grid CPU p95 between 1.243 and 2.597 ms and full-grid GPU p95 between 0.655 and 1.237 ms. The fastest full-grid frame in each run took 0.248 to 0.360 ms of CPU, so the p95 of ten frames follows the machine's scheduling state, and one run shows headroom rather than a timing baseline.
 
 ## iPhone simulator measurement
 
-The clean Release build at `e627614` drew a 45 × 34 portrait grid with the keyboard hidden on an iPhone Duo simulator running iOS 27.2 (24B91016s). The hosted arm64 Mac exposed three cores and its one-minute load was 597.25. The simulator reported a nominal thermal state and a 16.667 ms display interval. These timings describe one heavily contended run on the host's graphics stack. [Hosted job](https://github.com/lostintangent/thrush/actions/runs/46128808056/job/140929242322) · [Saved report](render-simulator.json)
+The clean Release build at `6c3a2f0` drew a 45 × 34 portrait grid with the keyboard hidden on an iPhone Duo simulator running iOS 27.2 (24B91016s). The hosted arm64 Mac exposed three cores and its one-minute load was 646.31. The simulator reported a nominal thermal state and a 16.667 ms display interval. These timings describe one heavily contended run on the host's graphics stack. [Hosted job](https://github.com/lostintangent/thrush/actions/runs/46158098171/job/141019095584) · [Saved report](render-simulator.json)
 
-The new process compiled the embedded Metal shader in 6527.394 ms and submitted its first content 8125.687 ms after view creation.
+The new process compiled the embedded Metal shader in 42.330 ms and submitted its first content 380.712 ms after view creation.
 
 | Operation | Frames | CPU p95, ms | GPU p95, ms | Glyph uploads | Maximum rows prepared |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Cold | 1 | 164.387 | 3.987 | 14 | 34 |
-| Cursor | 10 | 0.743 | 2.883 | 0 | 0 |
-| One row | 10 | 0.811 | 1.793 | 0 | 1 |
-| Scroll | 10 | 0.972 | 0.107 | 0 | 1 |
-| Full grid | 10 | 6.076 | 0.143 | 0 | 34 |
+| Cold | 1 | 181.332 | 3.721 | 14 | 34 |
+| Cursor | 10 | 0.535 | 2.630 | 0 | 0 |
+| One row | 10 | 0.565 | 1.766 | 0 | 1 |
+| Scroll | 10 | 0.527 | 0.108 | 0 | 1 |
+| Full grid | 10 | 5.565 | 0.237 | 0 | 34 |
 
-All three theme switches preserved the generation and reused every visible row and glyph. There were zero submissions during 1.062 s of foreground idle, 1.016 s with an update pending on the suspended renderer, and 4.250 s between UIKit background and foreground notifications while Settings was open. Blinking text submitted 46 frames in 2.441 s, within the allowed 8 to 56, then none under Reduce Motion and none once it stopped blinking.
+All three theme switches preserved the generation and reused every visible row and glyph. There were zero submissions during 1.001 s of foreground idle, 1.030 s with an update pending on the suspended renderer, and 7.745 s between UIKit background and foreground notifications while Settings was open. Blinking text submitted 48 frames in 2.403 s, within the allowed 8 to 56, then none under Reduce Motion and none once it stopped blinking.
 
-Three partial synchronized generations produced zero submissions. The end marker released one frame. A truncated block released its latest generation once through the watchdog after 1004.568 ms, followed by 1.062 s with zero further submissions.
+Three partial synchronized generations produced zero submissions. The end marker released one frame. A truncated block released its latest generation once through the watchdog after 1006.388 ms, followed by 1.039 s with zero further submissions.
 
 The simulator SDK exposes command-buffer timing but no drawable presentation timestamp. Each of the 41 workload frames has a CPU and GPU measurement. Receipt-to-presentation latency on iPhone needs a physical device.
 

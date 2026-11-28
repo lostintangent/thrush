@@ -1,20 +1,20 @@
 {
   "background" : {
     "additionalSubmissions" : 0,
-    "seconds" : 4.250371416666667
+    "seconds" : 7.744537625000021
   },
   "columns" : 45,
   "displayIntervalSeconds" : 0.01666666666665151,
   "environment" : {
-    "commit" : "e627614212e3adb223933ae95edffa5e4d42c0f0",
+    "commit" : "6c3a2f0bd759df2c0afc08c4bc515802381b106a",
     "contended" : true,
     "coreCount" : 3,
     "destination" : "iOS Simulator",
     "hardwareModel" : "iPhone19,4",
     "loadAverage" : [
-      597.25048828125,
-      389.6884765625,
-      197.28125
+      646.30712890625,
+      400.3486328125,
+      194.05078125
     ],
     "lowPowerMode" : false,
     "operatingSystem" : "Version 27.2 (Build 24B91016s)",
@@ -25,547 +25,547 @@
   },
   "foregroundIdle" : {
     "additionalSubmissions" : 0,
-    "seconds" : 1.0621693750000532
+    "seconds" : 1.0012670416666651
   },
   "inactiveRenderer" : {
     "additionalSubmissions" : 0,
-    "seconds" : 1.0160571249999748
+    "seconds" : 1.0296175416667666
   },
-  "recordedAt" : "2026-11-28T09:16:28Z",
+  "recordedAt" : "2026-11-28T15:28:09Z",
   "rows" : 34,
   "samples" : [
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.164387124999962,
-        "firstFrameSeconds" : 8.125686708333319,
+        "cpuPreparationSeconds" : 0.18133187500006898,
+        "firstFrameSeconds" : 0.38071212500005913,
         "generation" : 206,
         "glyphUploads" : 14,
         "gpuCompleted" : true,
-        "gpuSeconds" : 0.003987166666661324,
-        "receivedAt" : 874.3287439583336,
+        "gpuSeconds" : 0.003720999999927699,
+        "receivedAt" : 629.2567404166668,
         "rowsPrepared" : 34,
-        "shaderCompileSeconds" : 6.527393791666668,
-        "submittedAt" : 880.9888862500002
+        "shaderCompileSeconds" : 0.042329583333298615,
+        "submittedAt" : 629.4862956666668
       },
       "operation" : "cold"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.000474333333386312,
+        "cpuPreparationSeconds" : 0.0005350000000134969,
         "generation" : 207,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 0.002883458333371891,
-        "receivedAt" : 881.2266762083335,
+        "gpuSeconds" : 0.002630250000038359,
+        "receivedAt" : 629.7102977916668,
         "rowsPrepared" : 0,
-        "submittedAt" : 881.2326072083335
+        "submittedAt" : 629.7142114166668
       },
       "operation" : "cursor"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0008114583333735936,
+        "cpuPreparationSeconds" : 0.0005648333333283517,
         "generation" : 209,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 0.0017929583332261245,
-        "receivedAt" : 881.2399240416669,
+        "gpuSeconds" : 0.0017657500000041182,
+        "receivedAt" : 629.7231038333334,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.2467421250002
+        "submittedAt" : 629.7280680416668
       },
       "operation" : "oneRow"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0005373750000217115,
+        "cpuPreparationSeconds" : 0.0005043333333105693,
         "generation" : 217,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 5.6916666608231026e-05,
-        "receivedAt" : 881.2596980833335,
+        "gpuSeconds" : 0.00010783333334529743,
+        "receivedAt" : 629.7362157500002,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.2619103750002
+        "submittedAt" : 629.7380907916668
       },
       "operation" : "scroll"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.005784166666671808,
+        "cpuPreparationSeconds" : 0.00556541666674093,
         "generation" : 422,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 0.00011012499999196734,
-        "receivedAt" : 881.2666494583335,
+        "gpuSeconds" : 0.00010104166676683235,
+        "receivedAt" : 629.7432517083334,
         "rowsPrepared" : 34,
-        "submittedAt" : 881.2768311250002
+        "submittedAt" : 629.7507406666668
       },
       "operation" : "full"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0004434583332795228,
+        "cpuPreparationSeconds" : 0.00036133333333054907,
         "generation" : 423,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 3.9249999986168405e-05,
-        "receivedAt" : 881.2833984583335,
+        "gpuSeconds" : 6.316666667771642e-05,
+        "receivedAt" : 629.7576016250001,
         "rowsPrepared" : 0,
-        "submittedAt" : 881.2881180833335
+        "submittedAt" : 629.7593975000001
       },
       "operation" : "cursor"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0004631666665773082,
+        "cpuPreparationSeconds" : 0.0005411666667214377,
         "generation" : 425,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 8.49166667649115e-05,
-        "receivedAt" : 881.2967365000002,
+        "gpuSeconds" : 3.674999993563688e-05,
+        "receivedAt" : 629.7639502083334,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.3058770416668
+        "submittedAt" : 629.7727871250001
       },
       "operation" : "oneRow"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0009478749999516367,
+        "cpuPreparationSeconds" : 0.0003571250000504733,
         "generation" : 433,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 0.0001070416667516838,
-        "receivedAt" : 881.3094875000002,
+        "gpuSeconds" : 3.6500000078376615e-05,
+        "receivedAt" : 629.7768571666668,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.3239448333335
+        "submittedAt" : 629.7902528333335
       },
       "operation" : "scroll"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.004752666666604455,
+        "cpuPreparationSeconds" : 0.0033453333334136914,
         "generation" : 638,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 0.00010829166660641931,
-        "receivedAt" : 881.3291639166669,
+        "gpuSeconds" : 7.004166661772615e-05,
+        "receivedAt" : 629.7966177083334,
         "rowsPrepared" : 34,
-        "submittedAt" : 881.3453987500002
+        "submittedAt" : 629.8113399583335
       },
       "operation" : "full"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.00029529166658903705,
+        "cpuPreparationSeconds" : 0.00029637499994805694,
         "generation" : 639,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 6.804166662277567e-05,
-        "receivedAt" : 881.3518535416669,
+        "gpuSeconds" : 6.612499998936983e-05,
+        "receivedAt" : 629.8165796666668,
         "rowsPrepared" : 0,
-        "submittedAt" : 881.3579707500002
+        "submittedAt" : 629.8251665000001
       },
       "operation" : "cursor"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0004475000000638829,
+        "cpuPreparationSeconds" : 0.0004955000000563814,
         "generation" : 641,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 7.849999997233681e-05,
-        "receivedAt" : 881.3643634583335,
+        "gpuSeconds" : 4.8333333324990235e-05,
+        "receivedAt" : 629.8284019583334,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.3757489166669
+        "submittedAt" : 629.8429387916668
       },
       "operation" : "oneRow"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.000671541666633857,
+        "cpuPreparationSeconds" : 0.00040183333339882665,
         "generation" : 649,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 4.9166666599376185e-05,
-        "receivedAt" : 881.3837263750002,
+        "gpuSeconds" : 4.8833333380571275e-05,
+        "receivedAt" : 629.8467670000001,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.3935434166668
+        "submittedAt" : 629.8601435416668
       },
       "operation" : "scroll"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.003664458333332732,
+        "cpuPreparationSeconds" : 0.0038265833333070987,
         "generation" : 854,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 8.437500002855813e-05,
-        "receivedAt" : 881.3974795416668,
+        "gpuSeconds" : 0.00023704166665083903,
+        "receivedAt" : 629.8653557916668,
         "rowsPrepared" : 34,
-        "submittedAt" : 881.4137124583335
+        "submittedAt" : 629.8809750000001
       },
       "operation" : "full"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.00032412500002010347,
+        "cpuPreparationSeconds" : 0.0002739583333095652,
         "generation" : 855,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 6.925000002411252e-05,
-        "receivedAt" : 881.4209509166668,
+        "gpuSeconds" : 6.195833327637956e-05,
+        "receivedAt" : 629.8874199583335,
         "rowsPrepared" : 0,
-        "submittedAt" : 881.4272301666668
+        "submittedAt" : 629.8941175416668
       },
       "operation" : "cursor"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0004491249999318825,
+        "cpuPreparationSeconds" : 0.00042604166662840726,
         "generation" : 857,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 4.9666666654957226e-05,
-        "receivedAt" : 881.4336958750002,
+        "gpuSeconds" : 4.88750000613436e-05,
+        "receivedAt" : 629.8999764583335,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.4445876250002
+        "submittedAt" : 629.9115318750002
       },
       "operation" : "oneRow"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0009602083332538314,
+        "cpuPreparationSeconds" : 0.0005272083333238697,
         "generation" : 865,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 5.3416666673911095e-05,
-        "receivedAt" : 881.4521902500002,
+        "gpuSeconds" : 5.2458333357208176e-05,
+        "receivedAt" : 629.9178927083335,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.4622993750002
+        "submittedAt" : 629.9287969166668
       },
       "operation" : "scroll"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0038002083333594783,
+        "cpuPreparationSeconds" : 0.0036389166667731843,
         "generation" : 1070,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 7.949999996981205e-05,
-        "receivedAt" : 881.4652492083335,
+        "gpuSeconds" : 8.8125000047512e-05,
+        "receivedAt" : 629.9364293750001,
         "rowsPrepared" : 34,
-        "submittedAt" : 881.4821125833336
+        "submittedAt" : 629.9489180833335
       },
       "operation" : "full"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.000336333333393668,
+        "cpuPreparationSeconds" : 0.0002673333333405026,
         "generation" : 1071,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 7.920833331809263e-05,
-        "receivedAt" : 881.4896513750002,
+        "gpuSeconds" : 5.454166671370331e-05,
+        "receivedAt" : 629.9552102083335,
         "rowsPrepared" : 0,
-        "submittedAt" : 881.4952393750002
+        "submittedAt" : 629.9618435833335
       },
       "operation" : "cursor"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0004122500000676155,
+        "cpuPreparationSeconds" : 0.00042695833326433785,
         "generation" : 1073,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 4.6624999981759174e-05,
-        "receivedAt" : 881.5027240000002,
+        "gpuSeconds" : 4.420833340645913e-05,
+        "receivedAt" : 629.9682044166668,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.5123285833336
+        "submittedAt" : 629.9790996250001
       },
       "operation" : "oneRow"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.00042445833332749316,
+        "cpuPreparationSeconds" : 0.0003999583333325063,
         "generation" : 1081,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 5.575000000135333e-05,
-        "receivedAt" : 881.5155429166668,
+        "gpuSeconds" : 4.0833333287082496e-05,
+        "receivedAt" : 629.9810377500002,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.5293660000002
+        "submittedAt" : 629.9962600000001
       },
       "operation" : "scroll"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.005055499999912172,
+        "cpuPreparationSeconds" : 0.0034222499999714273,
         "generation" : 1286,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 9.437500000331056e-05,
-        "receivedAt" : 881.5338530000002,
+        "gpuSeconds" : 8.558333342989499e-05,
+        "receivedAt" : 630.0004512083335,
         "rowsPrepared" : 34,
-        "submittedAt" : 881.5510547500002
+        "submittedAt" : 630.0161300833335
       },
       "operation" : "full"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0002687500000320142,
+        "cpuPreparationSeconds" : 0.0002687916665990997,
         "generation" : 1287,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 5.3874999935032974e-05,
-        "receivedAt" : 881.5579406250002,
+        "gpuSeconds" : 5.987500003357127e-05,
+        "receivedAt" : 630.0225105416669,
         "rowsPrepared" : 0,
-        "submittedAt" : 881.5602045416668
+        "submittedAt" : 630.0287911250001
       },
       "operation" : "cursor"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.00041837499998109706,
+        "cpuPreparationSeconds" : 0.0003897916666346646,
         "generation" : 1289,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 4.3125000047439244e-05,
-        "receivedAt" : 881.5647098333335,
+        "gpuSeconds" : 3.824999998869316e-05,
+        "receivedAt" : 630.0351576666668,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.5776360000002
+        "submittedAt" : 630.0459591666668
       },
       "operation" : "oneRow"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.00038479166664728837,
+        "cpuPreparationSeconds" : 0.0003751666666858,
         "generation" : 1297,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 4.162499999438296e-05,
-        "receivedAt" : 881.5833292083336,
+        "gpuSeconds" : 4.004166669346887e-05,
+        "receivedAt" : 630.0477552500001,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.5948354583335
+        "submittedAt" : 630.0629460416668
       },
       "operation" : "scroll"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.004546500000060405,
+        "cpuPreparationSeconds" : 0.003902125000081469,
         "generation" : 1502,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 0.00010412500000711589,
-        "receivedAt" : 881.6026143750001,
+        "gpuSeconds" : 0.00015620833323737315,
+        "receivedAt" : 630.0672618333334,
         "rowsPrepared" : 34,
-        "submittedAt" : 881.6161840000002
+        "submittedAt" : 630.0835047083335
       },
       "operation" : "full"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.00041674999999941065,
+        "cpuPreparationSeconds" : 0.000287041666638288,
         "generation" : 1503,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 0.00016141666674229782,
-        "receivedAt" : 881.6226397083335,
+        "gpuSeconds" : 3.9750000041749445e-05,
+        "receivedAt" : 630.0900190416668,
         "rowsPrepared" : 0,
-        "submittedAt" : 881.6279825000001
+        "submittedAt" : 630.0945867916668
       },
       "operation" : "cursor"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0005402916666525925,
+        "cpuPreparationSeconds" : 0.0004948749999584834,
         "generation" : 1505,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 0.00010933333339835372,
-        "receivedAt" : 881.6364750000002,
+        "gpuSeconds" : 4.850000004807953e-05,
+        "receivedAt" : 630.0965999583335,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.6450403333336
+        "submittedAt" : 630.1119782500001
       },
       "operation" : "oneRow"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0004189166667174504,
+        "cpuPreparationSeconds" : 0.00042325000003984314,
         "generation" : 1513,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 4.1333333342663536e-05,
-        "receivedAt" : 881.6497919583335,
+        "gpuSeconds" : 4.862499997670966e-05,
+        "receivedAt" : 630.1158665416668,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.6620263333335
+        "submittedAt" : 630.1289830000002
       },
       "operation" : "scroll"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.004105874999936532,
+        "cpuPreparationSeconds" : 0.003986833333328832,
         "generation" : 1718,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 0.00011145833332193433,
-        "receivedAt" : 881.6684560000002,
+        "gpuSeconds" : 7.920833331809263e-05,
+        "receivedAt" : 630.1355707500002,
         "rowsPrepared" : 34,
-        "submittedAt" : 881.6828265000001
+        "submittedAt" : 630.1496057500001
       },
       "operation" : "full"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.00029937499994048267,
+        "cpuPreparationSeconds" : 0.0002599583333449118,
         "generation" : 1719,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 6.812499998432031e-05,
-        "receivedAt" : 881.6959840000002,
+        "gpuSeconds" : 4.37916665987359e-05,
+        "receivedAt" : 630.1564018333335,
         "rowsPrepared" : 0,
-        "submittedAt" : 881.6978560833335
+        "submittedAt" : 630.1615269583335
       },
       "operation" : "cursor"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.00044612499993945676,
+        "cpuPreparationSeconds" : 0.00040750000005118636,
         "generation" : 1721,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 6.095833339259116e-05,
-        "receivedAt" : 881.7029035416668,
+        "gpuSeconds" : 4.487499995775579e-05,
+        "receivedAt" : 630.1630230416669,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.7119232500002
+        "submittedAt" : 630.1788201666668
       },
       "operation" : "oneRow"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0004664166666543679,
+        "cpuPreparationSeconds" : 0.0003715000000283908,
         "generation" : 1729,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 5.162499996913539e-05,
-        "receivedAt" : 881.7158773333335,
+        "gpuSeconds" : 4.0083333260554355e-05,
+        "receivedAt" : 630.1824866666668,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.7290424583335
+        "submittedAt" : 630.1958768750002
       },
       "operation" : "scroll"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.005820458333346323,
+        "cpuPreparationSeconds" : 0.004805291666684752,
         "generation" : 1934,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 0.00011895833335984207,
-        "receivedAt" : 881.7354221666668,
+        "gpuSeconds" : 0.00012462500001220178,
+        "receivedAt" : 630.2022299166669,
         "rowsPrepared" : 34,
-        "submittedAt" : 881.7516556250002
+        "submittedAt" : 630.2173515000002
       },
       "operation" : "full"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0007430416666238671,
+        "cpuPreparationSeconds" : 0.0003974583332819748,
         "generation" : 1935,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 8.266666668532707e-05,
-        "receivedAt" : 881.7584233750002,
+        "gpuSeconds" : 4.7250000079657184e-05,
+        "receivedAt" : 630.2243322916668,
         "rowsPrepared" : 0,
-        "submittedAt" : 881.7609354583335
+        "submittedAt" : 630.2272254583335
       },
       "operation" : "cursor"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0007718750000549335,
+        "cpuPreparationSeconds" : 0.00046183333336102805,
         "generation" : 1937,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 6.02499999331485e-05,
-        "receivedAt" : 881.7649025416669,
+        "gpuSeconds" : 4.558333330351161e-05,
+        "receivedAt" : 630.2311728333335,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.7772430000002
+        "submittedAt" : 630.2445878333335
       },
       "operation" : "oneRow"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0009722916666987658,
+        "cpuPreparationSeconds" : 0.0004358333333129849,
         "generation" : 1945,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 6.49166667017198e-05,
-        "receivedAt" : 881.7845020416669,
+        "gpuSeconds" : 6.154166658234317e-05,
+        "receivedAt" : 630.2512626666668,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.7947775000002
+        "submittedAt" : 630.2617579583334
       },
       "operation" : "scroll"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0060763333333397895,
+        "cpuPreparationSeconds" : 0.00350025000000187,
         "generation" : 2150,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 0.00014287499993770325,
-        "receivedAt" : 881.7977798333335,
+        "gpuSeconds" : 8.750000006330083e-05,
+        "receivedAt" : 630.2641862083335,
         "rowsPrepared" : 34,
-        "submittedAt" : 881.8168087083335
+        "submittedAt" : 630.2819456666668
       },
       "operation" : "full"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.00038074999997661507,
+        "cpuPreparationSeconds" : 0.00030670833336898795,
         "generation" : 2151,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 8.175000004939648e-05,
-        "receivedAt" : 881.8237075833335,
+        "gpuSeconds" : 6.400000006578921e-05,
+        "receivedAt" : 630.2898802500001,
         "rowsPrepared" : 0,
-        "submittedAt" : 881.8261519166668
+        "submittedAt" : 630.2954222916668
       },
       "operation" : "cursor"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.00045166666666318633,
+        "cpuPreparationSeconds" : 0.0005405000000564542,
         "generation" : 2153,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 6.737499995779217e-05,
-        "receivedAt" : 881.8307741666669,
+        "gpuSeconds" : 4.774999990786455e-05,
+        "receivedAt" : 630.3018491250001,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.8435120833335
+        "submittedAt" : 630.3127532916668
       },
       "operation" : "oneRow"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0004761249999774009,
+        "cpuPreparationSeconds" : 0.00040075000003980676,
         "generation" : 2161,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 5.916666668781545e-05,
-        "receivedAt" : 881.8491250000002,
+        "gpuSeconds" : 4.4833333390670305e-05,
+        "receivedAt" : 630.3207723333335,
         "rowsPrepared" : 1,
-        "submittedAt" : 881.8608505833336
+        "submittedAt" : 630.3295515833335
       },
       "operation" : "scroll"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.004604249999943022,
+        "cpuPreparationSeconds" : 0.004035583333347859,
         "generation" : 2366,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 0.0001289583333345945,
-        "receivedAt" : 881.8626393333335,
+        "gpuSeconds" : 8.8125000047512e-05,
+        "receivedAt" : 630.3331845833335,
         "rowsPrepared" : 34,
-        "submittedAt" : 881.8822685416668
+        "submittedAt" : 630.3501597500001
       },
       "operation" : "full"
     }
@@ -575,14 +575,14 @@
     "close" : {
       "expectedGeneration" : 2393,
       "frame" : {
-        "cpuPreparationSeconds" : 0.0015104999999948632,
+        "cpuPreparationSeconds" : 0.0022763749999512584,
         "generation" : 2393,
         "glyphUploads" : 6,
         "gpuCompleted" : true,
-        "gpuSeconds" : 0.00011495833325625426,
-        "receivedAt" : 908.3044550416669,
+        "gpuSeconds" : 0.00015987500000846921,
+        "receivedAt" : 655.2589209583335,
         "rowsPrepared" : 1,
-        "submittedAt" : 908.3074659166668
+        "submittedAt" : 655.2632470000001
       },
       "submissions" : 1
     },
@@ -591,28 +591,28 @@
       2385,
       2389
     ],
-    "holdOpenedAt" : 908.2010262500002,
+    "holdOpenedAt" : 655.1521567916668,
     "idle" : {
       "additionalSubmissions" : 0,
-      "seconds" : 1.0624067916666036
+      "seconds" : 1.0386078750000252
     },
     "submissionsDuringHold" : 0,
-    "truncatedOpenedAt" : 908.3112446666669,
+    "truncatedOpenedAt" : 655.2724317500001,
     "watchdog" : {
       "expectedGeneration" : 2400,
       "frame" : {
-        "cpuPreparationSeconds" : 0.001648708333277682,
+        "cpuPreparationSeconds" : 0.0019758750000846703,
         "generation" : 2400,
         "glyphUploads" : 3,
         "gpuCompleted" : true,
-        "gpuSeconds" : 6.849999999758438e-05,
-        "receivedAt" : 908.3647389166669,
+        "gpuSeconds" : 9.145833325874264e-05,
+        "receivedAt" : 655.3261127500001,
         "rowsPrepared" : 1,
-        "submittedAt" : 909.3158127083335
+        "submittedAt" : 656.2788202083335
       },
       "submissions" : 1
     },
-    "watchdogToSubmissionSeconds" : 1.00456804166663,
+    "watchdogToSubmissionSeconds" : 1.0063884583333902,
     "workloadSHA256" : "80e645c41420410ce46081545eab18886dbe883f0942c9051b0832fe4fb817a4"
   },
   "textBlink" : {
@@ -621,50 +621,50 @@
     "minimumSubmissions" : 8,
     "reducedMotion" : {
       "additionalSubmissions" : 0,
-      "seconds" : 1.233114583333304
+      "seconds" : 1.2794382083333176
     },
     "rowsPrepared" : 0,
-    "seconds" : 2.4410451666666404,
+    "seconds" : 2.4030623333334233,
     "steady" : {
       "additionalSubmissions" : 0,
-      "seconds" : 1.2005618750000622
+      "seconds" : 1.201166791666651
     },
-    "submissions" : 46
+    "submissions" : 48
   },
   "themeSwitches" : [
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.00043545833341340767,
+        "cpuPreparationSeconds" : 0.0003832083333463743,
         "generation" : 2366,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 6.65000000026339e-05,
+        "gpuSeconds" : 4.804166667327081e-05,
         "rowsPrepared" : 0,
-        "submittedAt" : 881.9230218333336
-      },
-      "theme" : "Dark"
-    },
-    {
-      "frame" : {
-        "cpuPreparationSeconds" : 0.0004502499999716747,
-        "generation" : 2366,
-        "glyphUploads" : 0,
-        "gpuCompleted" : true,
-        "gpuSeconds" : 5.3041666660647024e-05,
-        "rowsPrepared" : 0,
-        "submittedAt" : 881.9353147500002
+        "submittedAt" : 630.3856246666668
       },
       "theme" : "Light"
     },
     {
       "frame" : {
-        "cpuPreparationSeconds" : 0.0003713749999860738,
+        "cpuPreparationSeconds" : 0.0003737499999942884,
         "generation" : 2366,
         "glyphUploads" : 0,
         "gpuCompleted" : true,
-        "gpuSeconds" : 4.96249999741849e-05,
+        "gpuSeconds" : 4.6999999995023245e-05,
         "rowsPrepared" : 0,
-        "submittedAt" : 881.9513668750002
+        "submittedAt" : 630.4016884166668
+      },
+      "theme" : "Dark"
+    },
+    {
+      "frame" : {
+        "cpuPreparationSeconds" : 0.0004087500000196087,
+        "generation" : 2366,
+        "glyphUploads" : 0,
+        "gpuCompleted" : true,
+        "gpuSeconds" : 5.2541666605065984e-05,
+        "rowsPrepared" : 0,
+        "submittedAt" : 630.4177495416668
       },
       "theme" : "Custom"
     }
@@ -672,55 +672,55 @@
   "workloadSHA256" : "2a11d0d37435437f48612417f7eee4c90c1df5ae39b98291928c5596f30a2fa9",
   "workloads" : [
     {
-      "cpuP50Milliseconds" : 164.387124999962,
-      "cpuP95Milliseconds" : 164.387124999962,
+      "cpuP50Milliseconds" : 181.33187500006898,
+      "cpuP95Milliseconds" : 181.33187500006898,
       "frames" : 1,
       "glyphUploads" : 14,
-      "gpuP95Milliseconds" : 3.9871666666613237,
+      "gpuP95Milliseconds" : 3.720999999927699,
       "maximumRowsPrepared" : 34,
       "operation" : "cold",
       "overTwoDisplayIntervals" : 0,
       "unpresented" : 1
     },
     {
-      "cpuP50Milliseconds" : 0.336333333393668,
-      "cpuP95Milliseconds" : 0.7430416666238671,
+      "cpuP50Milliseconds" : 0.287041666638288,
+      "cpuP95Milliseconds" : 0.5350000000134969,
       "frames" : 10,
       "glyphUploads" : 0,
-      "gpuP95Milliseconds" : 2.883458333371891,
+      "gpuP95Milliseconds" : 2.630250000038359,
       "maximumRowsPrepared" : 0,
       "operation" : "cursor",
       "overTwoDisplayIntervals" : 0,
       "unpresented" : 10
     },
     {
-      "cpuP50Milliseconds" : 0.4491249999318825,
-      "cpuP95Milliseconds" : 0.8114583333735936,
+      "cpuP50Milliseconds" : 0.46183333336102805,
+      "cpuP95Milliseconds" : 0.5648333333283517,
       "frames" : 10,
       "glyphUploads" : 0,
-      "gpuP95Milliseconds" : 1.7929583332261245,
+      "gpuP95Milliseconds" : 1.7657500000041182,
       "maximumRowsPrepared" : 1,
       "operation" : "oneRow",
       "overTwoDisplayIntervals" : 0,
       "unpresented" : 10
     },
     {
-      "cpuP50Milliseconds" : 0.4761249999774009,
-      "cpuP95Milliseconds" : 0.9722916666987658,
+      "cpuP50Milliseconds" : 0.40075000003980676,
+      "cpuP95Milliseconds" : 0.5272083333238697,
       "frames" : 10,
       "glyphUploads" : 0,
-      "gpuP95Milliseconds" : 0.1070416667516838,
+      "gpuP95Milliseconds" : 0.10783333334529743,
       "maximumRowsPrepared" : 1,
       "operation" : "scroll",
       "overTwoDisplayIntervals" : 0,
       "unpresented" : 10
     },
     {
-      "cpuP50Milliseconds" : 4.604249999943022,
-      "cpuP95Milliseconds" : 6.0763333333397895,
+      "cpuP50Milliseconds" : 3.8265833333070987,
+      "cpuP95Milliseconds" : 5.56541666674093,
       "frames" : 10,
       "glyphUploads" : 0,
-      "gpuP95Milliseconds" : 0.14287499993770325,
+      "gpuP95Milliseconds" : 0.23704166665083903,
       "maximumRowsPrepared" : 34,
       "operation" : "full",
       "overTwoDisplayIntervals" : 0,
