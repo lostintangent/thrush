@@ -2,7 +2,7 @@
 """Sample ThrushCore on each comparison workload and rank its functions by self time.
 
 Each workload runs at 80×24 in 4 KiB chunks while macOS `sample` records it for 3 seconds. Inlined
-code counts toward the function it was inlined into. The Comparison profile workflow runs this on a
+code counts toward the function it was inlined into. The Benchmark profile workflow runs this on a
 hosted Mac.
 
 Usage: python3 Benchmarks/comparison/profile.py [--output .build/benchmarks/comparison-profile.json]

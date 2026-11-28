@@ -8,7 +8,7 @@ scripts/benchmark-app.sh mac
 scripts/benchmark-app.sh simulator
 ```
 
-Run the Mac benchmark from a logged-in, unlocked graphical session, since a locked display returns no presentation timestamps. The simulator run creates a disposable iPhone Duo, briefly opens Settings to send the app through a real background transition, and deletes the phone when it finishes. Pass a directory after the platform to write somewhere other than `.build/benchmarks`. `-f proof=benchmark` runs it on a hosted runner through the Mac proofs or iPhone proofs workflow, and the release tour runs both.
+Run the Mac benchmark from a logged-in, unlocked graphical session, since a locked display returns no presentation timestamps. The simulator run creates a disposable iPhone Duo, briefly opens Settings to send the app through a real background transition, and deletes the phone when it finishes. Pass a directory after the platform to write somewhere other than `.build/benchmarks`. `scripts/test-e2e.sh mac benchmark` and `iphone benchmark` run it through the E2E tests, and the E2E workflow runs both on hosted runners before a release.
 
 The report records the commit and worktree state from packaging, the device model, OS, toolchain, load average, core count, thermal and power state, the grid and the display interval measured in the same window. Frames without a presentation time are counted and left out of the percentiles. A simulator measures a shared Mac's graphics stack, and its SDK reports no presentation time, so iPhone latency needs a physical device. One run shows headroom rather than a timing baseline. Use five quiet passes to estimate variance before setting a timing gate.
 

@@ -1,4 +1,4 @@
-name: Headless checks
+name: CI
 
 on:
   push:
@@ -23,7 +23,8 @@ permissions:
   contents: read
 
 jobs:
-  checks:
+  test:
+    name: Build and test
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
@@ -50,8 +51,8 @@ jobs:
       - name: Verify the Release benchmarks
         run: swift run -c release ThrushBench
 
-  iphone-tests:
-    name: iPhone UIKit tests
+  ios:
+    name: iPhone tests
     runs-on: xcode-27
     timeout-minutes: 25
     env:
@@ -62,3 +63,18 @@ jobs:
           persist-credentials: false
       - name: Run the UIKit, Metal and recorded workflow tests on a fresh iPhone Duo
         run: scripts/test-ios.sh
+
+  # Command Line Tools have no Metal compiler or SwiftUI macro plugin, and some apps build with only them.
+  command-line-tools:
+    name: Command Line Tools build
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Library/Developer/CommandLineTools
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Show the toolchain
+        run: swift --version
+      - name: Build the sample, which uses only the public Thrush product, as a Mac app
+        run: scripts/build-app.sh sample mac

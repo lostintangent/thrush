@@ -24,7 +24,7 @@ The product is Thrush. The folder, the GitHub repo and anything path-like are lo
 - Work on `main` in small commits. Stage only the paths you own, because teammates share this working tree.
 - Before committing, run the build and the tests below.
 - Benchmark reports stay out of the repository. Runs write them under `.build/benchmarks`, and the [benchmark pages](Benchmarks/README.md) keep the summary numbers with the commit they measured.
-- A change to what the iPhone view draws or how it lays out doesn't land until the full iPhone proof passes on its branch, unless the lead agrees a failure is already on `main`. Pushes skip that proof, so run it with `gh workflow run iphone-proofs.yml --ref <branch>`.
+- A change to what the iPhone view draws or how it lays out doesn't land until the full iPhone proof passes on its branch, unless the lead agrees a failure is already on `main`. Pushes skip that proof, so run it with `gh workflow run e2e.yml --ref <branch> -f test="iphone rendering"`.
 - Commit messages use the imperative mood and end with the Copilot trailers.
 
 ## Commands
@@ -43,7 +43,7 @@ swift run -c release ThrushBench
 
 `scripts/test-ios.sh` runs the UIKit, Metal and recorded workflow tests on an iPhone simulator, creating one named "Thrush tests" when you don't pass a UDID. `scripts/sync-conformance.sh` checks the conformance cases against the pinned reference, and `--write` regenerates them. See [the shell and Vim fixture reference](Tests/Fixtures/reference/shell-and-vim/README.md).
 
-The Release benchmark writes `.build/benchmarks/headless.json`. See [headless profiling and measurements](Benchmarks/headless.md). To measure ThrushCore against libghostty-vt and @xterm/headless on the same workloads, run `python3 Benchmarks/comparison/run.py`. It downloads and builds the pinned libghostty-vt with Zig on first use, checks that every core ends on the same screen, and writes `.build/benchmarks/comparison.json`. To see where ThrushCore spends its time on those workloads, run the Comparison profile workflow, which samples it on a hosted Mac with `Benchmarks/comparison/profile.py`. See [the comparison report](Benchmarks/comparison.md).
+The Release benchmark writes `.build/benchmarks/headless.json`. See [headless profiling and measurements](Benchmarks/headless.md). To measure ThrushCore against libghostty-vt and @xterm/headless on the same workloads, run `python3 Benchmarks/comparison/run.py`. It downloads and builds the pinned libghostty-vt with Zig on first use, checks that every core ends on the same screen, and writes `.build/benchmarks/comparison.json`. To see where ThrushCore spends its time on those workloads, run the Benchmark profile workflow, which samples it on a hosted Mac with `Benchmarks/comparison/profile.py`. See [the comparison report](Benchmarks/comparison.md).
 
 Some apps build for Mac with only Command Line Tools, so Thrush must build without Xcode. CI checks this, and you can run the same build in a fresh shell with `DEVELOPER_DIR=/Library/Developer/CommandLineTools swift build -c release --target Thrush --scratch-path .build/command-line-tools`. The separate scratch path keeps it from rebuilding the Xcode toolchain's products.
 

@@ -1,0 +1,111 @@
+name: E2E
+
+# A push to main that could change the Mac window runs its lifecycle test. A dispatch runs one test,
+# or every test a release needs on its own disposable runner.
+on:
+  push:
+    branches: [main]
+    paths:
+      - Package.swift
+      - Sources/Thrush/**
+      - Sources/ThrushCore/**
+      - Sources/ThrushServer/**
+      - examples/swiftui/**
+      - scripts/build-app.sh
+      - scripts/test-e2e.sh
+      - Tests/E2E/App/**
+      - Tests/E2E/mac/window-lifecycle.py
+      - Tests/E2E/mac/cover-window.swift
+      - Tests/E2E/harness.py
+      - .github/workflows/e2e.yml
+  workflow_dispatch:
+    inputs:
+      test:
+        description: release for every release test, or a platform and test for scripts/test-e2e.sh, such as "iphone links" or "live simulator --workflow vim"
+        type: string
+        default: release
+
+permissions:
+  contents: read
+
+# Every push to main runs to completion, and a newer push waits rather than cancelling it.
+# Each dispatched run runs on its own.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      tests: ${{ steps.plan.outputs.tests }}
+    steps:
+      - id: plan
+        env:
+          TEST: ${{ github.event_name == 'push' && 'mac window-lifecycle' || inputs.test }}
+          # Swipes need steadier timing than a hosted runner gives, so they run on a Mac with Xcode before a release.
+          RELEASE: |
+            iphone rendering
+            iphone interactions
+            iphone links
+            iphone benchmark
+            iphone cursor-spinners --appearance dark
+            iphone cursor-spinners --appearance light
+            iphone program-colors
+            iphone text-blink
+            iphone under-bars
+            mac spinners
+            mac text-blink
+            mac program-colors
+            mac appearance-reports
+            mac links
+            mac voiceover
+            mac benchmark
+            live simulator --appearance dark
+            live simulator --appearance light
+            live mac --appearance dark
+            live mac --appearance light
+        run: |
+          if [[ "$TEST" == release ]]; then TEST=$RELEASE; fi
+          echo "tests=$(jq -cR 'select(. != "") | {command: .,
+            name: (gsub("--"; "") | gsub(" +"; " ") | sub("^iphone"; "iPhone") | sub("^mac"; "Mac") | sub("^live"; "Live")),
+            artifact: (gsub("--"; "") | gsub(" +"; "-"))}' <<< "$TEST" | jq -cs .)" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: plan
+    name: ${{ matrix.name }}
+    runs-on: xcode-27
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.tests) }}
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+      TEST: ${{ matrix.command }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - name: Install the programs the test drives
+        run: |
+          case "$TEST" in
+            "live "*) if [[ ! -x "$(brew --prefix)/bin/bash" ]]; then brew install bash; fi ;;
+            "mac appearance-reports"*) brew install neovim ;;
+          esac
+      - name: Run the test
+        run: |
+          read -ra test <<< "$TEST"
+          scripts/test-e2e.sh "${test[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: thrush-${{ matrix.artifact }}
+          path: .build/e2e/results/
+          compression-level: 0
+          retention-days: 7

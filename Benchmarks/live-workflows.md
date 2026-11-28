@@ -2,21 +2,16 @@
 
 The Release Mac or iPhone Simulator app connects to the package’s standalone `ThrushServer` on loopback. The native responder types, pastes, navigates and copies through the same terminal view an app embeds. A loopback relay forwards the original WebSocket messages and gives each output frame to the pinned independent reference emulator. At each checkpoint the native driver compares the model and the rendered generation against the reference at the view’s actual grid. It also verifies the session’s received and applied byte counts. [Native checkpoint driver](../Tests/E2E/App/WorkflowDriver.swift)
 
-From the repository root, set `DEVELOPER_DIR` to the full Xcode toolchain. Supply the path to GNU Bash 5 or later and the native Codex CLI 0.166.0. Each output directory must be new or empty.
+From the repository root, run either platform with Homebrew's GNU Bash 5 or later installed. The first run fetches the native Codex CLI 0.166.0 and checks it against its release checksums. Each run keeps its evidence in `.build/e2e/results/live-mac` or `live-simulator`.
 
 ```sh
-python3 -B Tests/E2E/launch.py --platform mac --appearance dark \
-  --bash /opt/homebrew/bin/bash --codex-bin /path/to/codex \
-  --output .build/benchmarks/live-mac
-
-python3 -B Tests/E2E/launch.py --platform simulator --appearance dark \
-  --bash /opt/homebrew/bin/bash --codex-bin /path/to/codex \
-  --output .build/benchmarks/live-iphone
+scripts/test-e2e.sh live mac
+scripts/test-e2e.sh live simulator
 ```
 
 The launcher builds the [end-to-end test app](../docs/proofs.md), which mounts the sample's window, starts a private server and removes its shell workspace after the run. The simulator launcher opens the system keyboard in a throwaway prompt before testing the terminal, accessory controls and keyboard letter rows on screen. It deletes its disposable iPhone after the run.
 
-The default runs shell, Vim, Codex and lifecycle. Use `--workflow recovery` for a separate 8 MiB backpressure run, or select an individual flow by name. Use `--appearance light` for the light palette. The hosted workflow verifies the Codex executable against its release checksum. [Hosted workflow](../.github/workflows/live-pty.yml)
+The default runs shell, Vim, Codex and lifecycle. Use `--workflow recovery` for a separate 8 MiB backpressure run, or select an individual flow by name. Use `--appearance light` for the light palette. The [E2E workflow](../.github/workflows/e2e.yml) runs both platforms in both appearances before a release.
 
 | Workflow | What to check |
 | --- | --- |
@@ -30,7 +25,7 @@ The Codex check records the view’s OSC 11 reply, the CLI’s truecolor backgro
 
 `server.json` records the server source, CLI version and response source. `source.json` identifies the app build, executable SHA-256, platform and appearance. Each workflow directory contains its native `workflow-report.json`, independent `controller-report.json`, and original captures. Mac window capture requires a logged-in graphical session. The driver records GPU completion and any drawable presentation timestamp separately. Physical iPhone measurements require a device run.
 
-For a frame-level comparison of the finite lifecycle script, pass `--trace-lifecycle-frames` or select that option when dispatching the hosted run. The relay records the attachment, ordinal and payload of each message. The sample records what URLSession returned, which bytes the terminal received and applied, and each input and control write in `native-wire.jsonl`. On iPhone Simulator, `lifecycle.mov` records the replacement prompt, scrolling back to the earlier shell and choosing New Shell after exit. If the workflow fails, `controller-at-failure.json` retains the relay's observations before teardown. If the sample had already exited, the directory also keeps its crash report, and on iPhone Simulator `system.log` keeps what the system logged about ending it.
+For a frame-level comparison of the finite lifecycle script, pass `--trace-lifecycle-frames`, locally or in a dispatched E2E test. The relay records the attachment, ordinal and payload of each message. The sample records what URLSession returned, which bytes the terminal received and applied, and each input and control write in `native-wire.jsonl`. On iPhone Simulator, `lifecycle.mov` records the replacement prompt, scrolling back to the earlier shell and choosing New Shell after exit. If the workflow fails, `controller-at-failure.json` retains the relay's observations before teardown. If the sample had already exited, the directory also keeps its crash report, and on iPhone Simulator `system.log` keeps what the system logged about ending it.
 
 ## Standalone validation
 

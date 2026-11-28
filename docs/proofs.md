@@ -9,7 +9,7 @@ scripts/build-app.sh e2e simulator
 
 The Mac app is `.build/e2e/mac/Thrush.app`. The iPhone app at `.build/e2e/simulator/Thrush.app` installs as `app.thrush.e2e`. Pass `--endpoint` with the http or ws base URL of a server, and the app hands it to the sample as its `endpoint` default.
 
-The runners live in `Tests/E2E/mac` and `Tests/E2E/iphone`, and the modules they share live in `Tests/E2E`. Each proof runs on a disposable hosted runner through one workflow per platform, fails unless its checks pass and uploads its captures and checks as an artifact. A failing runner ends its output with the first failure, including the first assertion or compiler error from the xcodebuild or build log it read, and the folder of captures and logs.
+The runners live in `Tests/E2E/mac` and `Tests/E2E/iphone`, and the modules they share live in `Tests/E2E`. `scripts/test-e2e.sh` runs any proof on your Mac and keeps its captures and checks in `.build/e2e/results`. The E2E workflow runs a proof on a disposable hosted runner, fails unless its checks pass and uploads its captures and checks as an artifact. A failing runner ends its output with the first failure, including the first assertion or compiler error from the xcodebuild or build log it read, and the folder of captures and logs.
 
 ## Tests and appearance
 
@@ -36,12 +36,12 @@ xcrun simctl launch --terminate-running-process "$udid" app.thrush.e2e --test gl
 
 ## iPhone proofs
 
-`gh workflow run iphone-proofs.yml --ref main` runs the rendering proof on a disposable iPhone Duo with its own mock server. It captures the prompt, shell and editor tests in both appearances with the keyboard up, and the editor in landscape. Each capture's pixels must pass its test's checks and the keyboard's. A recorded switch from dark to light must keep the process, grid and selection without preparing rows or rasterizing glyphs.
+`scripts/test-e2e.sh iphone rendering`, or `gh workflow run e2e.yml --ref main -f test="iphone rendering"` on a hosted runner, runs the rendering proof on a disposable iPhone Duo with its own mock server. It captures the prompt, shell and editor tests in both appearances with the keyboard up, and the editor in landscape. Each capture's pixels must pass its test's checks and the keyboard's. A recorded switch from dark to light must keep the process, grid and selection without preparing rows or rasterizing glyphs.
 
-Pass `-f proof=` for one of the interaction proofs below or `benchmark` for [the app benchmark](../Benchmarks/app.md), or `-f test=` with an optional `-f appearance=light` for one test. A terminal test also takes `-f orientation=landscape` and `-f keyboard=visible` or `hidden`. Add `-f layout_only=true` to save only the settled columns, rows, keyboard and key row measurements a PTY recording needs.
+Name one of the interaction proofs below or `benchmark` for [the app benchmark](../Benchmarks/app.md) instead, or one test with an optional `--appearance light`. A terminal test also takes `--orientation landscape` and `--keyboard visible` or `hidden`. Add `--layout-only` to save only the settled columns, rows, keyboard and key row measurements a PTY recording needs.
 
 ```sh
-gh workflow run iphone-proofs.yml --ref main -f test=editor -f appearance=light -f orientation=landscape -f keyboard=visible
+scripts/test-e2e.sh iphone editor --appearance light --orientation landscape --keyboard visible
 ```
 
 These named tests run their own checks:
@@ -53,10 +53,10 @@ These named tests run their own checks:
 
 ### Interactions
 
-`-f proof=interactions` drives the installed end-to-end test app with XCUITest and runs the UIKit tests. In each appearance it captures the shell in portrait and landscape, the modifier chooser with keys armed, the keyboard hidden and a word selected on the last row under the home indicator, and records the chooser, the keyboard, selection and history. Every still must show the terminal, a selection must show the Metal selection, the chooser its armed key and choice, and landscape the shell's checks above the prompt. The simulated Duo's scene doesn't turn with the device, so the proof opens the shell already turned, and the UIKit tests cover the turn. `-f proof=swipes` or `links` runs one of the scopes below instead, also with the UIKit tests. On a Mac with Xcode, `interactions.py` runs the same proofs into an empty directory, with `--swipes-only` or `--links-only` for a scope.
+`iphone interactions` drives the installed end-to-end test app with XCUITest and runs the UIKit tests. In each appearance it captures the shell in portrait and landscape, the modifier chooser with keys armed, the keyboard hidden and a word selected on the last row under the home indicator, and records the chooser, the keyboard, selection and history. Every still must show the terminal, a selection must show the Metal selection, the chooser its armed key and choice, and landscape the shell's checks above the prompt. The simulated Duo's scene doesn't turn with the device, so the proof opens the shell already turned, and the UIKit tests cover the turn. `iphone swipes` or `iphone links` runs one of the scopes below instead, also with the UIKit tests.
 
 ```sh
-python3 Tests/E2E/iphone/interactions.py --output /tmp/thrush-iphone-interactions
+scripts/test-e2e.sh iphone interactions
 ```
 
 - `swipes` swipes through `less`, Vim and the shell's history on a real Bash in both appearances, then makes the same gestures in Settings. Each glide must land within two rows of UIKit's own glide for its lift velocity and finish within a quarter second of it. A finger that rests before lifting must stop the program where the finger stopped. A touch that catches a flick 150 ms after it lifts must stop it too, without clicking or raising the keyboard, and a tap after a glide comes to rest must bring the keyboard back. `swipes-dark.json` and `swipes-light.json` report each gesture. Hosted runners can't time these gestures steadily, so this scope runs on a Mac with Xcode [before a release](#tour-a-release) rather than in the release tour.
@@ -72,13 +72,13 @@ A simulator speaks nothing, and a person judges typing and legibility best on th
 
 ### UIKit tests
 
-`scripts/test-ios.sh` runs the UIKit, Metal and recorded workflow tests on an iOS 27.2 simulator, the one whose UDID you pass or an iPhone Duo named "Thrush tests" that it creates when needed. It builds the package sources, shader and recordings in an isolated test scheme and keeps the Xcode result under `.build/ios/$udid/Logs/Test`. The **Headless checks** workflow runs it on a fresh iPhone Duo for every push and pull request.
+`scripts/test-ios.sh` runs the UIKit, Metal and recorded workflow tests on an iOS 27.2 simulator, the one whose UDID you pass or an iPhone Duo named "Thrush tests" that it creates when needed. It builds the package sources, shader and recordings in an isolated test scheme and keeps the Xcode result under `.build/ios/$udid/Logs/Test`. The **CI** workflow runs it on a fresh iPhone Duo for every push and pull request.
 
 ## Mac proofs
 
-`gh workflow run mac-proofs.yml --ref main -f proof=NAME` runs one proof in a packaged window on a disposable Mac. A push to main that could change the window runs `window-lifecycle`.
+`scripts/test-e2e.sh mac NAME` runs one proof in a packaged window on your Mac, and `gh workflow run e2e.yml --ref main -f test="mac NAME"` runs it on a disposable one. A push to main that could change the window runs `window-lifecycle`.
 
-- `window-lifecycle` covers the window with a second app, minimizes it, then hides the app, each for longer than the server's 30-second orphan deadline. Throughout, the same shell must keep one socket and keep parsing its output while the window submits no frames, and the window must show the latest output when it returns, as the [lifetime rules](design/lifecycle.md) promise. On an unlocked Mac, run `python3 Tests/E2E/mac/window-lifecycle.py --output /tmp/thrush-window-lifecycle`.
+- `window-lifecycle` covers the window with a second app, minimizes it, then hides the app, each for longer than the server's 30-second orphan deadline. Throughout, the same shell must keep one socket and keep parsing its output while the window submits no frames, and the window must show the latest output when it returns, as the [lifetime rules](design/lifecycle.md) promise. Run it on an unlocked Mac.
 - `voiceover` has VoiceOver navigate the build log line by line. It must read `Build complete.` while the displayed text stays unchanged. The test restores the previous VoiceOver setting and keeps the spoken text in `voiceover.log`.
 - `spinners` makes the cursor spinner checks in each appearance with the window active and inactive. A separate pair of shell attachments must show the sample's **New Shell** toolbar item when the shell exits, and the item must start another shell in the same view.
 - `text-blink` makes the iPhone's text blink captures and checks in a real window.
@@ -86,8 +86,6 @@ A simulator speaks nothing, and a person judges typing and legibility best on th
 - `program-colors` makes the iPhone's program color checks under the sample's title bar, a full-size window toolbar with and without its background, and a split view's detail beside a sidebar. The window title and Close must reach 4.5:1, and the sidebar's toolbar buttons must keep the window's appearance. Every check must hold again after the program's palette and the system appearance switch under one open window. `--toolbar`, `--toolbar split` and `--toolbar-background` open these windows.
 - `appearance-reports` cycles a real shell's window through Dark, Light and the dark custom theme under programs that set mode 2031. A printer must receive `CSI ? 997 ; 2 n` for Light and `CSI ? 997 ; 1 n` for the custom theme, once each, and nothing for Dark again or for a background it sets itself. Neovim's `background` option must follow each flip.
 - `links` points at the links test's links in both appearances. Holding ⌘ over a link must engage it under a pointing hand, including when output clears it and draws it again under the resting pointer, and letting go must restore the pointer. A ⌘-click must open it in the browser, while a plain click or a ⌘-click dragged off it must not. A right-click must put Open Link and Copy Link above Copy, Paste and Select All, with no AutoFill anywhere, and a ⌘-click on a file name must offer only Copy Path. The wrapped `gh browse` address must act as one link from its second row. `MacLinkTests.swift` holds every check.
-
-`python3 Tests/E2E/mac/ui-test.py links` or `voiceover`, with `--output` and an empty directory, runs either UI test on your own Mac.
 
 ## Drive a workflow
 
@@ -97,14 +95,14 @@ The app's `WorkflowDriver.swift` and the runner's `controller.ts` talk over loop
 
 ## Tour a release
 
-Before a release, dispatch the **Release tour** workflow to see every visible surface on both platforms in both appearances. It runs the iPhone rendering, interaction and link proofs and the spinner, text blink, program color and under-bar tests, the Mac spinner, text blink, program color, appearance report, link and VoiceOver proofs, and the four live workflow runs. Each proof uploads its captures and checks as its own artifact. A job that failed because a `simctl` call hung past its limit or lost its booted device gets one rerun, and a job that failed a check gets a fix instead.
+Before a release, dispatch the **E2E** workflow, whose default runs the release tests, to see every visible surface on both platforms in both appearances. It runs the iPhone rendering, interaction and link proofs and the spinner, text blink, program color and under-bar tests, the Mac spinner, text blink, program color, appearance report, link and VoiceOver proofs, and the four live workflow runs. Each proof uploads its captures and checks as its own artifact. A job that failed because a `simctl` call hung past its limit or lost its booted device gets one rerun, and a job that failed a check gets a fix instead.
 
 ```sh
-gh workflow run release-tour.yml
+gh workflow run e2e.yml
 ```
 
 Then run the swipes on a Mac with Xcode.
 
 ```sh
-python3 Tests/E2E/iphone/interactions.py --swipes-only --output /tmp/thrush-iphone-swipes
+scripts/test-e2e.sh iphone swipes
 ```
