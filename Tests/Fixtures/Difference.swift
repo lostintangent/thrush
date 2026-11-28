@@ -95,7 +95,9 @@ private func fields<Value>(_ expected: Value, _ actual: Value) -> [(String, Stri
 extension Checkpoint {
     /// Bytes as tokens separated by spaces, with controls named the way terminal manuals write them,
     /// such as `thrush$ ESC[1P ESC]2;title BEL`. Text decodes as UTF-8, and malformed bytes show in hex.
+    /// No bytes read as `none`.
     package static func printable(_ bytes: [UInt8]) -> String {
+        if bytes.isEmpty { return "none" }
         let names: [UInt8: String] = [
             0x00: "NUL", 0x07: "BEL", 0x08: "BS", 0x09: "HT", 0x0a: "LF", 0x0b: "VT", 0x0c: "FF", 0x0d: "CR",
             0x0e: "SO", 0x0f: "SI", 0x18: "CAN", 0x1a: "SUB", 0x1b: "ESC", 0x7f: "DEL",
@@ -121,7 +123,8 @@ extension Checkpoint {
             switch state {
             case .escape:
                 token += name
-                if byte == UInt8(ascii: "[") { state = .control }
+                // SS3, as in `ESCOA`, takes one final byte the way a control sequence does.
+                if byte == UInt8(ascii: "[") || byte == UInt8(ascii: "O") { state = .control }
                 else if let byte, "]P_^X".utf8.contains(byte) { state = .string }
                 else if !(byte.map { (0x20...0x2f).contains($0) } ?? false) { finish() }
             case .control where byte == 0x1b:
@@ -164,7 +167,7 @@ extension Checkpoint {
     }
 
     package static func printable(_ replies: String) -> String {
-        replies.isEmpty ? "none" : printable(replies.unicodeScalars.map { UInt8(truncatingIfNeeded: $0.value) })
+        printable(replies.unicodeScalars.map { UInt8(truncatingIfNeeded: $0.value) })
     }
 
     private static func hex(_ value: UInt32) -> String { "0x" + String(value, radix: 16, uppercase: true) }

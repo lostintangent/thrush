@@ -163,7 +163,8 @@ package struct Recording: Sendable {
 
         package func verify(_ terminal: Terminal) throws {
             if let encoded = encodedInput(using: terminal), encoded != input {
-                throw Failure("\(name) input: got \(encoded), expected \(input)")
+                throw Failure("\(name) input: expected \(Checkpoint.printable(input)), "
+                              + "got \(Checkpoint.printable(encoded))")
             }
             guard let checkpoint else { return }
             try check(Checkpoint(terminal, name: name, includesHistory: true), against: checkpoint)
