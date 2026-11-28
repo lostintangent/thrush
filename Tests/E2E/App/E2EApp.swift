@@ -32,6 +32,10 @@ struct E2EWindow: View {
             #if os(iOS)
             .preferredColorScheme(host.options.appearance.colorScheme)
             .onChange(of: scenePhase, initial: true) { _, phase in host.sceneChanged(to: phase) }
+            .environment(\.openURL, OpenURLAction { [host] url in
+                host.report(opened: url)
+                return .systemAction
+            })
             #endif
             .task { await host.attend() }
     }

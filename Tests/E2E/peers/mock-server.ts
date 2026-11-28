@@ -222,6 +222,7 @@ const tests = new Set<Test>(["shell", "editor", "log", "vim", "prompt", "glyphs"
 const sockets = new Set<Socket>();
 const attachments = new Map<string, number>();
 const toolbar = { opened: 0, acknowledged: 0, exited: 0 };
+const opened: string[] = [];
 const ready = (socket: Socket) => socket.sendText(JSON.stringify({ type: "ready", resumed: false }));
 const attached = (test: Test, acknowledged: boolean) =>
     [...sockets].filter(socket => socket.data.test === test && socket.data.acknowledged === acknowledged);
@@ -273,6 +274,15 @@ const server = Bun.serve({
                     (drawn === "2" ? esc + "4B\r" + esc + "?1004l" + esc + "?2004l" + esc + "?25h" + buildSearch() : "")));
             return new Response(null, { status: 204 });
         }
+        // The iPhone app reports each link it hands to the system with POST /opened?url=…, and GET /opened lists
+        // them, so a links test whose browser never comes forward can say whether the link reached the system.
+        const link = query.get("url");
+        if (url.pathname === "/opened" && request.method === "POST" && link) {
+            opened.push(link);
+            console.log("Opened " + link);
+            return new Response(null, { status: 204 });
+        }
+        if (url.pathname === "/opened" && request.method === "GET") return Response.json(opened);
         const cols = Number(query.get("cols")), rows = Number(query.get("rows")), clientId = query.get("clientId");
         // Each test is its endpoint's path, so its terminal attaches at /<test>/socket.
         const path = /^(?:\/([a-z-]+))?\/socket$/.exec(url.pathname);

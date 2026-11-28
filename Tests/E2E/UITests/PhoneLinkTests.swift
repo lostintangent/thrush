@@ -11,6 +11,7 @@ import XCTest
     private static let wrappedPath = "Sources/Thrush/View/TerminalMetalView+Links.swift"
     private static let fileDestination = "file://devbox/home/robin/thrush/Sources/Thrush/View/TerminalMetalView+Links.swift"
     private static let page = "https://github.com/lostintangent/thrush/blob/main/\(wrappedPath)?plain=1#L176"
+    private static let guideURL = "https://code.claude.com/docs/en/security"
 
     func testDarkLinks() throws { try capture(appearance: "dark") }
     func testLightLinks() throws { try capture(appearance: "light") }
@@ -20,6 +21,8 @@ import XCTest
         XCUIDevice.shared.appearance = appearance == "dark" ? .dark : .light
         XCUIDevice.shared.orientation = .portrait
         endpoint = try XCTUnwrap(ProcessInfo.processInfo.environment["THRUSH_CAPTURE_ENDPOINT"])
+        // Each appearance starts with Safari closed, so the system launches it for the link either way.
+        safari.terminate()
         app.launchArguments = ["--endpoint", endpoint, "--test", "links", "--hide-keyboard", "--capture-state"]
         app.launch()
         let guide = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'Security guide'")).firstMatch
@@ -57,7 +60,7 @@ import XCTest
         XCTAssertTrue(copyLink.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(item("Open Link").exists)
         XCTAssertTrue(item("Share…").exists)
-        XCTAssertTrue(item("https://code.claude.com/docs/en/security").exists, app.debugDescription)
+        XCTAssertTrue(item(Self.guideURL).exists, app.debugDescription)
         XCTAssertFalse(app.staticTexts["Selected text"].exists, "A long press on a link shouldn't select a word.")
         try screenshot("links-\(appearance)-preview")
         copyLink.tap()
@@ -80,9 +83,15 @@ import XCTest
         Thread.sleep(forTimeInterval: 0.75)
         try screenshot("links-\(appearance)-keyboard")
 
-        // A tap opens a web link through SwiftUI's openURL, which the system hands to Safari.
+        // A tap opens a web link through SwiftUI's openURL, which the system hands to Safari. The app reports
+        // each link it hands off, so a Safari that never comes forward says which side dropped the link.
+        let earlier = try openedLinks().count
         point(x: guide.frame.minX + row * 2.5, y: guide.frame.midY).tap()
-        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 20), "Safari should open the Security guide.")
+        if safari.wait(for: .runningForeground, timeout: 20) { return }
+        let opened = try openedLinks().dropFirst(earlier)
+        let states = "Safari is \(describe(safari.state)) and Thrush is \(describe(app.state))."
+        XCTFail(opened.isEmpty ? "Thrush never handed the Security guide to the system. " + states
+            : "Thrush handed \(opened.joined(separator: " and ")) to the system, which never brought Safari forward. " + states)
     }
 
     /// A tap on the wrapped file name's second row shows its menu, titled with its destination and clear of
@@ -149,6 +158,21 @@ import XCTest
             sent.fulfill()
         }.resume()
         wait(for: [sent], timeout: 10)
+    }
+
+    /// Every link the app has handed to the system since the mock server started.
+    private func openedLinks() throws -> [String] {
+        try JSONDecoder().decode([String].self, from: Data(contentsOf: URL(string: endpoint + "/opened")!))
+    }
+
+    private func describe(_ state: XCUIApplication.State) -> String {
+        switch state {
+        case .notRunning: "not running"
+        case .runningBackgroundSuspended: "suspended"
+        case .runningBackground: "in the background"
+        case .runningForeground: "in front"
+        default: "in an unknown state"
+        }
     }
 
     private func point(x: CGFloat, y: CGFloat) -> XCUICoordinate {
