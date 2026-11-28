@@ -16,11 +16,13 @@ struct InBandReplay {
         let socket = terminalSocket(at: endpoint, clientID: "thrush lifecycle")
         let session = SessionActor(size: size, palette: palette, makeSocket: socket)
         await session.trace(with: AppliedFrames { bytes in observed.withLock { $0.append(bytes) } })
-        guard try await session.nextEvent() == .ready(resumed: false),
-              try await session.nextEvent() == .output else { throw Failure("Missing output before in-band replay") }
+        try await expectEqual(session.nextEvent(), .ready(resumed: false), "The first event")
+        try await expectEqual(session.nextEvent(), .output, "The output before in-band replay")
         let old = await session.snapshot()
-        guard old.history.map(\.text) == ["gone"], old.rows.map(\.text) == ["old 1", "old 2", "old 3"],
-              old.modes.applicationCursorKeys, !old.modes.bracketedPaste else { throw Failure("Incorrect pre-stall grid") }
+        try expectEqual(old.history.map(\.text), ["gone"], "History before the stall")
+        try expectEqual(old.rows.map(\.text), ["old 1", "old 2", "old 3"], "Rows before the stall")
+        try expectEqual(old.modes.applicationCursorKeys, true, "Application cursor keys before the stall")
+        try expectEqual(old.modes.bracketedPaste, false, "Bracketed paste before the stall")
 
         let repair = Task { try await session.nextEvent() }
         defer { repair.cancel() }
@@ -33,39 +35,46 @@ struct InBandReplay {
         }
         try await session.sendResize(to: resized)
         try await session.send(.key(.up))
+        // The active screen stays as it was until the promised replay arrives.
         let visible = await session.snapshot()
-        guard await session.state == .live, visible.size == size, visible.palette == palette,
-              visible.generation == old.generation, visible.modes == old.modes,
-              visible.cursorColumn == old.cursorColumn, visible.cursorRow == old.cursorRow,
-              visible.history.map(\.text) == old.history.map(\.text),
-              visible.rows.map(\.text) == old.rows.map(\.text) else {
-            throw Failure("The active screen changed before the promised in-band replay arrived")
-        }
+        try await expectEqual(session.state, .live, "The state awaiting the replay")
+        try expectEqual(visible.size, size, "The grid awaiting the replay")
+        try expectEqual(visible.palette, palette, "The palette awaiting the replay")
+        try expectEqual(visible.generation, old.generation, "The generation awaiting the replay")
+        try expectEqual(visible.modes, old.modes, "Modes awaiting the replay")
+        try expectEqual([visible.cursorRow, visible.cursorColumn], [old.cursorRow, old.cursorColumn], "The cursor awaiting the replay")
+        try expectEqual(visible.history.map(\.text), old.history.map(\.text), "History awaiting the replay")
+        try expectEqual(visible.rows.map(\.text), old.rows.map(\.text), "Rows awaiting the replay")
 
         let (_, response) = try await URLSession.shared.data(from: endpoint.appending(path: "checkpoint/live-replay"))
-        guard (response as? HTTPURLResponse)?.statusCode == 204,
-              try await repair.value == .replay else { throw Failure("Expected exactly one replay event") }
+        try expectEqual((response as? HTTPURLResponse)?.statusCode, 204, "The peer's replay barrier")
+        try await expectEqual(repair.value, .replay, "The event for the in-band replay")
+        // The replay replaces the old history, the partial OSC, the cursor and the input modes.
         let restored = await session.snapshot()
-        guard await session.state == .live, !(await session.awaitingReplay),
-              restored.palette == palette, restored.size == size,
-              restored.history.map(\.text) == ["oldest", "newer"], restored.rows.map(\.text) == ["one", "two", "three"],
-              restored.cursorRow == 2, restored.cursorColumn == 5,
-              !restored.modes.applicationCursorKeys, restored.modes.bracketedPaste else {
-            throw Failure("In-band replay failed to replace the old history, partial OSC, cursor or input modes")
-        }
-        guard try await session.nextEvent() == .output, await session.text(inRow: 2) == "three!" else {
-            throw Failure("Live output must follow the complete repaired screen exactly once")
-        }
+        try await expectEqual(session.state, .live, "The state after the replay")
+        guard !(await session.awaitingReplay) else { throw Failure("The replay ended incomplete") }
+        try expectEqual(restored.palette, palette, "The palette after the replay")
+        try expectEqual(restored.size, size, "The grid after the replay")
+        try expectEqual(restored.history.map(\.text), ["oldest", "newer"], "History after the replay")
+        try expectEqual(restored.rows.map(\.text), ["one", "two", "three"], "Rows after the replay")
+        try expectEqual([restored.cursorRow, restored.cursorColumn], [2, 5], "The cursor after the replay")
+        try expectEqual(restored.modes.applicationCursorKeys, false, "Application cursor keys after the replay")
+        try expectEqual(restored.modes.bracketedPaste, true, "Bracketed paste after the replay")
+        // Live output follows the complete repaired screen exactly once.
+        try await expectEqual(session.nextEvent(), .output, "The live output after the replay")
+        try await expectEqual(session.text(inRow: 2), "three!", "The row live output continues")
         // The resize held through the replay goes out after it, and the terminal takes the grid at the answer.
-        guard try await session.nextEvent() == .output, await session.snapshot().size == resized else {
-            throw Failure("Expected the answer to the resize held through the replay")
-        }
+        try await expectEqual(session.nextEvent(), .output, "The answer to the resize held through the replay")
+        try await expectEqual(session.snapshot().size, resized, "The grid at the held resize's answer")
         try await session.send(.key(.up))
         try await session.send(.paste("a\nb"))
-        guard try await session.nextEvent() == .output, await session.text(inRow: 2) == "bye",
-              try await session.nextEvent() == .ended, await session.state == .ended,
-              !(await session.show()), (try? await session.nextEvent()) == nil else {
-            throw Failure("Final bytes and exit must survive the immediately following normal socket close")
+        // Final bytes and exit survive the immediately following normal socket close.
+        try await expectEqual(session.nextEvent(), .output, "The final output")
+        try await expectEqual(session.text(inRow: 2), "bye", "The final row")
+        try await expectEqual(session.nextEvent(), .ended, "The event after the final output")
+        try await expectEqual(session.state, .ended, "The state after exit")
+        guard !(await session.show()), (try? await session.nextEvent()) == nil else {
+            throw Failure("An ended session reattached or produced another event")
         }
 
         let frames = [
@@ -73,17 +82,18 @@ struct InBandReplay {
             "oldest\r\nnewer\r\none\r\ntwo\r\nthree\u{1b}[?2004h", "!", "\r\nbye",
         ].map { Data($0.utf8) }
         let bytes = frames.reduce(0) { $0 + $1.count }
-        guard observed.withLock({ $0 }) == frames, await session.receivedBytes == bytes else {
-            throw Failure("Dropped or duplicated replay or live bytes")
-        }
+        try expectEqual(observed.withLock { $0 }, frames, "Applied replay and live frames")
+        try await expectEqual(session.receivedBytes, bytes, "Received bytes")
 
         for invalid in ["in-band fresh ready", "duplicate ready without a replay"] {
             let rejected = SessionActor(size: size, makeSocket: socket)
-            guard try await rejected.nextEvent() == .ready(resumed: false), try await rejected.nextEvent() == .output,
-                  (try? await rejected.nextEvent()) == nil, await rejected.state == .idle,
-                  !(await rejected.awaitingReplay), await rejected.text(inRow: 0) == "kept" else {
-                throw Failure("Invalid \(invalid) must stop the attachment and preserve its last screen")
-            }
+            // The attachment stops and keeps its last screen.
+            try await expectEqual(rejected.nextEvent(), .ready(resumed: false), "The first event before an \(invalid)")
+            try await expectEqual(rejected.nextEvent(), .output, "The output before an \(invalid)")
+            guard (try? await rejected.nextEvent()) == nil else { throw Failure("An \(invalid) produced an event") }
+            try await expectEqual(rejected.state, .idle, "The state after an \(invalid)")
+            guard !(await rejected.awaitingReplay) else { throw Failure("An \(invalid) left the session awaiting a replay") }
+            try await expectEqual(rejected.text(inRow: 0), "kept", "The screen after an \(invalid)")
         }
     }
 }

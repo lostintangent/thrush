@@ -11,9 +11,7 @@ extension Integration {
         var palette = Terminal.Palette.default
         let socket = terminalSocket(at: endpoint, clientID: clientID)
         var session = SessionActor(size: size, palette: palette, makeSocket: socket)
-        guard try await session.nextEvent() == .ready(resumed: false) else {
-            throw Failure("Expected a fresh attachment for \(name)")
-        }
+        try await expectEqual(session.nextEvent(), .ready(resumed: false), "The first event for \(name)")
         var expectedOutput = SessionActor.Event.output
         var checked = 0, received = 0
         for event in fixture.events {
@@ -25,9 +23,7 @@ extension Integration {
                     session = SessionActor(size: size, palette: palette, makeSocket: socket)
                     let resumed = lifecycle.resumed == true
                     expectedOutput = resumed ? .replay : .output
-                    guard try await session.nextEvent() == .ready(resumed: resumed) else {
-                        throw Failure("Unexpected attachment at \(event.name)")
-                    }
+                    try await expectEqual(session.nextEvent(), .ready(resumed: resumed), "The attachment at \(event.name)")
                 }
             }
             if let nextPalette = event.palette {
@@ -37,15 +33,12 @@ extension Integration {
             if let requested = event.resize {
                 size = .init(columns: requested.columns, rows: requested.rows)
                 try await session.sendResize(to: size)
-                guard try await session.nextEvent() == .output, await session.snapshot().size == size else {
-                    throw Failure("Expected the answer to the resize at \(event.name)")
-                }
+                try await expectEqual(session.nextEvent(), .output, "The answer to the resize at \(event.name)")
+                try await expectEqual(session.snapshot().size, size, "The grid at the resize answer for \(event.name)")
             }
             if let input = event.semanticInput { try await session.send(input) }
             if !event.bytes.isEmpty {
-                guard try await session.nextEvent() == expectedOutput else {
-                    throw Failure("Expected \(expectedOutput) at \(event.name)")
-                }
+                try await expectEqual(session.nextEvent(), expectedOutput, "The event for \(event.name)")
                 expectedOutput = .output
                 received += event.bytes.count
             }

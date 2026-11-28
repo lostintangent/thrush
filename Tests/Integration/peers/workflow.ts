@@ -19,6 +19,68 @@ const sameGrid = (a: Grid, b: Grid) => a.columns === b.columns && a.rows === b.r
 const gridLabel = (g: Grid) => g.columns + "×" + g.rows;
 const validGrid = (g: Grid) => Number.isSafeInteger(g.columns) && Number.isSafeInteger(g.rows)
     && g.columns >= 2 && g.rows >= 1;
+// A client that owes input and sends nothing for this long has missed it.
+const stallSeconds = 15;
+
+const controlNames: Record<number, string> = {
+    0x00: "NUL", 0x07: "BEL", 0x08: "BS", 0x09: "HT", 0x0a: "LF", 0x0b: "VT", 0x0c: "FF", 0x0d: "CR",
+    0x0e: "SO", 0x0f: "SI", 0x18: "CAN", 0x1a: "SUB", 0x1b: "ESC", 0x7f: "DEL",
+};
+const hex = (value: number) => "0x" + value.toString(16).toUpperCase();
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+/** Decoded characters, or the single bytes that don't begin a valid UTF-8 sequence. */
+function* units(bytes: Uint8Array): Generator<string | number> {
+    for (let i = 0; i < bytes.length;) {
+        const length = bytes[i] < 0xc0 ? 1 : bytes[i] < 0xe0 ? 2 : bytes[i] < 0xf0 ? 3 : 4;
+        try { yield utf8.decode(bytes.subarray(i, i + length)); i += length; }
+        catch { yield bytes[i++]; }
+    }
+}
+
+/** Reads bytes the way recording failures do, such as `ESC[?1;2c`, `ESCOA` or `a CR b`. */
+export function printable(bytes: Uint8Array): string {
+    if (!bytes.length) return "none";
+    const tokens: string[] = [];
+    let token = "", state: "text" | "escape" | "control" | "string" | "stringEscape" = "text";
+    const finish = () => { if (token) tokens.push(token); token = ""; state = "text"; };
+    for (const unit of units(bytes)) {
+        const code = typeof unit === "string" ? unit.codePointAt(0)! : undefined;
+        const byte = code !== undefined && code < 0x80 ? code : undefined;
+        const name = typeof unit === "number" ? hex(unit)
+            : byte !== undefined ? controlNames[byte] ?? (byte < 0x20 ? hex(byte) : unit)
+            : code! < 0xa0 ? "U+" + hex(code!).slice(2) : unit;
+        switch (state) {
+        case "escape":
+            token += name;
+            // SS3, as in `ESCOA`, takes one final byte the way a control sequence does.
+            if (byte === 0x5b || byte === 0x4f) state = "control";
+            else if (byte !== undefined && "]P_^X".includes(unit as string)) state = "string";
+            else if (byte === undefined || byte < 0x20 || byte > 0x2f) finish();
+            break;
+        case "control":
+            if (byte === 0x1b) { finish(); token = "ESC"; state = "escape"; break; }
+            token += byte !== undefined && byte < 0x20 ? " " + name + " " : name;
+            if (byte !== undefined && (byte >= 0x40 && byte <= 0x7e || byte === 0x18 || byte === 0x1a)) finish();
+            break;
+        case "string": case "stringEscape":
+            if (byte === 0x07 || (state === "stringEscape" && byte === 0x5c)) { token += byte === 0x07 ? " BEL" : "\\"; finish(); }
+            else if (byte === 0x1b) { token += " ESC"; state = "stringEscape"; }
+            else { token += name; state = "string"; }
+            break;
+        case "text":
+            if (byte === 0x1b) { finish(); token = "ESC"; state = "escape"; }
+            else if (typeof unit === "number" || (byte !== undefined && (byte < 0x20 || byte === 0x7f))) { finish(); tokens.push(name); }
+            else token += name;
+        }
+    }
+    finish();
+    return tokens.join(" ");
+}
+
+const describe = (message: Message, offset = 0) => message.kind === "stdin"
+    ? "stdin " + printable(message.bytes.subarray(offset, offset + 32)) + (message.bytes.length - offset > 32 ? " …" : "")
+    : message.kind === "resize" ? "resize to " + gridLabel(message.grid) : message.kind;
 
 // Socket frames are ordered. A host may split one semantic input over many binary
 // frames, or deliver multiple keyboard/reply writes together. Controls cannot cut a byte sequence.
@@ -40,37 +102,66 @@ class Inbox {
         this.wake?.();
     }
     stop() { this.stopped = true; this.wake?.(); }
-    get pending() { return this.queue.length > 0; }
+    /** What the client sent next, if anything is unread. */
+    get next() { return this.queue.length ? describe(this.queue[0], this.offset) : undefined; }
 
     private async head(): Promise<Message> {
         while (!this.stopped && !this.queue.length) {
-            await new Promise<void>(resolve => { this.wake = resolve; });
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const arrived = await new Promise<boolean>(resolve => {
+                this.wake = () => resolve(true);
+                timer = setTimeout(resolve, stallSeconds * 1000, false);
+            });
+            clearTimeout(timer);
             this.wake = undefined;
+            if (!arrived) throw Error("no input for " + stallSeconds + " seconds");
         }
         if (this.stopped) throw Error("Attachment closed");
         return this.queue[0];
     }
     async byte(): Promise<number> {
         const message = await this.head();
-        if (message.kind !== "stdin") throw Error("Expected binary input, received " + message.kind);
+        if (message.kind !== "stdin") throw Error(describe(message));
         const byte = message.bytes[this.offset++];
         this.bytes--;
         if (this.offset === message.bytes.length) { this.offset = 0; this.queue.shift(); }
         return byte;
     }
+    /** Up to `count` unread stdin bytes, without consuming them. */
+    peek(count: number) {
+        const bytes: number[] = [];
+        let offset = this.offset;
+        for (const message of this.queue) {
+            if (message.kind !== "stdin") break;
+            bytes.push(...message.bytes.subarray(offset, offset + count - bytes.length));
+            offset = 0;
+        }
+        return Buffer.from(bytes);
+    }
     async control(kind: "resize" | "detach" | "resume") {
-        const message = await this.head();
-        if (message.kind !== kind) throw Error("Expected " + kind + ", received " + message.kind);
+        let message: Message;
+        try { message = await this.head(); }
+        catch (error) { throw Error("expected " + kind + ", got " + (error as Error).message); }
+        if (message.kind !== kind) throw Error("expected " + kind + ", got " + describe(message, this.offset));
         this.queue.shift();
         return message;
     }
 }
 
-async function match(bytes: Buffer, inbox: Inbox) {
-    for (let i = 0; i < bytes.length; i++) {
-        const actual = await inbox.byte();
-        if (actual !== bytes[i]) throw Error("Byte " + i + ": expected 0x" + bytes[i].toString(16)
-            + ", received 0x" + actual.toString(16));
+/** Consumes the recorded input or reply, failing with both sides as soon as the client's bytes differ. */
+async function match(kind: "input" | "reply", expected: Buffer, inbox: Inbox) {
+    const mismatch = (got: string) => Error("expected " + kind + " " + printable(expected) + ", got " + got);
+    for (let i = 0; i < expected.length; i++) {
+        let actual: number;
+        try { actual = await inbox.byte(); }
+        catch (error) {
+            const instead = (error as Error).message;
+            throw mismatch(i ? printable(expected.subarray(0, i)) + " then " + instead : instead);
+        }
+        if (actual !== expected[i]) {
+            const rest = inbox.peek(expected.length - i - 1);
+            throw mismatch(printable(Buffer.concat([expected.subarray(0, i), Buffer.of(actual), rest])));
+        }
     }
 }
 
@@ -124,12 +215,13 @@ class Run {
                 return;
             }
             const grid = { columns: control?.cols, rows: control?.rows };
-            if (control?.type !== "resize" || !validGrid(grid)) throw Error("Expected valid resize or close control");
+            if (control?.type !== "resize" || !validGrid(grid)) throw Error("expected a resize or close control, got " + data);
             this.inbox.push({ kind: "resize", grid });
         } else {
             this.inbox.push({ kind: "stdin", bytes: Buffer.from(data) });
         }
-        if (this.phase === "done") throw Error("Unexpected input after final checkpoint");
+        if (this.phase === "done" && this.inbox.next)
+            throw Error("expected nothing after the final checkpoint, got " + this.inbox.next);
     }
     disconnect(socket: Socket) {
         if (this.socket !== socket || this.phase === "closed") return;
@@ -172,7 +264,7 @@ class Run {
             if (event.resize) {
                 const message = await this.inbox.control("resize");
                 if (message.kind !== "resize" || !sameGrid(message.grid, event.resize))
-                    throw Error("Expected resize to " + gridLabel(event.resize));
+                    throw Error("expected resize to " + gridLabel(event.resize) + ", got " + describe(message));
                 this.grid = message.grid;
                 const answer = JSON.stringify({ type: "resize", cols: this.grid.columns, rows: this.grid.rows });
                 if (!this.socket || this.socket.sendText(answer) === 0) throw Error("Could not answer the resize");
@@ -185,18 +277,18 @@ class Run {
                     throw Error("Could not send output");
             }
             if (event.reply) {
-                await match(Buffer.from(event.reply, "base64"), this.inbox);
+                await match("reply", Buffer.from(event.reply, "base64"), this.inbox);
                 sync(event.replyOffsetMicroseconds);
             }
             if (event.input) {
-                await match(Buffer.from(event.input, "base64"), this.inbox);
+                await match("input", Buffer.from(event.input, "base64"), this.inbox);
                 sync();
             }
             // Checkpoints without wire data observe already-painted output. Their offsets can
             // include time spent inspecting the screen. Keep inter-output timing and skip this idle.
             if (event.checkpoint && !event.bytes && !event.input) sync();
         }
-        if (this.inbox.pending) throw Error("Extra input after final checkpoint");
+        if (this.inbox.next) throw Error("expected nothing after the final checkpoint, got " + this.inbox.next);
         this.phase = "done";
         console.log("Workflow complete for " + this.socket?.data.id + ". Waiting for explicit close.");
     }

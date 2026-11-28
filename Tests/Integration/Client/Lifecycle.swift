@@ -32,7 +32,7 @@ struct Lifecycle {
         try await resumeWithPendingRead(first)
         try await expectReady(first, resumed: true, retaining: beforeHide)
         try await expectEditorReplay(first, row: "alt")
-        guard await first.snapshot().size == size else { throw Failure("Replay did not restore the negotiated grid") }
+        try await expectEqual(first.snapshot().size, size, "The grid after replay")
         try await expectOutput(first, rows: ["alt!", "", ""])
         try await first.send(.key(.up))
         try await expectOutput(first, rows: ["alt!A", "", ""])
@@ -63,10 +63,9 @@ struct Lifecycle {
         try await expectOutput(first, rows: ["alt!A!BR", "", ""])
         try await expectOutput(first, rows: ["one", "two", "shell$"])
         let restored = await first.snapshot()
-        guard !restored.isAlternate, restored.history.map(\.text) == ["history"],
-              restored.cursorRow == 2, restored.cursorColumn == 6 else {
-            throw Failure("Leaving the replayed editor lost or duplicated shell history or cursor position")
-        }
+        try expectEqual(restored.isAlternate, false, "The alternate screen after leaving the editor")
+        try expectEqual(restored.history.map(\.text), ["history"], "Shell history after leaving the editor")
+        try expectEqual([restored.cursorRow, restored.cursorColumn], [2, 6], "The cursor after leaving the editor")
 
         await first.hide()
         try await first.sendResize(to: size)
@@ -75,24 +74,24 @@ struct Lifecycle {
         // The peer withholds ready. The old session may hold this input only for its original shell.
         try await first.send(.text("stale"))
         try await checkpoint("ready")
-        guard try await first.nextEvent() == .replaced, await first.state == .live, await !tab.hasEnded else {
-            throw Failure("The open tab did not adopt the replacement shell after expiry")
-        }
+        try await expectEqual(first.nextEvent(), .replaced, "The event after orphan expiry")
+        try await expectEqual(first.state, .live, "The state after replacement")
+        guard await !tab.hasEnded else { throw Failure("The open tab ended instead of adopting the replacement shell") }
         let archived = ["history", "one", "two", "shell$"]
         let fresh = await first.snapshot()
-        guard fresh.history.map(\.text) == archived, fresh.rows.allSatisfy({ $0.text.isEmpty }),
-              fresh.cursorRow == 0, fresh.cursorColumn == 0, fresh.size == size, fresh.palette == palette else {
-            throw Failure("Replacement must archive the previous screen and start at the top of a clean grid")
-        }
+        try expectEqual(fresh.size, size, "The grid after replacement")
+        try expectEqual(fresh.palette, palette, "The palette after replacement")
+        try expectEqual(fresh.history.map(\.text), archived, "History after replacement")
+        try expectEqual(fresh.rows.map(\.text), ["", "", ""], "Rows after replacement")
+        try expectEqual([fresh.cursorRow, fresh.cursorColumn], [0, 0], "The cursor after replacement")
         try await first.send(.key(.up)) // Immediately accepted on the fresh attachment.
         try await expectOutput(first, rows: ["new$ ", "", ""])
         try await expectOutput(first, rows: ["new$ N", "", ""])
         try await checkpoint("replacement-replay")
-        guard try await first.nextEvent() == .replay else { throw Failure("Expected the new shell's in-band replay") }
+        try await expectEqual(first.nextEvent(), .replay, "The new shell's in-band replay")
         let repaired = await first.snapshot()
-        guard repaired.history.map(\.text) == archived, repaired.rows.map(\.text) == ["new$ N", "", ""] else {
-            throw Failure("The replacement shell's replay lost the archive or duplicated its own screen")
-        }
+        try expectEqual(repaired.history.map(\.text), archived, "History after the new shell's replay")
+        try expectEqual(repaired.rows.map(\.text), ["new$ N", "", ""], "Rows after the new shell's replay")
         try await closeWithPendingRead(first)
         try await checkpoint("closed")
         guard await tab.hasEnded else { throw Failure("Explicit close did not end the tab's session") }
@@ -106,10 +105,10 @@ struct Lifecycle {
         try await expectOutput(final, rows: ["last ", "", ""])
         try await expectOutput(final, rows: ["last bytes", "", ""])
         let expected = Data("last bytes".utf8)
-        guard try await final.nextEvent() == .ended, await final.text(inRow: 0) == "last bytes",
-              observed.withLock({ $0 }) == expected, await final.receivedBytes == expected.count else {
-            throw Failure("Exit must follow the final output and preserve it on screen")
-        }
+        try await expectEqual(final.nextEvent(), .ended, "The event after the final output")
+        try await expectEqual(final.text(inRow: 0), "last bytes", "The final output at exit")
+        try expectEqual(observed.withLock { $0 }, expected, "Bytes applied before exit")
+        try await expectEqual(final.receivedBytes, expected.count, "Bytes received before exit")
         try await expectEnded(final)
     }
 
@@ -117,86 +116,87 @@ struct Lifecycle {
         SessionActor(size: size, palette: palette, makeSocket: terminalSocket(at: endpoint, clientID: "thrush lifecycle", in: session))
     }
 
-    private func expectReady(_ session: SessionActor, resumed: Bool, retaining previous: Terminal.Snapshot? = nil) async throws {
-        guard try await session.nextEvent() == .ready(resumed: resumed) else {
-            throw Failure("Expected ready(resumed: \(resumed)) before any output")
-        }
+    private func expectReady(_ session: SessionActor, resumed: Bool, retaining previous: Terminal.Snapshot? = nil,
+                             fileID: String = #fileID, line: Int = #line) async throws {
+        try await expectEqual(session.nextEvent(), .ready(resumed: resumed), "The attachment's first event", fileID: fileID, line: line)
         let grid = await session.snapshot()
         if let previous {
-            try expectRetained(previous, in: grid)
+            try expectRetained(previous, in: grid, fileID: fileID, line: line)
         } else {
-            guard grid.size == size, grid.palette == palette, grid.rows.allSatisfy({ $0.text.isEmpty }),
-                  grid.history.isEmpty, grid.normalHistoryCount == 0, !grid.isAlternate,
-                  grid.cursorRow == 0, grid.cursorColumn == 0 else {
-                throw Failure("Expected a clean grid for a new session or shell")
-            }
+            try expectEqual(grid.size, size, "A new shell's grid", fileID: fileID, line: line)
+            try expectEqual(grid.palette, palette, "A new shell's palette", fileID: fileID, line: line)
+            try expectEqual(grid.rows.map(\.text), ["", "", ""], "A new shell's rows", fileID: fileID, line: line)
+            try expectEqual(grid.history.map(\.text), [], "A new shell's history", fileID: fileID, line: line)
+            try expectEqual(grid.normalHistoryCount, 0, "A new shell's saved history", fileID: fileID, line: line)
+            try expectEqual(grid.isAlternate, false, "A new shell's alternate screen", fileID: fileID, line: line)
+            try expectEqual([grid.cursorRow, grid.cursorColumn], [0, 0], "A new shell's cursor", fileID: fileID, line: line)
         }
         if resumed {
-            guard await session.state == .awaitingReplay, await session.awaitingReplay else {
-                throw Failure("A resumed socket must await its replay")
-            }
+            try await expectEqual(session.state, .awaitingReplay, "A resumed socket's state", fileID: fileID, line: line)
+            guard await session.awaitingReplay else { throw Failure("A resumed socket must await its replay", fileID: fileID, line: line) }
         }
     }
 
-    private func expectRetained(_ previous: Terminal.Snapshot, in current: Terminal.Snapshot) throws {
-        guard current.generation == previous.generation, current.size == previous.size,
-              current.rows.map(\.text) == previous.rows.map(\.text), current.history.map(\.text) == previous.history.map(\.text),
-              current.isAlternate == previous.isAlternate, current.modes == previous.modes,
-              current.cursorRow == previous.cursorRow, current.cursorColumn == previous.cursorColumn else {
-            throw Failure("The session changed the retained screen before its replay arrived")
-        }
+    /// The session keeps the screen it had until the replay arrives.
+    private func expectRetained(_ previous: Terminal.Snapshot, in current: Terminal.Snapshot,
+                                fileID: String = #fileID, line: Int = #line) throws {
+        try expectEqual(current.generation, previous.generation, "The retained generation", fileID: fileID, line: line)
+        try expectEqual(current.size, previous.size, "The retained grid", fileID: fileID, line: line)
+        try expectEqual(current.rows.map(\.text), previous.rows.map(\.text), "The retained rows", fileID: fileID, line: line)
+        try expectEqual(current.history.map(\.text), previous.history.map(\.text), "The retained history", fileID: fileID, line: line)
+        try expectEqual(current.isAlternate, previous.isAlternate, "The retained alternate screen", fileID: fileID, line: line)
+        try expectEqual(current.modes, previous.modes, "The retained modes", fileID: fileID, line: line)
+        try expectEqual([current.cursorRow, current.cursorColumn], [previous.cursorRow, previous.cursorColumn],
+                        "The retained cursor", fileID: fileID, line: line)
     }
 
-    private func expectOutput(_ session: SessionActor, rows: [String]) async throws {
-        let event = try await session.nextEvent()
-        guard event == .output else { throw Failure("Expected output for \(rows), got \(event)") }
-        let actual = await session.snapshot().rows.map(\.text)
-        guard actual == rows else { throw Failure("Expected \(rows), got \(actual)") }
+    private func expectOutput(_ session: SessionActor, rows: [String], fileID: String = #fileID, line: Int = #line) async throws {
+        try await expectEqual(session.nextEvent(), .output, "The event for \(rows)", fileID: fileID, line: line)
+        try await expectEqual(session.snapshot().rows.map(\.text), rows, "Rows after output", fileID: fileID, line: line)
     }
 
-    private func expectAnswer(_ session: SessionActor, to grid: Terminal.Size) async throws {
-        let event = try await session.nextEvent()
-        let size = await session.snapshot().size
-        guard event == .output, size == grid else { throw Failure("Expected the answer for \(grid), got \(event) at \(size)") }
+    private func expectAnswer(_ session: SessionActor, to grid: Terminal.Size, fileID: String = #fileID, line: Int = #line) async throws {
+        try await expectEqual(session.nextEvent(), .output, "The answer for \(grid)", fileID: fileID, line: line)
+        try await expectEqual(session.snapshot().size, grid, "The grid at its answer", fileID: fileID, line: line)
     }
 
-    private func expectEditorReplay(_ session: SessionActor, row: String) async throws {
-        guard try await session.nextEvent() == .replay, !(await session.awaitingReplay) else {
-            throw Failure("Expected the complete serialized editor replay")
-        }
+    private func expectEditorReplay(_ session: SessionActor, row: String, fileID: String = #fileID, line: Int = #line) async throws {
+        try await expectEqual(session.nextEvent(), .replay, "The editor's replay", fileID: fileID, line: line)
+        guard !(await session.awaitingReplay) else { throw Failure("The replay ended incomplete", fileID: fileID, line: line) }
         let grid = await session.snapshot()
-        guard grid.rows.map(\.text) == [row, "", ""], grid.isAlternate, grid.normalHistoryCount == 1, grid.cursorRow == 0,
-              grid.cursorColumn == row.utf8.count else {
-            throw Failure("Replayed alternate screen, saved shell history or cursor diverged")
-        }
+        try expectEqual(grid.rows.map(\.text), [row, "", ""], "The replayed editor's rows", fileID: fileID, line: line)
+        try expectEqual(grid.isAlternate, true, "The replayed alternate screen", fileID: fileID, line: line)
+        try expectEqual(grid.normalHistoryCount, 1, "Saved shell history under the editor", fileID: fileID, line: line)
+        try expectEqual([grid.cursorRow, grid.cursorColumn], [0, row.utf8.count], "The replayed cursor", fileID: fileID, line: line)
     }
 
-    private func expectDisplacement(_ session: SessionActor) async throws {
-        guard try await session.nextEvent() == .displaced else {
-            throw Failure("Expected the peer to displace the old socket with close code 4000")
-        }
+    private func expectDisplacement(_ session: SessionActor, fileID: String = #fileID, line: Int = #line) async throws {
+        try await expectEqual(session.nextEvent(), .displaced, "The old socket's event after close code 4000", fileID: fileID, line: line)
         await session.hide()
         let attempts = await session.socketAttempts
         try? await session.setFocused(true)
         try? await session.setFocused(false)
-        guard await session.state == .displaced, await !session.show(), await session.socketAttempts == attempts else {
-            throw Failure("Foreground or keyboard focus reclaimed a displaced shell without user input")
+        try await expectEqual(session.state, .displaced, "A displaced session's state", fileID: fileID, line: line)
+        guard await !session.show() else {
+            throw Failure("Foreground reclaimed a displaced shell without user input", fileID: fileID, line: line)
         }
-        try await rejectInput(session)
+        try await expectEqual(session.socketAttempts, attempts, "Socket attempts after focus and foreground", fileID: fileID, line: line)
+        try await rejectInput(session, fileID: fileID, line: line)
     }
 
-    private func expectEnded(_ session: SessionActor) async throws {
-        guard await session.state == .ended, await !session.show() else {
-            throw Failure("A closed or exited shell must stay ended")
+    private func expectEnded(_ session: SessionActor, fileID: String = #fileID, line: Int = #line) async throws {
+        try await expectEqual(session.state, .ended, "A closed or exited shell's state", fileID: fileID, line: line)
+        guard await !session.show() else { throw Failure("Foreground restarted an ended shell", fileID: fileID, line: line) }
+        if await session.show(userInitiated: true) {
+            throw Failure("Showing an ended session restarted its shell", fileID: fileID, line: line)
         }
-        if await session.show(userInitiated: true) { throw Failure("Showing an ended session restarted its shell") }
-        try await rejectInput(session)
+        try await rejectInput(session, fileID: fileID, line: line)
     }
 
-    private func rejectInput(_ session: SessionActor) async throws {
+    private func rejectInput(_ session: SessionActor, fileID: String, line: Int) async throws {
         do { try await session.send(.text("stale")) }
         catch { return }
-        throw Failure("Accepted input outside the active attachment")
+        throw Failure("Accepted input outside the active attachment", fileID: fileID, line: line)
     }
 
     private func resumeWithPendingRead(_ session: isolated SessionActor) async throws {
@@ -208,11 +208,12 @@ struct Lifecycle {
         try await session.sendResize(to: size)
         guard session.show() else { throw Failure("Could not resume on foreground return") }
         try await checkpoint("detached")
-        guard case .failure = await pendingRead.result,
-              case .failure(let error) = await pendingInput.result, error is CancellationError,
-              session.state == .connecting else {
-            throw Failure("Stale I/O survived detachment or altered the new attachment")
+        guard case .failure = await pendingRead.result else { throw Failure("A receive survived detachment") }
+        let input = await pendingInput.result
+        guard case .failure(let error) = input, error is CancellationError else {
+            throw Failure("Detachment must cancel stale input, got \(input)")
         }
+        try expectEqual(session.state, .connecting, "The state after foreground return")
     }
 
     private func closeWithPendingRead(_ session: isolated SessionActor) async throws {
@@ -225,8 +226,9 @@ struct Lifecycle {
 
     private func checkpoint(_ name: String) async throws {
         let (_, response) = try await URLSession.shared.data(from: endpoint.appending(path: "checkpoint/\(name)"))
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw Failure("Peer rejected lifecycle checkpoint \(name)")
+        let status = (response as? HTTPURLResponse)?.statusCode
+        guard let status, (200..<300).contains(status) else {
+            throw Failure("Peer rejected lifecycle checkpoint \(name) with status \(status.map(String.init) ?? "none")")
         }
     }
 }

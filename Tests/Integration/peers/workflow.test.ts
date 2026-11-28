@@ -62,7 +62,22 @@ test("out-of-order stdin fails at the resize gate", async () => {
         await next();
         await next();
         socket.send(Buffer.from("./builx"));
-        await expect(completed).rejects.toThrow("Expected resize, received stdin");
+        await expect(completed).rejects.toThrow("Resize to 45x18: expected resize, got stdin ./builx");
+    } finally {
+        socket.close();
+        await server.stop(true);
+    }
+});
+
+test("a mismatched input names its event and prints both sides", async () => {
+    const { server, completed } = await serveWorkflow("shell");
+    const { socket, next } = client(server.url, 80, 24);
+    try {
+        await next();
+        socket.send(JSON.stringify({ type: "resize", cols: 45, rows: 18 }));
+        socket.send(Buffer.from("./builx\x7fd 126 130"));
+        await expect(completed).rejects.toThrow(
+            "Paste build arguments: expected input ESC[200~ d 126 130 ESC[201~, got d 126 130");
     } finally {
         socket.close();
         await server.stop(true);

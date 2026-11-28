@@ -82,13 +82,12 @@ struct Reconnect {
         // active, so a second send takes URLSession's actual ambiguous-write failure path.
         latest.withLock { $0 }?.cancel(with: .goingAway, reason: nil)
         let (_, interrupted) = try await urlSession.data(from: endpoint.appending(path: "checkpoint/interrupted"))
-        guard (interrupted as? HTTPURLResponse)?.statusCode == 204 else { throw Failure("Peer did not observe socket loss") }
+        try expectEqual((interrupted as? HTTPURLResponse)?.statusCode, 204, "The peer's socket-loss barrier")
         let writes = InputWrites()
         await session.trace(with: writes)
         let result: Void? = try? await session.send(.text("ambiguous"))
-        guard result == nil, writes.all == ["ambiguous"] else {
-            throw Failure("Expected an attempted write to fail on the canceled socket")
-        }
+        guard result == nil else { throw Failure("A write on the canceled socket succeeded") }
+        try expectEqual(writes.all, ["ambiguous"], "Input writes on the canceled socket")
         try await expect(.reconnecting, from: session)
         try await session.send(.key(.up))
         let emoji = String(repeating: "🪶", count: 16_384)
@@ -99,18 +98,20 @@ struct Reconnect {
         try await session.send(.paste("a\nb"))
         try await waitForResumedReady(session)
         let schedule = [250, 500, 1_000, 2_000, 4_000, 4_000].map { Duration.milliseconds($0) }
-        guard await clock.delays == schedule else { throw Failure("Incorrect retry backoff") }
+        try await expectEqual(clock.delays, schedule, "The retry backoff")
         try await session.send(.key(.left))
-        guard writes.all == ["ambiguous"] else { throw Failure("Held input wrote before replay") }
+        try expectEqual(writes.all, ["ambiguous"], "Input writes before the replay")
         try await expect(.replay, from: session) // Serialized application arrows and bracketed paste.
         try await expect(.output, from: session) // Peer acknowledged all three re-encoded inputs.
         let delivered = ["ambiguous", "\u{1B}OA", "\u{1B}[200~a\rb\u{1B}[201~", "\u{1B}OD"]
+        // Held input drains exactly once, in order, after the replayed modes.
         let editor = await session.snapshot()
-        guard editor.isAlternate, editor.rows[0].text == "ok", editor.modes.applicationCursorKeys,
-              editor.modes.bracketedPaste, await session.terminal.title == "Original shell",
-              writes.all == delivered else {
-            throw Failure("Buffered input did not drain exactly once in order")
-        }
+        try expectEqual(editor.isAlternate, true, "The alternate screen after the replay")
+        try expectEqual(editor.rows[0].text, "ok", "The first row after the replay")
+        try expectEqual(editor.modes.applicationCursorKeys, true, "Application cursor keys after the replay")
+        try expectEqual(editor.modes.bracketedPaste, true, "Bracketed paste after the replay")
+        try await expectEqual(session.terminal.title, "Original shell", "The title after the replay")
+        try expectEqual(writes.all, delivered, "Input writes after the replay")
 
         try await session.send(.text("again"))
         try await expect(.reconnecting, from: session)
@@ -119,20 +120,24 @@ struct Reconnect {
         try await session.send(.paste("abcd"))
         try await reject(.text("x"), from: session)
         try await expect(.replaced, from: session)
+        // Replacement archives the main screen, resets shell state and discards held input.
         let fresh = await session.snapshot()
-        guard await session.state == .live, !fresh.isAlternate, !fresh.modes.applicationCursorKeys,
-              !fresh.modes.bracketedPaste, await session.terminal.title.isEmpty,
-              fresh.history.map(\.text).filter({ !$0.isEmpty }) == ["saved-main"], fresh.rows.allSatisfy({ $0.text.isEmpty }),
-              await clock.delays == schedule + [.milliseconds(250)], writes.all == delivered + ["again"] else {
-            throw Failure("Replacement must archive the main screen, reset shell state and discard its held input")
-        }
+        try await expectEqual(session.state, .live, "The state after replacement")
+        try expectEqual(fresh.isAlternate, false, "The alternate screen after replacement")
+        try expectEqual(fresh.modes.applicationCursorKeys, false, "Application cursor keys after replacement")
+        try expectEqual(fresh.modes.bracketedPaste, false, "Bracketed paste after replacement")
+        try await expectEqual(session.terminal.title, "", "The title after replacement")
+        try expectEqual(fresh.history.map(\.text).filter { !$0.isEmpty }, ["saved-main"], "History after replacement")
+        try expectEqual(fresh.rows.map(\.text), ["", "", ""], "Rows after replacement")
+        try await expectEqual(clock.delays, schedule + [.milliseconds(250)], "The retry backoff after replacement")
+        try expectEqual(writes.all, delivered + ["again"], "Input writes after replacement")
         try await session.send(.text("clean"))
         try await expect(.output, from: session)
-        guard await session.text(inRow: 0) == "new$ " else { throw Failure("Fresh prompt missed the first row") }
+        try await expectEqual(session.text(inRow: 0), "new$ ", "The fresh prompt")
         try await expect(.output, from: session)
         try await expect(.ended, from: session)
-        guard await session.text(inRow: 0) == "new$ clean",
-              !(await session.show()), !(await session.show(userInitiated: true)) else {
+        try await expectEqual(session.text(inRow: 0), "new$ clean", "The row at natural exit")
+        guard !(await session.show()), !(await session.show(userInitiated: true)) else {
             throw Failure("The old session restarted after natural exit")
         }
         session = open()
@@ -148,10 +153,9 @@ struct Reconnect {
         let attemptsBeforeDetach = attempts.withLock { $0 }
         await session.hide()
         await clock.advance()
-        guard case .failure = await waiting.result, await session.state == .idle,
-              attempts.withLock({ $0 }) == attemptsBeforeDetach else {
-            throw Failure("A suspended retry accessed the transport after backgrounding")
-        }
+        guard case .failure = await waiting.result else { throw Failure("A receive survived backgrounding a suspended retry") }
+        try await expectEqual(session.state, .idle, "The state after backgrounding a suspended retry")
+        try expectEqual(attempts.withLock { $0 }, attemptsBeforeDetach, "Socket attempts after backgrounding a suspended retry")
         try await reject(.text("background"), from: session)
         guard await session.show() else { throw Failure("Foreground did not reattach") }
         try await expect(.ready(resumed: true), from: session)
@@ -167,39 +171,43 @@ struct Reconnect {
             attempts.withLock { $0 += 1 }
             throw URLError(.notConnectedToInternet)
         }
-        guard attempts.withLock({ $0 }) == 0, await session.show() else {
-            throw Failure("An idle session should wait until first shown")
-        }
+        try expectEqual(attempts.withLock { $0 }, 0, "Socket attempts before an idle session is first shown")
+        guard await session.show() else { throw Failure("An idle session did not attach when first shown") }
         try await expect(.reconnecting, from: session)
         await clock.pauseNextSleep()
         let pending = Task { try await session.nextEvent() }
         await clock.waitForSleeper()
         let close: Void? = try? await session.closeShell()
         await clock.advance()
-        guard close == nil, case .failure = await pending.result, await session.state == .ended,
-              !(await session.show(userInitiated: true)), attempts.withLock({ $0 }) == 1 else {
-            throw Failure("Offline explicit close must report the unsent control and permanently cancel retry")
-        }
+        guard close == nil else { throw Failure("Offline explicit close did not report its unsent control") }
+        guard case .failure = await pending.result else { throw Failure("A receive survived offline explicit close") }
+        try await expectEqual(session.state, .ended, "The state after offline explicit close")
+        guard !(await session.show(userInitiated: true)) else { throw Failure("Offline explicit close did not cancel retry") }
+        try expectEqual(attempts.withLock { $0 }, 1, "Socket attempts after offline explicit close")
     }
 
-    private func waitForResumedReady(_ session: SessionActor) async throws {
+    private func waitForResumedReady(_ session: SessionActor, fileID: String = #fileID, line: Int = #line) async throws {
         // A retry may announce another unavailable factory before the next pull.
         for _ in 0..<7 {
             let event = try await session.nextEvent()
             if event == .ready(resumed: true) { return }
-            guard event == .reconnecting else { throw Failure("Unexpected event during automatic recovery: \(event)") }
+            guard event == .reconnecting else {
+                throw Failure("An event during automatic recovery: expected reconnecting or ready(resumed: true), got \(event)",
+                              fileID: fileID, line: line)
+            }
         }
-        throw Failure("The resumed socket failed to become ready")
+        throw Failure("The resumed socket was not ready after seven events", fileID: fileID, line: line)
     }
 
-    private func expect(_ expected: SessionActor.Event, from session: SessionActor) async throws {
-        let event = try await session.nextEvent()
-        guard event == expected else { throw Failure("Reconnect expected \(expected), received \(event)") }
+    private func expect(_ expected: SessionActor.Event, from session: SessionActor,
+                        fileID: String = #fileID, line: Int = #line) async throws {
+        try await expectEqual(session.nextEvent(), expected, "The next event", fileID: fileID, line: line)
     }
 
-    private func reject(_ input: Terminal.Input, from session: SessionActor) async throws {
+    private func reject(_ input: Terminal.Input, from session: SessionActor,
+                        fileID: String = #fileID, line: Int = #line) async throws {
         do { try await session.send(input) }
         catch { return }
-        throw Failure("An invalid reconnect write was accepted")
+        throw Failure("The session accepted an invalid write", fileID: fileID, line: line)
     }
 }
