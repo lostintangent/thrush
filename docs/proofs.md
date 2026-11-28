@@ -59,7 +59,7 @@ These named tests run their own checks:
 python3 Tests/E2E/iphone/interactions.py --output /tmp/thrush-iphone-interactions
 ```
 
-- `swipes` swipes through `less`, Vim and the shell's history on a real Bash in both appearances, then makes the same gestures in Settings. Each glide must land within two rows of UIKit's own glide for its lift velocity and finish within a quarter second of it. A finger that rests before lifting must stop the program where the finger stopped. A touch that catches a flick 150 ms after it lifts must stop it too, without clicking or raising the keyboard, and a tap after a glide comes to rest must bring the keyboard back. `swipes-dark.json` and `swipes-light.json` report each gesture.
+- `swipes` swipes through `less`, Vim and the shell's history on a real Bash in both appearances, then makes the same gestures in Settings. Each glide must land within two rows of UIKit's own glide for its lift velocity and finish within a quarter second of it. A finger that rests before lifting must stop the program where the finger stopped. A touch that catches a flick 150 ms after it lifts must stop it too, without clicking or raising the keyboard, and a tap after a glide comes to rest must bring the keyboard back. `swipes-dark.json` and `swipes-light.json` report each gesture. Hosted runners can't time these gestures steadily, so this scope runs on a Mac with Xcode [before a release](#tour-a-release) rather than in the release tour.
 - `links` taps and presses the links test's links with the keyboard down in both appearances. A tap on a wrapped file name must show a Copy Path menu titled with its destination, clear of the name's rows, opening upward when the name wraps across the bottom rows, and without raising the keyboard. A long press on a web link must lift it into a menu with Open Link, Copy Link and Share…, and the wrapped `gh browse` address must act as one link from its last row. A tap on a link must bring Safari forward, while a tap beside it raises the keyboard. `PhoneLinkTests.swift` holds every check.
 
 ### On a physical iPhone
@@ -68,7 +68,6 @@ A simulator speaks nothing, and a person judges typing and legibility best on th
 
 - With VoiceOver on, rest its cursor on a terminal line and drop the socket. VoiceOver must say “Reconnecting” once with its cursor still on the line, “New shell” once when you return to the tab after the orphan expires, with a prompt that accepts input, and “Shell ended” once when the shell ends, then nothing when that session reopens.
 - Type a command on the English software keyboard. It must reach the shell as typed, without capitals, corrections or smart punctuation.
-- Swipe through `less`, Vim and the shell's history, slowly, then with flicks. Each glide must feel like Settings' own, a finger that rests before lifting must stop the program where it rests, and a touch on a gliding flick must stop it without raising the keyboard. Hosted runners can't time these gestures steadily, so `-f proof=swipes` stays out of the release tour.
 - At the largest Dynamic Type size, with Reduce Motion and Reduce Transparency on, run the checks in [the glass design](design/glass.md#checking-a-running-app).
 
 ### UIKit tests
@@ -102,4 +101,10 @@ Before a release, dispatch the **Release tour** workflow to see every visible su
 
 ```sh
 gh workflow run release-tour.yml
+```
+
+Then run the swipes on a Mac with Xcode.
+
+```sh
+python3 Tests/E2E/iphone/interactions.py --swipes-only --output /tmp/thrush-iphone-swipes
 ```
