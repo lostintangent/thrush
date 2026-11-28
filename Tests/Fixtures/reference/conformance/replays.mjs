@@ -1,8 +1,8 @@
 // Replays. A client that falls behind or reconnects gets ThrushCore's replay in place of the output it
-// missed, so a replay has to rebuild everything the live terminal holds. For every recorded program, and
-// the resizes docs/protocol.md lists as beyond a replay, this takes ThrushCore's replay after every write
-// and resize, resumes a terminal from it in ThrushCore and in the reference, and holds each to a live
-// terminal of its own kind: right after the replay, after every later step, and at the end.
+// missed, so a replay has to rebuild everything the live terminal holds. For every recorded program and
+// every function case that resizes, this takes ThrushCore's replay after every write and resize, resumes
+// a terminal from it in ThrushCore and in the reference, and holds each to a live terminal of its own
+// kind: right after the replay, after every later step, and at the end.
 //
 //   bun Tests/Fixtures/reference/conformance/replays.mjs --thrush .build/release/ConformanceRunner [--check]
 //
@@ -59,8 +59,8 @@ const probe = [
 // differences so they don't wait behind it.
 const thrush = new Thrush(resolve(options.thrush)), describer = new Thrush(resolve(options.thrush));
 const started = performance.now();
-const beyondReplay = ['resize · narrower after cutting a wide glyph', 'resize · on the alternate screen'];
-const cases = [...programCases(resolve(here, '..')), ...functionCases.filter(testCase => beyondReplay.includes(testCase.name))];
+// A resize can leave the cursor and cells where no output could put them.
+const cases = [...programCases(resolve(here, '..')), ...functionCases.filter(testCase => testCase.steps.some(step => step.resize))];
 const results = cases.map(testCase =>
   thrush.request({ replays: encodeCase(testCase), probe: probe.map(part => part.toString('base64')) }));
 const found = {};

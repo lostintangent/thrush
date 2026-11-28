@@ -1,4 +1,74 @@
 {
+  "DECDC · at a pending wrap on a narrowed alternate screen": {
+    "reason": "The alternate screen keeps the columns a shrink hides, and at a pending wrap DECDC and DECIC edit from the first of them. A replay rebuilds only the columns the grid shows, so the resumed edit lands among the visible columns, and widening shows blanks where the live screen shows hidden text.",
+    "thrush": [
+      {
+        "after steps": "1",
+        "at": "step 2",
+        "differences": [
+          "active.visible[1][0]: live \"a\", resumed \"c\""
+        ]
+      },
+      {
+        "after steps": "2",
+        "at": "step 3",
+        "differences": [
+          "active.visible[1][12]: live \"o\", resumed blank"
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "after steps": "1",
+        "at": "step 2",
+        "differences": [
+          "active.visible[1][0]: live \"a\", resumed \"c\""
+        ]
+      },
+      {
+        "after steps": "2",
+        "at": "step 3",
+        "differences": [
+          "active.visible[1][12]: live \"o\", resumed blank"
+        ]
+      }
+    ]
+  },
+  "DECIC · at a pending wrap on a narrowed alternate screen": {
+    "reason": "The alternate screen keeps the columns a shrink hides, and at a pending wrap DECDC and DECIC edit from the first of them. A replay rebuilds only the columns the grid shows, so the resumed edit lands among the visible columns, and widening shows blanks where the live screen shows hidden text.",
+    "thrush": [
+      {
+        "after steps": "1",
+        "at": "step 2",
+        "differences": [
+          "active.visible[1][0]: live \"a\", resumed blank"
+        ]
+      },
+      {
+        "after steps": "2",
+        "at": "step 3",
+        "differences": [
+          "active.visible[1][14]: live \"m\", resumed blank"
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "after steps": "1",
+        "at": "step 2",
+        "differences": [
+          "active.visible[1][0]: live \"a\", resumed blank"
+        ]
+      },
+      {
+        "after steps": "2",
+        "at": "step 3",
+        "differences": [
+          "active.visible[1][14]: live \"m\", resumed blank"
+        ]
+      }
+    ]
+  },
   "multiplexers": {
     "reason": "tmux leaves the alternate screen at 100×30, the terminal shrinks to 80×24, and then GNU screen enters it. Both emulators keep the alternate screen's 30 rows from before the shrink, so GNU screen's output scrolls 6 of them into its history. A terminal resumed at 80×24 never had those rows, so its alternate screen has no history. Everything else matches, and the alternate screen's history goes when GNU screen leaves it.",
     "thrush": [
@@ -16,6 +86,20 @@
         "at": "replay",
         "differences": [
           "active.history.count: live 6, resumed 0"
+        ]
+      }
+    ]
+  },
+  "resize · narrower above text": {
+    "reason": "Thrush deliberately reflows only the rows a narrowing keeps, as ReferenceDefects.json explains. The replay rebuilds Thrush's screen, which the reference's live terminal doesn't have.",
+    "reference": [
+      {
+        "after steps": "1 3",
+        "at": "replay",
+        "differences": [
+          "active.history.count: live 1, resumed 0",
+          "active.visible[0].wrapped: live true, resumed false",
+          "active.visible[0][0]: live \"c\", resumed blank"
         ]
       }
     ]
@@ -83,6 +167,208 @@
       }
     ]
   },
+  "resize · narrower after cutting a wide glyph from a wrapped row": {
+    "reason": "Narrowing past a wide glyph leaves its first half in the last column. VT output can't print half a glyph, so the replay leaves that cell blank. A narrower grid then reflows the glyph whole with a plain second half, where a printed glyph has a continuation cell.",
+    "thrush": [
+      {
+        "after steps": "1",
+        "at": "replay",
+        "differences": [
+          "active.visible[6][18]: live \"界\" width 2, resumed blank",
+          "probe 1 active.visible[6][18]: live \"界\" width 2, resumed blank",
+          "probe 2 active.visible[6][18]: live \"界\" width 2, resumed blank",
+          "probe 3 active.visible[6][18]: live \"界\" width 2, resumed blank",
+          "probe 4 active.visible[6][18]: live \"界\" width 2, resumed blank",
+          "probe 5 active.visible[6][18]: live \"界\" width 2, resumed blank",
+          "probe 6 active.visible[6][18]: live \"界\" width 2, resumed blank",
+          "probe 7 active.visible[6][18]: live \"界\" width 2, resumed blank"
+        ]
+      },
+      {
+        "after steps": "3",
+        "at": "replay",
+        "differences": [
+          "active.visible[5][18]: live \"界\" width 2, resumed blank",
+          "probe 1 active.visible[5][18]: live \"界\" width 2, resumed blank",
+          "probe 2 active.visible[5][18]: live \"界\" width 2, resumed blank",
+          "probe 3 active.visible[5][18]: live \"界\" width 2, resumed blank",
+          "probe 4 active.visible[5][18]: live \"界\" width 2, resumed blank",
+          "probe 5 active.visible[5][18]: live \"界\" width 2, resumed blank",
+          "probe 6 active.visible[5][18]: live \"界\" width 2, resumed blank",
+          "probe 7 active.visible[5][18]: live \"界\" width 2, resumed blank"
+        ]
+      },
+      {
+        "after steps": "4 6",
+        "at": "replay",
+        "differences": [
+          "active.visible[6][9]: live blank, resumed empty width 0",
+          "probe 1 active.visible[6][9]: live blank, resumed empty width 0",
+          "probe 2 active.visible[6][9]: live blank, resumed empty width 0",
+          "probe 3 active.visible[6][9]: live blank, resumed empty width 0",
+          "probe 4 active.visible[6][9]: live blank, resumed empty width 0",
+          "probe 5 active.visible[6][9]: live blank, resumed empty width 0",
+          "probe 6 active.visible[6][9]: live blank, resumed empty width 0",
+          "probe 7 active.visible[6][9]: live blank, resumed empty width 0"
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "after steps": "1",
+        "at": "replay",
+        "differences": [
+          "active.visible[6][18]: live \"界\" width 2, resumed blank"
+        ]
+      },
+      {
+        "after steps": "3",
+        "at": "replay",
+        "differences": [
+          "active.visible[5][18]: live \"界\" width 2, resumed blank"
+        ]
+      },
+      {
+        "after steps": "4 6",
+        "at": "replay",
+        "differences": [
+          "active.visible[6][9]: live blank, resumed empty width 0"
+        ]
+      }
+    ]
+  },
+  "resize · narrower onto a wide right half, then a combining mark": {
+    "reason": "Narrowing moves the cursor onto the second half of a wide glyph, where no printing leaves it. The replay reprints the glyph so a combining mark can join it, which leaves the cursor waiting to wrap one column further on.",
+    "thrush": [
+      {
+        "after steps": "1",
+        "at": "replay",
+        "differences": [
+          "cursor.column: live 15, resumed 16",
+          "probe 1 active.visible[1][14]: live blank, resumed \"界\" width 2",
+          "probe 2 active.visible[1][14]: live blank, resumed \"界\" width 2",
+          "probe 3 active.visible[1][14]: live blank, resumed \"界\" width 2",
+          "probe 4 active.visible[1][14]: live blank, resumed \"界\" width 2",
+          "probe 5 active.visible[1][14]: live blank, resumed \"界\" width 2",
+          "probe 6 active.visible[1][14]: live blank, resumed \"界\" width 2",
+          "probe 7 active.visible[1][14]: live blank, resumed \"界\" width 2"
+        ]
+      },
+      {
+        "after steps": "3",
+        "at": "replay",
+        "differences": [
+          "cursor.column: live 15, resumed 16",
+          "probe 1 active.visible[1][14]: live blank, resumed \"界́\" width 2",
+          "probe 2 active.visible[1][14]: live blank, resumed \"界́\" width 2",
+          "probe 3 active.visible[1][14]: live blank, resumed \"界́\" width 2",
+          "probe 4 active.visible[1][14]: live blank, resumed \"界́\" width 2",
+          "probe 5 active.visible[1][14]: live blank, resumed \"界́\" width 2",
+          "probe 6 active.visible[1][14]: live blank, resumed \"界́\" width 2",
+          "probe 7 active.visible[1][14]: live blank, resumed \"界́\" width 2"
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "after steps": "1",
+        "at": "replay",
+        "differences": [
+          "cursor.column: live 15, resumed 16"
+        ]
+      },
+      {
+        "after steps": "3",
+        "at": "replay",
+        "differences": [
+          "cursor.column: live 15, resumed 16",
+          "active.visible[1][14]: live \"\\u{0301}\" width 2, resumed \"界́\" width 2"
+        ]
+      }
+    ]
+  },
+  "resize · narrower with a soft wrap": {
+    "reason": "Narrowing moves the cursor onto text in a style other than the pen's. Live, the cursor still follows that text, so REP repeats it and a combining mark joins it. A replay can make the cursor follow text only by printing it, and restoring the pen afterward ends the run.",
+    "thrush": [
+      {
+        "after steps": "5",
+        "at": "replay",
+        "differences": [
+          "probe 1 cursor.column: live 8, resumed 7",
+          "probe 1 active.visible[7][6]: live \"r\", resumed \"\\u{0301}\" width 0",
+          "probe 2 active.visible[6][6]: live \"r\", resumed \"\\u{0301}\" width 0",
+          "probe 3 active.visible[6][6]: live \"r\", resumed \"\\u{0301}\" width 0",
+          "probe 4 active.visible[6][6]: live \"r\", resumed \"\\u{0301}\" width 0",
+          "probe 5 active.visible[6][6]: live \"r\", resumed \"\\u{0301}\" width 0",
+          "probe 6 active.visible[6][6]: live \"r\", resumed \"\\u{0301}\" width 0",
+          "probe 7 active.visible[6][6]: live \"r\", resumed \"\\u{0301}\" width 0"
+        ]
+      }
+    ]
+  },
+  "resize · narrower with combining marks": {
+    "reason": "Thrush deliberately keeps each combining mark on its own character through a narrowing, as ReferenceDefects.json explains. The replay rebuilds Thrush's screen, which the reference's live terminal doesn't have.",
+    "reference": [
+      {
+        "after steps": "1 3",
+        "at": "replay",
+        "differences": [
+          "active.visible[6][6]: live \"ñ\", resumed \"é\""
+        ]
+      }
+    ]
+  },
+  "resize · narrower with wide text": {
+    "reason": "Narrowing moves the cursor onto text in a style other than the pen's. Live, the cursor still follows that text, so REP repeats it and a combining mark joins it. A replay can make the cursor follow text only by printing it, and restoring the pen afterward ends the run.",
+    "thrush": [
+      {
+        "after steps": "1",
+        "at": "replay",
+        "differences": [
+          "probe 1 cursor.column: live 10, resumed 9",
+          "probe 1 active.visible[6][8]: live \"d\", resumed \"\\u{0301}\" width 0",
+          "probe 2 cursor.column: live 11, resumed 10",
+          "probe 2 replies: live ESC[7;12R ESCP1$r0m ESC\\ ESCP1$r1;8r ESC\\ ESCP1$r2 q ESC\\ ESC[?0u ESC[?0u ESC[?0…, resumed ESC[7;11R ESCP1$r0m ESC\\ ESCP1$r1;8r ESC\\ ESCP1$r2 q ESC\\ ESC[?0u ESC[?0u ESC[?0…",
+          "probe 2 active.visible[6][8]: live \"d\", resumed \"\\u{0301}\" width 0",
+          "probe 3 active.visible[6][8]: live \"d\", resumed \"\\u{0301}\" width 0",
+          "probe 4 active.visible[6][8]: live \"d\", resumed \"\\u{0301}\" width 0",
+          "probe 5 active.visible[6][8]: live \"d\", resumed \"\\u{0301}\" width 0",
+          "probe 6 active.visible[6][8]: live \"d\", resumed \"\\u{0301}\" width 0",
+          "probe 7 active.visible[6][8]: live \"d\", resumed \"\\u{0301}\" width 0"
+        ]
+      },
+      {
+        "after steps": "3",
+        "at": "replay",
+        "differences": [
+          "probe 1 cursor.column: live 10, resumed 9",
+          "probe 1 active.visible[3][8]: live \"d\", resumed \"\\u{0301}\" width 0",
+          "probe 2 cursor.column: live 11, resumed 10",
+          "probe 2 replies: live ESC[4;12R ESCP1$r0m ESC\\ ESCP1$r1;8r ESC\\ ESCP1$r2 q ESC\\ ESC[?0u ESC[?0u ESC[?0…, resumed ESC[4;11R ESCP1$r0m ESC\\ ESCP1$r1;8r ESC\\ ESCP1$r2 q ESC\\ ESC[?0u ESC[?0u ESC[?0…",
+          "probe 2 active.visible[3][8]: live \"d\", resumed \"\\u{0301}\" width 0",
+          "probe 3 active.visible[3][8]: live \"d\", resumed \"\\u{0301}\" width 0",
+          "probe 4 active.visible[3][8]: live \"d\", resumed \"\\u{0301}\" width 0",
+          "probe 5 active.visible[3][8]: live \"d\", resumed \"\\u{0301}\" width 0",
+          "probe 6 active.visible[3][8]: live \"d\", resumed \"\\u{0301}\" width 0",
+          "probe 7 active.visible[3][8]: live \"d\", resumed \"\\u{0301}\" width 0"
+        ]
+      },
+      {
+        "after steps": "5",
+        "at": "replay",
+        "differences": [
+          "probe 1 cursor.column: live 6, resumed 5",
+          "probe 1 active.visible[7][4]: live \"d\", resumed \"\\u{0301}\" width 0",
+          "probe 2 active.visible[6][4]: live \"d\", resumed \"\\u{0301}\" width 0",
+          "probe 3 active.visible[6][4]: live \"d\", resumed \"\\u{0301}\" width 0",
+          "probe 4 active.visible[6][4]: live \"d\", resumed \"\\u{0301}\" width 0",
+          "probe 5 active.visible[6][4]: live \"d\", resumed \"\\u{0301}\" width 0",
+          "probe 6 active.visible[6][4]: live \"d\", resumed \"\\u{0301}\" width 0",
+          "probe 7 active.visible[6][4]: live \"d\", resumed \"\\u{0301}\" width 0"
+        ]
+      }
+    ]
+  },
   "resize · on the alternate screen": {
     "reason": "The alternate screen keeps the columns a shrink hides, and widening shows them again. A replay rebuilds only the columns the grid shows, so the resumed terminal has blanks there until the program redraws.",
     "thrush": [
@@ -102,6 +388,86 @@
         "differences": [
           "active.visible[1][10]: live \"t\", resumed blank",
           "active.visible[2][10]: live \"n\", resumed blank"
+        ]
+      }
+    ]
+  },
+  "resize · on the alternate screen, then back": {
+    "reason": "The alternate screen keeps the columns a shrink hides, and widening shows them again. A replay rebuilds only the columns the grid shows, so the resumed terminal has blanks there until the program redraws.",
+    "thrush": [
+      {
+        "after steps": "1",
+        "at": "step 3",
+        "differences": [
+          "active.visible[1][6]: live \"a\", resumed blank"
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "after steps": "1",
+        "at": "step 3",
+        "differences": [
+          "active.visible[1][6]: live \"a\", resumed blank"
+        ]
+      }
+    ]
+  },
+  "resize · wider and narrower at a pending wrap": {
+    "reason": "Narrowing moves the cursor onto text in a style other than the pen's. Live, the cursor still follows that text, so REP repeats it and a combining mark joins it. A replay can make the cursor follow text only by printing it, and restoring the pen afterward ends the run.",
+    "thrush": [
+      {
+        "after steps": "5",
+        "at": "replay",
+        "differences": [
+          "probe 1 cursor.column: live 11, resumed 10",
+          "probe 1 active.visible[6][9]: live \"e\", resumed \"\\u{0301}\" width 0",
+          "probe 2 active.visible[6][9]: live \"e\", resumed \"\\u{0301}\" width 0",
+          "probe 3 active.visible[6][9]: live \"e\", resumed \"\\u{0301}\" width 0",
+          "probe 4 active.visible[6][9]: live \"e\", resumed \"\\u{0301}\" width 0",
+          "probe 5 active.visible[6][9]: live \"e\", resumed \"\\u{0301}\" width 0",
+          "probe 6 active.visible[6][9]: live \"e\", resumed \"\\u{0301}\" width 0",
+          "probe 7 active.visible[6][9]: live \"e\", resumed \"\\u{0301}\" width 0"
+        ]
+      }
+    ]
+  },
+  "resize · wider and narrower beyond a pending wrap": {
+    "reason": "A combining mark with nothing to join leaves the cursor one column past a pending wrap. The replay places the cursor with CUP, which stops at the last column, so the resumed cursor is two columns back and the next character doesn't wrap.",
+    "thrush": [
+      {
+        "after steps": "0",
+        "at": "replay",
+        "differences": [
+          "cursor.column: live 21, resumed 19",
+          "probe 1 cursor.row: live 2, resumed 1",
+          "probe 1 cursor.column: live 1, resumed 20",
+          "probe 1 active.visible[1][19]: live \"t\", resumed \"\\u{0301}\" width 0",
+          "probe 1 active.visible[2].wrapped: live true, resumed false",
+          "probe 1 active.visible[2][0]: live \"\\u{0301}\" width 0, resumed \"w\"",
+          "probe 2 cursor.column: live 2, resumed 1",
+          "probe 2 replies: live ESC[3;3R ESCP1$r0m ESC\\ ESCP1$r1;8r ESC\\ ESCP1$r2 q ESC\\ ESC[?0u ESC[?0u ESC[?0u…, resumed ESC[3;2R ESCP1$r0m ESC\\ ESCP1$r1;8r ESC\\ ESCP1$r2 q ESC\\ ESC[?0u ESC[?0u ESC[?0u…",
+          "probe 2 active.visible[1][19]: live \"t\", resumed \"\\u{0301}\" width 0",
+          "probe 2 active.visible[2][0]: live \"\\u{0301}\" width 0, resumed \"x\"",
+          "probe 3 active.visible[1][19]: live \"t\", resumed \"\\u{0301}\" width 0",
+          "probe 3 active.visible[2][0]: live \"\\u{0301}\" width 0, resumed \"x\"",
+          "probe 4 active.visible[1][19]: live \"t\", resumed \"\\u{0301}\" width 0",
+          "probe 4 active.visible[2][0]: live \"\\u{0301}\" width 0, resumed \"x\"",
+          "probe 5 active.visible[1][19]: live \"t\", resumed \"\\u{0301}\" width 0",
+          "probe 5 active.visible[2][0]: live \"\\u{0301}\" width 0, resumed \"x\"",
+          "probe 6 active.visible[1][19]: live \"t\", resumed \"\\u{0301}\" width 0",
+          "probe 6 active.visible[2][0]: live \"\\u{0301}\" width 0, resumed \"x\"",
+          "probe 7 active.visible[1][19]: live \"t\", resumed \"\\u{0301}\" width 0",
+          "probe 7 active.visible[2][0]: live \"\\u{0301}\" width 0, resumed \"x\""
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "after steps": "0",
+        "at": "replay",
+        "differences": [
+          "cursor.column: live 21, resumed 19"
         ]
       }
     ]
