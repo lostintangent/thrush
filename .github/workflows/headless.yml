@@ -40,8 +40,6 @@ jobs:
         run: |
           scripts/build-app.sh proofs mac
           scripts/build-app.sh proofs simulator
-      - name: Check core imports and package dependencies
-        run: scripts/check-core.sh
       - name: Link the public Thrush product for iPhone and iPhone Simulator, and wrap the simulator sample
         run: |
           scripts/check-sample.sh device

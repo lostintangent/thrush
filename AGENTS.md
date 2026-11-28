@@ -4,7 +4,7 @@ Thrush is a general-purpose Swift terminal for macOS and iOS apps. [docs/plan.md
 
 ## Principles
 
-- The `ThrushCore` target uses only the Swift standard library. No Foundation, Darwin or third-party code.
+- The `ThrushCore` target uses only the Swift standard library. No Foundation, Darwin or third-party code. The Wasm build keeps it that way, because Embedded Swift for WASI has no Foundation or Darwin.
 - Add terminal behavior only when a named workflow or its recording needs it.
 - Every new operation lands with its correctness checkpoint and its `ThrushBench` workload in the same change.
 - ThrushCore is fast, correct and simple, and none of them is traded for another. The simplest, clearest design is the goal, and code that plain is also code people can learn from. Get speed from structure a reader would recognize, such as text runs, flat rows, a ring buffer and a table-driven parser, never from awkward or surprising code. Keep the few low-level techniques in the files [the emulator design](docs/emulator.md) names, explained where they live.
@@ -22,7 +22,7 @@ The product is Thrush. The folder, the GitHub repo and anything path-like are lo
 ## Shipping a change
 
 - Work on `main` in small commits. Stage only the paths you own, because teammates share this working tree.
-- Before committing, run the build, the tests and the core import check below.
+- Before committing, run the build and the tests below.
 - A change to what the iPhone view draws or how it lays out doesn't land until the full iPhone proof passes on its branch, unless the lead agrees a failure is already on `main`. Pushes skip that proof, so run it with `gh workflow run iphone-proofs.yml --ref <branch>`.
 - Commit messages use the imperative mood and end with the Copilot trailers.
 
@@ -34,7 +34,6 @@ Run from the repository root. Use the full Xcode toolchain for the Swift Testing
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 swift build
 swift test
-scripts/check-core.sh
 scripts/check-sample.sh
 scripts/check-websocket.sh
 scripts/check-workflows.sh
