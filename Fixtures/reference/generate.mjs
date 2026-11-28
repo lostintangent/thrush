@@ -16,99 +16,6 @@ const utf8 = s => Buffer.from(s, 'utf8');
 const base64 = bytes => Buffer.from(bytes).toString('base64');
 const focusReports = new Set(['\x1b[I', '\x1b[O']);
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-async function shellEdges() {
-  const events = [];
-  const append = (name, fields) => events.push({name, offsetMicroseconds: events.length * 1000, ...fields});
-  const output = (name, bytes, check = true) => append(name,{bytes:base64(bytes), checkpoint:check});
-  const resize = (columns, rows) => append('Resize requested grid',{resize:{columns, rows},checkpoint:true});
-  output('BOM before shell prompt', [0xef, 0xbb, 0xbf, 65, 66, ...utf8('\x1b[6n')]);
-  resize(6, 3);
-  resize(1, 2);
-  output('Minimum grid cursor report', utf8('\rAB\x1b[6n'));
-  resize(12, 4);
-  output('Colored log and wrap', utf8('\r\n\x1b[1;38;5;202;48;2;24;32;40m0001 build 界e\u0301\x1b[0m'));
-  output('Wide cell at right margin', utf8('\r\n12345678901界!'));
-  // Move below the soft wrap before reflow, like the prompt below a completed log.
-  output('Prompt below wrapped log', utf8('\r\n$ '));
-  resize(7, 4);
-  resize(12, 4);
-  output('RGB foreground and indexed background', utf8('\r\n\x1b[38;2;11;22;33;48;5;44minfo\x1b[0m'));
-  output('Alternate row before clipping', utf8('\x1b[?1049h\x1b[Hleft + right'));
-  resize(6, 4);
-  resize(12, 4);
-  output('Restore normal after clipping', utf8('\x1b[?1049l'));
-  output('Begin unknown OSC', utf8('\x1b]777;'), false);
-  output('Ignore long OSC payload', Buffer.alloc(16_384, 120), false);
-  output('Split ST before its final byte', utf8('\x1b'), false);
-  output('Recover from OSC at ST', utf8('\\ok\x1b[6n'));
-  output('Partial malformed UTF-8', [0xe2,0x82], false);
-  output('ASCII after malformed prefix', utf8('Z\x1b[6n'));
-  const action = (kind, value) => append(kind+' '+value, {action:{kind,value}});
-  for (const key of ['up','left','right','down','escape','tab','backspace','enter']) action('key',key);
-  action('paste','a\nb');
-  output('Editor input modes', utf8('\x1b[?1h\x1b[?2004h\x1b[?1004h\x1b[?25l\x1b[?12h'));
-  for (const key of ['up','left','right','down']) action('key',key);
-  action('paste','a\nb');
-  output('Shell input modes', utf8('\x1b[?1l\x1b[?2004l\x1b[?1004l\x1b[?25h\x1b[?12l\x1b[6n'));
-  for (const [parameter, name] of [
-    [1, 'Blinking block'], [2, 'Steady block'], [3, 'Blinking underline'],
-    [4, 'Steady underline'], [5, 'Blinking bar'], [6, 'Steady bar'],
-    [7, 'Unsupported odd cursor style'], [8, 'Unsupported even cursor style']
-  ]) output(name, utf8('\x1b[' + parameter + ' q'));
-  output('Enable default blink with an explicit steady cursor', utf8('\x1b[?12h\x1b[?12$p'));
-  output('Restore cursor defaults with zero', utf8('\x1b[0 q'));
-  output('Override the blinking default with steady underline', utf8('\x1b[4 q'));
-  output('Restore cursor defaults with omitted parameter', utf8('\x1b[ q'));
-  output('Restore steady shell cursor', utf8('\x1b[?12l'));
-  resize(5, 5);
-  output('Wide cells on the active wrapped line', utf8('\x1b[2J\x1b[Habc中DEF中ghi'));
-  resize(4, 5);
-  output('Commit the clipped log line', utf8('\r\n'));
-  resize(8, 5);
-  const osc = body => utf8('\x1b]' + body + '\x07');
-  const ansiQuery = '4;' + Array.from({length:16}, (_, i) => i + ';?').join(';');
-  output('Indexed text before host palette changes', utf8('\r\n\x1b[31;44mwarn\x1b[0m'));
-  output('Default foreground and background', osc('10;?;?'));
-  output('Default ANSI colors', osc(ansiQuery));
-  output('Extended palette limits', osc('4;16;?;231;?;232;?;255;?'));
-  output('Skip an out-of-range index between valid indexes', osc('4;1;?;256;?;15;?'));
-  output('Ignore a nonnumeric index and unsupported color query', Buffer.concat([osc('4;no;?'), osc('13;?')]));
-  output('Cancel foreground query before its terminator', utf8('\x1b]10;?\x18'));
-  output('Cancel indexed query before its terminator', utf8('\x1b]4;1;?\x1a'));
-  const custom = {
-    foreground:'#d9e6f1', background:'#122434',
-    ansi:['#091321','#a64152','#25835b','#b2832c','#4277aa','#98619b','#367d81','#acb8c2',
-          '#566d7a','#db697a','#61b985','#d6ae52','#739cdd','#c68cc2','#71b8c4','#e6f1ff']
-  };
-  output('Begin foreground query before host changes the palette', utf8('\x1b]10;?'), false);
-  append('Host applies custom palette and finishes the query', {palette:custom,bytes:base64([7]),checkpoint:true});
-  output('Custom ANSI colors', osc(ansiQuery));
-  output('Custom default background before split ST', utf8('\x1b]11;?'));
-  output('Escape in custom background query terminator', utf8('\x1b'));
-  output('Finish custom background query terminator', utf8('\\'));
-  output('Custom foreground and background', osc('10;?;?'), false);
-  const reversed = {foreground:custom.background, background:custom.foreground, ansi:[...custom.ansi].reverse()};
-  append('Host reverses palette and queries both defaults', {
-    palette:reversed, bytes:base64(osc('10;?;?')), checkpoint:true
-  });
-  output('Reversed ANSI colors', osc(ansiQuery));
-  output('Extended colors with reversed ANSI palette', osc('4;16;?;231;?;232;?;255;?'));
-  output('SGR with indexed and RGB subparameters', utf8('\r\n\x1b[38:5:44;48:2::10:20:30;1mA\x1b[38:7:1;92;22mB\x1b[0m'));
-  resize(8, 3);
-  output('Erase the line through the cursor', utf8('\x1b[2J\x1b[Habove\r\nabcdef\x1b[2;3H\x1b[44m\x1b[1K\x1b[0m'));
-  output('Erase the display through the cursor', utf8('\x1b[3;1Huvwxyz\x1b[3;3H\x1b[41m\x1b[1J\x1b[0m'));
-  // Replay the recorded Readline session on a clean viewport at its actual PTY size.
-  const capture = await readFile(new URL('shell-and-vim/bash-display.capture.json', import.meta.url));
-  const display = JSON.parse(capture);
-  resize(display.columns, display.rows);
-  output('Clear viewport for Bash', utf8('\x1b[2J\x1b[H'));
-  const offset = events.at(-1).offsetMicroseconds;
-  for (const event of display.events) {
-    events.push({...event, offsetMicroseconds:offset + event.offsetMicroseconds,
-      reply:event.reply ?? ''});
-  }
-  return {name:'shell-edges', columns:1, rows:2, events, captureSHA256:sha256(capture)};
-}
 // A short shell transcript whose reads split a mode, a query, a UTF-8 scalar and a string terminator.
 // The offsets are its delivery schedule, in microseconds from attach.
 function firstBytes() {
@@ -283,14 +190,9 @@ function verifyHighlighting(theme, events, cells, lines) {
 async function generate(path) {
   const name = path.replace(/^phone\//, '');
   const directory = workflows.includes(name) ? 'workflows/' : name.startsWith('vim-swift-') ? 'styled-vim/' : 'shell-and-vim/';
-  const capture = name === 'zsh-clear' ? 'conformance/programs/zsh-clear.capture.json' : directory + path + '.capture.json';
-  const captureBytes = ['first-bytes','shell-edges','prompt-bom','hardware-keys','pointer-input'].includes(name) ? null
-    : await readFile(new URL(capture, import.meta.url));
-  const recording = captureBytes ? JSON.parse(captureBytes) : name === 'prompt-bom'
-    ? {name, columns:80, rows:24, events:[{name:'BOM before shell prompt',offsetMicroseconds:0,
-        bytes:base64(Buffer.concat([Buffer.from([0xef,0xbb,0xbf]),utf8('thrush$ \x1b[6n')])),checkpoint:true}]}
-    : name === 'first-bytes' ? firstBytes() : name === 'pointer-input' ? pointerInput()
-    : name === 'hardware-keys' ? hardwareKeys() : await shellEdges();
+  const synthetic = {'first-bytes':firstBytes, 'hardware-keys':hardwareKeys, 'pointer-input':pointerInput}[name];
+  const captureBytes = synthetic ? null : await readFile(new URL(directory + path + '.capture.json', import.meta.url));
+  const recording = captureBytes ? JSON.parse(captureBytes) : synthetic();
   let replies, keyboard, predatesFlags = false;
   const open = (columns, rows) => {
     const t = terminal(columns, rows);
@@ -370,7 +272,7 @@ async function generate(path) {
   const overlay = recording.overlay;
   const vimReplay = name === 'vim-resume' ? {sourceCaptureSHA256:overlay.sourceCaptureSHA256,
     serializedSHA256:overlay.serializedSHA256} : undefined;
-  const json = {version:1, name, reference, captureSHA256:captureBytes ? sha256(captureBytes) : recording.captureSHA256, vimReplay,
+  const json = {version:1, name, reference, captureSHA256:captureBytes ? sha256(captureBytes) : undefined, vimReplay,
     vimBackground:recording.vimBackground, columns:recording.columns,rows:recording.rows,cells:cells.values,lines:lines.values,events};
   // Keep each checkpoint or recorded read on its own line to make diffs reviewable.
   const { cells:cellList, lines:rowList, events:eventList, ...header } = json;
@@ -382,8 +284,8 @@ async function generate(path) {
   console.log(path, events.length, sha256(data));
 }
 const workflows = ['shell-workflow', 'vim-resume', 'codex-session'];
-const all = ['first-bytes', 'shell-log', 'vim-edit', 'shell-edges', 'prompt-bom', 'vim-swift-dark', 'vim-swift-light', 'hardware-keys','pointer-input', 'zsh-clear', ...workflows,
-  'phone/vim-resume'];
+const all = ['first-bytes', 'shell-log', 'vim-edit', 'vim-swift-dark', 'vim-swift-light', 'hardware-keys', 'pointer-input',
+  ...workflows, 'phone/vim-resume'];
 const requested = process.argv.slice(2);
 for (const path of requested.length ? requested : all) {
   assert(all.includes(path), 'Unknown recording: ' + path);

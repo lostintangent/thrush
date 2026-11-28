@@ -4,19 +4,15 @@ The `*.capture.json` files contain real reads, writes and window changes from di
 
 - **shell-log** runs Clang on a scratch translation unit with 1,030 separate headers. The build logger numbers and colors each actual include trace. Header paths contain CJK, combining text and occasional longer components. The logger checks that the compiler visited the expected headers in order and produced a nonempty object. The shell starts with headers 0001–1030 on the 80 × 24 grid. It resizes to 40 × 32, then 80 × 14. At 80 × 14 it compiles another 640 headers (1031–1670) before resizing back to 80 × 24. It compiles a final 24 headers (1671–1694) before opening Vim and repeating the same resizes on the alternate screen.
 - **vim-edit** opens a two-line scratch file, enters Insert mode, pastes text containing a wide character and a combining mark, exits Insert mode, resizes, saves and returns to the shell. The recorder checks the saved file contents and the return of the original prompt before retaining the trace.
-- **shell-edges** combines a scripted transcript with an interactive Bash display recording. It covers the two-column minimum, pending-wrap cursor reports, reflow next to wide cells, foreground and background colors, alternate-screen clipping, an interrupted UTF-8 scalar, a 16 KiB unknown OSC split at its terminator, mode-dependent arrows and bracketed paste.
 - **first-bytes** is a scripted 80 × 24 shell transcript whose reads split a cursor-key mode, a cursor query, a UTF-8 scalar and an OSC terminator. It also overwrites through a backspace and presses Up in both cursor-key modes. Each event's offset is its delivery time from attach.
-- **prompt-bom** starts a fresh 80 × 24 terminal with `EF BB BF`, the eight printable bytes of `thrush$ `, and a cursor query. The reference reports row 1, column 9.
 
 The reference generator checks that all three normal-screen resizes start with 1,000 history rows and that the shell again has 1,000 before Vim starts. The active normal history after each resize is 1,000, 496 and 990 rows respectively. On the alternate screen, active history remains empty. The saved normal buffer has 1,000, 1,000 and 497 rows before those alternate resizes. After returning to the shell it has 487 rows.
 
 At startup, each recorded Vim issues two cursor reports and a secondary device-attributes query. The live reference sends `ESC [ 2 ; 2 R`, `ESC [ 3 ; 1 R` and `ESC [ > 0 ; 276 ; 0 c` in sequence. Vim then requests the cursor-blink setting with `CSI ? 12 $ p` and receives `CSI ? 12 ; 2 $ y`. On the same startup read, OSC 11 and OSC 10 receive the default black background and white foreground, respectively. The pinned browser handler formats these as `rgb:0000/0000/0000` and `rgb:ffff/ffff/ffff`, terminated with ST. The server-only headless package omits color replies. The DCS termcap probes produced zero reply bytes. Vim saved the scratch file and returned to the prompt with these exchanges.
 
-The small shell recording also checks erasing from the beginning of a line or display through the cursor. It records each visible cell, including the erase background and the text after the cursor.
-
 ## Bash line edits and formatted output
 
-The last part of `shell-edges` replays `bash-display.capture.json`. It was recorded on a 16 × 25 PTY with GNU Bash 5.3.9, `TERM=xterm-256color`, a fresh home and Readline’s Emacs bindings. On two fresh prompts the recorder types `abcdef` and presses Ctrl-B three times. Each Ctrl-B produces one backspace on the PTY. Bash then emits a delete-character sequence for Ctrl-D and an insert-character sequence followed by `X` for the typed insertion. Ctrl-C cancels each edited command.
+The `bash-display` [program case](../conformance/README.md) replays `bash-display.capture.json`. It was recorded on a 16 × 25 PTY with GNU Bash 5.3.9, `TERM=xterm-256color`, a fresh home and Readline’s Emacs bindings. On two fresh prompts the recorder types `abcdef` and presses Ctrl-B three times. Each Ctrl-B produces one backspace on the PTY. Bash then emits a delete-character sequence for Ctrl-D and an insert-character sequence followed by `X` for the typed insertion. Ctrl-C cancels each edited command.
 
 | Checkpoint | PTY output bytes | xterm visible row | Cursor (row, column), zero-based |
 | --- | --- | --- | --- |
@@ -25,11 +21,11 @@ The last part of `shell-edges` replays `bash-display.capture.json`. It was recor
 | Literal tab stop | `name`, `09`, `value` | `name    value` | (6, 13) |
 | Erased progress line | `progress...`, `0D 1B 5B 32 4B`, `Done` | `Done` | (12, 4) |
 
-Bash runs `printf 'name\tvalue'` and `printf 'progress...\r\033[2KDone'`. After each command, a silent `read -rsn1` waits for one input byte so xterm can record the line and cursor before Bash prints the next prompt. The recording’s `captureSHA256` identifies this raw Bash recording. Regenerate the four checkpoints offline from the committed bytes with the command below. Run the Python command first only to collect a new live recording.
+Bash runs `printf 'name\tvalue'` and `printf 'progress...\r\033[2KDone'`. After each command, a silent `read -rsn1` waits for one input byte so xterm can record the line and cursor before Bash prints the next prompt. Regenerate the case’s four checkpoints offline from the committed bytes with the second command below. Run the Python command first only to collect a new live recording.
 
 ```sh
 python3 Fixtures/reference/shell-and-vim/capture-display.py --bash /opt/homebrew/bin/bash
-bun Fixtures/reference/generate.mjs shell-edges
+scripts/check-conformance.sh --write
 ```
 
 ## Reproduce the reference files
@@ -53,8 +49,8 @@ The reference doesn't know the kitty keyboard protocol, so the generator follows
 
 `normalHistoryRowsBefore` and `historyRowsBefore` record the normal-buffer and active-buffer counts immediately before each resize.
 
-Every checkpoint stores the renderer's effective cursor `shape` and `blink`. The separate `modes.cursorBlink` field records the option that mode query 12 reports. The `shell-edges` cursor sequence exercises all six DECSCUSR styles, the blink option while a style is active, and explicit-zero and omitted-parameter resets. The pinned xterm also retains the preceding shape for parameters 7 and 8 and applies their odd/even blink setting.
+Every checkpoint stores the renderer's effective cursor `shape` and `blink`. The separate `modes.cursorBlink` field records the option that mode query 12 reports.
 
-A host `palette` event supplies foreground and background as `#rrggbb` plus an `ansi` array in index order (0–15). Apply the palette before the bytes in that event. Shell edge cases start with browser xterm defaults, apply a custom host palette during a partial foreground query, then swap foreground/background and reverse the 16 ANSI entries. Every query comes from the pinned browser handler. The edge cases cover OSC 4 pairs, extended indexes 16–255, a chained OSC 10/11 query, BEL and split ST terminators, cancellation by CAN/SUB, and unsupported indexes. Stored indexed cells retain their indexes through host palette changes.
+A host `palette` event supplies foreground and background as `#rrggbb` plus an `ansi` array in index order (0–15). Apply the palette before the bytes in that event.
 
 A checkpoint has the shape the [conformance cases](../conformance/state.mjs) use, without `replies`, since each event carries its own. It holds the grid size, cursor, active buffer, modes and title, every history and visible line in display order, and the normal screen behind an alternate one. The file's two tables intern the lines. A cell is `[text, width, style]`, a line is its wrap flag, 0 or 1, followed by its cells' indexes, and a checkpoint names each line by its index. A line omits its trailing blank cells. Empty cells, printed spaces and wide continuation cells differ in text or width, so each stays distinct. Lines stop at the active grid width, including on the alternate screen.
