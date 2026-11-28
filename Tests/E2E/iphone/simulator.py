@@ -28,6 +28,8 @@ APP_ID = "app.thrush.e2e"
 PIXEL_CHECKED_TESTS = {"glyphs", "shell", "editor", "prompt"}
 SPINNER_TESTS = ("spinner-opening", "spinner-reconnecting")
 TERMINAL_TESTS = PIXEL_CHECKED_TESTS | {"log", "vim", "styles", "colors", "links"}
+# Tests that capture and check their own evidence rather than one frame.
+WORKLOADS = {"cursor-spinners", *SPINNER_TESTS, "text-blink", "program-colors", "under-bars"}
 TEXT_CHECKER = ROOT / ".build/e2e/visible-text"
 PHONE = "iPhone Duo"
 
@@ -470,17 +472,17 @@ def prepare_workflow_phone(device, app, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True, help="An empty directory for captures, metadata, logs and video.")
-    parser.add_argument("--test", default="", help="A test, 'cursor-spinners' for opening and reconnecting, 'text-blink' for blinking and concealed text, 'program-colors' for colors a program sets, or 'under-bars' for the view beneath a navigation bar. Leave empty for the full rendering test.")
+    parser.add_argument("--test", default="", help="A terminal test to capture alone, or 'cursor-spinners' for opening and reconnecting, 'text-blink' for blinking and concealed text, 'program-colors' for colors a program sets, or 'under-bars' for the view beneath a navigation bar. Leave empty for the full rendering test.")
     parser.add_argument("--layout-only", action="store_true", help="Save a stable named-test layout without screenshot IO.")
     parser.add_argument("--appearance", choices=("dark", "light"), default="dark")
     parser.add_argument("--orientation", choices=("portrait", "landscape"), default="portrait")
     parser.add_argument("--keyboard", choices=("visible", "hidden", "any"), default="any")
     args = parser.parse_args()
-    if args.test and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,64}", args.test):
-        parser.error("A test name must contain only letters, digits, underscores or hyphens.")
+    if args.test and args.test not in TERMINAL_TESTS | WORKLOADS:
+        parser.error(f"Unknown test {args.test}. Choose one of {', '.join(sorted(TERMINAL_TESTS | WORKLOADS))}.")
     if args.layout_only and not args.test:
         parser.error("--layout-only requires a named test and provides native metadata only.")
-    if args.test in {"cursor-spinners", *SPINNER_TESTS, "text-blink", "program-colors", "under-bars"} and args.layout_only:
+    if args.test in WORKLOADS and args.layout_only:
         parser.error("The named workload produces its own evidence.")
     os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
     out = args.output.resolve()
