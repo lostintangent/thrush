@@ -2,6 +2,7 @@ import CryptoKit
 import Dispatch
 import Foundation
 import ThrushCore
+import ThrushFixtures
 
 struct BenchmarkGrid: Hashable, Encodable, CustomStringConvertible {
     let columns: Int
@@ -45,7 +46,9 @@ struct BulkText: Encodable {
                     let start = DispatchTime.now().uptimeNanoseconds
                     let reply = terminal.write(chunk)
                     let elapsed = DispatchTime.now().uptimeNanoseconds - start
-                    guard reply.isEmpty else { throw BenchmarkError("Unexpected bulk-text reply at \(grid).") }
+                    guard reply.isEmpty else {
+                        throw BenchmarkError("Bulk text reply at \(grid): expected none, got \(Checkpoint.printable(reply))")
+                    }
                     if pass > 0 {
                         samples.append(elapsed)
                         applied += chunk.count

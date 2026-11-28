@@ -172,11 +172,17 @@ struct HeadlessRecording: Encodable {
                     result.appliedBytes += bytes.count
                 }
                 if item.range.upperBound == event.bytes.count {
-                    guard reply == event.reply else { throw BenchmarkError("Reply mismatch at \(event.name).") }
+                    guard reply == event.reply else {
+                        throw BenchmarkError("\(event.name) reply in \(fixture.name): expected "
+                                             + "\(Checkpoint.printable(event.reply)), got \(Checkpoint.printable(reply))")
+                    }
                     result.replyBytes += reply.count
                     reply.removeAll(keepingCapacity: true)
                     if let encoded = event.encodedInput(using: terminal) {
-                        guard encoded == event.input else { throw BenchmarkError("Input mismatch at \(event.name).") }
+                        guard encoded == event.input else {
+                            throw BenchmarkError("\(event.name) input in \(fixture.name): expected "
+                                                 + "\(Checkpoint.printable(event.input)), got \(Checkpoint.printable(encoded))")
+                        }
                         result.encodedInputBytes += encoded.count
                     }
                     if checkReference { try event.verify(terminal) }

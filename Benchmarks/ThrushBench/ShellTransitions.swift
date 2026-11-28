@@ -76,7 +76,11 @@ struct ShellTransitions: Encodable {
               !fresh.modes.bracketedPaste, fresh.rows.allSatisfy({ $0.text.isEmpty }) else {
             throw BenchmarkError("Shell transition did not restore a fresh screen, cursor and input modes.")
         }
-        guard terminal.write(prompt.bytes) == prompt.reply else { throw BenchmarkError("Unexpected shell prompt reply.") }
+        let reply = terminal.write(prompt.bytes)
+        guard reply == prompt.reply else {
+            throw BenchmarkError("Shell prompt reply: expected \(Checkpoint.printable(prompt.reply)), "
+                                 + "got \(Checkpoint.printable(reply))")
+        }
         let drawn = terminal.snapshot()
         guard drawn.rows[0].text == promptText, drawn.rows.dropFirst().allSatisfy({ $0.text.isEmpty }),
               drawn.cursorRow == 0, drawn.cursorColumn == promptText.utf8.count, drawn.modes.bracketedPaste, drawn.history.count == history.count else {
