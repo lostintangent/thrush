@@ -113,13 +113,14 @@ def disposable_phone(out):
         device = str(uuid.UUID(sim("create", name, device_type, chosen["identifier"]).stdout.strip())).upper()
         save(out / "device.json", dict(device=device, deviceType=device_type, runtime=chosen["identifier"],
                                             version=chosen["version"], build=chosen.get("buildversion")))
+        # A new phone can cover any of its keyboards with the slide-to-type introduction.
+        preferences = Path.home() / "Library/Developer/CoreSimulator/Devices" / device / "data/Library/Preferences"
+        with (preferences / "com.apple.keyboard.preferences.plist").open("wb") as f:
+            plistlib.dump(dict(DidShowContinuousPathIntroduction=True), f)
         print(f"Booting {device} and waiting for system services", flush=True)
         with (out / "boot.log").open("w") as log:
             subprocess.run(["xcrun", "simctl", "bootstatus", device, "-b"], stdout=log, stderr=subprocess.STDOUT,
                            timeout=300, check=True)
-        # A new phone can cover any of its keyboards with the slide-to-type introduction.
-        sim("spawn", device, "defaults", "write", "com.apple.keyboard.preferences",
-            "DidShowContinuousPathIntroduction", "-bool", "true", timeout=60)
         print(f"Boot finished for {device}", flush=True)
         yield device
     except BaseException:
