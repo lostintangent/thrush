@@ -41,15 +41,16 @@ extension Terminal {
         writer.position(row: buffer.row, column: buffer.column, in: buffer)
         var paintedEdge = false
         if !followsText && buffer.column >= size.columns {
-            // A style or character-set control can leave the cursor just past the margin.
-            // Paint the edge in replace mode with ASCII still active, then apply the controls.
-            paintedEdge = writer.finishGlyph(in: buffer, insert: false)
+            // A style or character-set control can leave the cursor just past the margin. Paint the edge in
+            // replace mode with ASCII still active, unless a restored set is, then apply the controls.
+            let printing = restoredSet ? characterSets.active : CharacterSet.ascii
+            paintedEdge = writer.finishGlyph(in: buffer, insert: false, characterSet: printing)
         }
         writer.setModes(modes)
         if !restoredSet { writer.setCharacterSets(characterSets) }
         writer.setStyle(style)
         if followsText {
-            writer.finishGlyph(in: buffer, insert: modes.insert)
+            writer.finishGlyph(in: buffer, insert: modes.insert, characterSet: characterSets.active)
             writer.setStyle(style)
         } else {
             // An ignored SGR preserves the current style and pending wrap while ending the run of text.
@@ -206,9 +207,10 @@ extension Terminal {
             output += csi + "\(row - originTop + 1);\(min(column, buffer.size.columns - 1) + 1)H"
         }
 
-        /// Prints the character that ends at the cursor, and returns whether there was one.
+        /// Prints the character that ends at the cursor in the client's active character set, and returns
+        /// whether there was one.
         @discardableResult
-        mutating func finishGlyph(in buffer: Buffer, insert: Bool) -> Bool {
+        mutating func finishGlyph(in buffer: Buffer, insert: Bool, characterSet: CharacterSet) -> Bool {
             let row = buffer.visible[buffer.row]
             guard buffer.column > 0 else { return false }
             var start = min(buffer.column, buffer.size.columns) - 1
@@ -219,7 +221,9 @@ extension Terminal {
             if insert { output += csi + "\(max(1, cell.width))P" }
             setStyle(cell.style)
             if cell.width == 0 { output += csi + "999m" }
-            output += cell.text
+            output.unicodeScalars.append(contentsOf: cell.text.unicodeScalars.map {
+                characterSet.source(of: $0) ?? $0
+            })
             return true
         }
 

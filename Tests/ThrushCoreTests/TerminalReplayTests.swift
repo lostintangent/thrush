@@ -122,6 +122,7 @@ private struct ReplayFailure: Error, CustomStringConvertible {
          e + "[?u" + e + "[<u" + e + "[?u" + e + "[?1049h" + e + "[?u" + e + "[<u" + e + "[?uZ"),
         (6, e + "[>1u" + e + "[?1049h" + e + "[=5u", e + "[?u" + e + "[?1049l" + e + "[?u" + e + "[<u" + e + "[?uZ"),
         (5, e + "[1;5Ht" + e + "[m\u{0301}", "Z"),
+        (6, e + "(4]", "\u{0301}" + e + "[2bZ"),
     ]
     for (cols, prefix, suffix) in cases {
         assertContinuation(.init(columns: cols, rows: 3), prefix: Array(prefix.utf8), suffix: Array(suffix.utf8))
@@ -142,6 +143,7 @@ private struct ReplayFailure: Error, CustomStringConvertible {
         (6, e + "[1;4H界", .init(columns: 5, rows: 3)),
         (10, e + "[44mabcdefgh" + e + "[mxy", .init(columns: 5, rows: 3)),
         (10, e + "[1;8H" + e + "[31mxy" + e + "[mz", .init(columns: 6, rows: 3)),
+        (20, "abc" + e + "(0q", .init(columns: 4, rows: 3)),
         (20, e + "[2;1H" + e + "[41m" + String(repeating: "R", count: 19) + e + "[m" + e + "[3;1H"
             + String(repeating: "q", count: 90) + e + "[1;1Habc", .init(columns: 30, rows: 6)),
     ]

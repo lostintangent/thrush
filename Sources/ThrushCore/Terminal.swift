@@ -172,10 +172,12 @@ public struct Terminal: Sendable {
         guard size != screen.size else { return }
         screen.resize(to: size)
         // Narrowing can clamp the cursor and reflow can move its line, so the run of text continues only where
-        // printing could have left it, with a character in the pen ending at the cursor. A replay prints it again.
+        // printing could have left it, with a character in the pen and character set ending at the cursor.
+        // A replay prints it again.
         if followsText, let (column, cell) = precedingCharacter {
             followsText = !cell.text.isEmpty && cell.width > 0 && cell.style == style
                 && column + cell.width == min(screen.column, size.columns)
+                && cell.text.unicodeScalars.allSatisfy { characterSets.active.source(of: $0) != nil }
         } else {
             followsText = false
         }
