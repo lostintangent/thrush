@@ -1,19 +1,19 @@
 # Measuring the packaged renderer
 
-Build the Mac [proofs app](../docs/proofs.md) and run its Release benchmark from a logged-in graphical session. The benchmark opens a real window, measures the drawable presentations, then closes it. It runs without a WebSocket peer.
+Build the Mac [end-to-end test app](../docs/proofs.md) and run its Release benchmark from a logged-in graphical session. The benchmark opens a real window, measures the drawable presentations, then closes it. It runs without a WebSocket server.
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-scripts/build-app.sh proofs mac
-.build/proofs/mac/Thrush.app/Contents/MacOS/ThrushProofs --benchmark .build/benchmarks/render.json
+scripts/build-app.sh e2e mac
+.build/e2e/mac/Thrush.app/Contents/MacOS/ThrushE2E --benchmark .build/benchmarks/render.json
 python3 Benchmarks/check-render-report.py .build/benchmarks/render.json
 ```
 
-The simulator uses the same Release workload. Supply the UDID of a booted iPhone. The script installs the packaged proofs app and briefly opens Settings on that simulator to exercise the app's background transition.
+The simulator uses the same Release workload. Supply the UDID of a booted iPhone. The script installs the packaged end-to-end test app and briefly opens Settings on that simulator to exercise the app's background transition.
 
 ```sh
-scripts/build-app.sh proofs simulator
-Tests/ThrushProofs/benchmark-simulator.sh "$udid" .build/proofs/simulator/Thrush.app .build/benchmarks/render-simulator.json
+scripts/build-app.sh e2e simulator
+Tests/E2E/benchmark-simulator.sh "$udid" .build/e2e/simulator/Thrush.app .build/benchmarks/render-simulator.json
 ```
 
 The first update draws every row with indexed cyan, default text, single-column digits, a CJK ideograph and a color emoji. The six-cell prefix is `A翼🐦Z`. Ten rounds follow. Each moves the cursor, replaces text on one row, scrolls a line into the bottom of the viewport and repaints the full grid. Every warm round uses the same glyphs and styles. The script verifies the input stream's SHA-256 independently from the emulator and checks the dirty rows, glyph uploads and monotonic screen generations.

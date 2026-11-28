@@ -15,15 +15,15 @@ jobs:
           - proof: rendering
           - proof: interactions
           - proof: links
-          - { scene: cursor-spinners, appearance: dark }
-          - { scene: cursor-spinners, appearance: light }
-          - scene: program-colors
-          - scene: text-blink
-          - scene: under-bars
+          - { test: cursor-spinners, appearance: dark }
+          - { test: cursor-spinners, appearance: light }
+          - test: program-colors
+          - test: text-blink
+          - test: under-bars
     uses: ./.github/workflows/iphone-proofs.yml
     with:
       proof: ${{ matrix.proof || 'rendering' }}
-      scene: ${{ matrix.scene || '' }}
+      test: ${{ matrix.test || '' }}
       appearance: ${{ matrix.appearance || '' }}
 
   mac:

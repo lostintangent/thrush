@@ -75,7 +75,7 @@ On a system appearance change or a user theme edit, apply one resolved palette t
 
 ## Ember, a custom theme
 
-An app can replace the palette and keep the built-in type and grid. The proofs app shows Ember, a warm palette, as the last step of its Mac `--cycle-appearance` run. Default text reaches 13.80:1 and selected text 5.22:1. Its ANSI colors are in the next table.
+An app can replace the palette and keep the built-in type and grid. The end-to-end test app shows Ember, a warm palette, as the last step of its Mac `--cycle-appearance` run. Default text reaches 13.80:1 and selected text 5.22:1. Its ANSI colors are in the next table.
 
 | Token | sRGB value |
 | --- | --- |

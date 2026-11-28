@@ -1,20 +1,20 @@
 # Real PTY workflows in the sample app
 
-The Release Mac or iPhone Simulator app connects to the package’s standalone `ThrushServer` on loopback. The native responder types, pastes, navigates and copies through the same terminal view an app embeds. A loopback relay forwards the original WebSocket messages and gives each output frame to the pinned independent reference emulator. At each checkpoint the native driver compares the model and the rendered generation against the reference at the view’s actual grid. It also verifies the session’s received and applied byte counts. [Native checkpoint driver](../Tests/ThrushProofs/App/WorkflowDriver.swift)
+The Release Mac or iPhone Simulator app connects to the package’s standalone `ThrushServer` on loopback. The native responder types, pastes, navigates and copies through the same terminal view an app embeds. A loopback relay forwards the original WebSocket messages and gives each output frame to the pinned independent reference emulator. At each checkpoint the native driver compares the model and the rendered generation against the reference at the view’s actual grid. It also verifies the session’s received and applied byte counts. [Native checkpoint driver](../Tests/E2E/App/WorkflowDriver.swift)
 
 From the repository root, set `DEVELOPER_DIR` to the full Xcode toolchain. Supply the path to GNU Bash 5 or later and the native Codex CLI 0.166.0. Each output directory must be new or empty.
 
 ```sh
-python3 -B Tests/ThrushProofs/launch.py --platform mac --appearance dark \
+python3 -B Tests/E2E/launch.py --platform mac --appearance dark \
   --bash /opt/homebrew/bin/bash --codex-bin /path/to/codex \
   --output .build/benchmarks/live-mac
 
-python3 -B Tests/ThrushProofs/launch.py --platform simulator --appearance dark \
+python3 -B Tests/E2E/launch.py --platform simulator --appearance dark \
   --bash /opt/homebrew/bin/bash --codex-bin /path/to/codex \
   --output .build/benchmarks/live-iphone
 ```
 
-The launcher builds the [proofs app](../docs/proofs.md), which mounts the sample's window, starts a private server and removes its shell workspace after the run. The simulator launcher opens the system keyboard in a throwaway prompt before testing the terminal, accessory controls and keyboard letter rows on screen. It deletes its disposable iPhone after the run.
+The launcher builds the [end-to-end test app](../docs/proofs.md), which mounts the sample's window, starts a private server and removes its shell workspace after the run. The simulator launcher opens the system keyboard in a throwaway prompt before testing the terminal, accessory controls and keyboard letter rows on screen. It deletes its disposable iPhone after the run.
 
 The default runs shell, Vim, Codex and lifecycle. Use `--workflow recovery` for a separate 8 MiB backpressure run, or select an individual flow by name. Use `--appearance light` for the light palette. The hosted workflow verifies the Codex executable against its release checksum. [Hosted workflow](../.github/workflows/live-pty.yml)
 
@@ -45,4 +45,4 @@ Vim’s block cursor remained visible at row 0, column 9, and both apps saved th
 
 The lifecycle traces matched frame by frame across five attachments on each platform, with 728 bytes applied on Mac and 814 on iPhone. Both shells survived a brief detach and takeover, and each orphan expired after its 30-second deadline. Each final screen preserved the shell’s last output through exit. Both recovery runs displayed the repaired screen and confirmed new input on the same socket.
 
-To verify Mac window lifetime on an unlocked desktop, run `python3 Tests/ThrushProofs/check-window.py --output .build/window-check` with an empty output directory. The driver covers, minimizes and hides the window for over 30 seconds apiece. The server’s shell wrapper records the original PID independently. The hosted Mac retained one shell and one connection through 32.000 seconds covered, 32.022 seconds minimized and 32.005 seconds hidden. The shell continued printing ticks throughout, with zero hidden Metal submissions. On reveal, the view displayed the latest generation in each case. The hosted job also sampled the standalone server for five seconds during live ticks. [Hosted run and sample](https://github.com/lostintangent/thrush/actions/runs/45673878161)
+To verify Mac window lifetime on an unlocked desktop, run `python3 Tests/E2E/check-window.py --output .build/window-check` with an empty output directory. The driver covers, minimizes and hides the window for over 30 seconds apiece. The server’s shell wrapper records the original PID independently. The hosted Mac retained one shell and one connection through 32.000 seconds covered, 32.022 seconds minimized and 32.005 seconds hidden. The shell continued printing ticks throughout, with zero hidden Metal submissions. On reveal, the view displayed the latest generation in each case. The hosted job also sampled the standalone server for five seconds during live ticks. [Hosted run and sample](https://github.com/lostintangent/thrush/actions/runs/45673878161)

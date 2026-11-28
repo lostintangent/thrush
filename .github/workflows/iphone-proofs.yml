@@ -8,32 +8,32 @@ on:
         type: choice
         options: [rendering, interactions, swipes, links]
         default: rendering
-      scene:
-        description: A registered scene for the rendering proof to capture alone
+      test:
+        description: A registered test for the rendering run to capture alone
         type: string
         default: ""
       appearance:
-        description: dark or light, for a scene that takes one (dark when empty)
+        description: dark or light, for a test that takes one (dark when empty)
         type: string
         default: ""
       orientation:
-        description: Native orientation for a scene
+        description: Native orientation for a test
         type: choice
         options: [portrait, landscape]
         default: portrait
       keyboard:
-        description: Expected software keyboard for a scene
+        description: Expected software keyboard for a test
         type: choice
         options: [any, visible, hidden]
         default: any
       layout_only:
-        description: Measure a scene's settled keyboard and grid
+        description: Measure a test's settled keyboard and grid
         type: boolean
         default: false
   workflow_call:
     inputs:
       proof: { type: string, default: rendering }
-      scene: { type: string, default: "" }
+      test: { type: string, default: "" }
       appearance: { type: string, default: "" }
 
 permissions:
@@ -41,7 +41,7 @@ permissions:
 
 jobs:
   proof:
-    name: iPhone ${{ inputs.scene || inputs.proof }}
+    name: iPhone ${{ inputs.test || inputs.proof }}
     runs-on: xcode-27
     timeout-minutes: 50
     env:
@@ -56,33 +56,33 @@ jobs:
       - name: Run the proof on a fresh iPhone Duo simulator
         env:
           PROOF: ${{ inputs.proof }}
-          SCENE: ${{ inputs.scene }}
+          TEST: ${{ inputs.test }}
           APPEARANCE: ${{ inputs.appearance }}
           ORIENTATION: ${{ inputs.orientation }}
           KEYBOARD: ${{ inputs.keyboard }}
           LAYOUT_ONLY: ${{ inputs.layout_only }}
         run: |
-          out="$RUNNER_TEMP/proof"
+          out="$RUNNER_TEMP/e2e"
           case "$PROOF" in
             rendering)
-              flags=(--scene "$SCENE" --appearance "${APPEARANCE:-dark}" --orientation "${ORIENTATION:-portrait}" --keyboard "${KEYBOARD:-any}")
+              flags=(--test "$TEST" --appearance "${APPEARANCE:-dark}" --orientation "${ORIENTATION:-portrait}" --keyboard "${KEYBOARD:-any}")
               if [[ "$LAYOUT_ONLY" == true ]]; then flags+=(--layout-only); fi
-              python3 Tests/ThrushProofs/simulator.py --output "$out" "${flags[@]}" ;;
-            interactions) python3 Tests/ThrushProofs/run.py --output "$out" ;;
-            swipes | links) python3 Tests/ThrushProofs/run.py --output "$out" "--$PROOF-only" ;;
+              python3 Tests/E2E/simulator.py --output "$out" "${flags[@]}" ;;
+            interactions) python3 Tests/E2E/run.py --output "$out" ;;
+            swipes | links) python3 Tests/E2E/run.py --output "$out" "--$PROOF-only" ;;
             *) echo "::error::Unknown iPhone proof $PROOF"; exit 1 ;;
           esac
       - name: Upload captures and checks
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: thrush-iphone-${{ inputs.scene || inputs.proof }}${{ inputs.appearance && format('-{0}', inputs.appearance) || '' }}
+          name: thrush-iphone-${{ inputs.test || inputs.proof }}${{ inputs.appearance && format('-{0}', inputs.appearance) || '' }}
           path: |
-            ${{ runner.temp }}/proof/*.png
-            ${{ runner.temp }}/proof/*.mp4
-            ${{ runner.temp }}/proof/*.mov
-            ${{ runner.temp }}/proof/*.json
-            ${{ runner.temp }}/proof/*.jsonl
-            ${{ runner.temp }}/proof/*.log
+            ${{ runner.temp }}/e2e/*.png
+            ${{ runner.temp }}/e2e/*.mp4
+            ${{ runner.temp }}/e2e/*.mov
+            ${{ runner.temp }}/e2e/*.json
+            ${{ runner.temp }}/e2e/*.jsonl
+            ${{ runner.temp }}/e2e/*.log
           compression-level: 0
           retention-days: 7

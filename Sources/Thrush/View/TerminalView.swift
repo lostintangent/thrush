@@ -43,7 +43,7 @@ import ThrushCore
     }
     #endif
 
-    /// How the proofs, benchmarks and tests reach inside each terminal view in an app they don't own,
+    /// How the end-to-end tests, benchmarks and other tests reach inside each terminal view in an app they don't own,
     /// set with `.environment(\.terminalProbe, probe)` above it.
     package struct Probe {
         package enum Event {

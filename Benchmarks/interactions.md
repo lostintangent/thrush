@@ -3,11 +3,11 @@
 Build the Release app, then run the same input sequence through its native text responder and a fresh loopback socket.
 
 ```sh
-scripts/build-app.sh proofs mac
-bun Tests/ThrushProofs/peers/interaction-peer.ts .build/proofs/mac/Thrush.app .build/benchmarks/interactions.json
+scripts/build-app.sh e2e mac
+bun Tests/E2E/peers/interaction-peer.ts .build/e2e/mac/Thrush.app .build/benchmarks/interactions.json
 
-scripts/build-app.sh proofs simulator
-bun Tests/ThrushProofs/peers/interaction-peer.ts --simulator "$udid" .build/proofs/simulator/Thrush.app .build/benchmarks/interactions-iphone.json
+scripts/build-app.sh e2e simulator
+bun Tests/E2E/peers/interaction-peer.ts --simulator "$udid" .build/e2e/simulator/Thrush.app .build/benchmarks/interactions-iphone.json
 ```
 
 The peer expects 22 binary input frames. It checks one committed Japanese glyph after two marked-text updates, one bracketed paste and 20 printable keys. Each echo has a distinct terminal generation. The app also selects and copies a wide glyph across a soft wrap, reads a history row, and activates Latest.

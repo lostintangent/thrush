@@ -36,10 +36,10 @@ jobs:
         run: |
           swift build
           swift test
-      - name: Build the Mac and iPhone Simulator proofs apps
+      - name: Build the Mac and iPhone Simulator end-to-end test apps
         run: |
-          scripts/build-app.sh proofs mac
-          scripts/build-app.sh proofs simulator
+          scripts/build-app.sh e2e mac
+          scripts/build-app.sh e2e simulator
       - name: Link the public Thrush product for iPhone and iPhone Simulator, and wrap the simulator sample
         run: |
           scripts/check-sample.sh device

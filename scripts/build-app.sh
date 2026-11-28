@@ -1,14 +1,14 @@
 #!/bin/bash
-# Build the sample app, or the proofs that mount its window, and wrap it in a launchable application.
+# Build the sample app, or the end-to-end test app that mounts its window, and wrap it in a launchable application.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-usage="Usage: scripts/build-app.sh sample|proofs mac|simulator"
+usage="Usage: scripts/build-app.sh sample|e2e mac|simulator"
 kind=${1:-}
 platform=${2:-}
 case "$kind" in
     # The sample shares scripts/check-sample.sh's build, so wrapping it after that check costs only packaging.
     sample) package=(--package-path examples/swiftui --explicit-target-dependency-import-check error); product=Sample ;;
-    proofs) package=(); product=ThrushProofs ;;
+    e2e) package=(); product=ThrushE2E ;;
     *) echo "$usage" >&2; exit 2 ;;
 esac
 case "$platform" in
