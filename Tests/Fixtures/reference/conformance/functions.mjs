@@ -103,6 +103,8 @@ probe('REP', 'scrolling the screen', `${CSI}8;6Hx`, `${CSI}40b`);
 probe('REP', 'without wraparound', `${CSI}?7l${CSI}2;18Hx`, `${CSI}4b`);
 probe('REP', 'in insert mode', `${CSI}4h${CSI}2;6Hx`, `${CSI}3b`);
 probe('REP', 'after a line-drawing character', `${ESC}(0${CSI}2;6Hq`, `${CSI}3b`);
+// The Dutch set prints ] as |, and prints | as another glyph.
+probe('REP', 'after a Dutch character', `${ESC}(4${CSI}2;6H]`, `${CSI}3b`);
 probe('REP', 'after DEL', `${CSI}2;6Hx\x7f`, `${CSI}3b`);
 probe('REP', 'after SGR', `${CSI}2;6Hx${CSI}1m`, `${CSI}3b`);
 probe('REP', 'twice', `${CSI}2;6Hx`, `${CSI}2b${CSI}2b`);
@@ -632,6 +634,18 @@ addSized([1, 2], 'resize', 'from one column', 'ABC', { checkpoint: 'subject' }, 
 // Without the canvas no line below the cursor reflows, so the cursor stays on its own line.
 add('resize', 'narrower onto a wide right half, then a combining mark', `${CSI}2;15H界`,
   { resize: [16, 8] }, { checkpoint: 'resize 1' }, '\u0301', { checkpoint: 'subject' }, '*');
+add('resize', 'narrower onto a wide right half, then REP', `${CSI}2;15H界`,
+  { resize: [16, 8] }, { checkpoint: 'resize 1' }, `${CSI}b`, { checkpoint: 'subject' }, '*');
+// The run of text goes on through a narrowing only where a character in the pen ends at the cursor.
+for (const [place, setup, columns] of [
+  ['within a run', `${CSI}44m${'x'.repeat(14)}`, 7],
+  ['after text in another style', `${CSI}44mabcdefgh${CSI}mxy`, 5],
+]) {
+  for (const [variant, subject] of [['REP', `${CSI}b`], ['a combining mark', '\u0301']]) {
+    addSized([10, 3], 'resize', `narrower ${place}, then ${variant}`, setup,
+      { resize: [columns, 3] }, { checkpoint: 'resize 1' }, subject, { checkpoint: 'subject' }, '*');
+  }
+}
 
 // The two recorded clear programs erase history on opposite sides of CUP and ED 2.
 // Split each CSI inside its header and observe each completed function before the prompt.

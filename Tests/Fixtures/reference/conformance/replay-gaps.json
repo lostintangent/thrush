@@ -237,6 +237,70 @@
       }
     ]
   },
+  "resize · narrower after text in another style, then a combining mark": {
+    "reason": "Narrowing leaves the cursor after a character in another style than the pen, where no run of text leaves it, so Thrush deliberately ends the run of text there, as ReferenceDefects.json explains. The reference keeps the run and joins the next combining mark to the character before the cursor, which no replay can rebuild. From then on the replay rebuilds Thrush's screen, which the reference's live terminal doesn't have.",
+    "reference": [
+      {
+        "after steps": "1",
+        "at": "step 3",
+        "differences": [
+          "cursor.column: live 4, resumed 5",
+          "active.visible[0][3]: live \"d́\" {bg=4}, resumed \"d\" {bg=4}"
+        ]
+      },
+      {
+        "after steps": "3",
+        "at": "replay",
+        "differences": [
+          "cursor.column: live 4, resumed 5",
+          "active.visible[0][3]: live \"d́\" {bg=4}, resumed \"d\" {bg=4}"
+        ]
+      },
+      {
+        "after steps": "5",
+        "at": "replay",
+        "differences": [
+          "cursor.row: live 0, resumed 1",
+          "cursor.column: live 5, resumed 1",
+          "active.visible[0][3]: live \"d́\" {bg=4}, resumed \"d\" {bg=4}",
+          "active.visible[1].wrapped: live false, resumed true",
+          "active.visible[1][0]: live blank, resumed \"*\""
+        ]
+      }
+    ]
+  },
+  "resize · narrower after text in another style, then REP": {
+    "reason": "Narrowing leaves the cursor after a character in another style than the pen, where no run of text leaves it, so Thrush deliberately ends the run of text there, as ReferenceDefects.json explains. The reference keeps the run and repeats the character before the cursor, which no replay can rebuild. From then on the replay rebuilds Thrush's screen, which the reference's live terminal doesn't have.",
+    "reference": [
+      {
+        "after steps": "1",
+        "at": "step 3",
+        "differences": [
+          "cursor.column: live 5, resumed 4",
+          "active.visible[0][4]: live \"d\", resumed \"e\" {bg=4}"
+        ]
+      },
+      {
+        "after steps": "3",
+        "at": "replay",
+        "differences": [
+          "cursor.column: live 5, resumed 4",
+          "active.visible[0][4]: live \"d\", resumed \"e\" {bg=4}"
+        ]
+      },
+      {
+        "after steps": "5",
+        "at": "replay",
+        "differences": [
+          "cursor.row: live 1, resumed 0",
+          "cursor.column: live 1, resumed 5",
+          "active.visible[0][4]: live \"d\", resumed \"*\"",
+          "active.visible[1].wrapped: live true, resumed false",
+          "active.visible[1][0]: live \"*\", resumed blank"
+        ]
+      }
+    ]
+  },
   "resize · narrower onto a wide right half, then a combining mark": {
     "reason": "Narrowing moves the cursor onto the second half of a wide glyph, where no printing leaves it, so Thrush deliberately ends the run of text there, as ReferenceDefects.json explains. The reference keeps the run and joins the next combining mark to the cell it erases, which no replay can rebuild. From then on the replay rebuilds Thrush's screen, which the reference's live terminal doesn't have.",
     "reference": [

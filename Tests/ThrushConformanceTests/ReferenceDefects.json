@@ -643,6 +643,23 @@
       }
     ]
   },
+  "REP · after a Dutch character": {
+    "reason": "In the Dutch set ] prints as |, and REP repeats the character before the cursor, so Thrush repeats the | it shows. The reference translates the | it reads back from the screen through the Dutch set a second time, where | prints as f, so it repeats a character the program never printed.",
+    "differences": [
+      {
+        "checkpoint": "subject",
+        "path": "active.visible[1][6]",
+        "reference": "\"f\"",
+        "thrush": "\"|\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][6]",
+        "reference": "\"f\"",
+        "thrush": "\"|\""
+      }
+    ]
+  },
   "resize · narrower above text": {
     "reason": "Narrowing makes room for added rows by removing rows from the bottom while the cursor is above it. The reference's bottom-up pass keeps its starting index and goes on to reflow rows it has already removed, so the c of abc returns without the row that held ab. Thrush reflows only the rows that remain.",
     "differences": [
@@ -680,6 +697,100 @@
         "checkpoint": "end",
         "path": "active.visible[0][0]",
         "reference": "\"c\"",
+        "thrush": "blank"
+      }
+    ]
+  },
+  "resize · narrower after text in another style, then a combining mark": {
+    "reason": "Narrowing moves the cursor from the pending wrap after a plain y to the last column, just after a blue d, while the pen is plain. A run of text leaves the cursor after a character in the pen, and the SGR that changed the pen ended the run, so Thrush ends the run of text at the resize, as docs/protocol.md describes, and the mark erases the e and stands alone, as both do when a function comes between. The reference keeps the run and joins the mark to the d, which is beyond a replay.",
+    "differences": [
+      {
+        "checkpoint": "subject",
+        "path": "cursor.column",
+        "reference": "4",
+        "thrush": "5"
+      },
+      {
+        "checkpoint": "subject",
+        "path": "active.visible[0][3]",
+        "reference": "\"d́\" {bg=4}",
+        "thrush": "\"d\" {bg=4}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "cursor.row",
+        "reference": "0",
+        "thrush": "1"
+      },
+      {
+        "checkpoint": "end",
+        "path": "cursor.column",
+        "reference": "5",
+        "thrush": "1"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[0][3]",
+        "reference": "\"d́\" {bg=4}",
+        "thrush": "\"d\" {bg=4}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][0]",
+        "reference": "blank",
+        "thrush": "\"*\""
+      }
+    ]
+  },
+  "resize · narrower after text in another style, then REP": {
+    "reason": "Narrowing moves the cursor from the pending wrap after a plain y to the last column, just after a blue d, while the pen is plain. A run of text leaves the cursor after a character in the pen, and the SGR that changed the pen ended the run, so Thrush ends the run of text at the resize, as docs/protocol.md describes, and REP does nothing. The reference keeps the run and repeats the d over the e in the plain pen, which is beyond a replay.",
+    "differences": [
+      {
+        "checkpoint": "subject",
+        "path": "cursor.column",
+        "reference": "5",
+        "thrush": "4"
+      },
+      {
+        "checkpoint": "subject",
+        "path": "active.visible[0][4]",
+        "reference": "\"d\"",
+        "thrush": "\"e\" {bg=4}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "cursor.row",
+        "reference": "1",
+        "thrush": "0"
+      },
+      {
+        "checkpoint": "end",
+        "path": "cursor.column",
+        "reference": "1",
+        "thrush": "5"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[0][4]",
+        "reference": "\"d\"",
+        "thrush": "\"*\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][0]",
+        "reference": "\"*\"",
         "thrush": "blank"
       }
     ]
