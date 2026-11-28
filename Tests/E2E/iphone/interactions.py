@@ -273,7 +273,7 @@ def main():
             else:
                 attempt("gesture capture", collect, phone, device, endpoint, plan, out, work, attempt)
                 attempt("interaction screenshots", check_images, out)
-            attempt("UIKit tests", run_logged, ["scripts/check-ios-ui.sh", device], out / "uikit-tests.log", 720)
+            attempt("UIKit tests", run_logged, ["scripts/test-ios.sh", device], out / "uikit-tests.log", 720)
             harness.save(out / "checks.json", {"failures": failures})
             if failures:
                 raise harness.failed(failures)

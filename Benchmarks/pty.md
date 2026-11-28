@@ -3,7 +3,7 @@
 Run the headless check from the Thrush checkout on macOS with the full Xcode toolchain. CI runs it on every push. It builds the Release Swift client, starts the package’s `ThrushServer` on loopback with a private home and work directory, runs three numbered logs and a resize check, and removes its server data on exit. The report is `.build/benchmarks/pty-smoke.json`.
 
 ```sh
-scripts/check-pty.sh
+scripts/test-integration.sh pty
 ```
 
 To use the server with the sample app or a separate client, supply an empty data directory and a loopback port. Port zero selects a free port and prints the origin. Control-C stops the server and leaves its data directory available for inspection.

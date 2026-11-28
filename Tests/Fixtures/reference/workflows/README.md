@@ -41,7 +41,7 @@ Regenerate the reference checkpoints from the committed source recordings. A sin
 
 ```sh
 bun Tests/Fixtures/reference/generate.mjs
-scripts/check-workflows.sh
+scripts/test-integration.sh workflows
 ```
 
 To record new shell bytes, run the first command with the captured Bash version. The second rebuilds the Vim resume recording from the `vim-edit` capture and its recorded replay. Add `--check` to verify the checked-in recording instead.

@@ -9,14 +9,14 @@ on:
       - Sources/ThrushCore/**
       - Wasm/**
       - Tests/Fixtures/reference/**
-      - scripts/check-wasm.sh
+      - scripts/test-wasm.sh
       - .github/workflows/wasm.yml
   pull_request:
     paths:
       - Sources/ThrushCore/**
       - Wasm/**
       - Tests/Fixtures/reference/**
-      - scripts/check-wasm.sh
+      - scripts/test-wasm.sh
       - .github/workflows/wasm.yml
   release:
     types: [published]
@@ -62,7 +62,7 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           if [ -n "$TAG" ]; then export VERSION="${TAG#v}"; fi
-          scripts/check-wasm.sh
+          scripts/test-wasm.sh
       - name: Save the package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -35,23 +35,18 @@ Run from the repository root. Use the full Xcode toolchain for the Swift Testing
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 swift build
 swift test
-scripts/check-sample.sh
-scripts/check-websocket.sh
-scripts/check-workflows.sh
-scripts/check-pty.sh
+scripts/test-integration.sh
 swift run -c release ThrushBench
 ```
 
-The sample in `examples/swiftui` builds the README integration using only the `Thrush` library product. The Release benchmark writes `.build/benchmarks/headless.json`. See [headless profiling and measurements](Benchmarks/headless.md) and [the shell and Vim fixture reference](Tests/Fixtures/reference/shell-and-vim/README.md).
+`scripts/test-integration.sh` runs the Swift client against Bun’s WebSocket server for its first bytes and connection lifecycle, plays the recorded shell, Vim and Codex workflows to it, and drives the standalone server against real shells, with numbered logs, exit while the client is stopped and resizes. It also builds the sample in `examples/swiftui`, which uses only the `Thrush` library product, for Mac, iPhone Simulator and iPhone. Name `websocket`, `workflows`, `pty` or `sample` to run only those parts. Start the server yourself with `swift run ThrushServer`. See [the PTY measurements](Benchmarks/pty.md).
 
-To measure ThrushCore against libghostty-vt and @xterm/headless on the same workloads, run `python3 Benchmarks/comparison/run.py`. It downloads and builds the pinned libghostty-vt with Zig on first use, checks that every core ends on the same screen, and writes `.build/benchmarks/comparison.json`. To see where ThrushCore spends its time on those workloads, run the Comparison profile workflow, which samples it on a hosted Mac with `Benchmarks/comparison/profile.py`. See [the comparison report](Benchmarks/comparison.md).
+`scripts/test-ios.sh` runs the UIKit, Metal and recorded workflow tests on an iPhone simulator, creating one named "Thrush tests" when you don't pass a UDID. `scripts/sync-conformance.sh` checks the conformance cases against the pinned reference, and `--write` regenerates them. See [the shell and Vim fixture reference](Tests/Fixtures/reference/shell-and-vim/README.md).
 
-`scripts/check-pty.sh` runs the standalone server against real shells, with numbered logs, exit while the client is stopped and resizes. Start the server yourself with `swift run ThrushServer`. See [the PTY measurements](Benchmarks/pty.md).
+The Release benchmark writes `.build/benchmarks/headless.json`. See [headless profiling and measurements](Benchmarks/headless.md). To measure ThrushCore against libghostty-vt and @xterm/headless on the same workloads, run `python3 Benchmarks/comparison/run.py`. It downloads and builds the pinned libghostty-vt with Zig on first use, checks that every core ends on the same screen, and writes `.build/benchmarks/comparison.json`. To see where ThrushCore spends its time on those workloads, run the Comparison profile workflow, which samples it on a hosted Mac with `Benchmarks/comparison/profile.py`. See [the comparison report](Benchmarks/comparison.md).
 
 Some apps build for Mac with only Command Line Tools, so Thrush must build without Xcode. CI checks this, and you can run the same build in a fresh shell with `DEVELOPER_DIR=/Library/Developer/CommandLineTools swift build -c release --target Thrush --scratch-path .build/command-line-tools`. The separate scratch path keeps it from rebuilding the Xcode toolchain's products.
 
-The WebSocket check uses Bun’s built-in WebSocket server and Apple’s URLSession WebSocket client.
+`scripts/test-wasm.sh` builds the WebAssembly package with the swift.org Swift 6.4.2 toolchain and its Wasm SDK, then checks it against native ThrushCore and under Bun and Node. [Wasm/build.sh](Wasm/build.sh) lists what the build needs.
 
-`scripts/check-wasm.sh` builds the WebAssembly package with the swift.org Swift 6.4.2 toolchain and its Wasm SDK, then checks it against native ThrushCore and under Bun and Node. [Wasm/build.sh](Wasm/build.sh) lists what the build needs.
-
-Build the Release sample app with `scripts/build-app.sh sample mac` or `simulator`, and the end-to-end test app that mounts its window with `scripts/build-app.sh e2e mac` or `simulator`. See [running the sample app](README.md#try-the-sample-app), [the end-to-end test app](docs/proofs.md). `scripts/benchmark-app.sh mac` or `simulator` builds the end-to-end test app and measures drawing and typing in its window. See [measuring the packaged app](Benchmarks/app.md).
+Build the Release sample app with `scripts/build-app.sh sample mac` or `simulator`, and the end-to-end test app that mounts its window with `scripts/build-app.sh e2e mac` or `simulator`. See [running the sample app](README.md#try-the-sample-app) and [the end-to-end test app](docs/proofs.md). `scripts/benchmark-app.sh mac` or `simulator` builds the end-to-end test app and measures drawing and typing in its window. See [measuring the packaged app](Benchmarks/app.md).

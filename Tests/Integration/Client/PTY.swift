@@ -67,7 +67,7 @@ extension Integration {
     /// Runs one numbered log through a real shell and writes the wire capture beside the producer's report.
     static func runPTY(at endpoint: URL, token: String, scenario: String, directory: URL) async throws {
         guard UUID(uuidString: token) != nil, ["paced", "live", "suspended", "resize"].contains(scenario) else {
-            throw Failure("Run scripts/check-pty.sh")
+            throw Failure("Run scripts/test-integration.sh pty")
         }
         if scenario == "resize" { return try await runResize(at: endpoint, token: token, directory: directory) }
         let capture = WireCapture(), clientID = UUID().uuidString

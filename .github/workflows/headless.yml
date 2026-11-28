@@ -40,22 +40,13 @@ jobs:
         run: |
           scripts/build-app.sh e2e mac
           scripts/build-app.sh e2e simulator
-      - name: Link the public Thrush product for iPhone and iPhone Simulator, and wrap the simulator sample
-        run: |
-          scripts/check-sample.sh device
-          scripts/check-sample.sh simulator
-          scripts/build-app.sh sample simulator
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
       - name: Check conformance against the pinned reference
-        run: scripts/check-conformance.sh
-      - name: Run the WebSocket check
-        run: scripts/check-websocket.sh
-      - name: Verify recorded shell, Vim and Codex workflows over WebSocket
-        run: scripts/check-workflows.sh
-      - name: Run the PTY server tests against real shells
-        run: scripts/check-pty.sh
+        run: scripts/sync-conformance.sh
+      - name: Run the integration tests
+        run: scripts/test-integration.sh
       - name: Verify the Release benchmarks
         run: swift run -c release ThrushBench
 
@@ -70,12 +61,4 @@ jobs:
         with:
           persist-credentials: false
       - name: Run the UIKit, Metal and recorded workflow tests on a fresh iPhone Duo
-        run: |
-          runtime=$(xcrun simctl list runtimes available --json | python3 -c '
-          import json, sys
-          runtimes = [r for r in json.load(sys.stdin)["runtimes"] if r["name"].startswith("iOS 27.")
-                      and any(t["name"] == "iPhone Duo" for t in r["supportedDeviceTypes"])]
-          print(max(runtimes, key=lambda r: tuple(map(int, r["version"].split("."))))["identifier"])')
-          udid=$(xcrun simctl create "Thrush tests" "iPhone Duo" "$runtime")
-          xcrun simctl bootstatus "$udid" -b
-          scripts/check-ios-ui.sh "$udid"
+        run: scripts/test-ios.sh

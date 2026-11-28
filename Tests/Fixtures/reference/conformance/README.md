@@ -3,8 +3,8 @@
 The harness feeds the same bytes to the [pinned reference emulator](../README.md) and to ThrushCore. It compares everything a program can observe: cells and their attributes, wrap flags, history, the cursor, modes, the title and every reply. It also checks what a person would see. After every write and resize, ThrushCore's screen is drawn the way the renderer draws it, which reuses a row's drawing until the row's generation changes. A cell that would show a stale drawing differs as `drawn[row][column]`. The Swift tests replay the generated cases on every `swift test`, so CI fails when Thrush stops matching. CI also runs the harness against the reference and fails if any generated file would change.
 
 ```sh
-scripts/check-conformance.sh            # fail if any generated file would change
-scripts/check-conformance.sh --write    # regenerate the cases and lists
+scripts/sync-conformance.sh             # fail if any generated file would change
+scripts/sync-conformance.sh --write     # regenerate the cases and lists
 ```
 
 The script installs the reference from its lockfile, builds ConformanceRunner in release and runs the harness, then the [replay check](#replays) and the Swift conformance tests.

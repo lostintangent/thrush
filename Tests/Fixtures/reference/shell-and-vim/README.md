@@ -25,7 +25,7 @@ Bash runs `printf 'name\tvalue'` and `printf 'progress...\r\033[2KDone'`. After 
 
 ```sh
 python3 Tests/Fixtures/reference/shell-and-vim/capture-display.py --bash /opt/homebrew/bin/bash
-scripts/check-conformance.sh --write
+scripts/sync-conformance.sh --write
 ```
 
 ## Reproduce the reference files

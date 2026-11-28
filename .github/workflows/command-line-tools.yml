@@ -10,7 +10,6 @@ on:
       - Sources/ThrushCore/**
       - examples/swiftui/**
       - scripts/build-app.sh
-      - scripts/check-sample.sh
       - .github/workflows/command-line-tools.yml
   pull_request:
     paths:
@@ -19,7 +18,6 @@ on:
       - Sources/ThrushCore/**
       - examples/swiftui/**
       - scripts/build-app.sh
-      - scripts/check-sample.sh
       - .github/workflows/command-line-tools.yml
 
 # A newer push supersedes a running build.
@@ -41,7 +39,5 @@ jobs:
           persist-credentials: false
       - name: Show the toolchain
         run: swift --version
-      - name: Link the public Thrush product in an external Mac app
-        run: scripts/check-sample.sh mac
-      - name: Wrap the sample as a Mac app
+      - name: Build the sample, which uses only the public Thrush product, as a Mac app
         run: scripts/build-app.sh sample mac
