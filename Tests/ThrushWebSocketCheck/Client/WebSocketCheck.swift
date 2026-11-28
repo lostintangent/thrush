@@ -12,14 +12,6 @@ struct WebSocketCheck {
 
     static func main() async throws {
         let arguments = CommandLine.arguments
-        if arguments.dropFirst().elementsEqual(["--benchmark"]) {
-            #if DEBUG
-            throw CheckFailure("Time the lifecycle from a Release build: swift run -c release ThrushWebSocketCheck --benchmark")
-            #else
-            try benchmarkLifecycle()
-            return
-            #endif
-        }
         if arguments.count == 4, arguments[1] == "--workflow", let endpoint = URL(string: arguments[3]) {
             try await runWorkflow(named: arguments[2], at: endpoint)
             return
@@ -36,7 +28,7 @@ struct WebSocketCheck {
             return
         }
         guard arguments.count == 2, let endpoint = URL(string: arguments[1]) else {
-            throw CheckFailure("Usage: ThrushWebSocketCheck [--lifecycle | --workflow NAME] SERVER_BASE_URL, ThrushWebSocketCheck --pty SERVER_BASE_URL TOKEN SCENARIO DIRECTORY or ThrushWebSocketCheck --benchmark")
+            throw CheckFailure("Usage: ThrushWebSocketCheck [--lifecycle | --workflow NAME] SERVER_BASE_URL or ThrushWebSocketCheck --pty SERVER_BASE_URL TOKEN SCENARIO DIRECTORY")
         }
 
         let fixture = try Recording.load(named: "first-bytes")

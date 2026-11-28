@@ -4,13 +4,12 @@
 import assert from "node:assert/strict";
 import type { ServerWebSocket } from "bun";
 
-const observe = process.argv[3] === "--observe";
-if (process.argv.length !== (observe ? 4 : 3)) {
-    throw new Error("Usage: bun Tests/ThrushWebSocketCheck/lifecycle-peer.ts PATH_TO_CHECK_EXECUTABLE [--observe]");
+if (process.argv.length !== 3) {
+    throw new Error("Usage: bun Tests/ThrushWebSocketCheck/lifecycle-peer.ts PATH_TO_CHECK_EXECUTABLE");
 }
 
 type Control = { type: "resize"; cols: number; rows: number } | { type: "close" };
-type Exchange = { input: string | Control; observation: string; output?: string[] };
+type Exchange = { input: string | Control; output?: string[] };
 type Attachment = {
     name: string;
     resumed: boolean;
@@ -30,29 +29,29 @@ function replay(altLine: string) {
 const attachments: Attachment[] = [
     {
         name: "fresh", resumed: false, output: ["old-only\r\nold", "\x1b[?1h"],
-        exchanges: [{ input: { type: "resize", cols: 18, rows: 3 }, output: ["."], observation: "Fresh ready to resize" }], end: "detach",
+        exchanges: [{ input: { type: "resize", cols: 18, rows: 3 }, output: ["."] }], end: "detach",
     },
     {
         name: "foreground", resumed: true, output: [replay("alt"), "!"],
-        exchanges: [{ input: "\x1bOA", output: ["A"], observation: "Foreground ready and replay to Up" }], end: "takeover",
+        exchanges: [{ input: "\x1bOA", output: ["A"] }], end: "takeover",
     },
     {
         name: "second owner", resumed: true, output: [replay("alt!A"), "!"],
-        exchanges: [{ input: "\x1bOA", output: ["B"], observation: "Takeover ready and replay to Up" }], end: "takeover",
+        exchanges: [{ input: "\x1bOA", output: ["B"] }], end: "takeover",
     },
     {
         name: "reclaimed", resumed: true, output: [replay("alt!A!B")],
         exchanges: [
-            { input: { type: "resize", cols: 17, rows: 3 }, observation: "Reclaimed replay to deferred resize" },
-            { input: "r", output: ["R", "\x1b[?1049l"], observation: "Deferred resize to reclaim key" },
+            { input: { type: "resize", cols: 17, rows: 3 } },
+            { input: "r", output: ["R", "\x1b[?1049l"] },
         ],
         end: "detach",
     },
     {
         name: "after expiry", resumed: false, output: ["new$ "],
         exchanges: [
-            { input: "\x1b[A", output: ["N"], observation: "Post-expiry fresh ready to Up" },
-            { input: { type: "close" }, observation: "Replacement repair to explicit close" },
+            { input: "\x1b[A", output: ["N"] },
+            { input: { type: "close" } },
         ], end: "close",
     },
     {
@@ -60,43 +59,43 @@ const attachments: Attachment[] = [
     },
     {
         name: "before outage", resumed: false, output: [],
-        exchanges: [{ input: "once", output: ["seen"], observation: "Ready to last write before loss" }], end: "lost",
+        exchanges: [{ input: "once", output: ["seen"] }], end: "lost",
     },
     {
         name: "automatic resume", resumed: true, output: ["\x1b]2;Original shell\x07\x1b[?1h\x1b[?2004hsaved-main\x1b[?1049h\x1b[H"],
         exchanges: [
-            { input: "\x1bOA", observation: "Recovery ready and replay to held Up" },
-            { input: "\x1b[200~a\rb\x1b[201~", observation: "Held Up to bracketed paste" },
-            { input: "\x1bOD", output: ["ok"], observation: "Held paste to replay-time Left" },
-            { input: "again", observation: "Drained input echo to next outage" },
+            { input: "\x1bOA" },
+            { input: "\x1b[200~a\rb\x1b[201~" },
+            { input: "\x1bOD", output: ["ok"] },
+            { input: "again" },
         ], end: "lost",
     },
     {
         name: "automatic replacement", resumed: false, output: ["new$ "],
-        exchanges: [{ input: "clean", output: ["clean"], observation: "Replacement ready to fresh input" }], end: "exit",
+        exchanges: [{ input: "clean", output: ["clean"] }], end: "exit",
     },
     {
         name: "user restart", resumed: false, output: [],
-        exchanges: [{ input: "pause", observation: "New session ready to input" }], end: "lost",
+        exchanges: [{ input: "pause" }], end: "lost",
     },
     {
         name: "visible again", resumed: true, output: ["$ "],
-        exchanges: [{ input: "back", observation: "Visible replay to new input" }], end: "exit",
+        exchanges: [{ input: "back" }], end: "exit",
     },
     {
         name: "slow reader", resumed: false, output: ["gone\r\nold 1\r\nold 2\r\nold 3\x1b[?1h\x1b]0;partial"], inBandReady: [true],
         exchanges: [
-            { input: "\x1bOA", observation: "In-band ready to active Up" },
-            { input: { type: "resize", cols: 17, rows: 3 }, observation: "In-band replay to deferred resize" },
-            { input: "\x1b[A", observation: "Deferred resize to restored Up" },
-            { input: "\x1b[200~a\rb\x1b[201~", output: ["\r\nbye"], observation: "Restored Up to bracketed paste" },
+            { input: "\x1bOA" },
+            { input: { type: "resize", cols: 17, rows: 3 } },
+            { input: "\x1b[A" },
+            { input: "\x1b[200~a\rb\x1b[201~", output: ["\r\nbye"] },
         ], end: "exit",
     },
     { name: "unexpected fresh marker", resumed: false, output: ["kept"], inBandReady: [false], exchanges: [], end: "protocol error" },
     { name: "duplicate replay marker", resumed: false, output: ["kept"], inBandReady: [true, true], exchanges: [], end: "protocol error" },
 ];
 
-type State = { script: Attachment; received: number; acceptsInput: boolean; start: number };
+type State = { script: Attachment; received: number; acceptsInput: boolean };
 type Socket = ServerWebSocket<State>;
 type Shell = { owner?: Socket; orphanedAt?: number };
 const encoder = new TextEncoder();
@@ -118,15 +117,6 @@ const inputDuringStall = Promise.withResolvers<void>();
 const finished = Promise.withResolvers<void>();
 const checkpoints = new Set<string>();
 const closedSockets = new Set<string>();
-const observations: { name: string; nanoseconds: number }[] = [];
-
-function startInterval(socket: Socket) {
-    if (observe) socket.data.start = Bun.nanoseconds();
-}
-
-function recordInterval(socket: Socket, name: string) {
-    if (observe) observations.push({ name, nanoseconds: Bun.nanoseconds() - socket.data.start });
-}
 
 function advanceClock(milliseconds: number) {
     now += milliseconds;
@@ -152,7 +142,6 @@ async function checkpoint(path: string) {
     case "/check/replay": {
         const socket = shell?.owner;
         assert.equal(socket?.data.script.name, "reclaimed");
-        startInterval(socket);
         output(socket, socket.data.script.output);
         socket.data.acceptsInput = true;
         break;
@@ -172,7 +161,6 @@ async function checkpoint(path: string) {
         const socket = shell?.owner;
         assert.equal(socket?.data.script.name, "after expiry");
         assert.equal(socket.data.received, 1, "Only the fresh Up may reach the replacement");
-        startInterval(socket);
         assert(socket.sendText(JSON.stringify({ type: "ready", resumed: true })) > 0);
         output(socket, ["new$ N"]);
         break;
@@ -191,7 +179,6 @@ async function checkpoint(path: string) {
         assert.equal(socket.data.received, 1, "Input must stay active and resize must wait for the replay");
         // The repaint restores five lines of output and re-enables bracketed paste.
         // Queue the next live write immediately. No fresh socket or extra control separates them.
-        startInterval(socket);
         output(socket, ["oldest\r\nnewer\r\none\r\ntwo\r\nthree\x1b[?2004h", "!"]);
         break;
     }
@@ -213,13 +200,11 @@ function shellExited(socket: Socket) {
 function ready(socket: Socket) {
     const { script } = socket.data;
     assert.equal(shell?.owner, socket);
-    startInterval(socket);
     assert(socket.sendText(JSON.stringify({ type: "ready", resumed: script.resumed })) > 0);
     if (script.name === "reclaimed") return; // The host resizes while awaiting this replay.
     output(socket, script.output);
     socket.data.acceptsInput = true;
     for (const resumed of script.inBandReady ?? []) {
-        startInterval(socket);
         assert(socket.sendText(JSON.stringify({ type: "ready", resumed })) > 0);
     }
     if (script.end === "protocol error") shell = undefined;
@@ -250,7 +235,7 @@ const server = Bun.serve({
             if (script.name === "after explicit close") assert(checkpoints.has("/check/closed"));
             if (script.name === "before outage") await originalLifecycleEnded.promise;
             if (script.name === "automatic resume") await interruptedSocketClosed.promise;
-            assert(server.upgrade(request, { data: { script, received: 0, acceptsInput: false, start: 0 } }), "Expected a WebSocket upgrade");
+            assert(server.upgrade(request, { data: { script, received: 0, acceptsInput: false } }), "Expected a WebSocket upgrade");
         } catch (error) {
             finished.reject(error);
             return new Response("Unexpected lifecycle request", { status: 400 });
@@ -287,7 +272,6 @@ const server = Bun.serve({
                 assert(state.acceptsInput, "Received a write before ready and replay");
                 const exchange = state.script.exchanges[state.received++];
                 assert(exchange, "Unexpected frame on " + state.script.name);
-                recordInterval(socket, exchange.observation);
                 if (typeof exchange.input === "string") {
                     assert(typeof message !== "string", "Expected binary stdin");
                     assert.deepEqual([...message], [...encoder.encode(exchange.input)], state.script.name + " stdin");
@@ -295,7 +279,6 @@ const server = Bun.serve({
                     assert(typeof message === "string", "Expected a JSON control");
                     assert.deepEqual(JSON.parse(message), exchange.input);
                 }
-                startInterval(socket);
                 // A peer that keeps no terminal answers a resize with the grid the client asked for.
                 if (typeof exchange.input !== "string" && exchange.input.type === "resize") {
                     assert(socket.sendText(JSON.stringify(exchange.input)) > 0, "Failed to answer the resize");
@@ -331,18 +314,13 @@ const server = Bun.serve({
                     assert.equal(script.end, "detach", script.name + " unexpectedly lost ownership");
                     shell = { orphanedAt: now };
                     if (script.name === "fresh") {
-                        recordInterval(socket, "Resize echo to detach");
                         detached.resolve();
                     } else {
                         assert.equal(script.name, "reclaimed");
-                        recordInterval(socket, "Reclaim echo to detach");
                         leftAfterReclaim.resolve();
                     }
                 }
-                if (script.name === "after explicit close") {
-                    recordInterval(socket, "Final ready, output and exit to socket close");
-                    originalLifecycleEnded.resolve();
-                }
+                if (script.name === "after explicit close") originalLifecycleEnded.resolve();
                 if (closedSockets.size === attachments.length) finished.resolve();
             } catch (error) {
                 finished.reject(error);
@@ -351,7 +329,7 @@ const server = Bun.serve({
     },
 });
 
-const client = Bun.spawn([process.argv[2], "--lifecycle", server.url.origin], { stdout: observe ? 2 : "inherit", stderr: "inherit" });
+const client = Bun.spawn([process.argv[2], "--lifecycle", server.url.origin], { stdout: "inherit", stderr: "inherit" });
 const deadline = Promise.withResolvers<never>();
 const timeout = setTimeout(() => deadline.reject(new Error("Timed out at attachment " + attachmentCount)), 15_000);
 try {
@@ -363,11 +341,7 @@ try {
     assert.equal(freshShells, 9);
     assert.equal(takeovers, 2);
     assert.equal(checkpoints.size, 9);
-    if (observe) {
-        console.log(JSON.stringify({ bunVersion: Bun.version, observations }));
-    } else {
-        console.log("Lifecycle peer verified fourteen attachments, two takeovers, ordered writes and resizes, automatic recovery, buffered input, in-band replay, malformed controls, in-place shell replacement after expiry or loss, explicit close and natural exit.");
-    }
+    console.log("Lifecycle peer verified fourteen attachments, two takeovers, ordered writes and resizes, automatic recovery, buffered input, in-band replay, malformed controls, in-place shell replacement after expiry or loss, explicit close and natural exit.");
 } finally {
     clearTimeout(timeout);
     client.kill();
