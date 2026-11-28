@@ -14,7 +14,7 @@ python3 -B Tests/ThrushProofs/launch.py --platform simulator --appearance dark \
   --output .build/benchmarks/live-iphone
 ```
 
-The launcher builds the [proofs app](../docs/proofs.md), which mounts the sample's window, starts a private server and removes its shell workspace after the run. For another implementation, add `--endpoint http://127.0.0.1:3129` and use a disposable server on the same Mac that can start the fixture through a POSIX shell. The simulator launcher opens the system keyboard in a throwaway prompt before testing the terminal, accessory controls and keyboard letter rows on screen. It deletes its disposable iPhone after the run.
+The launcher builds the [proofs app](../docs/proofs.md), which mounts the sample's window, starts a private server and removes its shell workspace after the run. The simulator launcher opens the system keyboard in a throwaway prompt before testing the terminal, accessory controls and keyboard letter rows on screen. It deletes its disposable iPhone after the run.
 
 The default runs shell, Vim, Codex and lifecycle. Use `--workflow recovery` for a separate 8 MiB backpressure run, or select an individual flow by name. Use `--appearance light` for the light palette. The hosted workflow verifies the Codex executable against its release checksum. [Hosted workflow](../.github/workflows/live-pty.yml)
 

@@ -17,7 +17,6 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.parse import urlsplit
 from urllib.request import urlopen
 
 import proof
@@ -125,23 +124,9 @@ def configure_workspace(work, home, env, codex, responses):
         )
 
 
-def loopback_origin(value):
-    url = urlsplit(value)
-    if (url.scheme not in ("http", "https", "ws", "wss") or url.hostname not in ("127.0.0.1", "localhost", "::1")
-            or url.username is not None or url.password is not None or url.query or url.fragment
-            or url.path not in ("", "/", "/socket")):
-        raise argparse.ArgumentTypeError("Pass a disposable loopback terminal URL, such as http://127.0.0.1:9138")
-    try:
-        url.port  # Reject a malformed or out-of-range port before starting the app.
-    except ValueError as error:
-        raise argparse.ArgumentTypeError(str(error)) from error
-    scheme = "https" if url.scheme in ("https", "wss") else "http"
-    return f"{scheme}://{url.netloc}"
-
-
 @contextmanager
-def live_pty(root, output, bash, codex, workflows, endpoint=None):
-    """Prepare an isolated fixture shell and use either the local server or a supplied loopback endpoint."""
+def live_pty(root, output, bash, codex, workflows):
+    """Prepare an isolated fixture shell and start ThrushServer with it."""
     # Codex keys workspace trust by the canonical path of its PTY's current directory.
     root = root.resolve()
     env = private_environment(root)
@@ -156,17 +141,7 @@ def live_pty(root, output, bash, codex, workflows, endpoint=None):
     shell_env = dict(HOME=str(home), CFFIXED_USER_HOME=str(home), TMPDIR=str(temp), PATH=f"{home}/bin:/usr/bin:/bin",
                      SHELL=str(bash), INPUTRC=str(home / "inputrc"), HISTFILE="/dev/null", PS1="thrush$ ",
                      TERM="xterm-256color", COLORTERM="truecolor", LC_ALL="en_US.UTF-8")
-    # For an already running server, exec this same fixture from its ordinary interactive shell.
-    # Clear the setup command from the screen, then acknowledge it on the shared local filesystem.
     executable(shell, "#!/bin/sh\nset -eu\ncd " + shlex.quote(str(work)) + "\n"
-               + """if [ "$#" -gt 0 ]; then
-    case "${2:-}" in
-        --keep-history) printf '\\033[2J\\033[H' ;;
-        *) printf '\\033c' ;;
-    esac
-    : > "$1"
-fi
-"""
                + "exec " + shlex.join(["/usr/bin/env", "-i", *(f"{k}={v}" for k, v in shell_env.items()),
                                       str(bash), "--noprofile", "--norc", "-i"]) + "\n")
     with ExitStack() as stack:
@@ -174,16 +149,11 @@ fi
         if "codex" in workflows:
             provider = load(ROOT / "Fixtures/reference/workflows/songbird_stream.py")
             responses = stack.enter_context(provider.local_responses(provider.QUESTION, provider.MODEL))
-        if endpoint:
-            home.mkdir(mode=0o700, parents=True)
-            temp.mkdir(mode=0o700)
-            source = {"endpoint": endpoint, "source": "external"}
-        else:
-            server = proof.build_server(output)
-            digest = hashlib.sha256(server.read_bytes()).hexdigest()
-            endpoint = stack.enter_context(proof.server(server, data, shell, output / "pty-server.log"))
-            source = json.loads((data / "source.json").read_bytes())
-            source["executableSHA256"] = digest
+        server = proof.build_server(output)
+        digest = hashlib.sha256(server.read_bytes()).hexdigest()
+        endpoint = stack.enter_context(proof.server(server, data, shell, output / "pty-server.log"))
+        source = json.loads((data / "source.json").read_bytes())
+        source["executableSHA256"] = digest
         work.mkdir(mode=0o700)
         configure_workspace(work, home, env, codex, responses)
         if "recovery" in workflows:
@@ -372,13 +342,11 @@ def stall_upstream(proxy, host, log, work, output, device):
         readerResumedAfterSeconds=resumed - stopped), indent=2) + "\n")
 
 
-def run_workflow(name, upstream, work, env, app_executable, output, appearance, device, documents, trace_lifecycle_frames=False, bootstrap_shell=None):
+def run_workflow(name, upstream, work, env, app_executable, output, appearance, device, documents, trace_lifecycle_frames=False):
     output.mkdir()
     log = output / "controller.log"
     controller = ["bun", ROOT / "Tests/ThrushProofs/live/controller.ts", "--workflow", name,
                   "--upstream", upstream, "--work", work, "--report", output / "controller-report.json"]
-    if bootstrap_shell:
-        controller.extend(["--bootstrap-shell", str(bootstrap_shell)])
     trace = ["--trace-lifecycle-frames"] if trace_lifecycle_frames and name == "lifecycle" else []
     with service([*controller, *trace], log, env) as proxy:
         endpoint, control = wait_for(proxy, log, lambda: controller_origins(log), 30)
@@ -476,8 +444,6 @@ def main():
     parser.add_argument("--platform", required=True, choices=("mac", "simulator"))
     parser.add_argument("--appearance", choices=("dark", "light"), default="dark", help="Native terminal appearance (default: dark)")
     parser.add_argument("--output", type=Path, required=True, help="New or empty native evidence directory")
-    parser.add_argument("--endpoint", type=loopback_origin,
-                        help="Use an existing disposable loopback PTY with a POSIX shell on this Mac instead of starting ThrushServer")
     parser.add_argument("--workflow", action="append", choices=(*WORKFLOWS, "recovery"),
                         help="Select workflows. Defaults to shell, vim, codex and lifecycle; recovery exercises a stalled reader.")
     parser.add_argument("--trace-lifecycle-frames", action="store_true", help="Record bounded relay and native WebSocket frames, plus an iPhone Simulator movie, for the lifecycle workflow")
@@ -508,7 +474,7 @@ def main():
         subprocess.run(["bun", "install", "--cwd", "Fixtures/reference", "--frozen-lockfile"], stdout=log,
                        stderr=subprocess.STDOUT, timeout=120, check=True)
     with tempfile.TemporaryDirectory(prefix="thrush-live-") as scratch, ExitStack() as stack:
-        endpoint, work, env = stack.enter_context(live_pty(Path(scratch), out, bash, codex, workflows, args.endpoint))
+        endpoint, work, env = stack.enter_context(live_pty(Path(scratch), out, bash, codex, workflows))
         with (app / ("Contents/Info.plist" if args.platform == "mac" else "Info.plist")).open("rb") as file:
             info = plistlib.load(file)
         app_executable = (app / "Contents/MacOS" if args.platform == "mac" else app) / info["CFBundleExecutable"]
@@ -524,8 +490,7 @@ def main():
             print(f"Running live {name} in the packaged {args.platform} host", flush=True)
             output = out / name
             workflow_args = (name, endpoint, work, env, app_executable, output,
-                             args.appearance, device, documents, args.trace_lifecycle_frames,
-                             Path(scratch) / "shell" if args.endpoint else None)
+                             args.appearance, device, documents, args.trace_lifecycle_frames)
             try:
                 run_workflow(*workflow_args)
             except Exception as error:
