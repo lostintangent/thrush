@@ -6,8 +6,9 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-const fixtures = ['shell-and-vim/shell-log', 'shell-and-vim/vim-edit', 'styled-vim/vim-swift-dark', 'styled-vim/vim-swift-light',
-  'workflows/codex-session', 'workflows/shell-workflow', 'workflows/phone/codex-session', 'workflows/phone/vim-edit'];
+const fixtures = ['shell-and-vim/shell-log', 'shell-and-vim/bash-display', 'shell-and-vim/vim-edit',
+  'styled-vim/vim-swift-dark', 'styled-vim/vim-swift-light', 'workflows/codex-session', 'workflows/shell-workflow',
+  'workflows/phone/codex-session', 'workflows/phone/vim-edit'];
 
 /** Every capture, as { path, capture }. */
 export function captures(reference) {

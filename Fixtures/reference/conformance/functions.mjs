@@ -181,7 +181,7 @@ const renditions = [
   '4:0', '4:1', '4:2', '4:3', '4:4', '4:5', '4:6', '4:3;24', '4:3;4', '21;24',
   '38;5;1', '38;5;9', '38;5;196', '38;5;255', '38;5;256', '38;5', '38;2;1;2;3', '38;2;255;0;300', '38;2;1;2',
   '38;3;1;2;3', '38;4;1;2;3;4', '38;9', '48;5;2', '48;2;10;20;30', '38;5;1;1', '38;2;1;2;3;4',
-  '38:5:1', '38:2::1:2:3', '38:2:0:1:2:3', '38:2:1:2:3', '48:5:200', '48:2::40:50:60', '38:5:1;1',
+  '38;2;1;2;3;48;5;4', '38:5:1', '38:2::1:2:3', '38:2:0:1:2:3', '38:2:1:2:3', '48:5:200', '48:2::40:50:60', '38:5:1;1', '38:7:1;92',
   '58;5;3', '58;2;7;8;9', '58:5:3', '58:2::7:8:9', '4;58;5;3', '4;58;2;7;8;9;59', '4:3;58:2::7:8:9',
   '4;58;5;3;24;4', '58;5;3;4', '4;58;5;3;0;4', '4:3;58;2;1;2;3;24;4', '1:2',
 ];
@@ -284,7 +284,7 @@ const reports = {
   'XTWINOPS 23;0': `${CSI}23;0t`, 'XTWINOPS 8': `${CSI}8;10;40t`,
   'OSC 4 ?': `${OSC}4;1;?${BEL}`, 'OSC 4 ? 200': `${OSC}4;200;?${ST}`, 'OSC 4 ? several': `${OSC}4;0;?;15;?${BEL}`,
   'OSC 10 ?': `${OSC}10;?${BEL}`, 'OSC 11 ?': `${OSC}11;?${ST}`, 'OSC 12 ?': `${OSC}12;?${BEL}`,
-  'OSC 10 ? and 11 ?': `${OSC}10;?;?${BEL}`,
+  'OSC 10 ? and 11 ?': `${OSC}10;?;?${BEL}`, 'OSC 13 ?': `${OSC}13;?${BEL}`,
   'DECRQSS m': `${DCS}$qm${ST}`, 'DECRQSS r': `${DCS}$qr${ST}`, 'DECRQSS SP q': `${DCS}$q q${ST}`,
   'DECRQSS " q': `${DCS}$q"q${ST}`, 'DECRQSS " p': `${DCS}$q"p${ST}`, 'DECRQSS unknown': `${DCS}$qz${ST}`,
   'XTGETTCAP': `${DCS}+q544e${ST}`, 'XTGETTCAP Ms': `${DCS}+q4d73${ST}`, 'XTGETTCAP several': `${DCS}+q544e;4D73${ST}`,
@@ -333,6 +333,19 @@ probe('OSC 4 set', 'then a query in one command', positions.middle, `${OSC}4;1;#
 probe('OSC 4 set', 'cancelled', positions.middle, `${OSC}4;1;#555\x18${OSC}4;2;#555\x1a` + queryColors(1, 2));
 probe('OSC 4 set', 'ended by another escape sequence', positions.middle, `${OSC}4;3;#555${ESC}[C` + queryColors(3));
 probe('OSC 4 ?', 'index 256', positions.middle, `${OSC}4;256;?;1${BEL}`);
+probe('OSC 4 ?', 'with index 256 between others', positions.middle, `${OSC}4;1;?;256;?;15;?${BEL}`);
+probe('OSC 4 ?', 'with an index that isn\'t a number', positions.middle, `${OSC}4;no;?;1;?${BEL}`);
+probe('OSC 10 ?', 'cancelled', positions.middle, `${OSC}10;?\x18${OSC}4;1;?\x1a`);
+// The host's theme answers for the first 16 colors and the defaults, and the rest are fixed.
+const everyIndex = Array.from({ length: 256 }, (_, index) => index);
+const hostColors = {
+  foreground: '#d9e6f1', background: '#122434',
+  ansi: ['#091321', '#a64152', '#25835b', '#b2832c', '#4277aa', '#98619b', '#367d81', '#acb8c2',
+    '#566d7a', '#db697a', '#61b985', '#d6ae52', '#739cdd', '#c68cc2', '#71b8c4', '#e6f1ff'],
+};
+probe('OSC 4 ?', 'every index', positions.middle, queryColors(...everyIndex));
+probe('OSC 4 ?', 'every index, with the host\'s colors', positions.middle, queryColors(...everyIndex));
+cases.at(-1).palette = hostColors;
 probe('OSC 10 set', 'through the cursor', positions.middle, `${OSC}10;#111;#222;#333;#444${BEL}` + queryColors());
 probe('OSC 10 set', 'skipping an invalid field', positions.middle, `${OSC}10;bad;#222;;#444${BEL}` + queryColors());
 probe('OSC 11 set', 'through the cursor', positions.middle, `${OSC}11;#222;#333;#444${BEL}` + queryColors());
@@ -353,7 +366,7 @@ for (const mode of [1, 3, 6, 7, 12, 25, 45, 47, 66, 69, 1000, 1002, 1003, 1004, 
 for (const mode of [2, 4, 12, 20, 99]) probe(`DECRQM ${mode}`, '', positions.middle, `${CSI}${mode}$p`);
 
 // Cursor style, saving and resetting.
-for (const shape of ['', '0', '1', '2', '3', '4', '5', '6', '7']) {
+for (const shape of ['', '0', '1', '2', '3', '4', '5', '6', '7', '8']) {
   probe(`DECSCUSR ${shape || '0'}`, shape === '' ? 'no parameter' : '', positions.middle, `${CSI}${shape} q`);
 }
 probe('DECSCUSR 0', 'after DECSCUSR 6', positions.middle, `${CSI}6 q${CSI}0 q`);
@@ -500,8 +513,11 @@ const malformed = {
 for (const [variant, code] of Object.entries(malformed)) probe('UTF-8', variant, positions.middle, bytes('a', code, 'b'));
 add('UTF-8', 'split across writes', canvas + positions.middle, bytes([0xe7, 0x95]), bytes([0x8c, 0x78]), { checkpoint: 'subject' }, '*');
 add('UTF-8', 'split after a 0x80 continuation byte', canvas + positions.middle, bytes([0xe2, 0x80]), bytes([0xa6, 0x78]), { checkpoint: 'subject' }, '*');
+add('UTF-8', 'truncated, then text in the next write', canvas + positions.middle, bytes([0xe2, 0x82]), 'Z', { checkpoint: 'subject' }, '*');
 add('CSI', 'split across writes', canvas + positions.middle, `${CSI}3`, ';4', 'H', { checkpoint: 'subject' }, '*');
 add('OSC 2', 'split across writes', canvas + positions.middle, `${OSC}2;ti`, `tle${ESC}`, '\\', { checkpoint: 'subject' }, '*');
+add('OSC 777', 'long, with ST split across writes', canvas + positions.middle, `${OSC}777;`, 'x'.repeat(16_384), ESC, '\\',
+  { checkpoint: 'subject' }, 'after');
 
 // One column beyond a pending wrap, LF, VT and FF step back a column, which keeps the pending wrap.
 // ED and EL return to the pending wrap, HT and REP do nothing, DSR reports the column, and the
@@ -599,7 +615,10 @@ const resizes = {
   'narrower after cutting a wide glyph from a wrapped row': [`${CSI}7;1H${'x'.repeat(18)}界y\r${CSI}X`, [[19, 8], '\r\n', [10, 8]]],
   'narrower with combining marks': [`${CSI}6;1H${'x'.repeat(20)}abn\u0303de\u0301${CSI}8;1H`, [[18, 8]]],
   'on the alternate screen': [`${CSI}?1049h${CSI}2;1Halternate text that wraps around`, [[10, 4], [20, 8], [30, 10]]],
+  'on the alternate screen, then back': [`${CSI}?1049h${CSI}2;1Halternate text`, [[6, 8], [20, 8], `${CSI}?1049l`]],
   'with a scroll region': [`${CSI}3;6r${CSI}4;1H`, [[20, 5], [20, 9]]],
+  // A screen asked for one column has two.
+  'to one column': [positions['bottom row'], [[1, 8], [20, 8]]],
 };
 for (const [variant, [setup, steps]] of Object.entries(resizes)) {
   let count = 0;
@@ -608,6 +627,7 @@ for (const [variant, [setup, steps]] of Object.entries(resizes)) {
 }
 // Narrowing with the cursor above rows that make room for the added ones.
 addSized([5, 3], 'resize', 'narrower above text', `\r\nabc\r\n12345${CSI}H`, { resize: [2, 3] }, { checkpoint: 'resize 1' }, '*');
+addSized([1, 2], 'resize', 'from one column', 'ABC', { checkpoint: 'subject' }, { resize: [6, 3] }, { checkpoint: 'resize 1' }, '*');
 // Narrowing that leaves the cursor on a wide character's right half, before a combining mark for it.
 // Without the canvas no line below the cursor reflows, so the cursor stays on its own line.
 add('resize', 'narrower onto a wide right half, then a combining mark', `${CSI}2;15H界`,

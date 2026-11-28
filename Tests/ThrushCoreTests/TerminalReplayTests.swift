@@ -163,8 +163,11 @@ private struct ReplayFailure: Error, CustomStringConvertible {
     let before = client.snapshot()
     #expect(client.write(query).count > 0)
     #expect(client.snapshot().generation == before.generation)
+    // A query answers with the theme in place when it ends.
+    #expect(client.write(Array((e + "]10;?").utf8)).isEmpty)
     client.palette = theme
     client.cursorColor = cursor
+    #expect(String(decoding: client.write([0x07]), as: UTF8.self) == e + "]10;rgb:1111/1111/1111" + e + "\\")
     #expect(client.snapshot().generation != before.generation)
     #expect(client.snapshot().programColors == before.programColors)
     let reply = client.write(query)

@@ -45,6 +45,14 @@ private func reply(_ terminal: inout Terminal, _ text: String) -> String {
     #expect(overlong.copiedText == nil)
 }
 
+@Test func aPasteSendsEachLineEndAsAReturn() {
+    // A paste sends LF and CR LF as CR, and brackets the text once the program asks.
+    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    #expect(terminal.encode(.paste("a\nb\r\nc")) == Array("a\rb\rc".utf8))
+    _ = terminal.write("\(esc)[?2004h".utf8)
+    #expect(terminal.encode(.paste("a\nb")) == Array("\(esc)[200~a\rb\(esc)[201~".utf8))
+}
+
 @Test func capabilitiesReportOnlyHowToCopy() {
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
     // Only the hex letter is read in either case. A control byte doesn't fold into a digit.
