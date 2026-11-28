@@ -32,7 +32,11 @@ extension Checkpoint {
         for (name, expected, actual) in fields(reference.cursor, cursor) { compare("cursor.\(name)", expected, actual) }
         for (name, expected, actual) in fields(reference.modes, modes) { compare("modes.\(name)", expected, actual) }
         compare("title", reference.title.debugDescription, title.debugDescription)
-        compare("replies", Self.printable(reference.replies ?? ""), Self.printable(replies ?? ""))
+        let expectedReplies = reference.replies ?? "", actualReplies = replies ?? ""
+        if !expectedReplies.unicodeScalars.elementsEqual(actualReplies.unicodeScalars) {
+            result.append(Difference(checkpoint: reference.name, path: "replies", reference: Self.printable(expectedReplies),
+                                     thrush: Self.printable(actualReplies)))
+        }
         result += Self.differences(in: "active", reference.active, active, checkpoint: reference.name)
         if let expected = reference.normal {
             result += Self.differences(in: "normal", expected, normal ?? Screen(history: [], visible: []),
@@ -95,7 +99,8 @@ private func fields<Value>(_ expected: Value, _ actual: Value) -> [(String, Stri
 extension Checkpoint {
     /// Bytes as tokens separated by spaces, with controls named the way terminal manuals write them,
     /// such as `thrush$ ESC[1P ESC]2;title BEL`. Text decodes as UTF-8, and malformed bytes show in hex.
-    /// No bytes read as `none`.
+    /// No bytes read as `none`. Text that spells a name, such as `ESC`, prints the same as the bytes it names,
+    /// so compare the bytes and print only to show how they differ.
     package static func printable(_ bytes: [UInt8]) -> String {
         if bytes.isEmpty { return "none" }
         let names: [UInt8: String] = [
