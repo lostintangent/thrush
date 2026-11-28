@@ -73,7 +73,7 @@ Scrolling reaches a program that takes it, which is one that reports the mouse o
 
 ## Where the speed lives
 
-Each technique sits behind one name in one place, and none is spelled in `write`, `print` or `perform`. The cost of each is how many more instructions per pass the [comparison workloads](../Benchmarks/comparison.md) took at 80 × 24 with that technique alone removed. Pointer input is a ThrushBench workload. The unsafe rotation is measured in cycles against its best safe form instead, since safe swaps save instructions and then stall.
+Each technique sits behind one name in one place, and none is spelled in `write`, `print` or `perform`. The cost of each is how many more instructions per pass the [comparison workloads](../Benchmarks/comparison.md) took at 80 × 24 with that technique alone removed. The unsafe rotation is measured in cycles against its best safe form instead, since safe swaps save instructions and then stall.
 
 **Text**
 
@@ -171,4 +171,4 @@ Because ThrushCore uses only the standard library, it also builds with Embedded 
 
 1. Add a case to `Terminal.Input.Key` in [Input.swift](../Sources/ThrushCore/Input/Input.swift) and route the native key event to it. Keep committed text on the input method’s existing path.
 2. In `encodeKey(_:modifiers:)`, choose the family and final byte or number. For example, Up uses `.cursor(UInt8(ascii: "A"))`, F1 uses `.ss3(UInt8(ascii: "P"))` and F5 uses `.numbered(15)`. The shared encoder applies the active cursor mode, the modifier parameter and any keyboard flags the program pushed. Numbered keys can specify which modifiers the view handles locally.
-3. Record plain and modified presses using the reference keyboard evaluator. Add them to the [key encoding checks](../Tests/ThrushCoreTests/KeySequenceTests.swift) and the recorded input workload for the program that uses them.
+3. Record plain and modified presses using the reference keyboard evaluator. Add them to the [key encoding checks](../Tests/ThrushCoreTests/KeySequenceTests.swift) and the recorded input for the program that uses them.

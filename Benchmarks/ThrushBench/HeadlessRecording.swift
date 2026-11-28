@@ -13,13 +13,10 @@ struct ResizeTiming: Encodable {
     let withinDisplayInterval: Bool
 }
 
-struct Operation: Encodable {
-    let name: String
-    let bytesPerCall: Int?
-    let timing: Timing
-}
-
 struct HeadlessRecording: Encodable {
+    /// The recorded sessions timed as workloads. Recordings of single functions and input encodings play back in the tests.
+    static let names = ["shell-log", "vim-edit", "vim-swift-dark", "vim-swift-light", "shell-workflow", "vim-resume",
+                        "codex-session"]
     static let displayIntervalNanoseconds: UInt64 = 1_000_000_000 / 120
 
     let name: String
@@ -48,7 +45,6 @@ struct HeadlessRecording: Encodable {
     let resizes: [ResizeTiming]
     let paletteChangesPerReplay: Int
     let paletteChangeTime: Timing?
-    let input: [Operation]
 
     static func measure(_ fixture: Recording, named name: String) throws -> HeadlessRecording {
         let measured = 25
@@ -79,10 +75,6 @@ struct HeadlessRecording: Encodable {
                                 normalHistoryRowsBefore: measurement.normalHistoryRows, timing: timing,
                                 withinDisplayInterval: timing.p95Nanoseconds <= displayIntervalNanoseconds)
         }
-        let input = reference.keys.enumerated().map { index, observation in
-            Operation(name: observation.name, bytesPerCall: observation.bytes,
-                      timing: Timing(runs.map { $0.keys[index].duration }))
-        }
         let applied = runs.reduce(0) { $0 + $1.appliedBytes }
         let paletteTimes = runs.flatMap(\.paletteChangeTimes)
         let throughput = WriteRate(size: .init(columns: fixture.columns, rows: fixture.rows), spans: spans(of: fixture))
@@ -104,7 +96,7 @@ struct HeadlessRecording: Encodable {
             maximumQueuedSlots: runs.map(\.maximumQueuedSlots).max()!,
             queuedBytesAfterDrain: reference.queuedBytesAfterDrain, burstDrain: Timing(runs.map(\.drain)),
             resizes: resizes, paletteChangesPerReplay: paletteChanges,
-            paletteChangeTime: paletteTimes.isEmpty ? nil : Timing(paletteTimes), input: input
+            paletteChangeTime: paletteTimes.isEmpty ? nil : Timing(paletteTimes)
         )
     }
 
@@ -117,7 +109,6 @@ struct HeadlessRecording: Encodable {
         var paletteChangeTimes = [UInt64]()
         var resizes: [(from: BenchmarkGrid, requested: BenchmarkGrid, to: BenchmarkGrid, alternate: Bool,
                        historyRows: Int, normalHistoryRows: Int, duration: UInt64)] = []
-        var keys: [(name: String, bytes: Int, duration: UInt64)] = []
     }
 
     private static func run(_ fixture: Recording, checkReference: Bool) throws -> Pass {
@@ -174,14 +165,9 @@ struct HeadlessRecording: Encodable {
                     guard reply == event.reply else { throw BenchmarkError("Reply mismatch at \(event.name).") }
                     result.replyBytes += reply.count
                     reply.removeAll(keepingCapacity: true)
-                    if event.hasSemanticInput {
-                        let start = DispatchTime.now().uptimeNanoseconds
-                        if let encoded = event.encodedInput(using: terminal) {
-                            let elapsed = DispatchTime.now().uptimeNanoseconds - start
-                            guard encoded == event.input else { throw BenchmarkError("Input mismatch at \(event.name).") }
-                            result.keys.append((event.name, encoded.count, elapsed))
-                            result.encodedInputBytes += encoded.count
-                        }
+                    if let encoded = event.encodedInput(using: terminal) {
+                        guard encoded == event.input else { throw BenchmarkError("Input mismatch at \(event.name).") }
+                        result.encodedInputBytes += encoded.count
                     }
                     if checkReference { try event.verify(terminal) }
                 }

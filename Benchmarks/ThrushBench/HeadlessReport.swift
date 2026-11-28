@@ -26,7 +26,7 @@ struct HeadlessReport: Encodable {
     init(environment: Environment) throws {
         self.environment = environment
         bulk = try BulkText.measure()
-        recordings = try Recording.names.map { name in
+        recordings = try HeadlessRecording.names.map { name in
             try HeadlessRecording.measure(Recording.load(named: name), named: name)
         }
         let destinations: [BenchmarkGrid] = [.portrait, .landscape, .desktop]

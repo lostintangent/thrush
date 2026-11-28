@@ -24,7 +24,7 @@ The sustained-output test feeds 1,048,640 bytes of printable ASCII and line endi
 | 40 × 32 | 1,088.90 | 3.375 | 3.667 |
 | 80 × 14 | 1,658.59 | 2.125 | 4.875 |
 
-Resizing the normal screen can reflow its history even while Vim’s alternate screen is visible. The table includes every resize that began with **1,000 rows in the normal screen’s history**. Across all 29 recorded resize operations, every p95 fell within the 8.333 ms budget for one 120 Hz frame. The timer measures the synchronous resize call.
+Resizing the normal screen can reflow its history even while Vim’s alternate screen is visible. The table includes every resize that began with **1,000 rows in the normal screen’s history**. Across all 17 recorded resize operations, every p95 fell within the 8.333 ms budget for one 120 Hz frame. The timer measures the synchronous resize call.
 
 | Active screen | Grid change | Resize p95 (ms) |
 | --- | --- | ---: |
@@ -36,7 +36,7 @@ Resizing the normal screen can reflow its history even while Vim’s alternate s
 
 ## Recorded interaction measurements
 
-Each recording first passes an independent reference check for cells, attributes, wraps, cursor, history and modes. The runner then drains 25 replays through the same queue, checking reply bytes and encoded input. All **143 reference checkpoints** passed. Every recording sustained more than twice its largest recorded one-second output volume. [Recording fixtures](../Fixtures/recordings)
+Each recording first passes an independent reference check for cells, attributes, wraps, cursor, history and modes. The runner then drains 25 replays through the same queue, checking reply bytes and encoded input. All **64 reference checkpoints** passed. Every recording sustained more than twice its largest recorded one-second output volume. [Recording fixtures](../Fixtures/recordings)
 
 | Recording | Output bytes per replay | Checkpoints | Receive (MiB/s) | Burst drain p95 (µs) |
 | --- | ---: | ---: | ---: | ---: |
@@ -45,15 +45,10 @@ Each recording first passes an independent reference check for cells, attributes
 | Codex session (`codex-session`) | 18,382 | 11 | 269.87 | 155.750 |
 | Compiler output (`shell-log`) | 104,167 | 14 | 203.36 | 2,505.208 |
 | Vim editing (`vim-edit`) | 8,720 | 8 | 578.55 | 27.000 |
-| Shell and control-sequence cases (`shell-edges`) | 17,563 | 63 | 939.24 | 66.708 |
-| Prompt with a byte order mark (`prompt-bom`) | 15 | 1 | 74.88 | 0.458 |
 | Swift source in Vim (`vim-swift-dark`) | 7,818 | 7 | 334.47 | 31.542 |
 | Swift source in Vim (`vim-swift-light`) | 7,428 | 7 | 327.27 | 29.750 |
-| Hardware keys (`hardware-keys`) | 10 | 2 | 122.27 | 19.709 |
-| Pointer input (`pointer-input`) | 42 | 4 | 186.55 | 3.667 |
-| Clearing the screen in zsh (`zsh-clear`) | 1,095 | 9 | 107.62 | 16.084 |
 
-Receive throughput times `Terminal.write` alone over 25 samples and reports the median. Each sample replays the recording on enough fresh terminals to apply at least 8 KiB, so even a 10-byte recording spans more than a thousand clock ticks. The clock stops while the terminals resize or change palette. For the hardware-key and pointer fixtures, the received bytes set terminal modes. The report times key and pointer encoding separately. Burst drain timing includes queue handling, parsing, input encoding, resizes and reply checks. The queue holds at most 16 events and 8 KiB of output at once. It drains in order and finishes empty on every replay. The report includes each recording’s peak byte rate, queue occupancy and operation timings.
+Receive throughput times `Terminal.write` alone over 25 samples and reports the median. Each sample replays the recording on enough fresh terminals to apply at least 8 KiB, so every sample spans tens of microseconds, far longer than the clock’s 42 ns tick. The clock stops while the terminals resize or change palette. Burst drain timing includes queue handling, parsing, input encoding, resizes and reply checks. The queue holds at most 16 events and 8 KiB of output at once. It drains in order and finishes empty on every replay. The report includes each recording’s peak byte rate and queue occupancy.
 
 ## Starting a new shell and preparing a replay
 
