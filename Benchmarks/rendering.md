@@ -32,7 +32,7 @@ For a capture of the running app, use `screencapture -iwo frame.png` and click t
 
 ## Mac measurement
 
-The clean Release bundle at `ea88f0e` drew an 80 × 24 grid on an M1 Max running macOS 27.2.1 (26B131), on AC power with a nominal thermal state and an unlocked display. The display link measured 16.667 ms. The one-minute load was 3.3 on ten cores, down from a 15-minute average of 58.7. [Saved report](render-mac.json)
+The clean Release bundle at `ea88f0e` drew an 80 × 24 grid on an M1 Max running macOS 27.2.1 (26B131), on AC power with a nominal thermal state and an unlocked display. The display link measured 16.667 ms. The one-minute load was 3.3 on ten cores, down from a 15-minute average of 58.7.
 
 The new process compiled its embedded Metal shader in 11.100 ms. Its first content submission came 114.895 ms after view creation.
 
@@ -54,7 +54,7 @@ Cursor frames hold near 0.113 ms of GPU time, while full-grid frames range from 
 
 ## iPhone simulator measurement
 
-The clean Release build at `6c3a2f0` drew a 45 × 34 portrait grid with the keyboard hidden on an iPhone Duo simulator running iOS 27.2 (24B91016s). The hosted arm64 Mac exposed three cores and its one-minute load was 646.31. The simulator reported a nominal thermal state and a 16.667 ms display interval. These timings describe one heavily contended run on the host's graphics stack. [Hosted job](https://github.com/lostintangent/thrush/actions/runs/46158098171/job/141019095584) · [Saved report](render-simulator.json)
+The clean Release build at `6c3a2f0` drew a 45 × 34 portrait grid with the keyboard hidden on an iPhone Duo simulator running iOS 27.2 (24B91016s). The hosted arm64 Mac exposed three cores and its one-minute load was 646.31. The simulator reported a nominal thermal state and a 16.667 ms display interval. These timings describe one heavily contended run on the host's graphics stack. [Hosted job](https://github.com/lostintangent/thrush/actions/runs/46158098171/job/141019095584)
 
 The new process compiled the embedded Metal shader in 42.330 ms and submitted its first content 380.712 ms after view creation.
 

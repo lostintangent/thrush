@@ -1,6 +1,6 @@
 # Benchmarks
 
-Every benchmark checks what it measured. Recording benchmarks compare each checkpoint with the pinned reference emulator and stop at the first mismatch. Each JSON report records the source revision and the machine it ran on.
+Every benchmark checks what it measured. Recording benchmarks compare each checkpoint with the pinned reference emulator and stop at the first mismatch. Each writes a JSON report under `.build/benchmarks` that records the source revision and the machine it ran on. Reports stay out of the repository. Each page below keeps the summary numbers and the commit they measured, and hosted runs keep their reports as artifacts.
 
 | Report | Command | What it measures |
 | --- | --- | --- |

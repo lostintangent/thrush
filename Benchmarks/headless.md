@@ -1,12 +1,12 @@
 # Headless recording measurements
 
-Thrush sustained **1,595.59 MiB/s** at 80 × 24 and resized a grid with 1,000 history rows in **0.662 ms at p95** in the slowest full-history case. The benchmark exercises the emulator directly, from incoming bytes to updated cells and generated replies. [Complete measurements](headless.json)
+Thrush sustained **1,595.59 MiB/s** at 80 × 24 and resized a grid with 1,000 history rows in **0.662 ms at p95** in the slowest full-history case. The benchmark exercises the emulator directly, from incoming bytes to updated cells and generated replies.
 
 ## Recorded Mac measurements
 
-Five consecutive Release runs used clean revision `a849ccd` on a 10-core Apple M1 Max with macOS 27.2.1 and Swift 6.4.2. The Mac was on AC power with low-power mode off. Thermal state stayed nominal. None of the five runs reported contention on the Mac, with one-minute load averages from 4.38 to 4.43. The timings measure elapsed time in the emulator at the listed grid sizes. [Run environment](headless.json)
+Five consecutive Release runs used clean revision `a849ccd` on a 10-core Apple M1 Max with macOS 27.2.1 and Swift 6.4.2. The Mac was on AC power with low-power mode off. Thermal state stayed nominal. None of the five runs reported contention on the Mac, with one-minute load averages from 4.38 to 4.43. The timings measure elapsed time in the emulator at the listed grid sizes.
 
-Run 3 had the median 80 × 24 ASCII throughput. The published JSON report and the workload tables use that complete run. Across the five runs, throughput ranged from 1,580.33 to 1,642.47 MiB/s, a spread of 62.15 MiB/s (3.89% of the median).
+Run 3 had the median 80 × 24 ASCII throughput. The workload tables use that complete run. Across the five runs, throughput ranged from 1,580.33 to 1,642.47 MiB/s, a spread of 62.15 MiB/s (3.89% of the median).
 
 | Run | 80 × 24 ASCII (MiB/s) | One-minute load |
 | --- | ---: | ---: |
@@ -24,7 +24,7 @@ The sustained-output test feeds 1,048,640 bytes of printable ASCII and line endi
 | 40 × 32 | 1,088.90 | 3.375 | 3.667 |
 | 80 × 14 | 1,658.59 | 2.125 | 4.875 |
 
-Resizing the normal screen can reflow its history even while Vim’s alternate screen is visible. The table includes every resize that began with **1,000 rows in the normal screen’s history**. Across all 29 recorded resize operations, every p95 fell within the 8.333 ms budget for one 120 Hz frame. The timer measures the synchronous resize call. [Resize measurements](headless.json)
+Resizing the normal screen can reflow its history even while Vim’s alternate screen is visible. The table includes every resize that began with **1,000 rows in the normal screen’s history**. Across all 29 recorded resize operations, every p95 fell within the 8.333 ms budget for one 120 Hz frame. The timer measures the synchronous resize call.
 
 | Active screen | Grid change | Resize p95 (ms) |
 | --- | --- | ---: |
@@ -53,7 +53,7 @@ Each recording first passes an independent reference check for cells, attributes
 | Pointer input (`pointer-input`) | 42 | 4 | 186.55 | 3.667 |
 | Clearing the screen in zsh (`zsh-clear`) | 1,095 | 9 | 107.62 | 16.084 |
 
-Receive throughput times `Terminal.write` alone over 25 samples and reports the median. Each sample replays the recording on enough fresh terminals to apply at least 8 KiB, so even a 10-byte recording spans more than a thousand clock ticks. The clock stops while the terminals resize or change palette. For the hardware-key and pointer fixtures, the received bytes set terminal modes. The report times key and pointer encoding separately. Burst drain timing includes queue handling, parsing, input encoding, resizes and reply checks. The queue holds at most 16 events and 8 KiB of output at once. It drains in order and finishes empty on every replay. The JSON includes each recording’s peak byte rate, queue occupancy and operation timings. [Recording details](headless.json)
+Receive throughput times `Terminal.write` alone over 25 samples and reports the median. Each sample replays the recording on enough fresh terminals to apply at least 8 KiB, so even a 10-byte recording spans more than a thousand clock ticks. The clock stops while the terminals resize or change palette. For the hardware-key and pointer fixtures, the received bytes set terminal modes. The report times key and pointer encoding separately. Burst drain timing includes queue handling, parsing, input encoding, resizes and reply checks. The queue holds at most 16 events and 8 KiB of output at once. It drains in order and finishes empty on every replay. The report includes each recording’s peak byte rate, queue occupancy and operation timings.
 
 ## Starting a new shell and preparing a replay
 

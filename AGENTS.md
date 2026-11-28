@@ -23,6 +23,7 @@ The product is Thrush. The folder, the GitHub repo and anything path-like are lo
 
 - Work on `main` in small commits. Stage only the paths you own, because teammates share this working tree.
 - Before committing, run the build and the tests below.
+- Benchmark reports stay out of the repository. Runs write them under `.build/benchmarks`, and the [benchmark pages](Benchmarks/README.md) keep the summary numbers with the commit they measured.
 - A change to what the iPhone view draws or how it lays out doesn't land until the full iPhone proof passes on its branch, unless the lead agrees a failure is already on `main`. Pushes skip that proof, so run it with `gh workflow run iphone-proofs.yml --ref <branch>`.
 - Commit messages use the imperative mood and end with the Copilot trailers.
 
