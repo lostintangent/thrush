@@ -2,7 +2,7 @@
 
 The three recordings drive the standalone peer through the same WebSocket protocol as the native app. Each PTY read keeps its original byte boundary. Checkpoints carry the pinned xterm viewport, attributes, cursor, modes and scrollback. Replaying the committed files is offline. [Reference setup](../shell-and-vim/README.md)
 
-The [native workflow runner](../../../../Benchmarks/live-workflows.md) checks the bytes the native view received against the reference with `live.mjs`, which reads the reference's screen and builds each expected checkpoint.
+The [live workflow tests](../../../../docs/testing.md#live-workflows) check the bytes the native view received against the reference with `live.mjs`, which reads the reference's screen and builds each expected checkpoint.
 
 | Recording | Starting grid | Interactions and checkpoints |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ The wide and iPhone replays are part of their recordings. A PTY server's scrollb
 
 ## Codex transcript
 
-The captured response came from OpenAI’s GPT-6.1-Sol through the installed Codex CLI. The recording includes the submitted prompt, the working indicator, a partial numbered answer, the twelfth answer, the earlier transcript page and the return to the shell. The default Release, CI and proofs workflows consume these captured bytes and make no model request. The public trace replaces the resumable thread UUID with a sample of identical length, preserving every read boundary. [Codex capture procedure and checkpoints](codex-readme.md)
+The captured response came from OpenAI’s GPT-6.1-Sol through the installed Codex CLI. The recording includes the submitted prompt, the working indicator, a partial numbered answer, the twelfth answer, the earlier transcript page and the return to the shell. ThrushBench, CI and the end-to-end tests replay these captured bytes and make no model request. The public trace replaces the resumable thread UUID with a sample of identical length, preserving every read boundary. [Codex capture procedure and checkpoints](codex-readme.md)
 
 Codex uses synchronized output while drawing its interface. The core continues parsing and answering queries in each batch. The screen snapshot carries the active batch identifier so the view can delay presentation until the reset or xterm’s one-second presentation timeout.
 

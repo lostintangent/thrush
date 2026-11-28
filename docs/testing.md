@@ -1,0 +1,177 @@
+# Testing Thrush
+
+Every check in Thrush belongs to one of five layers. Each layer catches what the ones before it can't reach, so a failure shows up in the cheapest layer that can see it.
+
+| Layer | What it catches | Command | When it runs |
+| --- | --- | --- | --- |
+| [Unit tests](#unit-tests) | The emulator, conformance with the reference, the session, the renderer and the AppKit and UIKit views | `swift test`, `scripts/test-ios.sh`, `scripts/sync-conformance.sh` | Every push and pull request |
+| [Integration tests](#integration-tests) | Apple's WebSocket client against scripted peers, the standalone server with real shells, the WebAssembly package, and the sample built from the public product alone | `scripts/test-integration.sh`, `scripts/test-wasm.sh` | Every push and pull request, and the WebAssembly package's when the core or the package changes |
+| [End-to-end tests](#end-to-end-tests) | The packaged Mac and iPhone apps: pixels in both appearances, gestures, the Mac window's lifetime, VoiceOver on Mac, and Bash, Vim and Codex on real PTYs | `scripts/test-e2e.sh` | The Mac window's lifetime on each push to main, and every release test before a release |
+| [Benchmarks](../Benchmarks/README.md) | Core throughput and resize, the comparison with other cores, and drawing and typing in the packaged app | `swift run -c release ThrushBench` | ThrushBench on every push and pull request, the rest on demand |
+| [Dogfooding](#dogfooding) | What a person judges best on a device: VoiceOver speech, typing, legibility, memory and energy | A physical iPhone and Toy Box's TestFlight build | Each release candidate |
+
+The layers share `Tests/Fixtures`: recordings of real programs on real PTYs, and the screens the [pinned reference](../Tests/Fixtures/reference/README.md) emulator shows at each of their checkpoints. Expected output always comes from outside Thrush.
+
+Run everything from the repository root with the full Xcode toolchain, `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. A failing test prints what it expected and what it got.
+
+## Unit tests
+
+`swift test` runs three targets on the Mac.
+
+- `ThrushCoreTests` writes bytes to the emulator and checks its screen, cursor, modes, history and replies. A recording must reach the same state at every checkpoint whether it arrives whole, byte by byte or in its recorded chunks.
+- `ThrushConformanceTests` replays every [conformance case](../Tests/Fixtures/reference/conformance/README.md), from each control function to real programs and seeded random streams, through ThrushCore and compares the complete state with the reference's, showing both grids side by side when they differ.
+- `ThrushTests` covers the session and its transports, the Metal renderer and the AppKit view.
+
+`scripts/test-ios.sh` runs the UIKit, Metal and recorded workflow tests on an iOS 27.2 simulator, the one whose UDID you pass or an iPhone Duo named "Thrush tests" that it creates when needed. It builds the package sources, shader and recordings in an isolated test scheme and keeps the Xcode result under `.build/ios/$udid/Logs/Test`.
+
+`scripts/sync-conformance.sh` checks that the conformance cases and replay gaps still match what the reference produces, then runs the conformance tests. After a change to the reference or the recordings, `--write` regenerates them. It needs the reference installed once with `bun install --cwd Tests/Fixtures/reference --frozen-lockfile`.
+
+## Integration tests
+
+`scripts/test-integration.sh` runs four parts. Name one or more to run only those.
+
+- `websocket` serves the integration client from Bun. The client uses the URLSession WebSocket transport an app does. One peer plays the first-bytes recording and checks the whole exchange on the wire. Another takes it through fourteen attachments: fresh shells, detach and return, takeover, reclaim, orphan expiry, recovery, in-band replay, explicit close and exit.
+- `workflows` plays the recorded [shell, Vim and Codex workflows](../Tests/Fixtures/reference/workflows/README.md) to the client, which must match the reference at every checkpoint.
+- `pty` drives the standalone server's [real shells](#real-shells).
+- `sample` builds the [sample app](../README.md#try-the-sample-app), a separate package that depends only on the `Thrush` product, for Mac and iPhone Simulator, and links it for iPhone. CI also builds it for Mac with only Command Line Tools, which have neither a Metal compiler nor the SwiftUI macros, as some apps do.
+
+`scripts/test-wasm.sh` builds the WebAssembly package with the swift.org Swift 6.4.2 toolchain and its Wasm SDK. Through every program capture, the module must return the same replies and replays as native ThrushCore, byte for byte. The packed tarball then installs, type-checks and runs under Bun, under Node 22.18 or later and as a Bun-compiled binary. [Wasm/build.sh](../Wasm/build.sh) lists what the build needs.
+
+### Real shells
+
+The `pty` part starts `ThrushServer` on loopback with a private home and work directory, and removes its data when it finishes. It writes what it measured to `.build/benchmarks/pty-smoke.json`.
+
+- **Numbered logs.** A real shell prints a fresh nonce, then a producer writes 64-byte numbered lines to an 80 × 24 PTY and waits for a second attachment to acknowledge its final screen. One client reads at 1 MiB/s and another takes an 8 MiB burst. A third is stopped while the shell finishes the burst and exits, and resumes a second later. The server must replay its final screen before exit, and the same ID must then start a fresh shell. An independent check reads the markers to locate any loss and compares all 24 rows, live and after reattach.
+- **Resizes.** A program paints every row of the alternate screen when asked and ignores SIGWINCH, as many simple programs do. Each resize goes out while the client still holds a frame written for the old grid. The grid shrinks from 80 × 24 to 40 × 12, grows to 60 × 30 and then 100 × 20 before the first answer, and shrinks to 80 × 10. The live terminal must keep its grid until the server's answer arrives, and after each step a fresh attachment's replay must equal the live screen.
+
+To use the server with the sample app or your own client, give it an empty data directory and a loopback port. Port zero picks a free one and prints the origin. Control-C stops the server and leaves its data for inspection.
+
+```sh
+swift run -c release ThrushServer --port 3129 --data-dir "$(mktemp -d)" --shell /bin/sh
+```
+
+## End-to-end tests
+
+ThrushE2E is the internal app that tests Thrush in the [sample app](../README.md#try-the-sample-app)'s own window. It compiles the sample's `ShellWindow.swift` and `ShellTab.swift` by path, hands its `TerminalView` a package-scoped probe and adds the recorded screens, captures and benchmarks around it. Nothing it adds is public API.
+
+```sh
+scripts/build-app.sh e2e mac
+scripts/build-app.sh e2e simulator
+```
+
+The Mac app is `.build/e2e/mac/Thrush.app`. The iPhone app at `.build/e2e/simulator/Thrush.app` installs as `app.thrush.e2e`. Pass `--endpoint` with the http or ws base URL of a server, and the app hands it to the sample as its `endpoint` default.
+
+`scripts/test-e2e.sh mac|iphone|live TEST` runs one test on your Mac and keeps its captures, checks and logs in `.build/e2e/results/PLATFORM-TEST`. Options after the test go to its runner. The [E2E workflow](../.github/workflows/e2e.yml) runs the same command on a disposable hosted runner and uploads that folder as an artifact. A failing test ends its output with the first failure, including the first assertion or compiler error from the log it read, and the folder to look in.
+
+```sh
+scripts/test-e2e.sh iphone links
+gh workflow run e2e.yml --ref BRANCH -f test="iphone links"
+```
+
+The runners live in `Tests/E2E` by platform, and the XCUITest checks in `Tests/E2E/UITests`.
+
+### Recorded screens
+
+The mock server, `bun Tests/E2E/peers/mock-server.ts`, plays a recorded test on port 9138.
+
+| Test | Shows |
+| --- | --- |
+| `shell` | The numbered build log from the design study |
+| `prompt` | The first prompt alone |
+| `log` | A recorded compiler log |
+| `vim` | A recorded scratch-file Vim session |
+| `editor` | A styled Swift buffer |
+| `glyphs` | Wide glyphs with a selection |
+| `styles` | Every text style, including blinking and concealed text |
+| `colors` | A program that asks for the terminal's background, then sets the opposite canvas |
+| `links` | The links an `rg` search and Claude Code's trust prompt send, and the web address `gh browse` prints as plain text |
+
+Pass `--test` and `--appearance system|dark|light` to the app. On Mac, `--cycle-appearance` shows the open window in Dark from its first output and switches it to Light and then a custom palette at each SIGUSR1, so the capture runner sets the pace. On iPhone, `--hide-keyboard` starts with the keyboard dismissed.
+
+```sh
+open -n .build/e2e/mac/Thrush.app --args --test editor --appearance light
+xcrun simctl launch --terminate-running-process "$udid" app.thrush.e2e --test glyphs --appearance dark
+```
+
+### iPhone
+
+Each iPhone test runs on a disposable iPhone Duo with its own mock server.
+
+- `rendering` captures the prompt, shell and editor in both appearances with the keyboard up, and the editor in landscape. Each capture's pixels must pass its screen's checks and the keyboard's. A recorded switch from dark to light must keep the process, grid and selection without preparing rows or rasterizing glyphs.
+- `cursor-spinners` captures the opening and reconnecting spinners around a controlled handshake and interruption. Each must reach contrast at the expected cursor cell and leave every other grid pixel as the live capture has it.
+- `text-blink` bursts screenshots of the styles test in both appearances, with motion and then with Reduce Motion. Blinking rows must alternate between fully shown and fully hidden while other rows hold still, Reduce Motion must hold the shown text, and concealed text must leave its cells blank.
+- `program-colors` captures the colors test in both appearances, full screen and under a navigation stack. The program's canvas, never the theme's, must show around the first row, above the grid, beneath the status bar's clock and beside the home indicator, and the navigation title must reach 4.5:1 against it. Full screen, the app must ask for the status bar style that contrasts with the canvas, and under the navigation stack it must leave the style to the bar.
+- `under-bars` mounts the view under an inline navigation bar in both appearances and orientations, with the keyboard hidden and shown. The canvas must reach every edge while the grid stays in the safe area above the keyboard, or runs under the home indicator while it's down, and a host's `.ignoresSafeArea()` must change no pixel.
+- `interactions` drives the app with XCUITest and runs the UIKit tests. In each appearance it captures the shell in portrait and landscape, the modifier chooser with keys armed, the keyboard hidden and a word selected on the last row under the home indicator, and records the chooser, the keyboard, selection and history. Every still must show the terminal, a selection must show the Metal selection, the chooser its armed key and choice, and landscape the shell's checks above the prompt. The simulated Duo's scene doesn't turn with the device, so the test opens the shell already turned, and the UIKit tests cover the turn.
+- `links` taps and presses the links test's links with the keyboard down in both appearances. A tap on a wrapped file name must show a Copy Path menu titled with its destination, clear of the name's rows, opening upward when the name wraps across the bottom rows, and without raising the keyboard. A long press on a web link must lift it into a menu with Open Link, Copy Link and Share…, and the wrapped `gh browse` address must act as one link from its last row. A tap on a link must bring Safari forward, while a tap beside it raises the keyboard. `PhoneLinkTests.swift` holds every check.
+- `swipes` swipes through `less`, Vim and the shell's history on a real Bash in both appearances, then makes the same gestures in Settings. Each glide must land within two rows of UIKit's own glide for its lift velocity and finish within a quarter second of it. A finger that rests before lifting must stop the program where the finger stopped. A touch that catches a flick 150 ms after it lifts must stop it too, without clicking or raising the keyboard, and a tap after a glide comes to rest must bring the keyboard back. `swipes-dark.json` and `swipes-light.json` report each gesture. Hosted runners can't time these gestures steadily, so this test runs on a Mac with Xcode [before a release](#before-a-release).
+- `benchmark` runs [the app benchmark](../Benchmarks/app.md).
+
+Name a recorded screen instead to capture it alone, with an optional `--appearance light`, `--orientation landscape` and `--keyboard visible` or `hidden`. Add `--layout-only` to save only the settled columns, rows, keyboard and key row measurements a PTY recording needs.
+
+```sh
+scripts/test-e2e.sh iphone editor --appearance light --orientation landscape --keyboard visible
+```
+
+### Mac
+
+Each Mac test opens the packaged window on your Mac, or on a disposable hosted Mac through the E2E workflow. Run them in a logged-in, unlocked session, since window captures need one. A push to main that could change the window runs `window-lifecycle`.
+
+- `window-lifecycle` covers the window with a second app, minimizes it, then hides the app, each for longer than the server's 30-second orphan deadline. Throughout, the same shell must keep one socket and keep parsing its output while the window submits no frames, and the window must show the latest output when it returns, as the [lifetime rules](design/lifecycle.md) promise.
+- `spinners` makes the cursor spinner checks in each appearance with the window active and inactive. A separate pair of shell attachments must show the sample's **New Shell** toolbar item when the shell exits, and the item must start another shell in the same view.
+- `text-blink` makes the iPhone's text blink captures and checks in a real window.
+- `program-colors` makes the iPhone's program color checks under the sample's title bar, a full-size window toolbar with and without its background, and a split view's detail beside a sidebar. The window title and Close must reach 4.5:1, and the sidebar's toolbar buttons must keep the window's appearance. Every check must hold again after the program's palette and the system appearance switch under one open window.
+- `appearance-reports` cycles a real shell's window through Dark, Light and the dark custom theme under programs that set mode 2031. A printer must receive `CSI ? 997 ; 2 n` for Light and `CSI ? 997 ; 1 n` for the custom theme, once each, and nothing for Dark again or for a background it sets itself. Neovim's `background` option must follow each flip, so Neovim must be on the PATH.
+- `links` points at the links test's links in both appearances. Holding ⌘ over a link must engage it under a pointing hand, including when output clears it and draws it again under the resting pointer, and letting go must restore the pointer. A ⌘-click must open it in the browser, while a plain click or a ⌘-click dragged off it must not. A right-click must put Open Link and Copy Link above Copy, Paste and Select All, with no AutoFill anywhere, and a ⌘-click on a file name must offer only Copy Path. The wrapped `gh browse` address must act as one link from its second row. `MacLinkTests.swift` holds every check.
+- `voiceover` has VoiceOver navigate the build log line by line. It must speak `Build complete.` while the displayed text stays unchanged. The test restores the previous VoiceOver setting and keeps the spoken text in `voiceover.log`.
+- `benchmark` runs [the app benchmark](../Benchmarks/app.md).
+
+### Live workflows
+
+`scripts/test-e2e.sh live mac` or `live simulator` takes the shell, Vim and Codex workflows through real programs in the app's window. It needs Homebrew's GNU Bash 5 or later, and its first run fetches the native Codex CLI 0.166.0 and checks it against the release's checksums. The launcher builds the app, starts a private `ThrushServer` and removes its shell workspace after the run. On the simulator it first opens the system keyboard in a throwaway prompt, and it deletes its disposable iPhone afterward.
+
+The app's `WorkflowDriver.swift` types and pastes through the same view an app embeds. On Mac that's AppKit's responder and a private pasteboard, and on iPhone the terminal's UIKit text client, the English software keyboard and native rotation, both at the host's normal font and geometry. A loopback relay forwards the original WebSocket messages and hands each output frame to the pinned reference. The controller, `Tests/E2E/live/controller.ts`, holds each step until the app reports a settled layout or acknowledges a checkpoint. Each checkpoint must match the reference's cells and lines at the view's actual grid in a frame the GPU completed, and the session's received and applied byte counts must match what the relay forwarded.
+
+| Workflow | What it checks |
+| --- | --- |
+| Shell | Correct a mistyped build command, paste its arguments, run units 126 through 130, and copy the exact soft-wrapped path for unit 128 with the native pasteboard. The compiler writes a Mach-O object. |
+| Vim | Edit a scratch file, resize or rotate, detach, resume with the same client ID, save the exact Unicode text on disk and quit to the original prompt. A resumed attachment keeps its last frame until the replay, so every RGB pixel inside the grid must match before detach and after replay, with the block cursor in the expected cell. |
+| Codex | Run the installed CLI, enter the songbird question, follow the streamed answer, navigate both transcript pages and return to Bash with `/quit`. A local Responses provider serves the recorded answer without credentials. |
+| Lifecycle | Check the PID and environment after a brief detach. Reclaim a displaced shell by tapping or typing. After the 30-second orphan timeout, the same session must accept the replacement shell, keep the old main screen in history and discard held input. Capture the replacement prompt, then scroll to capture the old screen above it. After exit, copy the final output, choose the app's New Shell button in the same view and verify the process ends after an explicit close. |
+| Recovery | Suspend the upstream reader through an 8 MiB burst. The same socket repairs the silent tail, and typing a confirmation in the same view reaches the original producer. |
+
+The default runs shell, Vim, Codex and lifecycle. Pass `--workflow recovery` for the backpressure run, or name one workflow, and `--appearance light` for the light palette. On iPhone, each captured checkpoint must show all eight key row controls and three rows of letter keys, and hold the Duo's 45 × 18 portrait grid, or 71 × 11 after Vim turns to landscape.
+
+The Codex check records the view's OSC 11 reply, the CLI's truecolor background SGRs and the cell attributes across the editable and submitted user rows. Codex 0.166.0 blends the composer and transcript differently in each appearance, and the expected RGB values come from the CLI's pinned style definitions. [Composer](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/tui/src/style.rs#L261) · [Submitted message](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/tui/src/style.rs#L68)
+
+`server.json` records the server source, CLI version and response source, and `source.json` the app build, executable SHA-256, platform and appearance. Each workflow's folder holds its native `workflow-report.json`, the controller's `controller-report.json` and the original captures. Pass `--trace-lifecycle-frames` for a frame-level record of the lifecycle workflow. The relay then records the attachment, ordinal and payload of each message, and the app records what URLSession returned, which bytes the terminal received and applied, and each input and control write in `native-wire.jsonl`. If a workflow fails, `controller-at-failure.json` keeps the relay's observations, and if the app had already exited, the folder keeps its crash report and, on the simulator, what the system logged about ending it.
+
+## Before a release
+
+Dispatch the E2E workflow with no input to run every release test, each on its own hosted runner. Together they cover every visible surface on both platforms in both appearances.
+
+- On iPhone, `rendering`, `interactions`, `links`, `cursor-spinners`, `program-colors`, `text-blink`, `under-bars` and `benchmark`.
+- On Mac, `spinners`, `text-blink`, `program-colors`, `appearance-reports`, `links`, `voiceover` and `benchmark`.
+- The live workflows on both platforms.
+
+A job that failed because a `simctl` call hung past its limit or lost its booted device gets one rerun, and a job that failed a check gets a fix instead.
+
+```sh
+gh workflow run e2e.yml
+```
+
+Then run the swipes on a Mac with Xcode.
+
+```sh
+scripts/test-e2e.sh iphone swipes
+```
+
+## Dogfooding
+
+A simulator speaks nothing, and a person judges typing, legibility and feel best on the device. Before each release, a person checks these on a physical iPhone running Toy Box's TestFlight build.
+
+- Run the shell, Vim and Codex workflows in Toy Box, and check that background, dismissal and reconnect keep the session.
+- With VoiceOver on, rest its cursor on a terminal line and drop the socket. VoiceOver must say “Reconnecting” once with its cursor still on the line, “New shell” once when you return to the tab after the orphan expires, with a prompt that accepts input, and “Shell ended” once when the shell ends, then nothing when that session reopens.
+- Type a command on the English software keyboard. It must reach the shell as typed, without capitals, corrections or smart punctuation.
+- At the largest Dynamic Type size, with Reduce Motion and Reduce Transparency on, run the checks in [the glass design](design/glass.md#checking-a-running-app).
+- Profile foreground idle and sustained playback for memory and energy, as [the plan](plan.md#performance) describes.

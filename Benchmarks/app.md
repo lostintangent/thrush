@@ -1,6 +1,6 @@
 # Measuring the packaged app
 
-`scripts/benchmark-app.sh` builds the Release [end-to-end test app](../docs/proofs.md), starts the mock server and runs one benchmark in the app's own window. It draws a fixed workload on the bare Metal view, then opens the sample's terminal on the same view and types into it. The app checks what it measured and prints a table of the values. A failed check names its measured value and fails the run. The report is `.build/benchmarks/app.json`, beside `app.log`.
+`scripts/benchmark-app.sh` builds the Release [end-to-end test app](../docs/testing.md#end-to-end-tests), starts the mock server and runs one benchmark in the app's own window. It draws a fixed workload on the bare Metal view, then opens the sample's terminal on the same view and types into it. The app checks what it measured and prints a table of the values. A failed check names its measured value and fails the run. The report is `.build/benchmarks/app.json`, beside `app.log`.
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer

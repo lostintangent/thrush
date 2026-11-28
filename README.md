@@ -166,13 +166,12 @@ Launch either app with `-endpoint ws://host:port` to use another server.
 | Resize with full history | Worst p95 0.662 ms, against one 120 Hz frame of 8.333 ms | [Headless](Benchmarks/headless.md#recorded-mac-measurements) |
 | Warm full-grid redraw | p95 0.340 ms CPU and 0.947 ms GPU in the Mac app | [App](Benchmarks/app.md) |
 | Idle | Zero frames while idle or hidden | [App](Benchmarks/app.md) |
-| Real shells | Bash, Vim, Codex and shell lifecycle on Mac and iPhone, with 34 checkpoints per platform and end-to-end byte counts | [Live workflows](Benchmarks/live-workflows.md) |
 
-The timings come from one M1 Max, so they show headroom rather than a timing baseline. [All benchmarks](Benchmarks/README.md) covers each command, what it checks and the real PTY runs.
+The timings come from one M1 Max, so they show headroom rather than a timing baseline. [All benchmarks](Benchmarks/README.md) covers each command and what it checks.
 
 ## Develop
 
-[AGENTS.md](AGENTS.md) lists the build, test and check commands. [The plan](docs/plan.md) is the source of truth for requirements, contracts and budgets, and [the design docs](docs/design) cover the themes, glass and the session lifecycle.
+[AGENTS.md](AGENTS.md) lists the build and test commands, and [Testing Thrush](docs/testing.md) covers the unit, integration and end-to-end tests, the benchmarks and the dogfooding before each release. Before every release, the end-to-end tests run Bash, Vim and Codex on real PTYs in the packaged Mac and iPhone apps, and every checkpoint must match the reference. [The plan](docs/plan.md) is the source of truth for requirements, contracts and budgets, and [the design docs](docs/design) cover the themes, glass and the session lifecycle.
 
 ## License
 
