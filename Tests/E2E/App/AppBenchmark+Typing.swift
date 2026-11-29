@@ -23,22 +23,32 @@ extension AppBenchmark {
         let overTwoDisplayIntervals: Int
 
         /// Types one key at a time into the sample's window. The mock server echoes each one, and the
-        /// next key waits until the frame that draws the echo has completed.
+        /// next key waits until the frame that draws the echo has completed. On iPhone a UI test runner
+        /// taps each key on the software keyboard, and the key's time is when UIKit puts it in the input.
         @MainActor static func measure(on view: TerminalMetalView, session: TerminalSession, frames: RenderFrameObservations,
-                            interval: Double) async throws -> Typing {
+                            interval: Double, reportURL: URL) async throws -> Typing {
             let writes = InputWrites()
             await session.actor.trace(with: writes)
             guard view.focusInput() else { throw Failure("The terminal couldn't take input focus for typing.") }
             let probe = try NativeInteractionProbe(view: view)
             try await settle(view)
+            #if os(iOS)
+            let taps = KeyboardTaps(probe: probe, request: reportURL.appendingPathExtension("key"))
+            defer { taps.stop() }
+            #endif
             var keys: [Key] = []
             var typed = ""
             for key in "abcdefghijklmnopqrst".map(String.init) {
                 typed += key
                 writes.latest = nil
                 let submissions = view.submissionCount
+                #if os(iOS)
+                // The runner takes a while to start, so the first key can wait for it.
+                let keyAt = try await taps.tap(key, within: keys.isEmpty ? 600 : 60)
+                #else
                 let keyAt = CACurrentMediaTime()
                 try probe.commit(key)
+                #endif
                 let generation = try await echo(of: typed, on: view, probe: probe, writes: writes, after: keyAt)
                 let frame = try await frames.frame(for: "key \(key)", generation: generation, after: keyAt,
                                                    initialSubmissions: submissions)
@@ -49,6 +59,9 @@ extension AppBenchmark {
                 }
                 keys.append(Key(key: key, keyAt: keyAt, sentAt: sentAt, frame: frame))
             }
+            #if os(iOS)
+            try taps.checkNoneUnrequested()
+            #endif
             for index in keys.indices { keys[index].frame = try frames.presented(keys[index].frame) }
             let receipts = keys.map { $0.frame.receivedAt! }
             let presented = keys.filter { $0.frame.presentedTime != nil }
@@ -146,4 +159,55 @@ extension AppBenchmark {
             Task { @MainActor in self.latest = time }
         }
     }
+
+    #if os(iOS)
+    /// Asks the UI test runner to tap one key at a time, and hears the moment UIKit puts each in the input,
+    /// before the terminal sends it. The runner reads each request beside the report and stops when it's removed.
+    @MainActor
+    private final class KeyboardTaps {
+        private let request: URL
+        private var observer: (any NSObjectProtocol)?
+        private var arrivals: [(text: String, at: Double)] = []
+        private var requested = 0
+
+        init(probe: NativeInteractionProbe, request: URL) {
+            self.request = request
+            observer = probe.observeEdits { [weak self] text in
+                self?.arrivals.append((text, CACurrentMediaTime()))
+            }
+        }
+
+        /// Returns when UIKit put the tapped key in the input.
+        func tap(_ key: String, within seconds: Double) async throws -> Double {
+            try checkNoneUnrequested()
+            requested += 1
+            try Data("\(requested) \(key)\n".utf8).write(to: request, options: .atomic)
+            let deadline = CACurrentMediaTime() + seconds
+            while arrivals.count < requested {
+                guard CACurrentMediaTime() < deadline else {
+                    throw Failure("The UI test runner didn't tap \(key) on the software keyboard within \(Int(seconds)) s.")
+                }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            let arrival = arrivals[requested - 1]
+            guard arrival.text == key else {
+                throw Failure("Tapping \(key) put \(arrival.text.debugDescription) in the input.")
+            }
+            return arrival.at
+        }
+
+        /// A key that arrives unasked would blend into another key's measurement.
+        func checkNoneUnrequested() throws {
+            guard arrivals.count > requested else { return }
+            throw Failure("The input received \(arrivals[requested].text.debugDescription) without a request, "
+                          + "after \(requested) requested keys.")
+        }
+
+        func stop() {
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+            observer = nil
+            try? FileManager.default.removeItem(at: request)
+        }
+    }
+    #endif
 }

@@ -31,7 +31,7 @@ enum AppBenchmark {
         let drawing = try await Drawing.measure(on: host.view, size: size, frames: frames, reportURL: reportURL)
         let session = try await host.showSample()
         let typing = try await Typing.measure(on: host.view, session: session, frames: frames,
-                                              interval: drawing.displayIntervalSeconds)
+                                              interval: drawing.displayIntervalSeconds, reportURL: reportURL)
         let report = Report(recordedAt: Date(), environment: environment, columns: size.columns, rows: size.rows,
                             drawing: drawing, typing: typing)
         let encoder = JSONEncoder()
