@@ -51,8 +51,32 @@ def sim(*args, **kwargs):
 SCREEN = "--display=primary"
 
 
-def screenshot(device, path, timeout=90, check=True):
-    sim("io", device, "screenshot", SCREEN, "--mask=black", str(path), timeout=timeout, check=check)
+def screenshot(device, path, timeout=90, check=True, evidence=None):
+    started = time.time()
+    try:
+        sim("io", device, "screenshot", SCREEN, "--mask=black", str(path), timeout=timeout, check=check)
+    except subprocess.TimeoutExpired:
+        # simctl reads each frame from the phone's render server, a process on the Mac, so the Mac's log
+        # shows whether simctl reached the simulator service and whether the render server answered it.
+        kept = (evidence or Path(path).parent) / time.strftime("screenshot-host-%H%M%S.log", time.localtime(started))
+        print(f"simctl io screenshot hung for {timeout} s. Keeping the Mac's log of it in {kept.name}.",
+              file=sys.stderr, flush=True)
+        keep_log(kept, "log", "show", "--debug", start=started - 5, end=time.time(), predicate=(
+            'process IN {"simctl", "SimRenderServer", "SimMetalHost"}'
+            ' OR (process BEGINSWITH "com.apple.CoreSimulator" AND NOT eventMessage CONTAINS "listener=true")'
+            ' OR (process == "kernel" AND (eventMessage CONTAINS[c] "memorystatus" OR eventMessage CONTAINS[c] "jetsam"))'))
+        raise
+
+
+def keep_log(path, *command, start, end, predicate):
+    """Keep the last 2 MB of what a `log show` command finds between two moments."""
+    stamp = lambda moment: time.strftime("%Y-%m-%d %H:%M:%S%z", time.localtime(moment))
+    try:
+        logs = run(*command, "--start", stamp(start), "--end", stamp(end), "--style", "compact", "--info",
+                   "--predicate", predicate, timeout=180, check=False)
+        path.write_text((logs.stdout + logs.stderr)[-2_000_000:])
+    except subprocess.TimeoutExpired as error:
+        path.write_text(f"{error}\n")
 
 
 def keep_app_log(device, path):
@@ -76,21 +100,12 @@ def device_state(device):
 def keep_shutdown_logs(device, out, since):
     """Keep what the Mac and the phone logged in the ten minutes before a test found its phone shut down."""
     print(f"{device} shut down during the test. Keeping the Mac's and the phone's logs of its shutdown.", flush=True)
-    stamp = lambda moment: time.strftime("%Y-%m-%d %H:%M:%S%z", time.localtime(moment))
     ended = time.time()
-    window = ("--start", stamp(max(since, ended - 600)), "--end", stamp(ended), "--style", "compact", "--info")
-
-    def keep(path, *command, predicate):
-        try:
-            logs = run(*command, *window, "--predicate", predicate, timeout=180, check=False)
-            path.write_text((logs.stdout + logs.stderr)[-2_000_000:])
-        except subprocess.TimeoutExpired as error:
-            path.write_text(f"{error}\n")
-
+    window = dict(start=max(since, ended - 600), end=ended)
     # CoreSimulatorService shuts a phone down for a client such as simctl or xcodebuild, and the client
     # names itself and its pid when it connects. The kernel logs any process it stops for memory, and
     # simdiskimaged and cryptexd log each runtime disk image they mount and unmount.
-    keep(out / "simulator-host.log", "log", "show", "--debug", predicate=(
+    keep_log(out / "simulator-host.log", "log", "show", "--debug", **window, predicate=(
         '(process BEGINSWITH "com.apple.CoreSimulator" AND NOT eventMessage CONTAINS "listener=true")'
         ' OR eventMessage CONTAINS "name=com.apple.CoreSimulator.CoreSimulatorService"'
         ' OR process IN {"simdiskimaged", "cryptexd"}'
@@ -107,8 +122,8 @@ def keep_shutdown_logs(device, out, since):
     with (out / "simulator-reboot.log").open("w") as log:
         subprocess.run(["xcrun", "simctl", "bootstatus", device, "-b"], stdout=log, stderr=subprocess.STDOUT,
                        timeout=300, check=True)
-    keep(out / "simulator-shutdown.log", "xcrun", "simctl", "spawn", device, "log", "show",
-         predicate='process == "launchd_sim" OR messageType == fault')
+    keep_log(out / "simulator-shutdown.log", "xcrun", "simctl", "spawn", device, "log", "show", **window,
+             predicate='process == "launchd_sim" OR messageType == fault')
 
 
 def simulator_host_crash(out):
@@ -370,7 +385,7 @@ class Phone:
             return {}
 
     def screenshot(self, path, timeout=90, check=True):
-        screenshot(self.device, path, timeout, check)
+        screenshot(self.device, path, timeout, check, evidence=self.out)
 
     def oriented_image(self, raw, orientation):
         # simctl may return a portrait-mounted framebuffer even after UIKit rotated the
