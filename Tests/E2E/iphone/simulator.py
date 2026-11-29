@@ -88,12 +88,19 @@ def keep_shutdown_logs(device, out, since):
             path.write_text(f"{error}\n")
 
     # CoreSimulatorService shuts a phone down for a client such as simctl or xcodebuild, and the client
-    # names itself and its pid when it connects. The kernel logs any process it stops for memory.
+    # names itself and its pid when it connects. The kernel logs any process it stops for memory, and
+    # simdiskimaged and cryptexd log each runtime disk image they mount and unmount.
     keep(out / "simulator-host.log", "log", "show", "--debug", predicate=(
         '(process BEGINSWITH "com.apple.CoreSimulator" AND NOT eventMessage CONTAINS "listener=true")'
         ' OR eventMessage CONTAINS "name=com.apple.CoreSimulator.CoreSimulatorService"'
+        ' OR process IN {"simdiskimaged", "cryptexd"}'
         ' OR (process == "kernel" AND (eventMessage CONTAINS[c] "memorystatus" OR eventMessage CONTAINS[c] "jetsam"))'))
     keep_crash_reports(out, since)
+    try:
+        runtimes = sim("runtime", "list", "-j", timeout=60, check=False)
+        (out / "simulator-runtimes.log").write_text(runtimes.stdout + runtimes.stderr)
+    except subprocess.TimeoutExpired as error:
+        (out / "simulator-runtimes.log").write_text(f"{error}\n")
     # launchd_sim logs whether a signal or one of the phone's own processes started the shutdown, and the
     # phone's log can only be read after the phone boots again.
     harness.wait(f"{device} to finish shutting down", lambda: device_state(device) == "Shutdown", 60)
@@ -102,6 +109,17 @@ def keep_shutdown_logs(device, out, since):
                        timeout=300, check=True)
     keep(out / "simulator-shutdown.log", "xcrun", "simctl", "spawn", device, "log", "show",
          predicate='process == "launchd_sim" OR messageType == fault')
+
+
+def simulator_host_crash(out):
+    """Describes a kept crash of SimLaunchHost, the Mac process that runs every booted phone's launchd."""
+    report = min((out / "crash-reports").glob("SimLaunchHost*.ips"), default=None)
+    if report is None:
+        return None
+    # SimLaunchHost crashes on this queue when a runtime's disk image is unmounted under the phones using it.
+    unmounting = "DiskUnmountMonitor" in report.read_text(errors="replace")
+    return (f"The Mac's simulator host crashed{' while a runtime disk image was unmounting' if unmounting else ''}"
+            f" and shut down the phone. See crash-reports/{report.name}.")
 
 
 def keep_crash_reports(out, since):
@@ -203,6 +221,8 @@ def disposable_phone(out):
                     keep_shutdown_logs(device, out, booted_at)
             except Exception as error:
                 print(f"Could not keep the simulator's shutdown logs: {error}", file=sys.stderr, flush=True)
+            if crash := simulator_host_crash(out):
+                raise RuntimeError(crash) from failure
         raise
     finally:
         original_failure = sys.exc_info()[0] is not None
