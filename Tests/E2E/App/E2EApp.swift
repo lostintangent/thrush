@@ -34,7 +34,9 @@ struct E2EWindow: View {
             .onChange(of: scenePhase, initial: true) { _, phase in host.sceneChanged(to: phase) }
             .environment(\.openURL, OpenURLAction { [host] url in
                 host.report(opened: url)
-                return .systemAction
+                // The system's answer tells a link it declined apart from a browser that never came forward.
+                UIApplication.shared.open(url) { accepted in host.report(opened: url, accepted: accepted) }
+                return .handled
             })
             #endif
             .task { await host.attend() }

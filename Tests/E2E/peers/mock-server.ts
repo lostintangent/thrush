@@ -222,7 +222,7 @@ const tests = new Set<Test>(["shell", "editor", "log", "vim", "prompt", "glyphs"
 const sockets = new Set<Socket>();
 const attachments = new Map<string, number>();
 const toolbar = { opened: 0, acknowledged: 0, exited: 0 };
-const opened: string[] = [];
+const opened: { url: string, accepted?: boolean }[] = [];
 const ready = (socket: Socket) => socket.sendText(JSON.stringify({ type: "ready", resumed: false }));
 const attached = (test: Test, acknowledged: boolean) =>
     [...sockets].filter(socket => socket.data.test === test && socket.data.acknowledged === acknowledged);
@@ -274,12 +274,16 @@ const server = Bun.serve({
                     (drawn === "2" ? esc + "4B\r" + esc + "?1004l" + esc + "?2004l" + esc + "?25h" + buildSearch() : "")));
             return new Response(null, { status: 204 });
         }
-        // The iPhone app reports each link it hands to the system with POST /opened?url=…, and GET /opened lists
-        // them, so a links test whose browser never comes forward can say whether the link reached the system.
-        const link = query.get("url");
+        // The iPhone app reports each link it hands to the system with POST /opened?url=…, then the system's answer
+        // with &accepted=1 or 0, and GET /opened lists them, so a links test whose browser never comes forward can
+        // say how far the link got.
+        const link = query.get("url"), accepted = query.get("accepted");
         if (url.pathname === "/opened" && request.method === "POST" && link) {
-            opened.push(link);
-            console.log("Opened " + link);
+            const handed = opened.findLast(entry => entry.url === link && entry.accepted === undefined);
+            if (accepted === null) opened.push({ url: link });
+            else if (handed) handed.accepted = accepted === "1";
+            else opened.push({ url: link, accepted: accepted === "1" });
+            console.log((accepted === null ? "Opened " : accepted === "1" ? "The system accepted " : "The system declined ") + link);
             return new Response(null, { status: 204 });
         }
         if (url.pathname === "/opened" && request.method === "GET") return Response.json(opened);

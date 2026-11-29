@@ -319,6 +319,10 @@ def export_attachments(result, out, work, clips):
     for test in json.loads((exported / "manifest.json").read_text()):
         for attachment in test["attachments"]:
             match = re.search(r"thrush-e2e__([a-z0-9-]+)__", attachment["suggestedHumanReadableName"])
+            # XCTest keeps its own recording of the screen through a test that failed.
+            if attachment["suggestedHumanReadableName"].startswith("Screen Recording"):
+                test_name = re.sub(r"\W", "", test.get("testIdentifier", "test").split("/")[-1])
+                shutil.copyfile(exported / Path(attachment["exportedFileName"]).name, out / f"{test_name}-failure.mp4")
             if not match:
                 continue
             name, path = match[1], exported / Path(attachment["exportedFileName"]).name

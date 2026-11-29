@@ -189,14 +189,15 @@ final class E2EHost: ObservableObject {
     #if os(iOS)
     func sceneChanged(to phase: ScenePhase) { setRendering(phase != .background) }
 
-    /// Tells the mock server about each link the sample's view hands to the system, so a links test whose
-    /// browser never comes forward can say whether the link reached the system.
-    nonisolated func report(opened url: URL) {
+    /// Tells the mock server about each link the sample's view hands to the system, and then the system's
+    /// answer, so a links test whose browser never comes forward can say how far the link got.
+    nonisolated func report(opened url: URL, accepted: Bool? = nil) {
         guard options.test == .links, let endpoint = options.endpoint,
               var address = URLComponents(url: endpoint, resolvingAgainstBaseURL: false) else { return }
         address.scheme = endpoint.scheme == "wss" ? "https" : "http"
         address.path = "/opened"
         address.queryItems = [URLQueryItem(name: "url", value: url.absoluteString)]
+        if let accepted { address.queryItems?.append(URLQueryItem(name: "accepted", value: accepted ? "1" : "0")) }
         var request = URLRequest(url: address.url!)
         request.httpMethod = "POST"
         URLSession.shared.dataTask(with: request).resume()

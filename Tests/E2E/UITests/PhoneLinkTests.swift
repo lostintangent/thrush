@@ -84,14 +84,21 @@ import XCTest
         try screenshot("links-\(appearance)-keyboard")
 
         // A tap opens a web link through SwiftUI's openURL, which the system hands to Safari. The app reports
-        // each link it hands off, so a Safari that never comes forward says which side dropped the link.
-        let earlier = try openedLinks().count
+        // each link it hands off and the system's answer, so a Safari that never comes forward says where the
+        // link stopped. A loaded Mac has taken 53 s to start Safari after accepting a link, so it gets two minutes.
+        let earlier = try handoffs().count
         point(x: guide.frame.minX + row * 2.5, y: guide.frame.midY).tap()
-        if safari.wait(for: .runningForeground, timeout: 20) { return }
-        let opened = try openedLinks().dropFirst(earlier)
+        if safari.wait(for: .runningForeground, timeout: 120) { return }
+        let handed = try handoffs().dropFirst(earlier).map { handoff in
+            switch handoff.accepted {
+            case true?: "\(handoff.url) to the system, which accepted it but never brought Safari forward"
+            case false?: "\(handoff.url) to the system, which declined it"
+            case nil: "\(handoff.url) to the system, which never answered"
+            }
+        }
         let states = "Safari is \(describe(safari.state)) and Thrush is \(describe(app.state))."
-        XCTFail(opened.isEmpty ? "Thrush never handed the Security guide to the system. " + states
-            : "Thrush handed \(opened.joined(separator: " and ")) to the system, which never brought Safari forward. " + states)
+        XCTFail(handed.isEmpty ? "Thrush never handed the Security guide to the system. " + states
+            : "Thrush handed \(handed.joined(separator: " and ")). " + states)
     }
 
     /// A tap on the wrapped file name's second row shows its menu, titled with its destination and clear of
@@ -161,8 +168,10 @@ import XCTest
     }
 
     /// Every link the app has handed to the system since the mock server started.
-    private func openedLinks() throws -> [String] {
-        try JSONDecoder().decode([String].self, from: Data(contentsOf: URL(string: endpoint + "/opened")!))
+    private struct Handoff: Decodable { let url: String, accepted: Bool? }
+
+    private func handoffs() throws -> [Handoff] {
+        try JSONDecoder().decode([Handoff].self, from: Data(contentsOf: URL(string: endpoint + "/opened")!))
     }
 
     private func describe(_ state: XCUIApplication.State) -> String {

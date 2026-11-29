@@ -58,7 +58,8 @@ def export_clips(names, video_start, out, work, attempt):
 
 
 def run_gestures(phone, device, plan, result, out, attempt, observe):
-    """Runs the native gestures while the simulator records its screen, and returns when the recording began."""
+    """Runs the native gestures while the simulator records its screen, and returns when the recording began
+    and whether every gesture passed."""
     # The runner timestamps just the gestures in the foreground app. Trim setup, launches
     # and XCTest's transitions out of the simulator's recording before handing it to design.
     # A simulator with no recording surface can still run UIKit gestures and return
@@ -71,12 +72,12 @@ def run_gestures(phone, device, plan, result, out, attempt, observe):
             video_start = time.time()
         except (RuntimeError, TimeoutError, subprocess.SubprocessError) as error:
             (out / "recording-error.log").write_text(str(error) + "\n")
-        attempt("native gestures", run_logged, ["xcodebuild", "test-without-building", "-xctestrun", plan,
-                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
-                "-resultBundlePath", result], out / "ui-gestures.log", 720, observe)
+        passed = attempt("native gestures", run_logged, ["xcodebuild", "test-without-building", "-xctestrun", plan,
+                         "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
+                         "-resultBundlePath", result], out / "ui-gestures.log", 720, observe)
     finally:
         attempt("finalize gesture recording", recording.close)
-    return video_start
+    return video_start, passed
 
 
 def save_shell_layouts(out, appearance, spans, frame_times):
@@ -120,7 +121,7 @@ def collect(phone, device, endpoint, plan, out, work, attempt):
             previous = geometry
         spans[-1].append((time.time(), state))
 
-    video_start = run_gestures(phone, device, plan, result, out, attempt, observe_layout)
+    video_start, _ = run_gestures(phone, device, plan, result, out, attempt, observe_layout)
     names = [f"{gesture}-{appearance}" for appearance in APPEARANCES for gesture in CLIPS]
     if result.exists():
         frame_times = {}
@@ -147,7 +148,7 @@ def collect_swipes(phone, device, endpoint, plan, out, work, attempt):
                 trace.write(json.dumps(dict(state, observedAt=time.time())) + "\n")
                 previous = state
 
-        video_start = run_gestures(phone, device, plan, result, out, attempt, observe)
+        video_start, _ = run_gestures(phone, device, plan, result, out, attempt, observe)
     names = [f"{clip}-{appearance}" for appearance in APPEARANCES for clip in SWIPES]
     if result.exists():
         attachments = export_attachments(result, out, work, names)
@@ -160,7 +161,11 @@ def collect_swipes(phone, device, endpoint, plan, out, work, attempt):
 def collect_links(phone, device, endpoint, plan, out, work, attempt):
     harness.configure(plan, THRUSH_CAPTURE_ENDPOINT=endpoint)
     result = work / "links.xcresult"
-    video_start = run_gestures(phone, device, plan, result, out, attempt, None)
+    began = time.time()
+    video_start, passed = run_gestures(phone, device, plan, result, out, attempt, None)
+    if not passed:
+        # Safari opens the links outside Thrush, so keep what the phone logged about opening them.
+        attempt("link logs", simulator.keep_link_logs, device, out, began)
     names = [f"links-{appearance}" for appearance in APPEARANCES]
     if result.exists():
         attempt("link attachments", export_attachments, result, out, work, names)
@@ -253,9 +258,11 @@ def main():
                 print(f"Running {name}", flush=True)
                 try:
                     action(*args)
+                    return True
                 except Exception as error:
                     failures[name] = str(error)
                     print(f"{name} failed: {error}", file=sys.stderr, flush=True)
+                    return False
 
             # The simulator streams every log message live, and UIKit logs five render-factory
             # errors per key each time it lays out a keyboard. Turning that category off keeps

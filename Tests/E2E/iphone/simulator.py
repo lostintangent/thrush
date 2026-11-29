@@ -93,12 +93,7 @@ def keep_shutdown_logs(device, out, since):
         '(process BEGINSWITH "com.apple.CoreSimulator" AND NOT eventMessage CONTAINS "listener=true")'
         ' OR eventMessage CONTAINS "name=com.apple.CoreSimulator.CoreSimulatorService"'
         ' OR (process == "kernel" AND (eventMessage CONTAINS[c] "memorystatus" OR eventMessage CONTAINS[c] "jetsam"))'))
-    reports = out / "crash-reports"
-    for folder in (Path.home() / "Library/Logs/DiagnosticReports", Path("/Library/Logs/DiagnosticReports")):
-        for report in folder.glob("*.ips"):
-            if report.stat().st_birthtime >= since:
-                reports.mkdir(exist_ok=True)
-                shutil.copy2(report, reports / report.name)
+    keep_crash_reports(out, since)
     # launchd_sim logs whether a signal or one of the phone's own processes started the shutdown, and the
     # phone's log can only be read after the phone boots again.
     harness.wait(f"{device} to finish shutting down", lambda: device_state(device) == "Shutdown", 60)
@@ -107,6 +102,35 @@ def keep_shutdown_logs(device, out, since):
                        timeout=300, check=True)
     keep(out / "simulator-shutdown.log", "xcrun", "simctl", "spawn", device, "log", "show",
          predicate='process == "launchd_sim" OR messageType == fault')
+
+
+def keep_crash_reports(out, since):
+    """Keep the crash reports the Mac wrote since `since`, which include the phone's."""
+    reports = out / "crash-reports"
+    for folder in (Path.home() / "Library/Logs/DiagnosticReports", Path("/Library/Logs/DiagnosticReports")):
+        for report in folder.glob("*.ips"):
+            if report.stat().st_birthtime >= since:
+                reports.mkdir(exist_ok=True)
+                shutil.copy2(report, reports / report.name)
+
+
+def keep_link_logs(device, out, since):
+    """Keep what the phone logged about opening links and launching Safari since `since`, and any crash report."""
+    # lsd and SpringBoard log each link an app asks to open, and SpringBoard logs how long it gives each
+    # Safari launch and why it ended one. A full disk can also stop a launch.
+    predicate = ('(process IN {"lsd", "SpringBoard"} AND eventMessage CONTAINS[c] "open")'
+                 ' OR (eventMessage CONTAINS "com.apple.mobilesafari" AND category IN {"Watchdog", "Process", "job", "process"})'
+                 ' OR (process == "MobileSafari" AND messageType >= error)')
+    disk = shutil.disk_usage(Path.home())
+    kept = f"The Mac has {disk.free / 1e9:.1f} GB free of {disk.total / 1e9:.1f} GB.\n"
+    try:
+        logs = sim("spawn", device, "log", "show", "--start", time.strftime("%Y-%m-%d %H:%M:%S%z", time.localtime(since)),
+                   "--style", "compact", "--info", "--predicate", predicate, timeout=180, check=False)
+        kept += (logs.stdout + logs.stderr)[-2_000_000:]
+    except subprocess.TimeoutExpired as error:
+        kept += f"{error}\n"
+    (out / "links-system.log").write_text(kept)
+    keep_crash_reports(out, since)
 
 
 @contextlib.contextmanager
