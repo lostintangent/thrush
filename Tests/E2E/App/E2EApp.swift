@@ -13,7 +13,7 @@ struct E2EApp: App {
 
     var body: some Scene {
         WindowGroup { E2EWindow(host: .shared) }
-            .defaultSize(width: 720, height: 494)
+            .defaultSize(width: 670, height: 470)
             #if os(macOS)
             .windowToolbarStyle(.unifiedCompact)
             #endif

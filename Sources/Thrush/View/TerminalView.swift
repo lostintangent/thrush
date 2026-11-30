@@ -24,7 +24,8 @@ import ThrushCore
     ///   - session: The session whose output and input the view presents.
     ///   - isActive: Pass `false` while hiding a tab that remains in the view hierarchy.
     ///   - theme: A theme override. The default follows the system appearance.
-    ///   - fontSize: A size in points, from 6 through 96. The default is 14 on Mac and 13 on iPhone.
+    ///   - fontSize: A size in points, from 6 through 96. The default is 13, and on iPhone it follows Dynamic Type
+    ///     up to the largest standard size.
     public init(_ session: TerminalSession, isActive: Bool = true, theme: TerminalTheme? = nil,
                 fontSize: CGFloat? = nil) {
         self.session = session

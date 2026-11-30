@@ -174,7 +174,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private var nextFramePresentsWithTransaction = false
     #endif
 
-    /// The terminal font size in points, from 6 through 96. A nil value uses 14 on Mac or 13 on iPhone.
+    /// The terminal font size in points, from 6 through 96. A nil value uses 13, which follows Dynamic Type on iPhone.
     package var fontSize: CGFloat? {
         didSet {
             if let fontSize { precondition((6...96).contains(fontSize) && fontSize.isFinite) }
@@ -299,8 +299,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: TerminalMetalView, _: UITraitCollection) in
             view.resolveTheme()
         }
-        registerForTraitChanges([UITraitDisplayScale.self]) { (view: TerminalMetalView, _: UITraitCollection) in
-            view.updateGeometry()
+        registerForTraitChanges([UITraitDisplayScale.self, UITraitPreferredContentSizeCategory.self]) {
+            (view: TerminalMetalView, _: UITraitCollection) in view.updateGeometry()
         }
         NotificationCenter.default.addObserver(self, selector: #selector(trimMemory),
                                                name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
@@ -445,7 +445,11 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             guard !holdsGridGeometry else { return }
         }
         #endif
+        #if os(macOS)
         let nextSize = fontSize ?? GridMetrics.defaultPointSize
+        #else
+        let nextSize = fontSize ?? GridMetrics.defaultPointSize(for: traitCollection.preferredContentSizeCategory)
+        #endif
         var needsGeometry = false
         if metrics?.scale != scale || metrics?.pointSize != nextSize {
             metrics = GridMetrics(scale: scale, pointSize: nextSize)

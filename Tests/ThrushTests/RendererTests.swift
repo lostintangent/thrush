@@ -8,16 +8,16 @@ import ThrushCore
 // independent of GridMetrics so translating the whole grid cannot pass this test.
 private enum Probe {
     #if os(macOS)
-    static let edges = [24, 41, 59, 76, 93, 111, 128, 145, 162]
+    static let edges = [24, 40, 56, 72, 88, 104, 120, 137, 153]
     static let top = 20
-    /// The first pixel row of an underline, from SF Mono's underline position below a 28-pixel baseline.
-    static let underline = 30
+    static let height = 33
     #else
     static let edges = [20, 36, 52, 68, 84, 100, 116, 133, 149]
     static let top = 16
-    static let underline = 28
-    #endif
     static let height = 36
+    #endif
+    /// The first pixel row of an underline, from SF Mono's underline position below a 26-pixel baseline.
+    static let underline = 28
     static let canvasWidth = 256
     static let canvasHeight = 160
 }

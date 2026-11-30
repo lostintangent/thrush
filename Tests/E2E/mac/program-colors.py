@@ -26,7 +26,7 @@ from harness import HERE, Capture, application, capture, luminance, wait, window
 PALETTES = {"paper": "F4EFE4", "night": "17151F"}
 PROGRAM = {"dark": "paper", "light": "night"}
 CANVAS = {"dark": "131D27", "light": "FBFDFE"}
-WIDTH, BAR, SIDEBAR = 720, 40, 200
+WIDTH, BAR, SIDEBAR = 670, 40, 200
 # Each window's launch arguments.
 WINDOWS = {
     "colors": [],

@@ -19,11 +19,22 @@ struct GridMetrics {
     private let insetX: CGFloat
     private let insetY: CGFloat
 
-    /// The point size a view draws at until its app sets one.
-    #if os(macOS)
-    static let defaultPointSize: CGFloat = 14
-    #else
+    /// The point size a view draws at until its app sets one, before Dynamic Type on iPhone.
     static let defaultPointSize: CGFloat = 13
+    /// Each row's height as a multiple of the point size.
+    #if os(macOS)
+    static let lineHeightMultiple: CGFloat = 18 / 14
+    #else
+    static let lineHeightMultiple: CGFloat = 18 / 13
+    #endif
+
+    #if os(iOS)
+    /// The default size scales with Dynamic Type the way body text does, up to the largest standard size.
+    /// The accessibility sizes beyond it would leave too few columns to run a shell.
+    static func defaultPointSize(for category: UIContentSizeCategory) -> CGFloat {
+        let traits = UITraitCollection(preferredContentSizeCategory: min(category, .extraExtraExtraLarge))
+        return UIFontMetrics(forTextStyle: .body).scaledValue(for: defaultPointSize, compatibleWith: traits)
+    }
     #endif
 
     init(scale: CGFloat, pointSize size: CGFloat = defaultPointSize) {
@@ -45,7 +56,7 @@ struct GridMetrics {
         var glyph: CGGlyph = 0
         precondition(CTFontGetGlyphsForCharacters(font, &digit, &glyph, 1))
         advancePixels = CTFontGetAdvancesForGlyphs(font, .horizontal, &glyph, nil, 1) * scale
-        rowHeightPixels = max(1, Int((18 * size / Self.defaultPointSize * scale).rounded()))
+        rowHeightPixels = max(1, Int((size * Self.lineHeightMultiple * scale).rounded()))
         baselinePixels = Int((ceil(CTFontGetAscent(font)) * scale).rounded())
         decorations = Decorations(font: font, scale: scale, baseline: CGFloat(baselinePixels), row: CGFloat(rowHeightPixels))
         insetX = (insets.x * scale).rounded()

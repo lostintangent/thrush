@@ -1,6 +1,9 @@
 import CoreGraphics
 import CoreText
 import Metal
+#if os(iOS)
+import SwiftUI
+#endif
 import Testing
 import ThrushCore
 @testable import Thrush
@@ -8,18 +11,20 @@ import ThrushCore
 @Test func gridUsesCumulativePixelEdges() {
     for scale: CGFloat in [1, 2, 3] {
         let metrics = GridMetrics(scale: scale)
+        #expect(metrics.pointSize == 13)
+        #expect(metrics.baselinePixels == Int(13 * scale))
         #if os(macOS)
-        #expect(metrics.size(in: CGSize(width: 720, height: 454)) == .init(columns: 80, rows: 24))
+        #expect(metrics.size(in: CGSize(width: 670, height: 430)) == .init(columns: 80, rows: 24))
         #expect(metrics.x(0) == Float(12 * scale))
         #expect(metrics.y(0) == Float(10 * scale))
-        #expect(metrics.baselinePixels == Int(14 * scale))
+        // Rows keep the spacing of 14 pt text on 18 pt rows, so they snap to 17, 16.5 and 16.67 pt.
+        #expect(metrics.rowHeightPixels == [1: 17, 2: 33, 3: 50][scale])
         #else
         #expect(metrics.size(in: CGSize(width: 402, height: 477)) == .init(columns: 47, rows: 25))
         #expect(metrics.x(0) == Float(10 * scale))
         #expect(metrics.y(0) == Float(8 * scale))
-        #expect(metrics.baselinePixels == Int(13 * scale))
-        #endif
         #expect(metrics.rowHeightPixels == Int(18 * scale))
+        #endif
         let edges = (0...81).map(metrics.x)
         #expect(edges.allSatisfy { $0 == $0.rounded() })
         #expect(abs(CGFloat(edges[80] - edges[0]) - 80 * metrics.advancePixels) <= 0.5)
@@ -127,3 +132,41 @@ func fontRenditionsAndCombiningMarksReachTheAtlas() throws {
     #expect(Set(rasters.prefix(5)).count == 5)
     #expect(rasters[5] != rasters[6]) // The CJK fallback produced a defined glyph.
 }
+
+#if os(iOS)
+// With no font size, the text scales the way body text does and stops at the largest standard size.
+// An app's own size wins at any Dynamic Type size, and each new size changes the grid like any resize.
+@MainActor @Test func defaultTextFollowsDynamicTypeAndAnAppSizeWins() async throws {
+    let host = UIHostingController(rootView: AnyView(EmptyView()))
+    let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first.map(UIWindow.init(windowScene:))
+        ?? UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+    let terminal = TerminalMetalView(frame: .zero)
+    let session = TerminalSession { _ in URLSession.shared.webSocketTask(with: URL(string: "ws://127.0.0.1:1/socket")!) }
+    var grids: [Terminal.Size] = []
+
+    func show(_ size: DynamicTypeSize, fontSize: CGFloat? = nil, drawsAt points: CGFloat) async throws {
+        host.rootView = AnyView(TerminalView(session, fontSize: fontSize).dynamicTypeSize(size)
+            .environment(\.terminalProbe, .init(metalView: terminal)))
+        let end = ContinuousClock.now.advanced(by: .seconds(5))
+        while terminal.metrics?.pointSize != points {
+            let drawn = terminal.metrics.map { "\($0.pointSize) pt" } ?? "nothing"
+            try #require(ContinuousClock.now < end, "\(size) with \(String(describing: fontSize)) drew at \(drawn), not \(points) pt.")
+            host.view.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        grids.append(try #require(terminal.gridSize))
+    }
+
+    try await show(.large, drawsAt: 13)
+    try await show(.xSmall, drawsAt: 34 / 3)
+    try await show(.xxxLarge, drawsAt: 17)
+    try await show(.accessibility5, drawsAt: 17)
+    try await show(.accessibility5, fontSize: 15, drawsAt: 15)
+    try await show(.xSmall, fontSize: 15, drawsAt: 15)
+    #expect(grids[0].columns < grids[1].columns && grids[2].columns < grids[0].columns, "\(grids)")
+    #expect(grids[3] == grids[2] && grids[5] == grids[4], "\(grids)")
+}
+#endif

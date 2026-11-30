@@ -10,9 +10,10 @@ The canvas continues to the iPhone safe areas. With the keyboard down, the grid'
 
 | Setting | Value |
 | --- | --- |
-| Mac type | SF Mono Regular, 14 pt on 18 pt rows |
-| iPhone type | SF Mono Regular, 13 pt on 18 pt rows |
-| First baseline below row top | 14 pt on Mac, 13 pt on iPhone at the specified sizes |
+| Mac type | SF Mono Regular, 13 pt on rows 9/7 of the type size, 33 px at 2× |
+| iPhone type | SF Mono Regular, 13 pt on 18 pt rows, both scaling together |
+| iPhone Dynamic Type | With no app size, the type scales like body text, from 11⅓ pt at the smallest size to 17 pt at the largest standard size, and stays at 17 pt through the accessibility sizes |
+| First baseline below row top | 13 pt at the default size |
 | Mac grid inset | 12 pt horizontally, 10 pt vertically |
 | iPhone grid inset | 10 pt horizontally, 8 pt vertically |
 | Default foreground / background | `#E3EAF0` / `#131D27` |
@@ -27,7 +28,7 @@ The canvas continues to the iPhone safe areas. With the keyboard down, the grid'
 
 ![The light theme on Mac and iPhone, with the same shell output, Vim frame, selection, cursor and keyboard-open views as the dark theme](light.png)
 
-Blue-gray text sits on a cool white canvas. The amber cursor deepens to ochre so a two-point bar is visible on white. The same 720 × 494 pt Mac window fits 80 × 24 cells in either appearance. Portrait and landscape keep the same grids as the dark theme.
+Blue-gray text sits on a cool white canvas. The amber cursor deepens to ochre so a two-point bar is visible on white. The same 670 × 470 pt Mac window fits 80 × 24 cells in either appearance. Portrait and landscape keep the same grids as the dark theme.
 
 | Token | sRGB value | Contrast |
 | --- | --- | --- |
@@ -126,9 +127,9 @@ Shell output and Vim content in the images are examples. When an app embeds the 
 
 ## Rendering
 
-- Use the system monospaced face. Ask Core Text for the digit advance at the chosen size. Snap boundaries from cumulative advances to backing pixels. Keep incomplete columns and rows in the trailing and bottom inset. The listed sizes are defaults. Recompute advances, baselines and grid size when the user changes text size or moves to a display with a different scale.
+- Use the system monospaced face. Ask Core Text for the digit advance at the chosen size. Snap boundaries from cumulative advances to backing pixels. Keep incomplete columns and rows in the trailing and bottom inset. The listed sizes are defaults, and an app's size replaces them. Recompute advances, baselines and grid size when the text size or the Dynamic Type size changes or the view moves to a display with a different scale, and send the shell the new grid as for any resize. Dynamic Type stops at the largest standard size because the accessibility sizes leave too few columns to run a shell. At 17 pt the narrowest iPhones keep 33 columns in portrait and the Duo keeps 34 × 27 in portrait and 54 × 19 in landscape. The first accessibility size would leave the narrowest iPhones 28 columns in portrait, and the largest would leave 15.
 - Shape **A翼🐦Z** into six terminal columns. The ideograph spans two cells and the Unicode 11 bird emoji spans two. Core Text supplies the CJK fallback and Apple Color Emoji glyph. Keep the emoji’s intrinsic color and extend a selection through both halves of a wide character.
-- The Mac images use a 720 × 494 pt window, a 40 pt compact toolbar over a 720 × 454 pt content area that fits 80 × 24 cells. On the iPhone Duo, iOS 27.1's vertical status bar takes an 84 pt trailing safe area in the 466 × 678 pt portrait window and leaves no top inset, so the grid's first row sits 8 pt below the top edge. The keyboard covers the bottom 265 pt, from y = 413 pt, and the key row’s capsule runs from y = 353 to 401 pt, leaving room for 45 × 18 cells. Landscape hides the status bar and puts the camera at the bottom trailing corner of the 678 × 466 pt window, where UIKit keeps the 84 pt trailing safe area and none on the leading side. The grid follows the safe area rather than mirroring that inset, which would give up 11 of 71 columns, and the canvas runs beneath the inset to the edge. The keyboard covers the bottom 193 pt, from y = 273 pt, and the capsule runs from y = 229 to 265 pt, leaving room for 71 × 11 cells. The keyboard spans the window in both. At runtime, measure the top edge of the combined obstruction from the keyboard layout guide and key row geometry. Deduct the key row height once. With a hardware keyboard, use the controls actually on screen. With nothing on screen, the grid runs on to the view's bottom edge, and its 8 pt inset and any incomplete row lie under the home indicator.
+- The Mac images use a 670 × 470 pt window, a 40 pt compact toolbar over a 670 × 430 pt content area that fits 80 × 24 cells. On the iPhone Duo, iOS 27.1's vertical status bar takes an 84 pt trailing safe area in the 466 × 678 pt portrait window and leaves no top inset, so the grid's first row sits 8 pt below the top edge. The keyboard covers the bottom 265 pt, from y = 413 pt, and the key row’s capsule runs from y = 353 to 401 pt, leaving room for 45 × 18 cells. Landscape hides the status bar and puts the camera at the bottom trailing corner of the 678 × 466 pt window, where UIKit keeps the 84 pt trailing safe area and none on the leading side. The grid follows the safe area rather than mirroring that inset, which would give up 11 of 71 columns, and the canvas runs beneath the inset to the edge. The keyboard covers the bottom 193 pt, from y = 273 pt, and the capsule runs from y = 229 to 265 pt, leaving room for 71 × 11 cells. The keyboard spans the window in both. At runtime, measure the top edge of the combined obstruction from the keyboard layout guide and key row geometry. Deduct the key row height once. With a hardware keyboard, use the controls actually on screen. With nothing on screen, the grid runs on to the view's bottom edge, and its 8 pt inset and any incomplete row lie under the home indicator.
 - Keep marked text local to the input view, anchor it at the cursor, and send only the single committed string. Expose accessible terminal lines, selections, modifier state and the return-to-latest action through each platform's accessibility API.
 
 Sign-off compares the palette, cell boundaries, cursor ink and baseline placement against captures of the running Mac and iPhone views. Keyboard timing, VoiceOver, physical-device legibility and idle-frame counts are checked in the running apps.
