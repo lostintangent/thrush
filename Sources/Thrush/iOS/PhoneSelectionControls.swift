@@ -57,6 +57,8 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
         var first = (selection.anchorRow, selection.anchorColumn)
         var last = (selection.headRow, selection.headColumn)
         if last < first { swap(&first, &last) }
+        // Rows clip at the canvas's padding, and so do the handles that mark them.
+        let clipTop = terminal.superview.map { scrollView.convert($0.bounds, from: $0).minY } ?? -.infinity
         for (index, target) in visibleButtons.enumerated() {
             let (row, col) = index == 0 ? first : last
             guard snapshot.rows.indices.contains(row), (0..<snapshot.size.columns).contains(col) else {
@@ -70,6 +72,10 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
             // The handles sit in the scroll view, which the terminal's lift doesn't move, and mark cells in the terminal.
             let cells = terminal.cellRect(row: row, column: min(boundary, snapshot.size.columns - 1))
             let cell = scrollView.convert(cells, from: terminal)
+            guard cell.midY >= clipTop else {
+                target.isHidden = true
+                continue
+            }
             let x = boundary == snapshot.size.columns ? cell.maxX : cell.minX
             let edge = CGRect(x: x, y: cell.minY, width: 0, height: cell.height)
             let handle = handles[index]

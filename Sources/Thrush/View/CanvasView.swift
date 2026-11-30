@@ -24,7 +24,7 @@ typealias PlatformView = UIView
     private var clipTop: NSLayoutConstraint!
     private var gridConstraints: [NSLayoutConstraint] = []
     private var holdConstraints: [NSLayoutConstraint] = []
-    private var held: (top: NSLayoutConstraint, cursor: Int, rows: Int, history: Int, offset: Int)?
+    private var held: (cursor: Int, rows: Int, history: Int, offset: Int)?
     /// Where the terminal rests: inside the safe area at the sides and top, and down to the canvas's bottom, so
     /// lines run on into the home indicator's strip. The keyboard covers its bottom and never changes it.
     var viewportSize: CGSize {
@@ -222,7 +222,7 @@ typealias PlatformView = UIView
         holdConstraints = [terminal.heightAnchor.constraint(equalToConstant: terminal.bounds.height), top]
         if let snapshot = terminal.snapshot {
             let offset = terminal.historyOffset
-            held = (top, snapshot.cursorRow - offset, snapshot.size.rows, snapshot.currentShellHistoryCount, offset)
+            held = (snapshot.cursorRow - offset, snapshot.size.rows, snapshot.currentShellHistoryCount, offset)
         }
         NSLayoutConstraint.deactivate(gridConstraints)
         NSLayoutConstraint.activate(holdConstraints)
@@ -242,28 +242,27 @@ typealias PlatformView = UIView
         if let metrics = terminal.metrics { clipTop.constant = CGFloat(metrics.y(0)) / metrics.scale }
         super.layoutSubviews()
         layoutViewport()
-        alignHeldGrid()
         updateBar()
     }
 
-    /// Gives the terminal the canvas's height and the keyboard's inset, which covers the canvas's bottom up to the
-    /// guide's top. Reading the guide never causes a layout.
+    /// Gives the terminal the canvas's height, the keyboard's inset, which covers the canvas's bottom up to the
+    /// guide's top, and the rows a turn lowers the held grid. Reading the guide never causes a layout.
     func layoutViewport() {
         let inset = max(0, bounds.maxY - keyboardLayoutGuide.layoutFrame.minY)
-        terminal.layoutViewport(height: viewportSize.height, inset: inset)
+        terminal.layoutViewport(height: viewportSize.height, inset: inset, loweredRows: alignHeldGrid())
     }
 
     // A taller grid pulls history back above a cursor on the bottom row, as the program's resized grid will, so
     // the terminal draws those rows above the held grid and the prompt doesn't jump when the program answers.
-    // A reader keeps the top row while enough rows remain below it.
-    private func alignHeldGrid() {
-        guard let held, let metrics = terminal.metrics else { return }
+    // A reader keeps the top row while enough rows remain below it. The viewport lowers the held grid with the
+    // lift, so the keyboard covers the grid where it shows.
+    private func alignHeldGrid() -> Int {
+        guard let held, let metrics = terminal.metrics else { return 0 }
         let rows = metrics.size(in: viewportSize).rows
         let pulled = rows > held.rows && held.cursor == held.rows - 1 ? min(held.history, rows - held.rows) : 0
         let lowered = max(0, pulled - held.offset)
-        let constant = CGFloat(lowered * metrics.rowHeightPixels) / metrics.scale
-        if held.top.constant != constant { held.top.constant = constant }
         terminal.heldRowsAround = max(terminal.heldRowsAround, lowered, rows - held.rows - lowered)
+        return lowered
     }
 
     // During willDeactivate / willEnterForeground the scene can still report the old state.

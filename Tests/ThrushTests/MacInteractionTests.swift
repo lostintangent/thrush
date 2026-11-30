@@ -43,6 +43,22 @@ private struct MacInputFixture {
         }
     }
 
+    /// A trackpad event that travels `points`, in a phase of its gesture or of the gesture's momentum.
+    func swipe(_ points: Int32, phase: NSEvent.Phase = [], momentum: NSEvent.Phase = []) throws {
+        let event = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                                         wheel1: points, wheel2: 0, wheel3: 0))
+        // The momentum field numbers its phases in order rather than as flags.
+        let order: [NSEvent.Phase] = [.began, .changed, .ended]
+        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+        event.setIntegerValueField(.scrollWheelEventMomentumPhase,
+                                   value: Int64((order.firstIndex(of: momentum) ?? -1) + 1))
+        input.scrollWheel(with: try #require(NSEvent(cgEvent: event)))
+    }
+
+    /// Runs the main run loop for `seconds`, so animations and timers in that time finish.
+    func wait(_ seconds: TimeInterval) {
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: seconds))
+    }
 }
 
 @MainActor
@@ -330,6 +346,75 @@ private struct MacInputFixture {
     try scroll(-1)
     #expect(sent.count == 2)
     #expect(sent.first?.hasPrefix("\u{1b}[<64;") == true && sent.last?.hasPrefix("\u{1b}[<65;") == true)
+}
+
+/// A gesture picks with its first travel, so one whose began event doesn't move still reaches the program.
+@MainActor
+@Test func appKitGesturePicksWithItsFirstTravel() throws {
+    let host = try MacInputFixture()
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write("\u{1b}[?1049h".utf8)
+    host.view.display(terminal)
+    var sent: [String] = []
+    host.view.onInput = { sent.append(String(decoding: terminal.encode($0), as: UTF8.self)) }
+    let row = Int32(host.view.cellRect(row: 0, column: 0).height.rounded(.up))
+    try host.swipe(0, phase: .began)
+    try host.swipe(2 * row, phase: .changed)
+    try host.swipe(0, phase: .ended)
+    #expect(sent == ["\u{1b}[A", "\u{1b}[A"], "\(sent)")
+}
+
+/// Momentum belongs to its gesture and keeps its pick. A flick's glide goes on through history, and the glide of a
+/// gesture that went to the program goes there too, even once the program stops taking scrolling.
+@MainActor
+@Test func appKitMomentumKeepsItsGesturesPick() throws {
+    let host = try MacInputFixture()
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
+    host.view.display(terminal)
+    let row = Int32(host.view.cellRect(row: 0, column: 0).height.rounded(.up))
+    let history = try #require(host.input.subviews.first { $0 is NSScrollView })
+    try host.swipe(4, phase: .began)
+    try host.swipe(row, phase: .changed)
+    // On screen, the scroll view's live scroll runs on through the gesture's momentum. Offscreen it ends early.
+    NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: history)
+    try host.swipe(row, momentum: .began)
+    #expect(host.view.viewport.isScrolling && !host.view.viewport.passes)
+    NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: history)
+    waitUntil { !host.view.viewport.isScrolling }
+
+    host.view.setHistoryOffset(0)
+    var sent: [String] = []
+    host.view.onInput = { sent.append(String(decoding: terminal.encode($0), as: UTF8.self)) }
+    _ = terminal.write("\u{1b}[?1000;1006h".utf8)
+    host.view.display(terminal)
+    try host.swipe(row, phase: .began)
+    try host.swipe(0, phase: .ended)
+    #expect(sent.count == 1 && sent.first?.hasPrefix("\u{1b}[<64;") == true)
+    _ = terminal.write("\u{1b}[?1000;1006l".utf8)
+    host.view.display(terminal)
+    try host.swipe(row, momentum: .began)
+    #expect(host.view.viewport.passes)
+    for _ in 0..<4 { try host.swipe(row, momentum: .changed) }
+    try host.swipe(0, momentum: .ended)
+    #expect(host.view.historyOffset == 0 && !host.view.viewport.isScrolling && sent.count == 1)
+}
+
+/// A page is a scroll of its own, so it stops Latest's glide and stays where it went.
+@MainActor
+@Test func appKitPageDuringLatestsGlideStays() throws {
+    let host = try MacInputFixture()
+    var terminal = Terminal(size: .init(columns: 12, rows: 4))
+    _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
+    host.view.display(terminal)
+    host.view.setHistoryOffset(10)
+    let target = try #require(host.input.subviews.compactMap { $0 as? MacLatestControl }.first)
+    let button = try #require(target.subviews.compactMap { $0 as? NSButton }.first)
+    button.performClick(nil)
+    try host.key(116, characters: "\u{F72C}", flags: .shift)
+    let paged = host.view.historyOffset
+    host.wait(0.3)
+    #expect(paged >= 13 && host.view.historyOffset == paged && !host.view.viewport.isScrolling)
 }
 
 /// A ⌘-click opens a web link without reaching a program that tracks the mouse or touching the selection.

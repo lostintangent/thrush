@@ -231,6 +231,36 @@ import UIKit
     #expect(scroll.showsVerticalScrollIndicator)
 }
 
+/// A program that starts taking scrolling while someone reads history leaves the history's extent and indicator
+/// alone until the reader is back on the screen, and a keyboard taller than the pane never makes the extent shorter
+/// than the pane.
+@MainActor
+@Test func historyKeepsItsExtentWhileSomeoneReadsIt() throws {
+    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
+    let window = mountTestView(view)
+    defer { withExtendedLifetime(window) {} }
+    view.layoutIfNeeded()
+    let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
+    let scroll = try #require(history.subviews.compactMap { $0 as? UIScrollView }.first)
+    var terminal = Terminal(size: .init(columns: 24, rows: 6))
+    _ = terminal.write((1...12).map { "Row \($0)" }.joined(separator: "\r\n").utf8)
+    view.display(terminal)
+    view.setHistoryOffset(3)
+    let reading = (scroll.contentSize, scroll.contentOffset)
+    _ = terminal.write("\u{1b}[?1000h".utf8)
+    view.display(terminal)
+    #expect(scroll.contentSize == reading.0 && scroll.contentOffset == reading.1 && scroll.showsVerticalScrollIndicator)
+    view.setHistoryOffset(0)
+    #expect(!scroll.showsVerticalScrollIndicator)
+
+    view.frame.size.height = 200
+    view.layoutIfNeeded()
+    view.display(Terminal(size: .init(columns: 24, rows: 6)))
+    view.layoutViewport(height: 200, inset: 300)
+    #expect(scroll.contentSize.height == scroll.bounds.height && scroll.contentInset.bottom == 0)
+    #expect(scroll.contentOffset.y == 0)
+}
+
 /// VoiceOver's three-finger scroll pages a full-screen program and reads the page once the program redraws it.
 @MainActor
 @Test func voiceOverPagesFullScreenProgramsAndReadsTheirRedraw() throws {

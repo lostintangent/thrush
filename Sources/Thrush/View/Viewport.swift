@@ -20,6 +20,9 @@ struct Viewport {
 
     private(set) var source: Terminal.Snapshot?
     private(set) var inset = 0
+    /// How far below the canvas's top a turn holds the old grid, so the history the new grid pulls back shows
+    /// above it.
+    private(set) var lowered = 0
     /// Where the grid's top sits, from the content's top.
     private(set) var position = 0
     private(set) var rowHeight = 1
@@ -39,9 +42,9 @@ struct Viewport {
 
     var historyCount: Int { source.map { $0.isAlternate ? 0 : $0.history.count } ?? 0 }
     private var screenTop: Int { historyCount * rowHeight }
-    /// The canvas's height above the inset, less its padding, and never less than a row. Before the canvas
-    /// is laid out, the screen fits.
-    private var uncovered: Int { height > 0 ? max(rowHeight, height - inset - 2 * padding) : .max }
+    /// The canvas's height above the inset, less its padding and a held grid's lowering, and never less than a
+    /// row. Before the canvas is laid out, the screen fits.
+    private var uncovered: Int { height > 0 ? max(rowHeight, height - inset - 2 * padding - lowered) : .max }
     /// How far the screen rises to show the content's last row above the inset.
     private var rise: Int { max(0, outputRows * rowHeight - uncovered) }
     private var contentEnd: Int { screenTop + rise }
@@ -56,6 +59,9 @@ struct Viewport {
     }
 
     var isAtLatest: Bool { distance(from: position, to: latest) <= rowHeight / 2 }
+    /// Whether the position is at or past the screen's top. A scroll that begins here stays within the screen
+    /// while the program takes scrolling.
+    var isOnScreen: Bool { position >= screenTop }
     /// How far the position sits below the screen's top.
     var lift: Int { max(0, position - screenTop) }
     /// Rows the drawing shows above the screen, counted from its bottom.
@@ -79,18 +85,19 @@ struct Viewport {
     /// Another terminal replaces the content. The canvas and the inset stay.
     mutating func reset() {
         var next = Viewport()
-        (next.height, next.rowHeight, next.padding, next.inset) = (height, rowHeight, padding, inset)
+        (next.height, next.rowHeight, next.padding, next.inset, next.lowered) = (height, rowHeight, padding, inset, lowered)
         self = next
     }
 
-    /// The canvas, the text size or the inset changes. They change together, so a turn that brings a new
-    /// height and a new inset settles once.
-    mutating func layout(height: Int, rowHeight: Int, padding: Int, inset: Int) {
-        let (rowHeight, inset) = (max(1, rowHeight), max(0, inset))
-        guard (height, rowHeight, padding, inset) != (self.height, self.rowHeight, self.padding, self.inset) else { return }
+    /// The canvas, the text size, the inset or a held grid's lowering changes. They change together, so a turn
+    /// that brings a new height and a new inset settles once.
+    mutating func layout(height: Int, rowHeight: Int, padding: Int, inset: Int, lowered: Int = 0) {
+        let (rowHeight, inset, lowered) = (max(1, rowHeight), max(0, inset), max(0, lowered))
+        guard (height, rowHeight, padding, inset, lowered)
+                != (self.height, self.rowHeight, self.padding, self.inset, self.lowered) else { return }
         let holds = holdsPlace
         position = position * rowHeight / self.rowHeight
-        (self.height, self.rowHeight, self.padding, self.inset) = (height, rowHeight, padding, inset)
+        (self.height, self.rowHeight, self.padding, self.inset, self.lowered) = (height, rowHeight, padding, inset, lowered)
         settle(holdingPlace: holds)
     }
 
@@ -165,11 +172,17 @@ struct Viewport {
         guard !isScrolling else { return }
         isScrolling = true
         // A scroll that begins in history stays on the position.
-        staysOnScreen = programTakesScrolling && position >= screenTop
+        staysOnScreen = programTakesScrolling && isOnScreen
         let range = range(programTakesScrolling: staysOnScreen)
         let room = distance < 0 ? position - range.lowerBound : distance > 0 ? range.upperBound - position : .max
         // A pixel of room is the rounding of a native offset onto the edge.
         passes = staysOnScreen && room <= 1
+    }
+
+    /// Begins a scroll that goes to the program without picking, for the momentum of a gesture that passed.
+    mutating func beginPass() {
+        guard !isScrolling else { return }
+        (isScrolling, passes, staysOnScreen) = (true, true, true)
     }
 
     mutating func scroll(to target: Int) {

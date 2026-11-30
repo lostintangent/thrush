@@ -36,12 +36,46 @@ import UIKit
         terminal.convert(terminal.cellRect(row: row, column: column), to: window)
     }
 
+    /// Stands in for a keyboard `height` points tall over the canvas's bottom, by moving the keyboard guide.
+    func showKeyboard(height: CGFloat) {
+        canvas.constraints.first { $0.identifier == "keyboard" }?.isActive = false
+        let top = canvas.keyboardLayoutGuide.topAnchor.constraint(equalTo: canvas.bottomAnchor, constant: -height)
+        top.identifier = "keyboard"
+        top.isActive = true
+        canvas.setNeedsLayout()
+        window.layoutIfNeeded()
+    }
+
+    /// The top of the keyboard guide in the window.
+    var keyRowTop: CGFloat {
+        canvas.convert(CGPoint(x: 0, y: canvas.keyboardLayoutGuide.layoutFrame.minY), to: window).y
+    }
+
+    /// Draws the terminal's next frame, as the display link would, which shows any lift waiting for its rows. The
+    /// first frame waits for the renderer, which prepares on the main actor.
+    func drawFrame() async throws {
+        let drawn = terminal.submissionCount
+        let deadline = ContinuousClock.now + .seconds(5)
+        while terminal.submissionCount == drawn, ContinuousClock.now < deadline {
+            terminal.draw(in: terminal)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(terminal.submissionCount > drawn, "The terminal drew no frame")
+    }
+
+    /// A shell with history whose cursor waits on the grid's last row.
+    func showShell() throws -> Terminal {
+        var shell = Terminal(size: try #require(terminal.gridSize))
+        _ = shell.write(((1..<80).map { "Line \($0)" } + ["~/thrush % "]).joined(separator: "\r\n").utf8)
+        terminal.display(shell)
+        return shell
+    }
 }
 
 /// The keyboard covers the canvas's bottom without changing the grid. At the latest the terminal rises just
 /// enough to keep the cursor above it, and cells convert through the lift, while the history scroll view stays
 /// where it is. A cursor higher up stays where it is.
-@MainActor @Test func keyboardLiftsTheScreenWithoutChangingTheGrid() throws {
+@MainActor @Test func keyboardLiftsTheScreenWithoutChangingTheGrid() async throws {
     let host = RotationHost()
     let terminal = host.terminal
     let grid = try #require(terminal.gridSize)
@@ -66,7 +100,78 @@ import UIKit
 
     _ = shell.write("\u{1b}[H\u{1b}[2J~/thrush % ".utf8)
     terminal.display(shell)
+    try await host.drawFrame()
     #expect(terminal.transform == .identity && terminal.convert(terminal.cursorRect, to: host.window).minY < cursor.minY)
+}
+
+/// A scroll across the screen's top moves the terminal with the frame that draws the rows the move belongs to, so
+/// the screen never shows the new lift over the old rows or the old lift over the new ones.
+@MainActor @Test func liftChangesWithTheFrameThatDrawsItsRows() async throws {
+    let host = RotationHost()
+    let terminal = host.terminal
+    host.showKeyboard(height: 200)
+    _ = try host.showShell()
+    try await host.drawFrame()
+    let lifted = terminal.transform
+    #expect(lifted.ty < 0)
+    let scale = try #require(terminal.metrics).scale
+    var drawn: [(lift: Int, ty: CGFloat)] = []
+    terminal.onFrameSubmitted = { _, _, _ in drawn.append((terminal.viewport.lift, terminal.transform.ty)) }
+    terminal.setHistoryOffset(3)
+    #expect(terminal.viewport.lift == 0 && terminal.transform == lifted)
+    try await host.drawFrame()
+    #expect(terminal.transform == .identity && !drawn.isEmpty)
+    #expect(drawn.allSatisfy { $0.ty == -CGFloat($0.lift) / scale }, "\(drawn)")
+}
+
+/// A turn with the keyboard up keeps the cursor just above the key row while the old grid is held, and leaves it
+/// there when the program answers with the new one.
+@MainActor @Test func turningWithTheKeyboardUpKeepsTheCursorAboveTheKeyRow() async throws {
+    let portrait = (size: CGSize(width: 402, height: 700), keyboard: CGFloat(300))
+    let landscape = (size: CGSize(width: 750, height: 400), keyboard: CGFloat(180))
+    for (from, to) in [(landscape, portrait), (portrait, landscape)] {
+        let host = RotationHost()
+        let terminal = host.terminal
+        host.resize(to: from.size)
+        host.showKeyboard(height: from.keyboard)
+        var shell = try host.showShell()
+        try await host.drawFrame()
+        func cursor() -> CGRect { terminal.convert(terminal.cursorRect, to: host.window) }
+        func expectAboveTheKeyRow(_ cursor: CGRect, _ moment: String) {
+            #expect(cursor.maxY <= host.keyRowTop && cursor.maxY > host.keyRowTop - 2 * cursor.height,
+                    "\(moment), the cursor ends at \(cursor.maxY) over a key row at \(host.keyRowTop)")
+        }
+        expectAboveTheKeyRow(cursor(), "Before the turn")
+
+        host.canvas.beginHold()
+        host.resize(to: to.size)
+        host.showKeyboard(height: to.keyboard)
+        let held = cursor()
+        expectAboveTheKeyRow(held, "While the grid is held")
+
+        host.canvas.endHold()
+        host.canvas.layoutIfNeeded()
+        shell.resize(to: try #require(terminal.gridSize))
+        terminal.display(shell)
+        try await host.drawFrame()
+        #expect(abs(cursor().maxY - held.maxY) < 0.5, "The cursor moved from \(held.maxY) to \(cursor().maxY)")
+        expectAboveTheKeyRow(cursor(), "After the answer")
+    }
+}
+
+/// Selection handles clip at the canvas's padding like the rows they mark, so a row the lift took above it shows none.
+@MainActor @Test func selectionHandlesClipWithTheirRows() async throws {
+    let host = RotationHost()
+    let terminal = host.terminal
+    host.showKeyboard(height: 200)
+    _ = try host.showShell()
+    try await host.drawFrame()
+    let history = terminal.historyScrollView
+    history.selectAccessibleLine(0)
+    let targets = history.subviews.filter { $0.subviews.contains { $0 is any UITextSelectionHandleView } }
+    #expect(targets.count == 2 && targets.allSatisfy(\.isHidden))
+    history.selectAccessibleLine(try #require(terminal.gridSize).rows - 1)
+    #expect(targets.allSatisfy { !$0.isHidden })
 }
 
 /// With the keyboard down, rows run on into the home indicator's strip, while Latest stays inside the safe area.
@@ -149,7 +254,7 @@ import UIKit
 }
 
 /// History archived on replacement stays above the live screen even as the canvas grows.
-@MainActor @Test func growingReplacementShellKeepsItsPromptBelowItsOwnHistory() throws {
+@MainActor @Test func growingReplacementShellKeepsItsPromptBelowItsOwnHistory() async throws {
     let host = RotationHost()
     let terminal = host.terminal
     host.resize(to: host.landscape)
@@ -172,6 +277,7 @@ import UIKit
     shell.resize(to: destination)
     terminal.replaceDisplayedSnapshot(shell.snapshot(), receivedAt: nil)
     #expect(!terminal.holdsGridGeometry)
+    try await host.drawFrame()
     #expect(terminal.convert(terminal.cursorRect, to: host.window) == held)
     let displayed = try #require(terminal.snapshot)
     #expect(displayed.rows[displayed.cursorRow].text == "new$ ")
@@ -237,7 +343,7 @@ import UIKit
 
 /// Drawing the source grid in the destination bounds would show its top rows for a frame.
 /// The canvas keeps the held frame until the terminal delivers the destination grid.
-@MainActor @Test func heldCanvasMovesToTheDestinationWithItsFirstResizedFrame() throws {
+@MainActor @Test func heldCanvasMovesToTheDestinationWithItsFirstResizedFrame() async throws {
     let host = RotationHost()
     let terminal = host.terminal
     let portraitGrid = try #require(terminal.gridSize)
@@ -274,6 +380,7 @@ import UIKit
     #expect(ready == 1 && !terminal.holdsGridGeometry)
     #expect(terminal.bounds.size == host.canvas.viewportSize)
     #expect(emitted == [settled])
+    try await host.drawFrame()
     let cursor = terminal.convert(terminal.cursorRect, to: host.window)
     #expect(host.usableRect.contains(cursor))
     #expect(abs(cursor.maxY - heldCursor.maxY) < cursor.height)

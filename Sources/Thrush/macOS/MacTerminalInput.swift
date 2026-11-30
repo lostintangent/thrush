@@ -21,9 +21,12 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private var scrollExtent = CGSize.zero
     /// The adapter's own changes to the clip view, and a resize's, aren't scrolls.
     private var syncingHistory = false
-    /// Ends the animation that carries a scroll to where it rests, unless a new scroll stops it first. While it
-    /// runs, the clip view leads.
+    /// Ends the animation that carries a scroll to where it rests. While it runs, the clip view leads.
     private var restingTimer: Timer?
+    /// A trackpad gesture's began event, held until its first travel picks history or the program.
+    private var heldBegan: NSEvent?
+    /// Whether the last trackpad gesture went to the program, so its momentum does too.
+    private var gesturePassed = false
     private var previousCursor = CGRect.null
     private var accessibilityText: MacAccessibleText?
     private var readingCaret: MacAccessibleText.Caret?
@@ -635,31 +638,46 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     // MARK: - History
 
-    /// A wheel or trackpad gesture picks history or the program when it begins. History goes to the scroll
-    /// view, whose live scroll and clip view changes move the position. The program gets the travel as rows.
+    /// A wheel event or a trackpad gesture picks history or the program with its first travel, and a gesture's
+    /// momentum keeps its pick. History goes to the scroll view, whose live scroll and clip view changes move the
+    /// position. The program gets the travel as rows.
     override func scrollWheel(with event: NSEvent) {
         cancelDisplacedClick()
         let scale = terminal.metrics?.scale ?? 1
         let unit = event.hasPreciseScrollingDeltas ? scale : CGFloat(terminal.viewport.rowHeight)
         let distance = Int((-event.scrollingDeltaY * unit).rounded())
         let wholeScroll = event.phase.isEmpty && event.momentumPhase.isEmpty
-        if wholeScroll || event.phase.contains(.began) || event.momentumPhase.contains(.began) {
+        let ends = wholeScroll || !event.phase.isDisjoint(with: [.ended, .cancelled])
+            || !event.momentumPhase.isDisjoint(with: [.ended, .cancelled])
+        if event.phase.contains(.began) { (heldBegan, gesturePassed) = (event, false) }
+        if wholeScroll || heldBegan != nil {
+            guard distance != 0 else {
+                if ends { heldBegan = nil }
+                return
+            }
+            let began = heldBegan
+            heldBegan = nil
             let takes = terminal.programTakesScrolling && !event.modifierFlags.contains(.shift)
             terminal.updateViewport { $0.beginScroll(toward: distance, programTakesScrolling: takes) }
-            if !terminal.viewport.passes { endScroll() }
+            gesturePassed = terminal.viewport.passes && !wholeScroll
+            if !terminal.viewport.passes {
+                endScroll()
+                if let began, began !== event { history.scrollWheel(with: began) }
+            }
+        } else if event.momentumPhase.contains(.began), gesturePassed {
+            terminal.updateViewport { $0.beginPass() }
         }
         guard terminal.viewport.passes else { return history.scrollWheel(with: event) }
         let rows = terminal.updateViewport { $0.pass(distance) }
         if rows != 0, let hit = terminal.cell(at: convert(event.locationInWindow, from: nil)) {
             terminal.scrollProgram(rows: -rows, row: hit.row, column: hit.column, modifiers: Self.modifiers(event.modifierFlags))
         }
-        if wholeScroll || !event.phase.isDisjoint(with: [.ended, .cancelled])
-            || !event.momentumPhase.isDisjoint(with: [.ended, .cancelled]) {
-            endScroll()
-        }
+        if ends { endScroll() }
     }
 
+    /// A page is a whole scroll of its own, so it ends any scroll in progress first.
     private func scrollPage(by pages: Int) {
+        endScroll()
         let page = max(1, (terminal.snapshot?.size.rows ?? 1) - 1)
         terminal.updateViewport { $0.scroll(by: pages * page * $0.rowHeight) }
     }
@@ -700,7 +718,8 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         rest(at: target) { [weak self] in self?.endScroll() }
     }
 
-    /// Animates the clip view to `target`, whose changes move the position, then finishes unless another scroll began.
+    /// Animates the clip view to `target`, whose changes move the position, then finishes. The animation belongs
+    /// to the scroll in progress, and stops when that scroll ends.
     private func rest(at target: Int, then finish: @escaping @MainActor () -> Void) {
         stopResting()
         let origin = NSPoint(x: 0, y: CGFloat(target) / (terminal.metrics?.scale ?? 1))
@@ -713,7 +732,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         // bounds in a window that isn't on screen.
         let timer = Timer(timeInterval: duration, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.window != nil else { return }
+                guard let self, self.window != nil, self.terminal.viewport.isScrolling else { return }
                 self.restingTimer = nil
                 self.history.contentView.setBoundsOrigin(origin)
                 self.history.reflectScrolledClipView(self.history.contentView)
@@ -725,12 +744,19 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
 
     private func stopResting() {
-        restingTimer?.invalidate()
-        restingTimer = nil
+        guard let restingTimer else { return }
+        restingTimer.invalidate()
+        self.restingTimer = nil
+        // An animation to where the clip view already is replaces the one in flight.
+        NSAnimationContext.runAnimationGroup { [history] context in
+            context.duration = 0
+            history.contentView.animator().setBoundsOrigin(history.contentView.bounds.origin)
+        }
     }
 
     /// The document is as tall as the clip view plus the content above the screen's latest, so the clip view's
-    /// origin is the position. Everything but a scroll in progress moves the clip view to the position.
+    /// origin is the position. Whenever no scroll is in progress, the clip view follows the position, and no
+    /// animation outlives its scroll.
     private func syncHistory() {
         guard let document = history.documentView else { return }
         let scale = terminal.metrics?.scale ?? 1
@@ -745,9 +771,12 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             scrollExtent = extent
         }
         history.verticalLineScroll = CGFloat(viewport.rowHeight) / scale
-        if restingTimer == nil, Int((history.contentView.bounds.minY * scale).rounded()) != viewport.position {
-            history.contentView.scroll(to: NSPoint(x: 0, y: CGFloat(viewport.position) / scale))
-            history.reflectScrolledClipView(history.contentView)
+        if !viewport.isScrolling {
+            stopResting()
+            if Int((history.contentView.bounds.minY * scale).rounded()) != viewport.position {
+                history.contentView.scroll(to: NSPoint(x: 0, y: CGFloat(viewport.position) / scale))
+                history.reflectScrolledClipView(history.contentView)
+            }
         }
         if latest.isHidden, !viewport.isAtLatest { latest.apply(terminal.resolvedTheme) }
         latest.isHidden = viewport.isAtLatest

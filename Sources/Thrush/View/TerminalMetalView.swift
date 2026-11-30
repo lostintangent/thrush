@@ -168,6 +168,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// Whether the next frame presents in the Core Animation transaction that changed the layout or took a
     /// lifted link's copy away, so the two show together.
     private var nextFramePresentsWithTransaction = false
+    /// The terminal's move that waits for the frame drawing the rows it belongs to.
+    private var pendingLift: CGFloat?
     #endif
 
     /// The terminal font size in points, from 6 through 96. A nil value uses 13, which follows Dynamic Type on iPhone.
@@ -218,7 +220,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// Drawing and hit testing both take it, so the cells under a touch are the ones drawn there.
     private(set) var drawnOffset = 0
     #if os(iOS)
-    private var canvasFrame: (height: CGFloat, inset: CGFloat)?
+    private var canvasFrame: (height: CGFloat, inset: CGFloat, loweredRows: Int)?
     #endif
     package private(set) var snapshot: Terminal.Snapshot? {
         didSet {
@@ -488,11 +490,12 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     }
 
     #if os(iOS)
-    /// The canvas's height and the inset that covers its bottom, in points. They arrive together from the canvas,
-    /// its only caller, so the viewport never sees a height from one turn with an inset from another.
-    /// While a turn holds the grid, the canvas is already at its new height and the terminal isn't yet.
-    func layoutViewport(height: CGFloat, inset: CGFloat) {
-        canvasFrame = (height, inset)
+    /// The canvas's height and the inset that covers its bottom, in points, and the rows a held grid sits below
+    /// the canvas's top. They arrive together from the canvas, its only caller, so the viewport never sees a
+    /// height from one turn with an inset from another. While a turn holds the grid, the canvas is already at its
+    /// new height and the terminal isn't yet.
+    func layoutViewport(height: CGFloat, inset: CGFloat, loweredRows: Int = 0) {
+        canvasFrame = (height, inset, loweredRows)
         layoutViewport()
         // The inset moves Latest and the history's extent even where the position stays.
         historyScrollView.synchronize()
@@ -502,20 +505,22 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// canvas has its own height and no inset.
     private func layoutViewport() {
         guard let metrics else { return }
-        let canvasFrame = canvasFrame ?? (bounds.height, 0)
+        let canvasFrame = canvasFrame ?? (bounds.height, 0, 0)
         updateViewport {
             $0.layout(height: Int((canvasFrame.height * metrics.scale).rounded()), rowHeight: metrics.rowHeightPixels,
-                      padding: Int(metrics.y(0)), inset: Int((canvasFrame.inset * metrics.scale).rounded()))
+                      padding: Int(metrics.y(0)), inset: Int((canvasFrame.inset * metrics.scale).rounded()),
+                      lowered: canvasFrame.loweredRows * metrics.rowHeightPixels)
         }
     }
     #endif
 
-    /// Changes the viewport, then shows where the change leaves the position.
+    /// Changes the viewport, then shows where the change leaves the position. The platforms also follow a scroll's
+    /// start and end.
     @discardableResult
     func updateViewport<Result>(_ update: (inout Viewport) -> Result) -> Result {
-        let shown = (viewport.offset, viewport.part, viewport.lift)
+        let shown = (viewport.offset, viewport.part, viewport.lift, viewport.lowered, viewport.isScrolling)
         let result = update(&viewport)
-        guard shown != (viewport.offset, viewport.part, viewport.lift) else { return result }
+        guard shown != (viewport.offset, viewport.part, viewport.lift, viewport.lowered, viewport.isScrolling) else { return result }
         let rowsChanged = shown.0 != viewport.offset || shown.1 != viewport.part
         if rowsChanged { showPosition() }
         #if os(iOS)
@@ -539,14 +544,20 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     }
 
     #if os(iOS)
-    /// Moves the terminal up by the lift. When the drawn rows change too, the frame that draws them
-    /// presents in the same Core Animation transaction, so a scroll across the screen's top never
-    /// shows one without the other.
+    /// Moves the terminal up by the lift, and down by a held grid's lowering. A move that comes with new rows waits
+    /// for the frame that draws them and changes in the Core Animation transaction that presents it, so a scroll
+    /// across the screen's top never shows one without the other. A move on its own, like the keyboard's, changes
+    /// at once, inside any animation around it.
     private func showLift(withRows rowsChanged: Bool) {
-        let y = -CGFloat(viewport.lift) / (metrics?.scale ?? 1)
-        guard transform.ty != y else { return }
-        if rowsChanged { nextFramePresentsWithTransaction = true }
-        transform = CGAffineTransform(translationX: 0, y: y)
+        let y = CGFloat(viewport.lowered - viewport.lift) / (metrics?.scale ?? 1)
+        if rowsChanged || pendingLift != nil, window != nil, active {
+            guard pendingLift != y else { return }
+            pendingLift = transform.ty == y ? nil : y
+            if pendingLift != nil { invalidateFrame() }
+            return
+        }
+        pendingLift = nil
+        if transform.ty != y { transform = CGAffineTransform(translationX: 0, y: y) }
     }
     #endif
 
@@ -958,7 +969,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         takingOutput = false
         updateGeometry()
         #if os(iOS)
-        if presentsWithTransaction != nextFramePresentsWithTransaction { presentsWithTransaction = nextFramePresentsWithTransaction }
+        let withTransaction = nextFramePresentsWithTransaction || pendingLift != nil
+        if presentsWithTransaction != withTransaction { presentsWithTransaction = withTransaction }
         nextFramePresentsWithTransaction = false
         #endif
         prepareRenderer()
@@ -1032,6 +1044,12 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             received = nil
             inFlight += 1
             submissionCount += 1
+            #if os(iOS)
+            if let pendingLift {
+                transform = CGAffineTransform(translationX: 0, y: pendingLift)
+                self.pendingLift = nil
+            }
+            #endif
             if let onFrameSubmitted {
                 let size = snapshot?.size
                 let grid = CGRect(x: CGFloat(metrics.x(0)), y: CGFloat(metrics.y(0) - Float(drawnOffset)),

@@ -189,19 +189,17 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         defer { syncing = false }
 
         let viewport = terminal.viewport
-        if !viewport.isScrolling { endless = terminal.programTakesScrolling }
+        if !viewport.isScrolling { endless = terminal.programTakesScrolling && viewport.isOnScreen }
         let inset = points(viewport.inset)
         if endless {
             // The program takes the scroll view's own pan and glide, so a flick there goes as far as one through history.
             let extent = CGSize(width: bounds.width, height: bounds.height + 2 * Self.endless)
-            if scroll.contentInset.bottom != 0 { scroll.contentInset.bottom = 0 }
             if scroll.contentSize != extent { scroll.contentSize = extent }
             if !viewport.isScrolling, isMoving || scroll.contentOffset.y != Self.endless { rest(at: Self.endless) }
         } else {
             // The largest offset is the content's end, where its last row sits just above the inset.
             let extent = CGSize(width: bounds.width,
-                                height: points(viewport.range(programTakesScrolling: false).upperBound) + bounds.height - inset)
-            if scroll.contentInset.bottom != inset { scroll.contentInset.bottom = inset }
+                                height: points(viewport.range(programTakesScrolling: false).upperBound) + bounds.height)
             if scroll.contentSize != extent { scroll.contentSize = extent }
             let target = points(viewport.position)
             if !viewport.isScrolling {
