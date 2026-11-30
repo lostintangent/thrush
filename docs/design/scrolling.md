@@ -37,7 +37,7 @@ What the person sees, grouped by who causes the scroll.
 | A completion list at live | zsh draws its list under the prompt. The view rises to show the list's last row above the keyboard, as long as the prompt still shows. |
 | Clearing the screen at live | The cursor goes to the top and the view follows it down, so the prompt sits at the top of the canvas. A cleared screen never rises. |
 | Clearing the scrollback while reading | With no history left, the view is live. |
-| Entering a full-screen program | There's no history to read, so the view is live. With the keyboard up, the bottom of the program's page shows above it, cursor permitting. |
+| Entering a full-screen program | There's no history to read, so the view is live. With the keyboard up, the view starts at the page's top and rises only as far as live needs, so a coding agent's footer shows above the keyboard and Vim shows its first lines with the cursor. |
 | Leaving a full-screen program | The shell's screen and history return, and the view is live. |
 | The cursor moving without output | At live, the view follows it the same way as output, the least distance that keeps it in view. |
 | A replay after reconnecting | A reader's line stays put if the replay still holds it. At live, the view follows the cursor. |
@@ -132,7 +132,7 @@ A resize would let each program lay out for the uncovered rows instead, at the c
 | History reaching its cap | The content changes, and reading keeps until its line is evicted. |
 | Clearing the screen | The content changes, and live follows the cursor to the top. |
 | Clearing the scrollback | The content changes, and keep finds no history, so the view is live and follows. |
-| Entering or leaving a full-screen program | The other screen replaces the content, so any scroll ends and live follows. |
+| Entering or leaving a full-screen program | The other screen replaces the content, so any scroll ends and live follows from the new screen's top. |
 | A replay | The content changes. Reading keeps its line by its text, and live follows. |
 | The keyboard rising, hiding or changing height, a hardware keyboard, a narrow canvas, a floating keyboard, the view appearing with the keyboard up | The inset changes. Live follows and reading keeps. |
 | Rotation, a resize, the safe area, the text size, the server's answer | The content changes. Live follows and reading keeps. |
@@ -190,7 +190,13 @@ Each adapter turns native points into pixels with `(points × scale).rounded()` 
 
 ### The inset
 
-The inset is the keyboard's overlap with the canvas's bottom, at any width, so a narrow or floating keyboard counts only where it covers. The key row rides on the keyboard, so the overlap includes it, and with a hardware keyboard the key row alone is the inset. Which native value gives the overlap, the keyboard layout guide or the keyboard's frame notifications, is being measured on the simulator for a turn with the keyboard up, the view appearing with it up, a hardware keyboard and a narrow canvas, and one of them will be the only source.
+The inset is the keyboard's overlap with the canvas's bottom, at any width, so a narrow or floating keyboard counts only where it covers. The key row rides on the keyboard, so the overlap includes it, and with a hardware keyboard the key row alone is the inset.
+
+The keyboard layout guide is the only source. The canvas reads it in `layoutSubviews` as its height less the guide's top in its own coordinates. Measured on iOS 27.2 on two simulated iPhones, the guide is right at rest, at the view's first layout when the keyboard is already up, with a hardware keyboard where only the key row shows, and for a canvas narrower than the window, where the guide still spans the window. In a turn it's right 30 to 90 ms after the turn begins, about 300 ms before the turn ends. The keyboard's frame notifications aren't a source. During a turn they report stale frames with no duration until the turn has ended, and none arrives when the view appears with the keyboard up.
+
+UIKit lays out the canvas when the guide moves only while a constraint in the canvas uses the guide, and without one the canvas keeps a stale inset after a turn. Latest's constraint above the guide is that constraint, so the canvas lays out whenever the inset changes. Reading the guide never causes a layout.
+
+The guide reaches the keyboard's frame in two steps, and the key row's 60 pt lands outside the keyboard's animation. When the keyboard shows, the first layout runs inside the animation without the key row, and a second adds the key row a few milliseconds later. When it hides, the layout inside the animation stops 60 pt short, and the rest lands when the animation ends. The simulator benchmark captures both at 120 Hz. If the step shows, the lift carries it over the rest of the keyboard's animation, whose duration the first layout reports.
 
 ### What the platform doesn't do for us
 
@@ -199,7 +205,7 @@ Each adapter turns off a native behavior only where it would fight the model.
 | Behavior | Setting | Why |
 | --- | --- | --- |
 | Safe area insets on the scroll view | `contentInsetAdjustmentBehavior = .never` | The canvas already starts below the status bar, and its bottom runs into the home indicator's strip so lines aren't cut short there. The model's inset is the only bottom cover. |
-| The keyboard resizing the canvas | No constraint to `keyboardLayoutGuide` | The keyboard is an inset, so the grid never changes size for it. |
+| The keyboard resizing the canvas | Only Latest is constrained to `keyboardLayoutGuide`, never the canvas | The keyboard is an inset, so the grid never changes size for it. |
 | Status bar tap while a program takes scrolling | `scrollViewShouldScrollToTop` returns false | A full-screen program has no history to go to. Only one scroll view in a window may take the tap, so a host that keeps its own `scrollsToTop` views turns theirs off. |
 | Bounce at either end | `bounces = false`, `verticalScrollElasticity = .none` | The content's ends are the oldest line and its last row above the inset. A bounce past the end would drop the screen behind the keyboard. |
 | Dismissing the keyboard by dragging | `keyboardDismissMode = .none` | A drag scrolls the terminal. The key row's button hides the keyboard. |
