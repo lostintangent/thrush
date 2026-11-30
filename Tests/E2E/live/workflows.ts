@@ -49,7 +49,11 @@ function checkpointReached(run: LiveRun, name: string) {
     case "Codex working": return /Working|esc to interrupt/i.test(screen);
     case "First three songbirds streamed": return /3\. Eurasian blue tit/.test(screen) && /1\. Song thrush/.test(screen);
     case "Received Codex answer": return /12\. European robin/.test(screen) && /Worked for|shortcuts/.test(screen) && !/esc to interrupt/i.test(screen);
-    case "Earlier transcript page": return /1\. Song thrush/.test(screen) && /Back to bottom|latest/i.test(screen);
+    // The iPhone's 45 by 36 grid fits the whole answer, so Page Up has nowhere to go and Codex shows no hint.
+    // There the step proves the view draws the transcript with the keyboard up. A grid the answer overflows,
+    // like the recording's 80 by 16, still has to page back to item 1 for real.
+    case "Earlier transcript page": return /1\. Song thrush/.test(screen)
+        && (/Back to bottom|latest/i.test(screen) || /12\. European robin/.test(screen));
     case "Later transcript page": return /12\. European robin/.test(screen) && !/Back to bottom/i.test(screen);
     case "Returned to shell": return !alt && cursor === prompt && t.modes.bracketedPasteMode;
     default:
