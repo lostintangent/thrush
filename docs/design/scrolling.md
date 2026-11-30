@@ -10,7 +10,7 @@ What the person sees, grouped by who causes the scroll.
 
 | Scenario | What the person sees |
 | --- | --- |
-| Swipe and glide on iPhone | The text tracks the finger point for point and glides to a stop. Latest appears once half a row of history shows. |
+| Swipe and glide on iPhone | The text tracks the finger point for point and glides to a stop. Latest appears once half a row of history shows. A shorter pull clears on the next output. |
 | Trackpad or wheel | The same, from the device's own deltas, on Mac and on iPhone with a pointer. |
 | Scroller or scroll indicator | Dragging it moves through history the same way. |
 | Shift-Page Up or Shift-Page Down on Mac | A page of history. A page is the screen less a row, so the line at the edge stays in view. |
@@ -29,13 +29,15 @@ What the person sees, grouped by who causes the scroll.
 | Output at live | The cursor stays above the keyboard. The view moves only when the cursor would leave the uncovered part. Output below the cursor on the normal screen, such as a prompt's border and footer, stays in view with it. |
 | Output while reading | Nothing on screen moves. Latest stays. |
 | History reaches its 1,000-row cap while reading | The line at the top stays put until it is evicted itself, and then the view rests on the oldest line. |
-| Clearing the screen at live | The cursor goes to the top and the view follows it down, so the prompt sits at the top of the canvas. |
+| A completion list at live | zsh draws its list under the prompt. The view rises to show the list's last row above the keyboard, as long as the prompt still shows. |
+| Clearing the screen at live | The cursor goes to the top and the view follows it down, so the prompt sits at the top of the canvas. A cleared screen never rises. |
 | Clearing the scrollback while reading | With no history left, the view is live. |
 | Entering a full-screen program | There's no history to read, so the view is live. |
 | Leaving a full-screen program | The shell's screen and history return, and the view is live. |
 | The cursor moving without output | At live, the view follows it the same way as output. |
 | A replay after reconnecting | A reader's line stays put if the replay still holds it. At live, the view follows the cursor. |
 | Mouse reporting turning on or off | Swipes start or stop going to the program. |
+| The view switching to another session | The new session shows live, wherever the last one was. |
 
 ### Geometry
 
@@ -57,14 +59,14 @@ What the person sees, grouped by who causes the scroll.
 
 - **Content.** The lines the view can show, history above the screen, each one row tall. A full-screen program has no history, so its content is the screen alone.
 - **Inset.** The height at the bottom of the canvas that something covers. On iPhone that's the keyboard with its key row, or the key row alone with a hardware keyboard. On Mac it's zero. The content gets that much room below the screen, so the screen's last row can rise above the cover.
-- **Position.** Where the grid's top sits in the content, in points. The view is **live** while less than half a row of history shows, and **reading** otherwise. Latest shows exactly while the view is reading.
+- **Position.** Where the grid's top sits in the content, in points. The **live range** runs from the screen's top to its highest lift, where the screen's last row sits just above the inset. The view is **reading** once it's more than half a row above the live range, and Latest shows exactly then. Otherwise it's **live**.
 
 Rows move inside the grid's rectangle and are clipped at its padding, so the padding looks the same at every position. At live the padding moves with the screen.
 
 ### Verbs
 
 - **Scroll.** The person moves the position, within the content and its inset.
-- **Follow.** Live keeps the cursor above the inset, moving the least distance that does it. On the normal screen it also keeps the output below the cursor in view, as long as the cursor still shows. A full-screen program owns its whole page, so following only its cursor keeps the view still while the cursor moves through the page.
+- **Follow.** Live moves the position into the live range by the least distance that keeps the cursor above the inset. On the normal screen it also keeps the screen's last row that isn't blank above the inset, as long as the cursor still shows, so a prompt's footer or a completion list under the cursor stays in view and a cleared screen never rises. A full-screen program owns its whole page, so following only its cursor keeps the view still while the cursor moves through the page. Because follow lands in the live range, a sliver of history left by a short pull clears on the next output.
 - **Keep.** Reading keeps the line at the top of the canvas where it is as the content changes. When that line leaves the content, the view rests on the nearest line that remains. With no history left, the view is live.
 - **Pass.** While the view is live and the program takes scrolling, the person's travel goes to the program as rows instead of moving the position. A program takes scrolling when it draws the alternate screen or reports the mouse.
 
@@ -78,7 +80,7 @@ One rule joins them. **Whenever the content or the inset changes, live follows a
 | The inset | The keyboard isn't a whole number of rows, so live would still need a part-row lift | Points already |
 | Native scroll views | Both adapters round to rows and re-sync when the native view drifts | Both report points, which the model takes as they are |
 | Drawing | Unchanged | Metal draws one more row at a part-row offset, clipped at the padding |
-| Hit testing | Unchanged | `cellRect` and `cell(at:)` add the same offset, in one place |
+| Hit testing | Unchanged | `cellRect` and `cell(at:)` add the same snapped offset, in one place |
 
 The position is in points. The cost is one offset in the renderer and one in hit testing. The gain is text that moves like the rest of the system, and adapters that pass native values straight through.
 
@@ -98,16 +100,18 @@ A turn still holds the drawing. The old grid turns at its own scale, and the new
 | Typing or pasting while reading | Scroll to the screen's top, then follow, then send. |
 | Swipe, wheel or page in a full-screen program | Pass. |
 | Shift with a wheel or swipe while a program reports the mouse | Scroll. |
-| Dragging a selection past an edge | Scroll, if it's ever built. Nothing does it today on either platform. |
+| Dragging a selection past an edge | Scroll, once it's built. Nothing does it today on either platform. |
 | Output at live, the cursor moving | The content changes, and live follows. |
 | Output while reading | The content changes, and reading keeps. |
 | History reaching its cap | The content changes, and reading keeps until its line is evicted. |
+| A completion list | The content changes, and live follows its last row. |
 | Clearing the screen | The content changes, and live follows the cursor to the top. |
 | Clearing the scrollback, entering a full-screen program | The content changes, and keep finds no history, so the view is live and follows. |
 | Leaving a full-screen program | The content changes, and live follows. |
 | A replay | The content changes. Reading keeps its line by its text, and live follows. |
 | The keyboard rising, hiding or changing height, a hardware keyboard | The inset changes. Live follows and reading keeps. |
 | Rotation, a resize, the safe area, the text size, the server's answer | The content changes. Live follows and reading keeps. |
+| Switching to another session | The content changes to a session that starts live, so the view follows. |
 
 ## 4. Code
 
@@ -140,9 +144,11 @@ The view gives it the canvas height and the row height along with the content. S
 
 ### Drawing the position
 
-Metal draws the rows that cross the grid's rectangle at the position, each at its point offset and one more than fit, clipped at the padding. The renderer already places every row at its own offset and caches its geometry by content, so moving rows costs no geometry.
+Metal draws the rows that cross the grid's rectangle at the position, each at its offset and one more than fit. The clip is the canvas less its padding, so while reading the extra row fills the strip under the last whole row, and at live that strip stays background. The renderer already places every row at its own offset and caches its geometry by content, so a part-row scroll rebuilds only the row that enters. The cursor, selection and links draw through the same rows, so they move together.
 
-On iPhone, the part of the position beyond the screen's top is how far the screen rises to clear the inset. The canvas applies it by moving the terminal view, not by drawing. An app can't draw each frame of the keyboard's curve in step with the keyboard, but Core Animation can move the drawing inside the keyboard's own animation. At live the drawing already holds the whole screen, so moving it uncovers nothing undrawn. The caret the keyboard reads, selection handles and accessibility frames take their places from the terminal's cells, so they move with the text. The history scroll view stays fixed to the canvas and maps touches through the terminal's coordinates, so a drag is never measured in a view that moves under it.
+The offset is snapped to device pixels, `(points × scale).rounded()`, and hit testing uses the same snapped value. Glyphs are rasterized on whole pixels, so a fractional offset would make text shimmer during a glide.
+
+On iPhone, the part of the position beyond the screen's top is how far the screen rises to clear the inset. The canvas applies it by moving the terminal view, not by drawing. An app can't draw each frame of the keyboard's curve in step with the keyboard, but Core Animation can move the drawing inside the keyboard's own animation. At live the drawing already holds the whole screen, so moving it uncovers nothing undrawn. The lift rests on whole pixels, because Core Animation filters a layer that sits between them. The caret the keyboard reads, selection handles and accessibility frames take their places from the terminal's cells, so they move with the text. The history scroll view stays fixed to the canvas and maps touches through the terminal's coordinates, so a drag is never measured in a view that moves under it.
 
 ### What goes
 
