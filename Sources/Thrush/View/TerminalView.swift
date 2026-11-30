@@ -6,8 +6,9 @@ import ThrushCore
 /// Keep the session in a model that outlives the view's SwiftUI updates.
 ///
 /// Like a SwiftUI background, the view's canvas extends under any bar, toolbar or safe area its frame meets,
-/// while its grid stays inside the safe area and above the iPhone keyboard. With the keyboard down, iPhone rows
-/// run on under the home indicator.
+/// while its grid stays inside the safe area. The iPhone keyboard covers the canvas's bottom without changing the
+/// grid, and the screen rises to keep the cursor above it. With the keyboard down, iPhone rows run on under the
+/// home indicator.
 @MainActor public struct TerminalView: View {
     private let session: TerminalSession
     private let isActive: Bool
@@ -436,7 +437,7 @@ import ThrushCore
             phase = .closed
             metalView?.onDisplacedTap = nil
             defer { if finishingCloseStamp == stamp { finishingCloseStamp = nil } }
-            // Present the final bytes at the pre-dismissal keyboard size, including synchronized output.
+            // Present the final bytes, including synchronized output, before the keyboard goes down.
             metalView?.setInputAvailability(.blocked, dismissKeyboard: false)
             await metalView?.presentFinal(final)
             guard lifetime == stamp, active, !deliveredClose else { return }

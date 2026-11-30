@@ -277,14 +277,15 @@ private struct MacInputFixture {
     _ = terminal.write((1...10).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
     host.view.display(terminal)
     try host.key(116, characters: "\u{F72C}", flags: .shift)
-    #expect(host.view.historyOffset == 4)
+    #expect(host.view.historyOffset == 3, "A page keeps the line at the edge in view.")
     let first = host.input.accessibilityString(for: host.input.accessibilityRange(forLine: 0))
-    #expect(first == "Line 3\n")
+    #expect(first == "Line 4\n")
     _ = terminal.write("\r\nLine 11".utf8)
     host.view.display(terminal)
     #expect(host.input.accessibilityString(for: host.input.accessibilityRange(forLine: 0)) == first)
     let action = try #require(host.input.accessibilityCustomActions()?.first)
     #expect(action.handler?() == true)
+    waitUntil { !host.view.viewport.isScrolling }
     #expect(host.view.historyOffset == 0)
     host.view.setHistoryOffset(2)
     let target = try #require(host.input.subviews.compactMap { $0 as? MacLatestControl }.first)
@@ -293,6 +294,7 @@ private struct MacInputFixture {
     #expect(button.frame.size == CGSize(width: 104, height: 36))
     #expect(button.borderShape == .capsule)
     button.performClick(nil)
+    waitUntil { !host.view.viewport.isScrolling }
     #expect(host.view.historyOffset == 0 && target.isHidden)
     #expect(host.input.accessibilityString(for: host.input.accessibilityRange(forLine: 0)) == "Line 8\n")
 }

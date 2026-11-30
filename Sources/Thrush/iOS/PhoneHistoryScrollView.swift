@@ -3,18 +3,22 @@ import ThrushCore
 import UIKit
 
 /// The scroll view supplies UIKit's pan velocity, deceleration, scroll indicator and VoiceOver
-/// paging. Metal draws only the current rows, so a full history needs no offscreen views.
-/// When the program takes scrolling, swipes and trackpad scrolls go to it as rows instead.
+/// paging, and turns them into the terminal's viewport scrolls. Metal draws only the current rows, so a full
+/// history needs no offscreen views. While a program takes scrolling, the extent is endless, so every swipe and
+/// trackpad scroll reaches the viewport, which passes it to the program as rows at the screen's edge.
 final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate,
     UIContextMenuInteractionDelegate {
     unowned let terminal: TerminalMetalView
     private let scroll = UIScrollView()
     private let latest = UIButton(type: .system)
     // Latest stays inside the safe area while the rows run on under the home indicator.
-    private lazy var latestBottom = latest.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -8)
+    private lazy var latestBottom: NSLayoutConstraint = {
+        let bottom = latest.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -8)
+        bottom.priority = .defaultHigh
+        return bottom
+    }()
     private lazy var selectionControls = PhoneSelectionControls(scrollView: self)
     private var syncing = false
-    private var rowHeight: CGFloat = 18
     private var lastTheme: TerminalTheme?
     private var reducedTransparency: Bool?
     private var pressAnchor: TerminalMetalView.Selection?
@@ -25,10 +29,14 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     private lazy var reclaimClick = UITapGestureRecognizer(target: self, action: #selector(tappedDisplacedPointer))
     private let doubleClick = UITapGestureRecognizer()
     private var lastPointerCell: (row: Int, column: Int)?
-    private weak var wheelGesture: UIPanGestureRecognizer?
-    /// Where the endless scroll view rests while a program takes scrolling, or nil while it holds history.
-    private var programOffset: CGFloat?
-    private var programRemainder: CGFloat = 0
+    /// Whether the extent is endless, so every gesture's travel reaches a program that takes scrolling. It
+    /// changes only between scrolls, so mouse reporting turning on mid-swipe waits for the swipe's end.
+    private var endless = false
+    /// The native offset at the last `scrollViewDidScroll`, from which an endless scroll measures its travel.
+    private var lastOffset: CGFloat = 0
+    /// A native animation leads the position until it ends: Latest's, or the status bar tap's.
+    private var animation: Animation?
+    private enum Animation { case latest, top }
     private var programCell: (row: Int, column: Int)?
     private var programModifiers: Terminal.Input.Modifiers = []
     private var pageSentToProgram: (generation: UInt64, deadline: CFTimeInterval)?
@@ -71,13 +79,14 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.showsHorizontalScrollIndicator = false
         scroll.allowsKeyboardScrolling = false
-        scroll.scrollsToTop = false
+        scroll.automaticallyAdjustsScrollIndicatorInsets = false
         scroll.bounces = false
         scroll.isAccessibilityElement = false
         scroll.delegate = self
         // A primary-button drag selects. Trackpad and wheel scrolling reach UIScrollView
         // through scroll events, independently of indirect button touches.
         scroll.panGestureRecognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        scroll.panGestureRecognizer.addTarget(self, action: #selector(panned(_:)))
         addSubview(scroll)
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
@@ -113,13 +122,6 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         reclaimClick.require(toFail: doubleClick)
         let hover = UIHoverGestureRecognizer(target: self, action: #selector(hovered(_:)))
         scroll.addGestureRecognizer(hover)
-        let wheel = UIPanGestureRecognizer(target: self, action: #selector(wheeled(_:)))
-        wheel.allowedScrollTypesMask = .all
-        wheel.allowedTouchTypes = []
-        wheelGesture = wheel
-        wheel.delegate = self
-        scroll.addGestureRecognizer(wheel)
-        scroll.panGestureRecognizer.require(toFail: wheel)
 
         latest.accessibilityLabel = "Latest"
         latest.accessibilityHint = "Returns to the live terminal."
@@ -137,16 +139,30 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         isAccessibilityElement = false
         NotificationCenter.default.addObserver(self, selector: #selector(accessibilitySettingsChanged),
                                                name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(enteredBackground),
+                                               name: UIApplication.didEnterBackgroundNotification, object: nil)
     }
 
     required init?(coder: NSCoder) { nil }
 
+    /// Keeps Latest 8 pt above the keyboard, or above the home indicator where that's higher. UIKit lays out
+    /// the canvas when the guide moves only while a constraint uses the guide, so this is also how the canvas
+    /// reads each new inset.
+    func placeLatest(above keyboard: UILayoutGuide) {
+        latest.bottomAnchor.constraint(lessThanOrEqualTo: keyboard.topAnchor, constant: -8).isActive = true
+    }
+
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()
-        // Like Latest, the scroll indicator ends above the home indicator.
-        scroll.verticalScrollIndicatorInsets.bottom = safeAreaInsets.bottom
-        layoutLatest()
+        synchronize()
     }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { endScroll() }
+    }
+
+    @objc private func enteredBackground() { endScroll() }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard let native = super.hitTest(point, with: event) else { return nil }
@@ -167,37 +183,41 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         syncing = true
         defer { syncing = false }
 
-        rowHeight = max(1, terminal.cellRect(row: 0, column: 0).height)
-        if terminal.programTakesScrolling {
+        let viewport = terminal.viewport
+        if !viewport.isScrolling { endless = terminal.programTakesScrolling }
+        let inset = points(viewport.inset)
+        if endless {
             // The program takes the scroll view's own pan and glide, so a flick there goes as far as one through history.
             let extent = CGSize(width: bounds.width, height: bounds.height + 2 * Self.endless)
+            if scroll.contentInset.bottom != 0 { scroll.contentInset.bottom = 0 }
             if scroll.contentSize != extent { scroll.contentSize = extent }
-            let resting = !scroll.isTracking && !scroll.isDecelerating
-            if programOffset == nil || resting && programOffset != Self.endless {
-                programOffset = Self.endless
-                scroll.setContentOffset(CGPoint(x: 0, y: Self.endless), animated: false)
-            }
+            if !viewport.isScrolling, isMoving || scroll.contentOffset.y != Self.endless { rest(at: Self.endless) }
         } else {
-            let count = terminal.historyCount
-            let extent = CGSize(width: bounds.width, height: bounds.height + CGFloat(count) * rowHeight)
+            // The largest offset is the content's end, where its last row sits just above the inset.
+            let extent = CGSize(width: bounds.width,
+                                height: points(viewport.range(programTakesScrolling: false).upperBound) + bounds.height - inset)
+            if scroll.contentInset.bottom != inset { scroll.contentInset.bottom = inset }
             if scroll.contentSize != extent { scroll.contentSize = extent }
-            let target = CGPoint(x: 0, y: CGFloat(count - terminal.historyOffset) * rowHeight)
-            if programOffset != nil {
-                programOffset = nil
-                scroll.setContentOffset(target, animated: false)
-            } else if Int((scroll.contentOffset.y / rowHeight).rounded()) != count - terminal.historyOffset {
-                scroll.contentOffset = target
+            let target = points(viewport.position)
+            if !viewport.isScrolling {
+                if isMoving || pixels(scroll.contentOffset.y) != viewport.position { rest(at: target) }
+            } else if animation == nil, pixels(scroll.contentOffset.y) != viewport.position {
+                // Output rose under the place during a drag or glide, so the native offset moves with it and the glide goes on.
+                scroll.contentOffset.y = target
             }
         }
-        scroll.showsVerticalScrollIndicator = programOffset == nil
-        latest.isHidden = terminal.historyOffset == 0 || terminal.snapshot?.isAlternate == true
+        scroll.showsVerticalScrollIndicator = !endless
+        // Like Latest, the scroll indicator ends above the keyboard or the home indicator.
+        let indicator = max(inset, safeAreaInsets.bottom)
+        if scroll.verticalScrollIndicatorInsets.bottom != indicator { scroll.verticalScrollIndicatorInsets.bottom = indicator }
+        latest.isHidden = viewport.isAtLatest
         if lastTheme != terminal.resolvedTheme || reducedTransparency != UIAccessibility.isReduceTransparencyEnabled {
             lastTheme = terminal.resolvedTheme
             reducedTransparency = UIAccessibility.isReduceTransparencyEnabled
             styleLatest()
         }
-        let indicator: UIScrollView.IndicatorStyle = terminal.color(.background).isDark ? .white : .black
-        if scroll.indicatorStyle != indicator { scroll.indicatorStyle = indicator }
+        let style: UIScrollView.IndicatorStyle = terminal.color(.background).isDark ? .white : .black
+        if scroll.indicatorStyle != style { scroll.indicatorStyle = style }
         selectionControls.update()
         layoutLatest()
         reading.invalidate()
@@ -232,7 +252,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         guard !latest.isHidden else { return }
         let protected = selectionControls.protectedRects
         let width = latest.bounds.width, height = latest.bounds.height
-        let bottom = safeAreaLayoutGuide.layoutFrame.maxY + latestBottom.constant
+        let bottom = min(safeAreaLayoutGuide.layoutFrame.maxY, bounds.maxY - points(terminal.viewport.inset)) + latestBottom.constant
         let left = CGRect(x: 12, y: bottom - height, width: width, height: height)
         let right = left.offsetBy(dx: bounds.width - 24 - width, dy: 0)
         let trailing = effectiveUserInterfaceLayoutDirection == .leftToRight ? right : left
@@ -263,46 +283,136 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
                                              y: destination.minY - trailing.minY)
     }
 
-    /// A program scrolls where the pan began, as a wheel would there, from a whole row of travel.
+    // MARK: - Scrolls
+
+    private var scale: CGFloat { terminal.metrics?.scale ?? max(1, traitCollection.displayScale) }
+    private func pixels(_ points: CGFloat) -> Int { Int((points * scale).rounded()) }
+    private func points(_ pixels: Int) -> CGFloat { CGFloat(pixels) / scale }
+
+    /// Whether the native offset is moving on its own or under a finger.
+    private var isMoving: Bool { scroll.isDragging || scroll.isDecelerating || animation != nil }
+
+    /// Sets the native offset outside a scroll, which also stops a glide or an animation.
+    private func rest(at y: CGFloat) {
+        animation = nil
+        scroll.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+    }
+
+    /// Ends the scroll in progress, as when the view leaves its window, the app goes to the background or a
+    /// turn begins, and stops the native motion with it.
+    func endScroll() {
+        if scroll.isTracking {
+            scroll.panGestureRecognizer.isEnabled = false
+            scroll.panGestureRecognizer.isEnabled = true
+        }
+        if isMoving { rest(at: scroll.contentOffset.y) }
+        terminal.updateViewport { $0.endScroll() }
+        synchronize()
+    }
+
+    /// A pan begins a scroll in the direction of its first travel, or joins the glide it stopped. A program
+    /// scrolls where the pan began, as a wheel would there.
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         if touchedLink != nil {
             touchedLink = nil
             terminal.engagedLink = nil
         }
-        programRemainder = 0
-        programCell = terminal.cell(at: scrollView.panGestureRecognizer.location(in: self)) ?? programCell
-        programModifiers = terminalModifiers(scrollView.panGestureRecognizer.modifierFlags)
+        let pan = scrollView.panGestureRecognizer
+        let flags = pan.modifierFlags
+        programCell = terminal.cell(at: pan.location(in: terminal)) ?? programCell
+        programModifiers = terminalModifiers(flags)
         panStart = scrollView.contentOffset.y
-    }
-
-    func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
-                                   targetContentOffset: UnsafeMutablePointer<CGPoint>) {
-        lastRelease = (Date.now.timeIntervalSince1970, scrollView.contentOffset.y - panStart, velocity.y * 1000)
+        animation = nil
+        let travel = pan.translation(in: self).y != 0 ? pan.translation(in: self).y : pan.velocity(in: self).y
+        // A finger moving down shows older lines, toward the content's top.
+        terminal.updateViewport {
+            $0.beginScroll(toward: travel > 0 ? -1 : travel < 0 ? 1 : 0,
+                           programTakesScrolling: endless && terminal.programTakesScrolling && !flags.contains(.shift))
+        }
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        // UIKit also adjusts contentOffset when the viewport or keyboard changes size.
-        // Only a person's pan or its deceleration changes the terminal's reading position or scrolls the program.
-        let byPerson = !syncing && (scrollView.isDragging || scrollView.isDecelerating)
-        if let resting = programOffset {
-            programOffset = scrollView.contentOffset.y
-            if byPerson { scrollProgram(by: resting - scrollView.contentOffset.y, modifiers: programModifiers) }
-            return
-        }
-        guard byPerson else { return }
-        let first = Int((scrollView.contentOffset.y / rowHeight).rounded())
-        let offset = min(terminal.historyCount, max(0, terminal.historyCount - first))
-        if terminal.historyOffset != offset {
-            terminal.setHistoryOffset(offset)
+        let offset = scrollView.contentOffset.y
+        let travel = pixels(offset) - pixels(lastOffset)
+        lastOffset = offset
+        // UIKit also moves the offset as the layout changes. Only a scroll in progress moves the position.
+        guard !syncing, terminal.viewport.isScrolling else { return }
+        guard endless else { return terminal.updateViewport { $0.scroll(to: pixels(offset)) } }
+        if terminal.viewport.passes {
+            let rows = terminal.updateViewport { $0.pass(travel) }
+            if rows != 0, let cell = programCell {
+                terminal.scrollProgram(rows: -rows, row: cell.row, column: cell.column, modifiers: programModifiers)
+            }
+        } else {
+            let target = terminal.viewport.position + travel
+            terminal.updateViewport { $0.scroll(to: target) }
+            // A glide that reaches the range's edge stops there, so it can't swallow the next tap.
+            if scrollView.isDecelerating, terminal.viewport.position != target { endScroll() }
         }
     }
 
+    /// The glide aims where the scroll will rest: the latest within half a row of it, and otherwise no further
+    /// than the range's edge.
+    func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
+                                   targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+        lastRelease = (Date.now.timeIntervalSince1970, scrollView.contentOffset.y - panStart, velocity.y * 1000)
+        let viewport = terminal.viewport
+        guard viewport.isScrolling, !viewport.passes else { return }
+        let target = targetContentOffset.pointee.y, offset = scrollView.contentOffset.y
+        let projected = endless ? viewport.position + pixels(target) - pixels(offset) : pixels(target)
+        let rest = viewport.resting(at: projected)
+        targetContentOffset.pointee.y = endless ? offset + points(rest - viewport.position) : points(rest)
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { endScroll() }
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { endScroll() }
+
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        guard let ended = animation else { return }
+        animation = nil
+        guard ended == .latest else { return endScroll() }
+        // Output that arrived during the animation is in view.
+        terminal.updateViewport { $0.scrollToLatest() }
+        synchronize()
+    }
+
+    /// The status bar tap goes to the content's top, unless a program takes scrolling.
+    func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+        guard !endless, scrollView.contentOffset.y > 0 else { return false }
+        terminal.updateViewport { $0.beginScroll(toward: -1, programTakesScrolling: false) }
+        animation = .top
+        return true
+    }
+
+    func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
+        animation = nil
+        endScroll()
+    }
+
+    /// UIKit ends dragging when a pan is cancelled, and this catches any pan that ends without a drag's end.
+    @objc private func panned(_ pan: UIPanGestureRecognizer) {
+        guard pan.state == .cancelled || pan.state == .failed, !scroll.isDecelerating, animation == nil else { return }
+        if terminal.viewport.isScrolling { endScroll() }
+    }
+
     private func returnToLatest() {
-        // Jump directly after a long scroll. Readers shouldn't have to wait through hundreds
-        // of rows before the prompt accepts their next gesture.
-        scroll.setContentOffset(CGPoint(x: 0, y: CGFloat(terminal.historyCount) * rowHeight), animated: false)
-        terminal.setHistoryOffset(0)
         if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .pageScrolled, argument: "Latest output") }
+        // A glide that passes to the program ends first, so the way to the latest is a scroll of its own.
+        if terminal.viewport.isScrolling { endScroll() }
+        let viewport = terminal.viewport
+        let target = min(max(viewport.position, viewport.latest.lowerBound), viewport.latest.upperBound)
+        // UIKit skips the end of an animation that's already at its target, so the view goes there directly.
+        guard target != viewport.position, !terminal.reducesMotion else {
+            terminal.updateViewport { $0.scrollToLatest() }
+            return synchronize()
+        }
+        terminal.updateViewport { $0.beginScroll(toward: target - $0.position, programTakesScrolling: false) }
+        animation = .latest
+        let y = endless ? scroll.contentOffset.y + points(target - viewport.position) : points(target)
+        scroll.setContentOffset(CGPoint(x: 0, y: y), animated: true)
     }
 
     func selectAccessibleLine(_ row: Int) {
@@ -314,7 +424,8 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     }
 
     @objc func tapped(_ gesture: UITapGestureRecognizer) {
-        let cell = terminal.cell(at: gesture.location(in: self))
+        let point = gesture.location(in: terminal)
+        let cell = terminal.cell(at: point)
         if let cell, !terminal.isPointerReporting, let range = terminal.selection, let width = terminal.snapshot?.size.columns,
            range.columns(in: cell.row, width: width)?.contains(cell.column) == true {
             selectionControls.beginSelection()
@@ -322,9 +433,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
             return
         }
         // A link is the reader's unless the program tracks taps, and it leaves the keyboard and selection as they are.
-        if !terminal.isPointerReporting, let hit = terminal.link(at: gesture.location(in: self)) {
-            return activate(hit, at: gesture.location(in: self))
-        }
+        if !terminal.isPointerReporting, let hit = terminal.link(at: point) { return activate(hit, at: point) }
         if gesture.modifierFlags.intersection([.shift, .alternate, .command, .control]).isEmpty,
            terminal.tapDisplacedGrid() { return }
         guard let cell else { return }
@@ -337,7 +446,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     }
 
     @objc private func longPressed(_ gesture: UILongPressGestureRecognizer) {
-        let point = gesture.location(in: self)
+        let point = gesture.location(in: terminal)
         switch gesture.state {
         case .began:
             guard let cell = terminal.cell(at: point) else { return }
@@ -373,7 +482,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         } else if gesture.state == .changed || gesture.state == .cancelled {
             displacedPointerClick = false
         }
-        let point = gesture.location(in: self)
+        let point = gesture.location(in: terminal)
         let cell = terminal.cell(at: point) ?? lastPointerCell
         guard let cell else { return }
         let flags = gesture.flags
@@ -445,21 +554,18 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         if clickedLink == nil, touchedLink == nil, menuLink == nil {
             let hovering = gesture.state == .began || gesture.state == .changed
             let number = hovering && gesture.modifierFlags.contains(.command)
-                ? terminal.link(at: gesture.location(in: self))?.number : nil
+                ? terminal.link(at: gesture.location(in: terminal))?.number : nil
             terminal.engagedLink = number.map { .init(number: $0, pressed: false) }
         }
         guard gesture.state == .changed, !remotePress, terminal.isPointerReporting, !gesture.modifierFlags.contains(.shift),
-              let cell = terminal.cell(at: gesture.location(in: self)) else { return }
+              let cell = terminal.cell(at: gesture.location(in: terminal)) else { return }
         _ = terminal.reportPointer(.move, button: .none, row: cell.row, column: cell.column,
                                    modifiers: terminalModifiers(gesture.modifierFlags))
     }
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        if gestureRecognizer === wheelGesture {
-            return terminal.programTakesScrolling && !gestureRecognizer.modifierFlags.contains(.shift)
-        }
         // A long press or a secondary click on a link shows the link's menu instead.
-        let point = gestureRecognizer.location(in: self)
+        let point = gestureRecognizer.location(in: terminal)
         if gestureRecognizer === pressGesture, terminal.link(at: point) != nil { return false }
         if gestureRecognizer === mouseGesture, mouseGesture?.pressedButton == .right, !terminal.isPointerReporting,
            terminal.link(at: point) != nil { return false }
@@ -473,32 +579,8 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         return !scroll.isDecelerating
     }
 
-    @objc private func wheeled(_ gesture: UIPanGestureRecognizer) {
-        if gesture.state == .began {
-            // Two fingers on the trackpad stop a glide, as they do in a list.
-            if scroll.isDecelerating { scroll.setContentOffset(scroll.contentOffset, animated: false) }
-            programRemainder = 0
-        }
-        programCell = terminal.cell(at: gesture.location(in: self)) ?? programCell
-        scrollProgram(by: gesture.translation(in: self).y, modifiers: terminalModifiers(gesture.modifierFlags))
-        gesture.setTranslation(.zero, in: self)
-    }
-
     /// How far the scroll view reaches each way from where it rests while a program takes scrolling.
     private static let endless: CGFloat = 1_000_000
-
-    /// Counts whole rows of travel, toward earlier output as the finger or trackpad moves down.
-    /// Shift reaches history instead, as on the Mac, and then the scroll view holds history again.
-    private func scrollProgram(by points: CGFloat, modifiers: Terminal.Input.Modifiers) {
-        programRemainder += points
-        let rows = Int(programRemainder / rowHeight)
-        programRemainder -= CGFloat(rows) * rowHeight
-        guard rows != 0, let cell = programCell else { return }
-        guard !modifiers.contains(.shift) else {
-            return terminal.setHistoryOffset(min(terminal.historyCount, max(0, terminal.historyOffset + rows)))
-        }
-        terminal.scrollProgram(rows: rows, row: cell.row, column: cell.column, modifiers: modifiers)
-    }
 
     private func terminalModifiers(_ flags: UIKeyModifierFlags) -> Terminal.Input.Modifiers {
         var result: Terminal.Input.Modifiers = []
@@ -514,7 +596,8 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     /// The menu opens toward the side with more room. UIKit grows it over its anchor, so the anchor lies
     /// just past the link on that side.
     private func activate(_ hit: (number: UInt32, link: Terminal.Link), at point: CGPoint) {
-        guard !terminal.openWebLink(hit.link), let rect = terminal.linkRect(at: point) else { return }
+        guard !terminal.openWebLink(hit.link), let cells = terminal.linkRect(at: point) else { return }
+        let rect = convert(cells, from: terminal)
         let anchor = linkMenuAnchor
         anchor.opensUp = rect.minY - bounds.minY > bounds.maxY - rect.maxY
         anchor.frame = rect.offsetBy(dx: 0, dy: anchor.opensUp ? -rect.height : rect.height)
@@ -569,7 +652,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     /// A finger on a link presses it until the finger lifts, slides off or starts a scroll. While a program
     /// tracks taps, the tap is the program's and only a long press reaches the link.
     @objc private func touchedLink(_ gesture: UIGestureRecognizer) {
-        let point = gesture.location(in: self)
+        let point = gesture.location(in: terminal)
         switch gesture.state {
         case .began:
             guard !terminal.isPointerReporting, !scroll.isDecelerating, let hit = terminal.link(at: point) else { return }
@@ -579,6 +662,8 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
             guard let number = touchedLink, menuLink == nil else { return }
             terminal.engagedLink = terminal.link(at: point)?.number == number ? .init(number: number, pressed: true) : nil
         default:
+            // A touch that stopped a glide or an animation without dragging ends the scroll there.
+            if terminal.viewport.isScrolling, !scroll.isDragging, !scroll.isDecelerating { endScroll() }
             guard touchedLink != nil else { return }
             touchedLink = nil
             if menuLink == nil { terminal.engagedLink = nil }
@@ -587,7 +672,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
 
     /// With a trackpad or mouse, a ⌘-click opens a link on release over the same link, as on the Mac.
     private func clickLink(_ gesture: TerminalPointerGesture) -> Bool {
-        let hit = terminal.link(at: gesture.location(in: self))
+        let hit = terminal.link(at: gesture.location(in: terminal))
         if gesture.state == .began {
             guard gesture.pressedButton == .left, gesture.flags.contains(.command), let hit else { return false }
             clickedLink = hit.number
@@ -599,7 +684,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         case .ended:
             clickedLink = nil
             terminal.engagedLink = hit.map { .init(number: $0.number, pressed: false) }
-            if gesture.clicks == 1, let hit, hit.number == number { activate(hit, at: gesture.location(in: self)) }
+            if gesture.clicks == 1, let hit, hit.number == number { activate(hit, at: gesture.location(in: terminal)) }
         default:
             clickedLink = nil
             terminal.engagedLink = nil
@@ -611,9 +696,11 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
                                 configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
         // A click the program or a selection already took doesn't also open the menu.
         if let mouse = mouseGesture, mouse.state == .began || mouse.state == .changed { return nil }
-        guard let hit = terminal.link(at: location) else { return nil }
+        let point = convert(location, to: terminal)
+        guard let hit = terminal.link(at: point) else { return nil }
         let runs = terminal.linkRuns(of: hit.number)
-        let rect = runs.map { terminal.rect(of: $0) }.first { $0.contains(location) } ?? .init(origin: location, size: .zero)
+        let cells = runs.map { terminal.rect(of: $0) }.first { $0.contains(point) } ?? .init(origin: point, size: .zero)
+        let rect = convert(cells, from: terminal)
         return UIContextMenuConfiguration(identifier: NSNumber(value: hit.number), previewProvider: nil) { [weak self] _ in
             self?.menu(for: hit.link, at: rect)
         }
@@ -704,9 +791,9 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         element.accessibilityLabel = terminal.linkText(runs)
         element.accessibilityHint = link.displayedDestination
         element.accessibilityTraits = .link
-        element.accessibilityFrameInContainerSpace = runs.dropFirst().reduce(terminal.rect(of: runs[0])) {
+        element.accessibilityFrameInContainerSpace = convert(runs.dropFirst().reduce(terminal.rect(of: runs[0])) {
             $0.union(terminal.rect(of: $1))
-        }
+        }, from: terminal)
         let point = CGPoint(x: terminal.rect(of: runs[0]).midX, y: terminal.rect(of: runs[0]).midY)
         element.activate = { [weak self] in self?.activate((number, link), at: point) }
         rotorLink = element
@@ -718,20 +805,24 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         set { super.accessibilityElements = newValue }
     }
 
+    /// A page is a whole scroll, toward older lines for VoiceOver's up. A program that takes scrolling gets it at
+    /// the screen's edge, and VoiceOver reads the page once the program redraws.
     override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
-        guard direction == .up || direction == .down, let size = terminal.snapshot?.size else { return false }
-        let page = max(1, size.rows - 1)
-        // A full-screen program gets the page instead, and VoiceOver reads it once the program redraws.
-        if terminal.programTakesScrolling {
-            terminal.scrollProgram(rows: direction == .up ? page : -page, row: size.rows / 2, column: size.columns / 2)
+        guard direction == .up || direction == .down, let size = terminal.snapshot?.size, let metrics = terminal.metrics else {
+            return false
+        }
+        let page = max(1, size.rows - 1) * metrics.rowHeightPixels
+        let before = terminal.viewport.position
+        let takes = terminal.programTakesScrolling
+        let rows = terminal.updateViewport { $0.scroll(by: direction == .up ? -page : page, programTakesScrolling: takes) }
+        if rows != 0 {
+            terminal.scrollProgram(rows: -rows, row: size.rows / 2, column: size.columns / 2)
             pageSentToProgram = (terminal.snapshot?.generation ?? 0, CACurrentMediaTime() + 2)
             return true
         }
-        let target = direction == .up ? min(terminal.historyCount, terminal.historyOffset + page)
-            : max(0, terminal.historyOffset - page)
-        guard target != terminal.historyOffset else { return false }
-        terminal.setHistoryOffset(target)
-        readPage(target == 0 ? "Latest output" : firstLine)
+        guard terminal.viewport.position != before else { return false }
+        synchronize()
+        readPage(terminal.viewport.isAtLatest ? "Latest output" : firstLine)
         return true
     }
 

@@ -88,7 +88,7 @@ import UIKit
     _ = terminal.write((1...6).map { "Row \($0)" }.joined(separator: "\r\n").utf8)
     view.display(terminal)
     #expect(latest.isHidden)
-    // UIKit adjusts contentOffset during layout even when nobody scrolled.
+    // UIKit moves the native offset during layout too, and only a scroll moves the position.
     scroll.setContentOffset(.zero, animated: false)
     #expect(view.historyOffset == 0)
     #expect(latest.isHidden)
@@ -102,9 +102,11 @@ import UIKit
     #expect(view.snapshot?.rows.first?.text == first)
     #expect(scroll.contentOffset == readingOffset)
 
+    // A window outside a scene never animates its scroll views, so Latest goes straight there as with Reduce Motion.
+    view.reducesMotion = true
     latest.sendActions(for: .touchUpInside)
     #expect(view.historyOffset == 0)
-    #expect(latest.isHidden)
+    #expect(latest.isHidden && !view.viewport.isScrolling)
     #expect(view.snapshot?.rows.last?.text == "Row 7")
 
     _ = terminal.write("\u{1b}[?1049h".utf8)
@@ -152,6 +154,7 @@ import UIKit
         let control = hit(CGPoint(x: frame.midX, y: frame.midY))
         #expect(control === latest || control?.isDescendant(of: latest) == true)
     }
+    view.reducesMotion = true
     latest.sendActions(for: .touchUpInside)
     #expect(view.historyOffset == 0 && latest.isHidden)
 }
@@ -215,8 +218,8 @@ import UIKit
     let rest = scroll.contentOffset.y
     #expect(rest >= 100_000 && scroll.contentSize.height - scroll.bounds.height - rest >= 100_000)
     #expect(!scroll.showsVerticalScrollIndicator)
-    // UIKit's own moves, as when the keyboard resizes the viewport, leave the program alone, and a resting
-    // scroll view returns to the middle.
+    // UIKit's own moves, as when the layout changes, leave the program alone, and a resting scroll view
+    // returns to the middle.
     scroll.contentOffset.y -= row * 3
     #expect(sent.isEmpty)
     history.synchronize()

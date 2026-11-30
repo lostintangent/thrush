@@ -35,8 +35,8 @@ final class PhoneAccessibleText {
                     let element = rows[id] ?? UIAccessibilityElement(accessibilityContainer: view)
                     element.accessibilityLabel = text
                     element.accessibilityTraits = .staticText
-                    element.accessibilityFrameInContainerSpace = terminal.cellRect(row: start, column: 0)
-                        .union(terminal.cellRect(row: end, column: snapshot.size.columns - 1))
+                    element.accessibilityFrameInContainerSpace = view.convert(terminal.cellRect(row: start, column: 0)
+                        .union(terminal.cellRect(row: end, column: snapshot.size.columns - 1)), from: terminal)
                     let row = start
                     element.accessibilityCustomActions = [
                         UIAccessibilityCustomAction(name: "Select line") { [weak view] _ in
@@ -67,7 +67,8 @@ final class PhoneAccessibleText {
             element.accessibilityTraits = [.staticText, .selected]
             if let selection = terminal.selection {
                 let endpoint = max(0, min(terminal.snapshot.map { $0.size.rows - 1 } ?? 0, selection.headRow))
-                element.accessibilityFrameInContainerSpace = terminal.cellRect(row: endpoint, column: selection.headColumn)
+                element.accessibilityFrameInContainerSpace = view.convert(terminal.cellRect(row: endpoint, column: selection.headColumn),
+                                                                          from: terminal)
             }
             element.accessibilityCustomActions = [
                 UIAccessibilityCustomAction(name: "Copy") { [weak view] _ in

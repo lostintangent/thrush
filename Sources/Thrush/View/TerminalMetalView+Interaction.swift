@@ -5,8 +5,8 @@ extension TerminalMetalView {
     var historyCount: Int { viewport.historyCount }
     package var historyOffset: Int { viewport.offset }
     var isPointerReporting: Bool { inputAvailability == .live && historyOffset == 0 && snapshot.map { $0.modes.mouseTracking != .off } == true }
-    /// Wheels, trackpads and iPhone swipes scroll the program instead of history.
-    var programTakesScrolling: Bool { inputAvailability == .live && historyOffset == 0 && snapshot?.programTakesScrolling == true }
+    /// Whether the program takes a scroll that the viewport passes to it. The viewport decides from the position.
+    var programTakesScrolling: Bool { inputAvailability == .live && snapshot?.programTakesScrolling == true }
     var selectedText: String? { selection.map { viewport.text(in: $0) } }
     /// VoiceOver reads what a sighted reader sees, so concealed text is blank. Copy keeps it.
     var spokenSelectedText: String? { selection.map { viewport.text(in: $0, spoken: true) } }
@@ -26,7 +26,7 @@ extension TerminalMetalView {
 
     func sendInput(_ input: Terminal.Input) {
         guard acceptsTerminalInput else { return }
-        setHistoryOffset(0)
+        updateViewport { $0.scrollToLatest() }
         selection = nil
         onInput?(input)
     }
@@ -48,7 +48,7 @@ extension TerminalMetalView {
         var col = max(0, min(snapshot.size.columns - 1, Int(floor((x - CGFloat(m.x(0))) / m.advancePixels))))
         if col + 1 < snapshot.size.columns, x >= CGFloat(m.x(col + 1)) { col += 1 }
         else if col > 0, x < CGFloat(m.x(col)) { col -= 1 }
-        return (min(max(y, 0), snapshot.size.rows - 1), col)
+        return (min(max(y, 0), snapshot.rows.count - 1), col)
     }
 
     var cursorRect: CGRect {

@@ -4,7 +4,7 @@ import ThrushCore
 @testable import Thrush
 import UIKit
 
-/// UIKit supplies the geometry between the canvas's safe top and its keyboard guide.
+/// UIKit supplies the geometry between the canvas's safe top and its bottom, which no keyboard covers here.
 @MainActor private struct RotationHost {
     let portrait = CGSize(width: 402, height: 467)
     let landscape = CGSize(width: 750, height: 178)
@@ -28,7 +28,7 @@ import UIKit
 
     var usableRect: CGRect {
         var rect = canvas.safeAreaLayoutGuide.layoutFrame
-        rect.size.height = max(0, canvas.keyboardLayoutGuide.layoutFrame.minY - rect.minY)
+        rect.size.height = max(0, min(canvas.bounds.maxY, canvas.keyboardLayoutGuide.layoutFrame.minY) - rect.minY)
         return canvas.convert(rect, to: window)
     }
 
@@ -36,53 +36,37 @@ import UIKit
         terminal.convert(terminal.cellRect(row: row, column: column), to: window)
     }
 
-    /// Each row the terminal draws whole in the viewport, clear of the covers a hold raises over it.
-    func visibleRows() -> [String] {
-        let viewport = try! #require(terminal.superview)
-        let frame = viewport.convert(viewport.bounds, to: window)
-        let covers = viewport.subviews.filter { $0 !== terminal && !$0.isHidden }
-            .map { viewport.convert($0.frame, to: window).insetBy(dx: 0, dy: 0.5) }
-        let around = terminal.heldRowsAround
-        let rows = terminal.drawnContent.0?.rows ?? []
-        return rows.indices.compactMap { index in
-            let cell = cellInWindow(row: index - around)
-            guard cell.minY >= frame.minY - 0.5, cell.maxY <= frame.maxY + 0.5,
-                  !covers.contains(where: { $0.intersects(cell) }) else { return nil }
-            return "\(Int(cell.minY.rounded())) \(rows[index].text)"
-        }
-    }
 }
 
-/// While the keyboard moves the canvas's lower edge, every row the viewport shows waits where the
-/// resized grid will draw it, including rows that come into view above or below the held grid.
-@MainActor @Test(arguments: [0, 4, 30], [false, true])
-func keyboardHoldDrawsEveryRowWhereTheResizedGridWill(reading offset: Int, lowering: Bool) throws {
+/// The keyboard covers the canvas's bottom without changing the grid. At the latest the terminal rises just
+/// enough to keep the cursor above it, and cells convert through the lift, while the history scroll view stays
+/// where it is. A cursor higher up stays where it is.
+@MainActor @Test func keyboardLiftsTheScreenWithoutChangingTheGrid() throws {
     let host = RotationHost()
     let terminal = host.terminal
-    let bottom = host.canvas.safeAreaLayoutGuide.layoutFrame.maxY
-    let keyboard = bottom - 200
-    if lowering {
-        host.canvas.pinLowerEdge(at: keyboard)
-        host.canvas.layoutIfNeeded()
-    }
-    var shell = Terminal(size: try #require(terminal.gridSize))
-    _ = shell.write((1...80).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
+    let grid = try #require(terminal.gridSize)
+    var resized: [Terminal.Size] = []
+    terminal.onGridSizeChange = { resized.append($0) }
+    var shell = Terminal(size: grid)
+    _ = shell.write(((1..<80).map { "Line \($0)" } + ["~/thrush % "]).joined(separator: "\r\n").utf8)
     terminal.display(shell)
-    terminal.setHistoryOffset(offset)
+    let history = terminal.historyScrollView
+    #expect(history.superview === host.canvas)
+    let resting = (history.convert(history.bounds, to: host.window), terminal.bounds)
+    let cursor = terminal.convert(terminal.cursorRect, to: host.window)
+    let keyboard: CGFloat = 200
+    let edge = host.canvas.convert(CGPoint(x: 0, y: host.canvas.bounds.maxY - keyboard), to: host.window).y
 
-    host.canvas.pinLowerEdge()
-    host.canvas.beginHold()
-    host.canvas.pinLowerEdge(at: lowering ? bottom : keyboard)
-    host.canvas.layoutIfNeeded()
-    let held = host.visibleRows()
+    terminal.layoutViewport(height: host.canvas.viewportSize.height, inset: keyboard)
+    let lifted = terminal.convert(terminal.cursorRect, to: host.window)
+    #expect(lifted.maxY <= edge && lifted.maxY > edge - lifted.height, "the cursor ends at \(lifted.maxY) over \(edge)")
+    #expect(terminal.gridSize == grid && resized.isEmpty && terminal.bounds == resting.1)
+    #expect(history.convert(history.bounds, to: host.window) == resting.0)
+    #expect(terminal.cell(at: terminal.convert(CGPoint(x: lifted.midX, y: lifted.midY), from: host.window))?.row == grid.rows - 1)
 
-    host.canvas.endHold()
-    host.canvas.layoutIfNeeded()
-    let resized = try #require(terminal.gridSize)
-    shell.resize(to: resized)
+    _ = shell.write("\u{1b}[H\u{1b}[2J~/thrush % ".utf8)
     terminal.display(shell)
-    #expect(held.count == resized.rows)
-    #expect(held == host.visibleRows())
+    #expect(terminal.transform == .identity && terminal.convert(terminal.cursorRect, to: host.window).minY < cursor.minY)
 }
 
 /// With the keyboard down, rows run on into the home indicator's strip, while Latest stays inside the safe area.
@@ -98,13 +82,13 @@ func keyboardHoldDrawsEveryRowWhereTheResizedGridWill(reading offset: Int, lower
     window.isHidden = false
     window.layoutIfNeeded()
     let safeBottom = canvas.safeAreaLayoutGuide.layoutFrame.maxY
-    #expect(safeBottom <= canvas.bounds.maxY - 34 && !canvas.guideShowsKeyboard)
-    let viewport = try #require(terminal.superview)
-    #expect(viewport.frame.maxY == canvas.bounds.maxY)
+    #expect(safeBottom <= canvas.bounds.maxY - 34 && terminal.viewport.inset == 0)
+    let frame = terminal.convert(terminal.bounds, to: canvas)
+    #expect(frame.maxY == canvas.bounds.maxY)
     let metrics = try #require(terminal.metrics)
     let size = try #require(terminal.gridSize)
-    let safe = metrics.size(in: CGSize(width: viewport.bounds.width, height: safeBottom - viewport.frame.minY))
-    #expect(size == metrics.size(in: viewport.bounds.size) && size.rows > safe.rows)
+    let safe = metrics.size(in: CGSize(width: frame.width, height: safeBottom - frame.minY))
+    #expect(size == metrics.size(in: terminal.bounds.size) && size.rows > safe.rows)
     #expect(terminal.convert(terminal.cellRect(row: size.rows - 1, column: 0), to: canvas).maxY > safeBottom)
 
     var shell = Terminal(size: size)
@@ -113,7 +97,7 @@ func keyboardHoldDrawsEveryRowWhereTheResizedGridWill(reading offset: Int, lower
     terminal.setHistoryOffset(4)
     window.layoutIfNeeded()
     func buttons(in view: UIView) -> [UIButton] { view.subviews.flatMap { ($0 as? UIButton).map { [$0] } ?? buttons(in: $0) } }
-    let latest = try #require(buttons(in: terminal).first { $0.accessibilityIdentifier == "terminal.latest" })
+    let latest = try #require(buttons(in: canvas).first { $0.accessibilityIdentifier == "terminal.latest" })
     #expect(!latest.isHidden && abs(latest.convert(latest.bounds, to: canvas).maxY - (safeBottom - 8)) < 0.5)
 
     // At the latest row the scroll indicator rests at the end of its track, still above the home indicator.
@@ -125,7 +109,8 @@ func keyboardHoldDrawsEveryRowWhereTheResizedGridWill(reading offset: Int, lower
     #expect(indicator.convert(indicator.bounds, to: canvas).maxY <= safeBottom)
 }
 
-@MainActor @Test func rotatingLiveCanvasKeepsTheHeldCursorInsideTheKeyboardViewport() throws {
+/// A shorter canvas lifts the held grid, so the cursor stays in view while the turn holds the old grid.
+@MainActor @Test func rotatingLiveCanvasKeepsTheHeldCursorInView() throws {
     let host = RotationHost()
     let terminal = host.terminal
     let portraitGrid = try #require(terminal.gridSize)
@@ -294,61 +279,6 @@ func keyboardHoldDrawsEveryRowWhereTheResizedGridWill(reading offset: Int, lower
     #expect(abs(cursor.maxY - heldCursor.maxY) < cursor.height)
 }
 
-/// The turn grows the viewport toward a stale guide while the keyboard animates its height, then
-/// the destination guide shortens it without an animation, early in the turn or after the turn has
-/// carried it past the destination height. The viewport must keep presenting the held prompt,
-/// moving from where it was to where it's going on the turn's own curve. The test runs the window's
-/// animation clock itself, so a loaded runner can't move the guide's change to a different point.
-@MainActor @Test(arguments: [0.15, 0.75]) func viewportKeepsPresentingWhenTheGuideSettlesMidTurn(at settle: Double) throws {
-    let host = RotationHost()
-    host.window.isHidden = false
-    host.resize(to: host.landscape)
-    let viewport = try #require(host.terminal.superview)
-    func presentedHeight() -> CGFloat { viewport.layer.presentation()?.bounds.height ?? viewport.bounds.height }
-    let clock = host.window.layer
-    clock.timeOffset = clock.convertTime(CACurrentMediaTime(), from: nil)
-    clock.speed = 0
-    defer { clock.speed = 1 }
-    func advance(_ seconds: CFTimeInterval) {
-        CATransaction.flush()
-        clock.timeOffset += seconds
-    }
-
-    host.canvas.beginHold()
-    // UIKit lists a later transaction's animations first, so the keyboard's comes after the turn.
-    for (key, from, to) in [("bounds.size", NSValue(cgSize: CGSize(width: 0, height: -20)), NSValue(cgSize: .zero)),
-                            ("position", NSValue(cgPoint: CGPoint(x: 0, y: -10)), NSValue(cgPoint: .zero))] {
-        let keyboard = CABasicAnimation(keyPath: key)
-        keyboard.isAdditive = true
-        keyboard.fromValue = from
-        keyboard.toValue = to
-        keyboard.duration = 1
-        viewport.layer.add(keyboard, forKey: "keyboard " + key)
-    }
-    advance(0.02)
-    UIView.animate(withDuration: 1) { host.resize(to: CGSize(width: 402, height: 768)) }
-    advance(settle)
-    let before = presentedHeight()
-    host.resize(to: host.portrait)
-    CATransaction.flush()
-    let after = viewport.bounds.height
-    #expect(abs(before - after) > 50)
-    #expect(abs(presentedHeight() - before) <= 1, "presented \(presentedHeight()) after \(before)")
-
-    var lowest = before, highest = before, topDrift: CGFloat = 0
-    for _ in 0..<Int((1 - settle) * 120) + 6 {
-        advance(1.0 / 120)
-        lowest = min(lowest, presentedHeight())
-        highest = max(highest, presentedHeight())
-        topDrift = max(topDrift, abs((viewport.layer.presentation()?.frame.minY ?? 0) - viewport.frame.minY))
-    }
-    #expect(lowest >= min(before, after) - 1 && highest <= max(before, after) + 1,
-            "presented \(lowest) to \(highest) between \(before) and \(after)")
-    #expect(abs(presentedHeight() - after) <= 0.5)
-    #expect(topDrift <= 1)
-    host.canvas.endHold()
-}
-
 @MainActor @Test func heldCanvasReleasesWhenTheConnectionSendsNoResizedFrame() async throws {
     let host = RotationHost()
     let controller = PhoneCanvasController(host.canvas)
@@ -364,56 +294,23 @@ func keyboardHoldDrawsEveryRowWhereTheResizedGridWill(reading offset: Int, lower
     #expect(terminal.bounds.size == host.canvas.viewportSize)
 }
 
-/// The keyboard can resize the source-orientation canvas before its controller receives
-/// viewWillTransition. Replay the observed usable sizes at the native resize boundary.
-@MainActor @Test func sourceKeyboardResizeCanBeHeldBeforeItPublishesAnIntermediateGrid() throws {
+/// The release is armed before the grid goes out, so a frame that answers at once ends the hold.
+@MainActor @Test func heldCanvasReleasesOnAFrameThatAnswersAtOnce() throws {
     let host = RotationHost()
-    host.window.frame.size = CGSize(width: 950, height: 950)
-    host.canvas.frame.origin = CGPoint(x: 80, y: 100)
-    host.resize(to: host.portrait)
-    let view = host.terminal
-    #expect(host.canvas.viewportSize == host.portrait)
-    var emitted: [Terminal.Size] = []
-    view.onGridSizeChange = { emitted.append($0) }
-
-    func turn(early: CGSize, destination: CGSize, settled: Terminal.Size) throws {
-        let source = view.bounds.size
-        let grid = try #require(view.gridSize)
-        let drawable = view.drawableSize
-        var intercepted = false
-        // The hosted peer verifies UIKit's keyboard notification and guide. Here
-        // the recorded early viewport is delivered deterministically by Auto Layout.
-        view.beforeViewportResize = { previous in
-            guard view.bounds.size == early && !intercepted else { return }
-            intercepted = true
-            #expect(previous == source)
-            #expect(view.gridSize == grid)
-            host.canvas.beginHold(sourceHeight: previous.height)
-        }
-        host.resize(to: early)
-        #expect(intercepted)
-        #expect(host.canvas.viewportSize == early)
-        #expect(view.gridSize == grid && view.drawableSize == drawable)
-        #expect(emitted.isEmpty)
-        // This is the later start signal used by the rotation coordinator.
-        host.canvas.beginHold()
-        host.resize(to: destination)
-        #expect(host.canvas.viewportSize == destination)
-        #expect(view.bounds.height == source.height)
-        #expect(view.gridSize == grid && view.drawableSize == drawable)
-        #expect(emitted.isEmpty)
-
-        host.canvas.endHold()
-        host.canvas.layoutIfNeeded()
-        #expect(view.gridSize == settled)
-        #expect(emitted == [settled])
-        emitted.removeAll()
-        view.beforeViewportResize = nil
+    let controller = PhoneCanvasController(host.canvas)
+    controller.loadViewIfNeeded()
+    let terminal = host.terminal
+    var shell = Terminal(size: try #require(terminal.gridSize))
+    terminal.display(shell)
+    terminal.onGridSizeChange = { size in
+        shell.resize(to: size)
+        terminal.display(shell)
     }
-
-    try turn(early: CGSize(width: 402, height: 588), destination: host.landscape,
-             settled: .init(columns: 90, rows: 9))
-    try turn(early: CGSize(width: 750, height: 358), destination: host.portrait,
-             settled: .init(columns: 47, rows: 25))
+    host.canvas.beginHold()
+    host.resize(to: host.landscape)
+    controller.finishHold()
+    #expect(!terminal.holdsGridGeometry)
+    #expect(terminal.bounds.size == host.canvas.viewportSize)
+    #expect(terminal.snapshot?.size == terminal.gridSize)
 }
 #endif

@@ -10,30 +10,27 @@ typealias PlatformView = UIView
 #endif
 
 /// The terminal view's canvas. Its background reaches under every bar and safe area, while it keeps the
-/// Metal view's grid inside the window's safe area and above the iPhone keyboard. With the iPhone keyboard
-/// down, the grid runs on into the home indicator's strip.
+/// Metal view's grid inside the window's safe area. On iPhone the grid runs on into the home indicator's
+/// strip, and the keyboard covers its bottom as an inset without changing its size.
 @MainActor final class CanvasView: PlatformView {
     let terminal: TerminalMetalView
     var onVisibility: (() -> Void)?
     #if os(macOS)
     private weak var closingWindow: NSWindow?
     #else
-    // Clips the Metal view to where the viewport shows: inside the safe area at the sides and top, and down to
-    // the keyboard, or the canvas's bottom edge while the keyboard is down.
-    private let viewport = UIView()
+    // Clips the terminal at the padding, inside the safe area at the sides and top, so rows that a scroll or the
+    // lift moves past the padding are cut there.
+    private let clip = UIView()
+    private var clipTop: NSLayoutConstraint!
     private var gridConstraints: [NSLayoutConstraint] = []
     private var holdConstraints: [NSLayoutConstraint] = []
-    private var held: (top: NSLayoutConstraint, cursor: Int, rows: Int, history: Int, offset: Int, keyboard: Bool)?
-    // A hold can slide rows under the grid's top inset or below the resized grid's last row,
-    // where the resized grid leaves the canvas blank.
-    private let insetCover = UIView()
-    private let bottomCover = UIView()
-    private var insetHeight: NSLayoutConstraint!
-    private var gridBottom: NSLayoutConstraint!
-    private var keyboardEdge: NSLayoutConstraint!
-    private var pinnedHeight: NSLayoutConstraint!
-    var viewportSize: CGSize { viewport.bounds.size }
-    var guideShowsKeyboard: Bool { keyboardLayoutGuide.layoutFrame.height > safeAreaInsets.bottom + 1 }
+    private var held: (top: NSLayoutConstraint, cursor: Int, rows: Int, history: Int, offset: Int)?
+    /// Where the terminal rests: inside the safe area at the sides and top, and down to the canvas's bottom, so
+    /// lines run on into the home indicator's strip. The keyboard covers its bottom and never changes it.
+    var viewportSize: CGSize {
+        let safe = safeAreaLayoutGuide.layoutFrame
+        return CGSize(width: safe.width, height: max(0, bounds.maxY - safe.minY))
+    }
 
     private var sceneState: UIScene.ActivationState?
     private var visibilityObservations: [NSKeyValueObservation] = []
@@ -86,47 +83,34 @@ typealias PlatformView = UIView
             toolbarCover.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
         ])
         #else
-        addSubview(viewport)
-        viewport.clipsToBounds = true
-        viewport.translatesAutoresizingMaskIntoConstraints = false
-        viewport.addSubview(terminal)
-        for cover in [insetCover, bottomCover] {
-            viewport.addSubview(cover)
-            cover.isUserInteractionEnabled = false
-            cover.isHidden = true
-        }
-        for view in [terminal, insetCover, bottomCover] { view.translatesAutoresizingMaskIntoConstraints = false }
-        // With the keyboard down, lines run on into the home indicator's strip.
-        keyboardLayoutGuide.usesBottomSafeArea = false
-        keyboardEdge = viewport.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor)
-        pinnedHeight = viewport.heightAnchor.constraint(equalToConstant: 0)
-        insetHeight = insetCover.heightAnchor.constraint(equalToConstant: 0)
-        gridBottom = bottomCover.topAnchor.constraint(equalTo: viewport.topAnchor)
+        // The history scroll view, Latest and the selection handles belong to the canvas, so the lift never moves
+        // what a finger drags. The terminal rises inside the clip.
+        let history = terminal.historyScrollView
+        addSubview(clip)
+        clip.clipsToBounds = true
+        clip.addSubview(terminal)
+        addSubview(history)
+        for view in [clip, terminal, history] { view.translatesAutoresizingMaskIntoConstraints = false }
+        clipTop = clip.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor)
         gridConstraints = [
-            terminal.topAnchor.constraint(equalTo: viewport.topAnchor),
-            terminal.heightAnchor.constraint(equalTo: viewport.heightAnchor),
+            terminal.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
+            terminal.bottomAnchor.constraint(equalTo: bottomAnchor),
         ]
-        // Before UIKit supplies a keyboard frame, its top anchor can be unconstrained.
-        // Prefer the canvas's bottom until the keyboard guide determines the viewport height.
-        let bottom = viewport.bottomAnchor.constraint(equalTo: bottomAnchor)
-        bottom.priority = .defaultLow
         NSLayoutConstraint.activate(gridConstraints + [
-            bottom,
-            viewport.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
-            viewport.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
-            viewport.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
-            keyboardEdge,
-            terminal.leadingAnchor.constraint(equalTo: viewport.leadingAnchor),
-            terminal.trailingAnchor.constraint(equalTo: viewport.trailingAnchor),
-            insetCover.topAnchor.constraint(equalTo: viewport.topAnchor),
-            insetCover.leadingAnchor.constraint(equalTo: viewport.leadingAnchor),
-            insetCover.trailingAnchor.constraint(equalTo: viewport.trailingAnchor),
-            insetHeight,
-            gridBottom,
-            bottomCover.leadingAnchor.constraint(equalTo: viewport.leadingAnchor),
-            bottomCover.trailingAnchor.constraint(equalTo: viewport.trailingAnchor),
-            bottomCover.heightAnchor.constraint(equalTo: viewport.heightAnchor),
+            clipTop,
+            clip.bottomAnchor.constraint(equalTo: bottomAnchor),
+            clip.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
+            clip.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
+            terminal.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
+            terminal.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
+            history.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
+            history.bottomAnchor.constraint(equalTo: bottomAnchor),
+            history.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
+            history.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
         ])
+        // The guide ends at the canvas's bottom while the keyboard is down, so the inset is then zero.
+        keyboardLayoutGuide.usesBottomSafeArea = false
+        history.placeLatest(above: keyboardLayoutGuide)
         #endif
         terminal.onBackgroundChange = { [weak self] in self?.updateBacking() }
 
@@ -229,28 +213,17 @@ typealias PlatformView = UIView
         onVisibility?()
     }
 
-    // Keep the source drawable at its native height while a turn or the keyboard moves the
-    // viewport around it. Every row waits where the resized grid will draw it, so its first frame
-    // changes nothing. Rows under the grid's top inset or below its last row stay covered, as the
-    // resized grid leaves them.
-    func beginHold(sourceHeight: CGFloat? = nil) {
+    // Keeps the drawable at its native height while a turn changes the canvas around it, until the terminal
+    // draws the new grid.
+    func beginHold() {
         guard holdConstraints.isEmpty else { return }
         terminal.holdsGridGeometry = true
-        let top = terminal.topAnchor.constraint(equalTo: viewport.topAnchor)
-        holdConstraints = [terminal.heightAnchor.constraint(equalToConstant: sourceHeight ?? terminal.bounds.height), top]
+        let top = terminal.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor)
+        holdConstraints = [terminal.heightAnchor.constraint(equalToConstant: terminal.bounds.height), top]
         if let snapshot = terminal.snapshot {
             let offset = terminal.historyOffset
-            // A pinned edge doesn't follow the keyboard guide, so it has nothing to wait for.
-            held = (top, snapshot.cursorRow - offset, snapshot.size.rows, snapshot.currentShellHistoryCount,
-                    offset, guideShowsKeyboard && keyboardEdge.isActive)
+            held = (top, snapshot.cursorRow - offset, snapshot.size.rows, snapshot.currentShellHistoryCount, offset)
         }
-        insetHeight.constant = max(0, terminal.cellRect(row: 0, column: 0).minY)
-        gridBottom.constant = terminal.cellRect(row: terminal.gridSize?.rows ?? 0, column: 0).minY
-        // The lower cover starts where the grid ends now, not where an earlier hold left it.
-        UIView.performWithoutAnimation {
-            bottomCover.frame = CGRect(x: 0, y: gridBottom.constant, width: viewport.bounds.width, height: viewport.bounds.height)
-        }
-        for cover in [insetCover, bottomCover] { cover.isHidden = false }
         NSLayoutConstraint.deactivate(gridConstraints)
         NSLayoutConstraint.activate(holdConstraints)
     }
@@ -260,86 +233,31 @@ typealias PlatformView = UIView
         NSLayoutConstraint.deactivate(holdConstraints)
         holdConstraints.removeAll()
         held = nil
-        for cover in [insetCover, bottomCover] { cover.isHidden = true }
         NSLayoutConstraint.activate(gridConstraints)
         layoutIfNeeded()
         terminal.holdsGridGeometry = false
     }
 
-    /// Holds the viewport's lower edge at a height in this canvas, where it is now by default, so
-    /// the canvas can follow the keyboard's own frame in one motion instead of its layout guide.
-    func pinLowerEdge(at y: CGFloat? = nil) {
-        pinnedHeight.constant = max(0, (y ?? viewport.frame.maxY) - safeAreaLayoutGuide.layoutFrame.minY)
-        keyboardEdge.isActive = false
-        pinnedHeight.isActive = true
-    }
-
-    func unpinLowerEdge() {
-        pinnedHeight.isActive = false
-        keyboardEdge.isActive = true
-    }
-
     override func layoutSubviews() {
-        let turning = turnMovesViewport ? (frame: viewport.frame, presented: viewport.layer.presentation()) : nil
+        if let metrics = terminal.metrics { clipTop.constant = CGFloat(metrics.y(0)) / metrics.scale }
         super.layoutSubviews()
-        if let turning, let presented = turning.presented, viewport.frame != turning.frame,
-           UIView.inheritedAnimationDuration == 0 {
-            easeViewportIntoTurn(from: turning.frame, presented: presented)
-        }
+        // The keyboard covers the canvas's bottom up to the guide's top. Reading the guide never causes a layout.
+        let inset = max(0, bounds.maxY - keyboardLayoutGuide.layoutFrame.minY)
+        terminal.layoutViewport(height: viewportSize.height, inset: inset)
         alignHeldGrid()
         updateBar()
     }
 
-    private var turnMovesViewport: Bool {
-        !holdConstraints.isEmpty || viewport.layer.animation(forKey: "turn bounds.size.height") != nil
-    }
-
-    // UIKit turns the canvas with additive animations, so a keyboard guide that moves the viewport
-    // mid-turn without one shifts it by the whole change at once. A shorter viewport can then
-    // present shorter than any frame it had and clip the terminal away. Instead, the change eases
-    // in on the turn's own curve: an offset that starts at the full change and shrinks with the
-    // part of the turn still ahead, so the viewport reaches its new frame as the turn ends.
-    // The keyboard can animate the viewport's height alongside the turn, but only the turn
-    // changes its width.
-    private func easeViewportIntoTurn(from previous: CGRect, presented: CALayer) {
-        let layer = viewport.layer
-        func turned(_ animation: CABasicAnimation) -> CGFloat {
-            guard animation.keyPath == "bounds.size", animation.isAdditive else { return 0 }
-            return (animation.fromValue as? NSValue)?.cgSizeValue.width ?? 0
-        }
-        guard let turn = (layer.animationKeys() ?? []).compactMap({ layer.animation(forKey: $0) as? CABasicAnimation })
-                .last(where: { turned($0) != 0 }) else { return }
-        let ahead = (presented.bounds.width - layer.bounds.width) / turned(turn)
-        guard ahead > 0.05 else { return }
-        for (key, shift) in [("bounds.size.height", previous.height - layer.bounds.height),
-                             ("position.y", previous.midY - layer.position.y)] {
-            let easing = layer.animation(forKey: "turn " + key) as? CABasicAnimation
-            let ease = turn.copy() as! CABasicAnimation
-            ease.delegate = nil
-            ease.keyPath = key
-            ease.fromValue = (easing?.fromValue as? CGFloat ?? 0) + shift / ahead
-            ease.toValue = 0
-            layer.add(ease, forKey: "turn " + key)
-        }
-    }
-
-    // Follows the emulator's resize. A shorter grid scrolls the cursor into view, and a taller one
-    // pulls history back above a cursor on the bottom row. A reader keeps the top row while
-    // enough rows remain below it. The terminal draws the rows that come into view above or
-    // below the held grid. When the key row changes height with a turn, the keyboard guide
-    // briefly shows no keyboard outside the turn's animation, so a hold that began over the
-    // keyboard waits for the keyboard's own frame.
+    // A taller grid pulls history back above a cursor on the bottom row, as the program's resized grid will, so
+    // the terminal draws those rows above the held grid and the prompt doesn't jump when the program answers.
+    // A reader keeps the top row while enough rows remain below it.
     private func alignHeldGrid() {
-        guard let held, let metrics = terminal.metrics, guideShowsKeyboard || !held.keyboard else { return }
-        let rows = metrics.size(in: viewport.bounds.size).rows
+        guard let held, let metrics = terminal.metrics else { return }
+        let rows = metrics.size(in: viewportSize).rows
         let pulled = rows > held.rows && held.cursor == held.rows - 1 ? min(held.history, rows - held.rows) : 0
-        let lowered = if held.offset > 0 { max(0, pulled - held.offset) }
-            else if rows < held.rows { min(held.cursor, rows - 1) - held.cursor }
-            else { pulled }
+        let lowered = max(0, pulled - held.offset)
         let constant = CGFloat(lowered * metrics.rowHeightPixels) / metrics.scale
         if held.top.constant != constant { held.top.constant = constant }
-        let bottom = CGFloat(metrics.y(rows)) / metrics.scale
-        if gridBottom.constant != bottom { gridBottom.constant = bottom }
         terminal.heldRowsAround = max(terminal.heldRowsAround, lowered, rows - held.rows - lowered)
     }
 
@@ -377,7 +295,6 @@ typealias PlatformView = UIView
         layer?.backgroundColor = background
         #else
         backgroundColor = UIColor(cgColor: background)
-        for cover in [insetCover, bottomCover] { cover.backgroundColor = backgroundColor }
         #endif
         updateBar()
     }
@@ -508,8 +425,11 @@ typealias PlatformView = UIView
 
 #if os(iOS)
 extension TerminalMetalView {
+    /// The canvas the terminal rests in, inside its clip.
+    var canvas: CanvasView? { superview?.superview as? CanvasView }
+
     package var canvasGeometryInWindow: (frame: CGRect, safeArea: CGRect, firstCell: CGRect)? {
-        guard let canvas = superview?.superview as? CanvasView, let window else { return nil }
+        guard let canvas, let window else { return nil }
         return (canvas.convert(canvas.bounds, to: window),
                 canvas.convert(canvas.safeAreaLayoutGuide.layoutFrame, to: window),
                 convert(cellRect(row: 0, column: 0), to: window))

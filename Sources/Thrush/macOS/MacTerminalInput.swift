@@ -16,11 +16,14 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private var displacedClick: TimeInterval?
     private var singleClick: Task<Void, Never>?
     private var remoteButtons: Set<Int> = []
-    private var wheelRemainder: CGFloat = 0
     private let history = MacHistoryScrollView()
     private let latest = MacLatestControl()
     private var scrollExtent = CGSize.zero
+    /// The adapter's own changes to the clip view, and a resize's, aren't scrolls.
     private var syncingHistory = false
+    /// Ends the animation that carries a scroll to where it rests, unless a new scroll stops it first. While it
+    /// runs, the clip view leads.
+    private var restingTimer: Timer?
     private var previousCursor = CGRect.null
     private var accessibilityText: MacAccessibleText?
     private var readingCaret: MacAccessibleText.Caret?
@@ -44,10 +47,20 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         history.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(historyDidScroll),
                                                name: NSView.boundsDidChangeNotification, object: history.contentView)
+        NotificationCenter.default.addObserver(self, selector: #selector(liveScrollBegan),
+                                               name: NSScrollView.willStartLiveScrollNotification, object: history)
+        NotificationCenter.default.addObserver(self, selector: #selector(liveScrollEnded),
+                                               name: NSScrollView.didEndLiveScrollNotification, object: history)
         addSubview(history)
         latest.onActivate = { [weak self] in self?.returnToLatest() }
         latest.isHidden = true
+        latest.translatesAutoresizingMaskIntoConstraints = false
         addSubview(latest)
+        NSLayoutConstraint.activate([
+            latest.widthAnchor.constraint(equalToConstant: 104), latest.heightAnchor.constraint(equalToConstant: 44),
+            latest.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            latest.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
+        ])
     }
     required init?(coder: NSCoder) { nil }
     override var isFlipped: Bool { true }
@@ -96,7 +109,6 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         initialSelection = nil
         pressedLink = nil
         remoteButtons.removeAll()
-        wheelRemainder = 0
         refresh()
     }
 
@@ -136,9 +148,9 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             let modifiers = Self.modifiers(flags)
             if let key = Self.specialKey(event.keyCode) {
                 if modifiers == .shift, case .pageUp = key {
-                    terminal.setHistoryOffset(terminal.historyOffset + (terminal.snapshot?.size.rows ?? 1))
+                    scrollPage(by: -1)
                 } else if modifiers == .shift, case .pageDown = key {
-                    terminal.setHistoryOffset(terminal.historyOffset - (terminal.snapshot?.size.rows ?? 1))
+                    scrollPage(by: 1)
                 } else if terminal.acceptsTerminalInput {
                     terminal.sendInput(.key(key, modifiers: modifiers))
                 }
@@ -495,7 +507,16 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil { watchModifiers(false) }
+        if window == nil {
+            watchModifiers(false)
+            stopResting()
+        }
+    }
+
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        syncingHistory = true
+        super.resizeSubviews(withOldSize: oldSize)
+        syncingHistory = false
     }
 
     override func updateTrackingAreas() {
@@ -614,64 +635,132 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     // MARK: - History
 
+    /// A wheel or trackpad gesture picks history or the program when it begins. History goes to the scroll
+    /// view, whose live scroll and clip view changes move the position. The program gets the travel as rows.
     override func scrollWheel(with event: NSEvent) {
         cancelDisplacedClick()
-        if terminal.programTakesScrolling, !event.modifierFlags.contains(.shift) {
-            if event.phase.contains(.began) { wheelRemainder = 0 }
-            let divisor = event.hasPreciseScrollingDeltas ? max(1, terminal.cellRect(row: 0, column: 0).height) : 1
-            wheelRemainder += event.scrollingDeltaY / divisor
-            let rows = Int(wheelRemainder)
-            wheelRemainder -= CGFloat(rows)
-            if let hit = terminal.cell(at: convert(event.locationInWindow, from: nil)) {
-                terminal.scrollProgram(rows: rows, row: hit.row, column: hit.column,
-                                       modifiers: Self.modifiers(event.modifierFlags))
-            }
-            return
+        let scale = terminal.metrics?.scale ?? 1
+        let unit = event.hasPreciseScrollingDeltas ? scale : CGFloat(terminal.viewport.rowHeight)
+        let distance = Int((-event.scrollingDeltaY * unit).rounded())
+        let wholeScroll = event.phase.isEmpty && event.momentumPhase.isEmpty
+        if wholeScroll || event.phase.contains(.began) || event.momentumPhase.contains(.began) {
+            let takes = terminal.programTakesScrolling && !event.modifierFlags.contains(.shift)
+            terminal.updateViewport { $0.beginScroll(toward: distance, programTakesScrolling: takes) }
+            if !terminal.viewport.passes { endScroll() }
         }
-        wheelRemainder = 0
-        if terminal.historyCount > 0 { history.scrollWheel(with: event) }
-        else { super.scrollWheel(with: event) }
+        guard terminal.viewport.passes else { return history.scrollWheel(with: event) }
+        let rows = terminal.updateViewport { $0.pass(distance) }
+        if rows != 0, let hit = terminal.cell(at: convert(event.locationInWindow, from: nil)) {
+            terminal.scrollProgram(rows: -rows, row: hit.row, column: hit.column, modifiers: Self.modifiers(event.modifierFlags))
+        }
+        if wholeScroll || !event.phase.isDisjoint(with: [.ended, .cancelled])
+            || !event.momentumPhase.isDisjoint(with: [.ended, .cancelled]) {
+            endScroll()
+        }
+    }
+
+    private func scrollPage(by pages: Int) {
+        let page = max(1, (terminal.snapshot?.size.rows ?? 1) - 1)
+        terminal.updateViewport { $0.scroll(by: pages * page * $0.rowHeight) }
     }
 
     private func selectionDidChange() {
         NSAccessibility.post(element: self, notification: .selectedTextChanged)
     }
 
-    @objc private func returnToLatest() {
-        terminal.setHistoryOffset(0)
-        window?.makeFirstResponder(self)
+    private func endScroll() {
+        stopResting()
+        terminal.updateViewport { $0.endScroll() }
     }
 
+    @objc private func returnToLatest() {
+        window?.makeFirstResponder(self)
+        let viewport = terminal.viewport
+        let target = min(max(viewport.position, viewport.latest.lowerBound), viewport.latest.upperBound)
+        guard !terminal.reducesMotion else { return terminal.updateViewport { $0.scrollToLatest() } }
+        terminal.updateViewport { $0.beginScroll(toward: target - $0.position, programTakesScrolling: false) }
+        rest(at: target) { [weak terminal] in terminal?.updateViewport { $0.scrollToLatest() } }
+    }
+
+    // The scroll view can post after the terminal leaves its window, when a glide's timer ends it.
+    @objc private func liveScrollBegan() {
+        guard window != nil else { return }
+        stopResting()
+        terminal.updateViewport { $0.beginScroll(toward: 0, programTakesScrolling: false) }
+    }
+
+    /// A live scroll that ends within half a row of the latest carries on there before it ends.
+    @objc private func liveScrollEnded() {
+        guard window != nil else { return }
+        let target = terminal.viewport.resting(at: terminal.viewport.position)
+        guard target != terminal.viewport.position, !terminal.reducesMotion else {
+            terminal.updateViewport { $0.scroll(to: target) }
+            return endScroll()
+        }
+        rest(at: target) { [weak self] in self?.endScroll() }
+    }
+
+    /// Animates the clip view to `target`, whose changes move the position, then finishes unless another scroll began.
+    private func rest(at target: Int, then finish: @escaping @MainActor () -> Void) {
+        stopResting()
+        let origin = NSPoint(x: 0, y: CGFloat(target) / (terminal.metrics?.scale ?? 1))
+        let duration = 0.2
+        NSAnimationContext.runAnimationGroup { [history] context in
+            context.duration = duration
+            history.contentView.animator().setBoundsOrigin(origin)
+        }
+        // A run loop timer ends the rest, because the group's completion handler doesn't run for a clip view's
+        // bounds in a window that isn't on screen.
+        let timer = Timer(timeInterval: duration, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.window != nil else { return }
+                self.restingTimer = nil
+                self.history.contentView.setBoundsOrigin(origin)
+                self.history.reflectScrolledClipView(self.history.contentView)
+                finish()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        restingTimer = timer
+    }
+
+    private func stopResting() {
+        restingTimer?.invalidate()
+        restingTimer = nil
+    }
+
+    /// The document is as tall as the clip view plus the content above the screen's latest, so the clip view's
+    /// origin is the position. Everything but a scroll in progress moves the clip view to the position.
     private func syncHistory() {
         guard let document = history.documentView else { return }
-        let count = terminal.historyCount
-        let rowHeight = max(1, terminal.cellRect(row: 0, column: 0).height)
+        let scale = terminal.metrics?.scale ?? 1
+        let viewport = terminal.viewport
         let visible = history.contentView.bounds.size
-        let extent = CGSize(width: visible.width, height: visible.height + CGFloat(count) * rowHeight)
-        let offset = terminal.historyOffset
+        let end = viewport.range(programTakesScrolling: false).upperBound
+        let extent = CGSize(width: visible.width, height: visible.height + CGFloat(end) / scale)
         syncingHistory = true
         defer { syncingHistory = false }
-        let sizeChanged = extent != scrollExtent
-        if sizeChanged {
+        if extent != scrollExtent {
             document.setFrameSize(extent)
             scrollExtent = extent
         }
-        let desiredY = CGFloat(count - offset) * rowHeight
-        if sizeChanged || abs(history.contentView.bounds.minY - desiredY) >= rowHeight * 0.51 {
-            history.contentView.scroll(to: NSPoint(x: 0, y: desiredY))
+        history.verticalLineScroll = CGFloat(viewport.rowHeight) / scale
+        if restingTimer == nil, Int((history.contentView.bounds.minY * scale).rounded()) != viewport.position {
+            history.contentView.scroll(to: NSPoint(x: 0, y: CGFloat(viewport.position) / scale))
             history.reflectScrolledClipView(history.contentView)
         }
-        if latest.isHidden, offset > 0 { latest.apply(terminal.resolvedTheme) }
-        latest.isHidden = offset == 0
-        latest.frame = CGRect(x: max(0, bounds.maxX - 120), y: max(0, bounds.maxY - 56), width: 104, height: 44)
+        if latest.isHidden, !viewport.isAtLatest { latest.apply(terminal.resolvedTheme) }
+        latest.isHidden = viewport.isAtLatest
     }
 
     @objc private func historyDidScroll() {
-        guard !syncingHistory else { return }
-        let count = terminal.historyCount
-        let rowHeight = max(1, terminal.cellRect(row: 0, column: 0).height)
-        let offset = min(count, max(0, count - Int((history.contentView.bounds.minY / rowHeight).rounded())))
-        if offset != terminal.historyOffset { terminal.setHistoryOffset(offset) }
+        guard !syncingHistory, window != nil else { return }
+        let y = Int((history.contentView.bounds.minY * (terminal.metrics?.scale ?? 1)).rounded())
+        if terminal.viewport.isScrolling {
+            terminal.updateViewport { $0.scroll(to: y) }
+        } else {
+            terminal.updateViewport { $0.scroll(by: y - $0.position) }
+        }
     }
 
     // MARK: - Accessibility

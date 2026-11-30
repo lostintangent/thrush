@@ -67,7 +67,9 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
             var column = col
             if column > 0, line[column - 1].width == 2 { column -= 1 }
             let boundary = index == 0 ? column : min(snapshot.size.columns, column + max(1, line[column].width))
-            let cell = terminal.cellRect(row: row, column: min(boundary, snapshot.size.columns - 1))
+            // The handles sit in the scroll view, which the terminal's lift doesn't move, and mark cells in the terminal.
+            let cells = terminal.cellRect(row: row, column: min(boundary, snapshot.size.columns - 1))
+            let cell = scrollView.convert(cells, from: terminal)
             let x = boundary == snapshot.size.columns ? cell.maxX : cell.minX
             let edge = CGRect(x: x, y: cell.minY, width: 0, height: cell.height)
             let handle = handles[index]
@@ -97,7 +99,7 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
             var edge = CGPoint(x: point.x + dragOffset.x, y: point.y + dragOffset.y)
             // The trailing handle is an insertion boundary immediately after the last cell.
             if !movingStart { edge.x -= 0.5 }
-            guard let selection = terminal.selection, let cell = terminal.cell(at: edge) else { break }
+            guard let selection = terminal.selection, let cell = terminal.cell(at: scrollView.convert(edge, to: terminal)) else { break }
             var low = (selection.anchorRow, selection.anchorColumn)
             var high = (selection.headRow, selection.headColumn)
             if high < low { swap(&low, &high) }
@@ -145,7 +147,7 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
             rect = rect.union(terminal.cellRect(row: row, column: columns.lowerBound))
                 .union(terminal.cellRect(row: row, column: columns.upperBound - 1))
         }
-        return rect.isNull ? nil : rect.intersection(scrollView.bounds)
+        return rect.isNull ? nil : scrollView.convert(rect, from: terminal).intersection(scrollView.bounds)
     }
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {

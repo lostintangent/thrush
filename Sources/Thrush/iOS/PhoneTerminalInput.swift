@@ -195,10 +195,7 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
     }
 
     override func becomeFirstResponder() -> Bool {
-        if !isFirstResponder, canBecomeFirstResponder {
-            terminal?.beforeKeyboardMove?()
-            matchKeyRowToWindow()
-        }
+        if !isFirstResponder, canBecomeFirstResponder { matchKeyRowToWindow() }
         guard super.becomeFirstResponder() else { return false }
         terminal?.inputFocusDidChange()
         return true
@@ -206,7 +203,6 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
 
     override func resignFirstResponder() -> Bool {
         cancelPendingInput()
-        if isFirstResponder { terminal?.beforeKeyboardMove?() }
         guard super.resignFirstResponder() else { return false }
         terminal?.inputFocusDidChange()
         return true

@@ -124,11 +124,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     #if os(macOS)
     package override var isOpaque: Bool { true }
     #else
-    var beforeViewportResize: ((CGSize) -> Void)?
-    /// Called just before this terminal's input asks UIKit to show or hide the keyboard.
-    var beforeKeyboardMove: (() -> Void)?
-
-    // The canvas controller coordinates the size change with UIKit's keyboard and orientation transitions.
+    // The canvas controller holds the grid through a turn, until the terminal draws the new one.
     var holdsGridGeometry = false {
         didSet {
             guard oldValue != holdsGridGeometry else { return }
@@ -217,16 +213,13 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         return gate
     }()
     private(set) var metrics: GridMetrics?
-    var viewport = Viewport()
+    private(set) var viewport = Viewport()
     /// How many pixels every row sits above its place in the grid, so the view can rest between rows.
     /// Drawing and hit testing both take it, so the cells under a touch are the ones drawn there.
-    var drawnOffset = 0 {
-        didSet {
-            guard drawnOffset != oldValue else { return }
-            refreshInteraction()
-            invalidateFrame()
-        }
-    }
+    private(set) var drawnOffset = 0
+    #if os(iOS)
+    private var canvasFrame: (height: CGFloat, inset: CGFloat)?
+    #endif
     package private(set) var snapshot: Terminal.Snapshot? {
         didSet {
             found = nil
@@ -271,7 +264,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         set { phoneInput.showsKeyRow = newValue }
     }
     lazy var phoneInput = PhoneTerminalInput(terminal: self)
-    private lazy var historyScrollView = PhoneHistoryScrollView(terminal: self)
+    /// The canvas mounts it beside the terminal, so it stays put while the terminal lifts.
+    lazy var historyScrollView = PhoneHistoryScrollView(terminal: self)
     /// UIKit's measure of the last swipe as it lifted, which captures check each glide against.
     package var lastScrollRelease: (time: Double, travel: CGFloat, velocity: CGFloat)? { historyScrollView.lastRelease }
     #endif
@@ -328,8 +322,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         macInput.autoresizingMask = [.width, .height]
         addSubview(macInput)
         #else
+        // A canvas takes the history scroll view, so the lift never moves it. A terminal without one never lifts.
         historyScrollView.frame = bounds
-        historyScrollView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(historyScrollView)
         addSubview(phoneInput)
         #endif
@@ -402,6 +396,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             finishFinalFrame()
             textBlink.stop()
             framePacer.stop()
+            // No end event reaches a view outside a window.
+            if viewport.isScrolling { updateViewport { $0.endScroll() } }
         } else {
             framePacer.reattach()
         }
@@ -453,12 +449,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         let scale = traitCollection.displayScale > 0 ? traitCollection.displayScale : contentScaleFactor
         #endif
         let pixelSize = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
-        #if os(iOS)
-        if lastViewport != pixelSize, let metrics {
-            beforeViewportResize?(CGSize(width: lastViewport.width / metrics.scale, height: lastViewport.height / metrics.scale))
-            guard !holdsGridGeometry else { return }
-        }
-        #endif
         #if os(macOS)
         let nextSize = fontSize ?? GridMetrics.defaultPointSize
         #else
@@ -482,11 +472,83 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             gridSize = next
             onGridSizeChange?(next)
         }
+        #if os(macOS)
+        updateViewport { $0.layout(height: Int(pixelSize.height), rowHeight: metrics.rowHeightPixels, padding: Int(metrics.y(0)), inset: 0) }
+        #else
+        if needsGeometry {
+            layoutViewport()
+            // The canvas clips the terminal at the padding, which follows the text size.
+            canvas?.setNeedsLayout()
+        }
+        #endif
         if needsGeometry {
             refreshInteraction()
             invalidateFrame()
         }
     }
+
+    #if os(iOS)
+    /// The canvas's height and the inset that covers its bottom, in points. They arrive together from the canvas's
+    /// layout, its only caller, so the viewport never sees a height from one turn with an inset from another.
+    /// While a turn holds the grid, the canvas is already at its new height and the terminal isn't yet.
+    func layoutViewport(height: CGFloat, inset: CGFloat) {
+        canvasFrame = (height, inset)
+        layoutViewport()
+        // The inset moves Latest and the history's extent even where the position stays.
+        historyScrollView.synchronize()
+    }
+
+    /// Lays the viewport out again with the canvas's last height and inset, for new metrics. A terminal outside a
+    /// canvas has its own height and no inset.
+    private func layoutViewport() {
+        guard let metrics else { return }
+        let canvasFrame = canvasFrame ?? (bounds.height, 0)
+        updateViewport {
+            $0.layout(height: Int((canvasFrame.height * metrics.scale).rounded()), rowHeight: metrics.rowHeightPixels,
+                      padding: Int(metrics.y(0)), inset: Int((canvasFrame.inset * metrics.scale).rounded()))
+        }
+    }
+    #endif
+
+    /// Changes the viewport, then shows where the change leaves the position.
+    @discardableResult
+    func updateViewport<Result>(_ update: (inout Viewport) -> Result) -> Result {
+        let shown = (viewport.offset, viewport.part, viewport.lift)
+        let result = update(&viewport)
+        guard shown != (viewport.offset, viewport.part, viewport.lift) else { return result }
+        let rowsChanged = shown.0 != viewport.offset || shown.1 != viewport.part
+        if rowsChanged { showPosition() }
+        #if os(iOS)
+        showLift(withRows: rowsChanged)
+        #endif
+        refreshInteraction()
+        if rowsChanged { invalidateFrame() }
+        return result
+    }
+
+    /// Takes the rows the position shows from the content, and how far into the first one the drawing starts.
+    private func showPosition() {
+        let part = viewport.part
+        if let source = viewport.source, part > 0, let metrics {
+            let reach = metrics.rows(offset: part, height: Int(lastViewport.height)).upperBound
+            snapshot = source.viewport(rowsFromBottom: viewport.offset, above: 0, below: max(0, reach - source.size.rows))
+        } else {
+            snapshot = viewport.source?.viewport(rowsFromBottom: viewport.offset)
+        }
+        drawnOffset = part
+    }
+
+    #if os(iOS)
+    /// Moves the terminal up by the lift. When the drawn rows change too, the frame that draws them
+    /// presents in the same Core Animation transaction, so a scroll across the screen's top never
+    /// shows one without the other.
+    private func showLift(withRows rowsChanged: Bool) {
+        let y = -CGFloat(viewport.lift) / (metrics?.scale ?? 1)
+        guard transform.ty != y else { return }
+        if rowsChanged { nextFramePresentsWithTransaction = true }
+        transform = CGAffineTransform(translationX: 0, y: y)
+    }
+    #endif
 
     /// Displays the latest state of the terminal, preserving the viewport's selection and scroll position when possible.
     package func display(_ terminal: Terminal, receivedAt: CFTimeInterval? = nil) {
@@ -509,7 +571,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         if let last = snapshot, last.generation == next.generation { return }
         let oldTracking = snapshot?.modes.mouseTracking
         viewport.display(next)
-        snapshot = next.viewport(rowsFromBottom: viewport.offset)
+        showPosition()
+        #if os(iOS)
+        showLift(withRows: true)
+        #endif
         if oldTracking != next.modes.mouseTracking {
             lastPointer = nil
             capturedButtons.removeAll()
@@ -525,7 +590,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         macInput.invalidateAccessibleText()
         #endif
         viewport.replace(next, archivingMainScreen: archivingMainScreen)
-        snapshot = next.viewport(rowsFromBottom: viewport.offset)
+        showPosition()
+        #if os(iOS)
+        showLift(withRows: true)
+        #endif
         renderer?.discardGeometry()
         lastPointer = nil
         capturedButtons.removeAll()
@@ -588,7 +656,11 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #if os(macOS)
         macInput.invalidateAccessibleText()
         #endif
-        viewport = Viewport()
+        viewport.reset()
+        drawnOffset = 0
+        #if os(iOS)
+        showLift(withRows: true)
+        #endif
         cancelPendingInput()
         refreshInteraction()
         received = nil
@@ -799,13 +871,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         if cursorSpinner != nil { updateCursorSpinner() }
     }
 
+    /// A whole scroll to `rows` rows above the screen's top, for VoiceOver, page keys and tests that count rows.
     package func setHistoryOffset(_ rows: Int) {
-        let old = viewport.offset
-        viewport.scroll(rows)
-        guard old != viewport.offset else { return }
-        snapshot = viewport.source?.viewport(rowsFromBottom: viewport.offset)
-        refreshInteraction()
-        invalidateFrame()
+        updateViewport { $0.scroll(rows) }
     }
 
     func reportPointer(_ action: Terminal.Input.Pointer.Action, button: Terminal.Input.Pointer.Button,
@@ -867,8 +935,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     var drawnContent: (Terminal.Snapshot?, Selection?) {
         #if os(iOS)
         let around = heldRowsAround
-        if around > 0, let source = viewport.source {
-            return (source.viewport(rowsFromBottom: viewport.offset, above: around, below: around), selection.map {
+        if around > 0, let source = viewport.source, let snapshot {
+            let part = snapshot.rows.count - snapshot.size.rows
+            return (source.viewport(rowsFromBottom: viewport.offset, above: around, below: around + part), selection.map {
                 Selection(anchorRow: $0.anchorRow + around, anchorColumn: $0.anchorColumn,
                           headRow: $0.headRow + around, headColumn: $0.headColumn)
             })

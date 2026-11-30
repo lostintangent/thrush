@@ -161,10 +161,15 @@ struct Viewport {                                 // Every length is in device p
     var latest: ClosedRange<Int>
     var isAtLatest: Bool                          // The Latest button shows exactly while this is false.
     var lift: Int                                 // How far the position sits below the screen's top.
+    var offset: Int                               // The drawing: whole rows it shows above the screen.
+    var part: Int                                 // The drawing: how far into its first row it starts, above the screen's top.
+    var selection: Selection?                     // In drawn rows, kept in absolute rows so it stays on its text.
     func range(programTakesScrolling: Bool) -> ClosedRange<Int>      // Where a scroll can move the position: the content, or the screen.
 
+    mutating func reset()                         // Another terminal replaces the content. The canvas and the inset stay.
     mutating func layout(height: Int, rowHeight: Int, padding: Int, inset: Int)   // The canvas, text size or inset changes, all at once.
     mutating func display(_ next: Terminal.Snapshot)                  // The content changes.
+    mutating func replace(_ next: Terminal.Snapshot, archivingMainScreen: Bool)   // A replayed terminal's content, matched by its lines' text.
     mutating func beginScroll(toward distance: Int, programTakesScrolling: Bool)   // Picks scroll or pass, or joins the scroll in progress.
     mutating func scroll(to position: Int)
     mutating func scroll(by distance: Int)        // A whole scroll: it begins, moves and ends.
@@ -237,7 +242,7 @@ A frame that changes both the lift and Metal's rows presents with the Core Anima
 
 ### The turn's hold
 
-The view arms the hold's release before it publishes the new grid, so a frame that answers at once ends the hold. The hold ends before the canvas lays out the new bounds, so the history scroll view never measures the new height against the old content. When `frameWait` ends first, the view draws the frame it has at its own grid and asks for the canvas's grid at once.
+The view arms the hold's release before it publishes the new grid, so a frame that answers at once ends the hold. The history scroll view sits in the canvas beside the terminal, so it takes the canvas's new bounds in the same layout that gives the viewport its new height. When `frameWait` ends first, the view draws the frame it has at its own grid and asks for the canvas's grid at once.
 
 A taller grid pulls rows of history onto the screen when the cursor sits on the bottom row. While the hold draws the old grid, `alignHeldGrid` draws those rows above it, so the prompt doesn't jump when the program answers. A shorter grid needs nothing, because the rule keeps the cursor in view.
 
