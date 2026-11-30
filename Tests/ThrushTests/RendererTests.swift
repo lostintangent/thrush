@@ -56,7 +56,7 @@ private struct OffscreenTerminal {
         view = TerminalMetalView(frame: .zero, device: device)
     }
 
-    func draw(_ snapshot: Terminal.Snapshot, theme: TerminalTheme, width: Int = Probe.canvasWidth,
+    func draw(_ snapshot: Terminal.Snapshot, theme: TerminalTheme, width: Int = Probe.canvasWidth, offset: Int = 0,
               selection: TerminalMetalView.Selection? = nil, links: [RowLinks] = [], blinkOpacity: Float = 1) throws -> Pixels {
         view.theme = theme
         let height = Probe.canvasHeight
@@ -72,7 +72,8 @@ private struct OffscreenTerminal {
         attachment.storeAction = .store
         attachment.clearColor = view.clearColor
         let frame = try renderer.encode(snapshot: snapshot, metrics: .init(scale: 2), theme: view.resolvedTheme,
-                                        pass: pass, selection: selection, links: links, blinkOpacity: blinkOpacity)
+                                        pass: pass, offset: offset, selection: selection, links: links,
+                                        blinkOpacity: blinkOpacity)
 
         let size = width * height * 4
         let memory = try #require(device.makeBuffer(length: size, options: .storageModeShared))
@@ -109,6 +110,46 @@ func wideningADrawableRevealsTheRestOfACachedRow() async throws {
     let wide = try host.draw(snapshot, theme: .dark)
     #expect(wide.colors(in: 7..<8).contains(0xe3eaf0))
     #expect(try host.draw(snapshot, theme: .dark).rowsPrepared == 0)
+}
+
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func rowsDrawAtAPartRowOffsetAndClipAtThePadding() async throws {
+    let host = try await OffscreenTerminal()
+    // Five rows of different backgrounds, for a canvas where three whole rows fit.
+    let fills: [UInt32] = [0x400000, 0x004000, 0x000040, 0x404000, 0x004040]
+    func screen(rows: Int) -> Terminal.Snapshot {
+        var terminal = Terminal(size: .init(columns: 8, rows: rows))
+        var output = ""
+        for (row, fill) in fills.prefix(rows).enumerated() {
+            output += escape + "\(row + 1);1H" + escape + "48;2;\(fill >> 16);\(fill >> 8 & 255);\(fill & 255)m "
+        }
+        _ = terminal.write(output.utf8)
+        return terminal.snapshot()
+    }
+    let x = Probe.edges[0] + 1
+    let clip = Probe.top..<(Probe.canvasHeight - Probe.top)
+    func expectRows(_ pixels: Pixels, offset: Int, rows: Int) {
+        for y in 0..<Probe.canvasHeight {
+            let row = (y - Probe.top + offset) / Probe.height
+            let expected = clip.contains(y) && row < rows ? fills[row] : 0x131d27
+            #expect(pixels[x, y] == expected, "Pixel row \(y) at offset \(offset)")
+        }
+    }
+
+    // Live, the strip under the last whole row stays background.
+    expectRows(try host.draw(screen(rows: 3), theme: .dark), offset: 0, rows: 3)
+    // Reading, the next row fills that strip and stops at the padding.
+    let reading = screen(rows: 5)
+    let rest = try host.draw(reading, theme: .dark)
+    expectRows(rest, offset: 0, rows: 5)
+    #expect(rest.rowsPrepared == 4)
+    // Rows move up by whole pixels, the padding stays clear, and only the row that enters is built.
+    // The cursor in that row moves with it.
+    let scrolled = try host.draw(reading, theme: .dark, offset: 20)
+    expectRows(scrolled, offset: 20, rows: 5)
+    #expect(scrolled.rowsPrepared == 1)
+    #expect(scrolled[Probe.edges[1] + 1, clip.upperBound - 1] == 0xfd9a01)
 }
 
 @MainActor

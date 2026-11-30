@@ -31,17 +31,18 @@ extension TerminalMetalView {
         onInput?(input)
     }
 
-    /// All native input surfaces use top-left-origin points and the renderer's snapped cell edges.
+    /// All native input surfaces use top-left-origin points and the renderer's snapped cell edges, which sit
+    /// ``drawnOffset`` pixels above their places in the grid.
     func cellRect(row: Int, column: Int) -> CGRect {
         guard let m = metrics else { return .zero }
-        return CGRect(x: CGFloat(m.x(column)) / m.scale, y: CGFloat(m.y(row)) / m.scale,
+        return CGRect(x: CGFloat(m.x(column)) / m.scale, y: CGFloat(m.y(row) - Float(drawnOffset)) / m.scale,
                       width: CGFloat(m.x(column + 1) - m.x(column)) / m.scale,
                       height: CGFloat(m.rowHeightPixels) / m.scale)
     }
 
     func cell(at point: CGPoint) -> (row: Int, column: Int)? {
         guard let m = metrics, let snapshot else { return nil }
-        let y = Int(floor((point.y * m.scale - CGFloat(m.y(0))) / CGFloat(m.rowHeightPixels)))
+        let y = Int(floor((point.y * m.scale + CGFloat(drawnOffset) - CGFloat(m.y(0))) / CGFloat(m.rowHeightPixels)))
         let x = point.x * m.scale
         // Rounded boundaries can fall either side of the nominal advance.
         var col = max(0, min(snapshot.size.columns - 1, Int(floor((x - CGFloat(m.x(0))) / m.advancePixels))))

@@ -107,6 +107,22 @@ struct GridMetrics {
         Float(insetY) + Float(row * rowHeightPixels)
     }
 
+    /// The pixel rows between the top and bottom padding of a canvas `height` pixels tall. Rows clip
+    /// here, so the padding looks the same at every offset.
+    func clip(height: Int) -> Range<Int> {
+        Int(insetY)..<max(Int(insetY), height - Int(insetY))
+    }
+
+    /// The rows that cross the clip while each sits `offset` pixels above its place, including a part
+    /// row in the strip under the last whole one.
+    func rows(offset: Int, height: Int) -> Range<Int> {
+        let clip = clip(height: height).count
+        guard clip > 0 else { return 0..<0 }
+        let first = max(0, offset / rowHeightPixels)
+        let last = (clip + offset + rowHeightPixels - 1) / rowHeightPixels
+        return first..<max(first, last)
+    }
+
     func size(in bounds: CGSize) -> Terminal.Size {
         let width = max(0, (bounds.width * scale).rounded() - 2 * insetX)
         let height = max(0, (bounds.height * scale).rounded() - 2 * insetY)

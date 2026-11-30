@@ -51,10 +51,12 @@ final class MetalRenderer {
         let blinks: Bool
     }
 
-    /// Encode one frame. Blinking ink takes `blinkOpacity`, so a blink reuses every cached row. `links` holds
-    /// each row's found addresses and engaged link, which its cells' styles don't carry.
+    /// Encode one frame. Every row, with its cursor, selection and links, sits `offset` pixels above its place,
+    /// and the frame draws each row that crosses the canvas less its padding. Blinking ink takes `blinkOpacity`,
+    /// so a blink reuses every cached row. `links` holds each row's found addresses and engaged link, which its
+    /// cells' styles don't carry.
     func encode(snapshot: Terminal.Snapshot?, metrics: GridMetrics, theme: TerminalTheme,
-                pass: MTLRenderPassDescriptor, selection: TerminalMetalView.Selection? = nil,
+                pass: MTLRenderPassDescriptor, offset: Int = 0, selection: TerminalMetalView.Selection? = nil,
                 links: [RowLinks] = [], showsCursor: Bool = true, blinkOpacity: Float = 1) throws -> Prepared {
         guard let target = pass.colorAttachments[0].texture else { throw RendererFailure.missingRenderTarget }
         let viewport = CGSize(width: target.width, height: target.height)
@@ -84,10 +86,12 @@ final class MetalRenderer {
             let columns = snapshot.size.columns
             let area = metrics.size(in: CGSize(width: viewport.width / metrics.scale, height: viewport.height / metrics.scale))
             let count = min(columns, area.columns)
+            let drawn = metrics.rows(offset: offset, height: target.height).clamped(to: snapshot.rows.indices)
             func mark(_ cell: Terminal.Cell, column: Int, in marks: RowLinks) -> LinkMark {
                 marks.mark(at: column, inProgramLink: cell.style.link != 0 && snapshot.link(for: cell.style) != nil)
             }
-            for (y, row) in snapshot.rows.prefix(area.rows).enumerated() {
+            for y in drawn {
+                let row = snapshot.rows[y]
                 let range = selection?.columns(in: y, width: count)
                 let marks = links.indices.contains(y) ? links[y] : RowLinks()
                 let key = RowKey(revision: row.generation, columns: count, selection: range, links: marks)
@@ -112,7 +116,7 @@ final class MetalRenderer {
                 blinks = blinks || geo.blinks
             }
             cached = next
-            if showsCursor, snapshot.cursorVisible, (0..<min(snapshot.rows.count, area.rows)).contains(snapshot.cursorRow) {
+            if showsCursor, snapshot.cursorVisible, drawn.contains(snapshot.cursorRow) {
                 let row = snapshot.rows[snapshot.cursorRow]
                 // A pending wrap puts the logical cursor just beyond the right margin.
                 var x = min(snapshot.cursorColumn, columns - 1)
@@ -142,12 +146,16 @@ final class MetalRenderer {
         try atlas.encodeUploads(into: buffer)
         guard let enc = buffer.makeRenderCommandEncoder(descriptor: pass) else { throw RendererFailure.missingEncoder }
         enc.setRenderPipelineState(pipeline)
+        let clip = metrics.clip(height: target.height)
+        if !clip.isEmpty {
+            enc.setScissorRect(MTLScissorRect(x: 0, y: clip.lowerBound, width: target.width, height: clip.count))
+        }
         enc.setVertexBuffer(colorTable, offset: 0, index: 2)
         let decorations = metrics.decorations
         var line = SIMD4(decorations.thickness, decorations.curl, Float(metrics.advancePixels), 0)
         enc.setFragmentBytes(&line, length: MemoryLayout.size(ofValue: line), index: 0)
         func draw(_ batches: [RowGeometry.Batch], onRow row: Int) {
-            var params = SIMD4(Float(viewport.width), Float(viewport.height), metrics.y(row), blinkOpacity)
+            var params = SIMD4(Float(viewport.width), Float(viewport.height), metrics.y(row) - Float(offset), blinkOpacity)
             enc.setVertexBytes(&params, length: MemoryLayout.size(ofValue: params), index: 1)
             for batch in batches {
                 enc.setFragmentTexture(batch.texture, index: 0)

@@ -56,6 +56,29 @@ import ThrushCore
     #expect(viewport.selection.map { viewport.text(in: $0) } == selected)
 }
 
+@MainActor @Test func hitTestingFollowsTheDrawnOffset() throws {
+    let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 720, height: 454))
+    let window = mountTestView(view)
+    defer { withExtendedLifetime(window) {} }
+    #if os(macOS)
+    view.layout()
+    #else
+    view.layoutSubviews()
+    #endif
+    let grid = try #require(view.gridSize)
+    let scale = try #require(view.metrics?.scale)
+    view.display(Terminal(size: grid))
+    let rest = view.cellRect(row: 2, column: 3)
+    view.drawnOffset = 7
+    #expect(view.cellRect(row: 2, column: 3) == rest.offsetBy(dx: 0, dy: -7 / scale))
+    for row in 1..<grid.rows {
+        let rect = view.cellRect(row: row, column: 3)
+        #expect(view.cell(at: .init(x: rect.midX, y: rect.minY + 0.01))?.row == row)
+        #expect(view.cell(at: .init(x: rect.midX, y: rect.maxY - 0.01))?.row == row)
+        #expect(view.cell(at: .init(x: rect.midX, y: rect.minY - 0.01))?.row == row - 1)
+    }
+}
+
 @MainActor @Test func geometryUsesEachSnappedEdgeAndReportsEachSizeOnce() {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 720, height: 454))
     let window = mountTestView(view)

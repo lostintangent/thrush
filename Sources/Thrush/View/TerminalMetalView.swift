@@ -218,6 +218,15 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     }()
     private(set) var metrics: GridMetrics?
     var viewport = Viewport()
+    /// How many pixels every row sits above its place in the grid, so the view can rest between rows.
+    /// Drawing and hit testing both take it, so the cells under a touch are the ones drawn there.
+    var drawnOffset = 0 {
+        didSet {
+            guard drawnOffset != oldValue else { return }
+            refreshInteraction()
+            invalidateFrame()
+        }
+    }
     package private(set) var snapshot: Terminal.Snapshot? {
         didSet {
             found = nil
@@ -885,7 +894,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         let (drawn, drawnSelection) = drawnContent
         do {
             let frame = try renderer.encode(snapshot: drawn, metrics: metrics, theme: resolvedTheme,
-                                            pass: pass, selection: drawnSelection, links: drawn.map(drawnLinks) ?? [],
+                                            pass: pass, offset: drawnOffset, selection: drawnSelection,
+                                            links: drawn.map(drawnLinks) ?? [],
                                             showsCursor: acceptsTerminalInput && cursorSpinner == nil,
                                             blinkOpacity: reducesMotion ? 1 : textBlink.opacity)
             let submitted = CACurrentMediaTime()
@@ -949,7 +959,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             submissionCount += 1
             if let onFrameSubmitted {
                 let size = snapshot?.size
-                let grid = CGRect(x: CGFloat(metrics.x(0)), y: CGFloat(metrics.y(0)),
+                let grid = CGRect(x: CGFloat(metrics.x(0)), y: CGFloat(metrics.y(0) - Float(drawnOffset)),
                                   width: CGFloat(metrics.x(size?.columns ?? 0) - metrics.x(0)),
                                   height: CGFloat(metrics.y(size?.rows ?? 0) - metrics.y(0)))
                 onFrameSubmitted(submitted, size, grid)
