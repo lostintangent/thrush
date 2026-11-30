@@ -10,7 +10,8 @@ import UIKit
 /// Measures the packaged app the way a person uses it. Drawing plays a fixed workload on the bare view,
 /// then typing sends keys through the sample's window to the mock server's prompt test and times each
 /// echo to the screen. On iPhone the keyboard then hides and rises under a prompt and an agent's footer.
-/// Counts that break a renderer promise fail the run. Timings are only reported.
+/// Counts that break a renderer promise fail the run, and so does a row that leaves the key row's path.
+/// Timings are only reported.
 @MainActor
 enum AppBenchmark {
     struct Report: Encodable {
@@ -190,10 +191,10 @@ extension AppBenchmark.Report {
         if let keyboard {
             let points = { (value: Double) in String(format: "%.2f", value) }
             lines += [""] + Self.aligned([["Keyboard at 120 Hz", "frames", "gap at start pt", "gap at end pt",
-                                           "largest change between frames pt", "under the key row pt"]]
+                                           "off the key row's path pt", "under the key row pt"]]
                 + keyboard.motions.map { motion in
                     ["\(motion.screen) \(motion.keyboard)", "\(motion.frames.count)", points(motion.gapAtStart),
-                     points(motion.gapAtEnd), points(motion.largestGapChange), points(motion.largestOverlap)]
+                     points(motion.gapAtEnd), points(motion.largestDeparture), points(motion.largestOverlap)]
                 })
         }
         return lines.joined(separator: "\n")

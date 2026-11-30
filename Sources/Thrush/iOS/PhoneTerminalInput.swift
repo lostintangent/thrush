@@ -12,6 +12,7 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
     private var theme: TerminalTheme?
     private var ink: Terminal.RGB?
     private var paper: Terminal.RGB?
+    private var isResigning = false
     private lazy var keyRow = KeyRow(
         host: terminal,
         onKey: { [weak self] key in self?.sendKey(key) },
@@ -203,9 +204,25 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
 
     override func resignFirstResponder() -> Bool {
         cancelPendingInput()
+        isResigning = true
+        defer { isResigning = false }
         guard super.resignFirstResponder() else { return false }
         terminal?.inputFocusDidChange()
         return true
+    }
+
+    /// The keyboard's height with the key row counted on time, from the keyboard layout guide's. The guide counts
+    /// the key row a moment late both ways. As the keyboard shows, the guide adds it just after the keyboard's
+    /// animation begins, and as it hides, the guide drops it just after the animation ends. So inside the show's
+    /// animation, a key row that isn't on screen yet counts on top of the guide. From this input's resign, where
+    /// UIKit lays the canvas out for a hide, until the key row leaves the screen, a guide no taller than the key
+    /// row is the key row leaving.
+    func keyboardHeight(fromGuide height: CGFloat) -> CGFloat {
+        guard inputAccessoryView === keyRow else { return height }
+        let keyRowHeight = keyRow.intrinsicContentSize.height
+        if isResigning || !isFirstResponder { return keyRow.window != nil && height <= keyRowHeight ? 0 : height }
+        if keyRow.window == nil, height > 0, UIView.inheritedAnimationDuration > 0 { return height + keyRowHeight }
+        return height
     }
 
     override func paste(_ sender: Any?) {

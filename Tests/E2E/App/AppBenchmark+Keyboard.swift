@@ -7,7 +7,8 @@ import UIKit
 extension AppBenchmark {
     /// The keyboard hiding and rising under a prompt on the last row and under an agent's footer, sampled at
     /// 120 Hz from what Core Animation presents. The row the latest keeps in view must ride the key row's top
-    /// edge, never under it, with no step between frames that the key row doesn't take too.
+    /// edge, never under it, covering the same fraction of its way as the key row at every frame, even when the
+    /// views around the terminal lay out again partway through, as output arriving makes them.
     struct Keyboard: Encodable {
         struct Frame: Encodable {
             let time: Double
@@ -23,9 +24,9 @@ extension AppBenchmark {
             let frames: [Frame]
             let gapAtStart: Double
             let gapAtEnd: Double
-            /// The largest change in the gap between two consecutive frames, and how far apart they were.
-            let largestGapChange: Double
-            let largestGapChangeSeconds: Double
+            /// The farthest the row gets from where riding the key row puts it, the same fraction of the way from
+            /// its start to its end as the key row has come.
+            let largestDeparture: Double
             /// How far the row ever went under the key row.
             let largestOverlap: Double
         }
@@ -38,6 +39,8 @@ extension AppBenchmark {
 extension AppBenchmark.Keyboard {
     /// One frame at 120 Hz.
     static let interval = 1.0 / 120
+    /// How far the row may leave the key row's path, well under the key row's 60 pt height.
+    static let allowedDeparture = 4.0
 
     @MainActor static func measure(on view: TerminalMetalView, probe: NativeInteractionProbe) async throws -> Self {
         guard let rows = view.gridSize?.rows else { throw Failure("The terminal has no grid for the keyboard motion.") }
@@ -55,6 +58,12 @@ extension AppBenchmark.Keyboard {
         try await type("\n")
         try await settle(view) { view.snapshot?.cursorRow == rows - 3 }
         motions += try await hideAndShow(view, screen: "footer") { view.cellFrameInWindow(row: rows - 1, column: 0) }
+        let departures = motions.filter { $0.largestDeparture > allowedDeparture }
+        guard departures.isEmpty else {
+            throw Failure("The row left the key row's path by " + departures.map {
+                String(format: "%.1f pt", $0.largestDeparture) + " in the \($0.screen) \($0.keyboard)"
+            }.joined(separator: ", ") + ".")
+        }
         return Self(motions: motions)
     }
 
@@ -71,7 +80,8 @@ extension AppBenchmark.Keyboard {
                 motion(screen: screen, keyboard: "show", frames: shown)]
     }
 
-    /// Samples from the change until the key row has moved and then been still for 100 ms.
+    /// Samples from the change until the key row has moved, and then it and the row have been still for 100 ms.
+    /// At the first frame the key row has moved, the terminal and the views around it lay out again.
     @MainActor private static func sample(_ view: TerminalMetalView, accessory: UIView, row: () -> CGRect?,
                                           change: () -> Void) async throws -> [Frame] {
         guard let window = view.window, let rect = row().map({ view.convert($0, from: window) }) else {
@@ -89,14 +99,14 @@ extension AppBenchmark.Keyboard {
             try await Task.sleep(for: .milliseconds(20))
             let frames = sampler.frames
             if let first = frames.first, let last = frames.last, last.keyRowTop != first.keyRowTop,
-               let still = frames.last(where: { $0.keyRowTop != last.keyRowTop }).flatMap({ moving in
-                   frames.first { $0.time > moving.time }
-               }), last.time - still.time >= 0.1 { break }
+               let moving = frames.last(where: { $0.keyRowTop != last.keyRowTop || $0.rowBottom != last.rowBottom }),
+               let still = frames.first(where: { $0.time > moving.time }), last.time - still.time >= 0.1 { break }
             guard CACurrentMediaTime() < deadline else {
-                let tops = frames.suffix(6).map { String(format: "%.1f", $0.keyRowTop) }.joined(separator: ", ")
+                let ends = frames.suffix(6).map { String(format: "%.1f/%.1f", $0.keyRowTop, $0.rowBottom) }
                 let span = (frames.last?.time ?? 0) - (frames.first?.time ?? 0)
-                throw Failure("The key row didn't come to rest within 3 s: \(frames.count) frames over "
-                              + String(format: "%.2f s", span) + " from \(sampler.ticks) ticks, ending \(tops).")
+                throw Failure("The key row and the row didn't come to rest within 3 s: \(frames.count) frames over "
+                              + String(format: "%.2f s", span) + " from \(sampler.ticks) ticks, ending "
+                              + ends.joined(separator: ", ") + ".")
             }
         }
         return sampler.frames
@@ -110,6 +120,7 @@ extension AppBenchmark.Keyboard {
         let accessory: UIView
         var frames: [Frame] = []
         var ticks = 0
+        var laidOut = false
 
         init(view: TerminalMetalView, row: CGRect, accessory: UIView) {
             self.view = view
@@ -130,14 +141,23 @@ extension AppBenchmark.Keyboard {
             let keyRowTop = accessory.window.map { min(bottom, presented(accessory.layer, accessory.bounds, in: $0).minY) }
             frames.append(Frame(time: CACurrentMediaTime(), keyRowTop: keyRowTop ?? bottom,
                                 rowBottom: presented(view.layer, row, in: window).maxY))
+            if !laidOut, let first = frames.first, frames.last?.keyRowTop != first.keyRowTop {
+                laidOut = true
+                for ancestor in sequence(first: view as UIView, next: \.superview) { ancestor.setNeedsLayout() }
+                window.layoutIfNeeded()
+            }
         }
     }
 
     private static func motion(screen: String, keyboard: String, frames: [Frame]) -> Motion {
-        let steps = zip(frames, frames.dropFirst()).map { (abs($1.gap - $0.gap), $1.time - $0.time) }
-        let largest = steps.max { $0.0 < $1.0 } ?? (0, 0)
-        return Motion(screen: screen, keyboard: keyboard, frames: frames, gapAtStart: frames.first?.gap ?? 0,
-                      gapAtEnd: frames.last?.gap ?? 0, largestGapChange: largest.0, largestGapChangeSeconds: largest.1,
+        let start = frames.first, end = frames.last
+        let departures = frames.map { frame in
+            guard let start, let end, end.keyRowTop != start.keyRowTop else { return 0.0 }
+            let fraction = (frame.keyRowTop - start.keyRowTop) / (end.keyRowTop - start.keyRowTop)
+            return abs(frame.rowBottom - (start.rowBottom + fraction * (end.rowBottom - start.rowBottom)))
+        }
+        return Motion(screen: screen, keyboard: keyboard, frames: frames, gapAtStart: start?.gap ?? 0,
+                      gapAtEnd: end?.gap ?? 0, largestDeparture: departures.max() ?? 0,
                       largestOverlap: max(0, -(frames.map(\.gap).min() ?? 0)))
     }
 

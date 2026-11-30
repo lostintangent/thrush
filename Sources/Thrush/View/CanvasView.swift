@@ -246,9 +246,10 @@ typealias PlatformView = UIView
     }
 
     /// Gives the terminal the canvas's height, the keyboard's inset, which covers the canvas's bottom up to the
-    /// guide's top, and the rows a turn lowers the held grid. Reading the guide never causes a layout.
+    /// keyboard's top, and the rows a turn lowers the held grid. Reading the guide never causes a layout.
     func layoutViewport() {
-        let inset = max(0, bounds.maxY - keyboardLayoutGuide.layoutFrame.minY)
+        let guide = keyboardLayoutGuide.layoutFrame
+        let inset = max(0, bounds.maxY - guide.maxY + terminal.phoneInput.keyboardHeight(fromGuide: guide.height))
         terminal.layoutViewport(height: viewportSize.height, inset: inset, loweredRows: alignHeldGrid())
     }
 
