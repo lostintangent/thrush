@@ -1,4 +1,5 @@
 #if os(iOS)
+import Metal
 import Testing
 import ThrushCore
 @testable import Thrush
@@ -122,6 +123,43 @@ import UIKit
     try await host.drawFrame()
     #expect(terminal.transform == .identity && !drawn.isEmpty)
     #expect(drawn.allSatisfy { $0.ty == -CGFloat($0.lift) / scale }, "\(drawn)")
+}
+
+/// A frame that presents in the transaction waits for the frame before it, which presents straight from the GPU,
+/// so that earlier frame can't reach the screen after it. Quitting Vim with the keyboard up draws the command line
+/// under the keyboard and then the shell with a new lift, and the shell must be what stays on screen.
+@MainActor @Test func presentingTheOtherWayWaitsForTheFrameBefore() async throws {
+    let host = RotationHost()
+    let terminal = host.terminal
+    host.showKeyboard(height: 200)
+    var shell = try host.showShell()
+    try await host.drawFrame()
+    _ = shell.write("vim".utf8)
+    terminal.display(shell)
+    try await host.drawFrame()
+    #expect(!terminal.presentsWithTransaction && terminal.transform.ty < 0)
+
+    // The GPU holds the next frame until the gate opens, as a slow one would.
+    let queue = try #require(terminal.lastFrameCommands).commandQueue
+    let gate = try #require(queue.device.makeSharedEvent())
+    defer { gate.signaledValue = 1 }
+    let held = try #require(queue.makeCommandBuffer())
+    held.encodeWaitForEvent(gate, value: 1)
+    held.commit()
+    let drawn = terminal.submissionCount
+    _ = shell.write(" note.txt".utf8)
+    terminal.display(shell)
+    terminal.draw(in: terminal)
+    let earlier = try #require(terminal.lastFrameCommands)
+    try #require(terminal.submissionCount == drawn + 1 && !terminal.presentsWithTransaction)
+    var earlierStatus: MTLCommandBufferStatus?
+    terminal.onFrameSubmitted = { _, _, _ in earlierStatus = earlier.status }
+    _ = shell.write("\r\n\u{1b}[H\u{1b}[2J~/thrush % ".utf8)
+    terminal.display(shell)
+    DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { gate.signaledValue = 1 }
+    terminal.draw(in: terminal)
+    #expect(terminal.submissionCount == drawn + 2 && terminal.presentsWithTransaction && terminal.transform == .identity)
+    #expect(earlierStatus == .completed, "The frame before was \(earlierStatus.map { "\($0.rawValue)" } ?? "not drawn")")
 }
 
 /// A turn with the keyboard up keeps the cursor just above the key row while the old grid is held, and leaves it

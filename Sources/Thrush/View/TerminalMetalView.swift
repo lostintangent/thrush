@@ -170,6 +170,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private var nextFramePresentsWithTransaction = false
     /// The terminal's move that waits for the frame drawing the rows it belongs to.
     private var pendingLift: CGFloat?
+    /// The last frame's commands. A frame that presents the other way waits for them, since the queue finishes
+    /// frames in order.
+    private(set) var lastFrameCommands: MTLCommandBuffer?
     #endif
 
     /// The terminal font size in points, from 6 through 96. A nil value uses 13, which follows Dynamic Type on iPhone.
@@ -970,7 +973,12 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         updateGeometry()
         #if os(iOS)
         let withTransaction = nextFramePresentsWithTransaction || pendingLift != nil
-        if presentsWithTransaction != withTransaction { presentsWithTransaction = withTransaction }
+        if presentsWithTransaction != withTransaction {
+            // A frame still in flight would present the other way and could reach the screen after this one,
+            // leaving its rows showing.
+            lastFrameCommands?.waitUntilCompleted()
+            presentsWithTransaction = withTransaction
+        }
         nextFramePresentsWithTransaction = false
         #endif
         prepareRenderer()
@@ -1059,6 +1067,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                                   height: CGFloat(metrics.y(size?.rows ?? 0) - metrics.y(0)))
                 onFrameSubmitted(submitted, size, grid)
             }
+            #if os(iOS)
+            lastFrameCommands = frame.buffer
+            #endif
             if presentsWithTransaction {
                 frame.buffer.commit()
                 frame.buffer.waitUntilScheduled()

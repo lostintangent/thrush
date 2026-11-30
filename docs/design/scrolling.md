@@ -243,7 +243,7 @@ On iPhone, once the position passes the screen's top, Metal draws the screen at 
 
 There's one coordinate space, the terminal's cells. What marks text lives in the terminal view or converts from it with UIKit's `convert`, which carries the lift: Metal's rows, selection handles, the link menu's anchor, the caret the keyboard reads and VoiceOver frames. What belongs to the canvas stays outside it: the history scroll view, Latest and the key row. So a drag is never measured in a view that moves under it, and no code adds the lift by hand.
 
-A lift that comes with new rows waits for the frame that draws them, and that frame presents with the Core Animation transaction, so both land together. That's a scroll across the screen's top, or output while the person scrolls over the screen and history grows under it. Every other frame presents on its own, and a lift on its own, like the keyboard's, changes at once. Selection handles and VoiceOver's frames follow it in that same transaction.
+A lift that comes with new rows waits for the frame that draws them, and that frame presents with the Core Animation transaction, so both land together. That's a scroll across the screen's top, or output while the person scrolls over the screen and history grows under it. Every other frame presents on its own, and a lift on its own, like the keyboard's, changes at once. Selection handles and VoiceOver's frames follow it in that same transaction. A frame that presents the other way from the one before waits for the frames still on the GPU, so none of them reaches the screen after it.
 
 ### The turn's hold
 
