@@ -9,8 +9,8 @@ from pathlib import Path
 from harness import Capture, keyboard, require
 
 
-def different(first, second):
-    return any(abs((first >> shift & 255) - (second >> shift & 255)) >= 24 for shift in (0, 8, 16))
+def different(first, second, by=24):
+    return any(abs((first >> shift & 255) - (second >> shift & 255)) >= by for shift in (0, 8, 16))
 
 
 def grid_edges(image, state):
@@ -143,9 +143,12 @@ def check(image, state, require_keyboard=False):
             canvas += paper in background
             # The predominant color is the cell's local paper, including inverse video and selection.
             # A solid background or cursor block by itself does not count as a printed glyph.
-            ink = sum(count for rgb, count in colors.items() if different(rgb, paper))
-            visible = ink >= max(1, math.ceil((right - left) * (bottom - top) * 0.009))
-            row_missing += expected[col] == "1" and not visible
+            enough = max(1, math.ceil((right - left) * (bottom - top) * 0.009))
+            visible = sum(count for rgb, count in colors.items() if different(rgb, paper)) >= enough
+            # A program can print faintly, like Codex's dimmed logo of braille dots. A blank cell is exactly its
+            # paper, so an expected glyph counts once enough of its pixels stand apart at all.
+            printed = visible or sum(count for rgb, count in colors.items() if different(rgb, paper, 6)) >= enough
+            row_missing += expected[col] == "1" and not printed
             row_extra += expected[col] == "0" and visible
             selected = selected_start <= row * columns + col <= selected_end
             selection_missing += selected and paper not in highlight
