@@ -1,7 +1,8 @@
 """Check the public view under an inline navigation bar on the iPhone, in both appearances, in portrait
-and landscape, with the keyboard hidden and shown. The canvas must reach every edge of the window
-while the grid stays inside the safe area and above the keyboard, or runs on under the home indicator
-while the keyboard is down, and a host's own `.ignoresSafeArea()` must change nothing, down to the pixel."""
+and landscape, with the keyboard hidden and shown. The canvas must reach every edge of the window while
+the grid fills the safe area and runs on under the home indicator, keyboard or not, since the keyboard only
+covers it. The cursor stays above the keyboard, and a host's own `.ignoresSafeArea()` must change nothing,
+down to the pixel."""
 import subprocess
 
 import harness
@@ -10,7 +11,7 @@ from harness import Capture, edges
 LAYOUTS = (("portrait", "hidden"), ("landscape", "hidden"), ("portrait", "visible"), ("landscape", "visible"))
 VARIANTS = {"view": (), "host-ignores-safe-area": ("--host-ignores-safe-area",)}
 GEOMETRY = ("windowPoints", "gridFrame", "columns", "rows", "keyboardHeight", "accessoryHeight", "toolbar",
-            "cellGridPixels")
+            "cellGridPixels", "cursorCellFrame")
 
 
 def check(image, state, appearance):
@@ -28,18 +29,20 @@ def check(image, state, appearance):
     shown = state["keyboardHeight"] >= 90
     if any(abs(canvas[i] - window[i]) > epsilon for i in range(4)):
         raise ValueError(f"The canvas doesn't reach every edge of the window: {canvas}, {window}")
-    usable = (safe[0], safe[1], safe[2], window[3] - state["keyboardHeight"] if shown else window[3])
+    usable = (safe[0], safe[1], safe[2], window[3])
     if any(abs(grid[i] - usable[i]) > epsilon for i in range(4)):
-        raise ValueError(f"The grid doesn't fill the safe area {'above the keyboard' if shown else 'and the strip below'}: "
-                         f"{grid}, {usable}")
+        raise ValueError(f"The grid doesn't fill the safe area and the strip below: {grid}, {usable}")
     if abs(safe[1] - bar[3]) > epsilon or first[1] + epsilon < bar[3]:
         raise ValueError(f"Row one doesn't start below the navigation bar: {first}, {bar}, {safe}")
-    if not shown:
-        # Rows run on under the home indicator. The last ends within a row of the grid's bottom inset.
-        row, inset = first[3] - first[1], first[1] - grid[1]
-        last = first[1] + state["rows"] * row
-        if not grid[3] - inset - row - epsilon < last <= grid[3] - inset + epsilon:
-            raise ValueError(f"The last row doesn't reach within a row of the grid's bottom inset: {last}, {grid}")
+    # Rows run on under the home indicator. The last ends within a row of the grid's bottom inset.
+    row, inset = first[3] - first[1], first[1] - grid[1]
+    last = first[1] + state["rows"] * row
+    if not grid[3] - inset - row - epsilon < last <= grid[3] - inset + epsilon:
+        raise ValueError(f"The last row doesn't reach within a row of the grid's bottom inset: {last}, {grid}")
+    if shown:
+        cursor = edges(state["cursorCellFrame"])
+        if cursor[3] > window[3] - state["keyboardHeight"] + epsilon:
+            raise ValueError(f"The keyboard covers the cursor: {cursor}, {state['keyboardHeight']}")
 
     pixels = Capture(image, appearance)
     if (pixels.width, pixels.height) != (round((window[2] - window[0]) * scale), round((window[3] - window[1]) * scale)):

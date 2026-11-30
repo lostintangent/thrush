@@ -29,6 +29,7 @@ APP_ID = "app.thrush.e2e"
 PIXEL_CHECKED_TESTS = {"glyphs", "shell", "editor", "prompt"}
 SPINNER_TESTS = ("spinner-opening", "spinner-reconnecting")
 TERMINAL_TESTS = PIXEL_CHECKED_TESTS | {"log", "vim", "styles", "colors", "links"}
+
 # Tests that capture and check their own evidence rather than one frame.
 WORKLOADS = {"cursor-spinners", *SPINNER_TESTS, "text-blink", "program-colors", "under-bars"}
 TEXT_CHECKER = ROOT / ".build/e2e/visible-text"
@@ -45,6 +46,11 @@ def run(*command, timeout=90, check=True):
 
 def sim(*args, **kwargs):
     return run("xcrun", "simctl", *args, **kwargs)
+
+
+def pixel_checked(test, keyboard):
+    """The keyboard covers Vim's status row, so the editor's reference pixels are checked with it down."""
+    return test in PIXEL_CHECKED_TESTS and not (test == "editor" and keyboard == "visible")
 
 
 # A foldable iPhone has two built-in displays, and the app opens on the primary one.
@@ -504,21 +510,28 @@ class Phone:
                 print(f"{label}: {error}", file=sys.stderr, flush=True)
                 save(self.out / "failures.json", failures)
 
-        for test, appearance, orientation in [
-            ("prompt", "dark", "portrait"), ("shell", "dark", "portrait"), ("editor", "dark", "portrait"),
-            ("editor", "dark", "landscape"), ("prompt", "light", "portrait"), ("shell", "light", "portrait"),
-            ("editor", "light", "portrait"),
-            ("editor", "light", "landscape"),
+        # The keyboard covers Vim's last rows, so the editor's pixels are checked with it down. One editor frame
+        # with it up checks that Vim's cursor clears the key row with no Latest.
+        for test, appearance, orientation, keyboard in [
+            ("prompt", "dark", "portrait", "visible"), ("shell", "dark", "portrait", "visible"),
+            ("editor", "dark", "portrait", "hidden"), ("editor", "dark", "portrait", "visible"),
+            ("editor", "dark", "landscape", "hidden"), ("prompt", "light", "portrait", "visible"),
+            ("shell", "light", "portrait", "visible"), ("editor", "light", "portrait", "hidden"),
+            ("editor", "light", "landscape", "hidden"),
         ]:
-            attempt(f"{test}-{appearance}-{orientation}", self.capture_test, test, appearance, orientation)
+            suffix = "-keyboard" if test == "editor" and keyboard == "visible" else ""
+            attempt(f"{test}-{appearance}-{orientation}{suffix}", self.capture_test, test, appearance, orientation,
+                    keyboard, suffix)
         attempt("appearance-switch", self.capture_switch)
         if failures:
             raise harness.failed(failures)
 
     def capture_named(self, test, options):
         keyboard = options.keyboard
+        if test == "editor" and keyboard == "any":
+            keyboard = "hidden"
         pid = self.launch(test, options.appearance, options.orientation, keyboard)
-        self.frame(test, options.appearance, options.orientation, keyboard, pid, test in PIXEL_CHECKED_TESTS,
+        self.frame(test, options.appearance, options.orientation, keyboard, pid, pixel_checked(test, keyboard),
                    layout_only=options.layout_only)
 
     def capture_spinners(self, options):
@@ -549,9 +562,9 @@ class Phone:
             save(self.out / "cursor-spinners.json", checks)
             print(f"{test}: {checks[test]}", flush=True)
 
-    def capture_test(self, test, appearance, orientation):
-        pid = self.launch(test, appearance, orientation, "visible")
-        self.frame(test, appearance, orientation, "visible", pid, True)
+    def capture_test(self, test, appearance, orientation, keyboard, suffix):
+        pid = self.launch(test, appearance, orientation, keyboard)
+        self.frame(test, appearance, orientation, keyboard, pid, pixel_checked(test, keyboard), suffix=suffix)
 
     def capture_switch(self):
         pid = self.launch("glyphs", "dark", "portrait", "visible")

@@ -34,6 +34,7 @@ enum PhoneCapture {
         var statusBarStyle: String?
         var reducesMotion = false
         var historyOffset = 0
+        var showsLatest = false
         /// Each swipe's lift so far: seconds since 1970, points moved under the finger, and points per second.
         var scrollReleases: [[Double]] = []
     }
@@ -113,13 +114,13 @@ enum PhoneCapture {
                 displayScale: view.traitCollection.displayScale, keyboardHeight: root.keyboardLayoutGuide.layoutFrame.height,
                 accessoryHeight: accessory?.window == nil ? 0 : accessory?.bounds.height ?? 0,
                 keys: keyFrames(of: accessory, in: root), selection: selection)
+            state.cursorCellFrame = view.cursorCellFrameInWindow
             if host.options.test.capturesSessionState {
                 state.cursorSpinner = view.cursorSpinnerFrameInWindow
                 state.cursorSpinnerLabel = view.subviews.first {
                     $0 is UIActivityIndicatorView && !$0.isHidden && $0.isAccessibilityElement
                         && $0.accessibilityIdentifier == "terminal.cursorSpinner"
                 }?.accessibilityLabel
-                state.cursorCellFrame = view.cursorCellFrameInWindow
                 state.firstCellFrame = view.cellFrameInWindow(row: 0, column: 0)
                 state.keyboardLanguage = input?.textInputMode?.primaryLanguage
             }
@@ -133,6 +134,7 @@ enum PhoneCapture {
             }
             state.reducesMotion = view.reducesMotion
             state.historyOffset = view.historyOffset
+            state.showsLatest = showsLatest(in: root)
             // Every swipe draws before the next one lifts, so each lift is seen here at least once.
             if let lift = view.lastScrollRelease, lift.time != releases.last?.first {
                 releases.append([lift.time, lift.travel, lift.velocity])
@@ -184,11 +186,31 @@ enum PhoneCapture {
             .sorted { $0.minX < $1.minX }
     }
 
+    private static func showsLatest(in view: UIView) -> Bool {
+        view.accessibilityIdentifier == "terminal.latest" ? !view.isHidden : view.subviews.contains { showsLatest(in: $0) }
+    }
+
+    /// The simulated Duo's resizable scene doesn't turn with the device, so a UI test turns it by posting this
+    /// Darwin notification, which leaves the keyboard up through the turn.
+    static let turnNotification = "app.thrush.e2e.turn"
+
     static func orient(_ scene: UIScene) {
-        guard CommandLine.arguments.contains("--capture-landscape"), let window = scene as? UIWindowScene,
-              !window.effectiveGeometry.interfaceOrientation.isLandscape else { return }
-        window.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeLeft)) { error in
-            FileHandle.standardError.write(Data("Landscape capture request failed: \(error)\n".utf8))
+        guard let window = scene as? UIWindowScene else { return }
+        if CommandLine.arguments.contains("--capture-state") {
+            CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
+                Task { @MainActor in
+                    guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+                    PhoneCapture.turn(scene, landscape: !scene.effectiveGeometry.interfaceOrientation.isLandscape)
+                }
+            }, turnNotification as CFString, nil, .deliverImmediately)
+        }
+        if CommandLine.arguments.contains("--capture-landscape") { turn(window, landscape: true) }
+    }
+
+    private static func turn(_ scene: UIWindowScene, landscape: Bool) {
+        guard scene.effectiveGeometry.interfaceOrientation.isLandscape != landscape else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: landscape ? .landscapeLeft : .portrait)) { error in
+            FileHandle.standardError.write(Data("Turn request failed: \(error)\n".utf8))
         }
     }
     #endif

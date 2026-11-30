@@ -553,8 +553,15 @@ def keyboard(image, state):
     guide, accessory = state["keyboardHeight"], state["accessoryHeight"]
     require((image.width, image.height) == (round(width * scale), round(height * scale)),
             "Keyboard framebuffer is not upright at the submitted window size")
-    require(guide > 90 and 44 <= accessory < guide and gy - wy + gh <= height - guide + 1,
-            "The terminal viewport must clear the native keyboard and its accessory")
+    require(guide > 90 and 44 <= accessory < guide, "Missing the native keyboard or its accessory")
+    # The keyboard covers the grid's bottom without resizing it, and the screen lifts so the cursor clears it.
+    require(gh > height - guide + 1, "The keyboard resized the grid instead of covering it")
+    require(not state.get("showsLatest"), "Latest shows with the keyboard up at the latest output")
+    cursor = state.get("cursorCellFrame")
+    if cursor:
+        (_, cy), (_, ch) = cursor
+        require(0 <= cy - wy and cy - wy + ch <= height - guide + 1,
+                f"The cursor at {cursor} must clear the native keyboard and its accessory")
     left, right = round(gx - wx), round(gx - wx + gw)
     top = round(height - guide)
     require(0 <= left < right <= width and 0 <= top < height, "Keyboard is outside the window")

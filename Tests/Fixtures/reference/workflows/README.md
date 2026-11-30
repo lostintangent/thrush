@@ -6,7 +6,7 @@ The [live workflow tests](../../../../docs/testing.md#live-workflows) check the 
 
 | Recording | Starting grid | Interactions and checkpoints |
 | --- | --- | --- |
-| `shell-workflow` | 80 × 24 | Resize to the iPhone Duo's 45 × 18, type `./builx`, press Backspace, paste `d 126 130`, then press Enter. Bash 5.3.9 enables bracketed paste. The executed command compiles five numbered headers and returns to the shell. |
+| `shell-workflow` | 80 × 24 | Resize to 45 × 18, type `./builx`, press Backspace, paste `d 126 130`, then press Enter. Bash 5.3.9 enables bracketed paste. The executed command compiles five numbered headers and returns to the shell. |
 | `vim-resume` | 80 × 24 | Open `scratch.txt`, insert wide and combining text, resize through portrait and landscape, detach, resume on the same client ID, save and quit. The recorded Vim session checks the saved file on disk. |
 | `codex-session` | 80 × 16 | Launch Codex CLI 0.166.0 in a disposable workspace, enter a question about songbirds, watch the answer stream, press Ctrl-T, Page Up and Page Down, then enter `/quit`. |
 

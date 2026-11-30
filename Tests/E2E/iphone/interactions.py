@@ -21,8 +21,8 @@ from iphone import scroll, simulator
 APPEARANCES = ("dark", "light")
 PICS = ("shell-{}-portrait", "control-{}-armed", "control-{}-shift", "control-{}-option", "control-{}-landscape",
         "shell-{}-landscape", "keyboard-{}-hidden", "word-{}-menu", "line-{}-selected", "history-{}-latest",
-        "line-{}-last")
-CLIPS = ("control", "keyboard", "select", "history")
+        "line-{}-last", "keyboard-{}-turned")
+CLIPS = ("control", "prompt", "keyboard", "select", "history", "turn")
 SWIPES = ("less", "vim", "history", "settings")
 
 
@@ -191,6 +191,19 @@ def check_images(out):
         print(harness.check_capture(out / f"shell-{appearance}-portrait.png", "shell", appearance), flush=True)
 
 
+def check_keyboard_grid(out):
+    """The keyboard is only an inset, so typing, hiding it and showing it again send the shell no resize."""
+    events = [json.loads(line) for line in (out / "mock-server.log").read_text().splitlines() if line.startswith("{")]
+    for clip in (f"{name}-{appearance}" for name in ("prompt", "keyboard") for appearance in APPEARANCES):
+        start, end = json.loads((out / f"{clip}-motion.json").read_text())
+        # A resize answers the keyboard's last move within a moment of the clip's end.
+        resizes = [event for event in events if event["event"] == "resize" and start <= event["time"] / 1000 <= end + 1]
+        if resizes:
+            grids = ", ".join(f"{event['cols']} × {event['rows']}" for event in resizes)
+            raise ValueError(f"{clip}: the keyboard resized the grid to {grids}.")
+    print("The keyboard sent no resize at either prompt in either appearance.", flush=True)
+
+
 def check_armed(capture, name):
     """The armed modifier key and its choice above the row fill with the selection under its own ink."""
     fill, ink = capture.matches("selection"), capture.matches("selected_ink")
@@ -280,6 +293,7 @@ def main():
             else:
                 attempt("gesture capture", collect, phone, device, endpoint, plan, out, work, attempt)
                 attempt("interaction screenshots", check_images, out)
+                attempt("keyboard grid", check_keyboard_grid, out)
             attempt("UIKit tests", run_logged, ["scripts/test-ios.sh", device], out / "uikit-tests.log", 720)
             harness.save(out / "checks.json", {"failures": failures})
             if failures:

@@ -25,6 +25,15 @@ function buildTranscript() {
     return lines.join("\r\n");
 }
 
+// A coding agent's full-screen page: its answer at the top, then its input box, with the cursor in it, and
+// its footer on the last rows.
+function buildAgent(cols: number, rows: number) {
+    const rule = esc + "90m" + "─".repeat(cols) + reset;
+    return esc + "?1049h" + esc + "H" + esc + "2J" + "• The keyboard covers the page and never resizes it."
+        + esc + `${rows - 3};1H` + rule + esc + `${rows - 2};1H› ` + esc + `${rows - 1};1H` + rule
+        + esc + `${rows};1H` + esc + "90m  ⏎ send   ⌃C quit" + reset + esc + `${rows - 2};3H`;
+}
+
 // Each stored style once, with blinking and concealed text among them.
 const styles = [
     ["plain", ""], ["bold", "1"], ["dim", "2"], ["italic", "3"], ["underline", "4"], ["double", "4:2"],
@@ -351,6 +360,8 @@ const server = Bun.serve({
                 if (state.input === "./build.sh" || state.input === "vim Prompt.swift") {
                     state.test = state.input === "./build.sh" ? "shell" : "editor";
                     await draw(socket);
+                } else if (state.input === "agent") {
+                    socket.sendBinary(encode(buildAgent(socket.data.cols, socket.data.rows)));
                 } else socket.sendBinary(encode(prompt));
                 state.input = "";
             } else if (text === "\x7f" && state.input.length) {

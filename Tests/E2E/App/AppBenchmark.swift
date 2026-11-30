@@ -9,7 +9,8 @@ import UIKit
 
 /// Measures the packaged app the way a person uses it. Drawing plays a fixed workload on the bare view,
 /// then typing sends keys through the sample's window to the mock server's prompt test and times each
-/// echo to the screen. Counts that break a renderer promise fail the run. Timings are only reported.
+/// echo to the screen. On iPhone the keyboard then hides and rises under a prompt and an agent's footer.
+/// Counts that break a renderer promise fail the run. Timings are only reported.
 @MainActor
 enum AppBenchmark {
     struct Report: Encodable {
@@ -19,6 +20,7 @@ enum AppBenchmark {
         let rows: Int
         let drawing: Drawing
         let typing: Typing
+        let keyboard: Keyboard?
     }
 
     static func run(in host: E2EHost, size: Terminal.Size, reportURL: URL) async throws {
@@ -32,8 +34,13 @@ enum AppBenchmark {
         let session = try await host.showSample()
         let typing = try await Typing.measure(on: host.view, session: session, frames: frames,
                                               interval: drawing.displayIntervalSeconds, reportURL: reportURL)
+        #if os(iOS)
+        let keyboard = try await Keyboard.measure(on: host.view, probe: NativeInteractionProbe(view: host.view))
+        #else
+        let keyboard: Keyboard? = nil
+        #endif
         let report = Report(recordedAt: Date(), environment: environment, columns: size.columns, rows: size.rows,
-                            drawing: drawing, typing: typing)
+                            drawing: drawing, typing: typing, keyboard: keyboard)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
@@ -180,6 +187,15 @@ extension AppBenchmark.Report {
              ms(typing.keyToReceiptP95Milliseconds), ms(typing.receiptToPresentationP95Milliseconds),
              ms(typing.keyToVisibleEchoP95Milliseconds), "\(typing.overTwoDisplayIntervals)"],
         ])
+        if let keyboard {
+            let points = { (value: Double) in String(format: "%.2f", value) }
+            lines += [""] + Self.aligned([["Keyboard at 120 Hz", "frames", "gap at start pt", "gap at end pt",
+                                           "largest change between frames pt", "under the key row pt"]]
+                + keyboard.motions.map { motion in
+                    ["\(motion.screen) \(motion.keyboard)", "\(motion.frames.count)", points(motion.gapAtStart),
+                     points(motion.gapAtEnd), points(motion.largestGapChange), points(motion.largestOverlap)]
+                })
+        }
         return lines.joined(separator: "\n")
     }
 

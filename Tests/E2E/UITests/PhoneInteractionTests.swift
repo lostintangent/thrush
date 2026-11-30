@@ -23,14 +23,16 @@ final class PhoneInteractionTests: XCTestCase {
         try assertKeyboard()
         try screenshot("shell-\(appearance)-portrait")
         try captureControl(appearance: appearance)
+        try captureHigherPrompt(appearance: appearance)
 
-        // The log fills the screen down to its prompt, so the grid travels with the keyboard.
+        // The log fills the screen down to its prompt, so the keyboard covers its last rows.
         try launch(test: "log")
         let wrapped = app.staticTexts[Self.wrappedText]
         XCTAssertTrue(wrapped.waitForExistence(timeout: 30), app.debugDescription)
         try captureKeyboard(appearance: appearance, keeping: wrapped)
         try captureTranscript(appearance: appearance, wrapped: wrapped)
         try captureLastLine(appearance: appearance)
+        try captureTurn(appearance: appearance)
 
         // The simulated Duo's resizable scene doesn't turn with the device, so the shell opens turned instead.
         try launch(test: "shell", landscape: true)
@@ -96,25 +98,101 @@ final class PhoneInteractionTests: XCTestCase {
         XCTAssertEqual(modifier.value as? String, "Off")
     }
 
-    /// Hides the keyboard with the key row's button, then taps the transcript to bring it back.
+    /// The keyboard only covers the log, which is taller than the canvas. Typing lands above the key row, hiding the
+    /// keyboard with the key row's button brings the last row back to the canvas's bottom with no Latest, and tapping
+    /// the transcript brings the keyboard back over the same grid. The runner checks that no resize went out.
     private func captureKeyboard(appearance: String, keeping line: XCUIElement) throws {
         try assertKeyboard()
         // Let the launch's keyboard settle before the clip begins.
         Thread.sleep(forTimeInterval: 0.75)
         let keyboard = app.keyboards.firstMatch
+        let latest = app.buttons["terminal.latest"]
         let start = Date.now.timeIntervalSince1970
+        for character in "inset" { keyboard.keys[String(character)].tap() }
+        let prompt = app.staticTexts["thrush$ inset"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: 6), app.debugDescription)
+        try assertAboveKeys(prompt, "Typing should keep the prompt above the key row.")
+
         app.buttons["Hide Keyboard"].tap()
         let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: keyboard)
         XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 6), .completed)
-        // Let the taller grid settle on screen before the keyboard returns.
+        // Let the screen settle back to the canvas's bottom before the keyboard returns.
         Thread.sleep(forTimeInterval: 0.75)
         XCTAssertTrue(line.exists, "Hiding the keyboard should keep the wrapped line in view.")
+        XCTAssertFalse(latest.exists, "Hiding the keyboard should leave the view at the latest.")
+        // Within a row of the grid's 8-point bottom inset, so no band opens below the prompt.
+        XCTAssertGreaterThanOrEqual(app.frame.maxY - prompt.frame.maxY, 7.5, prompt.label)
+        XCTAssertLessThan(app.frame.maxY - prompt.frame.maxY, 8 + prompt.frame.height, prompt.label)
         try screenshot("keyboard-\(appearance)-hidden")
+
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
         try assertKeyboard()
-        XCTAssertTrue(line.exists, "Showing the keyboard should keep the wrapped line in view.")
-        try finishClip("keyboard-\(appearance)", since: start)
         Thread.sleep(forTimeInterval: 0.75)
+        XCTAssertTrue(line.exists, "Showing the keyboard should keep the wrapped line in view.")
+        XCTAssertFalse(latest.exists, "Showing the keyboard should leave the view at the latest.")
+        try assertAboveKeys(prompt, "Showing the keyboard should lift the prompt above the key row.")
+        try finishClip("keyboard-\(appearance)", since: start)
+    }
+
+    /// A prompt near the top, which the keyboard doesn't cover, stays where it is as the keyboard hides and shows again.
+    private func captureHigherPrompt(appearance: String) throws {
+        try launch(test: "prompt")
+        try assertKeyboard()
+        Thread.sleep(forTimeInterval: 0.75)
+        let keyboard = app.keyboards.firstMatch
+        let latest = app.buttons["terminal.latest"]
+        let start = Date.now.timeIntervalSince1970
+        for character in "short" { keyboard.keys[String(character)].tap() }
+        let prompt = app.staticTexts["thrush$ short"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: 6), app.debugDescription)
+        try assertAboveKeys(prompt, "Typing should keep the prompt above the key row.")
+        let top = prompt.frame.minY
+
+        app.buttons["Hide Keyboard"].tap()
+        let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: keyboard)
+        XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 6), .completed)
+        Thread.sleep(forTimeInterval: 0.75)
+        XCTAssertEqual(prompt.frame.minY, top, accuracy: 0.5, "Hiding the keyboard should leave the prompt in place.")
+        XCTAssertFalse(latest.exists, "Hiding the keyboard should leave the view at the latest.")
+
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        try assertKeyboard()
+        Thread.sleep(forTimeInterval: 0.75)
+        XCTAssertEqual(prompt.frame.minY, top, accuracy: 0.5, "Showing the keyboard should leave the prompt in place.")
+        XCTAssertFalse(latest.exists, "Showing the keyboard should leave the view at the latest.")
+        try finishClip("prompt-\(appearance)", since: start)
+    }
+
+    /// A turn with the keyboard up, there and back, keeps the log's prompt above the key row and the view at the latest.
+    private func captureTurn(appearance: String) throws {
+        try launch(test: "log")
+        try assertKeyboard()
+        Thread.sleep(forTimeInterval: 0.75)
+        let keyboard = app.keyboards.firstMatch
+        let latest = app.buttons["terminal.latest"]
+        for character in "turn" { keyboard.keys[String(character)].tap() }
+        let prompt = app.staticTexts["thrush$ turn"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: 6), app.debugDescription)
+        let start = Date.now.timeIntervalSince1970
+        for landscape in [true, false] {
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                                 CFNotificationName("app.thrush.e2e.turn" as CFString), nil, nil, true)
+            try waitForOrientation(landscape: landscape)
+            try assertKeyboard()
+            // Let the turn's hold release on the new grid's first frame.
+            Thread.sleep(forTimeInterval: 1.5)
+            XCTAssertFalse(latest.exists, "A turn with the keyboard up should leave the view at the latest.")
+            try assertAboveKeys(prompt, "A turn with the keyboard up should keep the prompt above the key row.")
+            if landscape { try screenshot("keyboard-\(appearance)-turned") }
+        }
+        try finishClip("turn-\(appearance)", since: start)
+    }
+
+    private func assertAboveKeys(_ element: XCUIElement, _ message: String) throws {
+        let keys = app.buttons["Esc"]
+        XCTAssertTrue(keys.waitForExistence(timeout: 6), app.debugDescription)
+        XCTAssertLessThanOrEqual(element.frame.maxY, keys.frame.minY + 0.5, message)
+        XCTAssertGreaterThan(element.frame.minY, app.frame.minY, message)
     }
 
     private func captureTranscript(appearance: String, wrapped: XCUIElement) throws {

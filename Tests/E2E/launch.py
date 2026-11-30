@@ -32,8 +32,8 @@ BUNDLE_ID = "app.thrush.e2e"
 CRASH_REPORTS = Path.home() / "Library/Logs/DiagnosticReports"
 # Longer than the native driver's 150 seconds without a new controller phase.
 DRIVER_PATIENCE = 180
-# The iPhone Duo's grids with the keyboard up, as the phone recordings measured them.
-PORTRAIT, LANDSCAPE = (45, 18), (71, 11)
+# The iPhone Duo's grids. The keyboard only covers them, so they hold whether it is up or down.
+PORTRAIT, LANDSCAPE = (45, 36), (71, 25)
 
 
 def load(path):
@@ -304,7 +304,7 @@ def verify_duo_grids(name, checkpoints):
             expected[index] = LANDSCAPE if name == "vim" and resizes == 2 else PORTRAIT
     measured = {step["eventIndex"]: (step["columns"], step["rows"]) for step in checkpoints}
     if not measured.items() <= expected.items():
-        raise ValueError(f"{name} iPhone keyboard geometry differs: got {measured}, expected {expected}")
+        raise ValueError(f"{name} iPhone grid differs: got {measured}, expected {expected}")
 
 
 def verify_vim_replay(driver, output):
