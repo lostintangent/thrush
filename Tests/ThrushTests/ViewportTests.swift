@@ -356,10 +356,13 @@ private let keyboard = 190
 
 private func phone(_ terminal: Terminal, inset: Int = keyboard) -> Viewport {
     var viewport = Viewport()
-    viewport.layout(height: terminal.size.rows * 10, rowHeight: 10, padding: 0)
-    viewport.setInset(inset)
+    viewport.layout(height: terminal.size.rows * 10, rowHeight: 10, padding: 0, inset: inset)
     viewport.display(terminal.snapshot())
     return viewport
+}
+
+private extension Viewport {
+    mutating func cover(_ inset: Int) { layout(height: height, rowHeight: rowHeight, padding: 0, inset: inset) }
 }
 
 private func shell(rows: Int = 40, lines: Int = 60) -> Terminal {
@@ -388,7 +391,7 @@ private func topLine(_ viewport: Viewport) -> String? {
     var viewport = phone(terminal)
     #expect(viewport.lift == keyboard && viewport.isAtLatest)
     #expect(topLine(viewport) == "row 40")
-    viewport.setInset(0)
+    viewport.cover(0)
     #expect(viewport.lift == 0 && topLine(viewport) == "row 21")
 
     terminal = agent()
@@ -477,6 +480,48 @@ private func topLine(_ viewport: Viewport) -> String? {
     #expect(viewport.position == 0)
 }
 
+@Test func aReleaseBesideTheScreensEdgeRestsOnItAndAStopJustInsideHistoryScrollsHistory() {
+    var viewport = phone(agent(mouse: true))
+    viewport.scroll(by: 4 - viewport.position, programTakesScrolling: true)
+    viewport.beginScroll(toward: -25, programTakesScrolling: true)
+    #expect(!viewport.passes, "Only a scroll that begins on the edge passes.")
+    #expect(viewport.resting(at: 4) == 0 && viewport.resting(at: 6) == 6)
+    viewport.scroll(to: viewport.resting(at: 4))
+    viewport.endScroll()
+    viewport.beginScroll(toward: -25, programTakesScrolling: true)
+    #expect(viewport.passes)
+    viewport.endScroll()
+
+    var terminal = shell()
+    _ = terminal.write("\u{1b}[?1000h".utf8)
+    viewport = phone(terminal)
+    viewport.scroll(by: 207 - viewport.position)
+    viewport.beginScroll(toward: -10, programTakesScrolling: true)
+    #expect(!viewport.passes)
+    viewport.scroll(to: 197)
+    viewport.endScroll()
+    #expect(viewport.position == 197)
+}
+
+@Test func aReaderOverTheLiftedScreenKeepsTheirLineThroughATurnWithTheKeyboardUp() {
+    var viewport = Viewport()
+    viewport.layout(height: 200, rowHeight: 10, padding: 0, inset: 120)
+    viewport.display(shell().snapshot())
+    viewport.scroll(by: 350 - viewport.position)
+    let line = topLine(viewport)
+    #expect(line == "row 35" && !viewport.isAtLatest)
+    viewport.layout(height: 400, rowHeight: 10, padding: 0, inset: 190)
+    #expect(topLine(viewport) == line && !viewport.isAtLatest)
+    viewport.layout(height: 200, rowHeight: 10, padding: 0, inset: 120)
+    #expect(topLine(viewport) == line && !viewport.isAtLatest)
+}
+
+@Test func aKeyboardTallerThanTheCanvasLeavesTheLastRowInView() {
+    let viewport = phone(shell(), inset: 500)
+    #expect(viewport.isAtLatest && viewport.range(programTakesScrolling: false).upperBound == 600)
+    #expect(topLine(viewport) == "$ ")
+}
+
 @Test func aPassGoesQuietWhenTheProgramStopsTakingScrollingAndAScrollFromHistoryStaysOnTheView() {
     var terminal = shell(rows: 10, lines: 30)
     _ = terminal.write("\u{1b}[?1000h".utf8)
@@ -528,12 +573,12 @@ private func topLine(_ viewport: Viewport) -> String? {
     var viewport = phone(shell())
     viewport.scroll(by: -140)
     #expect(viewport.position == 260 && !viewport.isAtLatest)
-    viewport.setInset(0)
+    viewport.cover(0)
     #expect(viewport.position == 210 && viewport.isAtLatest)
 
-    viewport.setInset(keyboard)
+    viewport.cover(keyboard)
     viewport.scroll(by: -300)
-    viewport.setInset(0)
+    viewport.cover(0)
     #expect(viewport.position == 100 && !viewport.isAtLatest)
 }
 

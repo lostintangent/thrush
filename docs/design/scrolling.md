@@ -10,7 +10,7 @@ What the person sees, grouped by who causes the scroll.
 
 | Scenario | What the person sees |
 | --- | --- |
-| Swipe and glide on iPhone | The text tracks the finger pixel for pixel and glides to a stop. Latest appears once the view is more than half a row from the latest. A release closer than that glides back to the latest on the same curve. |
+| Swipe and glide on iPhone | The text tracks the finger pixel for pixel and glides to a stop. Latest appears once the view is more than half a row from the latest. A release closer than that glides back to the latest on the same curve. While a program takes scrolling, a release within half a row of the screen's edge glides onto the edge the same way, so the next swipe passes. |
 | Trackpad or mouse wheel | The same, from the device's own deltas, on Mac and on iPhone with a pointer. |
 | Scroller or scroll indicator | Dragging it moves through history the same way. |
 | Tapping the status bar on iPhone | The system's animated scroll to the oldest line in history, as in any iOS scroll view. A full-screen program ignores it. |
@@ -65,7 +65,7 @@ What the person sees, grouped by who causes the scroll.
 ### Nouns
 
 - **Content.** The lines the view can show, each one row tall: history, then the screen down to its last row that isn't blank, or the cursor's row if that's lower. A row is blank when every cell is a space that shows the default background, so a padded input box counts. A full-screen program has no history, so its content is its screen.
-- **Inset.** The height at the bottom of the canvas that something covers. On iPhone that's the keyboard with its key row, or the key row alone with a hardware keyboard. On Mac it's zero. The content gets that much room below the screen, so the screen's last row can rise above the cover.
+- **Inset.** The height at the bottom of the canvas that something covers. On iPhone that's the keyboard with its key row, or the key row alone with a hardware keyboard. On Mac it's zero. The content gets that much room below the screen, so the screen's last row can rise above the cover. However much the inset covers, a row's height stays uncovered, so the content's last row always shows.
 - **Position.** Where the grid's top sits in the content, in device pixels.
 - **Latest.** The positions that show the newest output with its cursor. That's where the content's last row sits right above the inset, or where the screen's top meets the canvas's top if the screen down to the content's end fits above the inset, so the latest never shows history. When that would hide the cursor, the cursor wins, and the latest is every position from the screen's top down that keeps the cursor in view. The view is at the latest while it sits within half a row of it, and the Latest button shows exactly when it isn't. With no inset the screen fits, so the latest shows the whole screen and being away from it means more than half a row of history shows. With the keyboard up, the view is also away from the latest when the person scrolls over the screen to rows the inset or the rise hides.
 
@@ -163,14 +163,13 @@ struct Viewport {                                 // Every length is in device p
     var lift: Int                                 // How far the position sits below the screen's top.
     func range(programTakesScrolling: Bool) -> ClosedRange<Int>      // Where a scroll can move the position: the content, or the screen.
 
-    mutating func layout(height: Int, rowHeight: Int, padding: Int)   // The canvas or text size changes.
-    mutating func setInset(_ inset: Int)
+    mutating func layout(height: Int, rowHeight: Int, padding: Int, inset: Int)   // The canvas, text size or inset changes, all at once.
     mutating func display(_ next: Terminal.Snapshot)                  // The content changes.
     mutating func beginScroll(toward distance: Int, programTakesScrolling: Bool)   // Picks scroll or pass, or joins the scroll in progress.
     mutating func scroll(to position: Int)
     mutating func scroll(by distance: Int)        // A whole scroll: it begins, moves and ends.
     mutating func pass(_ distance: Int) -> Int    // Whole rows for the program. The remainder waits for the next call.
-    func resting(at position: Int) -> Int         // Where a scroll that stops there settles.
+    func resting(at position: Int) -> Int         // Where a scroll that stops there settles: the latest, or the screen's edge for one over it.
     mutating func endScroll()                     // Does nothing when no scroll is in progress.
     mutating func scrollToLatest()                // Typing and Latest. Ends any scroll first, then moves the least distance into the latest.
 }
@@ -184,7 +183,7 @@ Each adapter turns native points into pixels with `(points × scale).rounded()` 
 
 - **iPhone, `PhoneHistoryScrollView`.**
   - A pan, a pointer's scroll, the status bar tap and Latest begin a scroll in the direction of their first travel. A touch during a glide or an animation joins the scroll in progress, so the finger takes over where the text is. While no program takes scrolling, the native extent is the content, and the native offset becomes `scroll(to:)`. The native content height is the screen's top plus the larger of the uncovered height and the screen's rows down to the content's end, and its bottom inset is the inset, so the largest offset is the content's end and a short screen after `clear` can't scroll into blank rows. While one does, the native extent is endless, so every gesture's travel reaches the adapter. The extent changes only between scrolls, so mouse reporting turning on mid-swipe waits for the swipe's end. A scroll moves the position by that travel and stops at the range's edges. `scrollViewWillEndDragging` aims its glide no further than the edge, and a glide that reaches the edge anyway stops there and ends the scroll, so a still view never holds a glide that would swallow the next tap or join the next swipe. A pass sends the travel as `pass`, with the cell under the pan for a program that reports the mouse. Only a scroll in progress moves the position, so UIKit's own offset changes during layout never do.
-  - `scrollViewWillEndDragging` sets the glide's target to `resting(at:)`, so a release within half a row of the latest glides there on UIKit's own curve. Output that arrives during the glide is caught by the rule when it ends.
+  - `scrollViewWillEndDragging` sets the glide's target to `resting(at:)`, so a release within half a row of the latest, or of the screen's edge while a scroll stays on the screen, glides there on UIKit's own curve. Output that arrives during the glide is caught by the rule when it ends.
   - The scroll ends at `scrollViewDidEndDragging` without a glide, `scrollViewDidEndDecelerating`, `scrollViewDidEndScrollingAnimation`, `scrollViewDidScrollToTop` or the pan's cancellation. It also ends when the view leaves its window, at `UIApplication.didEnterBackgroundNotification`, when the view switches sessions, when a turn begins and when the program switches screens, and each of those stops the native motion. UIKit skips the end of an animation that's already at its target, so the adapter never starts one there.
   - The status bar tap is UIKit's `scrollsToTop`, declined in `scrollViewShouldScrollToTop` while a program takes scrolling. Latest is `setContentOffset(_:animated: true)` to the latest, and ends with `scrollToLatest()`, so output that arrived during the animation is in view. During an animation the native offset leads, and output never interrupts it. VoiceOver pages are `scroll(by:)`.
   - When the model moves the position outside a scroll, the adapter sets the native offset with `setContentOffset(_:animated: false)`, which also stops a glide or an animation. When the rule moves it during a drag or glide, because output rose under the place, the adapter moves the native offset by the same distance.
@@ -258,6 +257,6 @@ No timer is left for the keyboard.
 
 ### Tests
 
-- A `Viewport` unit test for each row of the mapping, including btop's hidden cursor moving between rows 0 and 16, Vim's cursor moving down the page, a coding agent's footer on the alternate screen, `clear` and short output with the keyboard up, a scroll that stops at the screen's edge and the next one that passes, a pass after the program stops taking scrolling, a screen switch during a scroll, and `endScroll()` called twice.
+- A `Viewport` unit test for each row of the mapping, including btop's hidden cursor moving between rows 0 and 16, Vim's cursor moving down the page, a coding agent's footer on the alternate screen, `clear` and short output with the keyboard up, a scroll that stops at the screen's edge and the next one that passes, a release beside the screen's edge, a stop just inside history, a keyboard taller than the canvas, a turn that changes the height and the inset together, a pass after the program stops taking scrolling, a screen switch during a scroll, and `endScroll()` called twice.
 - The simulator benchmark's frame across the screen's top, and tests for the turn's hold ordering and `frameWait` ending first, the Mac clip view during a resize, a place across a resize that edits its line, and the rows around a full-screen program.
 - An iPhone end-to-end test that raises and hides the keyboard at a prompt on the last row, at a prompt higher up and after tall output. It checks that no resize is sent, that the cursor stays above the key row and that hiding leaves no empty band and no Latest. It fails on today's `main`.
