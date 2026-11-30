@@ -10,8 +10,10 @@ struct NativeInteractionProbe {
     private let reading: UIView
 
     init(view: TerminalMetalView) throws {
+        // A canvas holds the accessible text beside the terminal, so the lift never moves it.
+        let neighbors = sequence(first: view as UIView, next: \.superview).lazy.flatMap(\.subviews)
         guard let input = view.subviews.compactMap({ $0 as? UITextView }).first,
-              let reading = view.subviews.first(where: { !($0 is UITextView) && $0.accessibilityElements != nil }) else {
+              let reading = neighbors.first(where: { !($0 is UITextView) && $0.accessibilityElements != nil }) else {
             throw Failure("The iPhone terminal is missing its native input or accessible text.")
         }
         self.view = view
