@@ -1,10 +1,14 @@
 import ThrushCore
 
+/// The view onto the terminal's lines: history above the screen, the inset that covers the canvas's
+/// bottom, and the position where the grid's top sits. The person scrolls, live follows and reading
+/// keeps, as docs/design/scrolling.md describes. Every length is in device pixels.
+///
 /// Cell indexes in this type include retained history. Only the native view deals in viewport coordinates.
 struct Viewport {
     typealias Selection = TerminalMetalView.Selection
 
-    struct Position: Comparable {
+    struct Cell: Comparable {
         var row: Int
         var column: Int
 
@@ -14,46 +18,102 @@ struct Viewport {
     }
 
     private(set) var source: Terminal.Snapshot?
-    private(set) var offset = 0
+    private(set) var inset = 0
+    /// Where the grid's top sits, from the content's top.
+    private(set) var position = 0
+    private(set) var rowHeight = 1
+    private var height = 0
+    private var padding = 0
+    private(set) var isScrolling = false
+    /// Whether the scroll in progress goes to the program. A scroll picks when it begins.
+    private(set) var passes = false
+    /// Whether the scroll in progress stays within the screen.
+    private var staysOnScreen = false
+    /// Travel the program hasn't had yet as whole rows.
+    private var unpassed = 0
+    /// The screen's rows down to the last that isn't blank, or the cursor's if that's lower.
+    private var outputRows = 0
     private var absoluteSelection: Selection?
 
     var historyCount: Int { source.map { $0.isAlternate ? 0 : $0.history.count } ?? 0 }
+    private var screenTop: Int { historyCount * rowHeight }
+    /// The canvas's height above the inset, less its padding. Before the canvas is laid out, the screen fits.
+    private var uncovered: Int { height > 0 ? height - inset - 2 * padding : .max }
+    /// How far the screen rises to show the content's last row above the inset.
+    private var rise: Int { max(0, outputRows * rowHeight - uncovered) }
+    private var contentEnd: Int { screenTop + rise }
+
+    var live: ClosedRange<Int> {
+        let cursorTop = (source?.cursorRow ?? 0) * rowHeight
+        guard rise > cursorTop else { return screenTop + rise...screenTop + rise }
+        // The cursor wins, anywhere from the screen's top down that keeps it in view.
+        let lowest = min(cursorTop, max(0, cursorTop + rowHeight - uncovered))
+        return screenTop + lowest...screenTop + cursorTop
+    }
+
+    var isReading: Bool { distance(from: position, to: live) > rowHeight / 2 }
+    /// How far the position sits below the screen's top.
+    var lift: Int { max(0, position - screenTop) }
+    /// Rows the drawing shows above the screen, counted from its bottom.
+    var offset: Int { historyCount - min(position, screenTop) / rowHeight }
+    /// The first drawn row, in absolute rows.
     private var top: Int { (source?.history.count ?? 0) - offset }
     var selection: Selection? {
         get { absoluteSelection?.shifted(by: -top) }
         set { absoluteSelection = newValue?.shifted(by: top) }
     }
 
-    mutating func scroll(_ rowsFromBottom: Int) {
-        offset = min(max(0, rowsFromBottom), historyCount)
+    /// Where a scroll can move the position: the content, or the screen while the program takes scrolling.
+    func range(programTakesScrolling: Bool) -> ClosedRange<Int> {
+        (programTakesScrolling ? min(screenTop, contentEnd) : 0)...contentEnd
     }
 
+    // MARK: Changes
+
+    /// The canvas or the text size changes.
+    mutating func layout(height: Int, rowHeight: Int, padding: Int) {
+        let rowHeight = max(1, rowHeight)
+        guard height != self.height || rowHeight != self.rowHeight || padding != self.padding else { return }
+        let keeps = isKeeping
+        position = position * rowHeight / self.rowHeight
+        (self.height, self.rowHeight, self.padding) = (height, rowHeight, padding)
+        settle(keeping: keeps)
+    }
+
+    mutating func setInset(_ inset: Int) {
+        guard inset != self.inset else { return }
+        let keeps = isKeeping
+        self.inset = max(0, inset)
+        settle(keeping: keeps)
+    }
+
+    /// The content changes.
     mutating func display(_ next: Terminal.Snapshot) {
-        guard let old = source else { source = next; return }
-        guard old.isAlternate == next.isAlternate else {
-            source = next
-            offset = 0
-            absoluteSelection = nil
-            return
-        }
-        let oldTop = top
+        guard let old = source, old.isAlternate == next.isAlternate else { return switchScreen(to: next) }
+        let keeps = isKeeping
+        let line = lineAtTop
         source = next
+        measure()
+        var row = line.row
         if old.size != next.size {
-            guard offset > 0 || absoluteSelection != nil else { return }
-            let before = Lines(old), after = Lines(next, numberedLike: before)
-            func find(_ position: Position) -> Position? { after.position(of: position, from: before, nearest: true) }
-            if offset > 0 { scroll(next.history.count - (find(.init(row: oldTop, column: 0))?.row ?? 0)) }
-            if let range = absoluteSelection {
-                absoluteSelection = find(range.anchor).flatMap { a in find(range.head).map { .init(anchor: a, head: $0) } }
+            if keeps || absoluteSelection != nil {
+                let before = Lines(old), after = Lines(next, numberedLike: before)
+                func find(_ cell: Cell) -> Cell? { after.cell(of: cell, from: before, nearest: true) }
+                row = find(.init(row: row, column: 0))?.row
+                    ?? after.nearestSurvivingRow(to: before.lineAtRow[min(row, before.lineAtRow.count - 1)], from: before, nearest: true) ?? 0
+                if let range = absoluteSelection {
+                    absoluteSelection = find(range.anchor).flatMap { a in find(range.head).map { .init(anchor: a, head: $0) } }
+                }
             }
-            return
+        } else {
+            let discarded = max(0, next.history.evictedRows - old.history.evictedRows)
+            row -= discarded
+            if let range = absoluteSelection, discarded > 0 {
+                let shifted = range.shifted(by: -discarded)
+                absoluteSelection = min(shifted.headRow, shifted.anchorRow) >= 0 ? shifted : nil
+            }
         }
-        let discarded = max(0, next.history.evictedRows - old.history.evictedRows)
-        if offset > 0 { scroll(next.history.count - max(0, oldTop - discarded)) }
-        if let range = absoluteSelection, discarded > 0 {
-            let shifted = range.shifted(by: -discarded)
-            absoluteSelection = min(shifted.headRow, shifted.anchorRow) >= 0 ? shifted : nil
-        }
+        keep(line, at: row, keeping: keeps, from: old)
     }
 
     mutating func replace(_ next: Terminal.Snapshot, archivingMainScreen: Bool = false) {
@@ -66,29 +126,22 @@ struct Viewport {
             return
         }
         // Serialized replay has its own history indexes. Identify surviving rows by their logical text.
-        guard let old = source, old.isAlternate == next.isAlternate,
-              offset > 0 || absoluteSelection != nil else {
-            source = next
-            offset = 0
-            absoluteSelection = nil
-            return
+        let keeps = isKeeping
+        guard let old = source, old.isAlternate == next.isAlternate, keeps || absoluteSelection != nil else {
+            return switchScreen(to: next)
         }
 
         let before = Lines(old), after = Lines(next, numberedLike: before)
-        func find(_ position: Position) -> Position? { after.position(of: position, from: before, nearest: false) }
-        let oldTop = top
-        let wasReading = offset > 0
+        func find(_ cell: Cell) -> Cell? { after.cell(of: cell, from: before, nearest: false) }
+        let line = lineAtTop
         let previousRange = absoluteSelection
         let previousText = selection.map { text(in: $0) }
         source = next
-        offset = 0
+        measure()
         absoluteSelection = nil
-
-        if wasReading {
-            let first = find(.init(row: oldTop, column: 0))?.row
-                ?? after.nearestSurvivingRow(to: before.lineAtRow[oldTop], from: before) ?? 0
-            scroll(next.history.count - first)
-        }
+        let row = find(.init(row: line.row, column: 0))?.row
+            ?? after.nearestSurvivingRow(to: before.lineAtRow[min(line.row, before.lineAtRow.count - 1)], from: before, nearest: false) ?? 0
+        keep(line, at: row, keeping: keeps, from: old)
 
         guard let previousRange, let previousText, let a = find(previousRange.anchor), let b = find(previousRange.head),
               (previousRange.anchor <= previousRange.head) == (a <= b) else { return }
@@ -96,6 +149,123 @@ struct Viewport {
         if text(in: candidate.shifted(by: -top)).utf8.elementsEqual(previousText.utf8) {
             absoluteSelection = candidate
         }
+    }
+
+    // MARK: Scrolls
+
+    /// Picks scroll or pass for a scroll toward `distance`, or joins the scroll in progress.
+    mutating func beginScroll(toward distance: Int, programTakesScrolling: Bool) {
+        guard !isScrolling else { return }
+        isScrolling = true
+        // A scroll that begins in history stays on the position.
+        staysOnScreen = programTakesScrolling && position >= screenTop - rowHeight / 2
+        let range = range(programTakesScrolling: staysOnScreen)
+        let room = distance < 0 ? position - range.lowerBound : distance > 0 ? range.upperBound - position : .max
+        passes = staysOnScreen && room <= rowHeight / 2
+    }
+
+    mutating func scroll(to target: Int) {
+        guard isScrolling, !passes else { return }
+        position = clamp(target, to: range(programTakesScrolling: staysOnScreen))
+    }
+
+    /// A whole scroll: it begins, moves and ends. Returns the rows it passes to the program.
+    @discardableResult
+    mutating func scroll(by distance: Int, programTakesScrolling: Bool = false) -> Int {
+        let joins = isScrolling
+        beginScroll(toward: distance, programTakesScrolling: programTakesScrolling)
+        let rows = passes ? pass(distance) : 0
+        scroll(to: position + distance)
+        if !joins { endScroll() }
+        return rows
+    }
+
+    /// Interim, until the platforms scroll in pixels: a whole scroll to `rowsFromBottom` rows above the screen.
+    mutating func scroll(_ rowsFromBottom: Int) {
+        scroll(by: screenTop - rowsFromBottom * rowHeight - position)
+    }
+
+    /// Whole rows of travel for the program, toward newer lines when positive. The remainder waits for the
+    /// next call. Nothing goes once the program no longer takes scrolling.
+    mutating func pass(_ distance: Int) -> Int {
+        guard isScrolling, passes, source?.programTakesScrolling == true else { return 0 }
+        if unpassed != 0, (unpassed < 0) != (distance < 0) { unpassed = 0 }
+        unpassed += distance
+        let rows = unpassed / rowHeight
+        unpassed -= rows * rowHeight
+        return rows
+    }
+
+    /// Where a scroll that stops at `target` settles.
+    func resting(at target: Int) -> Int {
+        let target = clamp(target, to: range(programTakesScrolling: isScrolling && staysOnScreen))
+        return distance(from: target, to: live) > rowHeight / 2 ? target : clamp(target, to: live)
+    }
+
+    /// Does nothing when no scroll is in progress.
+    mutating func endScroll() {
+        guard isScrolling else { return }
+        (isScrolling, passes) = (false, false)
+        settle(keeping: isReading)
+    }
+
+    /// Ends any scroll, then moves the least distance into live.
+    mutating func follow() {
+        (isScrolling, passes) = (false, false)
+        settle(keeping: false)
+    }
+
+    // MARK: Rules
+
+    private var isKeeping: Bool { isScrolling || isReading }
+
+    /// The content's top in absolute rows: history's oldest row, or a full-screen page's first.
+    private var firstRow: Int { (source?.history.count ?? 0) - historyCount }
+
+    /// The line at the canvas's top, in absolute rows, and how far into it the canvas's top sits.
+    private var lineAtTop: (row: Int, part: Int) { (firstRow + position / rowHeight, position % rowHeight) }
+
+    /// After the content changes, puts `line`, now at absolute `row`, back at the canvas's top.
+    private mutating func keep(_ line: (row: Int, part: Int), at row: Int, keeping: Bool, from old: Terminal.Snapshot) {
+        // A full-screen page's lines are its rows, so the position holds still as the program scrolls it.
+        if keeping, !old.isAlternate {
+            // With no history left, a reader in history is live.
+            guard line.row >= old.history.count || historyCount > 0 else { return settle(keeping: false) }
+            position = max(0, (row - firstRow) * rowHeight + line.part)
+        }
+        settle(keeping: keeping)
+    }
+
+    private mutating func settle(keeping: Bool) {
+        position = keeping ? clamp(position, to: 0...contentEnd) : clamp(position, to: live)
+    }
+
+    /// The other screen replaces the content, so any scroll ends and live follows from its top.
+    private mutating func switchScreen(to next: Terminal.Snapshot) {
+        source = next
+        measure()
+        absoluteSelection = nil
+        unpassed = 0
+        position = screenTop
+        follow()
+    }
+
+    private mutating func measure() {
+        guard let source else {
+            outputRows = 0
+            return
+        }
+        var last = source.rows.count - 1
+        while last > source.cursorRow, source.rows[last].isBlank(columns: source.size.columns) { last -= 1 }
+        outputRows = last + 1
+    }
+
+    private func clamp(_ value: Int, to range: ClosedRange<Int>) -> Int {
+        min(max(value, range.lowerBound), range.upperBound)
+    }
+
+    private func distance(from value: Int, to range: ClosedRange<Int>) -> Int {
+        max(0, range.lowerBound - value, value - range.upperBound)
     }
 
     /// A snapshot's logical lines, each known by its text and its neighbours' text. Resize and replay
@@ -185,25 +355,25 @@ struct Viewport {
             return best?.line
         }
 
-        /// Where `position` in `old` is here: as far along its matched line, or at that line's last cell
+        /// Where `cell` in `old` is here: as far along its matched line, or at that line's last cell
         /// if the line no longer reaches so far.
-        func position(of position: Position, from old: Lines, nearest: Bool) -> Position? {
-            let row = min(max(0, position.row), old.lineAtRow.count - 1)
+        func cell(of cell: Cell, from old: Lines, nearest: Bool) -> Cell? {
+            let row = min(max(0, cell.row), old.lineAtRow.count - 1)
             let line = old.lineAtRow[row]
             guard let target = match(line, from: old, nearest: nearest) else { return nil }
-            let offset = old.source.cellOffset(of: .init(row: row, column: max(0, position.column)), in: old.lines[line].rows)
+            let offset = old.source.cellOffset(of: .init(row: row, column: max(0, cell.column)), in: old.lines[line].rows)
             let rows = lines[target].rows
-            return source.position(at: offset, in: rows) ?? .init(row: rows.upperBound, column: source.size.columns - 1)
+            return source.cell(at: offset, in: rows) ?? .init(row: rows.upperBound, column: source.size.columns - 1)
         }
 
-        func nearestSurvivingRow(to index: Int, from old: Lines) -> Int? {
+        func nearestSurvivingRow(to index: Int, from old: Lines, nearest: Bool) -> Int? {
             for distance in 1..<old.lines.count {
                 let following = index + distance
-                if following < old.lines.count, let target = match(following, from: old, nearest: false) {
+                if following < old.lines.count, let target = match(following, from: old, nearest: nearest) {
                     return lines[target].rows.lowerBound
                 }
                 let preceding = index - distance
-                if preceding >= 0, let target = match(preceding, from: old, nearest: false) {
+                if preceding >= 0, let target = match(preceding, from: old, nearest: nearest) {
                     return lines[target].rows.upperBound
                 }
             }
@@ -255,7 +425,7 @@ struct Viewport {
         let x = min(max(column, 0), source.size.columns - 1)
         let lines = source.logicalRows(containing: y)
         // Gather cells of just this logical line. The two halves of a wide glyph occupy one token.
-        var spans: [(start: Position, end: Position, group: Int)] = []
+        var spans: [(start: Cell, end: Cell, group: Int)] = []
         var selected = 0
         for index in lines {
             let row = source.row(atAbsoluteIndex: index)
@@ -294,11 +464,11 @@ extension Terminal.Cell {
 }
 
 private extension TerminalMetalView.Selection {
-    typealias Position = Viewport.Position
-    var anchor: Position { .init(row: anchorRow, column: anchorColumn) }
-    var head: Position { .init(row: headRow, column: headColumn) }
+    typealias Cell = Viewport.Cell
+    var anchor: Cell { .init(row: anchorRow, column: anchorColumn) }
+    var head: Cell { .init(row: headRow, column: headColumn) }
 
-    init(anchor: Position, head: Position) {
+    init(anchor: Cell, head: Cell) {
         self.init(anchorRow: anchor.row, anchorColumn: anchor.column, headRow: head.row, headColumn: head.column)
     }
 
@@ -310,11 +480,11 @@ private extension TerminalMetalView.Selection {
 private extension Terminal.Snapshot {
     var count: Int { history.count + rows.count }
 
-    func cellOffset(of position: Viewport.Position, in rows: ClosedRange<Int>) -> Int {
-        (rows.lowerBound..<position.row).reduce(position.column) { $0 + textEnd(in: $1) }
+    func cellOffset(of cell: Viewport.Cell, in rows: ClosedRange<Int>) -> Int {
+        (rows.lowerBound..<cell.row).reduce(cell.column) { $0 + textEnd(in: $1) }
     }
 
-    func position(at offset: Int, in rows: ClosedRange<Int>) -> Viewport.Position? {
+    func cell(at offset: Int, in rows: ClosedRange<Int>) -> Viewport.Cell? {
         var column = offset
         for row in rows {
             if row == rows.upperBound {
@@ -325,5 +495,15 @@ private extension Terminal.Snapshot {
             column -= length
         }
         return nil
+    }
+}
+
+private extension Terminal.Row {
+    /// Every cell is a space that shows the default background.
+    func isBlank(columns: Int) -> Bool {
+        (0..<columns).allSatisfy { column in
+            let cell = self[column]
+            return (cell.text.isEmpty || cell.text == " ") && cell.style.background == .default && !cell.style.inverse
+        }
     }
 }
