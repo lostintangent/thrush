@@ -118,10 +118,12 @@ extension Terminal {
 
         /// Adds `count` rows above and below a viewport, as a taller grid can bring them into view,
         /// so a view can draw them before the program answers the resize. Blank rows stand in for
-        /// rows the transcript doesn't have yet. The size stays the program's.
+        /// rows the transcript doesn't have yet. The alternate screen shows none of its history, as
+        /// in ``viewport(rowsFromBottom:)``, so blank rows surround it. The size stays the program's.
         package func viewport(rowsFromBottom offset: Int, extendedBy count: Int) -> Self {
-            let first = history.count - min(max(0, offset), history.count) - count
-            let lines = 0..<(history.count + rows.count)
+            let shown = isAlternate ? 0 : history.count
+            let first = history.count - min(max(0, offset), shown) - count
+            let lines = (history.count - shown)..<(history.count + rows.count)
             var result = self
             result.rows = (first..<(first + rows.count + 2 * count)).map { index in
                 lines.contains(index) ? row(atAbsoluteIndex: index) : Row(columns: size.columns, generation: 0)

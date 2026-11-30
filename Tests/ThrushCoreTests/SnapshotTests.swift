@@ -277,6 +277,22 @@ import ThrushFixtures
     #expect(reading.cursorRow == 4 && reading.cursorVisible)
 }
 
+@Test func extendedViewportShowsNoAlternateScreenHistory() {
+    // Shrinking on the normal screen leaves the alternate screen room to scroll rows into its history.
+    var terminal = Terminal(size: .init(columns: 8, rows: 6))
+    terminal.resize(to: .init(columns: 8, rows: 3))
+    _ = terminal.write("\u{1b}[?1049h".utf8)
+    _ = terminal.write((1...5).map { "alt \($0)" }.joined(separator: "\r\n").utf8)
+    let alternate = terminal.snapshot()
+    #expect(alternate.isAlternate && alternate.history.map(\.text) == ["alt 1", "alt 2"])
+
+    for offset in [0, 2] {
+        let extended = alternate.viewport(rowsFromBottom: offset, extendedBy: 2)
+        #expect(extended.rows.map(\.text) == ["", "", "alt 3", "alt 4", "alt 5", "", ""])
+        #expect(extended.cursorRow == alternate.cursorRow + 2 && extended.cursorVisible)
+    }
+}
+
 @Test func heldSnapshotKeepsRowsAndCursorAcrossEditsAndScroll() {
     var terminal = Terminal(size: .init(columns: 6, rows: 3))
     _ = terminal.write("first\r\nnext".utf8)
