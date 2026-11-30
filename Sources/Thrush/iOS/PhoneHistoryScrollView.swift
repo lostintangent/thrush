@@ -145,11 +145,16 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
 
     required init?(coder: NSCoder) { nil }
 
-    /// Keeps Latest 8 pt above the keyboard, or above the home indicator where that's higher. UIKit lays out
-    /// the canvas when the guide moves only while a constraint uses the guide, so this is also how the canvas
-    /// reads each new inset.
+    /// Keeps Latest 8 pt above the keyboard, or above the home indicator where that's higher.
     func placeLatest(above keyboard: UILayoutGuide) {
         latest.bottomAnchor.constraint(lessThanOrEqualTo: keyboard.topAnchor, constant: -8).isActive = true
+    }
+
+    // When only the keyboard moves, UIKit lays out Latest's superview and not the canvas, inside the keyboard's
+    // animation. So the canvas reads the new inset from here.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        terminal.canvas?.layoutViewport()
     }
 
     override func safeAreaInsetsDidChange() {

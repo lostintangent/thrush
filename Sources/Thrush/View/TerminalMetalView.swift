@@ -488,8 +488,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     }
 
     #if os(iOS)
-    /// The canvas's height and the inset that covers its bottom, in points. They arrive together from the canvas's
-    /// layout, its only caller, so the viewport never sees a height from one turn with an inset from another.
+    /// The canvas's height and the inset that covers its bottom, in points. They arrive together from the canvas,
+    /// its only caller, so the viewport never sees a height from one turn with an inset from another.
     /// While a turn holds the grid, the canvas is already at its new height and the terminal isn't yet.
     func layoutViewport(height: CGFloat, inset: CGFloat) {
         canvasFrame = (height, inset)

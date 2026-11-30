@@ -241,11 +241,16 @@ typealias PlatformView = UIView
     override func layoutSubviews() {
         if let metrics = terminal.metrics { clipTop.constant = CGFloat(metrics.y(0)) / metrics.scale }
         super.layoutSubviews()
-        // The keyboard covers the canvas's bottom up to the guide's top. Reading the guide never causes a layout.
-        let inset = max(0, bounds.maxY - keyboardLayoutGuide.layoutFrame.minY)
-        terminal.layoutViewport(height: viewportSize.height, inset: inset)
+        layoutViewport()
         alignHeldGrid()
         updateBar()
+    }
+
+    /// Gives the terminal the canvas's height and the keyboard's inset, which covers the canvas's bottom up to the
+    /// guide's top. Reading the guide never causes a layout.
+    func layoutViewport() {
+        let inset = max(0, bounds.maxY - keyboardLayoutGuide.layoutFrame.minY)
+        terminal.layoutViewport(height: viewportSize.height, inset: inset)
     }
 
     // A taller grid pulls history back above a cursor on the bottom row, as the program's resized grid will, so
