@@ -173,7 +173,7 @@ scripts/test-e2e.sh iphone swipes
 A simulator speaks nothing, and a person judges typing, legibility and feel best on the device. Before each release, a person checks these on a physical iPhone running Toy Box's TestFlight build.
 
 - Run the shell, Vim and Codex workflows in Toy Box, and check that background, dismissal and reconnect keep the session.
-- With VoiceOver on, rest its cursor on a terminal line and drop the socket. VoiceOver must say “Reconnecting” once with its cursor still on the line, “New shell” once when you return to the tab after the orphan expires, with a prompt that accepts input, and “Shell ended” once when the shell ends, then nothing when that session reopens.
+- With VoiceOver on, rest its cursor on a terminal line and drop the socket. VoiceOver must say “Reconnecting” once with its cursor still on the line, “New shell” once when you return to the tab after the orphan expires, with a prompt that accepts input, and “Shell closed” once when the shell exits, then nothing when that session reopens.
 - Type a command on the English software keyboard. It must reach the shell as typed, without capitals, corrections or smart punctuation. Shaking the phone afterward must offer nothing to undo.
 - At the largest Dynamic Type size, with Reduce Motion and Reduce Transparency on, run the checks in [the glass design](design/glass.md#checking-a-running-app).
 - Profile foreground idle and sustained playback for memory and energy, as [the plan](plan.md#performance) describes.

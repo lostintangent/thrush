@@ -98,7 +98,7 @@ import ThrushCore
     @MainActor fileprivate final class Coordinator: ObservableObject {
         /// The session's states as a person sees them. Every way the session waits for a shell is connecting.
         private enum Phase: Equatable {
-            case idle, connecting, live, displaced, ended
+            case idle, connecting, live, displaced, closed
         }
         private weak var canvas: CanvasView?
         private var metalView: TerminalMetalView? { canvas?.terminal }
@@ -134,8 +134,8 @@ import ThrushCore
             didSet { if hasScreen != oldValue, phase == .connecting { updateSpinner() } }
         }
         private var size: Terminal.Size?
-        private var deliveredEnd = false
-        private var finishingEndStamp: UInt64?
+        private var deliveredClose = false
+        private var finishingCloseStamp: UInt64?
 
         fileprivate func bind(_ canvas: CanvasView) {
             self.canvas = canvas
@@ -170,7 +170,7 @@ import ThrushCore
                 stop()
                 phase = .idle
                 hasScreen = false
-                deliveredEnd = false
+                deliveredClose = false
                 metalView?.setInputAvailability(.blocked, dismissKeyboard: false)
                 metalView?.reset()
                 if let prepare = probe.prepare { enqueue { await prepare(next.session) } }
@@ -327,8 +327,8 @@ import ThrushCore
             guard lifetime == stamp else { return }
             shellRevision = showing.shellRevision
             switch showing.state {
-            case .ended:
-                if let final = showing.screen { await finishEnd(final, stamp: stamp) }
+            case .closed:
+                if let final = showing.screen { await finishClose(final, stamp: stamp) }
                 return
             case .displaced:
                 restore(showing.screen)
@@ -412,8 +412,8 @@ import ThrushCore
             case .displaced:
                 becomeDisplaced()
                 return false
-            case .ended:
-                await finishEnd(screen, stamp: stamp)
+            case .closed:
+                await finishClose(screen, stamp: stamp)
                 return false
             }
             return true
@@ -425,21 +425,21 @@ import ThrushCore
             await apply(status, stamp: stamp)
         }
 
-        private func finishEnd(_ final: Terminal.Snapshot, stamp: UInt64) async {
-            guard lifetime == stamp, active, !deliveredEnd, finishingEndStamp != stamp else { return }
-            finishingEndStamp = stamp
-            let announceEnd = phase != .idle && phase != .ended
-            phase = .ended
+        private func finishClose(_ final: Terminal.Snapshot, stamp: UInt64) async {
+            guard lifetime == stamp, active, !deliveredClose, finishingCloseStamp != stamp else { return }
+            finishingCloseStamp = stamp
+            let announceClose = phase != .idle && phase != .closed
+            phase = .closed
             metalView?.onDisplacedTap = nil
-            defer { if finishingEndStamp == stamp { finishingEndStamp = nil } }
+            defer { if finishingCloseStamp == stamp { finishingCloseStamp = nil } }
             // Present the final bytes at the pre-dismissal keyboard size, including synchronized output.
             metalView?.setInputAvailability(.blocked, dismissKeyboard: false)
             await metalView?.presentFinal(final)
-            guard lifetime == stamp, active, !deliveredEnd else { return }
-            deliveredEnd = true
+            guard lifetime == stamp, active, !deliveredClose else { return }
+            deliveredClose = true
             hasScreen = true
             metalView?.setInputAvailability(.blocked, dismissKeyboard: true)
-            if announceEnd { metalView?.announce("Shell ended") }
+            if announceClose { metalView?.announce("Shell closed") }
         }
 
         /// A view without a screen shows the one the session kept, so a parked shell reattaches under its last output.

@@ -42,6 +42,8 @@ final class WebSocketTransport: SessionActor.Transport {
     private var isReading = false
     private var heldInput: [HeldInput] = []
     private var heldBytes = 0
+    /// The close under way, or the one that closed the session.
+    private var closing: Task<Void, any Error>?
 
     fileprivate var socketAttempts = 0
     // The next binary after ready(resumed: true) is a replay, even if the app closes
@@ -216,12 +218,12 @@ final class WebSocketTransport: SessionActor.Transport {
                 case (.exit, .live), (.exit, .closing):
                     frameTrace?.record("exit", attachment: attachment, message: message)
                     if session.state != .closing {
-                        park(as: .ended, in: session)
+                        park(as: .closed, in: session)
                     }
                     let exitLifetime = session.lifetime
-                    await session.publishMetadata(ended: true)
+                    await session.publishMetadata()
                     try session.checkLifetime(exitLifetime)
-                    return .ended
+                    return .closed
                 default: throw TransportError.unexpectedMessage
                 }
             @unknown default: throw TransportError.unexpectedMessage
@@ -313,30 +315,29 @@ final class WebSocketTransport: SessionActor.Transport {
     }
 
     func close(in session: isolated SessionActor) async throws {
-        do { try await requestClose(in: session) }
-        catch {
-            if session.state == .ended { await session.publishMetadata(ended: true) }
-            throw error
-        }
-        await session.publishMetadata(ended: true)
+        // A concurrent close hears how the first one went.
+        let request = closing ?? Task { try await requestClose(in: session) }
+        closing = request
+        let outcome = await request.result
+        await session.publishMetadata()
+        try outcome.get()
     }
 
     private func requestClose(in session: isolated SessionActor) async throws {
-        guard session.state != .closing else { throw TransportError.inactiveTransport }
         guard let current = socket else {
-            park(as: .ended, in: session)
+            park(as: .closed, in: session)
             throw TransportError.inactiveTransport
         }
         session.state = .closing
         discardHeldInput()
-        defer { if socket === current { park(as: .ended, in: session) } }
+        defer { if socket === current { park(as: .closed, in: session) } }
         try await writeControl(.close, to: current, in: session)
     }
 
     /// Ends the attachment. The server keeps the shell for the next one.
     func hide(in session: isolated SessionActor) {
         frameTrace?.record("detach", attachment: socketAttempts)
-        guard session.state != .displaced, session.state != .ended, session.state != .closing else { return }
+        guard session.state != .displaced, session.state != .closed, session.state != .closing else { return }
         park(as: socket?.closeCode.rawValue == 4000 ? .displaced : .idle, in: session)
     }
 

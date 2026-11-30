@@ -19,7 +19,7 @@ final class WorkflowDriver {
         let attachments: Int
         let error: String?
         let capture: Bool?
-        let ended: Bool?
+        let closed: Bool?
         let archivedRows: [String]?
     }
     private struct Entry: Codable {
@@ -28,7 +28,7 @@ final class WorkflowDriver {
         let generation: UInt64, acceptedGeneration: UInt64, renderedGeneration: UInt64
         let synchronized: Bool, hasPresentationTime: Bool
         let copiedText: String?
-        let sameNativeCanvas, sessionEnded: Bool?
+        let sameNativeCanvas, sessionClosed: Bool?
         let archivedRows: [String]?
     }
     private struct Report: Encodable {
@@ -212,8 +212,8 @@ final class WorkflowDriver {
                 }
             case .newShell:
                 let until = ContinuousClock.now.advanced(by: .seconds(10))
-                while !session.hasEnded {
-                    guard ContinuousClock.now < until else { throw Failure("The previous session did not end") }
+                while session.state != .closed {
+                    guard ContinuousClock.now < until else { throw Failure("The previous session did not close") }
                     try await Task.sleep(for: .milliseconds(10))
                 }
                 firstSubmission = CACurrentMediaTime()
@@ -271,9 +271,9 @@ final class WorkflowDriver {
                     entries.append(entry)
                     lastCheckpoint = expected
                     let captures = state.capture ?? shouldCapture(event.name)
-                    if captures { try await capture(entry, ended: state.ended == true) }
+                    if captures { try await capture(entry, closed: state.closed == true) }
                     if let archived = state.archivedRows { try await readPreviousShell(archived, capturing: captures ? entry : nil) }
-                    if state.ended == true { try await pauseForLifecycleRecording() }
+                    if state.closed == true { try await pauseForLifecycleRecording() }
                     let (status, body) = try await request("ack", post: JSONEncoder().encode(entry))
                     guard status == 204 else { throw httpFailure("ack", status, body) }
                     try log.write(contentsOf: Data("ack \(state.eventIndex) \(entry.receivedBytes) bytes\n".utf8))
@@ -344,8 +344,8 @@ final class WorkflowDriver {
                               view.superview === originalSuperview, view.window === originalWindow else {
                             throw Failure("The native terminal moved to another canvas or window")
                         }
-                        guard session.hasEnded == (state.ended == true) else {
-                            throw Failure("The native session has an unexpected end state")
+                        guard (session.state == .closed) == (state.closed == true) else {
+                            throw Failure("The native session has an unexpected closed state")
                         }
                     }
                     if let markers = state.archivedRows {
@@ -359,7 +359,7 @@ final class WorkflowDriver {
                                  acceptedGeneration: accepted.generation, renderedGeneration: frame.generation,
                                  synchronized: snapshot.synchronizedOutputID != nil, hasPresentationTime: lastTimedSubmission == frame.submittedAt,
                                  copiedText: copied, sameNativeCanvas: lifecycle ? true : nil,
-                                 sessionEnded: lifecycle ? session.hasEnded : nil, archivedRows: state.archivedRows)
+                                 sessionClosed: lifecycle ? session.state == .closed : nil, archivedRows: state.archivedRows)
                 } catch {
                     detail = "\(error) (session cursor row \(snapshot.cursorRow), displayed \(accepted?.cursorRow ?? -1), history offset \(view.historyOffset))"
                 }
@@ -404,7 +404,7 @@ final class WorkflowDriver {
         }
         let scrolledAt = CACurrentMediaTime()
         try await pauseForLifecycleRecording()
-        if let entry { try await capture(entry, ended: false, scrolledAt: scrolledAt) }
+        if let entry { try await capture(entry, closed: false, scrolledAt: scrolledAt) }
         view.setHistoryOffset(0)
         guard view.snapshot?.rows.map(\.text) == live.rows.map(\.text) else { throw Failure("Returning to live lost the replacement prompt") }
     }
@@ -429,12 +429,12 @@ final class WorkflowDriver {
     }
 
     /// `scrolledAt` captures the checkpoint again from history, once a frame drawn after that scroll completes.
-    private func capture(_ entry: Entry, ended: Bool, scrolledAt: Double? = nil) async throws {
-        if ended {
-            guard session.hasEnded else { throw Failure("The session has not published its end") }
+    private func capture(_ entry: Entry, closed: Bool, scrolledAt: Double? = nil) async throws {
+        if closed {
+            guard session.state == .closed else { throw Failure("The session has not published that it closed") }
             _ = try await newShellToolbarAction()
             try await NativeWorkflowActions.verifyKeyboardDown(view)
-            guard view.cursorSpinnerFrameInWindow == nil else { throw Failure("The ended terminal still shows a connecting cursor") }
+            guard view.cursorSpinnerFrameInWindow == nil else { throw Failure("The closed terminal still shows a connecting cursor") }
         }
         var base = String(format: "capture-%03d", entry.eventIndex), name = entry.name
         if let scrolledAt {
@@ -451,9 +451,9 @@ final class WorkflowDriver {
               let frame = lastFrame, frame.generation == entry.renderedGeneration else {
             throw Failure("Missing the submitted grid for " + name)
         }
-        let layout = ended ? try await settledFinalLayout(generation: entry.renderedGeneration) : frame.layout
+        let layout = closed ? try await settledFinalLayout(generation: entry.renderedGeneration) : frame.layout
         let marker = WorkflowCapture(name: name, eventIndex: entry.eventIndex, view: view,
-                                     snapshot: accepted, layout: layout, copied: entry.copiedText, ended: ended)
+                                     snapshot: accepted, layout: layout, copied: entry.copiedText, closed: closed)
         try save(marker, as: base + ".json")
         let ack = output.appending(path: base + ".done")
         let deadline = ContinuousClock.now.advanced(by: .seconds(180))

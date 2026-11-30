@@ -85,7 +85,7 @@ import ThrushCore
             let state = screen.synchronizedOutputID == nil ? "released " : "synchronized "
             seen.append(state + screen.rows[0].text)
         case .replay: seen.append("replay " + screen.rows[0].text)
-        case .ended:
+        case .closed:
             seen.append("ended " + screen.rows[0].text)
             return false
         default:

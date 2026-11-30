@@ -17,7 +17,7 @@ struct PhoneToolbarWindow: View {
                 .toolbarVisibility(.visible, for: .navigationBar)
                 .toolbar {
                     ToolbarItemGroup(placement: .topBarTrailing) {
-                        if model.tab.session.hasEnded { Button("New Shell", action: model.newShell) }
+                        if model.tab.session.state == .closed { Button("New Shell", action: model.newShell) }
                         Button("Close") {}
                     }
                 }

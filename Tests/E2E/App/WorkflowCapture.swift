@@ -59,15 +59,15 @@ struct WorkflowCapture: Encodable {
     let appearance: String
     let windowSize, gridInWindow: [CGFloat]
     let keyboard: Keyboard?
-    let ended: Bool
+    let closed: Bool
     let inkMask: [String]
     let selection: [Int]?
     let copiedText: String?
     /// Window rectangles of the view's own controls over the grid, such as Latest while reading history.
     let overlays: [[CGFloat]]
 
-    init(name: String, eventIndex: Int, view: TerminalMetalView, snapshot: Terminal.Snapshot, layout: Layout, copied: String?, ended: Bool = false) {
-        self.ended = ended
+    init(name: String, eventIndex: Int, view: TerminalMetalView, snapshot: Terminal.Snapshot, layout: Layout, copied: String?, closed: Bool = false) {
+        self.closed = closed
         self.name = name
         self.eventIndex = eventIndex
         columns = snapshot.size.columns

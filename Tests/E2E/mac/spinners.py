@@ -70,7 +70,7 @@ def focus_helper(path, process):
             pass
 
 
-def capture(out, label, path, process, appearance, focus_pid, waiting, helper=None, ended=None):
+def capture(out, label, path, process, appearance, focus_pid, waiting, helper=None, closed=None):
     active = helper is None
 
     def settled():
@@ -78,14 +78,14 @@ def capture(out, label, path, process, appearance, focus_pid, waiting, helper=No
         if (state.get("visible") and state["appearance"] == appearance and state["keyWindow"] == active
                 and state["activeApp"] == active and state.get("frontmostPID") == focus_pid
                 and bool(state.get("spinnerFrame")) == waiting and state.get("cursorCellFrame")
-                and not state["reduceMotion"] and (ended is None or (state["shellEnded"] == ended
-                     and bool(state.get("newShellButtonFrame")) == ended))):
+                and not state["reduceMotion"] and (closed is None or (state["shellClosed"] == closed
+                     and bool(state.get("newShellButtonFrame")) == closed))):
             return state
 
     image = out / (label + ".png")
     fields = ("pid", "windowID", "test", "appearance", "keyWindow", "activeApp", "visible", "frontmostPID",
               "reduceMotion", "windowFrame", "scale", "spinnerFrame", "cursorSpinnerLabel", "cursorCellFrame", "firstCellFrame",
-              "gridFrame", "rows", "columns", "hasTranscript", "shellEnded", "newShellButtonFrame")
+              "gridFrame", "rows", "columns", "hasTranscript", "shellClosed", "newShellButtonFrame")
     for attempt in (1, 2):
         before = wait(label, settled)
         time.sleep(.35)
@@ -159,7 +159,7 @@ def main():
 
 def check_new_shell(out, bundle, endpoint, focus, work):
     path = out / "new-shell-state.json"
-    args = ["--endpoint", endpoint, "--test", "shell-ended", "--appearance", "dark",
+    args = ["--endpoint", endpoint, "--test", "shell-closed", "--appearance", "dark",
             "--spinner-capture-state", str(path), str(focus)]
     def observed(count):
         with urlopen(endpoint + "/toolbar-state", timeout=5) as response:
@@ -168,19 +168,19 @@ def check_new_shell(out, bundle, endpoint, focus, work):
     with application(bundle, args, out / "new-shell-host.log") as process:
         wait("initial shell output acknowledged", lambda: observed(1))
         subprocess.run(["open", "-a", bundle], check=True, timeout=20)
-        def capture_phase(label, ended):
-            return capture(out, "new-shell-" + label, path, process, "dark", process.pid, False, ended=ended)
+        def capture_phase(label, closed):
+            return capture(out, "new-shell-" + label, path, process, "dark", process.pid, False, closed=closed)
         _, live = capture_phase("live", False)
         advance(endpoint, "exit-shell")
-        image, ended = capture_phase("ended", True)
-        (x, y), (w, h) = ended["newShellButtonFrame"]
-        (_, grid_top), _ = ended["gridFrame"]
+        image, closed = capture_phase("closed", True)
+        (x, y), (w, h) = closed["newShellButtonFrame"]
+        (_, grid_top), _ = closed["gridFrame"]
         if min(w, h) <= 0 or y < 0 or y + h > grid_top + 1:
             raise ValueError("The New Shell toolbar button is not above the terminal grid.")
         checker = work / "check-toolbar-label"
         subprocess.run(["xcrun", "swiftc", HERE / "visible-text.swift", "-o", checker], check=True, timeout=120)
         # ScreenCaptureKit and screencapture can return different image scales.
-        _, (window_w, _) = ended["windowFrame"]
+        _, (window_w, _) = closed["windowFrame"]
         with image.open("rb") as png:
             png.seek(16)
             pixel_width, = struct.unpack(">I", png.read(4))
@@ -191,10 +191,10 @@ def check_new_shell(out, bundle, endpoint, focus, work):
         peer = wait("replacement shell output acknowledged", lambda: observed(2))
         _, fresh = capture_phase("fresh", False)
         for k in ("pid", "gridFrame", "windowFrame", "rows", "columns", "firstCellFrame"):
-            if not live[k] == ended[k] == fresh[k]:
+            if not live[k] == closed[k] == fresh[k]:
                 raise ValueError(f"Starting another shell changed native {k}.")
-        save(out / "new-shell-toolbar.json", dict(peer=peer, frame=ended["newShellButtonFrame"],
-                                                grid=ended["gridFrame"], buttonTitle="New Shell",
+        save(out / "new-shell-toolbar.json", dict(peer=peer, frame=closed["newShellButtonFrame"],
+                                                grid=closed["gridFrame"], buttonTitle="New Shell",
                                                 visibleByPhase=[False, True, False]))
 
 

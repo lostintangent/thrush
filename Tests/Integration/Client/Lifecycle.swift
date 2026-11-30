@@ -76,7 +76,7 @@ struct Lifecycle {
         try await checkpoint("ready")
         try await expectEqual(first.nextEvent(), .replaced, "The event after orphan expiry")
         try await expectEqual(first.state, .live, "The state after replacement")
-        guard await !tab.hasEnded else { throw Failure("The open tab ended instead of adopting the replacement shell") }
+        guard await tab.state != .closed else { throw Failure("The open tab closed instead of adopting the replacement shell") }
         let archived = ["history", "one", "two", "shell$"]
         let fresh = await first.snapshot()
         try expectEqual(fresh.size, size, "The grid after replacement")
@@ -94,8 +94,8 @@ struct Lifecycle {
         try expectEqual(repaired.rows.map(\.text), ["new$ N", "", ""], "Rows after the new shell's replay")
         try await closeWithPendingRead(first)
         try await checkpoint("closed")
-        guard await tab.hasEnded else { throw Failure("Explicit close did not end the tab's session") }
-        try await expectEnded(first)
+        guard await tab.state == .closed else { throw Failure("Explicit close did not close the tab's session") }
+        try await expectClosed(first)
 
         // The previous socket's displacement must leave the host-owned session usable.
         let observed = Mutex(Data())
@@ -105,11 +105,11 @@ struct Lifecycle {
         try await expectOutput(final, rows: ["last ", "", ""])
         try await expectOutput(final, rows: ["last bytes", "", ""])
         let expected = Data("last bytes".utf8)
-        try await expectEqual(final.nextEvent(), .ended, "The event after the final output")
+        try await expectEqual(final.nextEvent(), .closed, "The event after the final output")
         try await expectEqual(final.text(inRow: 0), "last bytes", "The final output at exit")
         try expectEqual(observed.withLock { $0 }, expected, "Bytes applied before exit")
         try await expectEqual(final.receivedBytes, expected.count, "Bytes received before exit")
-        try await expectEnded(final)
+        try await expectClosed(final)
     }
 
     private func open(in session: URLSession) -> SessionActor {
@@ -184,11 +184,11 @@ struct Lifecycle {
         try await rejectInput(session, fileID: fileID, line: line)
     }
 
-    private func expectEnded(_ session: SessionActor, fileID: String = #fileID, line: Int = #line) async throws {
-        try await expectEqual(session.state, .ended, "A closed or exited shell's state", fileID: fileID, line: line)
-        guard await !session.show() else { throw Failure("Foreground restarted an ended shell", fileID: fileID, line: line) }
+    private func expectClosed(_ session: SessionActor, fileID: String = #fileID, line: Int = #line) async throws {
+        try await expectEqual(session.state, .closed, "A closed or exited shell's state", fileID: fileID, line: line)
+        guard await !session.show() else { throw Failure("Foreground restarted a closed shell", fileID: fileID, line: line) }
         if await session.show(userInitiated: true) {
-            throw Failure("Showing an ended session restarted its shell", fileID: fileID, line: line)
+            throw Failure("Showing a closed session restarted its shell", fileID: fileID, line: line)
         }
         try await rejectInput(session, fileID: fileID, line: line)
     }

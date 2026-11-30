@@ -85,7 +85,7 @@ extension Integration {
         var previous: SessionActor.Event?
         while true {
             let event = try await capture.next(live)
-            if scenario == "suspended" ? event == .ended : capture.finished { break }
+            if scenario == "suspended" ? event == .closed : capture.finished { break }
             guard event == .output || event == .replay else {
                 throw Failure("An event before the end of the log: expected output or replay, got \(event)")
             }
@@ -101,7 +101,7 @@ extension Integration {
             replayRows = liveRows
             exited = liveEnd
             let fresh = SessionActor(size: size, makeSocket: socket)
-            try await expectEqual(fresh.nextEvent(), .ready(resumed: false), "The first event for the ended shell's ID")
+            try await expectEqual(fresh.nextEvent(), .ready(resumed: false), "The first event for the exited shell's ID")
             try await fresh.closeShell()
         } else {
             await live.hide()
@@ -114,7 +114,7 @@ extension Integration {
             try await restored.send(.text("ack\r"))
             while try await restored.nextEvent() == .output {}
             exited = DispatchTime.now().uptimeNanoseconds
-            try await expectEqual(restored.state, .ended, "The state after the final screen")
+            try await expectEqual(restored.state, .closed, "The state after the final screen")
             let finalRows = await restored.snapshot().rows.map(\.text)
             guard finalRows.contains("THRUSH-FINAL") else { throw Failure("The rows at exit lack THRUSH-FINAL: \(finalRows)") }
         }
@@ -170,7 +170,7 @@ extension Integration {
         }
         try await live.send(.text("done\r"))
         while try await live.nextEvent() == .output {}
-        try await expectEqual(live.state, .ended, "The state after the painter's last output")
+        try await expectEqual(live.state, .closed, "The state after the painter's last output")
         let grids = [Terminal.Size(columns: 80, rows: 24)] + steps.joined()
         try JSONEncoder().encode(["grids": grids.map { "\($0.columns)x\($0.rows)" }, "rows": rows])
             .write(to: directory.appending(path: "client.json"))

@@ -15,7 +15,7 @@ import Thrush
         let scale: CGFloat
         let spinnerFrame, cursorCellFrame, firstCellFrame, lastCellFrame: CGRect?
         let cursorSpinnerLabel: String?
-        let shellEnded: Bool
+        let shellClosed: Bool
         let newShellButtonFrame: CGRect?
         let gridFrame: CGRect
         let columns, rows: Int
@@ -56,7 +56,7 @@ import Thrush
                         CGRect(x: $0.frame.minX, y: window.frame.height - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height)
                     }
                     let press = path.appendingPathExtension("new-shell")
-                    if host.options.test == .ended, buttonFrame != nil, FileManager.default.fileExists(atPath: press.path) {
+                    if host.options.test == .closed, buttonFrame != nil, FileManager.default.fileExists(atPath: press.path) {
                         do {
                             try FileManager.default.removeItem(at: press)
                             _ = button?.press()
@@ -81,7 +81,7 @@ import Thrush
                                       cursorCellFrame: host.view.cursorCellFrameInWindow, firstCellFrame: host.view.cellFrameInWindow(row: 0, column: 0),
                                       lastCellFrame: host.view.cellFrameInWindow(row: grid.rows - 1, column: grid.columns - 1),
                                       cursorSpinnerLabel: spinner?.accessibilityLabel(),
-                                      shellEnded: host.session?.hasEnded == true, newShellButtonFrame: buttonFrame,
+                                      shellClosed: host.session?.state == .closed, newShellButtonFrame: buttonFrame,
                                       gridFrame: gridFrame,
                                       columns: grid.columns, rows: grid.rows)
                     if written != state {

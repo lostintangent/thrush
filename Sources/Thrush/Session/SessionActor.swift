@@ -18,12 +18,12 @@ package actor SessionActor {
         case output
         /// The terminal applied the WebSocket server's complete replay.
         case replay
-        /// The session ended. Its final screen stays.
-        case ended
+        /// The session closed. Its final screen stays.
+        case closed
     }
 
     package enum State: Equatable, Sendable {
-        case idle, connecting, live, closing, ended
+        case idle, connecting, live, closing, closed
         // Only the WebSocket protocol has retries, replay and attachment takeover.
         case reconnecting, awaitingReplay, displaced
     }
@@ -56,7 +56,9 @@ package actor SessionActor {
     var shellRevision: UInt64 = 0
     var lastWrite: Task<Void, Error>?
 
-    package internal(set) var state: State
+    package internal(set) var state: State {
+        didSet { if TerminalSession.State(state) != TerminalSession.State(oldValue) { publishState() } }
+    }
     var hasSeenReady = false
     /// When the first bytes that no update has carried yet arrived.
     var pendingReceipt: CFTimeInterval?
@@ -65,7 +67,7 @@ package actor SessionActor {
 
     private let observer: TerminalSession.MetadataObserver?
     private var reportedTitle = ""
-    private var reportedEnd = false
+    private var reportedState = TerminalSession.State.disconnected
     private var metadataRevision: UInt64 = 0
 
     init(transport: any Transport, size: Terminal.Size?, palette: Terminal.Palette, state: State,
@@ -79,7 +81,7 @@ package actor SessionActor {
     }
 
     /// Shows the session. Returns true when it starts opening a transport.
-    /// Only a user action can reclaim a displaced shell. An ended session stays ended.
+    /// Only a user action can reclaim a displaced shell. A closed session stays closed.
     @discardableResult
     package func show(userInitiated: Bool = false) -> Bool { transport.show(userInitiated: userInitiated, in: self) }
 
@@ -160,17 +162,26 @@ package actor SessionActor {
         terminal = next
     }
 
-    /// Tells the app the terminal's title and any text the program copied. A session that ended stays ended.
-    func publishMetadata(ended: Bool = false) async {
+    /// Tells the app the terminal's title, its state and any text the program copied. Once this returns
+    /// for a closed session, the app has heard that it closed.
+    func publishMetadata() async {
         guard let observer else { return }
         let title = terminal.title
-        let hasEnded = reportedEnd || ended
+        let state = TerminalSession.State(self.state)
         let copiedText = terminal.copiedText.take()
-        guard title != reportedTitle || hasEnded != reportedEnd || copiedText != nil else { return }
+        guard title != reportedTitle || state != reportedState || copiedText != nil else { return }
         reportedTitle = title
-        reportedEnd = hasEnded
         metadataRevision &+= 1
-        await observer.apply(title: title, hasEnded: hasEnded, copiedText: copiedText, revision: metadataRevision)
+        await observer.apply(title: title, state: state, copiedText: copiedText, revision: metadataRevision)
+        reportedState = state
+    }
+
+    /// Each change of state reaches the app at once, not with the session's next output.
+    private func publishState() {
+        guard let observer else { return }
+        metadataRevision &+= 1
+        let title = reportedTitle, state = TerminalSession.State(state), revision = metadataRevision
+        Task { @MainActor in observer.apply(title: title, state: state, copiedText: nil, revision: revision) }
     }
 
     /// Keystrokes, terminal replies and resizes reach the transport in the order accepted.

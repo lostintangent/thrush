@@ -135,7 +135,7 @@ struct Reconnect {
         try await expect(.output, from: session)
         try await expectEqual(session.text(inRow: 0), "new$ ", "The fresh prompt")
         try await expect(.output, from: session)
-        try await expect(.ended, from: session)
+        try await expect(.closed, from: session)
         try await expectEqual(session.text(inRow: 0), "new$ clean", "The row at natural exit")
         guard !(await session.show()), !(await session.show(userInitiated: true)) else {
             throw Failure("The old session restarted after natural exit")
@@ -161,7 +161,7 @@ struct Reconnect {
         try await expect(.ready(resumed: true), from: session)
         try await expect(.replay, from: session)
         try await session.send(.text("back")) // No held Up keys may precede this write.
-        try await expect(.ended, from: session)
+        try await expect(.closed, from: session)
     }
 
     private func closeDuringFirstRetry() async throws {
@@ -181,7 +181,7 @@ struct Reconnect {
         await clock.advance()
         guard close == nil else { throw Failure("Offline explicit close did not report its unsent control") }
         guard case .failure = await pending.result else { throw Failure("A receive survived offline explicit close") }
-        try await expectEqual(session.state, .ended, "The state after offline explicit close")
+        try await expectEqual(session.state, .closed, "The state after offline explicit close")
         guard !(await session.show(userInitiated: true)) else { throw Failure("Offline explicit close did not cancel retry") }
         try expectEqual(attempts.withLock { $0 }, 1, "Socket attempts after offline explicit close")
     }

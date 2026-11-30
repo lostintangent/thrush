@@ -11,11 +11,11 @@ struct E2EOptions {
     enum Test: String, CaseIterable {
         case shell, editor, log, vim, prompt, glyphs, styles, colors, links
         case spinnerOpening = "spinner-opening", spinnerReconnecting = "spinner-reconnecting"
-        case ended = "shell-ended"
+        case closed = "shell-closed"
 
         var capturesSessionState: Bool {
             switch self {
-            case .spinnerOpening, .spinnerReconnecting, .ended: true
+            case .spinnerOpening, .spinnerReconnecting, .closed: true
             default: false
             }
         }
@@ -264,7 +264,7 @@ final class E2EHost: ObservableObject {
     }
 
     private func markSessionUsable(_ session: TerminalSession) {
-        guard !session.hasEnded, !hasUsableSession else { return }
+        guard session.state != .closed, !hasUsableSession else { return }
         hasUsableSession = true
         onFirstUsable?()
         onFirstUsable = nil

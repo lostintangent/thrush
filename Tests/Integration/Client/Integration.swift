@@ -76,7 +76,7 @@ struct Integration {
         try await session.sendResize(to: grown)
         try await expectEqual(session.nextEvent(), .output, "The answer to the last resize")
         try await expectEqual(session.snapshot().size, grown, "The grid after the last resize")
-        try await expectEqual(session.nextEvent(), .ended, "The event after the last resize")
+        try await expectEqual(session.nextEvent(), .closed, "The event after the last resize")
         guard let last else { throw Failure("The recording has no output") }
         try await expectEqual(session.text(inRow: last.cursorRow), last.rows[last.cursorRow].text, "The last output at exit")
 

@@ -47,18 +47,18 @@ TerminalView(
 
 To customize the colors, edit a copy of `TerminalTheme.dark` or `.light` and pass it as `theme:`. A `Terminal.Palette` holds the foreground, background and 16 ANSI colors as `Terminal.RGB` values.
 
-SwiftUI observes `session.title` and `session.hasEnded` directly. When the shell exits or the app closes the session, its final screen and history remain readable. The sample app keeps that screen until the user chooses **New Shell** in its toolbar. The button makes a new `TerminalSession` with the app’s socket factory. [Session lifecycle](docs/design/lifecycle.md)
+SwiftUI observes `session.title` and `session.state` directly. The state is `.disconnected`, `.connected` or `.closed`. When the shell exits or the app closes the session, it closes and its final screen and history remain readable. The sample app keeps that screen until the user chooses **New Shell** in its toolbar. The button makes a new `TerminalSession` with the app’s socket factory. [Session lifecycle](docs/design/lifecycle.md)
 
 ```swift
 TerminalView(model.tab.session)
     .toolbar {
-        if model.tab.session.hasEnded {
+        if model.tab.session.state == .closed {
             Button("New Shell", action: model.newShell)
         }
     }
 ```
 
-Pass a different `TerminalSession` to the same `TerminalView` and it shows that session’s screen and history. A newly created session starts with a fresh screen. The tab model’s `newShell()` does this by changing `model.tab.session`. SwiftUI keeps the view’s identity, so no `.id` modifier is needed. To end a session explicitly, call `try await session.close()`. [Complete SwiftUI example](examples/swiftui/Sources/Sample/ShellWindow.swift)
+Pass a different `TerminalSession` to the same `TerminalView` and it shows that session’s screen and history. A newly created session starts with a fresh screen. The tab model’s `newShell()` does this by changing `model.tab.session`. SwiftUI keeps the view’s identity, so no `.id` modifier is needed. To close a session explicitly, call `try await session.close()`. [Complete SwiftUI example](examples/swiftui/Sources/Sample/ShellWindow.swift)
 
 ### WebSocket transport
 
@@ -91,7 +91,7 @@ let session = TerminalSession(openTransport: { size in
 TerminalView(session)
 ```
 
-The factory opens a shell at the view’s measured grid size. A local PTY implements the same four transport methods. Return `nil` from `read()` after the last output bytes. Make `close()` release the transport’s resources and wake pending I/O. While the app can run, the session keeps reading and answering terminal queries with the view hidden. Showing it again displays the current screen. EOF or a transport error ends the session with its final screen intact. A new session calls the factory to open its own shell. [External app example](examples/swiftui/Sources/Sample/ShellTab.swift)
+The factory opens a shell at the view’s measured grid size. A local PTY implements the same four transport methods. Return `nil` from `read()` after the last output bytes. Make `close()` release the transport’s resources and wake pending I/O. While the app can run, the session keeps reading and answering terminal queries with the view hidden. Showing it again displays the current screen. EOF or a transport error closes the session with its final screen intact. A new session calls the factory to open its own shell. [External app example](examples/swiftui/Sources/Sample/ShellTab.swift)
 
 ## Keep terminals on a JavaScript server
 
@@ -131,7 +131,7 @@ The package carries ThrushCore as a 333 KB WebAssembly module and starts it sync
 
 ## Try the sample app
 
-The sample in `examples/swiftui` is one SwiftUI app for Mac and iPhone whose only dependency is the `Thrush` library product. `Sample.swift` opens the window, `ShellWindow.swift` shows a `TerminalView` and offers **New Shell** once the shell ends, and `ShellTab.swift` opens each session's WebSocket.
+The sample in `examples/swiftui` is one SwiftUI app for Mac and iPhone whose only dependency is the `Thrush` library product. `Sample.swift` opens the window, `ShellWindow.swift` shows a `TerminalView` and offers **New Shell** once the session closes, and `ShellTab.swift` opens each session's WebSocket.
 
 From the repository root, start the local server. It prints its loopback URL and opens a real shell when the app connects.
 

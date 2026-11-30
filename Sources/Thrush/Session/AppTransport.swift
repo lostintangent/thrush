@@ -47,9 +47,9 @@ final class AppTransport: SessionActor.Transport {
                     try await session?.receiveAppBytes(bytes, stamp: stamp)
                 }
             } catch {
-                // Failure and EOF both end this transport with its last confirmed screen.
+                // Failure and EOF both close the session with its last confirmed screen.
             }
-            await session?.appTransportEnded(stamp: stamp)
+            await session?.closeAppTransport(stamp: stamp)
         }
         return true
     }
@@ -76,7 +76,7 @@ final class AppTransport: SessionActor.Transport {
                 view.hasOutput = false
                 return .output
             }
-            if session.state == .ended { return .ended }
+            if session.state == .closed { return .closed }
             guard await changes.next() != nil else { throw CancellationError() }
         }
     }
@@ -158,7 +158,7 @@ final class AppTransport: SessionActor.Transport {
     func release(in session: isolated SessionActor) async { await close(in: session) }
 
     func close(in session: isolated SessionActor) async {
-        if session.state == .ended || session.state == .closing {
+        if session.state == .closed || session.state == .closing {
             await closing?.value
             return
         }
@@ -173,8 +173,8 @@ final class AppTransport: SessionActor.Transport {
         // EOF arrives on the reader we just cancelled. Cleanup runs uncancelled, once per transport.
         let cleanup = Task {
             await transport?.close()
-            await session.publishMetadata(ended: true)
-            session.state = .ended
+            session.state = .closed
+            await session.publishMetadata()
             closing = nil
             subscription?.changes.continuation.yield()
         }
@@ -201,7 +201,7 @@ extension SessionActor {
         try await app.received(bytes, stamp: stamp, in: self)
     }
 
-    fileprivate func appTransportEnded(stamp: UInt64) async {
+    fileprivate func closeAppTransport(stamp: UInt64) async {
         guard lifetime == stamp, let app = transport as? AppTransport else { return }
         await app.close(in: self)
     }

@@ -24,7 +24,7 @@ const steps = {
     fresh: { name: "Expired shell replaced with a clean environment", checkpoint: true },
     quit: { name: "Print the final line and exit", text: "echo FINAL:$$; exit" },
     runQuit: { name: "Exit the real shell", enter: true },
-    ended: { name: "Final output survives shell exit", checkpoint: true },
+    closed: { name: "Final output survives shell exit", checkpoint: true },
     newShell: { name: "Have the app create a new session" },
     empty: { name: "The new session starts with a clean screen and history", checkpoint: true },
     focusNewShell: { name: "Focus the new shell for typing" },
@@ -137,14 +137,14 @@ export async function runLifecycle(run: LiveRun) {
             buffer.getLine(buffer.baseY + buffer.cursorY)?.translateToString(true) === "thrush$ ";
     };
     const screen = async (key: keyof typeof steps, pattern: RegExp) => {
-        const matches = () => Boolean(matchingRow(run, pattern)) && (key === "ended" || hasPrompt());
+        const matches = () => Boolean(matchingRow(run, pattern)) && (key === "closed" || hasPrompt());
         if (key === "first" || key === "reclaimed") {
             // Reattaching at a new size can produce a separate PTY redraw after the serialized prompt.
             // Deliver the whole burst before freezing the screen for its final native acknowledgement.
             await run.until(matches, steps[key].name);
             await run.settleOutput("settled PTY output before " + steps[key].name);
         }
-        await run.checkpoint(index(key), matches, key === "reclaimed" || key === "ended", key === "ended");
+        await run.checkpoint(index(key), matches, key === "reclaimed" || key === "closed", key === "closed");
     };
     const focus = async (key: "focusNewShell") => {
         await run.until(hasPrompt, "fresh shell prompt before focusing");
@@ -216,7 +216,7 @@ export async function runLifecycle(run: LiveRun) {
 
     await command("quit", "runQuit");
     await run.until(() => run.exits === 1, "terminal sent natural exit");
-    await screen("ended", new RegExp("^FINAL:" + replacement + "$"));
+    await screen("closed", new RegExp("^FINAL:" + replacement + "$"));
     await waitForDeath(replacement, 5_000);
     const beforeNew = run.inputBytes;
     run.phase("newShell", index("newShell"));
@@ -231,7 +231,7 @@ export async function runLifecycle(run: LiveRun) {
     await screen("restarted", newShell);
     const restarted = pidOnScreen(run, newShell);
     assert.notEqual(restarted, replacement);
-    assert(!matchingRow(run, /^FINAL:[0-9]+$/), "The new session inherited the ended shell's screen");
+    assert(!matchingRow(run, /^FINAL:[0-9]+$/), "The new session inherited the closed shell's screen");
     assert.deepEqual(run.ready, [false, true, true, false, false]);
     run.beforeComplete = async () => {
         await waitForDeath(restarted, 5_000);

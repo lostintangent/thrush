@@ -106,7 +106,7 @@ import Testing
     try await waitFor("The view announces the replacement and returns to live input.") {
         announcements.last == "New shell" && label(in: view) == nil
     }
-    #expect(typedDuringReplacement && !session.hasEnded)
+    #expect(typedDuringReplacement && session.state != .closed)
     #expect(view.historyOffset == 0 && view.selectedText == "keep")
     let newPrompt = "replacement shell"
     try peer.send(newPrompt, opcode: .binary)
@@ -153,10 +153,10 @@ import Testing
     try await waitFor("The replay restored the new view.") { label(in: returning) == nil }
 
     try peer.send(#"{"type":"exit"}"#, opcode: .text)
-    try await waitFor("The shell end is announced.") { announcements.last == "Shell ended" }
+    try await waitFor("The shell end is announced.") { announcements.last == "Shell closed" }
     let reopened = surface()
     host.rootView = terminalView(reopened)
     try await waitFor("A new view displays the ended session's final screen.") { reopened.snapshot?.rows.first?.text == newPrompt }
     #expect(announcements == ["Reconnecting", "Reconnecting", "Reconnecting", "New shell", "Reconnecting",
-                              "Reconnecting", "Reconnecting", "Shell ended"])
+                              "Reconnecting", "Reconnecting", "Shell closed"])
 }

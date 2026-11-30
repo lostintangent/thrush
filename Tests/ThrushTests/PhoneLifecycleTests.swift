@@ -100,6 +100,6 @@ import UIKit
     try await waitFor("the foreground replay") {
         await session.actor.state == .live && terminal.snapshot?.rows.dropFirst().first?.text == output
     }
-    #expect(!session.hasEnded && peer.opens == 2 && peer.closes == 1)
+    #expect(session.state != .closed && peer.opens == 2 && peer.closes == 1)
 }
 #endif

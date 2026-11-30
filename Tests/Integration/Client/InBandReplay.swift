@@ -71,10 +71,10 @@ struct InBandReplay {
         // Final bytes and exit survive the immediately following normal socket close.
         try await expectEqual(session.nextEvent(), .output, "The final output")
         try await expectEqual(session.text(inRow: 2), "bye", "The final row")
-        try await expectEqual(session.nextEvent(), .ended, "The event after the final output")
-        try await expectEqual(session.state, .ended, "The state after exit")
+        try await expectEqual(session.nextEvent(), .closed, "The event after the final output")
+        try await expectEqual(session.state, .closed, "The state after exit")
         guard !(await session.show()), (try? await session.nextEvent()) == nil else {
-            throw Failure("An ended session reattached or produced another event")
+            throw Failure("A closed session reattached or produced another event")
         }
 
         let frames = [

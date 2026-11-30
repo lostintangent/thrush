@@ -49,7 +49,7 @@ export class LiveRun {
     readonly wire = { upstreamBinaryFrames: 0, upstreamBinaryBytes: 0, forwardedBinaryFrames: 0,
         forwardedBinaryBytes: 0, replayFrames: 0, replayBytes: 0, synchronizedIntermediateFrames: 0,
         upstreamControls: 0, forwardedControls: 0, clientBinaryFrames: 0, clientControls: 0 };
-    state: { phase: Phase; eventIndex: number; name: string; error?: string; capture?: boolean; ended?: boolean; archivedRows?: string[] } =
+    state: { phase: Phase; eventIndex: number; name: string; error?: string; capture?: boolean; closed?: boolean; archivedRows?: string[] } =
         { phase: "attaching", eventIndex: -1, name: "" };
     failure?: Error;
     private active?: Link;
@@ -305,13 +305,13 @@ export class LiveRun {
         if (!["layout", "resize", "focus"].includes(this.state.phase) || index !== this.state.eventIndex || !same(grid, this.grid)) return false;
         this.accepted = true; this.wake?.(); return true;
     }
-    async checkpoint(index: number, predicate: () => boolean, capture?: boolean, ended = false, archivedRows?: string[]) {
+    async checkpoint(index: number, predicate: () => boolean, capture?: boolean, closed = false, archivedRows?: string[]) {
         const event = this.fixture.events[index];
         this.phase("playing", index);
         await this.until(predicate, event.name);
         this.phase("checkpoint", index);
         if (capture !== undefined) this.state.capture = capture;
-        if (ended) this.state.ended = true;
+        if (closed) this.state.closed = true;
         if (archivedRows) this.state.archivedRows = archivedRows;
         this.pendingReference = referenceDocument(this.reference, this.fixture, event, this.previousScreen);
         // Native framebuffer capture can retry for 160 seconds before the view acknowledges.
@@ -328,7 +328,7 @@ export class LiveRun {
         if (ref.events[0].copy) assert.equal(body.copiedText, ref.events[0].copy.text);
         if (this.fixture.name === "live-lifecycle") {
             assert.equal(body.sameNativeCanvas, true, "The native view moved to a different canvas or window");
-            assert.equal(body.sessionEnded, this.state.ended ?? false);
+            assert.equal(body.sessionClosed, this.state.closed ?? false);
             if (this.state.archivedRows) assert.deepEqual(body.archivedRows, this.state.archivedRows);
         }
         this.acknowledgements.push(body); this.accepted = true; this.wake?.();

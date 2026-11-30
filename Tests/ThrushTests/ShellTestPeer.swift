@@ -76,6 +76,15 @@ import Testing
     /// Ends the latest attachment without a close code, as a lost network does.
     func drop() { sockets.last?.cancel() }
 
+    /// Closes the latest attachment with `code`, as a server does when another attachment takes the shell.
+    func close(code: NWProtocolWebSocket.CloseCode) throws {
+        let socket = try #require(sockets.last)
+        let metadata = NWProtocolWebSocket.Metadata(opcode: .close)
+        metadata.closeCode = code
+        let context = NWConnection.ContentContext(identifier: "shell", isFinal: true, metadata: [metadata])
+        socket.send(content: Data(), contentContext: context, isComplete: true, completion: .contentProcessed { _ in socket.cancel() })
+    }
+
     func stop() {
         listener.cancel()
         sockets.forEach { $0.cancel() }

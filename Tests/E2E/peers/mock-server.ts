@@ -125,7 +125,7 @@ const testRun = [prompt + "swift test", "Building for debugging…", "", "✓  T
     "✓  ConnectionTests passed", "", "Test run passed.", "", prompt].join("\r\n");
 
 // The lifecycle tests change the session itself as their captures advance them through the endpoints below.
-const lifecycle = ["spinner-opening", "spinner-reconnecting", "shell-ended"] as const;
+const lifecycle = ["spinner-opening", "spinner-reconnecting", "shell-closed"] as const;
 type Test = "shell" | "editor" | "log" | "vim" | "prompt" | "glyphs" | "styles" | "colors" | "links" | typeof lifecycle[number];
 type Appearance = "light" | "dark";
 type Session = {
@@ -165,7 +165,7 @@ async function draw(socket: Socket) {
             return;
         // A DSR reply proves that the client applied these bytes before the session changes.
         case "spinner-opening": socket.sendBinary(encode(esc + "6n")); return;
-        case "spinner-reconnecting": case "shell-ended": socket.sendBinary(encode(testRun + esc + "6n")); return;
+        case "spinner-reconnecting": case "shell-closed": socket.sendBinary(encode(testRun + esc + "6n")); return;
         case "editor": {
             // Vim selects its scheme from the client's actual background, including host
             // overrides. Freeze that decision for this attachment just as the recorded Vim did.
@@ -249,7 +249,7 @@ const server = Bun.serve({
         }
         if (request.method === "GET" && url.pathname === "/toolbar-state") return Response.json(toolbar);
         if (request.method === "POST" && url.pathname === "/exit-shell") {
-            const shells = attached("shell-ended", true);
+            const shells = attached("shell-closed", true);
             if (shells.length !== 1 || toolbar.exited) return new Response("Expected one live shell.", { status: 409 });
             shells[0]!.sendBinary(encode("exit\r\nlogout"));
             shells[0]!.sendText(JSON.stringify({ type: "exit" }));
@@ -308,7 +308,7 @@ const server = Bun.serve({
             attachments.set(state.clientId, state.index);
             // An opening shell waits for POST /release-opening, and a lost one never comes back.
             if (state.test === "spinner-opening" || (state.test === "spinner-reconnecting" && state.index > 1)) return;
-            if (state.test === "shell-ended") toolbar.opened++;
+            if (state.test === "shell-closed") toolbar.opened++;
             ready(socket);
             void draw(socket).catch(error => { console.error(error); socket.close(1011, "Mock server failed"); });
         },
@@ -333,7 +333,7 @@ const server = Bun.serve({
             if ((lifecycle as readonly Test[]).includes(state.test)) {
                 if (!state.acknowledged && /^\x1b\[\d+;\d+R$/.test(message.toString())) {
                     state.acknowledged = true;
-                    if (state.test === "shell-ended") toolbar.acknowledged++;
+                    if (state.test === "shell-closed") toolbar.acknowledged++;
                 }
                 return;
             }

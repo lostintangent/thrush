@@ -1,6 +1,6 @@
 # Session lifecycle
 
-A `TerminalSession` owns a terminal and its history. The app keeps it when a tab moves out of view and observes `hasEnded` to decide what to do when the shell ends. The terminal view keeps the screen and history readable and copyable through interruptions and after exit.
+A `TerminalSession` owns a terminal and its history. The app keeps it when a tab moves out of view and observes `state` to decide what to do once the session closes. The terminal view keeps the screen and history readable and copyable through interruptions and after exit.
 
 ## Staying attached
 
@@ -24,11 +24,11 @@ When another WebSocket attachment takes ownership, keep the last screen and stop
 
 ## The server starts a replacement shell
 
-A fresh ready on reattach means the old shell expired. Move its main screen into history after the earlier rows, and leave the alternate screen behind. Start the replacement at row one with fresh modes and title. Discard held input intended for the old shell. The same session immediately accepts input and `hasEnded` stays false. Announce “New shell” once.
+A fresh ready on reattach means the old shell expired. Move its main screen into history after the earlier rows, and leave the alternate screen behind. Start the replacement at row one with fresh modes and title. Discard held input intended for the old shell. The same session immediately accepts input and stays connected. Announce “New shell” once.
 
-## The shell ends
+## The session closes
 
-Apply the last output before reporting exit. When the shell exits or the app closes it, the session sets `hasEnded` and the view stays available for reading. The app owns any dismissal or action to start another shell. Starting one requires a new `TerminalSession`. Closing with no live socket cancels retries, ends the session locally and reports the missing transport. The server’s orphan deadline then releases the remote PTY. The view announces “Shell ended” once when the shell ends. Reopening a finished tab leaves VoiceOver’s reading position alone.
+Apply the last output before reporting the close. When the shell exits or the app closes the session, its `state` becomes closed and the view stays available for reading. The app owns any dismissal or action to start another shell. Starting one requires a new `TerminalSession`. Closing with no live socket cancels retries, closes the session locally and reports the missing transport. The server’s orphan deadline then releases the remote PTY. The view announces “Shell closed” once when the session closes. Reopening a closed tab leaves VoiceOver’s reading position alone.
 
 ## In-band replay
 

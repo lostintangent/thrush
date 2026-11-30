@@ -116,7 +116,7 @@ private actor RecordingTransport: TerminalTransport {
     var event: SessionActor.Event
     repeat { event = try await session.actor.nextEvent() } while event == .output
 
-    #expect(event == .ended && session.hasEnded)
+    #expect(event == .closed && session.state == .closed)
     #expect(opened.withLock { $0 } == [size])
     #expect(await session.actor.receivedBytes == chunks.reduce(0) { $0 + $1.count })
     #expect(await transport.replies == fixture.events.filter { !$0.reply.isEmpty }.map { Data($0.reply) })
@@ -144,12 +144,12 @@ private actor RecordingTransport: TerminalTransport {
         throw error
     }
     try await closing.value
-    #expect(session.hasEnded)
+    #expect(session.state == .closed)
     await open.finish(with: transport)
     try await transport.closed.wait()
     await opening.value
     #expect(await transport.closes == 1)
-    #expect(await actor.state == .ended)
+    #expect(await actor.state == .closed)
     #expect(await actor.show(userInitiated: true) == false)
 }
 
@@ -176,8 +176,8 @@ private actor RecordingTransport: TerminalTransport {
     // The cursor query follows four printed cells. Replies and keystrokes use the same transport.
     #expect(await first.writes == [Data("a".utf8), Data("\u{1b}[1;5R".utf8), Data([13])])
     await first.interrupt()
-    try #require(try await actor.nextEvent() == .ended)
-    #expect(session.hasEnded)
+    try #require(try await actor.nextEvent() == .closed)
+    #expect(session.state == .closed)
     #expect(await actor.text(inRow: 0) == "tail")
     await actor.hide()
     #expect(await actor.show() == false)
@@ -189,11 +189,14 @@ private actor RecordingTransport: TerminalTransport {
     try await successor.actor.sendResize(to: size)
     try #require(await successor.actor.show())
     try #require(try await successor.actor.nextEvent() == .ready(resumed: false))
-    #expect(session.hasEnded && !successor.hasEnded)
+    let deadline = ContinuousClock.now + .seconds(5)
+    while successor.state != .connected, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(session.state == .closed && successor.state == .connected)
     #expect(await actor.terminal.cursorColor == cursor)
     #expect(await successor.actor.text(inRow: 0) == "")
     #expect(await second.writes.isEmpty)
     try await successor.close()
+    #expect(successor.state == .closed)
     #expect(await second.closes == 1)
 }
 
@@ -238,12 +241,12 @@ func failedTransportOperationKeepsFinalOutputAndNeverRetries(_ operation: Failin
         case .resize: try await actor.sendResize(to: .init(columns: 6, rows: 4))
         }
     }
-    try #require(try await actor.nextEvent() == .ended)
+    try #require(try await actor.nextEvent() == .closed)
     #expect(await actor.text(inRow: 0) == "last output")
     #expect(await actor.receivedBytes == finalOutput.utf8.count)
     #expect(await first.writes == (operation == .write ? [Data("uncertain".utf8)] : []))
     #expect(await first.closes == 1)
-    #expect(session.hasEnded)
+    #expect(session.state == .closed)
     #expect(await actor.show() == false)
     #expect(opens.withLock { $0 } == 1)
 

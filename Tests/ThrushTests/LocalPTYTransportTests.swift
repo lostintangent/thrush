@@ -130,7 +130,7 @@ private actor LocalShellPTY: TerminalTransport {
     #expect(showing.screen?.rows[2].text == "HIDDEN \(shell.pid)")
     #expect(opened.withLock { $0.count } == 1)
     try await actor.send(.text("finish\r"))
-    try await waitForPTY("shell EOF") { session.hasEnded }
+    try await waitForPTY("shell EOF") { session.state == .closed }
     #expect(await actor.text(inRow: 3) == "FINAL \(shell.pid) finish")
 }
 
@@ -151,6 +151,6 @@ private actor LocalShellPTY: TerminalTransport {
     try await waitForPTY("the pending read to return") { await !shell.waitingForOutput }
     try await waitForPTY("the shell process to exit") { await !shell.isRunning }
     try await closing.value
-    #expect(session.hasEnded)
+    #expect(session.state == .closed)
 }
 #endif
