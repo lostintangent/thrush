@@ -201,11 +201,6 @@ struct Viewport {
         return rows
     }
 
-    /// A whole scroll to `rowsFromBottom` rows above the screen's top, for VoiceOver and tests that count rows.
-    mutating func scroll(_ rowsFromBottom: Int) {
-        scroll(by: screenTop - rowsFromBottom * rowHeight - position)
-    }
-
     /// Whole rows of travel for the program, toward newer lines when positive. The remainder waits for the
     /// next call. Nothing goes once the program no longer takes scrolling.
     mutating func pass(_ distance: Int) -> Int {

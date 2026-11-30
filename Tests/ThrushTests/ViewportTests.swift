@@ -22,7 +22,7 @@ import ThrushCore
     for i in 0..<1_100 { _ = terminal.write("row \(i)\r\n".utf8) }
     var viewport = Viewport()
     viewport.display(terminal.snapshot())
-    viewport.scroll(5)
+    viewport.scroll(by: -5)
     viewport.selectLine(row: 1)
     let firstLine = viewport.text(in: .init(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 19))
     let selectedLine = viewport.selection.map { viewport.text(in: $0) }
@@ -33,7 +33,7 @@ import ThrushCore
     #expect(viewport.offset == 17)
     #expect(viewport.source?.viewport(rowsFromBottom: viewport.offset).rows[0].text == firstLine)
     #expect(viewport.selection.map { viewport.text(in: $0) } == selectedLine)
-    viewport.scroll(0)
+    viewport.scroll(by: viewport.offset)
     #expect(viewport.selection.map { viewport.text(in: $0) } == selectedLine)
     _ = terminal.write("\u{1b}[?1049h".utf8)
     viewport.display(terminal.snapshot())
@@ -46,7 +46,7 @@ import ThrushCore
     _ = terminal.write("build log\r\n0128  units/café/界/long-source-path\r\nok\r\nnext\r\ndone\r\n$ ".utf8)
     var viewport = Viewport()
     viewport.display(terminal.snapshot())
-    viewport.scroll(viewport.historyCount - 1)
+    viewport.scroll(by: -(viewport.historyCount - 1))
     viewport.selectLine(row: 1)
     let selected = viewport.selection.map { viewport.text(in: $0) }
     #expect(selected == "0128  units/café/界/long-source-path")
@@ -141,7 +141,7 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
 @Test func replacingReplayRelocatesWrappedReaderAndBackwardSelection() {
     var reader = Viewport()
     reader.display(replayScreen(["old", "0123456789abcdef", "after", "tail", "extra", "$"], columns: 8))
-    reader.scroll(reader.historyCount - 2)
+    reader.scroll(by: -(reader.historyCount - 2))
     reader.selection = .init(anchorRow: 0, anchorColumn: 3, headRow: 0, headColumn: 0)
     #expect(reader.selection.map { reader.text(in: $0) } == "89ab")
 
@@ -154,7 +154,7 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
 @Test func replacingReplayFindsNearestSurvivingNeighborOrOldestRow() {
     var reader = Viewport()
     reader.display(replayScreen(["apple", "birch", "cedar", "elm", "fern", "ivy"]))
-    reader.scroll(reader.historyCount - 2)
+    reader.scroll(by: -(reader.historyCount - 2))
     reader.selectLine(row: 0)
     reader.replace(replayScreen(["first", "elm", "spruce", "birch", "end"]))
     #expect(reader.source?.viewport(rowsFromBottom: reader.offset).rows.first?.text == "elm")
@@ -168,7 +168,7 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
 @Test func replacingReplayUsesUniqueNeighborsAndRejectsAmbiguousEndpoints() {
     var reader = Viewport()
     reader.display(replayScreen(["one", "repeat", "two", "tag", "repeat", "end", "live"]))
-    reader.scroll(reader.historyCount - 1)
+    reader.scroll(by: -(reader.historyCount - 1))
     reader.selectLine(row: 0)
     reader.replace(replayScreen(["new", "one", "repeat", "two", "tag", "repeat", "end", "live"]))
     #expect(reader.selection.map { reader.text(in: $0) } == "repeat")
@@ -178,7 +178,7 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     // occurrences in the old snapshot a person selected.
     reader = Viewport()
     reader.display(replayScreen(["a", "repeat", "b", "a", "repeat", "b", "live"]))
-    reader.scroll(reader.historyCount - 1)
+    reader.scroll(by: -(reader.historyCount - 1))
     reader.selectLine(row: 0)
     reader.replace(replayScreen(["a", "repeat", "b", "live"]))
     #expect(reader.selection == nil)
@@ -206,7 +206,7 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     let screen = terminal.snapshot()
     selected.replace(screen, archivingMainScreen: true)
     padding.replace(screen, archivingMainScreen: true)
-    selected.scroll(selected.historyCount)
+    selected.scroll(by: -selected.historyCount)
     #expect(selected.selection == .init(anchorRow: 4, anchorColumn: 0, headRow: 4, headColumn: 3))
     #expect(padding.selection == nil)
 }
@@ -605,7 +605,7 @@ private func topLine(_ viewport: Viewport) -> String? {
     for i in 0..<24 { _ = old.write("Line \(i)\r\n".utf8) }
     var viewport = Viewport()
     viewport.display(old.snapshot())
-    viewport.scroll(2)
+    viewport.scroll(by: -2)
     #expect(topLine(viewport) == "Line 19")
 
     var next = Terminal(size: .init(columns: 20, rows: 5))

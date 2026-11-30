@@ -885,9 +885,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         if cursorSpinner != nil { updateCursorSpinner() }
     }
 
-    /// A whole scroll to `rows` rows above the screen's top, for VoiceOver, page keys and tests that count rows.
+    /// A whole scroll to `rows` rows above the screen's top, for tests that count rows.
     package func setHistoryOffset(_ rows: Int) {
-        updateViewport { $0.scroll(rows) }
+        updateViewport { $0.scroll(by: ($0.historyCount - rows) * $0.rowHeight - $0.position) }
     }
 
     func reportPointer(_ action: Terminal.Input.Pointer.Action, button: Terminal.Input.Pointer.Button,
