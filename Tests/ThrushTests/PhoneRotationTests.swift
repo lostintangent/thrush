@@ -160,6 +160,7 @@ import UIKit
 }
 
 /// Selection handles clip at the canvas's padding like the rows they mark, so a row the lift took above it shows none.
+/// They move with the frame that moves the rows, so a scroll that brings the row back shows them on it.
 @MainActor @Test func selectionHandlesClipWithTheirRows() async throws {
     let host = RotationHost()
     let terminal = host.terminal
@@ -172,6 +173,16 @@ import UIKit
     #expect(targets.count == 2 && targets.allSatisfy(\.isHidden))
     history.selectAccessibleLine(try #require(terminal.gridSize).rows - 1)
     #expect(targets.allSatisfy { !$0.isHidden })
+
+    history.selectAccessibleLine(0)
+    terminal.setHistoryOffset(3)
+    // The run loop lays the scroll out before the display link draws the frame.
+    host.window.layoutIfNeeded()
+    try await host.drawFrame()
+    let shown = targets.map(\.frame)
+    #expect(targets.allSatisfy { !$0.isHidden })
+    history.synchronize()
+    #expect(targets.map(\.frame) == shown)
 }
 
 /// With the keyboard down, rows run on into the home indicator's strip, while Latest stays inside the safe area.

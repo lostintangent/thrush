@@ -400,6 +400,27 @@ private struct MacInputFixture {
     #expect(host.view.historyOffset == 0 && !host.view.viewport.isScrolling && sent.count == 1)
 }
 
+/// Output that drops the oldest history under a scroll keeps the reader's line, and the scroll's next travel goes
+/// on from it.
+@MainActor
+@Test func appKitScrollKeepsItsLineWhenHistoryDropsItsOldest() throws {
+    let host = try MacInputFixture()
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write((1...1050).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
+    host.view.display(terminal)
+    let history = try #require(host.input.subviews.first { $0 is NSScrollView } as? NSScrollView)
+    host.view.setHistoryOffset(10)
+    let line = try #require(host.view.snapshot?.rows.first?.text)
+    NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: history)
+    _ = terminal.write((1...5).map { "\r\nMore \($0)" }.joined().utf8)
+    host.view.display(terminal)
+    #expect(host.view.snapshot?.rows.first?.text == line)
+    let clip = history.contentView
+    clip.setBoundsOrigin(NSPoint(x: 0, y: clip.bounds.minY + 1))
+    #expect(host.view.viewport.isScrolling && host.view.snapshot?.rows.first?.text == line)
+    NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: history)
+}
+
 /// A page is a scroll of its own, so it stops Latest's glide and stays where it went.
 @MainActor
 @Test func appKitPageDuringLatestsGlideStays() throws {

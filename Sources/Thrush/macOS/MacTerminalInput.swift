@@ -755,8 +755,8 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
 
     /// The document is as tall as the clip view plus the content above the screen's latest, so the clip view's
-    /// origin is the position. Whenever no scroll is in progress, the clip view follows the position, and no
-    /// animation outlives its scroll.
+    /// origin is the position. The clip view follows the position, as when output drops the oldest history under
+    /// a scroll, except while an animation carries it to where a scroll rests. No animation outlives its scroll.
     private func syncHistory() {
         guard let document = history.documentView else { return }
         let scale = terminal.metrics?.scale ?? 1
@@ -771,12 +771,10 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             scrollExtent = extent
         }
         history.verticalLineScroll = CGFloat(viewport.rowHeight) / scale
-        if !viewport.isScrolling {
-            stopResting()
-            if Int((history.contentView.bounds.minY * scale).rounded()) != viewport.position {
-                history.contentView.scroll(to: NSPoint(x: 0, y: CGFloat(viewport.position) / scale))
-                history.reflectScrolledClipView(history.contentView)
-            }
+        if !viewport.isScrolling { stopResting() }
+        if restingTimer == nil, Int((history.contentView.bounds.minY * scale).rounded()) != viewport.position {
+            history.contentView.scroll(to: NSPoint(x: 0, y: CGFloat(viewport.position) / scale))
+            history.reflectScrolledClipView(history.contentView)
         }
         if latest.isHidden, !viewport.isAtLatest { latest.apply(terminal.resolvedTheme) }
         latest.isHidden = viewport.isAtLatest

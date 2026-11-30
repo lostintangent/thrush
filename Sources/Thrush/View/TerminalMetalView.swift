@@ -1048,6 +1048,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             if let pendingLift {
                 transform = CGAffineTransform(translationX: 0, y: pendingLift)
                 self.pendingLift = nil
+                // What marks cells from beside the terminal, like selection handles, moves in the same transaction.
+                historyScrollView.synchronize()
             }
             #endif
             if let onFrameSubmitted {
