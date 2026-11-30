@@ -535,7 +535,10 @@ def check_status_row(image, state):
     for y in (top + 1, top + row_height - 2):
         require(sum(v in paper for v in scan(y)) >= width - 2,
                 f"Vim's status fill does not span grid row {rows - 1} of {rows} at y={y}")
-    require(all(v in ink for v in scan(top + row_height + 1)), "Vim's last command row should be blank")
+    # With the keyboard down the last row runs on under the home indicator, where the display's rounded corner,
+    # which the screenshot masks in black, can cover the row's first or last cell.
+    edge = width // columns
+    require(all(v in ink for v in scan(top + row_height + 1)[edge:width - edge]), "Vim's last command row should be blank")
 
     # Both recorded themes say “ Prompt.swift … 5:18 ”. Check ink in every letter
     # and ruler column so a clipped, padded or horizontally wrapped replay cannot pass.

@@ -71,7 +71,7 @@ extension AppBenchmark.Keyboard {
                 motion(screen: screen, keyboard: "show", frames: shown)]
     }
 
-    /// Samples from the change until the key row has been still for 100 ms.
+    /// Samples from the change until the key row has moved and then been still for 100 ms.
     @MainActor private static func sample(_ view: TerminalMetalView, accessory: UIView, row: () -> CGRect?,
                                           change: () -> Void) async throws -> [Frame] {
         guard let window = view.window, let rect = row().map({ view.convert($0, from: window) }) else {
@@ -88,10 +88,15 @@ extension AppBenchmark.Keyboard {
         while true {
             try await Task.sleep(for: .milliseconds(20))
             let frames = sampler.frames
-            let still = frames.suffix(13)
-            if frames.count > 40, still.count == 13, still.allSatisfy({ $0.keyRowTop == still.first!.keyRowTop }) { break }
+            if let first = frames.first, let last = frames.last, last.keyRowTop != first.keyRowTop,
+               let still = frames.last(where: { $0.keyRowTop != last.keyRowTop }).flatMap({ moving in
+                   frames.first { $0.time > moving.time }
+               }), last.time - still.time >= 0.1 { break }
             guard CACurrentMediaTime() < deadline else {
-                throw Failure("The key row didn't come to rest within 3 s, after \(frames.count) frames.")
+                let tops = frames.suffix(6).map { String(format: "%.1f", $0.keyRowTop) }.joined(separator: ", ")
+                let span = (frames.last?.time ?? 0) - (frames.first?.time ?? 0)
+                throw Failure("The key row didn't come to rest within 3 s: \(frames.count) frames over "
+                              + String(format: "%.2f s", span) + " from \(sampler.ticks) ticks, ending \(tops).")
             }
         }
         return sampler.frames
@@ -104,6 +109,7 @@ extension AppBenchmark.Keyboard {
         let row: CGRect
         let accessory: UIView
         var frames: [Frame] = []
+        var ticks = 0
 
         init(view: TerminalMetalView, row: CGRect, accessory: UIView) {
             self.view = view
@@ -112,14 +118,17 @@ extension AppBenchmark.Keyboard {
         }
 
         func sample() {
-            guard let keys = accessory.window, let window = view.window,
-                  let scene = window.windowScene?.coordinateSpace else { return }
+            ticks += 1
+            guard let window = view.window, let scene = window.windowScene?.coordinateSpace else { return }
             func presented(_ layer: CALayer, _ rect: CGRect, in window: UIWindow) -> CGRect {
                 let shown = layer.presentation() ?? layer
                 return window.convert(shown.convert(rect, to: window.layer.presentation() ?? window.layer), to: scene)
             }
-            frames.append(Frame(time: CACurrentMediaTime(),
-                                keyRowTop: presented(accessory.layer, accessory.bounds, in: keys).minY,
+            // What the key row covers ends at the screen's bottom, and UIKit takes the key row out of the
+            // keyboard's window once it has left the screen.
+            let bottom = scene.bounds.maxY
+            let keyRowTop = accessory.window.map { min(bottom, presented(accessory.layer, accessory.bounds, in: $0).minY) }
+            frames.append(Frame(time: CACurrentMediaTime(), keyRowTop: keyRowTop ?? bottom,
                                 rowBottom: presented(view.layer, row, in: window).maxY))
         }
     }
