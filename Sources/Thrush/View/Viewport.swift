@@ -1,8 +1,9 @@
 import ThrushCore
 
 /// The view onto the terminal's lines: history above the screen, the inset that covers the canvas's
-/// bottom, and the position where the grid's top sits. The person scrolls, live follows and reading
-/// keeps, as docs/design/scrolling.md describes. Every length is in device pixels.
+/// bottom, and the position where the grid's top sits. Only a scroll moves the position. When anything
+/// else changes, a view at the latest stays there and otherwise your place holds, as
+/// docs/design/scrolling.md describes. Every length is in device pixels.
 ///
 /// Cell indexes in this type include retained history. Only the native view deals in viewport coordinates.
 struct Viewport {
@@ -43,7 +44,8 @@ struct Viewport {
     private var rise: Int { max(0, outputRows * rowHeight - uncovered) }
     private var contentEnd: Int { screenTop + rise }
 
-    var live: ClosedRange<Int> {
+    /// The positions that show the newest output with its cursor.
+    var latest: ClosedRange<Int> {
         let cursorTop = (source?.cursorRow ?? 0) * rowHeight
         guard rise > cursorTop else { return screenTop + rise...screenTop + rise }
         // The cursor wins, anywhere from the screen's top down that keeps it in view.
@@ -51,7 +53,7 @@ struct Viewport {
         return screenTop + lowest...screenTop + cursorTop
     }
 
-    var isReading: Bool { distance(from: position, to: live) > rowHeight / 2 }
+    var isAtLatest: Bool { distance(from: position, to: latest) <= rowHeight / 2 }
     /// How far the position sits below the screen's top.
     var lift: Int { max(0, position - screenTop) }
     /// Rows the drawing shows above the screen, counted from its bottom.
@@ -74,29 +76,29 @@ struct Viewport {
     mutating func layout(height: Int, rowHeight: Int, padding: Int) {
         let rowHeight = max(1, rowHeight)
         guard height != self.height || rowHeight != self.rowHeight || padding != self.padding else { return }
-        let keeps = isKeeping
+        let holds = holdsPlace
         position = position * rowHeight / self.rowHeight
         (self.height, self.rowHeight, self.padding) = (height, rowHeight, padding)
-        settle(keeping: keeps)
+        settle(holdingPlace: holds)
     }
 
     mutating func setInset(_ inset: Int) {
         guard inset != self.inset else { return }
-        let keeps = isKeeping
+        let holds = holdsPlace
         self.inset = max(0, inset)
-        settle(keeping: keeps)
+        settle(holdingPlace: holds)
     }
 
     /// The content changes.
     mutating func display(_ next: Terminal.Snapshot) {
         guard let old = source, old.isAlternate == next.isAlternate else { return switchScreen(to: next) }
-        let keeps = isKeeping
-        let line = lineAtTop
+        let holds = holdsPlace
+        let place = lineAtTop
         source = next
         measure()
-        var row = line.row
+        var row = place.row
         if old.size != next.size {
-            if keeps || absoluteSelection != nil {
+            if holds || absoluteSelection != nil {
                 let before = Lines(old), after = Lines(next, numberedLike: before)
                 func find(_ cell: Cell) -> Cell? { after.cell(of: cell, from: before, nearest: true) }
                 row = find(.init(row: row, column: 0))?.row
@@ -113,7 +115,7 @@ struct Viewport {
                 absoluteSelection = min(shifted.headRow, shifted.anchorRow) >= 0 ? shifted : nil
             }
         }
-        keep(line, at: row, keeping: keeps, from: old)
+        restore(place, at: row, holdingPlace: holds, from: old)
     }
 
     mutating func replace(_ next: Terminal.Snapshot, archivingMainScreen: Bool = false) {
@@ -126,22 +128,22 @@ struct Viewport {
             return
         }
         // Serialized replay has its own history indexes. Identify surviving rows by their logical text.
-        let keeps = isKeeping
-        guard let old = source, old.isAlternate == next.isAlternate, keeps || absoluteSelection != nil else {
+        let holds = holdsPlace
+        guard let old = source, old.isAlternate == next.isAlternate, holds || absoluteSelection != nil else {
             return switchScreen(to: next)
         }
 
         let before = Lines(old), after = Lines(next, numberedLike: before)
         func find(_ cell: Cell) -> Cell? { after.cell(of: cell, from: before, nearest: false) }
-        let line = lineAtTop
+        let place = lineAtTop
         let previousRange = absoluteSelection
         let previousText = selection.map { text(in: $0) }
         source = next
         measure()
         absoluteSelection = nil
-        let row = find(.init(row: line.row, column: 0))?.row
-            ?? after.nearestSurvivingRow(to: before.lineAtRow[min(line.row, before.lineAtRow.count - 1)], from: before, nearest: false) ?? 0
-        keep(line, at: row, keeping: keeps, from: old)
+        let row = find(.init(row: place.row, column: 0))?.row
+            ?? after.nearestSurvivingRow(to: before.lineAtRow[min(place.row, before.lineAtRow.count - 1)], from: before, nearest: false) ?? 0
+        restore(place, at: row, holdingPlace: holds, from: old)
 
         guard let previousRange, let previousText, let a = find(previousRange.anchor), let b = find(previousRange.head),
               (previousRange.anchor <= previousRange.head) == (a <= b) else { return }
@@ -199,55 +201,57 @@ struct Viewport {
     /// Where a scroll that stops at `target` settles.
     func resting(at target: Int) -> Int {
         let target = clamp(target, to: range(programTakesScrolling: isScrolling && staysOnScreen))
-        return distance(from: target, to: live) > rowHeight / 2 ? target : clamp(target, to: live)
+        return distance(from: target, to: latest) > rowHeight / 2 ? target : clamp(target, to: latest)
     }
 
     /// Does nothing when no scroll is in progress.
     mutating func endScroll() {
         guard isScrolling else { return }
         (isScrolling, passes) = (false, false)
-        settle(keeping: isReading)
+        settle(holdingPlace: !isAtLatest)
     }
 
-    /// Ends any scroll, then moves the least distance into live.
-    mutating func follow() {
+    /// Typing and the Latest button: ends any scroll, then moves the least distance into the latest.
+    mutating func scrollToLatest() {
         (isScrolling, passes) = (false, false)
-        settle(keeping: false)
+        settle(holdingPlace: false)
     }
 
     // MARK: Rules
 
-    private var isKeeping: Bool { isScrolling || isReading }
+    /// A scroll in progress or a view away from the latest holds its place. Otherwise the view stays at the latest.
+    private var holdsPlace: Bool { isScrolling || !isAtLatest }
 
     /// The content's top in absolute rows: history's oldest row, or a full-screen page's first.
     private var firstRow: Int { (source?.history.count ?? 0) - historyCount }
 
-    /// The line at the canvas's top, in absolute rows, and how far into it the canvas's top sits.
+    /// Your place: the line at the canvas's top, in absolute rows, and how far into it the canvas's top sits.
     private var lineAtTop: (row: Int, part: Int) { (firstRow + position / rowHeight, position % rowHeight) }
 
-    /// After the content changes, puts `line`, now at absolute `row`, back at the canvas's top.
-    private mutating func keep(_ line: (row: Int, part: Int), at row: Int, keeping: Bool, from old: Terminal.Snapshot) {
+    /// After the content changes, puts `place`, now at absolute `row`, back at the canvas's top.
+    private mutating func restore(_ place: (row: Int, part: Int), at row: Int, holdingPlace: Bool, from old: Terminal.Snapshot) {
         // A full-screen page's lines are its rows, so the position holds still as the program scrolls it.
-        if keeping, !old.isAlternate {
-            // With no history left, a reader in history is live.
-            guard line.row >= old.history.count || historyCount > 0 else { return settle(keeping: false) }
-            position = max(0, (row - firstRow) * rowHeight + line.part)
+        if holdingPlace, !old.isAlternate {
+            // With no history left, a place in history is gone, so the view goes to the latest.
+            guard place.row >= old.history.count || historyCount > 0 else { return settle(holdingPlace: false) }
+            position = max(0, (row - firstRow) * rowHeight + place.part)
         }
-        settle(keeping: keeping)
+        settle(holdingPlace: holdingPlace)
     }
 
-    private mutating func settle(keeping: Bool) {
-        position = keeping ? clamp(position, to: 0...contentEnd) : clamp(position, to: live)
+    /// The rule: your place holds within the content, and otherwise the view moves the least distance into the latest.
+    private mutating func settle(holdingPlace: Bool) {
+        position = holdingPlace ? clamp(position, to: 0...contentEnd) : clamp(position, to: latest)
     }
 
-    /// The other screen replaces the content, so any scroll ends and live follows from its top.
+    /// The other screen replaces the content and your place with it, so any scroll ends and the view goes to the latest from its top.
     private mutating func switchScreen(to next: Terminal.Snapshot) {
         source = next
         measure()
         absoluteSelection = nil
         unpassed = 0
         position = screenTop
-        follow()
+        scrollToLatest()
     }
 
     private mutating func measure() {

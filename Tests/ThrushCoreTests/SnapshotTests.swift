@@ -265,14 +265,14 @@ import ThrushFixtures
     terminal.resize(to: .init(columns: 8, rows: 5))
     let taller = terminal.snapshot()
 
-    // At the live edge, the rows above are the history the taller grid pulls back.
-    let live = held.viewport(rowsFromBottom: 0, extendedBy: 2)
+    // At the latest, the rows above are the history the taller grid pulls back.
+    let live = held.viewport(rowsFromBottom: 0, above: 2, below: 2)
     #expect(live.rows.map(\.text) == ["one", "two", "three", "four", "$ ", "", ""])
     #expect(live.rows.prefix(5).map(\.text) == taller.rows.map(\.text))
     #expect(live.cursorRow == taller.cursorRow && live.size == held.size)
 
     // A reader keeps the top row, and the rows below it come into view.
-    let reading = held.viewport(rowsFromBottom: 1, extendedBy: 1)
+    let reading = held.viewport(rowsFromBottom: 1, above: 1, below: 1)
     #expect(reading.rows.map(\.text) == ["one", "two", "three", "four", "$ "])
     #expect(reading.cursorRow == 4 && reading.cursorVisible)
 }
@@ -287,7 +287,7 @@ import ThrushFixtures
     #expect(alternate.isAlternate && alternate.history.map(\.text) == ["alt 1", "alt 2"])
 
     for offset in [0, 2] {
-        let extended = alternate.viewport(rowsFromBottom: offset, extendedBy: 2)
+        let extended = alternate.viewport(rowsFromBottom: offset, above: 2, below: 2)
         #expect(extended.rows.map(\.text) == ["", "", "alt 3", "alt 4", "alt 5", "", ""])
         #expect(extended.cursorRow == alternate.cursorRow + 2 && extended.cursorVisible)
     }

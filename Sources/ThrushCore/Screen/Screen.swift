@@ -116,16 +116,16 @@ extension Terminal {
             return result
         }
 
-        /// Adds `count` rows above and below a viewport, as a taller grid can bring them into view,
-        /// so a view can draw them before the program answers the resize. Blank rows stand in for
-        /// rows the transcript doesn't have yet. The alternate screen shows none of its history, as
-        /// in ``viewport(rowsFromBottom:)``, so blank rows surround it. The size stays the program's.
-        package func viewport(rowsFromBottom offset: Int, extendedBy count: Int) -> Self {
+        /// Adds rows `above` and `below` a viewport, as a taller grid or a view resting between rows can
+        /// bring them into view, so a view can draw them before the program answers a resize. Blank rows
+        /// stand in for rows the transcript doesn't have yet. The alternate screen shows none of its
+        /// history, as in ``viewport(rowsFromBottom:)``, so blank rows surround it. The size stays the program's.
+        package func viewport(rowsFromBottom offset: Int, above: Int, below: Int) -> Self {
             let shown = isAlternate ? 0 : history.count
-            let first = history.count - min(max(0, offset), shown) - count
+            let first = history.count - min(max(0, offset), shown) - above
             let lines = (history.count - shown)..<(history.count + rows.count)
             var result = self
-            result.rows = (first..<(first + rows.count + 2 * count)).map { index in
+            result.rows = (first..<(first + rows.count + above + below)).map { index in
                 lines.contains(index) ? row(atAbsoluteIndex: index) : Row(columns: size.columns, generation: 0)
             }
             result.cursorRow += history.count - first

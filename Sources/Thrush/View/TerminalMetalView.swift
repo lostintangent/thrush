@@ -868,7 +868,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #if os(iOS)
         let around = heldRowsAround
         if around > 0, let source = viewport.source {
-            return (source.viewport(rowsFromBottom: viewport.offset, extendedBy: around), selection.map {
+            return (source.viewport(rowsFromBottom: viewport.offset, above: around, below: around), selection.map {
                 Selection(anchorRow: $0.anchorRow + around, anchorColumn: $0.anchorColumn,
                           headRow: $0.headRow + around, headColumn: $0.headColumn)
             })

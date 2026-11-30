@@ -383,10 +383,10 @@ private func topLine(_ viewport: Viewport) -> String? {
     viewport.source?.viewport(rowsFromBottom: viewport.offset).rows[viewport.lift / viewport.rowHeight].text
 }
 
-@Test func liveShowsTheContentsEndAboveTheKeyboard() {
+@Test func latestShowsTheContentsEndAboveTheKeyboard() {
     var terminal = shell()
     var viewport = phone(terminal)
-    #expect(viewport.lift == keyboard && !viewport.isReading)
+    #expect(viewport.lift == keyboard && viewport.isAtLatest)
     #expect(topLine(viewport) == "row 40")
     viewport.setInset(0)
     #expect(viewport.lift == 0 && topLine(viewport) == "row 21")
@@ -394,7 +394,7 @@ private func topLine(_ viewport: Viewport) -> String? {
     terminal = agent()
     viewport = phone(terminal)
     // The footer's last row ends at the keyboard's top.
-    #expect(viewport.position == 390 - 210 && !viewport.isReading)
+    #expect(viewport.position == 390 - 210 && viewport.isAtLatest)
 }
 
 @Test func vimsCursorWinsUntilItsStatusLineFitsThenTheViewRisesOnce() {
@@ -413,10 +413,10 @@ private func topLine(_ viewport: Viewport) -> String? {
     #expect(viewport.position == 190)
     _ = terminal.write("\u{1b}[40;1H:".utf8)
     viewport.display(terminal.snapshot())
-    #expect(viewport.position == 190 && !viewport.isReading)
+    #expect(viewport.position == 190 && viewport.isAtLatest)
 }
 
-@Test func aHiddenCursorMovingWithinLiveLeavesTheViewStill() {
+@Test func aHiddenCursorMovingWithinTheLatestLeavesTheViewStill() {
     var terminal = Terminal(size: .init(columns: 20, rows: 40))
     _ = terminal.write("\u{1b}[?1049h\u{1b}[?25l".utf8)
     for row in 0..<40 { _ = terminal.write("\u{1b}[\(row + 1);1Hcpu \(row)".utf8) }
@@ -425,7 +425,7 @@ private func topLine(_ viewport: Viewport) -> String? {
     for row in [16, 0, 16, 0] {
         _ = terminal.write("\u{1b}[\(row + 1);1H".utf8)
         viewport.display(terminal.snapshot())
-        #expect(viewport.position == 0 && !viewport.isReading, "Cursor at row \(row)")
+        #expect(viewport.position == 0 && viewport.isAtLatest, "Cursor at row \(row)")
     }
 }
 
@@ -435,14 +435,14 @@ private func topLine(_ viewport: Viewport) -> String? {
     _ = terminal.write("\u{1b}[H\u{1b}[2J$ ".utf8)
     viewport.display(terminal.snapshot())
     let screenTop = viewport.historyCount * 10
-    #expect(viewport.position == screenTop && !viewport.isReading)
+    #expect(viewport.position == screenTop && viewport.isAtLatest)
     viewport.scroll(by: 50)
     #expect(viewport.position == screenTop)
     viewport.scroll(by: -50)
-    #expect(viewport.position == screenTop - 50 && viewport.isReading)
+    #expect(viewport.position == screenTop - 50 && !viewport.isAtLatest)
 }
 
-@Test func outputKeepsTheLineUnderAScrollAndAShortPullSettlesLive() {
+@Test func outputHoldsTheLineUnderAScrollAndAShortPullSettlesAtTheLatest() {
     var terminal = shell(rows: 10, lines: 30)
     var viewport = phone(terminal, inset: 0)
     #expect(viewport.position == 210)
@@ -452,20 +452,20 @@ private func topLine(_ viewport: Viewport) -> String? {
     viewport.display(terminal.snapshot())
     #expect(viewport.position == 150 && topLine(viewport) == "row 15")
     viewport.endScroll()
-    #expect(viewport.position == 150 && viewport.isReading)
+    #expect(viewport.position == 150 && !viewport.isAtLatest)
 
     viewport.beginScroll(toward: 1, programTakesScrolling: false)
     viewport.scroll(to: 236)
     #expect(viewport.resting(at: 236) == 240 && viewport.resting(at: 234) == 234)
     viewport.endScroll()
-    #expect(viewport.position == 240 && !viewport.isReading)
+    #expect(viewport.position == 240 && viewport.isAtLatest)
 }
 
 @Test func aScrollOverTheScreenStopsAtItsEdgeAndTheNextPasses() {
     let terminal = agent(mouse: true)
     var viewport = phone(terminal)
     #expect(viewport.scroll(by: -250, programTakesScrolling: true) == 0)
-    #expect(viewport.position == 0 && viewport.isReading)
+    #expect(viewport.position == 0 && !viewport.isAtLatest)
 
     viewport.beginScroll(toward: -25, programTakesScrolling: true)
     #expect(viewport.passes)
@@ -495,7 +495,7 @@ private func topLine(_ viewport: Viewport) -> String? {
     #expect(viewport.position == 130)
 }
 
-@Test func aScreenSwitchEndsTheScrollAndFollowsFromTheNewScreensTop() {
+@Test func aScreenSwitchEndsTheScrollAndGoesToTheLatestFromTheNewScreensTop() {
     var terminal = shell()
     var viewport = phone(terminal)
     viewport.beginScroll(toward: -1, programTakesScrolling: false)
@@ -507,7 +507,7 @@ private func topLine(_ viewport: Viewport) -> String? {
     #expect(!viewport.isScrolling && viewport.position == 380 - 210)
     _ = terminal.write("\u{1b}[?1049l".utf8)
     viewport.display(terminal.snapshot())
-    #expect(viewport.lift == keyboard && !viewport.isReading)
+    #expect(viewport.lift == keyboard && viewport.isAtLatest)
 }
 
 @Test func aScrollEndsOnce() {
@@ -516,43 +516,43 @@ private func topLine(_ viewport: Viewport) -> String? {
     viewport.scroll(to: 100)
     viewport.endScroll()
     viewport.endScroll()
-    #expect(viewport.position == 100 && viewport.isReading)
+    #expect(viewport.position == 100 && !viewport.isAtLatest)
     viewport.beginScroll(toward: -1, programTakesScrolling: false)
-    viewport.follow()
-    #expect(!viewport.isScrolling && !viewport.isReading)
+    viewport.scrollToLatest()
+    #expect(!viewport.isScrolling && viewport.isAtLatest)
     viewport.endScroll()
-    #expect(!viewport.isReading)
+    #expect(viewport.isAtLatest)
 }
 
-@Test func hidingTheKeyboardKeepsAReaderInHistoryAndBringsOneOverTheScreenLive() {
+@Test func hidingTheKeyboardHoldsAPlaceInHistoryAndBringsOneOverTheScreenToTheLatest() {
     var viewport = phone(shell())
     viewport.scroll(by: -140)
-    #expect(viewport.position == 260 && viewport.isReading)
+    #expect(viewport.position == 260 && !viewport.isAtLatest)
     viewport.setInset(0)
-    #expect(viewport.position == 210 && !viewport.isReading)
+    #expect(viewport.position == 210 && viewport.isAtLatest)
 
     viewport.setInset(keyboard)
     viewport.scroll(by: -300)
     viewport.setInset(0)
-    #expect(viewport.position == 100 && viewport.isReading)
+    #expect(viewport.position == 100 && !viewport.isAtLatest)
 }
 
-@Test func aFullScreenPageHoldsStillUnderAReaderWhileTheProgramScrollsIt() {
+@Test func aFullScreenPageHoldsStillUnderAPlaceWhileTheProgramScrollsIt() {
     var terminal = agent()
     var viewport = phone(terminal)
     viewport.scroll(by: -180, programTakesScrolling: true)
-    #expect(viewport.position == 0 && viewport.isReading)
+    #expect(viewport.position == 0 && !viewport.isAtLatest)
     _ = terminal.write("\u{1b}[1;36r\u{1b}[36;1H".utf8)
     for i in 0..<5 {
         _ = terminal.write("\nreply \(i)\u{1b}[37;3H".utf8)
         _ = terminal.write("\u{1b}[36;1H".utf8)
         viewport.display(terminal.snapshot())
-        #expect(viewport.position == 0 && viewport.isReading)
+        #expect(viewport.position == 0 && !viewport.isAtLatest)
     }
     #expect(topLine(viewport) == "turn 5")
 }
 
-@Test func aResizeThatEditsTheTopLineKeepsTheReaderNearIt() {
+@Test func aResizeThatEditsTheTopLineHoldsThePlaceNearIt() {
     var old = Terminal(size: .init(columns: 20, rows: 4))
     for i in 0..<24 { _ = old.write("Line \(i)\r\n".utf8) }
     var viewport = Viewport()
