@@ -275,6 +275,11 @@ import ThrushFixtures
     let reading = held.viewport(rowsFromBottom: 1, above: 1, below: 1)
     #expect(reading.rows.map(\.text) == ["one", "two", "three", "four", "$ "])
     #expect(reading.cursorRow == 4 && reading.cursorVisible)
+
+    // A view resting between rows draws one more row on one side only.
+    let resting = held.viewport(rowsFromBottom: 1, above: 0, below: 1)
+    #expect(resting.rows.map(\.text) == ["two", "three", "four", "$ "])
+    #expect(resting.cursorRow == 3 && resting.size == held.size)
 }
 
 @Test func extendedViewportShowsNoAlternateScreenHistory() {
@@ -287,9 +292,9 @@ import ThrushFixtures
     #expect(alternate.isAlternate && alternate.history.map(\.text) == ["alt 1", "alt 2"])
 
     for offset in [0, 2] {
-        let extended = alternate.viewport(rowsFromBottom: offset, above: 2, below: 2)
-        #expect(extended.rows.map(\.text) == ["", "", "alt 3", "alt 4", "alt 5", "", ""])
-        #expect(extended.cursorRow == alternate.cursorRow + 2 && extended.cursorVisible)
+        let extended = alternate.viewport(rowsFromBottom: offset, above: 1, below: 3)
+        #expect(extended.rows.map(\.text) == ["", "alt 3", "alt 4", "alt 5", "", "", ""])
+        #expect(extended.cursorRow == alternate.cursorRow + 1 && extended.cursorVisible)
     }
 }
 
