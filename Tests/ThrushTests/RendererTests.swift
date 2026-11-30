@@ -57,7 +57,8 @@ private struct OffscreenTerminal {
     }
 
     func draw(_ snapshot: Terminal.Snapshot, theme: TerminalTheme, width: Int = Probe.canvasWidth, offset: Int = 0,
-              selection: TerminalMetalView.Selection? = nil, links: [RowLinks] = [], blinkOpacity: Float = 1) throws -> Pixels {
+              selection: TerminalMetalView.Selection? = nil, links: [RowLinks] = [], showsCursor: Bool = true,
+              focused: Bool = true, blinkOpacity: Float = 1) throws -> Pixels {
         view.theme = theme
         let height = Probe.canvasHeight
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width,
@@ -73,7 +74,7 @@ private struct OffscreenTerminal {
         attachment.clearColor = view.clearColor
         let frame = try renderer.encode(snapshot: snapshot, metrics: .init(scale: 2), theme: view.resolvedTheme,
                                         pass: pass, offset: offset, selection: selection, links: links,
-                                        blinkOpacity: blinkOpacity)
+                                        showsCursor: showsCursor, focused: focused, blinkOpacity: blinkOpacity)
 
         let size = width * height * 4
         let memory = try #require(device.makeBuffer(length: size, options: .storageModeShared))
@@ -470,6 +471,47 @@ func cursorShapeMovesWithItsSnapshot() async throws {
     // Submit the retained old snapshot after the newer one. Its H and block must return together.
     let retained = try host.draw(first, theme: theme)
     #expect(retained.bytes == block.bytes)
+}
+
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func unfocusedBlockCursorOutlinesItsCellAndLeavesTheGlyphsColors() async throws {
+    let host = try await OffscreenTerminal()
+    var theme = TerminalTheme.dark
+    theme.cursor = .init(red: 130, green: 32, blue: 48)
+    theme.cursorInk = .init(red: 255, green: 224, blue: 0)
+    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    _ = terminal.write(("H" + escape + "1;1H").utf8)
+    let block = terminal.snapshot()
+
+    // A 1 pt ring just inside the cell takes the cursor's color, and every other pixel is drawn as if no
+    // cursor were there, so the H keeps its ink and its cell its canvas.
+    let outlined = try host.draw(block, theme: theme, focused: false)
+    let uncovered = try host.draw(block, theme: theme, showsCursor: false)
+    let cell = (x: Probe.edges[0]..<Probe.edges[1], y: Probe.top..<(Probe.top + Probe.height))
+    func ring(_ x: Int, _ y: Int) -> Bool {
+        cell.x.contains(x) && cell.y.contains(y)
+            && (x - cell.x.lowerBound < 2 || cell.x.upperBound - x <= 2 || y - cell.y.lowerBound < 2 || cell.y.upperBound - y <= 2)
+    }
+    var stray = 0
+    for y in 0..<Probe.canvasHeight {
+        for x in 0..<Probe.canvasWidth where outlined[x, y] != (ring(x, y) ? 0x822030 : uncovered[x, y]) { stray += 1 }
+    }
+    #expect(stray == 0)
+    #expect(outlined.colors(in: 0..<1).contains(0xe3eaf0))
+
+    // Inside a selection the ring takes the selection's ink, as bars and underlines do.
+    let selection = TerminalMetalView.Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 0)
+    let selected = try host.draw(block, theme: theme, selection: selection, focused: false)
+    #expect(selected[Probe.edges[0], Probe.top] == 0xf8fbfe)
+    #expect(selected[Probe.edges[0] + 4, Probe.top + 4] == 0x466b85)
+
+    // Bars and underlines draw the same either way.
+    for shape in ["6", "4"] {
+        _ = terminal.write((escape + shape + " q").utf8)
+        let snapshot = terminal.snapshot()
+        #expect(try host.draw(snapshot, theme: theme, focused: false).bytes == host.draw(snapshot, theme: theme).bytes)
+    }
 }
 
 @MainActor

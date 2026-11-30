@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Capture the active and visibly inactive Mac connection indicators in both appearances."""
+"""Capture the active and visibly inactive Mac connection indicators in both appearances, and the block
+cursor that follows each one, solid while the window takes typing and outlined while it doesn't."""
 import argparse
 from contextlib import contextmanager
 import json
+import math
 import os
 from pathlib import Path
 import signal
@@ -16,7 +18,7 @@ from urllib.request import urlopen
 # Runners in mac/ and iphone/ import their modules from Tests/E2E.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import harness
-from harness import HERE, advance, application, save, wait
+from harness import HERE, Capture, advance, application, edges, save, wait
 import spinner
 
 
@@ -68,6 +70,26 @@ def focus_helper(path, process):
             os.kill(pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
+
+
+def check_cursor(image, state, appearance, focused):
+    """A focused block fills its cell in the cursor's color. An unfocused one rings the cell a point thick and
+    leaves its middle, a point and a pixel clear of each edge, without that color."""
+    pixels = Capture(image, appearance)
+    scale, _ = spinner.grid_pixels(state, pixels)
+    left, top, right, bottom = (v * scale for v in edges(state["cursorCellFrame"]))
+    ink = pixels.matches("cursor")
+
+    def inked(inset):
+        xs = range(math.ceil(left + inset), math.floor(right - inset))
+        ys = range(math.ceil(top + inset), math.floor(bottom - inset))
+        return sum(pixels.pixels[y * pixels.width + x] in ink for y in ys for x in xs) / (len(xs) * len(ys))
+
+    cell, middle = inked(0), inked(scale + 1)
+    if not (cell >= .9 if focused else .15 <= cell <= .6 and middle == 0):
+        raise ValueError(f"The {'focused' if focused else 'unfocused'} block cursor inks {cell:.0%} of its cell "
+                         f"and {middle:.0%} of its middle.")
+    return dict(cursorCellInk=round(cell, 3), cursorMiddleInk=round(middle, 3))
 
 
 def capture(out, label, path, process, appearance, focus_pid, waiting, helper=None, closed=None):
@@ -144,6 +166,7 @@ def main():
                             paused, live = (before, after) if opening else (after, before)
                             results[name + "-" + label] = spinner.measure(*paused, appearance, row, column, ax_label)
                             results[name + "-" + label].update(spinner.compare(*paused, *live, appearance))
+                            results[name + "-" + label].update(check_cursor(*live, appearance, label == "active"))
                 except (OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError) as error:
                     errors[name] = str(error)
                 save(out / "cursor-spinners.json", dict(samples=results, errors=errors))

@@ -54,10 +54,11 @@ final class MetalRenderer {
     /// Encode one frame. Every row, with its cursor, selection and links, sits `offset` pixels above its place,
     /// and the frame draws each row that crosses the canvas less its padding. Blinking ink takes `blinkOpacity`,
     /// so a blink reuses every cached row. `links` holds each row's found addresses and engaged link, which its
-    /// cells' styles don't carry.
+    /// cells' styles don't carry. Unless `focused`, a block cursor outlines its cell and leaves the glyph's colors.
     func encode(snapshot: Terminal.Snapshot?, metrics: GridMetrics, theme: TerminalTheme,
                 pass: MTLRenderPassDescriptor, offset: Int = 0, selection: TerminalMetalView.Selection? = nil,
-                links: [RowLinks] = [], showsCursor: Bool = true, blinkOpacity: Float = 1) throws -> Prepared {
+                links: [RowLinks] = [], showsCursor: Bool = true, focused: Bool = true,
+                blinkOpacity: Float = 1) throws -> Prepared {
         guard let target = pass.colorAttachments[0].texture else { throw RendererFailure.missingRenderTarget }
         let viewport = CGSize(width: target.width, height: target.height)
         // Rows keep color tokens, so a theme or program color change rebuilds only this table.
@@ -130,6 +131,12 @@ final class MetalRenderer {
                     let selected = selection?.columns(in: snapshot.cursorRow, width: count)?.overlaps(x..<(x + max(1, row[x].width))) == true
                     let cursorPaint = selected ? Paint.selectionInk : Paint.cursor
                     switch snapshot.cursorShape {
+                    case .block where !focused:
+                        let edge = max(1, Float(metrics.scale.rounded()))
+                        builder.fill(x: left, y: 0, width: right - left, height: edge, color: cursorPaint)
+                        builder.fill(x: left, y: height - edge, width: right - left, height: edge, color: cursorPaint)
+                        builder.fill(x: left, y: edge, width: edge, height: height - 2 * edge, color: cursorPaint)
+                        builder.fill(x: right - edge, y: edge, width: edge, height: height - 2 * edge, color: cursorPaint)
                     case .block:
                         let marks = links.indices.contains(snapshot.cursorRow) ? links[snapshot.cursorRow] : RowLinks()
                         try builder.cell(row[x], column: x, availableWidth: count - x, underCursor: true, selected: selected,

@@ -245,6 +245,11 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     private(set) var inputAvailability: InputAvailability = .live
     var acceptsTerminalInput: Bool { inputAvailability != .blocked }
+    /// Whether the view draws as the one keystrokes reach. On Mac, ``TerminalView`` sets it from the focus
+    /// programs hear, and an unfocused view outlines a block cursor.
+    var drawsFocused = true {
+        didSet { if drawsFocused != oldValue { invalidateFrame() } }
+    }
     private var cursorSpinner: CursorSpinner?
     var onDisplacedTap: (() -> Void)? {
         didSet {
@@ -897,6 +902,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                                             pass: pass, offset: drawnOffset, selection: drawnSelection,
                                             links: drawn.map(drawnLinks) ?? [],
                                             showsCursor: acceptsTerminalInput && cursorSpinner == nil,
+                                            focused: drawsFocused,
                                             blinkOpacity: reducesMotion ? 1 : textBlink.opacity)
             let submitted = CACurrentMediaTime()
             let first = snapshot != nil && !hasSubmittedContent

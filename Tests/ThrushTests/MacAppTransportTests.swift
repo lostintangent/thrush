@@ -80,6 +80,26 @@ import Testing
     #expect(await transport.closes == 1)
 }
 
+// A window that isn't key takes no typing, so the program hears that it lost focus and the cursor shows it.
+@MainActor @Test func macViewInAWindowThatIsNotKeyDrawsUnfocused() async throws {
+    _ = NSApplication.shared
+    let session = TerminalSession(openTransport: { _ in ControlledTransport() })
+    let hostingView = NSHostingView(rootView: SessionTestView(session: session, shown: true))
+    hostingView.sizingOptions = []
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
+                          styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = hostingView
+    window.orderFront(nil)
+    defer { window.close() }
+    hostingView.layoutSubtreeIfNeeded()
+
+    try await waitForView("the mounted view") { terminal(in: hostingView) != nil }
+    let view = try #require(terminal(in: hostingView))
+    try await waitForView("the unfocused cursor") { !view.drawsFocused }
+    try await session.close()
+}
+
 @MainActor @Test func shellThatOpensDuringTheSpinnerWaitLeavesNoSpinner() async throws {
     _ = NSApplication.shared
     let transport = ControlledTransport()

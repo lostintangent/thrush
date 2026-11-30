@@ -211,9 +211,12 @@ import ThrushCore
             if starting, let measured = metalView?.gridSize { resize(measured) }
         }
 
-        /// Programs that set mode 1004 hear whether keystrokes reach this view.
+        /// Programs that set mode 1004 hear whether keystrokes reach this view, and on Mac its cursor shows it.
         private func updateFocus() {
             let focused = active && canvas?.hasKeyboardFocus == true
+            #if os(macOS)
+            metalView?.drawsFocused = focused
+            #endif
             guard focused != reportedFocus, let session = view?.session else { return }
             reportedFocus = focused
             // A detached or reconnecting shell hears the current focus from its replay instead.
