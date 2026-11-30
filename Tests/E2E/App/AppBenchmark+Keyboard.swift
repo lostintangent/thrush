@@ -55,7 +55,7 @@ extension AppBenchmark.Keyboard {
         try await type("\n")
         try await settle(view) { view.snapshot?.cursorRow == rows - 3 }
         motions += try await hideAndShow(view, screen: "footer") { view.cellFrameInWindow(row: rows - 1, column: 0) }
-        return Keyboard(motions: motions)
+        return Self(motions: motions)
     }
 
     @MainActor private static func hideAndShow(_ view: TerminalMetalView, screen: String,
