@@ -75,7 +75,7 @@ extension AppBenchmark {
         }
 
         /// Waits until focusing the input has stopped moving the layout and the screen has taken the grid
-        /// it settled on. Otherwise the keyboard's resize can land between an echo and the frame that draws it.
+        /// it settled on. Otherwise the keyboard's lift can land between an echo and the frame that draws it.
         @MainActor private static func settle(_ view: TerminalMetalView) async throws {
             struct Layout: Equatable {
                 var frame: CGRect
@@ -88,14 +88,15 @@ extension AppBenchmark {
                 let frame = view.convert(view.bounds, to: nil)
                 var ready = view.gridSize != nil && view.gridSize == view.snapshot?.size
                 #if os(iOS)
-                // The keyboard covers at least the input's accessory row. While it moves, the view keeps its
-                // earlier height under the keyboard, and it ends where the keyboard begins once the grid follows.
+                // The keyboard covers at least the input's accessory row, and once it has risen the screen has
+                // lifted the cursor above it.
                 var keyboard: CGRect?
                 if let root = view.window?.rootViewController?.viewIfLoaded,
                    root.keyboardLayoutGuide.layoutFrame.height > root.safeAreaInsets.bottom + 1 {
                     keyboard = root.convert(root.keyboardLayoutGuide.layoutFrame, to: nil)
                 }
-                ready = ready && keyboard.map { abs(frame.maxY - $0.minY) <= 1 } == true
+                let cursor = view.cursorCellFrameInWindow
+                ready = ready && keyboard.map { cursor.map(\.maxY) ?? 0 <= $0.minY + 1 } == true
                 #else
                 let keyboard: CGRect? = nil
                 #endif
@@ -121,7 +122,8 @@ extension AppBenchmark {
                 }
                 guard now < deadline else {
                     func describe(_ size: Terminal.Size?) -> String { size.map { "\($0.columns)×\($0.rows)" } ?? "none" }
-                    let edge = next.keyboard.map { "keyboard top \($0.minY), view bottom \(next.frame.maxY)" } ?? "no keyboard"
+                    let cursor = view.cursorCellFrameInWindow.map { "\($0.maxY)" } ?? "hidden"
+                    let edge = next.keyboard.map { "keyboard top \($0.minY), cursor bottom \(cursor)" } ?? "no keyboard"
                     throw Failure("The layout didn't settle within 30 s of focusing the terminal: \(edge), "
                                   + "grid \(describe(next.grid)), screen \(describe(next.screen)).")
                 }

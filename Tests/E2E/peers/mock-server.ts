@@ -21,7 +21,7 @@ function buildTranscript() {
         const number = (index + 1).toString().padStart(3, "0");
         lines.push(`${esc}90m${number}${reset}  ${esc}${colors[operation]}m${operation.padEnd(8)}${reset} ${detail}`);
     }
-    lines.push(esc + "32mBuild complete." + reset, "", prompt + esc + "6 q");
+    lines.push(esc + "32mBuild complete." + reset, "", prompt);
     return lines.join("\r\n");
 }
 
