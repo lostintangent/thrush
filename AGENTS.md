@@ -27,6 +27,7 @@ The product is Thrush. The folder, the GitHub repo and anything path-like are lo
 - Benchmark reports stay out of the repository. Runs write them under `.build/benchmarks`, and the [benchmark pages](Benchmarks/README.md) keep the summary numbers with the commit they measured.
 - A change to what the iPhone view draws or how it lays out doesn't land until the iPhone rendering test passes on its branch, unless the lead agrees a failure is already on `main`. Pushes skip that test, so run it with `gh workflow run e2e.yml --ref <branch> -f test="iphone rendering"`.
 - Commit messages use the imperative mood and end with the Copilot trailers.
+- Release notes tell a short story of what people using a Thrush app will notice: one opening sentence, the key new features, then the fixes, each in a line or two. Leave out installation, which the README covers, and testing, implementation details and anything not yet checked.
 
 ## Testing
 
