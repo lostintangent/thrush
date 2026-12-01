@@ -50,6 +50,7 @@ TerminalView(
     isActive: isSelectedTab,        // false while a tab stays in the hierarchy but is hidden
     theme: .dark,                   // nil follows the system appearance
     fontSize: 15,                   // nil is 13 pt, following Dynamic Type on iPhone
+    blinksCursor: false,            // keeps the cursor solid while it takes typing
     showsKeyRow: false              // iPhone only. The row is shown by default
 )
 ```

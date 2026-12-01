@@ -49,6 +49,21 @@ extension AppBenchmark {
         let steady: Idle
     }
 
+    /// A cursor that takes typing submits a frame at each step of its blink, and none once it stops taking typing
+    /// or the person or the program holds it steady.
+    struct BlinkingCursor: Encodable {
+        let seconds: Double
+        let submissions: Int
+        let minimumSubmissions: Int
+        let maximumSubmissions: Int
+        let rowsPrepared: Int
+        let glyphUploads: Int
+        let bytesAllocated: Int
+        let unfocused: Idle
+        let preferredSteady: Idle
+        let programSteady: Idle
+    }
+
     /// A held update draws nothing until it closes, and the watchdog releases one that never does.
     struct SynchronizedOutput: Encodable {
         let submissionsWhileHeld: Int
@@ -67,6 +82,7 @@ extension AppBenchmark {
         let hiddenView: Idle
         let background: Idle
         let blink: Blink
+        let blinkingCursor: BlinkingCursor
         let synchronizedOutput: SynchronizedOutput
 
         /// Draws a fixed workload on the bare view and checks every count the row cache, glyph atlas and
@@ -99,9 +115,11 @@ extension AppBenchmark {
             let settled = try await observeIdle(view)
             try require(settled, "The settled screen")
             let blink = try await observeBlink(collector, interval: interval)
+            let prefersSteadyCursor = view.prefersNonBlinkingCursor
+            let blinkingCursor = try await observeBlinkingCursor(collector)
 
-            // Hide the drawing as a covered view does. Keep an update pending, so a view that
-            // merely suppresses its timer fails.
+            // Hide the drawing as a covered view does, with the cursor still blinking. Keep an update pending, so
+            // a view that merely suppresses its timer fails.
             view.setDrawingVisible(false)
             let hiddenView = try await observeIdle(view) {
                 _ = collector.terminal.write("\u{1b}[1;3H".utf8)
@@ -116,6 +134,10 @@ extension AppBenchmark {
                 view.display(collector.terminal)
             }
             try require(background, "The backgrounded app")
+            try await collector.observeChange {
+                view.blinksCursor = false
+                view.prefersNonBlinkingCursor = prefersSteadyCursor
+            }
             let synchronizedOutput = try await observeSynchronizedOutput(collector)
 
             var samples = collector.samples
@@ -123,7 +145,7 @@ extension AppBenchmark {
             try check(samples, rows: size.rows)
             return Drawing(workloadSHA256: collector.hash.finalize().map { String(format: "%02x", $0) }.joined(),
                            displayIntervalSeconds: interval, operations: summarize(samples, interval: interval), samples: samples, settled: settled,
-                           hiddenView: hiddenView, background: background, blink: blink,
+                           hiddenView: hiddenView, background: background, blink: blink, blinkingCursor: blinkingCursor,
                            synchronizedOutput: synchronizedOutput)
         }
 
@@ -231,6 +253,52 @@ extension AppBenchmark {
             return Blink(seconds: blinking.seconds, submissions: blinking.submissions, minimumSubmissions: minimum,
                          maximumSubmissions: maximum, rowsPrepared: rows, glyphUploads: uploads,
                          reducedMotion: reducedMotion, steady: steady)
+        }
+
+        /// Blinks the block cursor at the start of the first row and holds it steady each way a view or program can.
+        /// It leaves the cursor blinking, so the hidden view and the backgrounded app are checked with it on.
+        @MainActor private static func observeBlinkingCursor(_ collector: FrameCollector) async throws -> BlinkingCursor {
+            let view = collector.view
+            try await collector.observeChange {
+                view.prefersNonBlinkingCursor = false
+                view.blinksCursor = true
+            }
+            let allocated = view.device?.currentAllocatedSize ?? 0
+            let start = CACurrentMediaTime()
+            let blinking = try await observeIdle(view, for: 2 * CursorBlink.period)
+            let blinkFrames = collector.frames.completions(since: start)
+            // At most one frame for each step of the cycle. A loaded machine wakes late enough to fold a fade step
+            // into the next one, but each whole cycle still hides the cursor for 0.2375 s and shows it again. Either
+            // bound allows a step for a late wake.
+            let cycles = blinking.seconds / CursorBlink.period
+            let minimum = 2 * Int(cycles) - 1
+            let maximum = Int((Double(CursorBlink.steps.count) * cycles).rounded(.up)) + 1
+            let rows = blinkFrames.map(\.rowsPrepared).reduce(0, +)
+            let uploads = blinkFrames.map(\.glyphUploads).reduce(0, +)
+            let bytes = (view.device?.currentAllocatedSize ?? 0) - allocated
+            guard (minimum...maximum).contains(blinking.submissions) else {
+                throw Failure(String(format: "The blinking cursor submitted %d frames in %.3f s, outside the %d to %d its steps allow.",
+                                     blinking.submissions, blinking.seconds, minimum, maximum))
+            }
+            guard rows == 0, uploads == 0, bytes == 0 else {
+                throw Failure("The blinking cursor prepared \(rows) rows, uploaded \(uploads) glyphs and allocated \(bytes) bytes. "
+                              + "Its steps change only the cursor's opacity.")
+            }
+            try await collector.observeChange { view.drawsFocused = false }
+            let unfocused = try await observeIdle(view, for: CursorBlink.period)
+            try require(unfocused, "The cursor of an unfocused view")
+            try await collector.observeChange { view.drawsFocused = true }
+            try await collector.observeChange { view.prefersNonBlinkingCursor = true }
+            let preferredSteady = try await observeIdle(view, for: CursorBlink.period)
+            try require(preferredSteady, "The cursor under Prefer Non-Blinking Cursor")
+            view.prefersNonBlinkingCursor = false
+            try await collector.show("\u{1b}[2 q")
+            let programSteady = try await observeIdle(view, for: CursorBlink.period)
+            try require(programSteady, "A steady block cursor that the program chose")
+            try await collector.show("\u{1b}[0 q")
+            return BlinkingCursor(seconds: blinking.seconds, submissions: blinking.submissions, minimumSubmissions: minimum,
+                                  maximumSubmissions: maximum, rowsPrepared: rows, glyphUploads: uploads, bytesAllocated: bytes,
+                                  unfocused: unfocused, preferredSteady: preferredSteady, programSteady: programSteady)
         }
 
         /// Opens DEC synchronized output three times without drawing, closes it once, then leaves one

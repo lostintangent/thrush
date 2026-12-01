@@ -102,4 +102,43 @@ import UIKit
     }
     #expect(session.state != .closed && peer.opens == 2 && peer.closes == 1)
 }
+
+// With the keyboard down the terminal takes no typing, so its cursor draws hollow and holds steady.
+@MainActor @Test func iPhoneCursorDrawsFocusedOnlyWhileTheTerminalTakesTyping() async throws {
+    func waitFor(_ label: String, _ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while !condition() {
+            try #require(ContinuousClock.now < deadline, "Timed out waiting for \(label).")
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    let session = TerminalSession(openTransport: { _ in ControlledTransport() })
+    let terminal = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 550))
+    terminal.prefersNonBlinkingCursor = false
+    let host = UIHostingController(rootView: TerminalView(session).environment(\.terminalProbe, .init(metalView: terminal)))
+    let window: UIWindow
+    if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
+        window = UIWindow(windowScene: scene)
+    } else {
+        window = UIWindow(frame: terminal.bounds)
+    }
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+    host.view.layoutIfNeeded()
+    try await waitFor("the mounted canvas") { terminal.superview?.superview is CanvasView }
+    let canvas = try #require(terminal.superview?.superview as? CanvasView)
+    canvas.sceneLifecycleChanged(UIScene.didActivateNotification)
+    try await waitFor("the live shell") { terminal.acceptsTerminalInput }
+    #expect(terminal.blinksCursor && !terminal.drawsFocused && !terminal.cursorBlinks)
+
+    try #require(terminal.focusInput())
+    try await waitFor("the focused cursor") { terminal.drawsFocused }
+    #expect(terminal.cursorBlinks)
+    _ = terminal.phoneInput.resignFirstResponder()
+    try await waitFor("the hollow cursor") { !terminal.drawsFocused }
+    #expect(!terminal.cursorBlinks)
+    try await session.close()
+}
 #endif

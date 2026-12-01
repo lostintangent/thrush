@@ -14,6 +14,7 @@ import ThrushCore
     private let isActive: Bool
     private let theme: TerminalTheme?
     private let fontSize: CGFloat?
+    private let blinksCursor: Bool
     #if os(iOS)
     private var showsKeyRow = true
     #endif
@@ -27,20 +28,24 @@ import ThrushCore
     ///   - theme: A theme override. The default follows the system appearance.
     ///   - fontSize: A size in points, from 6 through 96. The default is 13, and on iPhone it follows Dynamic Type
     ///     up to the largest standard size.
+    ///   - blinksCursor: Pass `false` to keep the cursor solid while the terminal takes typing. Either way, a block
+    ///     cursor draws hollow while it doesn't, and the cursor holds steady when the program asks for a steady one
+    ///     or the system's Prefer Non-Blinking Cursor setting is on.
     public init(_ session: TerminalSession, isActive: Bool = true, theme: TerminalTheme? = nil,
-                fontSize: CGFloat? = nil) {
+                fontSize: CGFloat? = nil, blinksCursor: Bool = true) {
         self.session = session
         self.isActive = isActive
         self.theme = theme
         self.fontSize = fontSize
+        self.blinksCursor = blinksCursor
     }
 
     #if os(iOS)
     /// Creates a terminal view that shows or hides the key row of Esc, Ctrl, Tab and arrow keys
     /// above the iPhone software keyboard. The row is shown by default.
     public init(_ session: TerminalSession, isActive: Bool = true, theme: TerminalTheme? = nil,
-                fontSize: CGFloat? = nil, showsKeyRow: Bool) {
-        self.init(session, isActive: isActive, theme: theme, fontSize: fontSize)
+                fontSize: CGFloat? = nil, blinksCursor: Bool = true, showsKeyRow: Bool) {
+        self.init(session, isActive: isActive, theme: theme, fontSize: fontSize, blinksCursor: blinksCursor)
         self.showsKeyRow = showsKeyRow
     }
     #endif
@@ -181,6 +186,7 @@ import ThrushCore
             guard let metalView else { return }
             if metalView.theme != next.theme { metalView.theme = next.theme }
             if metalView.fontSize != next.fontSize { metalView.fontSize = next.fontSize }
+            metalView.blinksCursor = next.blinksCursor
             #if os(iOS)
             metalView.showsKeyRow = next.showsKeyRow
             #endif
@@ -212,12 +218,10 @@ import ThrushCore
             if starting, let measured = metalView?.gridSize { resize(measured) }
         }
 
-        /// Programs that set mode 1004 hear whether keystrokes reach this view, and on Mac its cursor shows it.
+        /// Programs that set mode 1004 hear whether keystrokes reach this view, and its cursor shows it.
         private func updateFocus() {
             let focused = active && canvas?.hasKeyboardFocus == true
-            #if os(macOS)
             metalView?.drawsFocused = focused
-            #endif
             guard focused != reportedFocus, let session = view?.session else { return }
             reportedFocus = focused
             // A detached or reconnecting shell hears the current focus from its replay instead.

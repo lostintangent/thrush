@@ -168,6 +168,7 @@ extension AppBenchmark.Report {
         lines += Self.aligned(drawingTable)
         let cold = drawing.samples[0].frame
         let blink = drawing.blink
+        let cursor = drawing.blinkingCursor
         let synchronized = drawing.synchronizedOutput
         lines += [
             "Shader compile \(Benchmark.milliseconds(seconds: cold.shaderCompileSeconds)) ms   "
@@ -177,6 +178,11 @@ extension AppBenchmark.Report {
             String(format: "Blinking text   %d frames in %.3f s, allowed %d to %d   %d rows   %d uploads   Reduce Motion %d   steady %d",
                    blink.submissions, blink.seconds, blink.minimumSubmissions, blink.maximumSubmissions, blink.rowsPrepared,
                    blink.glyphUploads, blink.reducedMotion.submissions, blink.steady.submissions),
+            String(format: "Blinking cursor   %d frames in %.3f s, allowed %d to %d   %d rows   %d uploads   %d bytes   "
+                   + "unfocused %d   preferred steady %d   program steady %d",
+                   cursor.submissions, cursor.seconds, cursor.minimumSubmissions, cursor.maximumSubmissions, cursor.rowsPrepared,
+                   cursor.glyphUploads, cursor.bytesAllocated, cursor.unfocused.submissions, cursor.preferredSteady.submissions,
+                   cursor.programSteady.submissions),
             String(format: "Synchronized output   %d frames while held   %d on close   %d on watchdog after %.3f s   %d idle",
                    synchronized.submissionsWhileHeld, synchronized.submissionsOnClose, synchronized.submissionsOnWatchdog,
                    synchronized.watchdogSeconds, synchronized.idle.submissions),

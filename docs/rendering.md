@@ -38,13 +38,13 @@ Waiting longer in each refresh would merge pieces further apart, but a late fram
 
 One strict dispatch timer on the main queue wakes the pacer at the draw time. It runs on the same host clock as `CACurrentMediaTime`. Each new output moves the timer later, within the same deadline, so the pacer wakes only when output pauses or the deadline comes. If the main thread was busy past the draw time, the next tick draws at once. Before the link has reported its first refresh, such as for the first output after the view joins a window, the view draws immediately.
 
-The pacer owns the view's only display link and runs it only while something needs ticks. Output needs them until the first refresh after it arrives, which keeps the grid current. Blinking text needs them during its fades, at 30 to 60 Hz because an opacity fade looks smooth at 60 Hz. A view that's idle, hidden or outside a window has no running link or timer and draws nothing.
+The pacer owns the view's only display link and runs it only while something needs ticks. Output needs them until the first refresh after it arrives, which keeps the grid current. Blinking text needs them during its fades, at 30 to 60 Hz because an opacity fade looks smooth at 60 Hz. A blinking cursor needs none, because it changes only eight times a second. A view that's idle, hidden or outside a window has no running link or timer and draws nothing.
 
-Changes the user or the app makes, such as resizing, scrolling, selecting, focus or a theme, draw on MetalKit's next display pass without the pacer. So does each step of a blink fade.
+Changes the user or the app makes, such as resizing, scrolling, selecting, focus or a theme, draw on MetalKit's next display pass without the pacer. So does each step of a blink fade, and each step of the cursor's blink, which a sleeping task wakes only while the view draws a blinking cursor.
 
 ## Row buffers
 
-The renderer draws each row from its own Metal buffer of quads, one for each background, glyph or line. It caches each row's buffer under the row's generation, its drawn width, its selected columns and its links, so a frame prepares only the rows whose key it hasn't seen. Moving the cursor or fading blinking text prepares none. The cursor's few quads travel with its draw call rather than in a buffer, so those frames allocate no buffer either.
+The renderer draws each row from its own Metal buffer of quads, one for each background, glyph or line. It caches each row's buffer under the row's generation, its drawn width, its selected columns and its links, so a frame prepares only the rows whose key it hasn't seen. Moving the cursor, fading blinking text or stepping the cursor's blink prepares none. The cursor's few quads travel with its draw call rather than in a buffer, and its blink changes only that call's opacity, so those frames allocate no buffer either.
 
 ## Box-drawing characters
 

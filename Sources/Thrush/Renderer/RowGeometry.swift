@@ -23,7 +23,8 @@ enum Material {
 /// Bits in a quad's third paint component. The shader turns each into an alpha multiplier.
 enum Effect {
     static let dim: UInt32 = 1
-    /// The quad takes the frame's blink opacity, so a blink redraws no rows.
+    /// The quad takes its draw's blink opacity: blinking text's in a row, and the cursor's in the cursor's own
+    /// draw. So neither blink redraws a row.
     static let blink: UInt32 = 2
     /// A link's resting mark, quieter than the text it marks.
     static let linkMark: UInt32 = 4
@@ -76,14 +77,17 @@ struct RowBuilder {
     let metrics: GridMetrics
     let atlas: GlyphAtlas
     let solid: any MTLTexture
+    /// Effects every quad takes, as the cursor's take the blink.
+    let effects: UInt32
     private(set) var quads: [Quad] = []
     private(set) var batches: [RowGeometry.Batch] = []
     private var blinks = false
 
-    init(metrics: GridMetrics, atlas: GlyphAtlas, solid: any MTLTexture) {
+    init(metrics: GridMetrics, atlas: GlyphAtlas, solid: any MTLTexture, effects: UInt32 = 0) {
         self.metrics = metrics
         self.atlas = atlas
         self.solid = solid
+        self.effects = effects
     }
 
     mutating func cell(_ cell: Terminal.Cell, column: Int, availableWidth: Int, underCursor: Bool = false, selected: Bool = false,
@@ -173,6 +177,8 @@ struct RowBuilder {
     }
 
     private mutating func append(_ quad: Quad, texture: (any MTLTexture)?) {
+        var quad = quad
+        quad.paint.z |= effects
         if quad.paint.z & Effect.blink != 0 { blinks = true }
         // A solid rectangle can use whichever atlas page is bound.
         if let last = batches.last, texture == nil || last.texture === texture {

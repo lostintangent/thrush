@@ -28,6 +28,7 @@ private struct Pixels {
     let rowsPrepared: Int
     let uploads: Int
     let blinks: Bool
+    let drewCursor: Bool
 
     subscript(x: Int, y: Int) -> UInt32 {
         // The drawable's .bgra8Unorm layout.
@@ -58,7 +59,7 @@ private struct OffscreenTerminal {
 
     func draw(_ snapshot: Terminal.Snapshot, theme: TerminalTheme, width: Int = Probe.canvasWidth, part: Int = 0,
               selection: TerminalMetalView.Selection? = nil, links: [RowLinks] = [], showsCursor: Bool = true,
-              focused: Bool = true, blinkOpacity: Float = 1) throws -> Pixels {
+              focused: Bool = true, blinkOpacity: Float = 1, cursorOpacity: Float = 1) throws -> Pixels {
         view.theme = theme
         let height = Probe.canvasHeight
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width,
@@ -74,7 +75,8 @@ private struct OffscreenTerminal {
         attachment.clearColor = view.clearColor
         let frame = try renderer.encode(snapshot: snapshot, metrics: .init(scale: 2), theme: view.resolvedTheme,
                                         pass: pass, part: part, selection: selection, links: links,
-                                        showsCursor: showsCursor, focused: focused, blinkOpacity: blinkOpacity)
+                                        showsCursor: showsCursor, focused: focused, blinkOpacity: blinkOpacity,
+                                        cursorOpacity: cursorOpacity)
 
         let size = width * height * 4
         let memory = try #require(device.makeBuffer(length: size, options: .storageModeShared))
@@ -89,7 +91,7 @@ private struct OffscreenTerminal {
         try #require(frame.buffer.status == .completed)
         return Pixels(width: width, bytes: Array(UnsafeBufferPointer(start: memory.contents().assumingMemoryBound(to: UInt8.self),
                                                       count: size)), rowsPrepared: frame.rowsPrepared, uploads: frame.glyphUploads,
-                      blinks: frame.blinks)
+                      blinks: frame.blinks, drewCursor: frame.drewCursor)
     }
 }
 
@@ -708,6 +710,97 @@ func onlyVisibleBlinkingInkAsksForBlinkFrames() async throws {
         _ = terminal.write((escape + "2J" + escape + "H" + bytes + escape + "0m").utf8)
         #expect(try host.draw(terminal.snapshot(), theme: .dark).blinks == blinks, "\(bytes.debugDescription)")
     }
+}
+
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func blinkingCursorFadesInItsOwnDrawWithoutRebuildingRows() async throws {
+    let host = try await OffscreenTerminal()
+    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    _ = terminal.write(("HH" + escape + "1;1H").utf8)
+    let snapshot = terminal.snapshot()
+    let bare = try host.draw(snapshot, theme: .dark, showsCursor: false)
+    let shown = try host.draw(snapshot, theme: .dark)
+    #expect(shown.drewCursor && shown.colors(in: 0..<1).contains(0xfd9a01))
+
+    // A hidden cursor still counts as drawn, so the view keeps pacing its blink.
+    let hidden = try host.draw(snapshot, theme: .dark, cursorOpacity: 0)
+    #expect(hidden.drewCursor && hidden.rowsPrepared == 0 && hidden.uploads == 0)
+    #expect(hidden.colors(in: 0..<2) == bare.colors(in: 0..<2))
+    let outline = try host.draw(snapshot, theme: .dark, focused: false, cursorOpacity: 0)
+    #expect(outline.colors(in: 0..<1) == bare.colors(in: 0..<1))
+
+    // Each step blends the whole cursor over the cell beneath it.
+    let quarter = try host.draw(snapshot, theme: .dark, cursorOpacity: 0.25)
+    let paper = quarter[Probe.edges[0] + 1, Probe.top + 1]
+    let channels = [paper >> 16, paper >> 8 & 255, paper & 255].map(Int.init)
+    #expect(zip(channels, [77, 60, 30]).allSatisfy { abs($0 - $1) <= 1 }, "Measured \(channels)")
+    #expect(quarter.colors(in: 1..<2) == bare.colors(in: 1..<2))
+
+    _ = terminal.write((escape + "?25l").utf8)
+    #expect(try !host.draw(terminal.snapshot(), theme: .dark).drewCursor)
+}
+
+@MainActor @Test func cursorBlinkStepsLikeTheSystemCaretAndShowsSolidOnAKeystroke() async throws {
+    final class Frames {
+        weak var pacer: CursorBlink?
+        var opacities: [Float] = [], times: [Double] = []
+    }
+    let frames = Frames()
+    let pacer = CursorBlink {
+        frames.opacities.append(frames.pacer!.opacity(moved: false))
+        frames.times.append(CACurrentMediaTime())
+        // A keystroke lands while the twelfth step hides the cursor.
+        if frames.opacities.count == 12 { frames.pacer!.restart() }
+    }
+    frames.pacer = pacer
+    let start = CACurrentMediaTime()
+    pacer.frameDrawn(blinking: true)
+    #expect(pacer.opacity(moved: false) == 1)
+    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+    while frames.opacities.count < 14 {
+        try #require(ContinuousClock.now < deadline, "The cursor drew \(frames.opacities) by the deadline.")
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    // A move shows the cursor solid too.
+    #expect(pacer.opacity(moved: true) == 1)
+    pacer.stop()
+    let stopped = frames.opacities.count
+
+    // One frame for each step, in quarters and none early. The keystroke shows the cursor at once, and the
+    // next step waits a whole solid spell.
+    #expect(frames.opacities.prefix(14) == [0.75, 0.5, 0.25, 0, 0.25, 0.5, 0.75, 1, 0.75, 0.5, 0.25, 0, 1, 0.75])
+    for (step, time) in frames.times.prefix(12).enumerated() {
+        #expect(time - start >= CursorBlink.start(ofStep: step + 1), "Step \(step + 1) drew at \(time - start) s")
+    }
+    #expect(frames.times[13] - frames.times[12] >= CursorBlink.start(ofStep: 1))
+
+    try await Task.sleep(for: .seconds(CursorBlink.start(ofStep: 1) + 0.1))
+    #expect(frames.opacities.count == stopped && !pacer.isRunning)
+}
+
+@MainActor @Test func cursorBlinksWhileItTakesTypingUntilSomethingHoldsItSteady() {
+    let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 370))
+    let window = mountTestView(view)
+    defer { withExtendedLifetime(window) {} }
+    var terminal = Terminal(size: .init(columns: 40, rows: 10))
+    view.display(terminal)
+    // A bare view holds its cursor steady. TerminalView turns the blink on.
+    #expect(!view.cursorBlinks)
+    view.blinksCursor = true
+    view.prefersNonBlinkingCursor = false
+    #expect(view.cursorBlinks)
+    // Only a steady DECSCUSR style holds it, and turning off DECSET 12 leaves the app's choice.
+    for (bytes, blinks) in [("?12l", true), ("2 q", false), ("1 q", true), ("4 q", false), ("6 q", false), ("0 q", true)] {
+        _ = terminal.write((escape + bytes).utf8)
+        view.display(terminal)
+        #expect(view.cursorBlinks == blinks, "\(bytes)")
+    }
+    view.prefersNonBlinkingCursor = true
+    #expect(!view.cursorBlinks)
+    view.prefersNonBlinkingCursor = false
+    view.drawsFocused = false
+    #expect(!view.cursorBlinks)
 }
 
 @Test func blinkingTextHoldsSteadyBetweenTwoContinuousFades() {

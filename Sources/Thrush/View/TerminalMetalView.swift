@@ -1,3 +1,4 @@
+import Accessibility
 import MetalKit
 import ThrushCore
 
@@ -247,6 +248,19 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private lazy var framePacer: FramePacer = FramePacer(view: self, drawOutput: { [weak self] in self?.draw() },
                                                          fadeTick: { [weak self] in self?.textBlink.tick(target: $0) })
     private var showsBlinkingText = false
+    /// Whether the cursor blinks while the view takes typing. ``TerminalView`` turns it on unless the app turns it off.
+    package var blinksCursor = false {
+        didSet { if blinksCursor != oldValue { invalidateFrame() } }
+    }
+    /// The cursor holds steady while this is true. It follows the system's Prefer Non-Blinking Cursor setting.
+    package var prefersNonBlinkingCursor = false {
+        didSet { if prefersNonBlinkingCursor != oldValue { invalidateFrame() } }
+    }
+    lazy var cursorBlink = CursorBlink(redraw: { [weak self] in self?.invalidateFrame() })
+    /// Whether the cursor blinks: while it takes typing, unless the app, the program or the person holds it steady.
+    var cursorBlinks: Bool { blinksCursor && !prefersNonBlinkingCursor && drawsFocused && snapshot?.cursorBlink != false }
+    /// The column and row where the latest frame drew a blinking cursor, so moving it shows it solid again.
+    private var blinkingCursorAt: SIMD2<Int>?
     private var renderer: MetalRenderer?
     private var preparingDeviceID: UInt64?
     private var prepareTask: Task<Void, Never>?
@@ -291,9 +305,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     private(set) var inputAvailability: InputAvailability = .live
     var acceptsTerminalInput: Bool { inputAvailability != .blocked }
-    /// Whether the view draws as the one keystrokes reach. On Mac, ``TerminalView`` sets it from the focus
-    /// programs hear, and an unfocused view outlines a block cursor.
-    var drawsFocused = true {
+    /// Whether the view draws as the one keystrokes reach. ``TerminalView`` sets it from the focus programs hear.
+    /// An unfocused view outlines a block cursor and holds every cursor steady.
+    package var drawsFocused = true {
         didSet { if drawsFocused != oldValue { invalidateFrame() } }
     }
     private var cursorSpinner: CursorSpinner?
@@ -369,6 +383,11 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                                                name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
         #endif
         followReduceMotion()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(followCursorPreference),
+            name: AccessibilitySettings.prefersNonBlinkingTextInsertionIndicatorDidChangeNotification, object: nil
+        )
+        followCursorPreference()
         (layer as? CAMetalLayer)?.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         #if os(macOS)
         macInput.frame = bounds
@@ -416,6 +435,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #endif
     }
 
+    @objc private func followCursorPreference() {
+        prefersNonBlinkingCursor = AccessibilitySettings.prefersNonBlinkingTextInsertionIndicator
+    }
+
     @objc private func trimMemory() {
         renderer?.discardResources()
         releaseDrawables()
@@ -448,6 +471,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         if window == nil {
             finishFinalFrame()
             textBlink.stop()
+            cursorBlink.stop()
             framePacer.stop()
             // No end event reaches a view outside a window.
             if viewport.isScrolling { updateViewport { $0.endScroll() } }
@@ -762,6 +786,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             invalidateFrame()
         } else {
             textBlink.stop()
+            cursorBlink.stop()
             framePacer.stop()
             releaseDrawables()
         }
@@ -1058,13 +1083,17 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
               let pass = currentRenderPassDescriptor, let drawable = currentDrawable else { return }
         let started = CACurrentMediaTime()
         let (drawn, drawnSelection) = drawnContent
+        let cursorBlinks = self.cursorBlinks
+        let cursor = snapshot.map { SIMD2($0.cursorColumn, $0.cursorRow) }
+        let moved = blinkingCursorAt != nil && blinkingCursorAt != cursor
         do {
             let frame = try renderer.encode(snapshot: drawn, metrics: metrics, theme: resolvedTheme,
                                             pass: pass, part: drawnPart, selection: drawnSelection,
                                             links: drawn.map(drawnLinks) ?? [],
                                             showsCursor: acceptsTerminalInput && cursorSpinner == nil,
                                             focused: drawsFocused,
-                                            blinkOpacity: reducesMotion ? 1 : textBlink.opacity)
+                                            blinkOpacity: reducesMotion ? 1 : textBlink.opacity,
+                                            cursorOpacity: cursorBlinks ? cursorBlink.opacity(moved: moved) : 1)
             let submitted = CACurrentMediaTime()
             let first = snapshot != nil && !hasSubmittedContent
             if first { hasSubmittedContent = true }
@@ -1155,6 +1184,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             }
             showsBlinkingText = frame.blinks
             textBlink.frameDrawn(blinking: frame.blinks && !reducesMotion)
+            let blinking = cursorBlinks && frame.drewCursor
+            blinkingCursorAt = blinking ? cursor : nil
+            cursorBlink.frameDrawn(blinking: blinking)
         } catch {
             renderer.discardResources()
             NSLog("Thrush Metal frame failed: %@", String(describing: error))

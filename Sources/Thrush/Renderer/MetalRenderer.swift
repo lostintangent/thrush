@@ -49,16 +49,19 @@ final class MetalRenderer {
         let glyphUploads: Int
         /// Whether the frame drew any blinking ink.
         let blinks: Bool
+        /// Whether the frame drew the cursor, at any opacity.
+        let drewCursor: Bool
     }
 
     /// Encode one frame. Every row, with its cursor, selection and links, sits `part` pixels above its place,
     /// and the frame draws each row that crosses the canvas less its padding. Blinking ink takes `blinkOpacity`,
     /// so a blink reuses every cached row. `links` holds each row's found addresses and engaged link, which its
     /// cells' styles don't carry. Unless `focused`, a block cursor outlines its cell and leaves the glyph's colors.
+    /// The cursor takes `cursorOpacity` in its own draw, so its blink reuses every row too.
     func encode(snapshot: Terminal.Snapshot?, metrics: GridMetrics, theme: TerminalTheme,
                 pass: MTLRenderPassDescriptor, part: Int = 0, selection: TerminalMetalView.Selection? = nil,
                 links: [RowLinks] = [], showsCursor: Bool = true, focused: Bool = true,
-                blinkOpacity: Float = 1) throws -> Prepared {
+                blinkOpacity: Float = 1, cursorOpacity: Float = 1) throws -> Prepared {
         guard let target = pass.colorAttachments[0].texture else { throw RendererFailure.missingRenderTarget }
         let viewport = CGSize(width: target.width, height: target.height)
         // Rows keep color tokens, so a theme or program color change rebuilds only this table.
@@ -123,7 +126,7 @@ final class MetalRenderer {
                 var x = min(snapshot.cursorColumn, columns - 1)
                 if x >= 0, x < count {
                     if x > 0, row[x].width == 0, row[x - 1].width == 2 { x -= 1 }
-                    var builder = RowBuilder(metrics: metrics, atlas: atlas, solid: solid)
+                    var builder = RowBuilder(metrics: metrics, atlas: atlas, solid: solid, effects: Effect.blink)
                     let left = metrics.x(x)
                     let right = metrics.x(min(count, x + max(1, row[x].width)))
                     let thickness = max(1, Float((2 * metrics.scale).rounded()))
@@ -161,8 +164,8 @@ final class MetalRenderer {
         let decorations = metrics.decorations
         var line = SIMD4(decorations.thickness, decorations.curl, Float(metrics.advancePixels), 0)
         enc.setFragmentBytes(&line, length: MemoryLayout.size(ofValue: line), index: 0)
-        func draw(_ batches: [RowGeometry.Batch], onRow row: Int) {
-            var params = SIMD4(Float(viewport.width), Float(viewport.height), metrics.y(row) - Float(part), blinkOpacity)
+        func draw(_ batches: [RowGeometry.Batch], onRow row: Int, opacity: Float = blinkOpacity) {
+            var params = SIMD4(Float(viewport.width), Float(viewport.height), metrics.y(row) - Float(part), opacity)
             enc.setVertexBytes(&params, length: MemoryLayout.size(ofValue: params), index: 1)
             for batch in batches {
                 enc.setFragmentTexture(batch.texture, index: 0)
@@ -178,9 +181,10 @@ final class MetalRenderer {
         // with its draw and moving it allocates nothing.
         if let cursor, !cursor.builder.quads.isEmpty {
             cursor.builder.quads.withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 0) }
-            draw(cursor.builder.batches, onRow: cursor.row)
+            draw(cursor.builder.batches, onRow: cursor.row, opacity: cursorOpacity)
         }
         enc.endEncoding()
-        return Prepared(buffer: buffer, rowsPrepared: dirty, glyphUploads: atlas.uploadCount - initialUploads, blinks: blinks)
+        return Prepared(buffer: buffer, rowsPrepared: dirty, glyphUploads: atlas.uploadCount - initialUploads, blinks: blinks,
+                        drewCursor: cursor != nil)
     }
 }

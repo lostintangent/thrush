@@ -122,6 +122,8 @@ final class E2EHost: ObservableObject {
     init(options: E2EOptions) {
         self.options = options
         showsBareView = options.benchmarkURL != nil
+        // Captures and frame counts need the cursor to hold still. The app benchmark blinks it on purpose.
+        view.prefersNonBlinkingCursor = true
         if let endpoint = options.endpoint {
             // The sample reads its endpoint from user defaults, as `-endpoint URL` on its command line would set it.
             let defaults = UserDefaults.standard
