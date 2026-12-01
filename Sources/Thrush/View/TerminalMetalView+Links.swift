@@ -156,14 +156,17 @@ extension TerminalMetalView {
         return links
     }
 
-    /// The visible runs of linked text, top to bottom and left to right, or only the runs of `number`.
+    /// The runs of linked text on the canvas, top to bottom and left to right, or only the runs of `number`.
     /// A link a program wraps or redraws across rows with one id has one number, so it has a run on each row,
     /// and so does a URL found across soft-wrapped rows.
     func linkRuns(of number: UInt32? = nil) -> [LinkRun] {
-        if let number, LinkFinder.isFound(number) { return foundLinks.first { $0.number == number }?.runs ?? [] }
+        let first = viewport.firstRowOnCanvas
+        if let number, LinkFinder.isFound(number) {
+            return foundLinks.first { $0.number == number }?.runs.filter { $0.row >= first } ?? []
+        }
         guard let snapshot else { return [] }
         var runs: [LinkRun] = []
-        for (y, row) in snapshot.rows.enumerated() {
+        for (y, row) in snapshot.rows.enumerated() where y >= first {
             let end = row.trimmedLength
             var x = 0
             while x < end {
@@ -177,7 +180,8 @@ extension TerminalMetalView {
             }
         }
         guard number == nil, !foundLinks.isEmpty else { return runs }
-        return (runs + foundLinks.flatMap(\.runs)).sorted { ($0.row, $0.columns.lowerBound) < ($1.row, $1.columns.lowerBound) }
+        return (runs + foundLinks.flatMap(\.runs).filter { $0.row >= first })
+            .sorted { ($0.row, $0.columns.lowerBound) < ($1.row, $1.columns.lowerBound) }
     }
 
     /// Each visible link once, in reading order of its first run, with all of its runs.

@@ -155,6 +155,26 @@ import UIKit
     #expect(terminal.transform.ty == lift())
 }
 
+/// With the keyboard up, the lift raises the rows at rest past the canvas's top. Their links aren't on the canvas, so
+/// the rotor leaves them out, and a drag above the canvas reaches only the first row it shows.
+@MainActor @Test func rowsTheLiftRaisesPastTheCanvasHaveNoLinksOrCells() throws {
+    let host = RotationHost()
+    let terminal = host.terminal
+    host.showKeyboard(height: 200)
+    var shell = Terminal(size: try #require(terminal.gridSize))
+    let named = "\u{1b}]8;;https://example.com/named\u{1b}\\named\u{1b}]8;;\u{1b}\\"
+    _ = shell.write(((1..<80).map { "\($0) https://example.com/\($0) \(named)" } + ["~/thrush % "])
+        .joined(separator: "\r\n").utf8)
+    terminal.display(shell)
+    let first = terminal.viewport.firstRowOnCanvas
+    try #require(first > 0, "The lift raises no rows past the canvas's top")
+
+    let rows = terminal.visibleLinks().flatMap(\.runs).map(\.row)
+    #expect(rows.min() == first, "Links on rows \(Set(rows).sorted())")
+    let above = terminal.convert(CGPoint(x: 20, y: -20), from: host.canvas)
+    #expect(terminal.cell(at: above)?.row == first)
+}
+
 /// A frame that presents in the transaction waits for the frame before it, which presents straight from the GPU,
 /// so that earlier frame can't reach the screen after it. Opening Vim with the keyboard up draws the command line
 /// with the shell's lift and then Vim's page without it, and Vim's page must be what stays on screen.

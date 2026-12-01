@@ -423,6 +423,24 @@ private struct MacInputFixture {
     NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: history)
 }
 
+/// The window grows under a full-screen program that kept the rows its page scrolled off. The wait for the taller
+/// grid shows them, which puts the latest above the content's top, and the history rests at its top as tall as
+/// the window.
+@MainActor
+@Test func appKitWaitAboveTheContentsTopLeavesHistoryAtItsTop() throws {
+    let host = try MacInputFixture()
+    let tall = try #require(host.view.gridSize)
+    var terminal = Terminal(size: tall)
+    terminal.resize(to: .init(columns: tall.columns, rows: 4))
+    _ = terminal.write("\u{1b}[?1049h\u{1b}[H".utf8)
+    _ = terminal.write((0..<9).map { "page \($0)" }.joined(separator: "\r\n").utf8)
+    host.view.display(terminal)
+    try #require(host.view.viewport.latest < 0 && host.view.viewport.isAtLatest)
+    let history = try #require(host.input.subviews.first { $0 is NSScrollView } as? NSScrollView)
+    let clip = history.contentView
+    #expect(history.documentView?.frame.height == clip.bounds.height && clip.bounds.minY == 0)
+}
+
 /// A page is a scroll of its own, so it stops Latest's glide and stays where it went.
 @MainActor
 @Test func appKitPageDuringLatestsGlideStays() throws {

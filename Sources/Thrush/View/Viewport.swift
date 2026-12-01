@@ -69,6 +69,9 @@ package struct Viewport {
     private var restTop: Int { screenTop - rowsAtRest * rowHeight }
     /// How far the position sits below the top of the rows at rest. The terminal view rises by it.
     var lift: Int { max(0, position - restTop) }
+    /// The first drawn row on the canvas. The lift raises the rows above it past the canvas's top, so nothing reads,
+    /// links or touches them.
+    var firstRowOnCanvas: Int { lift / rowHeight }
     /// Rows the drawing shows above the screen, counted from its bottom.
     package var offset: Int { historyCount - min(position, restTop) / rowHeight }
     /// How far into its first row the drawing starts, while the position sits above the rows at rest.

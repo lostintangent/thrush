@@ -47,7 +47,7 @@ extension TerminalMetalView {
         var col = max(0, min(snapshot.size.columns - 1, Int(floor((x - CGFloat(m.x(0))) / m.advancePixels))))
         if col + 1 < snapshot.size.columns, x >= CGFloat(m.x(col + 1)) { col += 1 }
         else if col > 0, x < CGFloat(m.x(col)) { col -= 1 }
-        return (min(max(y, 0), snapshot.rows.count - 1), col)
+        return (min(max(y, viewport.firstRowOnCanvas), snapshot.rows.count - 1), col)
     }
 
     var cursorRect: CGRect {

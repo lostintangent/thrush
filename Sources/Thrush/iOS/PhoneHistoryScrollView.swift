@@ -197,14 +197,16 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
             if scroll.contentSize != extent { scroll.contentSize = extent }
             if !viewport.isScrolling, isMoving || scroll.contentOffset.y != Self.endless { rest(at: Self.endless) }
         } else {
-            // The largest offset is the latest, where the screen's last row sits just above the inset.
+            // The largest offset is the latest, where the screen's last row sits just above the inset. While a taller
+            // grid's wait puts it above the content's top, the scroll view rests at the top.
             let extent = CGSize(width: bounds.width,
-                                height: points(viewport.range(programTakesScrolling: false).upperBound) + bounds.height)
+                                height: points(max(0, viewport.range(programTakesScrolling: false).upperBound)) + bounds.height)
             if scroll.contentSize != extent { scroll.contentSize = extent }
-            let target = points(viewport.position)
+            let position = max(0, viewport.position)
+            let target = points(position)
             if !viewport.isScrolling {
-                if isMoving || pixels(scroll.contentOffset.y) != viewport.position { rest(at: target) }
-            } else if animation == nil, pixels(scroll.contentOffset.y) != viewport.position {
+                if isMoving || pixels(scroll.contentOffset.y) != position { rest(at: target) }
+            } else if animation == nil, pixels(scroll.contentOffset.y) != position {
                 // Output rose under the place during a drag or glide, so the native offset moves with it and the glide goes on.
                 scroll.contentOffset.y = target
             }
@@ -829,10 +831,10 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         return true
     }
 
-    /// The first line the canvas shows. Rows the lift raises past its top don't count.
+    /// The first line the canvas shows.
     private var firstLine: String? {
         guard let rows = terminal.snapshot?.rows else { return nil }
-        let shown = terminal.viewport.lift / terminal.viewport.rowHeight
+        let shown = terminal.viewport.firstRowOnCanvas
         return rows.indices.dropFirst(shown).first { !rows[$0].text.isEmpty }.map { terminal.spokenLineText(row: $0) }
     }
 

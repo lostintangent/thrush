@@ -267,6 +267,33 @@ import UIKit
     #expect(scroll.contentOffset.y == 0)
 }
 
+/// A full-screen program that started with the keyboard up keeps the rows its page scrolled off. As the keyboard
+/// hides, the wait for the taller grid shows them, which puts the latest above the content's top, and the history
+/// still rests at its top with an extent as tall as the pane.
+@MainActor
+@Test func aWaitAboveTheContentsTopLeavesHistoryAtItsTop() throws {
+    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
+    let window = mountTestView(view)
+    defer { withExtendedLifetime(window) {} }
+    view.layoutIfNeeded()
+    let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
+    let scroll = try #require(history.subviews.compactMap { $0 as? UIScrollView }.first)
+    let tall = try #require(view.gridSize)
+    view.layoutViewport(height: 500, inset: 200)
+    let short = try #require(view.gridSize)
+    var terminal = Terminal(size: tall)
+    terminal.resize(to: short)
+    _ = terminal.write("\u{1b}[?1049h\u{1b}[H".utf8)
+    _ = terminal.write((0..<short.rows + 5).map { "page \($0)" }.joined(separator: "\r\n").utf8)
+    view.display(terminal)
+    // A closed session's program no longer takes the scroll view's pan.
+    view.setInputAvailability(.blocked, dismissKeyboard: false)
+
+    view.layoutViewport(height: 500, inset: 0)
+    try #require(view.viewport.latest < 0 && view.viewport.isAtLatest)
+    #expect(scroll.contentSize.height == scroll.bounds.height && scroll.contentOffset.y == 0)
+}
+
 /// VoiceOver's three-finger scroll pages a full-screen program and reads the page once the program redraws it.
 @MainActor
 @Test func voiceOverPagesFullScreenProgramsAndReadsTheirRedraw() throws {
