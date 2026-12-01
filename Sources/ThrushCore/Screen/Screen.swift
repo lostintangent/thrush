@@ -82,7 +82,9 @@ extension Terminal {
         package private(set) var cursorRow: Int
         package let cursorColumn: Int
         package private(set) var cursorVisible: Bool
-        package let cursorBlink: Bool
+        /// Whether the cursor style the program chose with DECSCUSR blinks, or nil when it hasn't chosen one
+        /// or chose the default. The blink that DECSET 12 sets lies beneath that choice, in ``modes``.
+        package let cursorBlink: Bool?
         package let cursorShape: CursorShape
         package let isAlternate: Bool
         package let generation: UInt64
@@ -344,7 +346,7 @@ extension Terminal {
                      rows: active.visible, history: active.history,
                      normalHistoryCount: normalWhileAlternate?.history.count ?? active.history.count,
                      cursorRow: row, cursorColumn: column, cursorVisible: modes.cursorVisible,
-                     cursorBlink: modes.cursorBlinkOverride ?? modes.cursorBlink, cursorShape: modes.cursorShape,
+                     cursorBlink: modes.cursorBlinkOverride, cursorShape: modes.cursorShape,
                      isAlternate: isAlternate, generation: generation, links: links.entries)
         }
 

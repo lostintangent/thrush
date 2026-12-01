@@ -332,3 +332,18 @@ import ThrushFixtures
     #expect((first.cursorRow, first.cursorColumn) == originalCursor)
     #expect(first.history.isEmpty)
 }
+
+@Test func cursorBlinkHoldsOnlyTheStyleTheProgramChose() {
+    var terminal = Terminal(size: .init(columns: 4, rows: 1))
+    func blink(after bytes: String) -> Bool? {
+        _ = terminal.write(bytes.utf8)
+        return terminal.snapshot().cursorBlink
+    }
+    #expect(blink(after: "") == nil)
+    // DECSET 12 sets only the blink beneath a style, so a shell's cnorm can't make a cursor steady.
+    #expect(blink(after: "\u{1b}[?12l") == nil)
+    #expect(blink(after: "\u{1b}[2 q\u{1b}[?12h") == false)
+    #expect(blink(after: "\u{1b}[5 q\u{1b}[?12l") == true)
+    #expect(blink(after: "\u{1b}[0 q") == nil)
+    #expect(blink(after: "\u{1b}[6 q\u{1b}c") == nil)
+}
