@@ -24,9 +24,10 @@ PICS = ("shell-{}-portrait", "control-{}-armed", "control-{}-shift", "control-{}
         "shell-{}-landscape", "agent-{}-keyboard", "keyboard-{}-hidden", "keyboard-{}-shown", "word-{}-menu",
         "line-{}-selected", "history-{}-latest", "line-{}-last", "keyboard-{}-turned")
 CLIPS = ("control", "prompt", "agent", "keyboard", "select", "history", "turn")
-# The resizes each clip sends, where + and - add and remove rows and | changes the columns. UIKit gives the
-# keyboard its new height before a turn begins, so a turn with the keyboard up can send one resize for that first.
-RESIZES = dict(prompt=r"\+-", agent=r"\+--\+", keyboard=r"\+-", turn=r"([+-]?\|){2}")
+# The resizes each clip sends, where + and - add and remove rows and | changes the columns. With the keyboard up,
+# UIKit either gives the keyboard its new height before a turn begins or hides it for the turn and shows it again
+# after, so each turn can send one resize with the same columns before its new columns or after them, not both.
+RESIZES = dict(prompt=r"\+-", agent=r"\+--\+", keyboard=r"\+-", turn=r"([+-]\||\|[+-]?){2}")
 SWIPES = ("less", "vim", "history", "settings")
 
 
