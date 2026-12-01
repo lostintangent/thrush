@@ -314,7 +314,8 @@ final class WorkflowDriver {
             let received = await session.actor.receivedBytes + previousReceived
             if received == state.outputBytes {
                 let snapshot = await session.actor.snapshot()
-                let accepted = view.snapshot
+                // The content the view shows, without the rows the drawing adds around the screen.
+                let accepted = view.viewport.source
                 // MTKView's initial on-demand draw can run before a drawable becomes available.
                 // Ask the native view to retry that dirty frame while the fixture holds its output.
                 if let accepted, submittedGeneration != accepted.generation, ContinuousClock.now >= redrawAfter {
@@ -388,28 +389,28 @@ final class WorkflowDriver {
     /// Read the previous shell through the mounted viewport, show its last rows directly above
     /// the fresh prompt, then return to that prompt.
     private func readPreviousShell(_ markers: [String], capturing entry: Entry?) async throws {
-        guard let live = view.snapshot, view.viewport.isAtLatest else { throw Failure("The replacement did not open at the live prompt") }
+        guard let live = view.viewport.source, view.viewport.isAtLatest else { throw Failure("The replacement did not open at the live prompt") }
         defer { view.setHistoryOffset(0) }
         try await pauseForLifecycleRecording()
         for marker in markers {
-            if view.snapshot?.rows.contains(where: { $0.text == marker }) == true { continue }
+            if view.gridRows.contains(marker) { continue }
             guard let index = live.history.firstIndex(where: { $0.text == marker }) else {
                 throw Failure("The previous shell is missing \(marker)")
             }
             view.setHistoryOffset(live.history.count - index)
-            guard view.snapshot?.rows.first?.text == marker else { throw Failure("Scrolling did not display \(marker)") }
+            guard view.gridRows.first == marker else { throw Failure("Scrolling did not display \(marker)") }
         }
         let shown = min(live.history.count, live.size.rows - live.cursorRow - 1)
         view.setHistoryOffset(shown)
         let seam = (live.history.count - shown..<live.history.count - shown + live.size.rows).map { live.row(atAbsoluteIndex: $0).text }
-        guard view.snapshot?.rows.map(\.text) == seam, seam.contains(markers.last ?? "") else {
+        guard view.gridRows == seam, seam.contains(markers.last ?? "") else {
             throw Failure("The previous shell does not sit directly above the replacement prompt")
         }
         let scrolledAt = CACurrentMediaTime()
         try await pauseForLifecycleRecording()
         if let entry { try await capture(entry, closed: false, scrolledAt: scrolledAt) }
         view.setHistoryOffset(0)
-        guard view.snapshot?.rows.map(\.text) == live.rows.map(\.text) else { throw Failure("Returning to live lost the replacement prompt") }
+        guard view.gridRows == live.rows.map(\.text) else { throw Failure("Returning to live lost the replacement prompt") }
     }
 
     private func pauseForLifecycleRecording() async throws {
@@ -431,7 +432,8 @@ final class WorkflowDriver {
         throw Failure(message)
     }
 
-    /// `scrolledAt` captures the checkpoint again from history, once a frame drawn after that scroll completes.
+    /// `scrolledAt` captures the checkpoint again from history, once a frame drawn after that scroll completes, or
+    /// at once when the scroll only lifts the terminal.
     private func capture(_ entry: Entry, closed: Bool, scrolledAt: Double? = nil) async throws {
         if closed {
             guard session.state == .closed else { throw Failure("The session has not published that it closed") }
@@ -444,7 +446,9 @@ final class WorkflowDriver {
             base += "-history"
             name += ", scrolled to the previous shell"
             let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-            while (lastFrame?.submittedAt ?? 0) <= scrolledAt {
+            // On iPhone a scroll within the rows the drawing rests on only lifts the terminal, so no frame follows it.
+            while (lastFrame?.submittedAt ?? 0) <= scrolledAt,
+                  lastFrame.map({ $0.generation != view.snapshot?.generation || $0.layout.offset != view.viewport.offset }) ?? true {
                 guard ContinuousClock.now < deadline else { throw Failure("No frame showed the previous shell") }
                 view.draw()
                 try await Task.sleep(for: .milliseconds(25))
@@ -454,7 +458,9 @@ final class WorkflowDriver {
               let frame = lastFrame, frame.generation == entry.renderedGeneration else {
             throw Failure("Missing the submitted grid for " + name)
         }
-        let layout = closed ? try await settledFinalLayout(generation: entry.renderedGeneration) : frame.layout
+        let layout = closed ? try await settledFinalLayout(generation: entry.renderedGeneration)
+            : scrolledAt == nil ? frame.layout : WorkflowCapture.Layout(view: view, drawableGrid: frame.drawableGrid)
+        guard let layout else { throw Failure("The view has no layout for " + name) }
         let marker = WorkflowCapture(name: name, eventIndex: entry.eventIndex, view: view,
                                      snapshot: accepted, layout: layout, copied: entry.copiedText, closed: closed)
         try save(marker, as: base + ".json")

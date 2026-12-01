@@ -22,13 +22,19 @@ struct WorkflowCapture: Encodable {
         let windowSize: [CGFloat]
         let gridInWindow: [CGFloat]
         let keyboard: Keyboard?
+        /// The drawn row at the grid's top, and the rows the drawing shows above the screen.
+        let firstRow, offset: Int
 
+        /// `drawableGrid` is the screen's cells in the drawing. The layout moves it to the rows the grid shows.
         @MainActor init?(view: TerminalMetalView, drawableGrid: CGRect) {
             guard let window = view.window, !view.bounds.isEmpty, !drawableGrid.isEmpty,
-                  view.drawableSize.width > 0, view.drawableSize.height > 0 else { return nil }
+                  view.drawableSize.width > 0, view.drawableSize.height > 0,
+                  let rows = view.viewport.source?.size.rows, rows > 0 else { return nil }
             let sx = view.bounds.width / view.drawableSize.width
             let sy = view.bounds.height / view.drawableSize.height
+            (firstRow, offset) = (view.firstGridRow, view.viewport.offset)
             let grid = drawableGrid.applying(.init(scaleX: sx, y: sy))
+                .offsetBy(dx: 0, dy: CGFloat(firstRow - offset) * drawableGrid.height * sy / CGFloat(rows))
             #if os(macOS)
             let local = CGRect(x: grid.minX, y: view.isFlipped ? grid.minY : view.bounds.height - grid.maxY,
                                width: grid.width, height: grid.height)
@@ -66,6 +72,7 @@ struct WorkflowCapture: Encodable {
     /// Window rectangles of the view's own controls over the grid, such as Latest while reading history.
     let overlays: [[CGFloat]]
 
+    /// `snapshot` is the drawing in the layout's frame, which can show rows above and below the grid.
     init(name: String, eventIndex: Int, view: TerminalMetalView, snapshot: Terminal.Snapshot, layout: Layout, copied: String?, closed: Bool = false) {
         self.closed = closed
         self.name = name
@@ -76,10 +83,11 @@ struct WorkflowCapture: Encodable {
         windowSize = layout.windowSize
         gridInWindow = layout.gridInWindow
         keyboard = layout.keyboard
-        selection = view.selection.map { [$0.anchorRow, $0.anchorColumn, $0.headRow, $0.headColumn] }
+        let first = layout.firstRow
+        selection = view.selection.map { [$0.anchorRow - first, $0.anchorColumn, $0.headRow - first, $0.headColumn] }
         copiedText = copied
         overlays = Self.overlays(over: view)
-        inkMask = snapshot.rows.map { row in
+        inkMask = snapshot.rows.dropFirst(first).prefix(snapshot.size.rows).map { row in
             var bytes = [UInt8](repeating: 48, count: snapshot.size.columns)
             for col in bytes.indices {
                 let cell = row[col]
@@ -117,5 +125,22 @@ struct WorkflowCapture: Encodable {
             return [frame.minX, frame.minY, frame.width, frame.height]
         }
         #endif
+    }
+}
+
+extension TerminalMetalView {
+    /// The drawn row at the grid's top. On iPhone the drawing rests on rows above the screen. On Mac it starts at
+    /// the grid's top, and away from the latest it shows one more row below it.
+    var firstGridRow: Int {
+        guard let source = viewport.source else { return 0 }
+        let history = source.isAlternate ? 0 : source.history.count
+        let top = Int((Double(viewport.position) / Double(viewport.rowHeight)).rounded(.down))
+        return max(0, viewport.offset - (history - top))
+    }
+
+    /// The drawn rows the grid shows.
+    var gridRows: [String] {
+        guard let snapshot, let rows = viewport.source?.size.rows else { return [] }
+        return snapshot.rows.dropFirst(firstGridRow).prefix(rows).map(\.text)
     }
 }
