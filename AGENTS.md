@@ -4,17 +4,16 @@ Thrush is a general-purpose Swift terminal for macOS and iOS apps. [docs/plan.md
 
 ## Subsystems
 
-Thrush runs three flows, and each subsystem plays one part in them.
+Thrush runs four flows, and each subsystem plays one part in them.
 
 | Flow | Path | What happens |
 | --- | --- | --- |
-| Output | program → Session → Parser → Terminal → snapshot → View → Renderer → pixels | The session reads a program's bytes on its own actor. The parser splits them into text and control functions, and the terminal prints the text and performs each function on its screen. After each read the session takes a snapshot, and the view places it in the viewport and draws it with the renderer. |
-| Input | person → View → Input → Session → program | A platform's view turns a person's keys, text, pastes and clicks into a `Terminal.Input`. The terminal encodes it as the bytes the program expects, from the modes its output set, and the session writes them. The terminal's replies to a program's queries go back the same way. |
+| Output | program → Session → Parser → Terminal → Renderer → pixels | The session reads a program's bytes. The parser splits them into text and control functions, the terminal prints the text and performs each function, and the renderer draws the rows the view shows. |
+| Input | person → View → Input → Session → program | A platform's view turns a person's keys, text, pastes and clicks into a `Terminal.Input`. Input encodes it as the bytes the program expects, from the modes its output set, and the session writes them. The terminal's replies to a program's queries go back the same way. |
+| Reading | person → View → Renderer → pixels | A person scrolls through history, selects and copies text, follows links and listens with VoiceOver. The view's viewport decides which rows show, and none of it reaches the program. When a program reports the mouse, its clicks and scrolls become input instead, and so do scrolls on the alternate screen. |
 | Replay | Terminal → Replay → a client's Session | A server keeps a terminal for each shell. When a client attaches, the server sends the bytes that redraw that terminal, history and modes included, and the client takes them through its own output flow. |
 
 The terminal is a state machine. Its state is its parser, its screen, and everything else a program sets, such as modes, the pen, character sets, colors, the title and links. Each chunk of output moves it to a new state. The parser, a small state machine of its own, finds each run of text and each complete control function. Printing the text or performing the function is one transition, which updates the terminal's own state, its screen or both, and may produce a reply. The screen is the grid inside it, the cells in rows, the cursor, margins, tab stops, history and both buffers. Its cells and cursor change only through five operations, print, move, scroll, shift and erase, and functions set the rest, such as margins, directly. So the screen never sees an escape sequence. Input and replay only read the terminal's state.
-
-A snapshot is the terminal at one moment, as an immutable value. The terminal keeps changing on the session's actor while the main actor draws, so the view works only from snapshots. A cursor and its row always come from the same output, scrolling, selection, copying, links and VoiceOver all read the text that's on screen, and synchronized output keeps the last snapshot from before a program's batch until the batch ends. A snapshot shares the terminal's rows until the terminal changes them, and each row carries a generation, so the renderer prepares only the rows that changed.
 
 ThrushCore holds the parser, terminal, screen, input and replay, and knows nothing of sessions, views or pixels.
 
@@ -26,7 +25,7 @@ ThrushCore holds the parser, terminal, screen, input and replay, and knows nothi
   - [`Replay.swift`](Sources/ThrushCore/Replay.swift) turns a terminal into the bytes that redraw it exactly.
 - [`Sources/Thrush`](Sources/Thrush) is the library an app imports.
   - [`Session/`](Sources/Thrush/Session) attaches a terminal to a program through the app's transport or a WebSocket, and resumes it when a WebSocket reattaches. [The protocol](docs/protocol.md) and [the session lifecycle](docs/design/lifecycle.md) explain it.
-  - [`Renderer/`](Sources/Thrush/Renderer) draws a snapshot with Metal, from metrics, glyphs and box drawing to frame pacing, synchronized output and blinking. [Rendering](docs/rendering.md) explains it.
+  - [`Renderer/`](Sources/Thrush/Renderer) draws the rows the view shows with Metal, from metrics, glyphs and box drawing to frame pacing, synchronized output and blinking. [Rendering](docs/rendering.md) explains it.
   - [`View/`](Sources/Thrush/View) holds `TerminalView`, its theme and canvas, the Metal view, and the rules both platforms share for the viewport over history, selection and finding links. [Scrolling](docs/design/scrolling.md) explains the viewport.
   - [`macOS/`](Sources/Thrush/macOS) and [`iOS/`](Sources/Thrush/iOS) adapt each platform. Their native views turn keys, text, gestures and scrolls into the terminal's input and the viewport's scrolls, and give VoiceOver its text. [Thrush on Mac and iPhone](docs/design/README.md) shows them.
 - [`Sources/ThrushServer`](Sources/ThrushServer) runs each shell in a pseudoterminal and serves it over [the protocol](docs/protocol.md).
