@@ -16,8 +16,8 @@ struct GridMetrics {
     let baselinePixels: Int
     let rowHeightPixels: Int
     let decorations: Decorations
-    private let insetX: CGFloat
-    private let insetY: CGFloat
+    private let paddingX: CGFloat
+    private let paddingY: CGFloat
 
     /// The point size a view draws at until its app sets one, before Dynamic Type on iPhone.
     static let defaultPointSize: CGFloat = 13
@@ -41,9 +41,9 @@ struct GridMetrics {
         precondition(scale.isFinite && scale > 0)
         precondition(size.isFinite && size > 0)
         #if os(macOS)
-        let insets = CGPoint(x: 12, y: 10)
+        let padding = CGPoint(x: 12, y: 10)
         #else
-        let insets = CGPoint(x: 10, y: 8)
+        let padding = CGPoint(x: 10, y: 8)
         #endif
         self.scale = scale
         pointSize = size
@@ -59,8 +59,8 @@ struct GridMetrics {
         rowHeightPixels = max(1, Int((size * Self.lineHeightMultiple * scale).rounded()))
         baselinePixels = Int((ceil(CTFontGetAscent(font)) * scale).rounded())
         decorations = Decorations(font: font, scale: scale, baseline: CGFloat(baselinePixels), row: CGFloat(rowHeightPixels))
-        insetX = (insets.x * scale).rounded()
-        insetY = (insets.y * scale).rounded()
+        paddingX = (padding.x * scale).rounded()
+        paddingY = (padding.y * scale).rounded()
     }
 
     /// Lines drawn with text, in whole pixels from the row's top. Underlines take the font's own position
@@ -100,32 +100,32 @@ struct GridMetrics {
     }
 
     func x(_ column: Int) -> Float {
-        Float(insetX + (CGFloat(column) * advancePixels).rounded())
+        Float(paddingX + (CGFloat(column) * advancePixels).rounded())
     }
 
     func y(_ row: Int) -> Float {
-        Float(insetY) + Float(row * rowHeightPixels)
+        Float(paddingY) + Float(row * rowHeightPixels)
     }
 
     /// The pixel rows between the top and bottom padding of a canvas `height` pixels tall. Rows clip
-    /// here, so the padding looks the same at every offset.
+    /// here, so the padding looks the same wherever the rows sit.
     func clip(height: Int) -> Range<Int> {
-        Int(insetY)..<max(Int(insetY), height - Int(insetY))
+        Int(paddingY)..<max(Int(paddingY), height - Int(paddingY))
     }
 
-    /// The rows that cross the clip while each sits `offset` pixels above its place, including a part
-    /// row in the strip under the last whole one.
-    func rows(offset: Int, height: Int) -> Range<Int> {
+    /// The rows that cross the clip while each sits `part` pixels above its place, including one partly
+    /// in the strip under the last whole one.
+    func rows(part: Int, height: Int) -> Range<Int> {
         let clip = clip(height: height).count
         guard clip > 0 else { return 0..<0 }
-        let first = max(0, offset / rowHeightPixels)
-        let last = (clip + offset + rowHeightPixels - 1) / rowHeightPixels
+        let first = max(0, part / rowHeightPixels)
+        let last = (clip + part + rowHeightPixels - 1) / rowHeightPixels
         return first..<max(first, last)
     }
 
     func size(in bounds: CGSize) -> Terminal.Size {
-        let width = max(0, (bounds.width * scale).rounded() - 2 * insetX)
-        let height = max(0, (bounds.height * scale).rounded() - 2 * insetY)
+        let width = max(0, (bounds.width * scale).rounded() - 2 * paddingX)
+        let height = max(0, (bounds.height * scale).rounded() - 2 * paddingY)
         // Count the same rounded edges the renderer uses. A subpixel remainder can
         // still fit the next edge when the cumulative advance rounds down.
         let columns = Int(ceil((width + 0.5) / advancePixels)) - 1

@@ -219,9 +219,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     }()
     private(set) var metrics: GridMetrics?
     private(set) var viewport = Viewport()
-    /// How many pixels every row sits above its place in the grid, so the view can rest between rows.
-    /// Drawing and hit testing both take it, so the cells under a touch are the ones drawn there.
-    private(set) var drawnOffset = 0
+    /// The part the shown rows were taken with: how many pixels every row sits above its place in the grid, so
+    /// the view can rest between rows. Drawing and hit testing both take it, so the cells under a touch are the
+    /// ones drawn there.
+    private(set) var drawnPart = 0
     #if os(iOS)
     private var canvasFrame: (height: CGFloat, inset: CGFloat, loweredRows: Int)?
     #endif
@@ -538,12 +539,12 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private func showPosition() {
         let part = viewport.part
         if let source = viewport.source, part > 0, let metrics {
-            let reach = metrics.rows(offset: part, height: Int(lastViewport.height)).upperBound
+            let reach = metrics.rows(part: part, height: Int(lastViewport.height)).upperBound
             snapshot = source.viewport(rowsFromBottom: viewport.offset, above: 0, below: max(0, reach - source.size.rows))
         } else {
             snapshot = viewport.source?.viewport(rowsFromBottom: viewport.offset)
         }
-        drawnOffset = part
+        drawnPart = part
     }
 
     #if os(iOS)
@@ -671,7 +672,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         macInput.invalidateAccessibleText()
         #endif
         viewport.reset()
-        drawnOffset = 0
+        drawnPart = 0
         #if os(iOS)
         showLift(withRows: true)
         #endif
@@ -988,7 +989,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         let (drawn, drawnSelection) = drawnContent
         do {
             let frame = try renderer.encode(snapshot: drawn, metrics: metrics, theme: resolvedTheme,
-                                            pass: pass, offset: drawnOffset, selection: drawnSelection,
+                                            pass: pass, part: drawnPart, selection: drawnSelection,
                                             links: drawn.map(drawnLinks) ?? [],
                                             showsCursor: acceptsTerminalInput && cursorSpinner == nil,
                                             focused: drawsFocused,
@@ -1062,7 +1063,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             #endif
             if let onFrameSubmitted {
                 let size = snapshot?.size
-                let grid = CGRect(x: CGFloat(metrics.x(0)), y: CGFloat(metrics.y(0) - Float(drawnOffset)),
+                let grid = CGRect(x: CGFloat(metrics.x(0)), y: CGFloat(metrics.y(0) - Float(drawnPart)),
                                   width: CGFloat(metrics.x(size?.columns ?? 0) - metrics.x(0)),
                                   height: CGFloat(metrics.y(size?.rows ?? 0) - metrics.y(0)))
                 onFrameSubmitted(submitted, size, grid)

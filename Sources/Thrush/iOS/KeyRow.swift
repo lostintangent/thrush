@@ -6,7 +6,7 @@ import UIKit
 /// Its modifier key arms Control for the next key and raises a chooser that offers Option or Shift instead.
 final class KeyRow: UIView {
     /// Portrait floats a 48-point capsule 12 points above the keyboard. Landscape, where every
-    /// row counts, floats a 36-point capsule 8 points above it. The grid's own bottom inset keeps
+    /// row counts, floats a 36-point capsule 8 points above it. The grid's own bottom padding keeps
     /// the last row clear of either.
     static func height(compact: Bool) -> CGFloat { compact ? 44 : 60 }
     /// The modifier the next key carries, if any. Only one is armed at a time.

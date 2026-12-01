@@ -51,12 +51,12 @@ final class MetalRenderer {
         let blinks: Bool
     }
 
-    /// Encode one frame. Every row, with its cursor, selection and links, sits `offset` pixels above its place,
+    /// Encode one frame. Every row, with its cursor, selection and links, sits `part` pixels above its place,
     /// and the frame draws each row that crosses the canvas less its padding. Blinking ink takes `blinkOpacity`,
     /// so a blink reuses every cached row. `links` holds each row's found addresses and engaged link, which its
     /// cells' styles don't carry. Unless `focused`, a block cursor outlines its cell and leaves the glyph's colors.
     func encode(snapshot: Terminal.Snapshot?, metrics: GridMetrics, theme: TerminalTheme,
-                pass: MTLRenderPassDescriptor, offset: Int = 0, selection: TerminalMetalView.Selection? = nil,
+                pass: MTLRenderPassDescriptor, part: Int = 0, selection: TerminalMetalView.Selection? = nil,
                 links: [RowLinks] = [], showsCursor: Bool = true, focused: Bool = true,
                 blinkOpacity: Float = 1) throws -> Prepared {
         guard let target = pass.colorAttachments[0].texture else { throw RendererFailure.missingRenderTarget }
@@ -87,7 +87,7 @@ final class MetalRenderer {
             let columns = snapshot.size.columns
             let area = metrics.size(in: CGSize(width: viewport.width / metrics.scale, height: viewport.height / metrics.scale))
             let count = min(columns, area.columns)
-            let drawn = metrics.rows(offset: offset, height: target.height).clamped(to: snapshot.rows.indices)
+            let drawn = metrics.rows(part: part, height: target.height).clamped(to: snapshot.rows.indices)
             func mark(_ cell: Terminal.Cell, column: Int, in marks: RowLinks) -> LinkMark {
                 marks.mark(at: column, inProgramLink: cell.style.link != 0 && snapshot.link(for: cell.style) != nil)
             }
@@ -162,7 +162,7 @@ final class MetalRenderer {
         var line = SIMD4(decorations.thickness, decorations.curl, Float(metrics.advancePixels), 0)
         enc.setFragmentBytes(&line, length: MemoryLayout.size(ofValue: line), index: 0)
         func draw(_ batches: [RowGeometry.Batch], onRow row: Int) {
-            var params = SIMD4(Float(viewport.width), Float(viewport.height), metrics.y(row) - Float(offset), blinkOpacity)
+            var params = SIMD4(Float(viewport.width), Float(viewport.height), metrics.y(row) - Float(part), blinkOpacity)
             enc.setVertexBytes(&params, length: MemoryLayout.size(ofValue: params), index: 1)
             for batch in batches {
                 enc.setFragmentTexture(batch.texture, index: 0)
