@@ -23,7 +23,7 @@ package actor SessionActor {
     }
 
     package enum State: Equatable, Sendable {
-        case idle, connecting, live, closing, closed
+        case idle, connecting, connected, closing, closed
         // Only the WebSocket protocol has retries, replay and attachment takeover.
         case reconnecting, awaitingReplay, displaced
     }
@@ -142,8 +142,8 @@ package actor SessionActor {
         let appearance: Terminal.Appearance = palette.background.isDark ? .dark : .light
         guard appearance != terminal.appearance else { return }
         terminal.appearance = appearance
-        // A shell that isn't live hears the current appearance once a resumed attachment activates.
-        if state == .live { try? await send(.appearance(appearance)) }
+        // A shell that isn't connected hears the current appearance once a resumed attachment activates.
+        if state == .connected { try? await send(.appearance(appearance)) }
     }
 
     /// Records whether the view has keyboard focus and tells a program that asked. A shell that isn't

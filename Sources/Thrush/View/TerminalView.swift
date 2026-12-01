@@ -100,7 +100,7 @@ import ThrushCore
     @MainActor fileprivate final class Coordinator: ObservableObject {
         /// The session's states as a person sees them. Every way the session waits for a shell is connecting.
         private enum Phase: Equatable {
-            case idle, connecting, live, displaced, closed
+            case idle, connecting, connected, displaced, closed
         }
         private weak var canvas: CanvasView?
         private var metalView: TerminalMetalView? { canvas?.terminal }
@@ -284,11 +284,11 @@ import ThrushCore
                 // One layout can pass through several grids, as when a window toolbar's safe area settles after
                 // the window resizes. The shell hears only the grid it settles on.
                 guard let self, size == measured else { return }
-                let screen = try await session.actor.resize(to: measured, needsScreen: reader != nil && phase == .live)
+                let screen = try await session.actor.resize(to: measured, needsScreen: reader != nil && phase == .connected)
                 guard lifetime == stamp else { return }
                 if reader == nil {
                     await start(session, userInitiated: false, stamp: stamp)
-                } else if phase == .live, let screen {
+                } else if phase == .connected, let screen {
                     if let frame = output?.take() {
                         present(frame)
                         if frame.screen.generation >= screen.generation { return }
@@ -306,9 +306,9 @@ import ThrushCore
                 default: return
                 }
             }
-            guard phase == .live || (phase == .connecting && hasScreen) else { return }
+            guard phase == .connected || (phase == .connecting && hasScreen) else { return }
             // A pointer position belongs to the screen that was under the pointer.
-            if case .pointer = input, phase != .live { return }
+            if case .pointer = input, phase != .connected { return }
             // A queued keystroke belongs to the shell that was on screen when it was typed.
             let revision = shellRevision
             perform { session, _ in try await session.actor.send(input, forShell: revision) }
@@ -339,13 +339,13 @@ import ThrushCore
                 restore(showing.screen)
                 becomeDisplaced()
                 return
-            case .live:
-                // The shell stayed live while this view wasn't reading, as an app transport's does while hidden.
+            case .connected:
+                // The shell stayed connected while this view wasn't reading, as an app transport's does while hidden.
                 if let screen = showing.screen {
                     metalView.replaceDisplayedSnapshot(screen, receivedAt: nil)
                     hasScreen = true
                 }
-                becomeLive()
+                becomeConnected()
             case .idle, .connecting, .closing, .reconnecting, .awaitingReplay:
                 restore(showing.screen)
                 becomeConnecting()
@@ -391,14 +391,14 @@ import ThrushCore
                 metalView?.reset()
                 metalView?.display(screen)
                 hasScreen = true
-                becomeLive()
+                becomeConnected()
                 probe.observe?(.ready(resumed: false))
             case .replaced:
                 shellRevision = update.shellRevision
                 metalView?.cancelPendingInput()
                 metalView?.replaceDisplayedSnapshot(screen, receivedAt: nil, archivingMainScreen: true)
                 hasScreen = true
-                becomeLive()
+                becomeConnected()
                 probe.observe?(.ready(resumed: false))
                 metalView?.announce("New shell")
             case .ready(resumed: true):
@@ -410,7 +410,7 @@ import ThrushCore
             case .replay:
                 metalView?.replaceDisplayedSnapshot(screen, receivedAt: update.receivedAt)
                 hasScreen = true
-                if phase != .live { becomeLive() }
+                if phase != .connected { becomeConnected() }
                 if let time = update.receivedAt { probe.observe?(.output(generation: screen.generation, receivedAt: time)) }
             case .reconnecting:
                 becomeConnecting()
@@ -455,8 +455,8 @@ import ThrushCore
             hasScreen = true
         }
 
-        private func becomeLive() {
-            phase = .live
+        private func becomeConnected() {
+            phase = .connected
             metalView?.setInputAvailability(.live, dismissKeyboard: false)
             metalView?.onDisplacedTap = nil
         }

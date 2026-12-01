@@ -122,7 +122,7 @@ extension TerminalSession {
 extension TerminalSession.State {
     init(_ state: SessionActor.State) {
         switch state {
-        case .live: self = .connected
+        case .connected: self = .connected
         case .closed: self = .closed
         case .idle, .connecting, .reconnecting, .awaitingReplay, .displaced, .closing: self = .disconnected
         }
@@ -158,7 +158,7 @@ extension SessionActor {
 
     func resize(to size: Terminal.Size, needsScreen: Bool) async throws -> Terminal.Snapshot? {
         try await sendResize(to: size)
-        return needsScreen && state == .live ? snapshot() : nil
+        return needsScreen && state == .connected ? snapshot() : nil
     }
 
     private func update(_ event: Event) -> TerminalSession.Update {
@@ -171,7 +171,7 @@ extension SessionActor {
         case .closed: update(.closed)
         case .displaced: update(.displaced)
         case .connecting, .reconnecting, .awaitingReplay: update(.reconnecting)
-        case .idle, .closing, .live: nil
+        case .idle, .closing, .connected: nil
         }
     }
 }

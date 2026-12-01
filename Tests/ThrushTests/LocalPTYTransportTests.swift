@@ -125,7 +125,7 @@ private actor LocalShellPTY: TerminalTransport {
     try Data().write(to: gate)
     try await waitForPTY("output produced while hidden") { await actor.text(inRow: 2) == "HIDDEN \(shell.pid)" }
     let showing = await session.actor.show(userInitiated: false, palette: TerminalTheme.dark.palette, cursor: TerminalTheme.dark.cursor)
-    #expect(showing.state == .live)
+    #expect(showing.state == .connected)
     #expect(showing.screen?.rows[0].text == first)
     #expect(showing.screen?.rows[2].text == "HIDDEN \(shell.pid)")
     #expect(opened.withLock { $0.count } == 1)

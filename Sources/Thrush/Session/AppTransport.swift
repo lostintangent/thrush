@@ -24,7 +24,7 @@ final class AppTransport: SessionActor.Transport {
     }
 
     func show(userInitiated _: Bool, in session: isolated SessionActor) -> Bool {
-        if subscription == nil, session.state == .live || session.state == .connecting || session.state == .closing {
+        if subscription == nil, session.state == .connected || session.state == .connecting || session.state == .closing {
             // The shell kept running or opening while the view was hidden. The view reads on from what show answers.
             subscription = Subscription()
         }
@@ -94,7 +94,7 @@ final class AppTransport: SessionActor.Transport {
             try await resizeIfNeeded(in: session)
             try session.checkLifetime(stamp)
         }
-        session.state = .live
+        session.state = .connected
         session.hasSeenReady = true
         subscription?.hasOpened = true
         subscription?.changes.continuation.yield()
@@ -115,13 +115,13 @@ final class AppTransport: SessionActor.Transport {
     }
 
     func send(_ input: Terminal.Input, in session: isolated SessionActor) async throws {
-        guard session.state == .live else { throw SessionActor.TransportError.inactiveTransport }
+        guard session.state == .connected else { throw SessionActor.TransportError.inactiveTransport }
         let bytes = session.terminal.encode(input)
         if !bytes.isEmpty { try await write(.bytes(Data(bytes)), in: session) }
     }
 
     func resize(in session: isolated SessionActor) async throws {
-        if session.state == .live { try await resizeIfNeeded(in: session) }
+        if session.state == .connected { try await resizeIfNeeded(in: session) }
     }
 
     private func resizeIfNeeded(in session: isolated SessionActor) async throws {

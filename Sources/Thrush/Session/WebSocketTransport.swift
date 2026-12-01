@@ -146,7 +146,7 @@ final class WebSocketTransport: SessionActor.Transport {
         do {
             switch message {
             case .data(let bytes):
-                guard session.state == .live || session.state == .awaitingReplay || session.state == .closing else {
+                guard session.state == .connected || session.state == .awaitingReplay || session.state == .closing else {
                     throw TransportError.unexpectedMessage
                 }
                 session.recordReceipt(of: bytes)
@@ -166,7 +166,7 @@ final class WebSocketTransport: SessionActor.Transport {
                 do {
                     if !reply.isEmpty && session.state != .closing { try await write(.data(Data(reply)), to: current, in: session) }
                     if session.state == .awaitingReplay { try await activate(current, replyFocus: replyFocus, in: session) }
-                    if replay == .live && session.state == .live { try await resizeIfNeeded(current, in: session) }
+                    if replay == .live && session.state == .connected { try await resizeIfNeeded(current, in: session) }
                 } catch {
                     // Output was already applied. Present it before reporting its reply's transport failure.
                     guard session.lifetime == stamp, pendingEvent != nil else { throw error }
@@ -204,18 +204,18 @@ final class WebSocketTransport: SessionActor.Transport {
                     await session.publishMetadata()
                     try session.checkLifetime(stamp)
                     return replaced ? .replaced : .ready(resumed: resumed)
-                case (.ready, .live) where control.resumed == true && nextReplay == nil:
+                case (.ready, .connected) where control.resumed == true && nextReplay == nil:
                     frameTrace?.record("ready", attachment: attachment, message: message)
                     nextReplay = .live
                     return nil
-                case (.resize, .live), (.resize, .closing):
+                case (.resize, .connected), (.resize, .closing):
                     guard let columns = control.cols, let rows = control.rows, columns > 0, rows > 0 else {
                         throw TransportError.unexpectedMessage
                     }
                     frameTrace?.record("resize", attachment: attachment, message: message)
                     session.terminal.resize(to: .init(columns: columns, rows: rows))
                     return .output
-                case (.exit, .live), (.exit, .closing):
+                case (.exit, .connected), (.exit, .closing):
                     frameTrace?.record("exit", attachment: attachment, message: message)
                     if session.state != .closing {
                         park(as: .closed, in: session)
@@ -258,7 +258,7 @@ final class WebSocketTransport: SessionActor.Transport {
             heldBytes += count
             return
         }
-        guard let current = socket, session.state == .live else { throw TransportError.inactiveTransport }
+        guard let current = socket, session.state == .connected else { throw TransportError.inactiveTransport }
         try await send(input, on: current, in: session)
     }
 
@@ -293,7 +293,7 @@ final class WebSocketTransport: SessionActor.Transport {
                 try await send(next.input, on: current, in: session)
             } else {
                 recovering = false
-                session.state = .live
+                session.state = .connected
                 return
             }
         }
@@ -301,7 +301,7 @@ final class WebSocketTransport: SessionActor.Transport {
     }
 
     func resize(in session: isolated SessionActor) async throws {
-        guard let current = socket, session.state == .live, nextReplay == nil else { return }
+        guard let current = socket, session.state == .connected, nextReplay == nil else { return }
         try await resizeIfNeeded(current, in: session)
     }
 

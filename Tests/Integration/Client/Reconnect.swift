@@ -122,7 +122,7 @@ struct Reconnect {
         try await expect(.replaced, from: session)
         // Replacement archives the main screen, resets shell state and discards held input.
         let fresh = await session.snapshot()
-        try await expectEqual(session.state, .live, "The state after replacement")
+        try await expectEqual(session.state, .connected, "The state after replacement")
         try expectEqual(fresh.isAlternate, false, "The alternate screen after replacement")
         try expectEqual(fresh.modes.applicationCursorKeys, false, "Application cursor keys after replacement")
         try expectEqual(fresh.modes.bracketedPaste, false, "Bracketed paste after replacement")

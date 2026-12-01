@@ -75,7 +75,7 @@ struct Lifecycle {
         try await first.send(.text("stale"))
         try await checkpoint("ready")
         try await expectEqual(first.nextEvent(), .replaced, "The event after orphan expiry")
-        try await expectEqual(first.state, .live, "The state after replacement")
+        try await expectEqual(first.state, .connected, "The state after replacement")
         guard await tab.state != .closed else { throw Failure("The open tab closed instead of adopting the replacement shell") }
         let archived = ["history", "one", "two", "shell$"]
         let fresh = await first.snapshot()

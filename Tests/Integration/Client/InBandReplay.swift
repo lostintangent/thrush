@@ -37,7 +37,7 @@ struct InBandReplay {
         try await session.send(.key(.up))
         // The active screen stays as it was until the promised replay arrives.
         let visible = await session.snapshot()
-        try await expectEqual(session.state, .live, "The state awaiting the replay")
+        try await expectEqual(session.state, .connected, "The state awaiting the replay")
         try expectEqual(visible.size, size, "The grid awaiting the replay")
         try expectEqual(visible.palette, palette, "The palette awaiting the replay")
         try expectEqual(visible.generation, old.generation, "The generation awaiting the replay")
@@ -51,7 +51,7 @@ struct InBandReplay {
         try await expectEqual(repair.value, .replay, "The event for the in-band replay")
         // The replay replaces the old history, the partial OSC, the cursor and the input modes.
         let restored = await session.snapshot()
-        try await expectEqual(session.state, .live, "The state after the replay")
+        try await expectEqual(session.state, .connected, "The state after the replay")
         guard !(await session.awaitingReplay) else { throw Failure("The replay ended incomplete") }
         try expectEqual(restored.palette, palette, "The palette after the replay")
         try expectEqual(restored.size, size, "The grid after the replay")
