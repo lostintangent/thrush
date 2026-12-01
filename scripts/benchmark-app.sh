@@ -42,6 +42,9 @@ print(harness.build_test_runner(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.a
     plutil -create binary1 "$keyboard_preferences"
     plutil -insert DidShowContinuousPathIntroduction -bool YES "$keyboard_preferences"
     xcrun simctl bootstatus "$device" -b >/dev/null
+    # A new phone counts its hardware keyboard as connected while iOS shows the software keyboard, and connecting
+    # it again changes nothing. Disconnecting it now makes the later connect a real change.
+    "$work/hardware-keyboard" "$device" off
     xcrun simctl install "$device" "$app"
 fi
 
