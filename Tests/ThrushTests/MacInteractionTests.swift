@@ -429,6 +429,8 @@ private struct MacInputFixture {
     _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
     host.view.display(terminal)
     host.view.setHistoryOffset(10)
+    // Latest glides only with motion, and a hosted Mac can ship with Reduce Motion on.
+    host.view.reducesMotion = false
     let target = try #require(host.input.subviews.compactMap { $0 as? MacLatestControl }.first)
     let button = try #require(target.subviews.compactMap { $0 as? NSButton }.first)
     button.performClick(nil)
