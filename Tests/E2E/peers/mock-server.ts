@@ -26,10 +26,10 @@ function buildTranscript() {
 }
 
 // A coding agent's full-screen page: its answer at the top, then its input box, with the cursor in it, and
-// its footer on the last rows.
+// its footer on the last rows. It lays the page out again at each resize.
 function buildAgent(cols: number, rows: number) {
     const rule = esc + "90m" + "─".repeat(cols) + reset;
-    return esc + "?1049h" + esc + "H" + esc + "2J" + "• The keyboard covers the page and never resizes it."
+    return esc + "?1049h" + esc + "H" + esc + "2J" + "• The page fits above the keyboard."
         + esc + `${rows - 3};1H` + rule + esc + `${rows - 2};1H› ` + esc + `${rows - 1};1H` + rule
         + esc + `${rows};1H` + esc + "90m  ⏎ send   ⌃C quit" + reset + esc + `${rows - 2};3H`;
 }
@@ -139,7 +139,9 @@ type Test = "shell" | "editor" | "log" | "vim" | "prompt" | "glyphs" | "styles" 
 type Appearance = "light" | "dark";
 type Session = {
     test: Test; clientId: string; cols: number; rows: number; input: string; appearance?: Appearance;
-    index: number; acknowledged: boolean;
+    index: number; acknowledged: boolean; agent?: boolean;
+    // How long the server takes to answer a resize, as a slow host's would.
+    answerDelay?: number;
 };
 type Socket = ServerWebSocket<Session>;
 const encode = (text: string) => Buffer.from(text, "utf8");
@@ -199,6 +201,7 @@ const recordings = new Map<Appearance, Promise<EditorRecording>>();
 const layouts = [
     { columns: 80, rows: 24, checkpoint: "Styled Swift buffer" },
     { columns: 45, rows: 36, checkpoint: "Styled Swift portrait" },
+    { columns: 45, rows: 18, checkpoint: "Styled Swift above keyboard" },
     { columns: 71, rows: 25, checkpoint: "Styled Swift landscape" },
 ];
 
@@ -328,12 +331,14 @@ const server = Bun.serve({
                 if (control.type === "close") { socket.close(1000); return; }
                 if (control.type === "resize" && Number.isSafeInteger(control.cols) && Number.isSafeInteger(control.rows)
                         && control.cols >= 2 && control.rows > 0) {
+                    if (state.answerDelay) await Bun.sleep(state.answerDelay);
                     const widthChanged = control.cols !== state.cols;
                     state.cols = control.cols;
                     state.rows = control.rows;
                     recordGrid("resize", state);
                     socket.sendText(JSON.stringify({ type: "resize", cols: state.cols, rows: state.rows }));
                     if (state.test === "editor") await draw(socket);
+                    if (state.agent) socket.sendBinary(encode(buildAgent(state.cols, state.rows)));
                     // Claude lays its prompt out again at a new width. The test starts over with it.
                     if (state.test === "links" && widthChanged) socket.sendBinary(encode(esc + "H" + esc + "2J" + esc + "3J" + buildLinks(state.cols)));
                 }
@@ -347,7 +352,8 @@ const server = Bun.serve({
                 return;
             }
             // Recordings supply their own editor output. A fresh prompt accepts a small set
-            // of commands that switch tests; other text only receives a remote echo.
+            // of commands that switch tests or, as `delay 150` does, delay the answer to each
+            // resize by that many milliseconds; other text only receives a remote echo.
             if ((state.test === "editor" || state.test === "colors") && !state.appearance) {
                 state.appearance = reportedAppearance(message);
                 if (state.appearance) await draw(socket);
@@ -356,12 +362,21 @@ const server = Bun.serve({
             if (state.test === "vim" || state.test === "editor" || state.test === "glyphs" || state.test === "links") return;
             const text = message.toString("utf8");
             if (text === "\r") {
+                const delay = /^delay (\d+)$/.exec(state.input);
+                if (delay) state.answerDelay = Number(delay[1]);
+                // The agent takes what its input box sends and lays its page out again with the box empty.
+                if (state.agent) {
+                    socket.sendBinary(encode(buildAgent(state.cols, state.rows)));
+                    state.input = "";
+                    return;
+                }
                 socket.sendBinary(encode("\r\n"));
                 if (state.input === "./build.sh" || state.input === "vim Prompt.swift") {
                     state.test = state.input === "./build.sh" ? "shell" : "editor";
                     await draw(socket);
                 } else if (state.input === "agent") {
-                    socket.sendBinary(encode(buildAgent(socket.data.cols, socket.data.rows)));
+                    state.agent = true;
+                    socket.sendBinary(encode(buildAgent(state.cols, state.rows)));
                 } else socket.sendBinary(encode(prompt));
                 state.input = "";
             } else if (text === "\x7f" && state.input.length) {

@@ -98,8 +98,8 @@ def compare(wait_image, waiting, live_image, live, appearance):
         raise ValueError("The reference frame still has a mounted cursor spinner.")
     a, b = Capture(wait_image, appearance), Capture(live_image, appearance)
     scale, (left, top, right, bottom) = grid_pixels(waiting, a)
-    # On iPhone the keyboard covers the grid's lower rows with glass the system draws, and the key row's
-    # shadow reaches a few points above it, so compare only the rows clear of both.
+    # On iPhone the key row's glass and shadow reach a few points above the keyboard, so compare only the
+    # rows clear of both.
     if "keyboardHeight" in waiting:
         (_, _), (_, height) = waiting.get("windowPoints", waiting.get("windowFrame"))
         bottom = min(bottom, math.floor((height - waiting["keyboardHeight"] - 4) * scale))

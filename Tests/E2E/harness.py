@@ -548,23 +548,34 @@ def check_status_row(image, state):
                 f"Missing Vim status text in column {col + 1} of {columns}")
 
 
-def keyboard(image, state):
+def keyboard(image, state, grid=None):
+    """Checks the native keyboard and that the grid fits above it. `grid` is the cell grid's bottom and row height
+    in window points, read from the state's submitted cell grid when omitted."""
     require(state is not None, "Keyboard verification requires the frame's geometry")
     (wx, wy), (width, height) = state["windowPoints"]
-    (gx, gy), (gw, gh) = state["gridFrame"]
+    (gx, gy), (gw, _) = state["gridFrame"]
     scale = state["displayScale"]
     guide, accessory = state["keyboardHeight"], state["accessoryHeight"]
     require((image.width, image.height) == (round(width * scale), round(height * scale)),
             "Keyboard framebuffer is not upright at the submitted window size")
     require(guide > 90 and 44 <= accessory < guide, "Missing the native keyboard or its accessory")
-    # The keyboard covers the grid's bottom without resizing it, and the screen lifts so the cursor clears it.
-    require(gh > height - guide + 1, "The keyboard resized the grid instead of covering it")
+    # The grid fits the canvas above the keyboard, so its last row ends above the key row by the canvas's
+    # padding and less than a row more, and the cursor shows above the keys.
+    if grid is None:
+        require(state.get("cellGridPixels") and state.get("rows"), "Missing the completed terminal grid")
+        (_, cell_y), (_, cell_height) = state["cellGridPixels"]
+        grid = gy - wy + (cell_y + cell_height) / scale, cell_height / scale / state["rows"]
+    bottom, row_height = grid
+    require(state.get("keys"), "Missing the key row")
+    keys_top = min(y for (_, y), _ in state["keys"]) - wy
+    gap = keys_top - bottom
+    require(7.5 <= gap < 8 + row_height, f"The grid ends {gap:.1f} pt above the key row instead of just above it")
     require(not state.get("showsLatest"), "Latest shows with the keyboard up at the latest output")
     cursor = state.get("cursorCellFrame")
     if cursor:
         (_, cy), (_, ch) = cursor
-        require(0 <= cy - wy and cy - wy + ch <= height - guide + 1,
-                f"The cursor at {cursor} must clear the native keyboard and its accessory")
+        require(0 <= cy - wy and cy - wy + ch <= keys_top,
+                f"The cursor at {cursor} must show above the key row")
     left, right = round(gx - wx), round(gx - wx + gw)
     top = round(height - guide)
     require(0 <= left < right <= width and 0 <= top < height, "Keyboard is outside the window")

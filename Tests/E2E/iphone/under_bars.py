@@ -1,8 +1,8 @@
 """Check the public view under an inline navigation bar on the iPhone, in both appearances, in portrait
 and landscape, with the keyboard hidden and shown. The canvas must reach every edge of the window while
-the grid fills the safe area and runs on under the home indicator, keyboard or not, since the keyboard only
-covers it. The cursor stays above the keyboard, and a host's own `.ignoresSafeArea()` must change nothing,
-down to the pixel."""
+the view fills the safe area and the strip below it. With the keyboard hidden, the rows run on under the home
+indicator. With it shown, they fit the canvas above the keyboard, so the cursor stays above it. A host's own
+`.ignoresSafeArea()` must change nothing, down to the pixel."""
 import subprocess
 
 import harness
@@ -34,11 +34,13 @@ def check(image, state, appearance):
         raise ValueError(f"The grid doesn't fill the safe area and the strip below: {grid}, {usable}")
     if abs(safe[1] - bar[3]) > epsilon or first[1] + epsilon < bar[3]:
         raise ValueError(f"Row one doesn't start below the navigation bar: {first}, {bar}, {safe}")
-    # Rows run on under the home indicator. The last ends within a row of the grid's bottom padding.
+    # Rows run on under the home indicator, or end above the keyboard. The last ends within a row of the
+    # canvas's bottom padding there.
     row, padding = first[3] - first[1], first[1] - grid[1]
     last = first[1] + state["rows"] * row
-    if not grid[3] - padding - row - epsilon < last <= grid[3] - padding + epsilon:
-        raise ValueError(f"The last row doesn't reach within a row of the grid's bottom padding: {last}, {grid}")
+    bottom = window[3] - state["keyboardHeight"] if shown else grid[3]
+    if not bottom - padding - row - epsilon < last <= bottom - padding + epsilon:
+        raise ValueError(f"The last row doesn't reach within a row of the canvas's bottom padding: {last}, {bottom}")
     if shown:
         cursor = edges(state["cursorCellFrame"])
         if cursor[3] > window[3] - state["keyboardHeight"] + epsilon:

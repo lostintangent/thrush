@@ -131,6 +131,16 @@ enum NativeWorkflowActions {
     }
     #endif
 
+    /// Whether the keyboard covers the bottom of the iPhone window, or nil on Mac.
+    static func keyboardIsUp(_ view: TerminalMetalView) -> Bool? {
+        #if os(iOS)
+        guard let root = view.window?.rootViewController?.viewIfLoaded else { return nil }
+        return root.keyboardLayoutGuide.layoutFrame.height > root.safeAreaInsets.bottom + 1
+        #else
+        return nil
+        #endif
+    }
+
     static func verifyKeyboardDown(_ view: TerminalMetalView) async throws {
         #if os(iOS)
         guard let root = view.window?.rootViewController?.viewIfLoaded else {

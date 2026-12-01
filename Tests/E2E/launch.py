@@ -32,8 +32,9 @@ BUNDLE_ID = "app.thrush.e2e"
 CRASH_REPORTS = Path.home() / "Library/Logs/DiagnosticReports"
 # Longer than the native driver's 150 seconds without a new controller phase.
 DRIVER_PATIENCE = 180
-# The iPhone Duo's grids. The keyboard only covers them, so they hold whether it is up or down.
-PORTRAIT, LANDSCAPE = (45, 36), (71, 25)
+# The iPhone Duo's grids by orientation and keyboard. With the keyboard up, the grid fits the canvas above it.
+DUO_GRIDS = {("portrait", False): (45, 36), ("landscape", False): (71, 25),
+             ("portrait", True): (45, 18), ("landscape", True): (71, 11)}
 
 
 def load(path):
@@ -297,13 +298,15 @@ def recorded_events(name):
 
 def verify_duo_grids(name, checkpoints):
     # The driver turns the Duo to landscape for Vim's second recorded resize and back for its third.
-    resizes, expected = 0, {}
+    resizes, orientations = 0, {}
     for index, event in enumerate(recorded_events(name)):
         resizes += "resize" in event
         if event.get("checkpoint"):
-            expected[index] = LANDSCAPE if name == "vim" and resizes == 2 else PORTRAIT
+            orientations[index] = "landscape" if name == "vim" and resizes == 2 else "portrait"
     measured = {step["eventIndex"]: (step["columns"], step["rows"]) for step in checkpoints}
-    if not measured.items() <= expected.items():
+    expected = {step["eventIndex"]: DUO_GRIDS.get((orientations.get(step["eventIndex"]), step.get("keyboard")))
+                for step in checkpoints}
+    if measured != expected:
         raise ValueError(f"{name} iPhone grid differs: got {measured}, expected {expected}")
 
 

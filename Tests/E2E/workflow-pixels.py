@@ -35,7 +35,7 @@ def shown_rows(ys, state, sy):
     bottom = state["windowSize"][1]
     phone = state.get("keyboard")
     if phone is not None and phone["keyboardHeight"] > 90:
-        # The keyboard covers the grid's bottom rows. Glass and its shadow extend a few points above the key row.
+        # The grid fits above the key row, whose glass and shadow extend a few points above it.
         keys = [y for (_, y), _ in phone["keys"]]
         bottom = (min(keys) - 6) if keys else phone["windowPoints"][1][1] - phone["keyboardHeight"]
     return [row for row in range(len(ys) - 1) if ys[row] >= 0 and ys[row + 1] <= round(bottom * sy)]
@@ -53,7 +53,7 @@ def compare_grids(before, before_state, after, after_state, block_cursor=None):
     width = bx[-1] - bx[0]
     rows = shown_rows(by, before_state, before.height / before_state["windowSize"][1])
     require(rows == shown_rows(ay, after_state, after.height / after_state["windowSize"][1]),
-            "The keyboard covers different rows")
+            "The window shows different rows")
     for row in rows:
         count = 0
         for y in range(by[row], by[row + 1]):
@@ -90,7 +90,8 @@ def compare_grids(before, before_state, after, after_state, block_cursor=None):
 def check(image, state, require_keyboard=False):
     phone = state.get("keyboard")
     if require_keyboard or (phone is not None and phone["keyboardHeight"] > 90):
-        keyboard(image, phone)
+        _, top, _, height = state["gridInWindow"]
+        keyboard(image, phone, grid=(top + height, height / state["rows"]))
 
     xs, ys, sx, sy = grid_edges(image, state)
     rows, columns = state["rows"], state["columns"]

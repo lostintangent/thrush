@@ -30,6 +30,8 @@ final class WorkflowDriver {
         let copiedText: String?
         let sameNativeCanvas, sessionClosed: Bool?
         let archivedRows: [String]?
+        /// Whether the iPhone keyboard was up, so the grid fit the canvas above it. Nil on Mac.
+        let keyboard: Bool?
     }
     private struct Report: Encodable {
         let workflow: String, sourceSHA256: String
@@ -359,7 +361,8 @@ final class WorkflowDriver {
                                  acceptedGeneration: accepted.generation, renderedGeneration: frame.generation,
                                  synchronized: snapshot.synchronizedOutputID != nil, hasPresentationTime: lastTimedSubmission == frame.submittedAt,
                                  copiedText: copied, sameNativeCanvas: lifecycle ? true : nil,
-                                 sessionClosed: lifecycle ? session.state == .closed : nil, archivedRows: state.archivedRows)
+                                 sessionClosed: lifecycle ? session.state == .closed : nil, archivedRows: state.archivedRows,
+                                 keyboard: NativeWorkflowActions.keyboardIsUp(view))
                 } catch {
                     detail = "\(error) (session cursor row \(snapshot.cursorRow), displayed \(accepted?.cursorRow ?? -1), history offset \(view.viewport.offset))"
                 }

@@ -1125,10 +1125,11 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             }
             #endif
             if let onFrameSubmitted {
-                let size = snapshot?.size
-                let grid = CGRect(x: CGFloat(metrics.x(0)), y: CGFloat(metrics.y(0) - Float(drawnPart)),
+                // The screen's cells, below the rows the drawing shows above them.
+                let (size, top) = (snapshot?.size, viewport.offset)
+                let grid = CGRect(x: CGFloat(metrics.x(0)), y: CGFloat(metrics.y(top) - Float(drawnPart)),
                                   width: CGFloat(metrics.x(size?.columns ?? 0) - metrics.x(0)),
-                                  height: CGFloat(metrics.y(size?.rows ?? 0) - metrics.y(0)))
+                                  height: CGFloat(metrics.y(top + (size?.rows ?? 0)) - metrics.y(top)))
                 onFrameSubmitted(submitted, size, grid)
             }
             #if os(iOS)

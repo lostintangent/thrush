@@ -48,11 +48,6 @@ def sim(*args, **kwargs):
     return run("xcrun", "simctl", *args, **kwargs)
 
 
-def pixel_checked(test, keyboard):
-    """The keyboard covers Vim's status row, so the editor's reference pixels are checked with it down."""
-    return test in PIXEL_CHECKED_TESTS and not (test == "editor" and keyboard == "visible")
-
-
 # A foldable iPhone has two built-in displays, and the app opens on the primary one.
 SCREEN = "--display=primary"
 
@@ -510,14 +505,14 @@ class Phone:
                 print(f"{label}: {error}", file=sys.stderr, flush=True)
                 save(self.out / "failures.json", failures)
 
-        # The keyboard covers Vim's last rows, so the editor's pixels are checked with it down. One editor frame
-        # with it up checks that Vim's cursor clears the key row with no Latest.
+        # The grid fits the canvas above the keyboard, so Vim's whole page shows with the keyboard up, from its
+        # first row to its status row above the key row, and the editor's pixels are checked with it up and down.
         for test, appearance, orientation, keyboard in [
             ("prompt", "dark", "portrait", "visible"), ("shell", "dark", "portrait", "visible"),
             ("editor", "dark", "portrait", "hidden"), ("editor", "dark", "portrait", "visible"),
             ("editor", "dark", "landscape", "hidden"), ("prompt", "light", "portrait", "visible"),
             ("shell", "light", "portrait", "visible"), ("editor", "light", "portrait", "hidden"),
-            ("editor", "light", "landscape", "hidden"),
+            ("editor", "light", "portrait", "visible"), ("editor", "light", "landscape", "hidden"),
         ]:
             suffix = "-keyboard" if test == "editor" and keyboard == "visible" else ""
             attempt(f"{test}-{appearance}-{orientation}{suffix}", self.capture_test, test, appearance, orientation,
@@ -531,7 +526,7 @@ class Phone:
         if test == "editor" and keyboard == "any":
             keyboard = "hidden"
         pid = self.launch(test, options.appearance, options.orientation, keyboard)
-        self.frame(test, options.appearance, options.orientation, keyboard, pid, pixel_checked(test, keyboard),
+        self.frame(test, options.appearance, options.orientation, keyboard, pid, test in PIXEL_CHECKED_TESTS,
                    layout_only=options.layout_only)
 
     def capture_spinners(self, options):
@@ -564,7 +559,7 @@ class Phone:
 
     def capture_test(self, test, appearance, orientation, keyboard, suffix):
         pid = self.launch(test, appearance, orientation, keyboard)
-        self.frame(test, appearance, orientation, keyboard, pid, pixel_checked(test, keyboard), suffix=suffix)
+        self.frame(test, appearance, orientation, keyboard, pid, test in PIXEL_CHECKED_TESTS, suffix=suffix)
 
     def capture_switch(self):
         pid = self.launch("glyphs", "dark", "portrait", "visible")
