@@ -43,10 +43,17 @@ final class GlyphAtlas {
     private var nextY = 0
     private var shelfHeight = 0
     private var entries: [GlyphKey: GlyphTile] = [:]
+    private struct BoxKey: Hashable {
+        let character: Unicode.Scalar
+        let width: Int
+        let height: Int
+    }
+    private let boxDrawing: BoxDrawing
+    private var boxes: [BoxKey: GlyphTile] = [:]
     private var uploads: [Upload] = []
     private(set) var pageGeneration: UInt64 = 0
     private(set) var uploadCount = 0
-    var residentGlyphCount: Int { entries.count }
+    var residentGlyphCount: Int { entries.count + boxes.count }
     var residentBytes: Int { dimension * dimension * 4 }
 
     init(device: any MTLDevice, metrics: GridMetrics, dimension: Int = 1024) throws {
@@ -54,6 +61,7 @@ final class GlyphAtlas {
         self.dimension = dimension
         self.device = device
         self.metrics = metrics
+        boxDrawing = BoxDrawing(font: metrics.font, scale: metrics.scale)
         self.page = try Self.makePage(device: device, dimension: dimension)
         // Attributed strings may include combining marks in a different fallback face.
         // Shape with the Core Text cascade for each variant.
@@ -82,6 +90,26 @@ final class GlyphAtlas {
         let height = metrics.rowHeightPixels
         guard width <= dimension, height <= dimension else { throw GlyphAtlasError.invalidDimensions }
         let bitmap = try rasterize(key, width: width, height: height)
+        let tile = try place(bitmap.pixels, width: width, height: height, isColor: bitmap.isColor)
+        entries[key] = tile
+        return tile
+    }
+
+    /// A box-drawing character drawn to fill a cell `width` pixels wide and a row tall exactly.
+    func glyph(for character: Unicode.Scalar, width: Int) throws -> GlyphTile {
+        let key = BoxKey(character: character, width: width, height: metrics.rowHeightPixels)
+        if let tile = boxes[key] { return tile }
+        guard (1...dimension).contains(key.width), key.height <= dimension else { throw GlyphAtlasError.invalidDimensions }
+        let pixels = try bitmap(width: key.width, height: key.height) { context in
+            boxDrawing.draw(character, in: context, width: key.width, height: key.height)
+        }
+        let tile = try place(pixels, width: key.width, height: key.height, isColor: false)
+        boxes[key] = tile
+        return tile
+    }
+
+    /// Shelve a tile on the current page, or on a new page when this one is full, and queue its upload.
+    private func place(_ pixels: [UInt8], width: Int, height: Int, isColor: Bool) throws -> GlyphTile {
         if nextX + width > dimension {
             nextX = 0
             nextY += shelfHeight
@@ -91,17 +119,16 @@ final class GlyphAtlas {
             page = try Self.makePage(device: device, dimension: dimension)
             pageGeneration &+= 1
             entries.removeAll(keepingCapacity: true)
+            boxes.removeAll(keepingCapacity: true)
             nextX = 0
             nextY = 0
             shelfHeight = 0
         }
 
         let origin = MTLOrigin(x: nextX, y: nextY, z: 0)
-        uploads.append(Upload(texture: page, origin: origin, width: width, height: height, pixels: bitmap.pixels))
+        uploads.append(Upload(texture: page, origin: origin, width: width, height: height, pixels: pixels))
         let uv = SIMD4(Float(nextX), Float(nextY), Float(width), Float(height)) / Float(dimension)
-        let tile = GlyphTile(texture: page, uv: uv, pixelSize: SIMD2(Float(width), Float(height)),
-                             isColor: bitmap.isColor)
-        entries[key] = tile
+        let tile = GlyphTile(texture: page, uv: uv, pixelSize: SIMD2(Float(width), Float(height)), isColor: isColor)
         nextX += width
         shelfHeight = max(shelfHeight, height)
         uploadCount += 1
@@ -153,17 +180,8 @@ final class GlyphAtlas {
             let runFont = attributes[kCTFontAttributeName] as! CTFont
             return CTFontGetSymbolicTraits(runFont).contains(.traitColorGlyphs)
         }
-        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        try pixels.withUnsafeMutableBytes { bytes in
-            let format = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
-            guard let context = CGContext(data: bytes.baseAddress, width: width, height: height,
-                                          bitsPerComponent: 8, bytesPerRow: width * 4,
-                                          space: colorSpace, bitmapInfo: format) else {
-                throw GlyphAtlasError.allocationFailed
-            }
+        let pixels = try bitmap(width: width, height: height) { context in
             context.setShouldSmoothFonts(false)
-            context.setShouldAntialias(true)
             context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
             context.textMatrix = .identity
             context.scaleBy(x: metrics.scale, y: metrics.scale)
@@ -174,5 +192,22 @@ final class GlyphAtlas {
             CTLineDraw(line, context)
         }
         return (pixels, isColor)
+    }
+
+    /// Premultiplied RGBA pixels from a cleared, antialiased context, top row first.
+    private func bitmap(width: Int, height: Int, draw: (CGContext) -> Void) throws -> [UInt8] {
+        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        try pixels.withUnsafeMutableBytes { bytes in
+            let format = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+            guard let context = CGContext(data: bytes.baseAddress, width: width, height: height,
+                                          bitsPerComponent: 8, bytesPerRow: width * 4,
+                                          space: colorSpace, bitmapInfo: format) else {
+                throw GlyphAtlasError.allocationFailed
+            }
+            context.setShouldAntialias(true)
+            draw(context)
+        }
+        return pixels
     }
 }

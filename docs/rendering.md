@@ -1,6 +1,6 @@
 # Rendering
 
-`TerminalView` draws terminal state with Metal, through the renderer in [Renderer/](../Sources/Thrush/Renderer). This document covers how shell output reaches a frame, when that frame draws and what it prepares. [The app benchmark](../Benchmarks/app.md) measures the result.
+`TerminalView` draws terminal state with Metal, through the renderer in [Renderer/](../Sources/Thrush/Renderer). This document covers how shell output reaches a frame, when that frame draws, what it prepares and how it draws the characters programs build boxes and bars from. [The app benchmark](../Benchmarks/app.md) measures the result.
 
 ## From output to a frame
 
@@ -45,3 +45,14 @@ Changes the user or the app makes, such as resizing, scrolling, selecting, focus
 ## Row buffers
 
 The renderer draws each row from its own Metal buffer of quads, one for each background, glyph or line. It caches each row's buffer under the row's generation, its drawn width, its selected columns and its links, so a frame prepares only the rows whose key it hasn't seen. Moving the cursor or fading blinking text prepares none. The cursor's few quads travel with its draw call rather than in a buffer, so those frames allocate no buffer either.
+
+## Box-drawing characters
+
+Box-drawing characters are the lines and corners from U+2500 to U+257F and the block elements from U+2580 to U+259F, the partial blocks, shades and quadrants. Programs build boxes, rules, bars, bands and sparklines from them. A font draws each one inside its own glyph, which can stop short of the cell's edge or of the row's height, so a run of them shows seams. The renderer draws them itself instead, with `BoxDrawing`, from the pixels of the cell they fill. The atlas keeps one tile for each character, cell width and row height, because snapping makes neighboring columns differ by a pixel.
+
+- **Lines** run from the cell's center to the middle of each edge they reach, so they meet the same line in the next cell or row exactly. A line that stops in the cell, like ╻, stops at the same middle the half blocks use, so a bar of ╻, ┃ and ╹ ends level with a band of ▄, █ and ▀. A light line is as wide as the font's own `│`, rounded to whole pixels, which is 2 px at 13 pt on a 2× Mac and 3 px on a 3× iPhone. A heavy line is twice as wide. A double line is two light strokes with a light stroke's gap between them, and where double lines meet, each stroke turns into the next so corners and junctions stay open.
+- **Dashed lines** split the cell into two, three or four dashes with half a gap at each end, so the dashes keep one rhythm across cells.
+- **Rounded corners** are quarter circles that meet their lines at the cell's edges, and **diagonals** run from corner to corner.
+- **Blocks** fill their eighths or quadrants of the cell to the pixel, so ▀ and ▄ or ▌ and ▐ together fill it exactly. Shades fill the cell at a quarter, half or three quarters of the text's strength.
+
+Bold and italic leave them unchanged. Under a block cursor they draw in the cursor's ink like any other glyph.

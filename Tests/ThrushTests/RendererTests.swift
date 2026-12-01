@@ -396,6 +396,47 @@ func aBlockKeepsItsGlyphReadableUnderAProgramCursor() async throws {
 
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func boxDrawingCharactersMeetTheirNeighborsWithNoSeam() async throws {
+    let host = try await OffscreenTerminal()
+    let theme = TerminalTheme.dark
+    let ink = pack(theme.palette.foreground)
+    let half = Probe.height / 2
+    func inked(_ shot: Pixels, column: Int, y: Int) -> [Int] {
+        (Probe.edges[column]..<Probe.edges[column + 1]).filter { shot[$0, y] == ink }
+    }
+
+    // Copilot CLI's band: a capped heavy bar beside half-block pads around a solid row. The advance is fractional,
+    // so one column is a pixel wider than the rest.
+    var band = Terminal(size: .init(columns: 8, rows: 3))
+    _ = band.write((escape + "?25l╻▄▄▄▄▄▄▄\r\n┃███████\r\n╹▀▀▀▀▀▀▀").utf8)
+    let shot = try host.draw(band.snapshot(), theme: theme)
+    let solid = (Probe.top + half + 1)..<(Probe.top + 2 * Probe.height + half - 1)
+    let gaps = solid.reduce(0) { gaps, y in gaps + (Probe.edges[1]..<Probe.edges[8]).count { shot[$0, y] != ink } }
+    #expect(gaps == 0, "The band leaves \(gaps) pixels unfilled")
+    let bar = inked(shot, column: 0, y: Probe.top + Probe.height + half)
+    let barX = try #require(bar.first)
+    #expect(solid.allSatisfy { inked(shot, column: 0, y: $0) == bar }, "The bar breaks or shifts between rows")
+    func span(_ x: Int) -> [Int] { (Probe.top..<(Probe.top + 3 * Probe.height)).filter { shot[x, $0] == ink } }
+    #expect(span(barX) == span(Probe.edges[1]), "The bar doesn't end level with the band")
+
+    // A light line runs on unbroken at the same height through every column, a heavy line is twice as thick, and
+    // the block cursor keeps a half block's shape in its ink.
+    var lines = Terminal(size: .init(columns: 8, rows: 2))
+    _ = lines.write(("────────\r\n│┃▄" + escape + "2;3H").utf8)
+    let drawn = try host.draw(lines.snapshot(), theme: theme)
+    func rows(_ x: Int) -> [Int] { (Probe.top..<(Probe.top + Probe.height)).filter { drawn[x, $0] == ink } }
+    let line = rows(Probe.edges[0])
+    #expect(!line.isEmpty)
+    #expect((Probe.edges[0]..<Probe.edges[8]).allSatisfy { rows($0) == line }, "The line breaks or shifts between columns")
+    let light = inked(drawn, column: 0, y: Probe.top + Probe.height + half)
+    #expect(!light.isEmpty)
+    #expect(inked(drawn, column: 1, y: Probe.top + Probe.height + half).count == 2 * light.count)
+    #expect(drawn[Probe.edges[2] + 1, Probe.top + Probe.height + 1] == pack(theme.cursor))
+    #expect(drawn[Probe.edges[2] + 1, Probe.top + 2 * Probe.height - 1] == pack(theme.cursorInk))
+}
+
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
 func wideCellsAndSelectionCoverTheirPhysicalColumns() async throws {
     let host = try await OffscreenTerminal()
     var terminal = Terminal(size: .init(columns: 8, rows: 2))

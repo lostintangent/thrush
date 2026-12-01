@@ -110,8 +110,11 @@ struct RowBuilder {
         // The cell being edited stays legible, so the cursor holds its glyph steady.
         let effects = (style.dim ? Effect.dim : 0) | (style.blink && !underCursor ? Effect.blink : 0)
         if !cell.text.isEmpty, cell.text != " " {
-            let key = GlyphKey(text: cell.text, width: max(1, cell.width), bold: style.bold, italic: style.italic)
-            let glyph = try atlas.glyph(for: key)
+            let glyph = if let character = BoxDrawing.character(cell.text) {
+                try atlas.glyph(for: character, width: Int(width))
+            } else {
+                try atlas.glyph(for: GlyphKey(text: cell.text, width: max(1, cell.width), bold: style.bold, italic: style.italic))
+            }
             // Sample one atlas pixel per backing pixel, even when cumulative snapping
             // leaves this cell one pixel narrower than the tile.
             let drawnWidth = min(width, glyph.pixelSize.x)
