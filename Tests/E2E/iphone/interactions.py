@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -20,9 +21,12 @@ from iphone import scroll, simulator
 
 APPEARANCES = ("dark", "light")
 PICS = ("shell-{}-portrait", "control-{}-armed", "control-{}-shift", "control-{}-option", "control-{}-landscape",
-        "shell-{}-landscape", "keyboard-{}-hidden", "word-{}-menu", "line-{}-selected", "history-{}-latest",
-        "line-{}-last", "keyboard-{}-turned")
-CLIPS = ("control", "prompt", "keyboard", "select", "history", "turn")
+        "shell-{}-landscape", "agent-{}-keyboard", "keyboard-{}-hidden", "keyboard-{}-shown", "word-{}-menu",
+        "line-{}-selected", "history-{}-latest", "line-{}-last", "keyboard-{}-turned")
+CLIPS = ("control", "prompt", "agent", "keyboard", "select", "history", "turn")
+# The resizes each clip sends, where + and - add and remove rows and | changes the columns. UIKit gives the
+# keyboard its new height before a turn begins, so a turn with the keyboard up can send one resize for that first.
+RESIZES = dict(prompt=r"\+-", agent=r"\+--\+", keyboard=r"\+-", turn=r"([+-]?\|){2}")
 SWIPES = ("less", "vim", "history", "settings")
 
 
@@ -192,16 +196,21 @@ def check_images(out):
 
 
 def check_keyboard_grid(out):
-    """The keyboard is only an inset, so typing, hiding it and showing it again send the shell no resize."""
+    """Each keyboard change sends the server one resize with the same columns, and each turn one with new columns."""
     events = [json.loads(line) for line in (out / "mock-server.log").read_text().splitlines() if line.startswith("{")]
-    for clip in (f"{name}-{appearance}" for name in ("prompt", "keyboard") for appearance in APPEARANCES):
-        start, end = json.loads((out / f"{clip}-motion.json").read_text())
-        # A resize answers the keyboard's last move within a moment of the clip's end.
-        resizes = [event for event in events if event["event"] == "resize" and start <= event["time"] / 1000 <= end + 1]
-        if resizes:
-            grids = ", ".join(f"{event['cols']} × {event['rows']}" for event in resizes)
-            raise ValueError(f"{clip}: the keyboard resized the grid to {grids}.")
-    print("The keyboard sent no resize at either prompt in either appearance.", flush=True)
+    for name, expected in RESIZES.items():
+        for appearance in APPEARANCES:
+            clip = f"{name}-{appearance}"
+            start, end = json.loads((out / f"{clip}-motion.json").read_text())
+            grids = [event for event in events if event["event"] in ("attach", "resize") and event["time"] / 1000 < start][-1:]
+            grids += [event for event in events if event["event"] == "resize" and start <= event["time"] / 1000 <= end + 0.5]
+            changes = "".join("|" if new["cols"] != old["cols"] else "+" if new["rows"] > old["rows"] else "-"
+                              for old, new in zip(grids, grids[1:]))
+            if not grids or not re.fullmatch(expected, changes):
+                sent = ", ".join(f"{event['cols']} × {event['rows']}" for event in grids)
+                raise ValueError(f"{clip}: expected the resizes {expected}, the server went through {sent}.")
+    print("Each keyboard change sent one resize with the same columns, and each turn one with new columns, "
+          "in both appearances.", flush=True)
 
 
 def check_armed(capture, name):

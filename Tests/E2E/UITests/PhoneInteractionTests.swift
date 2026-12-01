@@ -23,13 +23,14 @@ final class PhoneInteractionTests: XCTestCase {
         try assertKeyboard()
         try screenshot("shell-\(appearance)-portrait")
         try captureControl(appearance: appearance)
-        try captureHigherPrompt(appearance: appearance)
+        let top = try captureHigherPrompt(appearance: appearance)
+        try captureProgram(appearance: appearance, top: top)
 
-        // The log fills the screen down to its prompt, so the keyboard covers its last rows.
+        // The log fills the screen down to its prompt, so the keyboard sends its last rows to history.
         try launch(test: "log")
         let wrapped = app.staticTexts[Self.wrappedText]
         XCTAssertTrue(wrapped.waitForExistence(timeout: 30), app.debugDescription)
-        try captureKeyboard(appearance: appearance, keeping: wrapped)
+        try captureKeyboard(appearance: appearance, top: top, keeping: wrapped)
         try captureTranscript(appearance: appearance, wrapped: wrapped)
         try captureLastLine(appearance: appearance)
         try captureTurn(appearance: appearance)
@@ -98,10 +99,11 @@ final class PhoneInteractionTests: XCTestCase {
         XCTAssertEqual(modifier.value as? String, "Off")
     }
 
-    /// The keyboard only covers the log, which is taller than the canvas. Typing lands above the key row, hiding the
-    /// keyboard with the key row's button brings the last row back to the canvas's bottom with no Latest, and tapping
-    /// the transcript brings the keyboard back over the same grid. The runner checks that no resize went out.
-    private func captureKeyboard(appearance: String, keeping line: XCUIElement) throws {
+    /// The log is taller than the canvas, so with the keyboard up its prompt ends just above the key row. Hiding the
+    /// keyboard with the key row's button brings back the rows the rise sent to history, above the same lines, with
+    /// the prompt at the canvas's bottom and no Latest. Tapping the transcript raises the keyboard over the same lines
+    /// again. The runner checks that each change sent one resize with the same columns.
+    private func captureKeyboard(appearance: String, top: CGFloat, keeping line: XCUIElement) throws {
         try assertKeyboard()
         // Let the launch's keyboard settle before the clip begins.
         Thread.sleep(forTimeInterval: 0.75)
@@ -111,7 +113,8 @@ final class PhoneInteractionTests: XCTestCase {
         for character in "inset" { keyboard.keys[String(character)].tap() }
         let prompt = app.staticTexts["thrush$ inset"]
         XCTAssertTrue(prompt.waitForExistence(timeout: 6), app.debugDescription)
-        try assertAboveKeys(prompt, "Typing should keep the prompt above the key row.")
+        try assertJustAboveKeys(prompt, "Typing should keep the prompt just above the key row.")
+        let shown = try lines(from: top)
 
         app.buttons["Hide Keyboard"].tap()
         let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: keyboard)
@@ -120,9 +123,11 @@ final class PhoneInteractionTests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.75)
         XCTAssertTrue(line.exists, "Hiding the keyboard should keep the wrapped line in view.")
         XCTAssertFalse(latest.exists, "Hiding the keyboard should leave the view at the latest.")
-        // Within a row of the grid's 8-point bottom padding, so no band opens below the prompt.
-        XCTAssertGreaterThanOrEqual(app.frame.maxY - prompt.frame.maxY, 7.5, prompt.label)
-        XCTAssertLessThan(app.frame.maxY - prompt.frame.maxY, 8 + prompt.frame.height, prompt.label)
+        try assertAtBottom(prompt)
+        let all = try lines(from: top)
+        XCTAssertGreaterThan(all.count, shown.count, "Hiding the keyboard should bring back the rows above the prompt.")
+        XCTAssertEqual(all.suffix(shown.count).map { $0.label }, shown.map { $0.label },
+                       "Hiding the keyboard should keep the lines it showed above the keyboard.")
         try screenshot("keyboard-\(appearance)-hidden")
 
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
@@ -130,12 +135,16 @@ final class PhoneInteractionTests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.75)
         XCTAssertTrue(line.exists, "Showing the keyboard should keep the wrapped line in view.")
         XCTAssertFalse(latest.exists, "Showing the keyboard should leave the view at the latest.")
-        try assertAboveKeys(prompt, "Showing the keyboard should lift the prompt above the key row.")
+        try assertJustAboveKeys(prompt, "Showing the keyboard should lift the prompt just above the key row.")
+        XCTAssertEqual(try lines(from: top).map { $0.label }, shown.map { $0.label },
+                       "Showing the keyboard should show the same lines above it.")
+        try screenshot("keyboard-\(appearance)-shown")
         try finishClip("keyboard-\(appearance)", since: start)
     }
 
-    /// A prompt near the top, which the keyboard doesn't cover, stays where it is as the keyboard hides and shows again.
-    private func captureHigherPrompt(appearance: String) throws {
+    /// A prompt near the top, which the keyboard doesn't cover, stays where it is as the keyboard hides and shows
+    /// again. Returns the top of the grid's first row.
+    private func captureHigherPrompt(appearance: String) throws -> CGFloat {
         try launch(test: "prompt")
         try assertKeyboard()
         Thread.sleep(forTimeInterval: 0.75)
@@ -161,9 +170,63 @@ final class PhoneInteractionTests: XCTestCase {
         XCTAssertEqual(prompt.frame.minY, top, accuracy: 0.5, "Showing the keyboard should leave the prompt in place.")
         XCTAssertFalse(latest.exists, "Showing the keyboard should leave the view at the latest.")
         try finishClip("prompt-\(appearance)", since: start)
+        return top
     }
 
-    /// A turn with the keyboard up, there and back, keeps the log's prompt above the key row and the view at the latest.
+    /// A full-screen program lays its page out for the rows above the keyboard, so its first row shows at the grid's
+    /// top and its footer ends just above the key row. It lays the page out again as the keyboard hides, shows, and
+    /// changes height for the emoji keyboard and back, while its first row stays at the grid's top.
+    private func captureProgram(appearance: String, top: CGFloat) throws {
+        let keyboard = app.keyboards.firstMatch
+        let latest = app.buttons["terminal.latest"]
+        keyboard.buttons["Return"].tap()
+        for character in "agent" { keyboard.keys[String(character)].tap() }
+        keyboard.buttons["Return"].tap()
+        let footer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '⌃C quit'")).firstMatch
+        XCTAssertTrue(footer.waitForExistence(timeout: 6), app.debugDescription)
+        Thread.sleep(forTimeInterval: 0.75)
+        func assertPage(_ change: String, keyboard: Bool = true) throws {
+            let first = try XCTUnwrap(try lines(from: top).first, app.debugDescription)
+            XCTAssertEqual(first.label, "• The page fits above the keyboard.", change)
+            XCTAssertEqual(first.frame.minY, top, accuracy: 0.5, change)
+            XCTAssertFalse(latest.exists, change)
+            if keyboard {
+                try assertJustAboveKeys(footer, change)
+            } else {
+                try assertAtBottom(footer)
+            }
+        }
+        try assertPage("The program's page should fit above the keyboard.")
+        try screenshot("agent-\(appearance)-keyboard")
+
+        let start = Date.now.timeIntervalSince1970
+        app.buttons["Hide Keyboard"].tap()
+        let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: keyboard)
+        XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 6), .completed)
+        Thread.sleep(forTimeInterval: 0.75)
+        try assertPage("Hiding the keyboard should fill the canvas with the program's page.", keyboard: false)
+
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        try assertKeyboard()
+        Thread.sleep(forTimeInterval: 0.75)
+        try assertPage("Showing the keyboard should fit the program's page above it again.")
+
+        let height = keyboard.frame.height
+        app.buttons["Emoji"].tap()
+        let letters = app.buttons["letters"]
+        XCTAssertTrue(letters.waitForExistence(timeout: 6), app.debugDescription)
+        Thread.sleep(forTimeInterval: 0.75)
+        XCTAssertGreaterThan(keyboard.frame.height, height, "The emoji keyboard should be taller.")
+        try assertPage("A taller keyboard should fit the program's page above it.")
+        letters.tap()
+        XCTAssertTrue(keyboard.keys["a"].waitForExistence(timeout: 6), app.debugDescription)
+        Thread.sleep(forTimeInterval: 0.75)
+        try assertPage("A shorter keyboard should fit the program's page above it.")
+        try finishClip("agent-\(appearance)", since: start)
+    }
+
+    /// A turn with the keyboard up, there and back, keeps the log's prompt just above the key row and the view at the
+    /// latest. The runner checks that each turn sent one resize with new columns.
     private func captureTurn(appearance: String) throws {
         try launch(test: "log")
         try assertKeyboard()
@@ -182,7 +245,7 @@ final class PhoneInteractionTests: XCTestCase {
             // Let the turn's hold release on the new grid's first frame.
             Thread.sleep(forTimeInterval: 1.5)
             XCTAssertFalse(latest.exists, "A turn with the keyboard up should leave the view at the latest.")
-            try assertAboveKeys(prompt, "A turn with the keyboard up should keep the prompt above the key row.")
+            try assertJustAboveKeys(prompt, "A turn with the keyboard up should keep the prompt just above the key row.")
             if landscape { try screenshot("keyboard-\(appearance)-turned") }
         }
         try finishClip("turn-\(appearance)", since: start)
@@ -193,6 +256,35 @@ final class PhoneInteractionTests: XCTestCase {
         XCTAssertTrue(keys.waitForExistence(timeout: 6), app.debugDescription)
         XCTAssertLessThanOrEqual(element.frame.maxY, keys.frame.minY + 0.5, message)
         XCTAssertGreaterThan(element.frame.minY, app.frame.minY, message)
+    }
+
+    /// The grid's last row ends within a row of its 8-point bottom padding above the key row, whose capsule tops the
+    /// canvas's inset.
+    private func assertJustAboveKeys(_ element: XCUIElement, _ message: String) throws {
+        let keys = app.buttons["Esc"]
+        XCTAssertTrue(keys.waitForExistence(timeout: 6), app.debugDescription)
+        let gap = keys.frame.minY - element.frame.maxY
+        XCTAssertGreaterThanOrEqual(gap, 7.5, "\(message) \(element.label) ends \(gap) points above the key row.")
+        XCTAssertLessThan(gap, 8 + element.frame.height, "\(message) \(element.label) ends \(gap) points above the key row.")
+    }
+
+    /// Within a row of the grid's 8-point bottom padding, so no band opens below the last row.
+    private func assertAtBottom(_ element: XCUIElement) throws {
+        XCTAssertGreaterThanOrEqual(app.frame.maxY - element.frame.maxY, 7.5, element.label)
+        XCTAssertLessThan(app.frame.maxY - element.frame.maxY, 8 + element.frame.height, element.label)
+    }
+
+    /// The terminal's lines in view from the grid's top down, in one pass over the accessibility tree. Lines span the
+    /// grid's columns, wider than any other text, and rows carried above the grid's top are out of view.
+    private func lines(from top: CGFloat) throws -> [(label: String, frame: CGRect)] {
+        func texts(_ element: XCUIElementSnapshot) -> [XCUIElementSnapshot] {
+            (element.elementType == .staticText ? [element] : []) + element.children.flatMap(texts)
+        }
+        let all = texts(try app.snapshot())
+        let columns = all.map(\.frame.width).max() ?? 0
+        return all.filter { $0.frame.width > columns - 1 && $0.frame.minY >= top - 0.5 }
+            .sorted { $0.frame.minY < $1.frame.minY }
+            .map { ($0.label, $0.frame) }
     }
 
     private func captureTranscript(appearance: String, wrapped: XCUIElement) throws {
@@ -252,9 +344,8 @@ final class PhoneInteractionTests: XCTestCase {
         let columns = texts.map(\.frame.width).max() ?? 0
         let lines = texts.filter { $0.frame.width > columns - 1 }
         let last = try XCTUnwrap(lines.max { $0.frame.maxY < $1.frame.maxY }, app.debugDescription)
-        // Within a row of the grid's 8-point bottom padding, below the home indicator's safe area.
-        XCTAssertGreaterThanOrEqual(app.frame.maxY - last.frame.maxY, 7.5, last.label)
-        XCTAssertLessThan(app.frame.maxY - last.frame.maxY, 8 + last.frame.height, last.label)
+        // Below the home indicator's safe area.
+        try assertAtBottom(last)
         let label = last.label
         app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: last.frame.minX + 8, dy: last.frame.midY)).press(forDuration: 0.65)

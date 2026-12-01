@@ -88,8 +88,7 @@ extension AppBenchmark {
                 let frame = view.convert(view.bounds, to: nil)
                 var ready = view.gridSize != nil && view.gridSize == view.snapshot?.size
                 #if os(iOS)
-                // The keyboard covers at least the input's accessory row, and once it has risen the screen has
-                // lifted the cursor above it.
+                // Once the keyboard has risen, the grid fits the canvas above it, so the cursor shows above the key row.
                 var keyboard: CGRect?
                 if let root = view.window?.rootViewController?.viewIfLoaded,
                    root.keyboardLayoutGuide.layoutFrame.height > root.safeAreaInsets.bottom + 1 {
