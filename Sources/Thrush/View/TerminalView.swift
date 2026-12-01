@@ -6,8 +6,8 @@ import ThrushCore
 /// Keep the session in a model that outlives the view's SwiftUI updates.
 ///
 /// Like a SwiftUI background, the view's canvas extends under any bar, toolbar or safe area its frame meets,
-/// while its grid stays inside the safe area. The iPhone keyboard covers the canvas's bottom without changing the
-/// grid, and the screen rises to keep its last row that isn't blank above the key row, with the cursor in view.
+/// while its grid stays inside the safe area. On iPhone the grid is the rows that fit above the keyboard, so a
+/// full-screen program lays out its whole page there, and at a prompt the cursor's row rides just above the key row.
 /// With the keyboard down, iPhone rows run on under the home indicator.
 @MainActor public struct TerminalView: View {
     private let session: TerminalSession

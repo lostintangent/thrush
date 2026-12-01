@@ -11,7 +11,7 @@ typealias PlatformView = UIView
 
 /// The terminal view's canvas. Its background reaches under every bar and safe area, while it keeps the
 /// Metal view's grid inside the window's safe area. On iPhone the grid runs on into the home indicator's
-/// strip, and the keyboard covers its bottom as an inset without changing its size.
+/// strip, and the keyboard covers its bottom as an inset, so the grid is the rows that fit above it.
 @MainActor final class CanvasView: PlatformView {
     let terminal: TerminalMetalView
     var onVisibility: (() -> Void)?

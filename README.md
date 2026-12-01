@@ -14,7 +14,7 @@ It's written in Swift with no dependencies: its own emulator, a Metal renderer a
 ## Features
 
 - **One view for Mac and iPhone:** `TerminalView` handles typing, selection, copy, links and VoiceOver, and follows the system's light and dark appearance.
-- **Made for iPhone:** A key row puts Esc, Ctrl, Tab and the arrows above the keyboard, and the keyboard slides over the terminal instead of resizing it, so Vim and other full-screen programs keep their layout.
+- **Made for iPhone:** A key row puts Esc, Ctrl, Tab and the arrows above the keyboard, and the terminal fits the rows above the keyboard, so Vim, Codex and other full-screen programs show their whole page while you type.
 - **Scrolling that follows your finger:** Swipes, trackpads and mouse wheels move through history smoothly, and full-screen programs like Vim and less scroll too.
 - **Sessions that ride out the network:** A dropped connection reconnects on its own to the same shell, and a closed session keeps its last screen readable.
 - **Correct:** Recorded Bash, Vim and Codex sessions, and a case for each control sequence it handles, must match an independent reference emulator on every push.
