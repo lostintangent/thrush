@@ -187,11 +187,11 @@ extension AppBenchmark.Keyboard {
 
         func submit(_ size: Terminal.Size, _ cells: CGRect) {
             // A frame that presents on its own can reach the screen before the transaction that changes the lift
-            // with it commits, so it's sampled now, with the lift still presented.
+            // with it commits, so it's recorded now, with the lift still presented.
             guard view.presentsWithTransaction else {
                 drawn = (size, cells)
                 submitted.removeAll()
-                sample()
+                record()
                 return
             }
             count += 1
@@ -216,6 +216,17 @@ extension AppBenchmark.Keyboard {
 
         func sample() {
             ticks += 1
+            record()
+            // Only the timer lays out, because a layout inside the view's drawing could draw again.
+            if !laidOut, let window = view.window, let first = frames.first, frames.last?.keyRowTop != first.keyRowTop {
+                laidOut = true
+                for ancestor in sequence(first: view as UIView, next: \.superview) { ancestor.setNeedsLayout() }
+                window.layoutIfNeeded()
+            }
+        }
+
+        /// Adds a frame with what the layers present now.
+        func record() {
             guard let window = view.window, let scene = window.windowScene?.coordinateSpace else { return }
             func presented(_ layer: CALayer, _ rect: CGRect, in window: UIWindow) -> CGRect {
                 let shown = layer.presentation() ?? layer
@@ -233,11 +244,6 @@ extension AppBenchmark.Keyboard {
             frames.append(Frame(time: CACurrentMediaTime() - start, keyRowTop: keyRowTop ?? bottom,
                                 rowBottom: presented(view.layer, drawnRow, in: window).maxY,
                                 rows: drawn?.size.rows ?? screen.size.rows))
-            if !laidOut, let first = frames.first, frames.last?.keyRowTop != first.keyRowTop {
-                laidOut = true
-                for ancestor in sequence(first: view as UIView, next: \.superview) { ancestor.setNeedsLayout() }
-                window.layoutIfNeeded()
-            }
         }
     }
 
