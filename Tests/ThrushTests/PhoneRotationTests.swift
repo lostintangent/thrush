@@ -126,6 +126,35 @@ import UIKit
     #expect(drawn.allSatisfy { $0.ty == -CGFloat($0.lift) / scale }, "\(drawn)")
 }
 
+/// Output can leave a lift waiting for the frame that draws its rows just as the keyboard moves. The keyboard's move
+/// still carries the terminal inside its animation, and the waiting lift by as much, so the screen rides the
+/// keyboard's curve and the frame lands where the keyboard leaves it.
+@MainActor @Test func keyboardMovesTheTerminalWhileALiftWaitsForItsRows() async throws {
+    let host = RotationHost()
+    host.window.isHidden = false
+    defer { host.window.isHidden = true }
+    let terminal = host.terminal
+    host.showKeyboard(height: 200)
+    let grid = try #require(terminal.gridSize)
+    var shell = Terminal(size: grid)
+    // Three rows of history, fewer than fit under the keyboard, so each new one raises the rows at rest.
+    _ = shell.write(((1...grid.rows + 2).map { "Line \($0)" } + ["~/thrush % "]).joined(separator: "\r\n").utf8)
+    terminal.display(shell)
+    try await host.drawFrame()
+    let scale = try #require(terminal.metrics).scale
+    func lift() -> CGFloat { -CGFloat(terminal.viewport.lift) / scale }
+    _ = shell.write("\r\n~/thrush % ".utf8)
+    terminal.display(shell)
+    let (shown, waiting) = (terminal.transform.ty, lift())
+    try #require(shown != waiting, "The output's lift doesn't wait for its frame")
+
+    UIView.animate(withDuration: 5) { host.showKeyboard(height: 0) }
+    #expect(terminal.layer.animationKeys()?.contains("transform") == true)
+    #expect(terminal.transform.ty == shown + lift() - waiting)
+    try await host.drawFrame()
+    #expect(terminal.transform.ty == lift())
+}
+
 /// A frame that presents in the transaction waits for the frame before it, which presents straight from the GPU,
 /// so that earlier frame can't reach the screen after it. Opening Vim with the keyboard up draws the command line
 /// with the shell's lift and then Vim's page without it, and Vim's page must be what stays on screen.

@@ -602,17 +602,26 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// Moves the terminal up by the lift. A move that comes with new rows waits for the frame that draws them and
     /// changes in the Core Animation transaction that presents it, so a scroll across the top of the rows at rest
     /// or the answer to a resize never shows one without the other. A move on its own, like the keyboard's,
-    /// changes at once, inside any animation around it.
+    /// changes at once, inside any animation around it. While a move waits for its rows, a move on its own carries
+    /// the rows on screen at once and the waiting move by as much.
     private func showLift(withRows rowsChanged: Bool) {
         let y = -CGFloat(viewport.lift) / (metrics?.scale ?? 1)
-        if rowsChanged || pendingLift != nil, window != nil, active {
+        guard window != nil, active else {
+            pendingLift = nil
+            if transform.ty != y { transform = CGAffineTransform(translationX: 0, y: y) }
+            return
+        }
+        if rowsChanged {
             guard pendingLift != y else { return }
             pendingLift = transform.ty == y ? nil : y
             if pendingLift != nil { invalidateFrame() }
-            return
+        } else if let pending = pendingLift {
+            guard pending != y else { return }
+            transform = CGAffineTransform(translationX: 0, y: transform.ty + y - pending)
+            pendingLift = y
+        } else if transform.ty != y {
+            transform = CGAffineTransform(translationX: 0, y: y)
         }
-        pendingLift = nil
-        if transform.ty != y { transform = CGAffineTransform(translationX: 0, y: y) }
     }
     #endif
 
@@ -1043,7 +1052,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             lastFrameCommands?.waitUntilCompleted()
             presentsWithTransaction = withTransaction
         }
-        nextFramePresentsWithTransaction = false
         #endif
         prepareRenderer()
         guard let renderer, let metrics, drawableSize.width > 0, drawableSize.height > 0,
@@ -1117,6 +1125,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             inFlight += 1
             submissionCount += 1
             #if os(iOS)
+            // A draw with no drawable leaves the transaction to the frame that presents.
+            nextFramePresentsWithTransaction = false
             if let pendingLift {
                 transform = CGAffineTransform(translationX: 0, y: pendingLift)
                 self.pendingLift = nil
