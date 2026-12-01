@@ -101,32 +101,18 @@ extension Terminal {
             style.link == 0 || style.link > links.count ? nil : links[Int(style.link) - 1]
         }
 
-        /// Show retained rows in the same immutable generation; the live case shares its row array.
-        package func viewport(rowsFromBottom offset: Int) -> Self {
-            guard !isAlternate, offset > 0 else { return self }
-            let count = min(history.count, offset)
-            guard count > 0 else { return self }
-            var result = self
-            let first = history.count - count
-            result.rows = (first..<(first + rows.count)).map { index in
-                row(atAbsoluteIndex: index)
-            }
-            result.cursorRow += count
-            result.cursorVisible = cursorVisible && result.cursorRow < rows.count
-            return result
-        }
-
-        /// Adds rows `above` and `below` a viewport, as a taller grid or a view resting between rows can
-        /// bring them into view, so a view can draw them before the program answers a resize. Blank rows
-        /// stand in for rows the transcript doesn't have yet. The alternate screen shows none of its
-        /// history, as in ``viewport(rowsFromBottom:)``, so blank rows surround it. The size stays the program's.
-        package func viewport(rowsFromBottom offset: Int, above: Int, below: Int) -> Self {
-            let shown = isAlternate ? 0 : history.count
-            let first = history.count - min(max(0, offset), shown) - above
-            let lines = (history.count - shown)..<(history.count + rows.count)
+        /// Shows the rows `offset` rows above the screen's top, with `above` and `below` them as many more, in
+        /// the same immutable generation, so a view can draw what a scroll, a taller canvas or a resize's wait
+        /// brings into view before the program answers. Above the screen are the rows the snapshot keeps:
+        /// history, or the rows a full-screen program's page scrolled off. Blank rows stand in for rows it
+        /// doesn't have. The size stays the program's, and the live case shares its row array.
+        package func viewport(rowsFromBottom offset: Int, above: Int = 0, below: Int = 0) -> Self {
+            let first = history.count - min(max(0, offset), history.count) - above
+            guard first != history.count || below > 0 else { return self }
             var result = self
             result.rows = (first..<(first + rows.count + above + below)).map { index in
-                lines.contains(index) ? row(atAbsoluteIndex: index) : Row(columns: size.columns, generation: 0)
+                index >= 0 && index < history.count + rows.count
+                    ? row(atAbsoluteIndex: index) : Row(columns: size.columns, generation: 0)
             }
             result.cursorRow += history.count - first
             result.cursorVisible = cursorVisible && result.cursorRow < result.rows.count
