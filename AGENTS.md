@@ -4,18 +4,26 @@ Thrush is a general-purpose Swift terminal for macOS and iOS apps. [docs/plan.md
 
 ## Subsystems
 
-A program's output flows through one pipeline, and each subsystem owns one step.
+Thrush runs three flows, and each subsystem plays one part in them.
 
-`bytes → Parser → Terminal → Screen → snapshot → Renderer → pixels`
+| Flow | Path | What happens |
+| --- | --- | --- |
+| Output | program → Session → Parser → Terminal → snapshot → View → Renderer → pixels | The session reads a program's bytes on its own actor. The parser splits them into text and control functions, and the terminal prints the text and performs each function on its screen. After each read the session takes a snapshot, and the view places it in the viewport and draws it with the renderer. |
+| Input | person → View → Input → Session → program | A platform's view turns a person's keys, text, pastes and clicks into a `Terminal.Input`. The terminal encodes it as the bytes the program expects, from the modes its output set, and the session writes them. The terminal's replies to a program's queries go back the same way. |
+| Replay | Terminal → Replay → a client's Session | A server keeps a terminal for each shell. When a client attaches, the server sends the bytes that redraw that terminal, history and modes included, and the client takes them through its own output flow. |
 
-The session carries bytes between a program and its terminal, and the view hands the renderer each snapshot. Two subsystems run the other way. Input turns a person's keys, text, pastes and clicks into the bytes a program expects, and Replay turns a screen back into the bytes that redraw it, so a client that attaches later sees what it missed. ThrushCore holds the parser, terminal, screen, input and replay, and knows nothing of sessions, views or pixels.
+The terminal is the emulator's state: its parser, its screen, and everything else a program sets, such as modes, the pen, character sets, colors, the title and links. The screen is the grid inside it, the cells in rows, the cursor, margins, history and both buffers, and it changes only through five operations. The terminal turns each function into those operations, so the screen never sees an escape sequence.
+
+A snapshot is the terminal at one moment, as an immutable value. The terminal keeps changing on the session's actor while the main actor draws, so the view works only from snapshots. A cursor and its row always come from the same output, scrolling, selection, copying, links and VoiceOver all read the text that's on screen, and synchronized output keeps the last snapshot from before a program's batch until the batch ends. A snapshot shares the terminal's rows until the terminal changes them, and each row carries a generation, so the renderer prepares only the rows that changed.
+
+ThrushCore holds the parser, terminal, screen, input and replay, and knows nothing of sessions, views or pixels.
 
 - [`Sources/ThrushCore`](Sources/ThrushCore) is the headless emulator. It uses only the standard library, so it also ships as WebAssembly. [The emulator design](docs/emulator.md) explains it.
   - [`Parser/`](Sources/ThrushCore/Parser) finds where text ends and where a control function starts and ends, across any split, and how many columns each character takes.
   - [`Terminal.swift`](Sources/ThrushCore/Terminal.swift) and [`Functions/`](Sources/ThrushCore/Functions) perform each control function, with the pen, modes, colors, character sets, links and copies it sets.
   - [`Screen/`](Sources/ThrushCore/Screen) holds the cells, rows, cursor, margins, history and both buffers, and resizes them.
   - [`Input/`](Sources/ThrushCore/Input) turns a key, paste or click into the bytes a program expects, from the modes its output set.
-  - [`Replay.swift`](Sources/ThrushCore/Replay.swift) turns a screen into the bytes that redraw it exactly.
+  - [`Replay.swift`](Sources/ThrushCore/Replay.swift) turns a terminal into the bytes that redraw it exactly.
 - [`Sources/Thrush`](Sources/Thrush) is the library an app imports.
   - [`Session/`](Sources/Thrush/Session) attaches a terminal to a program through the app's transport or a WebSocket, and resumes it when a WebSocket reattaches. [The protocol](docs/protocol.md) and [the session lifecycle](docs/design/lifecycle.md) explain it.
   - [`Renderer/`](Sources/Thrush/Renderer) draws a snapshot with Metal, from metrics, glyphs and box drawing to frame pacing, synchronized output and blinking. [Rendering](docs/rendering.md) explains it.
