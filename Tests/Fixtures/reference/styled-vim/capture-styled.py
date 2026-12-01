@@ -52,7 +52,8 @@ def capture_styled(appearance):
             assert proof == [appearance, "swift", "swift", "256"], (name, proof)
             session.type("Paint Swift buffer", b"\x0c", "text")
             session.checkpoint("Styled Swift buffer")
-            for (columns, rows), checkpoint in [((45,36), "Styled Swift portrait"), ((71,25), "Styled Swift landscape")]:
+            for (columns, rows), checkpoint in [((45,36), "Styled Swift portrait"), ((45,18), "Styled Swift above keyboard"),
+                                                ((71,25), "Styled Swift landscape")]:
                 session.resize(columns, rows, checkpoint=True)
                 session.checkpoint(checkpoint)
             assert session.type("Quit to shell", b":q\r", "text", until=PROMPT).endswith(PROMPT)

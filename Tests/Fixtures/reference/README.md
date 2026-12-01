@@ -16,7 +16,7 @@ Every recorder runs its program through one PTY session in [capture.py](capture.
 
 The numbered compiler log and the interactive Vim session retain their actual PTY bytes and resize events. [Shell and Vim recordings](shell-and-vim/README.md)
 
-Two further captures open the same Swift source in Vim against the dark and light themes. The PTY records Vim’s choice of background, the resulting syntax colors and the native repaints at three grid sizes. [Styled Swift recordings](styled-vim/README.md)
+Two further captures open the same Swift source in Vim against the dark and light themes. The PTY records Vim’s choice of background, the resulting syntax colors and the native repaints at four grid sizes. [Styled Swift recordings](styled-vim/README.md)
 
 The three interactive workflow recordings include a soft-wrapped shell copy, an actual server-serialized Vim screen and a streamed Codex response. [Shell, Vim and Codex workflows](workflows/README.md)
 

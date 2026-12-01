@@ -151,7 +151,8 @@ function verifyHighlighting(theme, events, cells, lines) {
     });
   }
   assert.deepEqual(Object.entries(frames).map(([name, rows]) => [name, rows[0].row.length, rows.length]),
-    [['Styled Swift buffer', 80, 24], ['Styled Swift portrait', 45, 36], ['Styled Swift landscape', 71, 25]]);
+    [['Styled Swift buffer', 80, 24], ['Styled Swift portrait', 45, 36], ['Styled Swift above keyboard', 45, 18],
+     ['Styled Swift landscape', 71, 25]]);
 
   const numbered = new Map(), numbers = [];
   for (const {text, row} of frames['Styled Swift buffer']) {
