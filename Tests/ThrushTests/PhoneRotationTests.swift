@@ -470,4 +470,229 @@ import UIKit
     #expect(terminal.bounds.size == host.canvas.viewportSize)
     #expect(terminal.snapshot?.size == terminal.gridSize)
 }
+
+/// Stands in for UIKit's coordinator, so a test runs the turn's animation and its end when it chooses.
+@MainActor private final class TurnCoordinator: NSObject, UIViewControllerTransitionCoordinator {
+    let targetTransform: CGAffineTransform
+    private var animations: [(any UIViewControllerTransitionCoordinatorContext) -> Void] = []
+    private var completions: [(any UIViewControllerTransitionCoordinatorContext) -> Void] = []
+
+    init(targetTransform: CGAffineTransform) { self.targetTransform = targetTransform }
+
+    func runAnimation() { animations.forEach { $0(self) } }
+    func runCompletion() { completions.forEach { $0(self) } }
+
+    var isAnimated: Bool { true }
+    var transitionDuration: TimeInterval { 0.3 }
+    var presentationStyle: UIModalPresentationStyle { .none }
+    var initiallyInteractive: Bool { false }
+    var isInterruptible: Bool { false }
+    var isInteractive: Bool { false }
+    var isCancelled: Bool { false }
+    var percentComplete: CGFloat { 0 }
+    var completionVelocity: CGFloat { 1 }
+    var completionCurve: UIView.AnimationCurve { .easeInOut }
+    var containerView: UIView { UIView() }
+    func viewController(forKey key: UITransitionContextViewControllerKey) -> UIViewController? { nil }
+    func view(forKey key: UITransitionContextViewKey) -> UIView? { nil }
+
+    func animate(alongsideTransition animation: ((any UIViewControllerTransitionCoordinatorContext) -> Void)?,
+                 completion: ((any UIViewControllerTransitionCoordinatorContext) -> Void)? = nil) -> Bool {
+        if let animation { animations.append(animation) }
+        if let completion { completions.append(completion) }
+        return true
+    }
+
+    func animateAlongsideTransition(in view: UIView?,
+                                    animation: ((any UIViewControllerTransitionCoordinatorContext) -> Void)?,
+                                    completion: ((any UIViewControllerTransitionCoordinatorContext) -> Void)? = nil) -> Bool {
+        animate(alongsideTransition: animation, completion: completion)
+    }
+
+    func notifyWhenInteractionEnds(_ handler: @escaping (any UIViewControllerTransitionCoordinatorContext) -> Void) {}
+    func notifyWhenInteractionChanges(_ handler: @escaping (any UIViewControllerTransitionCoordinatorContext) -> Void) {}
+}
+
+/// A window whose root is the canvas's controller, as SwiftUI mounts it, so UIKit's turn reaches the controller.
+@MainActor private struct TurningWindow {
+    let window: UIWindow
+    let terminal = TerminalMetalView(frame: .zero)
+    let canvas: CanvasView
+    let controller: PhoneCanvasController
+
+    init(size: CGSize) {
+        window = UIWindow(frame: CGRect(origin: .zero, size: size))
+        canvas = CanvasView(terminal: terminal)
+        controller = PhoneCanvasController(canvas)
+        window.rootViewController = controller
+        window.isHidden = false
+        window.layoutIfNeeded()
+    }
+
+    /// Begins a turn to `size` and lays out the destination, as UIKit does before the turn's animation.
+    func beginTurn(to size: CGSize, transform: CGAffineTransform = .identity) -> TurnCoordinator {
+        let coordinator = TurnCoordinator(targetTransform: transform)
+        controller.viewWillTransition(to: size, with: coordinator)
+        window.frame.size = size
+        controller.view.frame.size = size
+        window.layoutIfNeeded()
+        return coordinator
+    }
+}
+
+/// Rotating, unfolding and folding each publish the destination grid in the turn's animation, so the program
+/// answers while the turn moves. Its frames wait, the latest taking the place of earlier ones, and the latest
+/// commits with the new bounds when the turn ends, with no second resize.
+@MainActor @Test func turnPublishesItsGridWhileItMovesAndCommitsTheLatestFrameWhenItEnds() throws {
+    let turns: [(from: CGSize, to: CGSize, transform: CGAffineTransform)] = [
+        (CGSize(width: 466, height: 678), CGSize(width: 678, height: 466), CGAffineTransform(rotationAngle: .pi / 2)),
+        (CGSize(width: 466, height: 678), CGSize(width: 669, height: 951), .identity),
+        (CGSize(width: 669, height: 951), CGSize(width: 466, height: 678), .identity),
+    ]
+    for turn in turns {
+        let host = TurningWindow(size: turn.from)
+        let terminal = host.terminal
+        let startGrid = try #require(terminal.gridSize)
+        var shell = Terminal(size: startGrid)
+        _ = shell.write("before the turn\r\n".utf8)
+        terminal.display(shell)
+        let held = try #require(terminal.snapshot)
+        var published: [Terminal.Size] = []
+        terminal.onGridSizeChange = { published.append($0) }
+
+        let coordinator = host.beginTurn(to: turn.to, transform: turn.transform)
+        #expect(terminal.holdsGridGeometry && published.isEmpty)
+        coordinator.runAnimation()
+        let grid = try #require(published.first)
+        #expect(published == [grid] && grid != startGrid)
+
+        shell.resize(to: grid)
+        terminal.display(shell)
+        _ = shell.write("\u{1b}[Hredrawn".utf8)
+        terminal.display(shell)
+        #expect(terminal.holdsGridGeometry)
+        #expect(terminal.snapshot?.generation == held.generation)
+
+        coordinator.runCompletion()
+        #expect(!terminal.holdsGridGeometry)
+        #expect(terminal.bounds.size == host.canvas.viewportSize)
+        #expect(terminal.snapshot?.generation == shell.snapshot().generation)
+        #expect(published == [grid])
+    }
+}
+
+/// A replay that answers the turn's resize waits with the frames after it, rather than drawing the new grid in
+/// the held bounds.
+@MainActor @Test func replayDuringATurnWaitsForTheTurnToEnd() throws {
+    let host = TurningWindow(size: CGSize(width: 466, height: 678))
+    let terminal = host.terminal
+    var shell = Terminal(size: try #require(terminal.gridSize))
+    _ = shell.write("before the turn\r\n".utf8)
+    terminal.display(shell)
+    let held = try #require(terminal.snapshot)
+    let coordinator = host.beginTurn(to: CGSize(width: 678, height: 466), transform: CGAffineTransform(rotationAngle: .pi / 2))
+    coordinator.runAnimation()
+
+    shell.resize(to: try #require(terminal.gridSize))
+    terminal.replaceDisplayedSnapshot(shell.snapshot(), receivedAt: nil)
+    _ = shell.write("after the replay".utf8)
+    terminal.display(shell)
+    #expect(terminal.holdsGridGeometry)
+    #expect(terminal.snapshot?.generation == held.generation)
+
+    coordinator.runCompletion()
+    #expect(!terminal.holdsGridGeometry)
+    #expect(terminal.snapshot?.generation == shell.snapshot().generation)
+}
+
+/// A resize sent before the turn can answer before the turn publishes anything. Its frame isn't at the held
+/// picture's size, so it waits for the turn's end too, and the turn ends on it whether it arrives before the end
+/// or after.
+@MainActor @Test func frameFromAResizeBeforeTheTurnWaitsForTheTurnToEnd() throws {
+    for answersDuringTheTurn in [true, false] {
+        let host = TurningWindow(size: CGSize(width: 466, height: 678))
+        let terminal = host.terminal
+        let grid = try #require(terminal.gridSize)
+        var shell = Terminal(size: .init(columns: grid.columns, rows: grid.rows - 3))
+        terminal.display(shell)
+        let held = try #require(terminal.snapshot)
+        var published: [Terminal.Size] = []
+        terminal.onGridSizeChange = { published.append($0) }
+
+        // Turning upside down keeps the canvas's size and its grid.
+        let coordinator = host.beginTurn(to: CGSize(width: 466, height: 678), transform: CGAffineTransform(rotationAngle: .pi))
+        shell.resize(to: grid)
+        if answersDuringTheTurn {
+            terminal.display(shell)
+            #expect(terminal.snapshot?.generation == held.generation)
+        }
+        coordinator.runAnimation()
+        coordinator.runCompletion()
+        if !answersDuringTheTurn {
+            #expect(terminal.holdsGridGeometry)
+            terminal.display(shell)
+        }
+        #expect(!terminal.holdsGridGeometry)
+        #expect(terminal.snapshot?.generation == shell.snapshot().generation)
+        #expect(published.isEmpty)
+    }
+}
+
+/// A turn and its reverse can coalesce into no resize at all, when the second publishes before the first goes
+/// out. The shown frame is already at the grid the canvas needs, so the hold ends with the second turn.
+@MainActor @Test func turnAndItsReverseEndOnTheShownFrame() throws {
+    let portrait = CGSize(width: 466, height: 678), landscape = CGSize(width: 678, height: 466)
+    let host = TurningWindow(size: portrait)
+    let terminal = host.terminal
+    let grid = try #require(terminal.gridSize)
+    terminal.display(Terminal(size: grid))
+    var published: [Terminal.Size] = []
+    terminal.onGridSizeChange = { published.append($0) }
+
+    let there = host.beginTurn(to: landscape, transform: CGAffineTransform(rotationAngle: .pi / 2))
+    there.runAnimation()
+    there.runCompletion()
+    let back = host.beginTurn(to: portrait, transform: CGAffineTransform(rotationAngle: -.pi / 2))
+    back.runAnimation()
+    back.runCompletion()
+    #expect(published.count == 2 && published.last == grid)
+    #expect(!terminal.holdsGridGeometry)
+    #expect(terminal.bounds.size == host.canvas.viewportSize)
+}
+
+/// A turn that ends at another grid than its animation published keeps the frames that waited, so a replay
+/// among them still applies when the hold ends, even if the last grid never answers.
+@MainActor @Test func framesThatWaitedOutlastANewGrid() throws {
+    let host = TurningWindow(size: CGSize(width: 466, height: 678))
+    let terminal = host.terminal
+    var shell = Terminal(size: try #require(terminal.gridSize))
+    terminal.display(shell)
+    var published: [Terminal.Size] = []
+    terminal.onGridSizeChange = { published.append($0) }
+    let coordinator = host.beginTurn(to: CGSize(width: 678, height: 466), transform: CGAffineTransform(rotationAngle: .pi / 2))
+    coordinator.runAnimation()
+    shell.resize(to: try #require(terminal.gridSize))
+    _ = shell.write("replayed".utf8)
+    terminal.replaceDisplayedSnapshot(shell.snapshot(), receivedAt: nil)
+
+    // The turn ends in a canvas its animation didn't lay out, so it publishes again.
+    let corrected = CGSize(width: 700, height: 440)
+    host.window.frame.size = corrected
+    host.controller.view.frame.size = corrected
+    coordinator.runCompletion()
+    #expect(published.count == 2)
+    #expect(terminal.holdsGridGeometry)
+
+    // As when frameWait ends.
+    host.controller.releaseHold()
+    #expect(terminal.snapshot?.generation == shell.snapshot().generation)
+}
+
+/// UIKit can report a transition that neither rotates nor resizes the canvas, which needs no hold.
+@MainActor @Test func transitionWithoutANewSizeDoesNotHold() throws {
+    let host = TurningWindow(size: CGSize(width: 466, height: 678))
+    host.terminal.display(Terminal(size: try #require(host.terminal.gridSize)))
+    host.controller.viewWillTransition(to: CGSize(width: 466, height: 678), with: TurnCoordinator(targetTransform: .identity))
+    #expect(!host.terminal.holdsGridGeometry)
+}
 #endif

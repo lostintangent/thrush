@@ -124,16 +124,20 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     #if os(macOS)
     package override var isOpaque: Bool { true }
     #else
-    // The canvas controller holds the grid through a turn, until the terminal draws the new one.
+    // The canvas controller holds the grid through a turn, until the turn ends and the terminal has a frame at
+    // the new grid.
     var holdsGridGeometry = false {
         didSet {
             guard oldValue != holdsGridGeometry else { return }
+            let waiting = waitingFrame
+            waitingFrame = nil
             heldGrid = nil
             if !holdsGridGeometry {
                 heldRowsAround = 0
                 // The new bounds and the first frame drawn for them commit together.
                 nextFramePresentsWithTransaction = true
                 updateGeometry()
+                if let waiting { show(waiting) }
             }
         }
     }
@@ -150,21 +154,60 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             invalidateFrame()
         }
     }
-    /// Called when the terminal delivers its first frame at the grid published while holding.
+    /// Called when a frame at the grid the hold waits for arrives. It waits until the hold ends.
     var onHeldGridReady: (() -> Void)?
+    /// The grid the hold waits for a frame at, while the newest frame, waiting or shown, is at another.
     private var heldGrid: Terminal.Size?
+    /// A frame the held picture can't show waits for the turn to end, and a later frame takes its place. It
+    /// remembers whether a frame it took the place of replaced the screen, as a replay does.
+    private struct WaitingFrame {
+        var snapshot: Terminal.Snapshot
+        var receivedAt: CFTimeInterval?
+        var replaces: Bool
+        var archivingMainScreen: Bool
+    }
+    private var waitingFrame: WaitingFrame?
 
-    /// Publishes the grid for the canvas's destination viewport while the held frame stays on
-    /// screen. Returns false when no resized frame is coming, so the canvas can release now.
+    /// Publishes the grid for the canvas's destination viewport while the held frame stays on screen, once in the
+    /// turn's animation and again when it ends. Returns whether the hold still waits for a frame at that grid. It
+    /// doesn't once the newest frame, waiting or shown, is at it, as when a turn and its reverse coalesce into no
+    /// resize at all.
     func publishHeldGrid(for viewport: CGSize) -> Bool {
         guard holdsGridGeometry, let metrics, snapshot != nil, viewport.width > 0, viewport.height > 0 else { return false }
         let next = metrics.size(in: viewport)
-        guard next != gridSize else { return false }
-        gridSize = next
-        heldGrid = next
-        onGridSizeChange?(next)
+        if next != gridSize {
+            gridSize = next
+            onGridSizeChange?(next)
+        }
+        // Measured after publishing, so a frame that answers at once counts.
+        heldGrid = (waitingFrame?.snapshot ?? snapshot)?.size != next ? next : nil
+        return heldGrid != nil
+    }
+
+    /// While a turn holds the picture, a frame at its size still draws. A frame at any other size waits for the
+    /// turn to end, and so does every frame after it, so they show in order.
+    private func waitsForTurn(_ next: Terminal.Snapshot, receivedAt: CFTimeInterval?,
+                              replaces: Bool = false, archivingMainScreen: Bool = false) -> Bool {
+        guard holdsGridGeometry, waitingFrame != nil || next.size != snapshot?.size else { return false }
+        let earlier = waitingFrame
+        waitingFrame = WaitingFrame(snapshot: next, receivedAt: receivedAt,
+                                    replaces: replaces || earlier?.replaces == true,
+                                    archivingMainScreen: archivingMainScreen || earlier?.archivingMainScreen == true)
+        if next.size == heldGrid {
+            heldGrid = nil
+            onHeldGridReady?()
+        }
         return true
     }
+
+    private func show(_ waiting: WaitingFrame) {
+        if waiting.replaces {
+            replace(waiting.snapshot, receivedAt: waiting.receivedAt, archivingMainScreen: waiting.archivingMainScreen)
+        } else {
+            accept(waiting.snapshot, receivedAt: waiting.receivedAt)
+        }
+    }
+
     /// Whether the next frame presents in the Core Animation transaction that changed the layout or took a
     /// lifted link's copy away, so the two show together.
     private var nextFramePresentsWithTransaction = false
@@ -584,6 +627,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     private func accept(_ next: Terminal.Snapshot, receivedAt: CFTimeInterval?) {
         if let last = snapshot, last.generation == next.generation { return }
+        #if os(iOS)
+        if waitsForTurn(next, receivedAt: receivedAt) { return }
+        #endif
         let oldTracking = snapshot?.modes.mouseTracking
         viewport.display(next)
         showPosition()
@@ -601,6 +647,13 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     package func replaceDisplayedSnapshot(_ next: Terminal.Snapshot, receivedAt: CFTimeInterval?,
                                           archivingMainScreen: Bool = false) {
         synchronizedOutput.reset()
+        #if os(iOS)
+        if waitsForTurn(next, receivedAt: receivedAt, replaces: true, archivingMainScreen: archivingMainScreen) { return }
+        #endif
+        replace(next, receivedAt: receivedAt, archivingMainScreen: archivingMainScreen)
+    }
+
+    private func replace(_ next: Terminal.Snapshot, receivedAt: CFTimeInterval?, archivingMainScreen: Bool) {
         #if os(macOS)
         macInput.invalidateAccessibleText()
         #endif
@@ -618,12 +671,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private func updateDisplayedFrame(receivedAt: CFTimeInterval?) {
         refreshInteraction()
         received = receivedAt
-        #if os(iOS)
-        if let heldGrid, snapshot?.size == heldGrid {
-            self.heldGrid = nil
-            onHeldGridReady?()
-        }
-        #endif
         invalidateOutput()
     }
 
@@ -667,6 +714,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     package func reset() {
         finishFinalFrame()
         synchronizedOutput.reset()
+        #if os(iOS)
+        waitingFrame = nil
+        heldGrid = nil
+        #endif
         snapshot = nil
         #if os(macOS)
         macInput.invalidateAccessibleText()

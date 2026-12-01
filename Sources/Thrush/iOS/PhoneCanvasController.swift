@@ -4,7 +4,7 @@ import UIKit
 /// UIKit tells view controllers about a turn before it relays the new bounds to their views.
 @MainActor final class PhoneCanvasController: UIViewController {
     private let canvas: CanvasView
-    private weak var rotation: (any UIViewControllerTransitionCoordinator)?
+    private weak var turn: (any UIViewControllerTransitionCoordinator)?
     private var releaseTask: Task<Void, Never>?
 
     init(_ canvas: CanvasView) {
@@ -27,20 +27,26 @@ import UIKit
     override func viewDidLoad() {
         super.viewDidLoad()
         canvas.terminal.onHeldGridReady = { [weak self] in
-            // A frame requested before another turn began must not end the new hold.
+            // A frame that arrives while the turn moves waits for its end, where finishHold finds it.
             if self?.releaseTask != nil { self?.releaseHold() }
         }
     }
 
+    /// Rotating turns the canvas, and folding or unfolding a phone resizes it in a turn that doesn't rotate.
     override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
-        if !coordinator.targetTransform.isIdentity, canvas.terminal.gridSize != nil {
+        if !coordinator.targetTransform.isIdentity || size != view.bounds.size, canvas.terminal.gridSize != nil {
             releaseTask?.cancel()
             releaseTask = nil
-            rotation = coordinator
+            turn = coordinator
             canvas.terminal.historyScrollView.endScroll()
             canvas.beginHold()
-            let registered = coordinator.animate(alongsideTransition: nil) { [weak self, weak coordinator] _ in
-                guard let self, let coordinator, rotation === coordinator else { return }
+            let registered = coordinator.animate { [weak self, weak coordinator] _ in
+                // UIKit has laid out the destination, so the program answers while the turn moves.
+                guard let self, let coordinator, turn === coordinator else { return }
+                canvas.layoutIfNeeded()
+                _ = canvas.terminal.publishHeldGrid(for: canvas.viewportSize)
+            } completion: { [weak self, weak coordinator] _ in
+                guard let self, let coordinator, turn === coordinator else { return }
                 finishHold()
             }
             if !registered { finishHold() }
@@ -48,12 +54,13 @@ import UIKit
         super.viewWillTransition(to: size, with: coordinator)
     }
 
-    /// Publishes the canvas's grid once the turn has ended, keeping the held frame until the terminal delivers
-    /// a frame at that grid, then commits the new layout together with it.
+    /// Commits the frame that waited for the turn's end with the new layout. Without one, it keeps the held
+    /// frame until the terminal delivers a frame at the canvas's grid, publishing that grid if the turn didn't.
     func finishHold() {
-        rotation = nil
+        turn = nil
         canvas.layoutIfNeeded()
         // Armed before the grid goes out, so a frame that answers at once ends the hold.
+        releaseTask?.cancel()
         releaseTask = Task { [weak self] in
             do { try await Task.sleep(for: Self.frameWait) } catch { return }
             self?.releaseHold()
@@ -69,7 +76,7 @@ import UIKit
     func releaseHold() {
         releaseTask?.cancel()
         releaseTask = nil
-        rotation = nil
+        turn = nil
         canvas.endHold()
     }
 }
