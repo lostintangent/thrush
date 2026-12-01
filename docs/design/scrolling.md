@@ -36,7 +36,7 @@ What the person sees, grouped by who causes the scroll.
 | History reaches its 1,000-row cap away from the latest | The line at the top stays put until it is evicted itself, and then the view rests on the oldest line. |
 | A completion list at the latest | zsh draws its list under the prompt. The view rises to show the list's last row above the keyboard, as long as the prompt still shows. |
 | Clearing the screen at the latest | The cursor goes to the top and the view follows it down, so the prompt sits at the top of the canvas. A cleared screen never rises. |
-| Clearing the scrollback away from the latest | With no history left, the view goes to the latest. |
+| A program clearing history away from the latest, as `clear` does | With no history left, the view goes to the latest. |
 | Entering a full-screen program | There's no history to read, so the view goes to the latest. With the keyboard up, the view starts at the page's top and rises only as far as the latest needs, so a coding agent's footer shows above the keyboard and Vim shows its first lines with the cursor. |
 | Leaving a full-screen program | The shell's screen and history return, and the view goes to the latest. |
 | The cursor moving without output | At the latest, the view follows it the same way as output, the least distance that keeps it in view. |
@@ -48,14 +48,14 @@ What the person sees, grouped by who causes the scroll.
 
 | Scenario | What the person sees |
 | --- | --- |
-| The keyboard rises | It covers the bottom of the canvas. On the keyboard's own curve, the screen rises just enough to keep the cursor above the key row. A cursor higher up stays where it is. Away from the latest, the person's line stays put. The grid keeps its size. |
+| The keyboard rises | It covers the bottom of the canvas. On the keyboard's own curve, the screen rises just enough to keep its last row that isn't blank above the key row, with the cursor in view. A screen whose text ends higher up stays where it is. Away from the latest, the person's line stays put. The grid keeps its size. |
 | The keyboard hides | The screen settles back on the same curve, with no empty band and no Latest. Away from the latest, the person's line stays put. |
 | The keyboard changes height | Predictions, emoji, dictation or another keyboard move it the same way as rising or hiding. |
 | A hardware keyboard | Only the key row covers the canvas. |
-| A narrow canvas or a floating keyboard | A keyboard covers the canvas's bottom at any width, such as beside a host's sidebar. A floating keyboard doesn't reach the bottom, so it covers nothing. |
+| A narrow canvas or a floating keyboard | A keyboard covers the canvas's bottom at any width, such as beside an app's sidebar. A floating keyboard doesn't reach the bottom, so it covers nothing. |
 | The view appearing with the keyboard up | The screen starts above the keyboard. |
 | Rotation | The grid takes the new canvas. The turn shows the old grid turning, then the new grid in one change. At the latest the cursor stays in view, above the keyboard if it's up. Away from it, the person's line stays put. |
-| A window or host layout resize | The same as rotation, without the turn. |
+| A window or app layout resize | The same as rotation, without the turn. |
 | The safe area changing | The canvas changes size, so it's a resize. |
 | The text size changing | Dynamic Type or `fontSize` changes the row height and the grid, so it's a resize. |
 | The server answering a resize | The program's frame at the new size replaces the old one in place. |
@@ -83,7 +83,7 @@ Rows move inside the grid's rectangle and are clipped at its padding, so the pad
 1. **Staying at the latest moves the least distance.** The content ends at the screen's last row that isn't blank, so a prompt's footer, a completion list and a coding agent's input box and footer stay in view, and a cleared screen never rises. When the cursor wins, the view stays still as the cursor moves within the latest, as a text view does. So Vim's view holds still while its cursor moves, and a hidden cursor hopping between rows, as in Copilot CLI and btop, never moves the view.
 2. **A scroll holds its place from its start to its end.** That includes the glide and Latest's animation, even within half a row of the latest, so output never pulls against a finger. The rule runs again when the scroll ends, so a release within half a row of the latest settles there.
 3. **Your place is the line at the canvas's top, and what a line is depends on the screen.** On the shell's screen, a line is its text, which rises into history as output arrives, and the view moves with it. A full-screen program's screen has no history, so its lines are its rows, and the view holds still while the program scrolls its own page under it. After a resize or a replay, the line is found again by its text. When it's gone, the view rests on the nearest line that remains.
-4. **Some changes remove your place, so the view goes to the latest.** The program switching screens replaces the content, and it ends any scroll. Switching sessions, clearing the scrollback and the keyboard hiding while the view was over the rows it covered do the same.
+4. **Some changes remove your place, so the view goes to the latest.** The program switching screens replaces the content, and it ends any scroll. Switching sessions, a program clearing history and the keyboard hiding while the view was over the rows it covered do the same.
 5. **Typing is a scroll to the latest, not a change.** It ends any glide or Latest's animation and jumps to the latest before the keystroke is sent. Latest is an animated scroll that ends the same way.
 
 ### Pixels, not rows
@@ -138,7 +138,7 @@ A resize would let each program lay out for the uncovered rows instead, at the c
 | Output while the person scrolls | The content changes, and the scroll's place holds. |
 | History reaching its cap | The content changes, and the place holds until its line is evicted. |
 | Clearing the screen | The content changes, and the view stays at the latest, which follows the cursor to the top. |
-| Clearing the scrollback | The content changes and the place is gone, so the view goes to the latest. |
+| A program clearing history | The content changes and the place is gone, so the view goes to the latest. |
 | Entering or leaving a full-screen program | The other screen replaces the content, so any scroll ends and the view goes to the latest from the new screen's top. |
 | A replay | The content changes. The place holds by its text, or the view stays at the latest. |
 | The keyboard rising, hiding or changing height, a hardware keyboard, a narrow canvas, a floating keyboard, the view appearing with the keyboard up | The inset changes, and the rule runs. |
