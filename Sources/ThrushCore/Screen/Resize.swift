@@ -1,7 +1,23 @@
 // Reflows soft-wrapped lines on the normal screen when the column count changes.
 // The alternate screen keeps fixed row positions so an application can redraw its layout.
 
+extension Terminal.Snapshot {
+    /// How many rows a grid `rows` tall moves from the screen into history, or back out when it's negative. The
+    /// core's resize moves its rows by it, so a view that puts the old grid's rows where the new grid will show
+    /// them moves nothing when the resized screen arrives. Columns that change too reflow the rows afterward.
+    package func rowsIntoHistory(resizingTo rows: Int) -> Int {
+        Terminal.Buffer.rowsIntoHistory(from: size.rows, to: rows, cursorRow: cursorRow, history: history.currentShellCount)
+    }
+}
+
 extension Terminal.Buffer {
+    /// A shorter screen discards rows below the cursor before it scrolls the cursor into view. A taller screen
+    /// pulls this shell's history back above a cursor on the bottom row, and adds blank rows below otherwise.
+    static func rowsIntoHistory(from oldRows: Int, to newRows: Int, cursorRow: Int, history: Int) -> Int {
+        if newRows < oldRows { return max(0, cursorRow + 1 - newRows) }
+        return cursorRow == oldRows - 1 ? -min(history, newRows - oldRows) : 0
+    }
+
     mutating func resize(to newSize: Terminal.Size, revision: inout UInt64) {
         let archived = history.previousShellCount
         guard archived > 0 else {
@@ -41,27 +57,20 @@ extension Terminal.Buffer {
         var lines = Array(history) + visible
         let historyLimit = alternate ? 0 : Terminal.History.limit
 
-        // A taller screen pulls from history when the cursor is on the bottom row.
-        // A shorter screen discards rows below the cursor before it scrolls the cursor into view.
+        let moved = Self.rowsIntoHistory(from: oldSize.rows, to: newSize.rows, cursorRow: row, history: base)
+        base += moved
+        row -= moved
         if newSize.rows > oldSize.rows {
-            for _ in oldSize.rows..<newSize.rows {
-                if base > 0, base + row + 1 == lines.count {
-                    base -= 1
-                    row += 1
-                } else {
-                    // On an alternate buffer with surplus capacity, the reference's intermediate
-                    // circular list can already be full before it adjusts to the new row count.
-                    if alternate, lines.count == max(oldSize.rows + history.capacity, newSize.rows) {
-                        lines.removeFirst()
-                    }
-                    lines.append(blank)
+            for _ in 0..<(newSize.rows - oldSize.rows + moved) {
+                // On an alternate buffer with surplus capacity, the reference's intermediate
+                // circular list can already be full before it adjusts to the new row count.
+                if alternate, lines.count == max(oldSize.rows + history.capacity, newSize.rows) {
+                    lines.removeFirst()
                 }
+                lines.append(blank)
             }
-        } else if newSize.rows < oldSize.rows {
-            for _ in newSize.rows..<oldSize.rows {
-                if lines.count > base + row + 1 { lines.removeLast() }
-                else { base += 1 }
-            }
+        } else {
+            lines.removeLast(oldSize.rows - newSize.rows - moved)
         }
         let maxCount = historyLimit + newSize.rows
         if lines.count > maxCount {

@@ -141,3 +141,42 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
     #expect(terminal.snapshot().history.map(\.text) == (7..<1006).map(String.init) + ["A"])
     #expect(terminal.snapshot().rows.map(\.text) == ["B", "C"])
 }
+
+/// A view puts the old grid where the resized screen will show its rows, by the rule the resize follows, so the
+/// resized screen's top row is the old row that many rows below the old screen's top. A taller grid pulls back
+/// only a cursor's own shell's history, and on the alternate screen only the rows its page scrolled off.
+@Test func resizeMovesRowsByTheRuleAViewFollows() {
+    let size = Terminal.Size(columns: 10, rows: 8)
+    func shell(_ lines: Int, prefix: String = "L", then: String = "") -> Terminal {
+        var terminal = Terminal(size: size)
+        _ = terminal.write(((1...lines).map { "\(prefix)\($0)" }.joined(separator: "\r\n") + then).utf8)
+        return terminal
+    }
+    var earlierShell = shell(20)
+    earlierShell.startNewShell(at: size)
+    _ = earlierShell.write((1...10).map { "M\($0)" }.joined(separator: "\r\n").utf8)
+    var scrolledPage = shell(20)
+    scrolledPage.resize(to: .init(columns: 10, rows: 5))
+    _ = scrolledPage.write(("\u{1b}[?1049h" + (1...9).map { "A\($0)" }.joined(separator: "\r\n")).utf8)
+    let rows = [2, 5, 10, 13]
+    let cases: [(name: String, terminal: Terminal, moved: [Int])] = [
+        ("no history", shell(8), [6, 3, 0, 0]),
+        ("some history", shell(11), [6, 3, -2, -3]),
+        ("full history", shell(1_010), [6, 3, -2, -5]),
+        ("cursor higher up", shell(20, then: "\u{1b}[4;1H"), [2, 0, 0, 0]),
+        ("cursor on the top row", shell(20, then: "\u{1b}[H"), [0, 0, 0, 0]),
+        ("after an earlier shell", earlierShell, [6, 3, -2, -2]),
+        ("alternate page", shell(20, then: "\u{1b}[?1049h" + (1...8).map { "A\($0)" }.joined(separator: "\r\n")), [6, 3, 0, 0]),
+        ("alternate page that scrolled", scrolledPage, [3, 0, -3, -3]),
+    ]
+    for item in cases {
+        let before = item.terminal.snapshot()
+        #expect(rows.map { before.rowsIntoHistory(resizingTo: $0) } == item.moved, "\(item.name)")
+        for (target, moved) in zip(rows, item.moved) {
+            var resized = item.terminal
+            resized.resize(to: .init(columns: size.columns, rows: target))
+            let top = before.row(atAbsoluteIndex: before.history.count + moved).text
+            #expect(resized.snapshot().rows[0].text == top, "\(item.name) at \(target) rows")
+        }
+    }
+}
