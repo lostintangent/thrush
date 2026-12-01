@@ -10,8 +10,10 @@ import UIKit
 /// Measures the packaged app the way a person uses it. Drawing plays a fixed workload on the bare view,
 /// then typing sends keys through the sample's window to the mock server's prompt test and times each
 /// echo to the screen. On iPhone the keyboard then hides and rises under a prompt and an agent's footer, with
-/// the server's answer to each resize landing partway through the motion and after it.
-/// Counts that break a renderer promise fail the run, and so does a row that leaves the key row's path.
+/// the server's answer to each resize landing partway through the motion and after it, and the key row does the
+/// same alone with a hardware keyboard connected.
+/// Counts that break a renderer promise fail the run, and so does a row that leaves the key row's path or a
+/// keyboard motion that doesn't send one resize before the key row starts moving.
 /// Timings are only reported.
 @MainActor
 enum AppBenchmark {
@@ -37,7 +39,8 @@ enum AppBenchmark {
         let typing = try await Typing.measure(on: host.view, session: session, frames: frames,
                                               interval: drawing.displayIntervalSeconds, reportURL: reportURL)
         #if os(iOS)
-        let keyboard = try await Keyboard.measure(on: host.view, probe: NativeInteractionProbe(view: host.view))
+        let keyboard = try await Keyboard.measure(on: host.view, probe: NativeInteractionProbe(view: host.view),
+                                                  reportURL: reportURL)
         #else
         let keyboard: Keyboard? = nil
         #endif
@@ -197,12 +200,14 @@ extension AppBenchmark.Report {
         ])
         if let keyboard {
             let points = { (value: Double) in String(format: "%.2f", value) }
-            lines += [""] + Self.aligned([["Keyboard at 120 Hz", "answer", "frames", "key row moves ms", "answer at ms",
-                                           "gap at start pt", "gap at end pt", "off the key row's path pt",
+            lines += [""] + Self.aligned([["Keyboard at 120 Hz", "answer", "frames", "resize at ms", "key row moves ms",
+                                           "answer at ms", "gap at start pt", "gap at end pt", "off the key row's path pt",
                                            "under the key row pt"]]
                 + keyboard.motions.map { motion in
-                    ["\(motion.screen) \(motion.keyboard)", motion.answer, "\(motion.frames.count)",
-                     String(format: "%.0f", motion.keyRowSeconds * 1_000), String(format: "%.0f", motion.answerSeconds * 1_000),
+                    [motion.name, motion.answer, "\(motion.frames.count)",
+                     motion.resizeSeconds.map { String(format: "%.0f", $0 * 1_000) }.joined(separator: ", "),
+                     String(format: "%.0f–%.0f", motion.keyRowStartSeconds * 1_000, motion.keyRowSeconds * 1_000),
+                     String(format: "%.0f", motion.answerSeconds * 1_000),
                      points(motion.gapAtStart), points(motion.gapAtEnd), points(motion.largestDeparture),
                      points(motion.largestOverlap)]
                 })

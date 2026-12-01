@@ -161,7 +161,7 @@ import UIKit
 func phoneKeyRowUsesOnlyTheKeyboardHostResizeAnimation(opaque: Bool) throws {
     let window = UIWindow(frame: .init(x: 0, y: 0, width: 874, height: 402))
     let host = UIView(frame: window.bounds)
-    let keyRow = KeyRow(host: nil, onKey: { _ in }, onHide: {})
+    let keyRow = KeyRow(host: nil, onKey: { _ in }, onHide: {}, onMove: {})
     window.addSubview(host)
     host.addSubview(keyRow)
     window.isHidden = false
@@ -206,7 +206,7 @@ func theKeyRowCentersOverTheKeyboardBesideTheDuosCamera(window size: CGSize) thr
     window.rootViewController = controller
     window.isHidden = false
     defer { window.isHidden = true }
-    let keyRow = KeyRow(host: nil, onKey: { _ in }, onHide: {})
+    let keyRow = KeyRow(host: nil, onKey: { _ in }, onHide: {}, onMove: {})
     controller.view.addSubview(keyRow)
     keyRow.frame = .init(x: 0, y: size.height / 2, width: size.width, height: keyRow.intrinsicContentSize.height)
     controller.view.layoutIfNeeded()
@@ -219,7 +219,7 @@ func theKeyRowCentersOverTheKeyboardBesideTheDuosCamera(window size: CGSize) thr
 @MainActor
 @Test func compactKeyRowKeysReachIntoTheFloat() throws {
     let window = UIWindow(frame: .init(x: 0, y: 0, width: 874, height: 402))
-    let keyRow = KeyRow(host: nil, onKey: { _ in }, onHide: {})
+    let keyRow = KeyRow(host: nil, onKey: { _ in }, onHide: {}, onMove: {})
     window.addSubview(keyRow)
     window.isHidden = false
     defer { window.isHidden = true }
@@ -243,7 +243,7 @@ func theKeyRowCentersOverTheKeyboardBesideTheDuosCamera(window size: CGSize) thr
     let host = UIView(frame: window.bounds)
     // The row floats in the keyboard's own window, here lower on the screen than the terminal's.
     let keyboard = UIWindow(frame: .init(x: 0, y: 100, width: 402, height: 874))
-    let keyRow = KeyRow(host: host, onKey: { _ in }, onHide: {})
+    let keyRow = KeyRow(host: host, onKey: { _ in }, onHide: {}, onMove: {})
     window.addSubview(host)
     keyboard.addSubview(keyRow)
     window.isHidden = false

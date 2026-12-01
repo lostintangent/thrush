@@ -16,7 +16,8 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
     private lazy var keyRow = KeyRow(
         host: terminal,
         onKey: { [weak self] key in self?.sendKey(key) },
-        onHide: { [weak self] in _ = self?.resignFirstResponder() }
+        onHide: { [weak self] in _ = self?.resignFirstResponder() },
+        onMove: { [weak self] in self?.terminal?.canvas?.layoutViewport() }
     )
 
     init(terminal: TerminalMetalView) {
@@ -212,16 +213,20 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
     }
 
     /// The keyboard's height with the key row counted on time, from the keyboard layout guide's. The guide counts
-    /// the key row a moment late both ways. As the keyboard shows, the guide adds it just after the keyboard's
-    /// animation begins, and as it hides, the guide drops it just after the animation ends. So inside the show's
-    /// animation, a key row that isn't on screen yet counts on top of the guide. From this input's resign, where
-    /// UIKit lays the canvas out for a hide, until the key row leaves the screen, a guide no taller than the key
-    /// row is the key row leaving.
+    /// the key row while it's in the keyboard's window, wherever it is there, so it counts it a moment late both
+    /// ways. As the keyboard shows, the guide adds it just after the keyboard's animation begins, and as it hides,
+    /// the guide drops it just after the animation ends. So inside the show's animation, a key row that isn't in
+    /// the window yet counts on top of the guide. From this input's resign, where UIKit lays the canvas out for a
+    /// hide, until the key row leaves the window, a guide no taller than the key row is the key row leaving. Over a
+    /// hardware keyboard the key row is all of the keyboard, and it joins the window below the screen before UIKit
+    /// moves it up, so until then a guide no taller than the key row is the key row arriving.
     func keyboardHeight(fromGuide height: CGFloat) -> CGFloat {
         guard inputAccessoryView === keyRow else { return height }
         let keyRowHeight = keyRow.intrinsicContentSize.height
         if isResigning || !isFirstResponder { return keyRow.window != nil && height <= keyRowHeight ? 0 : height }
         if keyRow.window == nil, height > 0, UIView.inheritedAnimationDuration > 0 { return height + keyRowHeight }
+        if let window = keyRow.window, height <= keyRowHeight,
+           keyRow.convert(keyRow.bounds, to: window).minY >= window.bounds.maxY { return 0 }
         return height
     }
 

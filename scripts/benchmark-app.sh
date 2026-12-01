@@ -34,6 +34,8 @@ if [[ "$platform" == simulator ]]; then
     plan=$(python3 -B -c 'import sys; from pathlib import Path; sys.path.insert(0, "Tests/E2E"); import harness
 print(harness.build_test_runner(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]).resolve()))' \
         "$work" "$out" Tests/E2E/UITests/PhoneTypingTests.swift)
+    # The keyboard's motion runs again with a hardware keyboard connected, which simctl can't do.
+    xcrun swiftc Tests/E2E/iphone/hardware-keyboard.swift -o "$work/hardware-keyboard"
     device=$(xcrun simctl create "Thrush benchmark" "iPhone Duo")
     # A new phone covers its keyboard with the slide-to-type introduction.
     keyboard_preferences="$HOME/Library/Developer/CoreSimulator/Devices/$device/data/Library/Preferences/com.apple.keyboard.preferences.plist"
@@ -105,8 +107,12 @@ else
         -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
         -resultBundlePath "$work/typing.xcresult" >"$out/runner.log" 2>&1 &
     runner=$!
-    # Starting the runner can take minutes on a hosted Mac.
-    wait_for "$report" 720
+    # Starting the runner can take minutes on a hosted Mac. Once the software keyboard has moved, the app asks
+    # for a hardware keyboard beside its report, and the request's removal says it's connected.
+    wait_for "$report.hardware-keyboard" 720
+    "$work/hardware-keyboard" "$device" on
+    rm "$report.hardware-keyboard"
+    wait_for "$report" 300
     cp "$report" "$out/app.json"
     if [[ -n "$runner" ]]; then
         wait "$runner" || { runner=; echo "The typing runner failed. See $out/runner.log." >&2; exit 1; }

@@ -7,9 +7,11 @@ import UIKit
 extension AppBenchmark {
     /// The keyboard hiding and rising under a prompt on the last row and under an agent's footer, with the
     /// server's answer to the resize landing partway through the motion and after it, sampled at 120 Hz from
-    /// what Core Animation presents. The cursor's row must cover the same fraction of its way as the key row
+    /// what Core Animation presents. The software keyboard moves first, and then the key row alone, as it does
+    /// with a hardware keyboard connected. The cursor's row must cover the same fraction of its way as the key row
     /// at every frame, even when the views around the terminal lay out again partway through, as output arriving
-    /// makes them, and the answer must move nothing.
+    /// makes them, and the answer must move nothing. Each motion must send the server one resize, before the key
+    /// row starts moving.
     struct Keyboard: Encodable {
         struct Frame: Encodable {
             /// Seconds since the keyboard's change.
@@ -25,12 +27,18 @@ extension AppBenchmark {
         struct Motion: Encodable {
             let screen: String
             let keyboard: String
+            /// Whether a hardware keyboard was connected, so the key row moved alone.
+            let hardwareKeyboard: Bool
             /// When the server's answer lands: during the motion or after it.
             let answer: String
             let frames: [Frame]
-            /// Seconds from the change until the key row comes to rest, and until the drawing shows the new grid.
+            /// Seconds from the change until the key row starts moving, until it comes to rest, and until the drawing
+            /// shows the new grid.
+            let keyRowStartSeconds: Double
             let keyRowSeconds: Double
             let answerSeconds: Double
+            /// Seconds from the change until each grid the terminal published, which it sends the server as a resize.
+            let resizeSeconds: [Double]
             let gapAtStart: Double
             let gapAtEnd: Double
             /// The farthest the row gets from where riding the key row puts it, the same fraction of the way from
@@ -40,6 +48,9 @@ extension AppBenchmark {
             let largestOverlap: Double
             /// Whether the answer landed in the motion it was meant for, or after it.
             var answerLanded: Bool { (answerSeconds < keyRowSeconds) == (answer == "during") }
+            /// Whether the motion sent one resize, before the key row started moving.
+            var resizedOnce: Bool { resizeSeconds.count == 1 && resizeSeconds[0] <= keyRowStartSeconds }
+            var name: String { "\(screen) \(keyboard)" + (hardwareKeyboard ? " with a hardware keyboard" : "") }
         }
 
         let motions: [Motion]
@@ -52,8 +63,8 @@ extension AppBenchmark {
 extension AppBenchmark.Keyboard {
     /// One frame at 120 Hz.
     static let interval = 1.0 / 120
-    /// How far the row may leave the key row's path, well under the key row's 60 pt height.
-    static let allowedDeparture = 4.0
+    /// How far the row may leave the key row's path: nothing the report's two places show.
+    static let allowedDeparture = 0.005
     /// How many times a hide and show runs when an answer misses its motion, as a loaded runner can delay it. A row
     /// that leaves the key row's path never runs again.
     static let attempts = 3
@@ -62,8 +73,8 @@ extension AppBenchmark.Keyboard {
     /// which takes about half a second, or after it.
     static let answers = [("during", 150), ("after", 1_000)]
 
-    @MainActor static func measure(on view: TerminalMetalView, probe: NativeInteractionProbe) async throws -> Self {
-        guard let rows = view.gridSize?.rows else { throw Failure("The terminal has no grid for the keyboard motion.") }
+    @MainActor static func measure(on view: TerminalMetalView, probe: NativeInteractionProbe,
+                                   reportURL: URL) async throws -> Self {
         var motions: [Motion] = [], retries: [String] = []
         // The mock server reads each Enter as its own message, so each waits a moment.
         func type(_ text: String) async throws {
@@ -72,43 +83,62 @@ extension AppBenchmark.Keyboard {
         }
         // The cursor's row on the screen. The drawing shows rows above it while the grid is shorter than the canvas.
         func cursorRow() -> Int? { view.snapshot.map { $0.cursorRow - view.viewport.offset } }
-        // Enough fresh prompts to push the first one into history, so the prompt sits on the last row. Then the
-        // agent's page, whose input box sits above its footer.
-        for _ in 0...rows { try await type("\n") }
-        for (screen, row) in [("prompt", rows - 1), ("footer", rows - 3)] {
-            if screen == "footer" {
-                try await type("agent")
-                try await type("\n")
+        for hardwareKeyboard in [false, true] {
+            if hardwareKeyboard {
+                // The agent quits back to the shell's screen, and the benchmark script connects a hardware keyboard.
+                try await type("\u{03}")
+                try await connectHardwareKeyboard(view, request: reportURL.appendingPathExtension("hardware-keyboard"))
             }
-            for (answer, delay) in answers {
-                try await type("delay \(delay)")
-                try await type("\n")
-                for attempt in 1...attempts {
-                    try await settle(view) { cursorRow() == row }
-                    let pair = try await hideAndShow(view, screen: screen, answer: answer)
-                    let missed = pair.filter { !$0.answerLanded }
-                    guard attempt < attempts, !missed.isEmpty,
-                          pair.allSatisfy({ $0.largestDeparture <= allowedDeparture }) else {
-                        motions += pair
-                        break
+            guard let rows = view.gridSize?.rows else { throw Failure("The terminal has no grid for the keyboard motion.") }
+            // Enough fresh prompts to push the first one into history, so the prompt sits on the last row. Then the
+            // agent's page, whose input box sits above its footer.
+            for _ in 0...rows { try await type("\n") }
+            for (screen, row) in [("prompt", rows - 1), ("footer", rows - 3)] {
+                if screen == "footer" {
+                    try await type("agent")
+                    try await type("\n")
+                }
+                for (answer, delay) in answers {
+                    try await type("delay \(delay)")
+                    try await type("\n")
+                    for attempt in 1...attempts {
+                        try await settle(view) { cursorRow() == row }
+                        let pair = try await hideAndShow(view, screen: screen, answer: answer,
+                                                         hardwareKeyboard: hardwareKeyboard)
+                        let missed = pair.filter { !$0.answerLanded }
+                        guard attempt < attempts, !missed.isEmpty,
+                              pair.allSatisfy({ $0.largestDeparture <= allowedDeparture && $0.resizedOnce }) else {
+                            motions += pair
+                            break
+                        }
+                        let retry = "Ran the \(screen) hide and show" + (hardwareKeyboard ? " with a hardware keyboard" : "")
+                            + " again with the answer \(answer), because it landed at "
+                            + missed.map { "\(describe($0)) in the \($0.keyboard)" }.joined(separator: " and ") + "."
+                        retries.append(retry)
+                        FileHandle.standardOutput.write(Data((retry + "\n").utf8))
                     }
-                    let retry = "Ran the \(screen) hide and show again with the answer \(answer), because it landed at "
-                        + missed.map { "\(describe($0)) in the \($0.keyboard)" }.joined(separator: " and ") + "."
-                    retries.append(retry)
-                    FileHandle.standardOutput.write(Data((retry + "\n").utf8))
                 }
             }
         }
         let departures = motions.filter { $0.largestDeparture > allowedDeparture }
         guard departures.isEmpty else {
             throw Failure("The row left the key row's path by " + departures.map {
-                String(format: "%.1f pt", $0.largestDeparture) + " in the \($0.screen) \($0.keyboard) with the answer \($0.answer)"
+                String(format: "%.2f pt", $0.largestDeparture) + " in the \($0.name), with the answer \($0.answer)"
+            }.joined(separator: ", ") + ".")
+        }
+        let resized = motions.filter { !$0.resizedOnce }
+        guard resized.isEmpty else {
+            throw Failure("Each motion must send one resize before the key row starts moving, but " + resized.map {
+                "the \($0.name) with the answer \($0.answer) sent them at "
+                    + ($0.resizeSeconds.isEmpty ? "none" : $0.resizeSeconds.map { String(format: "%.0f ms", $0 * 1_000) }
+                        .joined(separator: ", "))
+                    + String(format: " with the key row starting at %.0f ms", $0.keyRowStartSeconds * 1_000)
             }.joined(separator: ", ") + ".")
         }
         let misplaced = motions.filter { !$0.answerLanded }
         guard misplaced.isEmpty else {
             throw Failure("The answer didn't land " + misplaced.map {
-                "\($0.answer) the \($0.screen) \($0.keyboard), at \(describe($0))"
+                "\($0.answer) the \($0.name), at \(describe($0))"
             }.joined(separator: ", ") + ", in \(attempts) tries each.")
         }
         return Self(motions: motions, retries: retries)
@@ -118,8 +148,29 @@ extension AppBenchmark.Keyboard {
         String(format: "%.0f ms of %.0f ms", motion.answerSeconds * 1_000, motion.keyRowSeconds * 1_000)
     }
 
-    @MainActor private static func hideAndShow(_ view: TerminalMetalView, screen: String,
-                                               answer: String) async throws -> [Motion] {
+    /// Asks the benchmark script to connect the simulator's hardware keyboard, by writing a request beside the report
+    /// that the script removes once it has, and waits until the software keyboard has gone and the key row rests at
+    /// the screen's bottom.
+    @MainActor private static func connectHardwareKeyboard(_ view: TerminalMetalView, request: URL) async throws {
+        guard let input = view.subviews.first(where: \.isFirstResponder), let accessory = input.inputAccessoryView else {
+            throw Failure("The terminal's input isn't first responder with its key row before the hardware keyboard connects.")
+        }
+        try Data("on\n".utf8).write(to: request, options: .atomic)
+        let deadline = CACurrentMediaTime() + 60
+        while FileManager.default.fileExists(atPath: request.path) {
+            guard CACurrentMediaTime() < deadline else {
+                throw Failure("The benchmark script didn't connect a hardware keyboard within 60 s.")
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try await settle(view) {
+            guard let window = accessory.window else { return false }
+            return accessory.convert(accessory.bounds, to: window).maxY == window.bounds.maxY
+        }
+    }
+
+    @MainActor private static func hideAndShow(_ view: TerminalMetalView, screen: String, answer: String,
+                                               hardwareKeyboard: Bool) async throws -> [Motion] {
         guard let input = view.subviews.first(where: \.isFirstResponder), let accessory = input.inputAccessoryView else {
             throw Failure("The terminal's input isn't first responder with its key row before the keyboard hides.")
         }
@@ -127,15 +178,16 @@ extension AppBenchmark.Keyboard {
         try await settle(view) { !input.isFirstResponder }
         let shown = try await sample(view, accessory: accessory) { _ = view.focusInput() }
         try await settle(view) { input.isFirstResponder }
-        return [motion(screen: screen, keyboard: "hide", answer: answer, frames: hidden),
-                motion(screen: screen, keyboard: "show", answer: answer, frames: shown)]
+        return [motion(screen: screen, keyboard: "hide", hardwareKeyboard: hardwareKeyboard, answer: answer, sampled: hidden),
+                motion(screen: screen, keyboard: "show", hardwareKeyboard: hardwareKeyboard, answer: answer, sampled: shown)]
     }
 
     /// Samples from the change until the key row has moved and the drawing shows the grid the change published,
     /// and then the key row, the row and the grid have been still for 100 ms. At the first frame the key row has
-    /// moved, the terminal and the views around it lay out again.
+    /// moved, the terminal and the views around it lay out again. Returns the frames and the seconds from the change
+    /// until each grid the terminal published.
     @MainActor private static func sample(_ view: TerminalMetalView, accessory: UIView,
-                                          change: () -> Void) async throws -> [Frame] {
+                                          change: () -> Void) async throws -> (frames: [Frame], resizes: [Double]) {
         guard let window = view.window, let rows = view.gridSize?.rows, let screen = view.viewport.source,
               let rect = view.cursorCellFrameInWindow.map({ view.convert($0, from: window) }) else {
             throw Failure("The cursor isn't on screen before the keyboard moves.")
@@ -150,10 +202,16 @@ extension AppBenchmark.Keyboard {
             submitted?(time, size, cells)
             if let size { sampler.submit(size, cells) }
         }
+        let published = view.onGridSizeChange
+        view.onGridSizeChange = { size in
+            sampler.resizes.append(CACurrentMediaTime() - sampler.start)
+            published?(size)
+        }
         window.layer.addSublayer(sampler.marker)
         defer {
             timer.invalidate()
             view.onFrameSubmitted = submitted
+            view.onGridSizeChange = published
             sampler.marker.removeFromSuperlayer()
         }
         sampler.start = CACurrentMediaTime()
@@ -175,7 +233,7 @@ extension AppBenchmark.Keyboard {
                               + ends.joined(separator: ", ") + ".")
             }
         }
-        return sampler.frames
+        return (sampler.frames, sampler.resizes)
     }
 
     /// Reads the key row and the followed row from the presented layers, which carry the keyboard's
@@ -197,6 +255,8 @@ extension AppBenchmark.Keyboard {
         let marker = CALayer()
         var start = CACurrentMediaTime()
         var frames: [Frame] = []
+        /// Seconds from the change until each grid the terminal published.
+        var resizes: [Double] = []
         var ticks = 0
         var laidOut = false
 
@@ -269,7 +329,9 @@ extension AppBenchmark.Keyboard {
         }
     }
 
-    private static func motion(screen: String, keyboard: String, answer: String, frames: [Frame]) -> Motion {
+    private static func motion(screen: String, keyboard: String, hardwareKeyboard: Bool, answer: String,
+                               sampled: (frames: [Frame], resizes: [Double])) -> Motion {
+        let frames = sampled.frames
         let start = frames.first, end = frames.last
         let departures = frames.map { frame in
             guard let start, let end, end.keyRowTop != start.keyRowTop else { return 0.0 }
@@ -281,10 +343,11 @@ extension AppBenchmark.Keyboard {
             guard let index = frames.lastIndex(where: moved) else { return frames.first?.time ?? 0 }
             return frames[min(index + 1, frames.count - 1)].time
         }
-        return Motion(screen: screen, keyboard: keyboard, answer: answer, frames: frames,
+        return Motion(screen: screen, keyboard: keyboard, hardwareKeyboard: hardwareKeyboard, answer: answer, frames: frames,
+                      keyRowStartSeconds: frames.first { $0.keyRowTop != start?.keyRowTop }?.time ?? 0,
                       keyRowSeconds: rest { $0.keyRowTop != end?.keyRowTop },
-                      answerSeconds: rest { $0.rows != end?.rows }, gapAtStart: start?.gap ?? 0,
-                      gapAtEnd: end?.gap ?? 0, largestDeparture: departures.max() ?? 0,
+                      answerSeconds: rest { $0.rows != end?.rows }, resizeSeconds: sampled.resizes,
+                      gapAtStart: start?.gap ?? 0, gapAtEnd: end?.gap ?? 0, largestDeparture: departures.max() ?? 0,
                       largestOverlap: max(0, -(frames.map(\.gap).min() ?? 0)))
     }
 

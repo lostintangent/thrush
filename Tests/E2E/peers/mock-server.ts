@@ -384,6 +384,9 @@ const server = Bun.serve({
                 socket.sendBinary(encode("\b \b"));
             } else if (text === "\x03") {
                 state.input = "";
+                // The agent quits, as its footer says, back to the shell's screen.
+                if (state.agent) socket.sendBinary(encode(esc + "?1049l"));
+                state.agent = false;
                 socket.sendBinary(encode("^C\r\n" + prompt));
             } else if (!/[\x00-\x1f\x7f]/u.test(text)) {
                 state.input += text;

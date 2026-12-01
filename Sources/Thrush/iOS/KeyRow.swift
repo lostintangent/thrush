@@ -18,6 +18,10 @@ final class KeyRow: UIView {
     private let modifier = UIButton(type: .system)
     private let dividers = [UIView(), UIView()]
     private let onKey: (Terminal.Input.Key) -> Void
+    /// UIKit moves the key row inside the keyboard's animation without changing the keyboard layout guide when the
+    /// row is all of the keyboard, as it is over a hardware keyboard. The row says so inside that animation: as it
+    /// shows, from its layout there, and as it hides, from the keyboard's frame change, which UIKit sends there.
+    private let onMove: () -> Void
     /// UIKit sends a touch above the keyboard's accessory to the window beneath, so the chooser floats in the
     /// terminal's window, over the row's place in the keyboard's own window.
     private weak var host: UIView?
@@ -30,9 +34,11 @@ final class KeyRow: UIView {
     private var capsuleHeight: CGFloat { compact ? 36 : 48 }
     override var intrinsicContentSize: CGSize { CGSize(width: UIView.noIntrinsicMetric, height: Self.height(compact: compact)) }
 
-    init(host: UIView?, onKey: @escaping (Terminal.Input.Key) -> Void, onHide: @escaping () -> Void) {
+    init(host: UIView?, onKey: @escaping (Terminal.Input.Key) -> Void, onHide: @escaping () -> Void,
+         onMove: @escaping () -> Void) {
         self.host = host
         self.onKey = onKey
+        self.onMove = onMove
         super.init(frame: CGRect(x: 0, y: 0, width: 393, height: Self.height(compact: false)))
         autoresizingMask = [.flexibleWidth, .flexibleHeight]
         backgroundColor = .clear
@@ -146,6 +152,7 @@ final class KeyRow: UIView {
             stack.layoutIfNeeded()
         }
         placeChooser()
+        if UIView.inheritedAnimationDuration > 0 { onMove() }
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -215,6 +222,7 @@ final class KeyRow: UIView {
 
     /// The chooser moves with the keyboard, and lands where the row does.
     @objc private func keyboardFrameChanged(_ note: Notification) {
+        if note.name == UIResponder.keyboardWillChangeFrameNotification { onMove() }
         guard chooser.shown, let canvas = chooser.superview as? UIWindow else { return }
         guard note.name == UIResponder.keyboardWillChangeFrameNotification,
               let screen = canvas.windowScene?.screen,
