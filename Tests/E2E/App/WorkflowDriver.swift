@@ -342,6 +342,7 @@ final class WorkflowDriver {
                         try WorkflowCheckpoint.verify(expected, snapshot: snapshot, nativePalette: view.resolvedTheme.palette,
                                                       accepted: accepted, renderedGeneration: frame.generation, copiedText: copied)
                     }
+                    try verifyShowsScreen(accepted)
                     if lifecycle {
                         guard let originalSuperview, let originalWindow,
                               view.superview === originalSuperview, view.window === originalWindow else {
@@ -375,6 +376,14 @@ final class WorkflowDriver {
         let submitted = submittedGeneration.map(String.init) ?? "none"
         let completed = lastFrame.map { String($0.generation) } ?? "none"
         throw Failure("\(expected.name): \(detail) (submitted \(submitted), GPU-completed \(completed))")
+    }
+
+    /// The grid shows the screen at the latest, so the pixels a capture checks are the rows the checkpoint verified.
+    private func verifyShowsScreen(_ screen: Terminal.Snapshot?) throws {
+        guard view.viewport.isAtLatest else { throw Failure("The view is scrolled away from the latest") }
+        guard let screen, view.gridRows == screen.rows.map(\.text) else {
+            throw Failure("The grid shows other rows than the screen's, from drawn row \(view.firstGridRow)")
+        }
     }
 
     private func shouldCapture(_ name: String) -> Bool {
@@ -461,6 +470,7 @@ final class WorkflowDriver {
         let layout = closed ? try await settledFinalLayout(generation: entry.renderedGeneration)
             : scrolledAt == nil ? frame.layout : WorkflowCapture.Layout(view: view, drawableGrid: frame.drawableGrid)
         guard let layout else { throw Failure("The view has no layout for " + name) }
+        if scrolledAt == nil { try verifyShowsScreen(view.viewport.source) }
         let marker = WorkflowCapture(name: name, eventIndex: entry.eventIndex, view: view,
                                      snapshot: accepted, layout: layout, copied: entry.copiedText, closed: closed)
         try save(marker, as: base + ".json")

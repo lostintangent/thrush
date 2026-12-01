@@ -24,21 +24,15 @@ def grid_edges(image, state):
     require(abs(sx / sy - 1) < 0.025, "Window and screenshot aspect ratios differ")
     xs = [round((x + i * w / columns) * sx) for i in range(columns + 1)]
     ys = [round((y + j * h / rows) * sy) for j in range(rows + 1)]
-    # A lifted grid starts above the window, so only its columns must fit the screenshot.
-    require(0 <= xs[0] < xs[-1] <= image.width and ys[0] < image.height and ys[-1] > 0 and
+    require(0 <= xs[0] < xs[-1] <= image.width and 0 <= ys[0] < ys[-1] <= image.height and
             w * sx / columns >= 4 and h * sy / rows >= 8, "Cell grid falls outside the screenshot or is too small")
-    return xs, ys, sx, sy
-
-
-def shown_rows(ys, state, sy):
-    """The rows the window shows whole: below its top edge, and above the key row while the keyboard is up."""
-    bottom = state["windowSize"][1]
     phone = state.get("keyboard")
     if phone is not None and phone["keyboardHeight"] > 90:
         # The grid fits above the key row, whose glass and shadow extend a few points above it.
         keys = [y for (_, y), _ in phone["keys"]]
         bottom = (min(keys) - 6) if keys else phone["windowPoints"][1][1] - phone["keyboardHeight"]
-    return [row for row in range(len(ys) - 1) if ys[row] >= 0 and ys[row + 1] <= round(bottom * sy)]
+        require(ys[-1] <= round(bottom * sy), "The keyboard covers the grid's bottom rows")
+    return xs, ys, sx, sy
 
 
 def compare_grids(before, before_state, after, after_state, block_cursor=None):
@@ -51,9 +45,7 @@ def compare_grids(before, before_state, after, after_state, block_cursor=None):
 
     differences = {}
     width = bx[-1] - bx[0]
-    rows = shown_rows(by, before_state, before.height / before_state["windowSize"][1])
-    require(rows == shown_rows(ay, after_state, after.height / after_state["windowSize"][1]),
-            "The window shows different rows")
+    rows = range(len(by) - 1)
     for row in rows:
         count = 0
         for y in range(by[row], by[row + 1]):
@@ -73,7 +65,7 @@ def compare_grids(before, before_state, after, after_state, block_cursor=None):
                       f"counts by zero-based row {differences}")
     if block_cursor is not None:
         row, col = block_cursor
-        require(row in rows and 0 <= col < len(bx) - 1, "Expected block cursor outside the shown grid")
+        require(row in rows and 0 <= col < len(bx) - 1, "Expected block cursor outside the grid")
         for label, image, xs, ys in (("before", before, bx, by), ("after", after, ax, ay)):
             cursor = image.matches("cursor")
             cell = [image.pixels[y * image.width + x] for y in range(ys[row], ys[row + 1])
@@ -108,7 +100,6 @@ def check(image, state, require_keyboard=False):
     selection = state.get("selection")
     require(state.get("copiedText") is None or selection is not None, "Missing native copy selection")
     selected_start = selected_end = -1
-    shown = set(shown_rows(ys, state, sy))
     if selection is not None:
         ar, ac, hr, hc = selection
         require(0 <= ar < rows and 0 <= hr < rows and 0 <= ac < columns and 0 <= hc < columns,
@@ -120,8 +111,6 @@ def check(image, state, require_keyboard=False):
     want = missing = extra = canvas = covered = checked = selection_missing = selection_extra = 0
     row_errors = []
     for row, expected in enumerate(mask):
-        if row not in shown:
-            continue
         row_want = row_missing = row_extra = 0
         for col in range(columns):
             left, right = xs[col], xs[col + 1]
@@ -161,20 +150,19 @@ def check(image, state, require_keyboard=False):
         if row_missing > max(2, row_want * 0.23) or row_extra > max(2, row_want * 0.20):
             row_errors.append(f"row {row}: {row_missing} missing, {row_extra} unexpected of {row_want} expected")
 
-    cells = len(shown) * columns
-    require(covered <= cells * 0.10, f"The view's controls cover {covered} of {cells} shown cells")
+    cells = rows * columns
+    require(covered <= cells * 0.10, f"The view's controls cover {covered} of {cells} cells")
     require(canvas >= checked * 0.20, "Expected terminal background is absent from the grid")
     count = sum(max(0, min(selected_end, (row + 1) * columns - 1) - max(selected_start, row * columns) + 1)
-                for row in shown) if selection is not None else 0
+                for row in range(rows)) if selection is not None else 0
     require(selection_missing <= max(1, count * 0.04) and selection_extra <= 1,
             f"Selection fill differs: {selection_missing} missing of {count} cells, {selection_extra} outside range")
+    require(want > 0, "The grid shows no glyph cells to check")
     require(missing <= max(1, want * 0.10) and extra <= max(2, want * 0.10) and not row_errors,
             f"Glyph occupancy differs: {missing} missing, {extra} unexpected, {want} expected; " + "; ".join(row_errors[:4]))
     result = f"{want - missing}/{want} glyph cells, {extra} unexpected, {count - selection_missing}/{count} selected cells"
     if covered:
         result += f", {covered} cells under the view's controls"
-    if len(shown) < rows:
-        result += f", {rows - len(shown)} rows off the window or under the keyboard"
     return result
 
 
