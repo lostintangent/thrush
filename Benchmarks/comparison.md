@@ -11,11 +11,11 @@ The runner needs Node and Bun. It installs the [pinned reference](../Tests/Fixtu
 
 ## Where Thrush stands
 
-- **Thrush led libghostty-vt in 15 of 18 conditions.** It led at both grids on the shell recording by 1.10–1.87×, Vim by 1.30–1.78×, Codex by 1.07–1.23×, dense ASCII by 1.15–1.29×, SGR by 1.35–1.53×, cursor addressing by 1.27–1.92× and scrolling by 1.11–1.51×. At 240 × 60 it also led on wide text by 1.05×.
+- **Thrush led libghostty-vt in 15 of 18 conditions.** It led at both grids on the shell recording by 1.10–1.87×, Vim by 1.36–1.82×, Codex by 1.07–1.23×, dense ASCII by 1.15–1.29×, SGR by 1.35–1.53×, cursor addressing by 1.27–1.92× and scrolling by 1.11–1.51×. At 240 × 60 it also led on wide text by 1.05×.
 - **Thrush trails on the scroll region.** It ran at 0.72× of libghostty-vt at 80 × 24 and 0.97× at 240 × 60. On wide text at 80 × 24 the two were even at 1.01×. [Where Thrush loses time](#where-thrush-loses-time)
 - **Thrush ran faster than both @xterm/headless runtimes in every condition**, by 2.95–18.75×.
 - **Screen checks.** Thrush and xterm under Bun matched the Node reference in all 18 conditions, and libghostty-vt in 16. [Screens](#screens)
-- **Allocations.** Thrush recorded 21 to 7,854 allocations per workload and libghostty-vt recorded 0 to 1,374. [Allocations](#allocations)
+- **Allocations.** Thrush recorded 21 to 8,385 allocations per workload and libghostty-vt recorded 0 to 1,242. [Allocations](#allocations)
 
 ## Identical work
 
@@ -23,7 +23,7 @@ Every core receives the same bytes at the same grid size with a 1,000-row histor
 
 - **libghostty-vt builds the full screen.** `ghostty_terminal_vt_write` drives cells, styles, cursor, modes, both screens and history.
 - **History depth doesn't change its work.** libghostty-vt drops history a whole page at a time, so with the same 1,000-row limit it kept 578 to 964 rows where the others kept 1,000. Every line still scrolls into history, and a dropped page is reused for new rows, so its whole scroll pass allocated 2 times. A separate check on the scroll workload at 80 × 24 raised its limit to 2,000 rows. It kept 1,864 rows, more than Thrush, and ran at 384 to 403 MiB/s against 388 to 407 with the 1,000-row limit. Only an unlimited history, which keeps all 64,616 lines in new pages, slowed it, to 198 to 205 MiB/s.
-- **libghostty-vt did less scrolling in two conditions.** Its shell and Vim runs at 240 × 60 retained the alternate screen’s scroll region. Thrush reached 1.78–1.87× of its throughput there. [Screens](#screens)
+- **libghostty-vt did less scrolling in two conditions.** Its shell and Vim runs at 240 × 60 retained the alternate screen’s scroll region. Thrush reached 1.82–1.87× of its throughput there. [Screens](#screens)
 
 ## Method
 
@@ -56,7 +56,7 @@ Each workload is about 1 MiB, generated deterministically by `Benchmarks/compari
 | Workload | What it holds | Bytes | SHA-256 prefix |
 | --- | --- | ---: | --- |
 | shell | `shell-log`: prompts, a long build log with accented and CJK paths, and a short Vim edit | 1,145,837 | `767d3f9e1f704d06` |
-| vim | `vim-edit`, `vim-resume`, `vim-swift-dark` and `vim-swift-light`: full-screen editing and highlighted Swift | 1,070,864 | `915274355d5904a6` |
+| vim | `vim-edit`, `vim-resume`, `vim-swift-dark` and `vim-swift-light`: full-screen editing and highlighted Swift | 1,078,728 | `98fb468001c430fc` |
 | codex | `codex-session`: a Codex session's styled, cursor-addressed output | 1,066,156 | `ee53772a6d921fcf` |
 | ascii | Words in lines of 8 to 200 characters ending in CRLF, so long lines wrap | 1,048,634 | `27549df120fad47a` |
 | sgr | 80-cell lines with an SGR before every cell, mixing basic, 256-color and RGB colors with attributes | 1,049,367 | `15e74931214ff067` |
@@ -69,12 +69,14 @@ Each workload is about 1 MiB, generated deterministically by `Benchmarks/compari
 
 Recorded November 28, 2026 at 15:13 UTC on an Apple M1 Max with 10 cores, macOS 27.2.1 and Apple Swift version 6.4.2. The one-minute load average was 4 at both the start and the end. Within each round the cores ran back to back. The ranges show how their relative rates varied. [Measured source 6c3a2f0](https://github.com/lostintangent/thrush/commit/6c3a2f0bd759df2c0afc08c4bc515802381b106a)
 
+The styled Vim recordings were later captured again at the iPhone's full grids, so the Vim rows and their allocations were measured again on December 1, 2026 at 01:20 UTC on the same Mac, with one-minute load averages of 8 at the start and 7 at the end. In the same run, every other condition's ratio to libghostty-vt matched or beat the row below, and Thrush's rates ran up to 6% lower under the heavier load. [Measured source 4c70e78](https://github.com/lostintangent/thrush/commit/4c70e786bb202e3561ad992c8a1ebec8a6711a36)
+
 | Workload | Grid | Thrush MiB/s | libghostty-vt MiB/s | xterm MiB/s | Thrush ÷ libghostty-vt | Thrush ÷ xterm |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | shell | 80 × 24 | 349 | 317 | 58 (Node) | 1.10× (1.09–1.39) | 5.99× (5.95–6.34) |
 | shell | 240 × 60 | 348 | 181 | 53 (Node) | 1.87× (1.81–1.94) | 6.50× (6.29–6.58) |
-| vim | 80 × 24 | 472 | 363 | 58 (Bun) | 1.30× (1.25–1.31) | 7.97× (7.71–8.19) |
-| vim | 240 × 60 | 441 | 247 | 35 (Bun) | 1.78× (1.75–1.87) | 12.35× (12.19–13.49) |
+| vim | 80 × 24 | 484 | 367 | 59 (Bun) | 1.36× (1.30–1.42) | 8.45× (7.99–8.52) |
+| vim | 240 × 60 | 435 | 238 | 35 (Bun) | 1.82× (1.81–1.84) | 12.48× (11.99–12.62) |
 | codex | 80 × 24 | 299 | 279 | 66 (Bun) | 1.07× (1.06–1.08) | 4.47× (4.35–4.68) |
 | codex | 240 × 60 | 287 | 240 | 49 (Bun) | 1.23× (1.19–1.23) | 5.82× (5.79–5.90) |
 | ascii | 80 × 24 | 1256 | 1089 | 88 (Node) | 1.15× (1.13–1.19) | 14.38× (12.87–14.73) |
@@ -131,7 +133,7 @@ Allocation counts for one pass. The terminal starts each pass with empty screens
 | Workload | Thrush 80 × 24 | Thrush 240 × 60 | libghostty-vt 80 × 24 | libghostty-vt 240 × 60 |
 | --- | ---: | ---: | ---: | ---: |
 | shell | 3,673 | 3,935 | 134 | 140 |
-| vim | 6,987 | 7,854 | 1,374 | 1,374 |
+| vim | 6,370 | 8,385 | 1,242 | 1,242 |
 | codex | 3,318 | 3,318 | 475 | 477 |
 | ascii | 1,035 | 1,071 | 2 | 9 |
 | sgr | 3,083 | 3,191 | 6 | 15 |
