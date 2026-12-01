@@ -2,6 +2,29 @@
 
 Thrush is a general-purpose Swift terminal for macOS and iOS apps. [docs/plan.md](docs/plan.md) is the source of truth for requirements, the ontology, contracts and budgets. When work changes a decision the plan records, update the plan in the same change.
 
+## Subsystems
+
+A program's output flows through one pipeline, and each subsystem owns one step.
+
+`bytes → Parser → Terminal → Screen → snapshot → Renderer → pixels`
+
+The session carries bytes between a program and its terminal, and the view hands the renderer each snapshot. Two subsystems run the other way. Input turns a person's keys, text, pastes and clicks into the bytes a program expects, and Replay turns a screen back into the bytes that redraw it, so a client that attaches later sees what it missed. ThrushCore holds the parser, terminal, screen, input and replay, and knows nothing of sessions, views or pixels.
+
+- [`Sources/ThrushCore`](Sources/ThrushCore) is the headless emulator. It uses only the standard library, so it also ships as WebAssembly. [The emulator design](docs/emulator.md) explains it.
+  - [`Parser/`](Sources/ThrushCore/Parser) finds where text ends and where a control function starts and ends, across any split, and how many columns each character takes.
+  - [`Terminal.swift`](Sources/ThrushCore/Terminal.swift) and [`Functions/`](Sources/ThrushCore/Functions) perform each control function, with the pen, modes, colors, character sets, links and copies it sets.
+  - [`Screen/`](Sources/ThrushCore/Screen) holds the cells, rows, cursor, margins, history and both buffers, and resizes them.
+  - [`Input/`](Sources/ThrushCore/Input) turns a key, paste or click into the bytes a program expects, from the modes its output set.
+  - [`Replay.swift`](Sources/ThrushCore/Replay.swift) turns a screen into the bytes that redraw it exactly.
+- [`Sources/Thrush`](Sources/Thrush) is the library an app imports.
+  - [`Session/`](Sources/Thrush/Session) attaches a terminal to a program through the app's transport or a WebSocket, and resumes it when a WebSocket reattaches. [The protocol](docs/protocol.md) and [the session lifecycle](docs/design/lifecycle.md) explain it.
+  - [`Renderer/`](Sources/Thrush/Renderer) draws a snapshot with Metal, from metrics, glyphs and box drawing to frame pacing, synchronized output and blinking. [Rendering](docs/rendering.md) explains it.
+  - [`View/`](Sources/Thrush/View) holds `TerminalView`, its theme and canvas, the Metal view, and the rules both platforms share for the viewport over history, selection and finding links. [Scrolling](docs/design/scrolling.md) explains the viewport.
+  - [`macOS/`](Sources/Thrush/macOS) and [`iOS/`](Sources/Thrush/iOS) adapt each platform. Their native views turn keys, text, gestures and scrolls into the terminal's input and the viewport's scrolls, and give VoiceOver its text. [Thrush on Mac and iPhone](docs/design/README.md) shows them.
+- [`Sources/ThrushServer`](Sources/ThrushServer) runs each shell in a pseudoterminal and serves it over [the protocol](docs/protocol.md).
+- [`Wasm`](Wasm) packages ThrushCore for JavaScript servers, and [`examples/swiftui`](examples/swiftui) is the sample app.
+- [`Tests`](Tests) and [`Benchmarks`](Benchmarks) hold the checks [Testing Thrush](docs/testing.md) describes.
+
 ## Principles
 
 - The `ThrushCore` target uses only the Swift standard library. No Foundation, Darwin or third-party code. The Wasm build keeps it that way, because Embedded Swift for WASI has no Foundation or Darwin.
