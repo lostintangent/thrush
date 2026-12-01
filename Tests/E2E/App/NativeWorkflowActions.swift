@@ -178,7 +178,7 @@ enum NativeWorkflowActions {
         guard let selection = view.selection, let snapshot = view.snapshot else {
             throw Failure("The native view did not retain its compiler-path selection.")
         }
-        let top = snapshot.history.count - view.historyOffset
+        let top = snapshot.history.count - view.viewport.offset
         let endRow = copy.end.column == 0 ? copy.end.row - 1 : copy.end.row
         let endColumn = copy.end.column == 0 ? snapshot.size.columns - 1 : copy.end.column - 1
         guard selection.anchorRow != selection.headRow,

@@ -24,3 +24,23 @@ import UIKit
     let deadline = Date(timeIntervalSinceNow: 2)
     while !done(), Date() < deadline { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
 }
+
+/// Gives the view a canvas `rows` rows tall, so a terminal with that many rows is the grid it measures and no resize
+/// waits for an answer.
+@MainActor func fit(_ view: TerminalMetalView, rows: Int) {
+    #if os(macOS)
+    view.layoutSubtreeIfNeeded()
+    #else
+    view.layoutIfNeeded()
+    #endif
+    guard let metrics = view.metrics else { return }
+    let height = CGFloat(2 * Int(metrics.y(0)) + rows * metrics.rowHeightPixels) / metrics.scale
+    #if os(macOS)
+    view.window?.setContentSize(CGSize(width: view.frame.width, height: height))
+    view.setFrameSize(CGSize(width: view.frame.width, height: height))
+    view.layoutSubtreeIfNeeded()
+    #else
+    view.frame.size.height = height
+    view.layoutIfNeeded()
+    #endif
+}

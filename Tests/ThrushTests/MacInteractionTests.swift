@@ -245,6 +245,7 @@ private struct MacInputFixture {
 @MainActor
 @Test func appKitReadingCaretFollowsItsRowWhileItRemainsVisible() throws {
     let host = try MacInputFixture()
+    fit(host.view, rows: 3)
     var shell = Terminal(size: .init(columns: 20, rows: 3))
     _ = shell.write("First\r\nReading\r\nLast".utf8)
     host.view.display(shell)
@@ -289,11 +290,12 @@ private struct MacInputFixture {
 @MainActor
 @Test func appKitHistoryKeepsTheReadingLineUntilLatestIsActivated() throws {
     let host = try MacInputFixture()
+    fit(host.view, rows: 4)
     var terminal = Terminal(size: .init(columns: 12, rows: 4))
     _ = terminal.write((1...10).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
     host.view.display(terminal)
     try host.key(116, characters: "\u{F72C}", flags: .shift)
-    #expect(host.view.historyOffset == 3, "A page keeps the line at the edge in view.")
+    #expect(host.view.viewport.offset == 3, "A page keeps the line at the edge in view.")
     let first = host.input.accessibilityString(for: host.input.accessibilityRange(forLine: 0))
     #expect(first == "Line 4\n")
     _ = terminal.write("\r\nLine 11".utf8)
@@ -302,7 +304,7 @@ private struct MacInputFixture {
     let action = try #require(host.input.accessibilityCustomActions()?.first)
     #expect(action.handler?() == true)
     waitUntil { !host.view.viewport.isScrolling }
-    #expect(host.view.historyOffset == 0)
+    #expect(host.view.viewport.isAtLatest)
     host.view.setHistoryOffset(2)
     let target = try #require(host.input.subviews.compactMap { $0 as? MacLatestControl }.first)
     let button = try #require(target.subviews.compactMap { $0 as? NSButton }.first)
@@ -311,7 +313,7 @@ private struct MacInputFixture {
     #expect(button.borderShape == .capsule)
     button.performClick(nil)
     waitUntil { !host.view.viewport.isScrolling }
-    #expect(host.view.historyOffset == 0 && target.isHidden)
+    #expect(host.view.viewport.isAtLatest && target.isHidden)
     #expect(host.input.accessibilityString(for: host.input.accessibilityRange(forLine: 0)) == "Line 8\n")
 }
 
@@ -397,7 +399,7 @@ private struct MacInputFixture {
     #expect(host.view.viewport.passes)
     for _ in 0..<4 { try host.swipe(row, momentum: .changed) }
     try host.swipe(0, momentum: .ended)
-    #expect(host.view.historyOffset == 0 && !host.view.viewport.isScrolling && sent.count == 1)
+    #expect(host.view.viewport.isAtLatest && !host.view.viewport.isScrolling && sent.count == 1)
 }
 
 /// Output that drops the oldest history under a scroll keeps the reader's line, and the scroll's next travel goes
@@ -435,9 +437,9 @@ private struct MacInputFixture {
     let button = try #require(target.subviews.compactMap { $0 as? NSButton }.first)
     button.performClick(nil)
     try host.key(116, characters: "\u{F72C}", flags: .shift)
-    let paged = host.view.historyOffset
+    let paged = host.view.viewport.offset
     host.wait(0.3)
-    #expect(paged >= 13 && host.view.historyOffset == paged && !host.view.viewport.isScrolling)
+    #expect(paged >= 13 && host.view.viewport.offset == paged && !host.view.viewport.isScrolling)
 }
 
 /// A ⌘-click opens a web link without reaching a program that tracks the mouse or touching the selection.

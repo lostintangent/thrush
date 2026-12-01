@@ -40,10 +40,13 @@ import UIKit
             turn = coordinator
             canvas.terminal.historyScrollView.endScroll()
             canvas.beginHold()
+            // The keyboard lays out again for the new size after the turn, so with it up the grid waits for the end.
+            let keyboardDown = canvas.terminal.viewport.inset == 0
             let registered = coordinator.animate { [weak self, weak coordinator] _ in
                 // UIKit has laid out the destination, so the program answers while the turn moves.
-                guard let self, let coordinator, turn === coordinator else { return }
+                guard let self, let coordinator, turn === coordinator, keyboardDown else { return }
                 canvas.layoutIfNeeded()
+                canvas.layoutViewport()
                 _ = canvas.terminal.publishHeldGrid(for: canvas.viewportSize)
             } completion: { [weak self, weak coordinator] _ in
                 guard let self, let coordinator, turn === coordinator else { return }
@@ -59,6 +62,7 @@ import UIKit
     func finishHold() {
         turn = nil
         canvas.layoutIfNeeded()
+        canvas.layoutViewport()
         // Armed before the grid goes out, so a frame that answers at once ends the hold.
         releaseTask?.cancel()
         releaseTask = Task { [weak self] in

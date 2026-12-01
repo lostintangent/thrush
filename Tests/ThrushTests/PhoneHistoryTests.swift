@@ -84,13 +84,14 @@ import UIKit
     let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
     let scroll = try #require(history.subviews.compactMap { $0 as? UIScrollView }.first)
     let latest = try #require(history.subviews.compactMap { $0 as? UIButton }.first)
+    fit(view, rows: 3)
     var terminal = Terminal(size: .init(columns: 24, rows: 3))
     _ = terminal.write((1...6).map { "Row \($0)" }.joined(separator: "\r\n").utf8)
     view.display(terminal)
     #expect(latest.isHidden)
     // UIKit moves the native offset during layout too, and only a scroll moves the position.
     scroll.setContentOffset(.zero, animated: false)
-    #expect(view.historyOffset == 0)
+    #expect(view.viewport.isAtLatest)
     #expect(latest.isHidden)
 
     #expect(history.accessibilityScroll(.up))
@@ -105,7 +106,7 @@ import UIKit
     // A window outside a scene never animates its scroll views, so Latest goes straight there as with Reduce Motion.
     view.reducesMotion = true
     latest.sendActions(for: .touchUpInside)
-    #expect(view.historyOffset == 0)
+    #expect(view.viewport.isAtLatest)
     #expect(latest.isHidden && !view.viewport.isScrolling)
     #expect(view.snapshot?.rows.last?.text == "Row 7")
 
@@ -113,7 +114,7 @@ import UIKit
     view.display(terminal)
     // The page goes to the full-screen program, so history stays where it is.
     #expect(history.accessibilityScroll(.up))
-    #expect(view.historyOffset == 0)
+    #expect(view.viewport.isAtLatest)
     #expect(latest.isHidden)
 }
 
@@ -156,7 +157,7 @@ import UIKit
     }
     view.reducesMotion = true
     latest.sendActions(for: .touchUpInside)
-    #expect(view.historyOffset == 0 && latest.isHidden)
+    #expect(view.viewport.isAtLatest && latest.isHidden)
 }
 
 @MainActor
@@ -181,17 +182,20 @@ import UIKit
         #expect(scroll.bounds.height == height)
         #expect(scroll.contentSize.height == height + CGFloat(view.historyCount) * rowHeight)
         #expect(scroll.contentOffset.y == CGFloat(view.historyCount - offset) * rowHeight)
-        #expect(view.historyOffset == offset)
     }
+    // The drawing rests on the rows at rest and lifts to the position, so the line at the canvas's top is a lift below
+    // the first one drawn.
+    func lineAtTop() -> String? { view.snapshot?.rows[view.viewport.lift / view.viewport.rowHeight].text }
     resize(800, readingFromBottom: 0)
-    #expect(view.snapshot?.cursorRow == terminal.snapshot().cursorRow)
-    #expect(view.snapshot?.rows.first?.text == "new prompt")
+    #expect(view.viewport.isAtLatest)
+    #expect(view.snapshot?.cursorRow == terminal.snapshot().cursorRow + view.viewport.offset)
+    #expect(lineAtTop() == "new prompt")
 
     resize(467, readingFromBottom: 0)
     view.setHistoryOffset(3)
-    let first = view.snapshot?.rows.first?.text
+    let first = lineAtTop()
     resize(800, readingFromBottom: 3)
-    #expect(view.snapshot?.rows.first?.text == first)
+    #expect(lineAtTop() == first)
 }
 
 /// A program that takes scrolling gets the scroll view's own pan and glide through an endless extent, so only a
@@ -204,6 +208,7 @@ import UIKit
     view.layoutIfNeeded()
     let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
     let scroll = try #require(history.subviews.compactMap { $0 as? UIScrollView }.first)
+    fit(view, rows: 6)
     var terminal = Terminal(size: .init(columns: 24, rows: 6))
     _ = terminal.write((1...12).map { "Row \($0)" }.joined(separator: "\r\n").utf8)
     view.display(terminal)
@@ -242,6 +247,7 @@ import UIKit
     view.layoutIfNeeded()
     let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
     let scroll = try #require(history.subviews.compactMap { $0 as? UIScrollView }.first)
+    fit(view, rows: 6)
     var terminal = Terminal(size: .init(columns: 24, rows: 6))
     _ = terminal.write((1...12).map { "Row \($0)" }.joined(separator: "\r\n").utf8)
     view.display(terminal)
@@ -289,7 +295,7 @@ import UIKit
     view.display(terminal)
     #expect(history.accessibilityScroll(.up))
     #expect(sent == Array(repeating: "\u{1b}[<64;13;4M", count: 5))
-    #expect(read == ["page two"] && view.historyOffset == 0)
+    #expect(read == ["page two"] && view.viewport.isAtLatest)
 }
 
 /// A tap at one point, as UIKit hands it to the history's tap action.

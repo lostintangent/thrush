@@ -23,7 +23,8 @@ final class PhoneAccessibleText {
         var next: [LineID: UIAccessibilityElement] = [:]
         var occurrences: [UInt64: Int] = [:]
         if let snapshot = terminal.snapshot {
-            var start = 0
+            // Rows the lift raises past the canvas's top aren't in view, so VoiceOver skips them.
+            var start = terminal.viewport.lift / terminal.viewport.rowHeight
             while start < snapshot.rows.count, let line = terminal.viewport.line(row: start) {
                 // Always advance, so a viewport whose source disagrees with the snapshot can't stall the walk.
                 let end = max(start, min(line.headRow, snapshot.rows.count - 1))
@@ -66,7 +67,7 @@ final class PhoneAccessibleText {
             element.accessibilityValue = terminal.spokenSelectedText
             element.accessibilityTraits = [.staticText, .selected]
             if let selection = terminal.selection {
-                let endpoint = max(0, min(terminal.snapshot.map { $0.size.rows - 1 } ?? 0, selection.headRow))
+                let endpoint = max(0, min(terminal.snapshot.map { $0.rows.count - 1 } ?? 0, selection.headRow))
                 element.accessibilityFrameInContainerSpace = view.convert(terminal.cellRect(row: endpoint, column: selection.headColumn),
                                                                           from: terminal)
             }

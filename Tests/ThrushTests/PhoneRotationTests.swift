@@ -74,36 +74,35 @@ import UIKit
     }
 }
 
-/// The keyboard covers the canvas's bottom without changing the grid. At the latest the terminal rises just
-/// enough to keep the cursor above it, and cells convert through the lift, while the history scroll view stays
-/// where it is. A cursor higher up stays where it is.
-@MainActor @Test func keyboardLiftsTheScreenWithoutChangingTheGrid() async throws {
+/// The keyboard resizes the grid to the rows that fit above it, with the same columns. Until the program answers,
+/// the old grid waits where the new one will put it, with the cursor's row just above the keyboard, and the answer
+/// moves nothing. Cells convert through the lift, and the terminal and the history scroll view stay where they are.
+@MainActor @Test func keyboardResizesTheGridAndTheAnswerMovesNothing() async throws {
     let host = RotationHost()
     let terminal = host.terminal
     let grid = try #require(terminal.gridSize)
     var resized: [Terminal.Size] = []
     terminal.onGridSizeChange = { resized.append($0) }
-    var shell = Terminal(size: grid)
-    _ = shell.write(((1..<80).map { "Line \($0)" } + ["~/thrush % "]).joined(separator: "\r\n").utf8)
-    terminal.display(shell)
+    var shell = try host.showShell()
     let history = terminal.historyScrollView
     #expect(history.superview === host.canvas)
     let resting = (history.convert(history.bounds, to: host.window), terminal.bounds)
-    let cursor = terminal.convert(terminal.cursorRect, to: host.window)
-    let keyboard: CGFloat = 200
-    let edge = host.canvas.convert(CGPoint(x: 0, y: host.canvas.bounds.maxY - keyboard), to: host.window).y
 
-    terminal.layoutViewport(height: host.canvas.viewportSize.height, inset: keyboard)
-    let lifted = terminal.convert(terminal.cursorRect, to: host.window)
-    #expect(lifted.maxY <= edge && lifted.maxY > edge - lifted.height, "the cursor ends at \(lifted.maxY) over \(edge)")
-    #expect(terminal.gridSize == grid && resized.isEmpty && terminal.bounds == resting.1)
-    #expect(history.convert(history.bounds, to: host.window) == resting.0)
-    #expect(terminal.cell(at: terminal.convert(CGPoint(x: lifted.midX, y: lifted.midY), from: host.window))?.row == grid.rows - 1)
+    host.showKeyboard(height: 200)
+    let fitted = try #require(terminal.gridSize)
+    #expect(resized == [fitted] && fitted.columns == grid.columns && fitted.rows < grid.rows)
+    let waiting = terminal.convert(terminal.cursorRect, to: host.window)
+    #expect(waiting.maxY <= host.keyRowTop && waiting.maxY > host.keyRowTop - 2 * waiting.height,
+            "the cursor ends at \(waiting.maxY) over a key row at \(host.keyRowTop)")
+    #expect(terminal.bounds == resting.1 && history.convert(history.bounds, to: host.window) == resting.0)
+    let touched = terminal.cell(at: terminal.convert(CGPoint(x: waiting.midX, y: waiting.midY), from: host.window))
+    #expect(touched?.row == terminal.snapshot?.cursorRow)
 
-    _ = shell.write("\u{1b}[H\u{1b}[2J~/thrush % ".utf8)
+    shell.resize(to: fitted)
     terminal.display(shell)
     try await host.drawFrame()
-    #expect(terminal.transform == .identity && terminal.convert(terminal.cursorRect, to: host.window).minY < cursor.minY)
+    #expect(terminal.convert(terminal.cursorRect, to: host.window) == waiting)
+    #expect(terminal.viewport.isAtLatest && history.convert(history.bounds, to: host.window) == resting.0)
 }
 
 /// A scroll across the screen's top moves the terminal with the frame that draws the rows the move belongs to, so
@@ -119,7 +118,8 @@ import UIKit
     let scale = try #require(terminal.metrics).scale
     var drawn: [(lift: Int, ty: CGFloat)] = []
     terminal.onFrameSubmitted = { _, _, _ in drawn.append((terminal.viewport.lift, terminal.transform.ty)) }
-    terminal.setHistoryOffset(3)
+    // At the latest, the drawing shows the rows at rest above the screen, so this scroll goes past them.
+    terminal.setHistoryOffset(terminal.viewport.offset + 3)
     #expect(terminal.viewport.lift == 0 && terminal.transform == lifted)
     try await host.drawFrame()
     #expect(terminal.transform == .identity && !drawn.isEmpty)
@@ -127,8 +127,8 @@ import UIKit
 }
 
 /// A frame that presents in the transaction waits for the frame before it, which presents straight from the GPU,
-/// so that earlier frame can't reach the screen after it. Quitting Vim with the keyboard up draws the command line
-/// under the keyboard and then the shell with a new lift, and the shell must be what stays on screen.
+/// so that earlier frame can't reach the screen after it. Opening Vim with the keyboard up draws the command line
+/// with the shell's lift and then Vim's page without it, and Vim's page must be what stays on screen.
 @MainActor @Test func presentingTheOtherWayWaitsForTheFrameBefore() async throws {
     let host = RotationHost()
     let terminal = host.terminal
@@ -155,7 +155,7 @@ import UIKit
     try #require(terminal.submissionCount == drawn + 1 && !terminal.presentsWithTransaction)
     var earlierStatus: MTLCommandBufferStatus?
     terminal.onFrameSubmitted = { _, _, _ in earlierStatus = earlier.status }
-    _ = shell.write("\r\n\u{1b}[H\u{1b}[2J~/thrush % ".utf8)
+    _ = shell.write("\r\n\u{1b}[?1049h\u{1b}[H\u{1b}[2J~".utf8)
     terminal.display(shell)
     DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { gate.signaledValue = 1 }
     terminal.draw(in: terminal)
@@ -210,11 +210,12 @@ import UIKit
     history.selectAccessibleLine(0)
     let targets = history.subviews.filter { $0.subviews.contains { $0 is any UITextSelectionHandleView } }
     #expect(targets.count == 2 && targets.allSatisfy(\.isHidden))
-    history.selectAccessibleLine(try #require(terminal.gridSize).rows - 1)
+    history.selectAccessibleLine(try #require(terminal.snapshot).cursorRow)
     #expect(targets.allSatisfy { !$0.isHidden })
 
     history.selectAccessibleLine(0)
-    terminal.setHistoryOffset(3)
+    // Past the rows at rest, the scroll brings new rows and the selected one with them.
+    terminal.setHistoryOffset(terminal.viewport.offset + 3)
     // The run loop lays the scroll out before the display link draws the frame.
     host.window.layoutIfNeeded()
     try await host.drawFrame()
@@ -289,7 +290,7 @@ import UIKit
     #expect(terminal.gridSize == portraitGrid)
     #expect(terminal.drawableSize == sourceDrawable)
     #expect(terminal.cursorRect == sourceCursor)
-    #expect(terminal.historyOffset == 0)
+    #expect(terminal.viewport.isAtLatest)
     let heldCursor = terminal.convert(terminal.cursorRect, to: host.window)
     #expect(host.usableRect.contains(heldCursor))
     #expect(host.usableRect.contains(host.cellInWindow(row: cursor - 1)))
@@ -320,6 +321,8 @@ import UIKit
 
     host.canvas.beginHold()
     host.resize(to: host.portrait)
+    // The wait brings history into the drawing, and its lift moves with the frame that draws it.
+    try await host.drawFrame()
     let held = terminal.convert(terminal.cursorRect, to: host.window)
     #expect(terminal.publishHeldGrid(for: host.canvas.viewportSize))
     let destination = try #require(terminal.gridSize)
@@ -380,7 +383,7 @@ import UIKit
     host.resize(to: host.landscape)
     #expect(host.canvas.viewportSize == host.usableRect.size)
     #expect(terminal.gridSize == portraitGrid)
-    #expect(terminal.historyOffset == 5)
+    #expect(terminal.viewport.offset == 5)
     #expect(terminal.snapshot?.rows.prefix(3).map(\.text) == visibleRows)
     #expect(host.cellInWindow(row: 0) == firstCell)
     #expect(host.usableRect.contains(firstCell))

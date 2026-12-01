@@ -123,9 +123,10 @@ struct GridMetrics {
         return first..<max(first, last)
     }
 
-    func size(in bounds: CGSize) -> Terminal.Size {
+    /// The grid that fits `bounds` above the `inset` that covers its bottom.
+    func size(in bounds: CGSize, inset: CGFloat = 0) -> Terminal.Size {
         let width = max(0, (bounds.width * scale).rounded() - 2 * paddingX)
-        let height = max(0, (bounds.height * scale).rounded() - 2 * paddingY)
+        let height = max(0, (bounds.height * scale).rounded() - (inset * scale).rounded() - 2 * paddingY)
         // Count the same rounded edges the renderer uses. A subpixel remainder can
         // still fit the next edge when the cumulative advance rounds down.
         let columns = Int(ceil((width + 0.5) / advancePixels)) - 1

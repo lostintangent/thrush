@@ -693,7 +693,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     private func scrollToLatest() {
         window?.makeFirstResponder(self)
-        let target = terminal.viewport.positionAtLatest
+        let target = terminal.viewport.latest
         guard !terminal.reducesMotion else { return terminal.updateViewport { $0.scrollToLatest() } }
         terminal.updateViewport { $0.beginScroll(toward: target - $0.position, programTakesScrolling: false) }
         rest(at: target) { [weak terminal] in terminal?.updateViewport { $0.scrollToLatest() } }
@@ -805,7 +805,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         if terminal.onDisplacedTap != nil {
             actions.append(NSAccessibilityCustomAction(name: "Reconnect") { [weak terminal] in terminal?.tapDisplacedGrid() ?? false })
         }
-        if terminal.historyOffset > 0 {
+        if !terminal.viewport.isAtLatest {
             actions.append(NSAccessibilityCustomAction(name: "Return to latest output") { [weak self] in
                 guard let self else { return false }
                 scrollToLatest()

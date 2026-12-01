@@ -361,7 +361,7 @@ final class WorkflowDriver {
                                  copiedText: copied, sameNativeCanvas: lifecycle ? true : nil,
                                  sessionClosed: lifecycle ? session.state == .closed : nil, archivedRows: state.archivedRows)
                 } catch {
-                    detail = "\(error) (session cursor row \(snapshot.cursorRow), displayed \(accepted?.cursorRow ?? -1), history offset \(view.historyOffset))"
+                    detail = "\(error) (session cursor row \(snapshot.cursorRow), displayed \(accepted?.cursorRow ?? -1), history offset \(view.viewport.offset))"
                 }
             } else {
                 detail = "controller sent \(state.outputBytes), session received \(received)"
@@ -385,7 +385,7 @@ final class WorkflowDriver {
     /// Read the previous shell through the mounted viewport, show its last rows directly above
     /// the fresh prompt, then return to that prompt.
     private func readPreviousShell(_ markers: [String], capturing entry: Entry?) async throws {
-        guard let live = view.snapshot, view.historyOffset == 0 else { throw Failure("The replacement did not open at the live prompt") }
+        guard let live = view.snapshot, view.viewport.isAtLatest else { throw Failure("The replacement did not open at the live prompt") }
         defer { view.setHistoryOffset(0) }
         try await pauseForLifecycleRecording()
         for marker in markers {

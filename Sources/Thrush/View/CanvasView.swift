@@ -24,9 +24,9 @@ typealias PlatformView = UIView
     private var clipTop: NSLayoutConstraint!
     private var gridConstraints: [NSLayoutConstraint] = []
     private var holdConstraints: [NSLayoutConstraint] = []
-    private var held: (cursor: Int, rows: Int, history: Int, offset: Int)?
     /// Where the terminal rests: inside the safe area at the sides and top, and down to the canvas's bottom, so
-    /// lines run on into the home indicator's strip. The keyboard covers its bottom and never changes it.
+    /// lines run on into the home indicator's strip. The keyboard covers its bottom, and the grid is the rows that
+    /// fit above it.
     var viewportSize: CGSize {
         let safe = safeAreaLayoutGuide.layoutFrame
         return CGSize(width: safe.width, height: max(0, bounds.maxY - safe.minY))
@@ -220,9 +220,6 @@ typealias PlatformView = UIView
         terminal.holdsGridGeometry = true
         let top = terminal.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor)
         holdConstraints = [terminal.heightAnchor.constraint(equalToConstant: terminal.bounds.height), top]
-        if let source = terminal.viewport.source {
-            held = (source.cursorRow, source.size.rows, source.currentShellHistoryCount, terminal.viewport.offset)
-        }
         NSLayoutConstraint.deactivate(gridConstraints)
         NSLayoutConstraint.activate(holdConstraints)
     }
@@ -231,7 +228,6 @@ typealias PlatformView = UIView
         guard !holdConstraints.isEmpty else { return }
         NSLayoutConstraint.deactivate(holdConstraints)
         holdConstraints.removeAll()
-        held = nil
         NSLayoutConstraint.activate(gridConstraints)
         layoutIfNeeded()
         terminal.holdsGridGeometry = false
@@ -244,25 +240,24 @@ typealias PlatformView = UIView
         updateBar()
     }
 
-    /// Gives the terminal the canvas's height, the keyboard's inset, which covers the canvas's bottom up to the
-    /// keyboard's top, and the rows a turn lowers the held grid. Reading the guide never causes a layout.
+    /// Gives the terminal the canvas's height and the keyboard's inset, which covers the canvas's bottom up to the
+    /// keyboard's top. Reading the guide never causes a layout.
     func layoutViewport() {
         let guide = keyboardLayoutGuide.layoutFrame
         let inset = max(0, bounds.maxY - guide.maxY + terminal.phoneInput.keyboardHeight(fromGuide: guide.height))
-        terminal.layoutViewport(height: viewportSize.height, inset: inset, loweredRows: alignHeldGrid())
+        terminal.layoutViewport(height: viewportSize.height, inset: inset)
+        alignHeldGrid()
     }
 
-    // A taller grid pulls history back above a cursor on the bottom row, as the program's resized grid will, so
-    // the terminal draws those rows above the held grid and the prompt doesn't jump when the program answers.
-    // A reader keeps the top row while enough rows remain below it. The viewport lowers the held grid with the
-    // lift, so the keyboard covers the grid where it shows.
-    private func alignHeldGrid() -> Int {
-        guard let held, let metrics = terminal.metrics else { return 0 }
-        let rows = metrics.size(in: viewportSize).rows
-        let pulled = rows > held.rows && held.cursor == held.rows - 1 ? min(held.history, rows - held.rows) : 0
-        let lowered = max(0, pulled - held.offset)
-        terminal.heldRowsAround = max(terminal.heldRowsAround, lowered, rows - held.rows - lowered)
-        return lowered
+    // While a turn holds the grid, the wait already places the held rows where the new grid will put them. The held
+    // drawing grows by the rows the new canvas shows below them, so they're drawn before the program answers and
+    // the prompt doesn't jump.
+    private func alignHeldGrid() {
+        guard !holdConstraints.isEmpty, let metrics = terminal.metrics else { return }
+        let canvasRows = metrics.size(in: viewportSize).rows
+        let heldRows = metrics.size(in: terminal.bounds.size).rows
+        let lifted = (terminal.viewport.lift + metrics.rowHeightPixels - 1) / metrics.rowHeightPixels
+        terminal.heldRowsAround = max(terminal.heldRowsAround, canvasRows + lifted - heldRows)
     }
 
     // During willDeactivate / willEnterForeground the scene can still report the old state.

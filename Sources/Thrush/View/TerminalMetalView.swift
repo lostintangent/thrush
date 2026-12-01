@@ -168,13 +168,13 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     }
     private var waitingFrame: WaitingFrame?
 
-    /// Publishes the grid for the canvas's destination viewport while the held frame stays on screen, once in the
-    /// turn's animation and again when it ends. Returns whether the hold still waits for a frame at that grid. It
-    /// doesn't once the newest frame, waiting or shown, is at it, as when a turn and its reverse coalesce into no
-    /// resize at all.
+    /// Publishes the grid that fits the canvas's destination viewport above the inset while the held frame stays on
+    /// screen, in the turn's animation with the keyboard down and again when it ends. Returns whether the hold still
+    /// waits for a frame at that grid. It doesn't once the newest frame, waiting or shown, is at it, as when a turn
+    /// and its reverse coalesce into no resize at all.
     func publishHeldGrid(for viewport: CGSize) -> Bool {
         guard holdsGridGeometry, let metrics, snapshot != nil, viewport.width > 0, viewport.height > 0 else { return false }
-        let next = metrics.size(in: viewport)
+        let next = metrics.size(in: viewport, inset: canvasLayout?.inset ?? 0)
         if next != gridSize {
             gridSize = next
             onGridSizeChange?(next)
@@ -261,13 +261,17 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         return gate
     }()
     private(set) var metrics: GridMetrics?
-    private(set) var viewport = Viewport()
+    #if os(iOS)
+    package private(set) var viewport = Viewport(lifts: true)
+    #else
+    package private(set) var viewport = Viewport()
+    #endif
     /// The part the shown rows were taken with: how many pixels every row sits above its place in the grid, so
     /// the view can rest between rows. Drawing and hit testing both take it, so the cells under a touch are the
     /// ones drawn there.
     private(set) var drawnPart = 0
     #if os(iOS)
-    private var canvasLayout: (height: CGFloat, inset: CGFloat, loweredRows: Int)?
+    private var canvasLayout: (height: CGFloat, inset: CGFloat)?
     #endif
     package private(set) var snapshot: Terminal.Snapshot? {
         didSet {
@@ -516,19 +520,13 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             needsGeometry = true
         }
         guard let metrics else { return }
-        let next = metrics.size(in: bounds.size)
-        if next != gridSize {
-            gridSize = next
-            onGridSizeChange?(next)
-        }
         #if os(macOS)
+        publishGrid(metrics.size(in: bounds.size))
         updateViewport { $0.layout(height: Int(pixelSize.height), rowHeight: metrics.rowHeightPixels, padding: Int(metrics.y(0)), inset: 0) }
         #else
-        if needsGeometry {
-            layoutViewport()
-            // The canvas clips the terminal at the padding, which follows the text size.
-            canvas?.setNeedsLayout()
-        }
+        layoutViewport()
+        // The canvas clips the terminal at the padding, which follows the text size.
+        if needsGeometry { canvas?.setNeedsLayout() }
         #endif
         if needsGeometry {
             refreshInteraction()
@@ -536,28 +534,34 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         }
     }
 
+    private func publishGrid(_ next: Terminal.Size) {
+        guard next != gridSize else { return }
+        gridSize = next
+        onGridSizeChange?(next)
+    }
+
     #if os(iOS)
-    /// The canvas's height and the inset that covers its bottom, in points, and the rows a held grid sits below
-    /// the canvas's top. They arrive together from the canvas, its only caller, so the viewport never sees a
-    /// height from one turn with an inset from another. While a turn holds the grid, the canvas is already at its
-    /// new height and the terminal isn't yet.
-    func layoutViewport(height: CGFloat, inset: CGFloat, loweredRows: Int = 0) {
-        canvasLayout = (height, inset, loweredRows)
+    /// The canvas's height and the inset that covers its bottom, in points. They arrive together from the canvas,
+    /// its only caller, so the viewport never sees a height from one turn with an inset from another. While a turn
+    /// holds the grid, the canvas is already at its new height and the terminal isn't yet.
+    func layoutViewport(height: CGFloat, inset: CGFloat) {
+        canvasLayout = (height, inset)
         layoutViewport()
         // The inset moves Latest and the history's extent even where the position stays.
         historyScrollView.synchronize()
     }
 
-    /// Lays the viewport out again with the canvas's last height and inset, for new metrics. A terminal outside a
-    /// canvas has its own height and no inset.
+    /// Lays the viewport out with the canvas's last height and inset, then publishes the grid that fits above the
+    /// inset, so the wait already places the old grid when the program answers. A turn publishes its own grid. A
+    /// terminal outside a canvas has its own height and no inset.
     private func layoutViewport() {
         guard let metrics else { return }
-        let canvasLayout = canvasLayout ?? (bounds.height, 0, 0)
+        let (height, inset) = canvasLayout ?? (bounds.height, 0)
         updateViewport {
-            $0.layout(height: Int((canvasLayout.height * metrics.scale).rounded()), rowHeight: metrics.rowHeightPixels,
-                      padding: Int(metrics.y(0)), inset: Int((canvasLayout.inset * metrics.scale).rounded()),
-                      lowered: canvasLayout.loweredRows * metrics.rowHeightPixels)
+            $0.layout(height: Int((height * metrics.scale).rounded()), rowHeight: metrics.rowHeightPixels,
+                      padding: Int(metrics.y(0)), inset: Int((inset * metrics.scale).rounded()))
         }
+        if !holdsGridGeometry { publishGrid(metrics.size(in: CGSize(width: bounds.width, height: height), inset: inset)) }
     }
     #endif
 
@@ -565,38 +569,42 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// start and end.
     @discardableResult
     func updateViewport<Result>(_ update: (inout Viewport) -> Result) -> Result {
-        let shown = (viewport.offset, viewport.part, viewport.lift, viewport.lowered, viewport.isScrolling)
+        let shown = (viewport.offset, viewport.part, viewport.lift, viewport.isScrolling, viewport.height)
         let result = update(&viewport)
-        guard shown != (viewport.offset, viewport.part, viewport.lift, viewport.lowered, viewport.isScrolling) else { return result }
+        guard shown != (viewport.offset, viewport.part, viewport.lift, viewport.isScrolling, viewport.height) else { return result }
         let rowsChanged = shown.0 != viewport.offset || shown.1 != viewport.part
-        if rowsChanged { showPosition() }
+        // Away from the screen's top, a new canvas height crosses other rows below the offset.
+        let redraws = rowsChanged || viewport.offset > 0 && shown.4 != viewport.height
+        if redraws { showPosition() }
         #if os(iOS)
         showLift(withRows: rowsChanged)
         #endif
         refreshInteraction()
-        if rowsChanged { invalidateFrame() }
+        if redraws { invalidateFrame() }
         return result
     }
 
-    /// Takes the rows the position shows from the content, and how far into the first one the drawing starts.
+    /// Takes the rows the drawing shows from the content, and how far into the first one it starts. Rows above the
+    /// screen push its last rows down, so the drawing takes as many more as cross the canvas, down to the screen's
+    /// last. The canvas, not the terminal's bounds, which a turn holds at the old grid.
     private func showPosition() {
-        let part = viewport.part
-        if let source = viewport.source, part > 0, let metrics {
-            let reach = metrics.rows(part: part, height: Int(lastViewport.height)).upperBound
-            snapshot = source.viewport(rowsFromBottom: viewport.offset, above: 0, below: max(0, reach - source.size.rows))
+        let (offset, part) = (viewport.offset, viewport.part)
+        if let source = viewport.source, offset > 0, let metrics {
+            let reach = metrics.rows(part: part, height: viewport.height).upperBound
+            snapshot = source.viewport(rowsFromBottom: offset, below: min(offset, max(0, reach - source.size.rows)))
         } else {
-            snapshot = viewport.source?.viewport(rowsFromBottom: viewport.offset)
+            snapshot = viewport.source
         }
         drawnPart = part
     }
 
     #if os(iOS)
-    /// Moves the terminal up by the lift, and down by a held grid's lowering. A move that comes with new rows waits
-    /// for the frame that draws them and changes in the Core Animation transaction that presents it, so a scroll
-    /// across the screen's top never shows one without the other. A move on its own, like the keyboard's, changes
-    /// at once, inside any animation around it.
+    /// Moves the terminal up by the lift. A move that comes with new rows waits for the frame that draws them and
+    /// changes in the Core Animation transaction that presents it, so a scroll across the top of the rows at rest
+    /// or the answer to a resize never shows one without the other. A move on its own, like the keyboard's,
+    /// changes at once, inside any animation around it.
     private func showLift(withRows rowsChanged: Bool) {
-        let y = CGFloat(viewport.lowered - viewport.lift) / (metrics?.scale ?? 1)
+        let y = -CGFloat(viewport.lift) / (metrics?.scale ?? 1)
         if rowsChanged || pendingLift != nil, window != nil, active {
             guard pendingLift != y else { return }
             pendingLift = transform.ty == y ? nil : y
@@ -942,6 +950,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         updateViewport { $0.scroll(by: ($0.historyCount - rows) * $0.rowHeight - $0.position) }
     }
 
+    /// Reports the pointer at a drawn cell to a program that tracks it, on the screen's rows.
     func reportPointer(_ action: Terminal.Input.Pointer.Action, button: Terminal.Input.Pointer.Button,
                        row: Int, column: Int, modifiers: Terminal.Input.Modifiers = []) -> Bool {
         guard isPointerReporting, !modifiers.contains(.shift) || capturedButtons.contains(button) else { return false }
@@ -950,7 +959,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         case .release: capturedButtons.remove(button)
         default: break
         }
-        let pointer = Terminal.Input.Pointer(action, button: button, row: row, column: column, modifiers: modifiers)
+        let pointer = Terminal.Input.Pointer(action, button: button, row: screenRow(row), column: column, modifiers: modifiers)
         if action != .move || pointer != lastPointer {
             onInput?(.pointer(pointer))
             lastPointer = pointer
@@ -958,14 +967,17 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         return true
     }
 
-    /// Sends rows of scrolling to the program, toward earlier output for positive rows. The core
+    /// Sends rows of scrolling to the program at a drawn cell, toward earlier output for positive rows. The core
     /// encodes each row as a wheel report, or as an arrow key on the alternate screen without reporting.
     func scrollProgram(rows: Int, row: Int, column: Int, modifiers: Terminal.Input.Modifiers = []) {
         guard programTakesScrolling, !modifiers.contains(.shift), rows != 0 else { return }
-        let pointer = Terminal.Input.Pointer(.press, button: rows > 0 ? .wheelUp : .wheelDown, row: row, column: column,
-                                             modifiers: modifiers)
+        let pointer = Terminal.Input.Pointer(.press, button: rows > 0 ? .wheelUp : .wheelDown, row: screenRow(row),
+                                             column: column, modifiers: modifiers)
         for _ in 0..<min(64, abs(rows)) { onInput?(.pointer(pointer)) }
     }
+
+    /// The screen's row at a drawn row. The drawing can show rows above the screen, as at rest on iPhone.
+    private func screenRow(_ row: Int) -> Int { max(0, row - viewport.offset) }
 
     func updateSelection(_ update: (inout Viewport) -> Void) {
         let previous = selection

@@ -6,7 +6,7 @@ import ThrushCore
 /// docs/design/scrolling.md describes. Every length is in device pixels.
 ///
 /// Cell indexes in this type include retained history. Only the native view deals in viewport coordinates.
-struct Viewport {
+package struct Viewport {
     typealias Selection = TerminalMetalView.Selection
 
     struct Cell: Comparable {
@@ -19,16 +19,17 @@ struct Viewport {
     }
 
     private(set) var source: Terminal.Snapshot?
+    /// The height at the canvas's bottom that something covers. The grid is the rows that fit above it.
     private(set) var inset = 0
-    /// How far below the canvas's top a turn holds the old grid, so the history the new grid pulls back shows
-    /// above it.
-    private(set) var lowered = 0
     /// Where the grid's top sits, from the content's top.
-    private(set) var position = 0
-    private(set) var rowHeight = 1
+    package private(set) var position = 0
+    package private(set) var rowHeight = 1
     /// The canvas's height, which the grid and its padding fill.
     private(set) var height = 0
     private var padding = 0
+    /// Whether the drawing rests on the rows at rest and the terminal view lifts from them to the position, as on
+    /// iPhone. On Mac the drawing starts at the position.
+    let lifts: Bool
     private(set) var isScrolling = false
     /// Whether the scroll in progress goes to the program. A scroll picks when it begins.
     private(set) var passes = false
@@ -36,40 +37,42 @@ struct Viewport {
     private var staysOnScreen = false
     /// Travel the program hasn't had yet as whole rows.
     private var unpassed = 0
-    /// The screen's rows down to the last that isn't blank, or the cursor's if that's lower.
-    private var outputRows = 0
     private var absoluteSelection: Selection?
+
+    init(lifts: Bool = false) {
+        self.lifts = lifts
+    }
 
     var historyCount: Int { source.map { $0.isAlternate ? 0 : $0.history.count } ?? 0 }
     private var screenTop: Int { historyCount * rowHeight }
-    /// The canvas's height above the inset, less its padding and a held grid's lowering, and never less than a
-    /// row. Before the canvas is laid out, the screen fits.
-    private var uncovered: Int { height > 0 ? max(rowHeight, height - inset - 2 * padding - lowered) : .max }
-    /// How far the screen rises to show the content's last row above the inset.
-    private var rise: Int { max(0, outputRows * rowHeight - uncovered) }
-    private var contentEnd: Int { screenTop + rise }
 
-    /// The positions that show the newest output with its cursor.
-    var latest: ClosedRange<Int> {
-        let cursorTop = (source?.cursorRow ?? 0) * rowHeight
-        guard rise > cursorTop else { return screenTop + rise...screenTop + rise }
-        // The cursor wins, anywhere from the screen's top down that keeps it in view.
-        let lowest = min(cursorTop, max(0, cursorTop + rowHeight - uncovered))
-        return screenTop + lowest...screenTop + cursorTop
+    /// The position that shows the newest output with its cursor: the screen's top, where the whole screen shows
+    /// above the inset. While a resize waits for the program's answer, it's where the new grid will put the
+    /// screen's top, so the answer moves nothing. Before the canvas is laid out, the screen fits.
+    package var latest: Int {
+        guard let source, height > 0 else { return screenTop }
+        let rows = max(1, (height - inset - 2 * padding) / rowHeight)
+        return screenTop + source.rowsIntoHistory(resizingTo: rows) * rowHeight
     }
 
-    /// The position at the latest nearest this one, where a scroll to the latest ends.
-    var positionAtLatest: Int { clamp(position, to: latest) }
-    var isAtLatest: Bool { distance(from: position, to: latest) <= rowHeight / 2 }
-    /// Whether the position is at or past the screen's top. A scroll that begins here stays within the screen
-    /// while the program takes scrolling.
-    var isOnScreen: Bool { position >= screenTop }
-    /// How far the position sits below the screen's top.
-    var lift: Int { max(0, position - screenTop) }
+    package var isAtLatest: Bool { abs(position - latest) <= rowHeight / 2 }
+    /// Whether the position is at or past the screen's top, or the latest when a taller grid's wait puts it above.
+    /// A scroll that begins here goes to the program while the program takes scrolling.
+    var isOnScreen: Bool { position >= min(screenTop, latest) }
+    /// Rows the snapshot keeps above the screen that fit with it in the canvas: history, or the rows a full-screen
+    /// program's page scrolled off that a taller grid can pull back. The drawing rests on them with the screen.
+    private var rowsAtRest: Int {
+        guard lifts, let source, height > 0 else { return 0 }
+        let canvasRows = max(1, (height - 2 * padding) / rowHeight)
+        return max(0, min(source.history.count, canvasRows - source.size.rows))
+    }
+    private var restTop: Int { screenTop - rowsAtRest * rowHeight }
+    /// How far the position sits below the top of the rows at rest. The terminal view rises by it.
+    var lift: Int { max(0, position - restTop) }
     /// Rows the drawing shows above the screen, counted from its bottom.
-    var offset: Int { historyCount - min(position, screenTop) / rowHeight }
-    /// How far into its first row the drawing starts, while the position sits above the screen's top.
-    var part: Int { position < screenTop ? position % rowHeight : 0 }
+    package var offset: Int { historyCount - min(position, restTop) / rowHeight }
+    /// How far into its first row the drawing starts, while the position sits above the rows at rest.
+    var part: Int { position < restTop ? position % rowHeight : 0 }
     /// The first drawn row, in absolute rows.
     private var top: Int { (source?.history.count ?? 0) - offset }
     var selection: Selection? {
@@ -77,29 +80,30 @@ struct Viewport {
         set { absoluteSelection = newValue?.shifted(by: top) }
     }
 
-    /// Where a scroll can move the position: the content, or the screen while the program takes scrolling.
+    /// Where a scroll can move the position: the content down to the latest, or while the program takes
+    /// scrolling the latest alone, where the whole screen shows.
     func range(programTakesScrolling: Bool) -> ClosedRange<Int> {
-        (programTakesScrolling ? screenTop : 0)...contentEnd
+        let latest = latest
+        return (programTakesScrolling ? latest : min(0, latest))...latest
     }
 
     // MARK: Changes
 
     /// Another terminal replaces the content. The canvas and the inset stay.
     mutating func reset() {
-        var next = Viewport()
-        (next.height, next.rowHeight, next.padding, next.inset, next.lowered) = (height, rowHeight, padding, inset, lowered)
+        var next = Viewport(lifts: lifts)
+        (next.height, next.rowHeight, next.padding, next.inset) = (height, rowHeight, padding, inset)
         self = next
     }
 
-    /// The canvas, the text size, the inset or a held grid's lowering changes. They change together, so a turn
-    /// that brings a new height and a new inset settles once.
-    mutating func layout(height: Int, rowHeight: Int, padding: Int, inset: Int, lowered: Int = 0) {
-        let (rowHeight, inset, lowered) = (max(1, rowHeight), max(0, inset), max(0, lowered))
-        guard (height, rowHeight, padding, inset, lowered)
-                != (self.height, self.rowHeight, self.padding, self.inset, self.lowered) else { return }
+    /// The canvas, the text size or the inset changes. They change together, so a turn that brings a new height
+    /// and a new inset settles once.
+    mutating func layout(height: Int, rowHeight: Int, padding: Int, inset: Int) {
+        let (rowHeight, inset) = (max(1, rowHeight), max(0, inset))
+        guard (height, rowHeight, padding, inset) != (self.height, self.rowHeight, self.padding, self.inset) else { return }
         let holds = holdsPlace
         position = position * rowHeight / self.rowHeight
-        (self.height, self.rowHeight, self.padding, self.inset, self.lowered) = (height, rowHeight, padding, inset, lowered)
+        (self.height, self.rowHeight, self.padding, self.inset) = (height, rowHeight, padding, inset)
         settle(holdingPlace: holds)
     }
 
@@ -109,7 +113,6 @@ struct Viewport {
         let holds = holdsPlace
         let place = lineAtTop
         source = next
-        measure()
         var row = place.row
         if old.size != next.size {
             if holds || absoluteSelection != nil {
@@ -153,7 +156,6 @@ struct Viewport {
         let previousRange = absoluteSelection
         let previousText = selection.map { text(in: $0) }
         source = next
-        measure()
         absoluteSelection = nil
         let row = find(.init(row: place.row, column: 0))?.row
             ?? after.nearestSurvivingRow(to: before.lineAtRow[min(place.row, before.lineAtRow.count - 1)], from: before, nearest: false) ?? 0
@@ -214,15 +216,10 @@ struct Viewport {
         return rows
     }
 
-    /// Where a scroll that stops at `target` settles: within half a row of the latest, there. A scroll over the
-    /// screen settles on its edge within half a row of it, so the next scroll passes from there.
+    /// Where a scroll that stops at `target` settles: within half a row of the latest, there.
     func resting(at target: Int) -> Int {
-        let range = range(programTakesScrolling: isScrolling && staysOnScreen)
-        let target = clamp(target, to: range)
-        if distance(from: target, to: latest) <= rowHeight / 2 { return clamp(target, to: latest) }
-        guard isScrolling, staysOnScreen else { return target }
-        return target - range.lowerBound <= rowHeight / 2 ? range.lowerBound
-            : range.upperBound - target <= rowHeight / 2 ? range.upperBound : target
+        let target = clamp(target, to: range(programTakesScrolling: isScrolling && staysOnScreen))
+        return abs(target - latest) <= rowHeight / 2 ? latest : target
     }
 
     /// Does nothing when no scroll is in progress.
@@ -232,7 +229,7 @@ struct Viewport {
         settle(holdingPlace: !isAtLatest)
     }
 
-    /// Typing and the Latest button: ends any scroll, then moves the least distance into the latest.
+    /// Typing and the Latest button: ends any scroll, then goes to the latest.
     mutating func scrollToLatest() {
         (isScrolling, passes) = (false, false)
         settle(holdingPlace: false)
@@ -260,37 +257,22 @@ struct Viewport {
         settle(holdingPlace: holdingPlace)
     }
 
-    /// The rule: your place holds within the content, and otherwise the view moves the least distance into the latest.
+    /// The rule: your place holds within the content, and otherwise the view goes to the latest.
     private mutating func settle(holdingPlace: Bool) {
-        position = holdingPlace ? clamp(position, to: 0...contentEnd) : positionAtLatest
+        position = holdingPlace ? clamp(position, to: range(programTakesScrolling: false)) : latest
     }
 
     /// The other screen replaces the content and your place with it, so any scroll ends and the view goes to the latest from its top.
     private mutating func switchScreen(to next: Terminal.Snapshot) {
         source = next
-        measure()
         absoluteSelection = nil
         unpassed = 0
         position = screenTop
         scrollToLatest()
     }
 
-    private mutating func measure() {
-        guard let source else {
-            outputRows = 0
-            return
-        }
-        var last = source.rows.count - 1
-        while last > source.cursorRow, source.rows[last].isBlank(columns: source.size.columns) { last -= 1 }
-        outputRows = last + 1
-    }
-
     private func clamp(_ value: Int, to range: ClosedRange<Int>) -> Int {
         min(max(value, range.lowerBound), range.upperBound)
-    }
-
-    private func distance(from value: Int, to range: ClosedRange<Int>) -> Int {
-        max(0, range.lowerBound - value, value - range.upperBound)
     }
 
     /// A snapshot's logical lines, each known by its text and its neighbours' text. Resize and replay

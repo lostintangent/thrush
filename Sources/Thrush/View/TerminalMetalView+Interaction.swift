@@ -3,7 +3,6 @@ import ThrushCore
 
 extension TerminalMetalView {
     var historyCount: Int { viewport.historyCount }
-    package var historyOffset: Int { viewport.offset }
     var isPointerReporting: Bool { inputAvailability == .live && viewport.isOnScreen && snapshot.map { $0.modes.mouseTracking != .off } == true }
     /// Whether the program takes a scroll that the viewport passes to it. The viewport decides from the position.
     var programTakesScrolling: Bool { inputAvailability == .live && snapshot?.programTakesScrolling == true }
@@ -52,7 +51,7 @@ extension TerminalMetalView {
     }
 
     var cursorRect: CGRect {
-        guard let snapshot, (0..<snapshot.size.rows).contains(snapshot.cursorRow) else { return .zero }
+        guard let snapshot, snapshot.rows.indices.contains(snapshot.cursorRow) else { return .zero }
         return cellRect(row: snapshot.cursorRow, column: min(snapshot.size.columns - 1, snapshot.cursorColumn))
     }
 }

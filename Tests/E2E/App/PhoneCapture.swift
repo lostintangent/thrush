@@ -133,7 +133,9 @@ enum PhoneCapture {
                 }
             }
             state.reducesMotion = view.reducesMotion
-            state.historyOffset = view.historyOffset
+            // How many rows back from the latest the view reads, the way a person scrolls through history.
+            let viewport = view.viewport
+            state.historyOffset = max(0, viewport.latest - viewport.position + viewport.rowHeight - 1) / viewport.rowHeight
             state.showsLatest = showsLatest(in: root)
             // Every swipe draws before the next one lifts, so each lift is seen here at least once.
             if let lift = view.lastScrollRelease, lift.time != releases.last?.first {
@@ -142,7 +144,7 @@ enum PhoneCapture {
             state.scrollReleases = releases
             let drawing = Drawing(state: state, generation: view.snapshot?.generation, size: view.snapshot?.size,
                                   drawableSize: view.drawableSize, fontSize: view.fontSize,
-                                  theme: view.resolvedTheme, historyOffset: view.historyOffset)
+                                  theme: view.resolvedTheme, historyOffset: view.viewport.offset)
             return (state, drawing)
         }
         var lastWritten: State?

@@ -107,7 +107,7 @@ import Testing
         announcements.last == "New shell" && label(in: view) == nil
     }
     #expect(typedDuringReplacement && session.state != .closed)
-    #expect(view.historyOffset == 0 && view.selectedText == "keep")
+    #expect(view.viewport.isAtLatest && view.selectedText == "keep")
     let newPrompt = "replacement shell"
     try peer.send(newPrompt, opcode: .binary)
     try await waitFor("Fresh output appears on the live grid.") { view.snapshot?.rows.first?.text == newPrompt }
@@ -119,7 +119,7 @@ import Testing
     try peer.send(#"{"type":"ready","resumed":true}"#, opcode: .text)
     try peer.send(newPrompt, opcode: .binary) // The server knows only its current shell.
     try await waitFor("The view finished replay while reading its archive.") { label(in: view) == nil }
-    #expect(view.historyOffset == archivedRows && view.historyCount == archivedRows)
+    #expect(view.viewport.offset == archivedRows && view.historyCount == archivedRows)
     #expect(view.snapshot?.rows.first?.text == output && view.selectedText == "keep")
     view.setHistoryOffset(0)
     view.sendInput(.text("new-shell-only"))

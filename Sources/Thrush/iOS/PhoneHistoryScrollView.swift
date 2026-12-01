@@ -197,7 +197,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
             if scroll.contentSize != extent { scroll.contentSize = extent }
             if !viewport.isScrolling, isMoving || scroll.contentOffset.y != Self.endless { rest(at: Self.endless) }
         } else {
-            // The largest offset is the content's end, where its last row sits just above the inset.
+            // The largest offset is the latest, where the screen's last row sits just above the inset.
             let extent = CGSize(width: bounds.width,
                                 height: points(viewport.range(programTakesScrolling: false).upperBound) + bounds.height)
             if scroll.contentSize != extent { scroll.contentSize = extent }
@@ -406,7 +406,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         // A glide that passes to the program ends first, so the way to the latest is a scroll of its own.
         if terminal.viewport.isScrolling { endScroll() }
         let viewport = terminal.viewport
-        let target = viewport.positionAtLatest
+        let target = viewport.latest
         // UIKit skips the end of an animation that's already at its target, so the view goes there directly.
         guard target != viewport.position, !terminal.reducesMotion else {
             terminal.updateViewport { $0.scrollToLatest() }
@@ -819,7 +819,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         let takes = terminal.programTakesScrolling
         let rows = terminal.updateViewport { $0.scroll(by: direction == .up ? -page : page, programTakesScrolling: takes) }
         if rows != 0 {
-            terminal.scrollProgram(rows: -rows, row: size.rows / 2, column: size.columns / 2)
+            terminal.scrollProgram(rows: -rows, row: terminal.viewport.offset + size.rows / 2, column: size.columns / 2)
             pageSentToProgram = (terminal.snapshot?.generation ?? 0, CACurrentMediaTime() + 2)
             return true
         }
@@ -829,8 +829,11 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         return true
     }
 
+    /// The first line the canvas shows. Rows the lift raises past its top don't count.
     private var firstLine: String? {
-        terminal.snapshot?.rows.firstIndex { !$0.text.isEmpty }.map { terminal.spokenLineText(row: $0) }
+        guard let rows = terminal.snapshot?.rows else { return nil }
+        let shown = terminal.viewport.lift / terminal.viewport.rowHeight
+        return rows.indices.dropFirst(shown).first { !rows[$0].text.isEmpty }.map { terminal.spokenLineText(row: $0) }
     }
 
     private func readPage(_ text: String?) {
