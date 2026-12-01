@@ -18,7 +18,7 @@ package struct Viewport {
         }
     }
 
-    private(set) var source: Terminal.Snapshot?
+    package private(set) var source: Terminal.Snapshot?
     /// The height at the canvas's bottom that something covers. The grid is the rows that fit above it.
     private(set) var inset = 0
     /// Where the grid's top sits, from the content's top.

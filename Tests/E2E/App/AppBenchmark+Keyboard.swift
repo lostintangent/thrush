@@ -114,16 +114,26 @@ extension AppBenchmark.Keyboard {
     /// moved, the terminal and the views around it lay out again.
     @MainActor private static func sample(_ view: TerminalMetalView, accessory: UIView,
                                           change: () -> Void) async throws -> [Frame] {
-        guard let window = view.window, let rows = view.gridSize?.rows,
+        guard let window = view.window, let rows = view.gridSize?.rows, let screen = view.viewport.source,
               let rect = view.cursorCellFrameInWindow.map({ view.convert($0, from: window) }) else {
             throw Failure("The cursor isn't on screen before the keyboard moves.")
         }
-        let sampler = Sampler(view: view, row: rect, accessory: accessory)
+        let sampler = Sampler(view: view, row: rect, screen: screen, accessory: accessory)
         let timer = Timer(timeInterval: interval, repeats: true) { _ in
             MainActor.assumeIsolated { sampler.sample() }
         }
         RunLoop.main.add(timer, forMode: .common)
-        defer { timer.invalidate() }
+        let submitted = view.onFrameSubmitted
+        view.onFrameSubmitted = { time, size, cells in
+            submitted?(time, size, cells)
+            if let size { sampler.submit(size, cells) }
+        }
+        window.layer.addSublayer(sampler.marker)
+        defer {
+            timer.invalidate()
+            view.onFrameSubmitted = submitted
+            sampler.marker.removeFromSuperlayer()
+        }
         sampler.start = CACurrentMediaTime()
         change()
         let deadline = CACurrentMediaTime() + 4
@@ -147,20 +157,61 @@ extension AppBenchmark.Keyboard {
     }
 
     /// Reads the key row and the followed row from the presented layers, which carry the keyboard's
-    /// animation and the lift's. The row's rectangle is in the terminal view's own coordinates.
+    /// animation and the lift's, and finds the row in the grid the last submitted frame drew.
     @MainActor private final class Sampler {
         let view: TerminalMetalView
+        /// The cursor's row in the terminal view's own coordinates, and the screen it's on, before the change.
         let row: CGRect
+        let screen: Terminal.Snapshot
         let accessory: UIView
+        /// The screen the presented frame drew and where its cells sit, in pixels.
+        var drawn: (size: Terminal.Size, cells: CGRect)?
+        /// Frames submitted since that present with Core Animation's transaction, and how many there have been.
+        var submitted: [(number: Int, size: Terminal.Size, cells: CGRect)] = []
+        var count = 0
+        /// An empty layer that each of those frames moves to its number in its transaction. The presented layers
+        /// show a transaction only some time after it commits, so the marker's presented place says which of those
+        /// frames the presented lift goes with.
+        let marker = CALayer()
         var start = CACurrentMediaTime()
         var frames: [Frame] = []
         var ticks = 0
         var laidOut = false
 
-        init(view: TerminalMetalView, row: CGRect, accessory: UIView) {
+        init(view: TerminalMetalView, row: CGRect, screen: Terminal.Snapshot, accessory: UIView) {
             self.view = view
             self.row = row
+            self.screen = screen
             self.accessory = accessory
+        }
+
+        func submit(_ size: Terminal.Size, _ cells: CGRect) {
+            // A frame that presents on its own can reach the screen before the transaction that changes the lift
+            // with it commits, so it's sampled now, with the lift still presented.
+            guard view.presentsWithTransaction else {
+                drawn = (size, cells)
+                submitted.removeAll()
+                sample()
+                return
+            }
+            count += 1
+            submitted.append((count, size, cells))
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            marker.position.y = CGFloat(count)
+            CATransaction.commit()
+        }
+
+        /// The row where the presented frame drew it. The resize moves it up by the rows it moves into history. A
+        /// full-screen program's page keeps none of them above its screen, so when the answer lands the drawing
+        /// and the lift both change by them, and the row's place in the view's own coordinates with them.
+        var drawnRow: CGRect {
+            guard let (size, cells) = drawn, size.rows > 0 else { return row }
+            let cursorRow = screen.cursorRow
+            let index = size.rows == screen.size.rows ? cursorRow : cursorRow - screen.rowsIntoHistory(resizingTo: size.rows)
+            let (scale, height) = (view.traitCollection.displayScale, cells.height / CGFloat(size.rows))
+            return CGRect(x: row.minX, y: (cells.minY + CGFloat(index) * height) / scale,
+                          width: row.width, height: height / scale)
         }
 
         func sample() {
@@ -170,12 +221,18 @@ extension AppBenchmark.Keyboard {
                 let shown = layer.presentation() ?? layer
                 return window.convert(shown.convert(rect, to: window.layer.presentation() ?? window.layer), to: scene)
             }
+            let presentedFrame = Int((marker.presentation() ?? marker).position.y)
+            while let next = submitted.first, next.number <= presentedFrame {
+                drawn = (next.size, next.cells)
+                submitted.removeFirst()
+            }
             // What the key row covers ends at the screen's bottom, and UIKit takes the key row out of the
             // keyboard's window once it has left the screen.
             let bottom = scene.bounds.maxY
             let keyRowTop = accessory.window.map { min(bottom, presented(accessory.layer, accessory.bounds, in: $0).minY) }
             frames.append(Frame(time: CACurrentMediaTime() - start, keyRowTop: keyRowTop ?? bottom,
-                                rowBottom: presented(view.layer, row, in: window).maxY, rows: view.snapshot?.size.rows ?? 0))
+                                rowBottom: presented(view.layer, drawnRow, in: window).maxY,
+                                rows: drawn?.size.rows ?? screen.size.rows))
             if !laidOut, let first = frames.first, frames.last?.keyRowTop != first.keyRowTop {
                 laidOut = true
                 for ancestor in sequence(first: view as UIView, next: \.superview) { ancestor.setNeedsLayout() }
