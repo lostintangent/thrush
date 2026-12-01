@@ -102,7 +102,7 @@ extension AppBenchmark.Keyboard {
                     try await type("delay \(delay)")
                     try await type("\n")
                     for attempt in 1...attempts {
-                        try await settle(view) { cursorRow() == row }
+                        try await settle(view, until: "the cursor is on row \(row)") { cursorRow() == row }
                         let pair = try await hideAndShow(view, screen: screen, answer: answer,
                                                          hardwareKeyboard: hardwareKeyboard)
                         let missed = pair.filter { !$0.answerLanded }
@@ -163,7 +163,7 @@ extension AppBenchmark.Keyboard {
             }
             try await Task.sleep(for: .milliseconds(50))
         }
-        try await settle(view) {
+        try await settle(view, until: "the key row rests at the screen's bottom") {
             guard let window = accessory.window else { return false }
             return accessory.convert(accessory.bounds, to: window).maxY == window.bounds.maxY
         }
@@ -175,9 +175,9 @@ extension AppBenchmark.Keyboard {
             throw Failure("The terminal's input isn't first responder with its key row before the keyboard hides.")
         }
         let hidden = try await sample(view, accessory: accessory) { _ = input.resignFirstResponder() }
-        try await settle(view) { !input.isFirstResponder }
+        try await settle(view, until: "the input resigns") { !input.isFirstResponder }
         let shown = try await sample(view, accessory: accessory) { _ = view.focusInput() }
-        try await settle(view) { input.isFirstResponder }
+        try await settle(view, until: "the input is first responder") { input.isFirstResponder }
         return [motion(screen: screen, keyboard: "hide", hardwareKeyboard: hardwareKeyboard, answer: answer, sampled: hidden),
                 motion(screen: screen, keyboard: "show", hardwareKeyboard: hardwareKeyboard, answer: answer, sampled: shown)]
     }
@@ -352,7 +352,8 @@ extension AppBenchmark.Keyboard {
     }
 
     /// Waits until the condition holds and the view has stopped moving for 300 ms.
-    @MainActor private static func settle(_ view: TerminalMetalView, until ready: () -> Bool) async throws {
+    @MainActor private static func settle(_ view: TerminalMetalView, until condition: String,
+                                          _ ready: () -> Bool) async throws {
         let deadline = CACurrentMediaTime() + 15
         var last = view.cursorCellFrameInWindow
         var since = CACurrentMediaTime()
@@ -360,13 +361,18 @@ extension AppBenchmark.Keyboard {
             try await Task.sleep(for: .milliseconds(20))
             let now = CACurrentMediaTime()
             let next = view.cursorCellFrameInWindow
-            if next != last || !ready() || view.layer.animationKeys()?.isEmpty == false {
+            let moved = next != last, animations = view.layer.animationKeys() ?? []
+            if moved || !ready() || !animations.isEmpty {
                 last = next
                 since = now
             } else if now - since >= 0.3 { return }
             guard now < deadline else {
-                throw Failure("The terminal didn't settle within 15 s, with the cursor at "
-                              + "\(view.snapshot.map { "row \($0.cursorRow)" } ?? "no row").")
+                let state = [ready() ? nil : "waiting until \(condition)", moved ? "with the cursor moving" : nil,
+                             animations.isEmpty ? nil : "animating \(animations.joined(separator: ", "))"]
+                throw Failure("The terminal didn't settle within 15 s, " + state.compactMap { $0 }.joined(separator: ", ")
+                              + ", with the cursor at " + (view.snapshot.map {
+                                  "row \($0.cursorRow) of \($0.size.rows), \(view.viewport.offset) rows above the screen"
+                              } ?? "no row") + ".")
             }
         }
     }
