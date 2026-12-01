@@ -5,7 +5,8 @@ import ThrushCore
 @testable import Thrush
 import UIKit
 
-/// UIKit supplies the geometry between the canvas's safe top and its bottom, which no keyboard covers here.
+/// UIKit supplies the geometry between the canvas's safe top and its bottom. A keyboard covers its bottom only when
+/// a test shows one.
 @MainActor private struct RotationHost {
     let portrait = CGSize(width: 402, height: 467)
     let landscape = CGSize(width: 750, height: 178)

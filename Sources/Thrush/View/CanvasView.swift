@@ -220,9 +220,8 @@ typealias PlatformView = UIView
         terminal.holdsGridGeometry = true
         let top = terminal.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor)
         holdConstraints = [terminal.heightAnchor.constraint(equalToConstant: terminal.bounds.height), top]
-        if let snapshot = terminal.snapshot {
-            let offset = terminal.historyOffset
-            held = (snapshot.cursorRow - offset, snapshot.size.rows, snapshot.currentShellHistoryCount, offset)
+        if let source = terminal.viewport.source {
+            held = (source.cursorRow, source.size.rows, source.currentShellHistoryCount, terminal.viewport.offset)
         }
         NSLayoutConstraint.deactivate(gridConstraints)
         NSLayoutConstraint.activate(holdConstraints)

@@ -120,7 +120,7 @@ final class PhoneInteractionTests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.75)
         XCTAssertTrue(line.exists, "Hiding the keyboard should keep the wrapped line in view.")
         XCTAssertFalse(latest.exists, "Hiding the keyboard should leave the view at the latest.")
-        // Within a row of the grid's 8-point bottom inset, so no band opens below the prompt.
+        // Within a row of the grid's 8-point bottom padding, so no band opens below the prompt.
         XCTAssertGreaterThanOrEqual(app.frame.maxY - prompt.frame.maxY, 7.5, prompt.label)
         XCTAssertLessThan(app.frame.maxY - prompt.frame.maxY, 8 + prompt.frame.height, prompt.label)
         try screenshot("keyboard-\(appearance)-hidden")
@@ -252,7 +252,7 @@ final class PhoneInteractionTests: XCTestCase {
         let columns = texts.map(\.frame.width).max() ?? 0
         let lines = texts.filter { $0.frame.width > columns - 1 }
         let last = try XCTUnwrap(lines.max { $0.frame.maxY < $1.frame.maxY }, app.debugDescription)
-        // Within a row of the grid's 8-point bottom inset, below the home indicator's safe area.
+        // Within a row of the grid's 8-point bottom padding, below the home indicator's safe area.
         XCTAssertGreaterThanOrEqual(app.frame.maxY - last.frame.maxY, 7.5, last.label)
         XCTAssertLessThan(app.frame.maxY - last.frame.maxY, 8 + last.frame.height, last.label)
         let label = last.label

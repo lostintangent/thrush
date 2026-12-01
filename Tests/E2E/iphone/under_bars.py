@@ -34,11 +34,11 @@ def check(image, state, appearance):
         raise ValueError(f"The grid doesn't fill the safe area and the strip below: {grid}, {usable}")
     if abs(safe[1] - bar[3]) > epsilon or first[1] + epsilon < bar[3]:
         raise ValueError(f"Row one doesn't start below the navigation bar: {first}, {bar}, {safe}")
-    # Rows run on under the home indicator. The last ends within a row of the grid's bottom inset.
-    row, inset = first[3] - first[1], first[1] - grid[1]
+    # Rows run on under the home indicator. The last ends within a row of the grid's bottom padding.
+    row, padding = first[3] - first[1], first[1] - grid[1]
     last = first[1] + state["rows"] * row
-    if not grid[3] - inset - row - epsilon < last <= grid[3] - inset + epsilon:
-        raise ValueError(f"The last row doesn't reach within a row of the grid's bottom inset: {last}, {grid}")
+    if not grid[3] - padding - row - epsilon < last <= grid[3] - padding + epsilon:
+        raise ValueError(f"The last row doesn't reach within a row of the grid's bottom padding: {last}, {grid}")
     if shown:
         cursor = edges(state["cursorCellFrame"])
         if cursor[3] > window[3] - state["keyboardHeight"] + epsilon:
@@ -69,7 +69,7 @@ def check(image, state, appearance):
             if right - left < 1:
                 continue
             canvas(left + 0.3 * (right - left), bar[3] + 4, left + 0.7 * (right - left), bar[3] + 24,
-                   f"in the {side} landscape inset")
+                   f"outside the safe area on the {side} side")
 
 
 def compare(first, second, appearance, scale):

@@ -224,7 +224,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// ones drawn there.
     private(set) var drawnPart = 0
     #if os(iOS)
-    private var canvasFrame: (height: CGFloat, inset: CGFloat, loweredRows: Int)?
+    private var canvasLayout: (height: CGFloat, inset: CGFloat, loweredRows: Int)?
     #endif
     package private(set) var snapshot: Terminal.Snapshot? {
         didSet {
@@ -499,7 +499,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// height from one turn with an inset from another. While a turn holds the grid, the canvas is already at its
     /// new height and the terminal isn't yet.
     func layoutViewport(height: CGFloat, inset: CGFloat, loweredRows: Int = 0) {
-        canvasFrame = (height, inset, loweredRows)
+        canvasLayout = (height, inset, loweredRows)
         layoutViewport()
         // The inset moves Latest and the history's extent even where the position stays.
         historyScrollView.synchronize()
@@ -509,11 +509,11 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// canvas has its own height and no inset.
     private func layoutViewport() {
         guard let metrics else { return }
-        let canvasFrame = canvasFrame ?? (bounds.height, 0, 0)
+        let canvasLayout = canvasLayout ?? (bounds.height, 0, 0)
         updateViewport {
-            $0.layout(height: Int((canvasFrame.height * metrics.scale).rounded()), rowHeight: metrics.rowHeightPixels,
-                      padding: Int(metrics.y(0)), inset: Int((canvasFrame.inset * metrics.scale).rounded()),
-                      lowered: canvasFrame.loweredRows * metrics.rowHeightPixels)
+            $0.layout(height: Int((canvasLayout.height * metrics.scale).rounded()), rowHeight: metrics.rowHeightPixels,
+                      padding: Int(metrics.y(0)), inset: Int((canvasLayout.inset * metrics.scale).rounded()),
+                      lowered: canvasLayout.loweredRows * metrics.rowHeightPixels)
         }
     }
     #endif
@@ -951,8 +951,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #if os(iOS)
         let around = heldRowsAround
         if around > 0, let source = viewport.source, let snapshot {
-            let part = snapshot.rows.count - snapshot.size.rows
-            return (source.viewport(rowsFromBottom: viewport.offset, above: around, below: around + part), selection.map {
+            let below = snapshot.rows.count - snapshot.size.rows
+            return (source.viewport(rowsFromBottom: viewport.offset, above: around, below: around + below), selection.map {
                 Selection(anchorRow: $0.anchorRow + around, anchorColumn: $0.anchorColumn,
                           headRow: $0.headRow + around, headColumn: $0.headColumn)
             })

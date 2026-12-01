@@ -4,7 +4,7 @@ import ThrushCore
 extension TerminalMetalView {
     var historyCount: Int { viewport.historyCount }
     package var historyOffset: Int { viewport.offset }
-    var isPointerReporting: Bool { inputAvailability == .live && historyOffset == 0 && snapshot.map { $0.modes.mouseTracking != .off } == true }
+    var isPointerReporting: Bool { inputAvailability == .live && viewport.isOnScreen && snapshot.map { $0.modes.mouseTracking != .off } == true }
     /// Whether the program takes a scroll that the viewport passes to it. The viewport decides from the position.
     var programTakesScrolling: Bool { inputAvailability == .live && snapshot?.programTakesScrolling == true }
     var selectedText: String? { selection.map { viewport.text(in: $0) } }

@@ -58,6 +58,8 @@ struct Viewport {
         return screenTop + lowest...screenTop + cursorTop
     }
 
+    /// The position at the latest nearest this one, where a scroll to the latest ends.
+    var positionAtLatest: Int { clamp(position, to: latest) }
     var isAtLatest: Bool { distance(from: position, to: latest) <= rowHeight / 2 }
     /// Whether the position is at or past the screen's top. A scroll that begins here stays within the screen
     /// while the program takes scrolling.
@@ -77,7 +79,7 @@ struct Viewport {
 
     /// Where a scroll can move the position: the content, or the screen while the program takes scrolling.
     func range(programTakesScrolling: Bool) -> ClosedRange<Int> {
-        (programTakesScrolling ? min(screenTop, contentEnd) : 0)...contentEnd
+        (programTakesScrolling ? screenTop : 0)...contentEnd
     }
 
     // MARK: Changes
@@ -260,7 +262,7 @@ struct Viewport {
 
     /// The rule: your place holds within the content, and otherwise the view moves the least distance into the latest.
     private mutating func settle(holdingPlace: Bool) {
-        position = holdingPlace ? clamp(position, to: 0...contentEnd) : clamp(position, to: latest)
+        position = holdingPlace ? clamp(position, to: 0...contentEnd) : positionAtLatest
     }
 
     /// The other screen replaces the content and your place with it, so any scroll ends and the view goes to the latest from its top.

@@ -55,7 +55,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         NotificationCenter.default.addObserver(self, selector: #selector(liveScrollEnded),
                                                name: NSScrollView.didEndLiveScrollNotification, object: history)
         addSubview(history)
-        latest.onActivate = { [weak self] in self?.returnToLatest() }
+        latest.onActivate = { [weak self] in self?.scrollToLatest() }
         latest.isHidden = true
         latest.translatesAutoresizingMaskIntoConstraints = false
         addSubview(latest)
@@ -79,15 +79,15 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     func refresh() {
         if let readingCaret, terminal.selection != nil
-            || readingCaret.visibleRow(in: terminal.snapshot, historyOffset: terminal.historyOffset) == nil {
+            || readingCaret.visibleRow(in: terminal.snapshot, historyOffset: terminal.viewport.offset) == nil {
             self.readingCaret = nil
         }
         if !terminal.acceptsTerminalInput { discardComposition() }
-        if previousGeneration != terminal.snapshot?.generation || previousOffset != terminal.historyOffset {
+        if previousGeneration != terminal.snapshot?.generation || previousOffset != terminal.viewport.offset {
             accessibilityText = nil
             accessibleLinks = nil
             previousGeneration = terminal.snapshot?.generation
-            previousOffset = terminal.historyOffset
+            previousOffset = terminal.viewport.offset
             if window != nil, NSWorkspace.shared.isVoiceOverEnabled {
                 NSAccessibility.post(element: self, notification: .valueChanged)
             }
@@ -622,7 +622,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// streaming output, so the tooltip rects follow at most four times a second, and each tooltip reads
     /// the link under the pointer when it shows.
     private func installLinkToolTips(at time: TimeInterval) {
-        let layout = LinkToolTipLayout(generation: terminal.snapshot?.generation, offset: terminal.historyOffset,
+        let layout = LinkToolTipLayout(generation: terminal.snapshot?.generation, offset: terminal.viewport.offset,
                                        cell: terminal.cellRect(row: 0, column: 0))
         if let linkToolTips, linkToolTips.layout == layout || time - linkToolTips.installed < 0.25 { return }
         linkToolTips = (layout, time)
@@ -691,10 +691,9 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         terminal.updateViewport { $0.endScroll() }
     }
 
-    @objc private func returnToLatest() {
+    private func scrollToLatest() {
         window?.makeFirstResponder(self)
-        let viewport = terminal.viewport
-        let target = min(max(viewport.position, viewport.latest.lowerBound), viewport.latest.upperBound)
+        let target = terminal.viewport.positionAtLatest
         guard !terminal.reducesMotion else { return terminal.updateViewport { $0.scrollToLatest() } }
         terminal.updateViewport { $0.beginScroll(toward: target - $0.position, programTakesScrolling: false) }
         rest(at: target) { [weak terminal] in terminal?.updateViewport { $0.scrollToLatest() } }
@@ -809,7 +808,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         if terminal.historyOffset > 0 {
             actions.append(NSAccessibilityCustomAction(name: "Return to latest output") { [weak self] in
                 guard let self else { return false }
-                returnToLatest()
+                scrollToLatest()
                 return true
             })
         }
@@ -870,7 +869,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     override func accessibilitySelectedTextRange() -> NSRange {
         if let selection = terminal.selection { return accessibleText.range(for: selection) }
         guard let snapshot = terminal.snapshot else { return NSRange(location: 0, length: 0) }
-        if let readingCaret, let row = readingCaret.visibleRow(in: snapshot, historyOffset: terminal.historyOffset) {
+        if let readingCaret, let row = readingCaret.visibleRow(in: snapshot, historyOffset: terminal.viewport.offset) {
             let line = accessibleText.lines[row].range
             if readingCaret.utf16Offset <= line.length {
                 return NSRange(location: line.location + readingCaret.utf16Offset, length: 0)
@@ -883,7 +882,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         guard let valid = bounded(range, to: accessibleText.string.length) else { return }
         if valid.length == 0, let snapshot = terminal.snapshot {
             readingCaret = MacAccessibleText.Caret(index: valid.location, text: accessibleText, snapshot: snapshot,
-                                                   historyOffset: terminal.historyOffset)
+                                                   historyOffset: terminal.viewport.offset)
         } else {
             readingCaret = nil
         }

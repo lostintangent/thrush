@@ -124,9 +124,9 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         scroll.addGestureRecognizer(hover)
 
         latest.accessibilityLabel = "Latest"
-        latest.accessibilityHint = "Returns to the live terminal."
+        latest.accessibilityHint = "Returns to the newest output."
         latest.accessibilityIdentifier = "terminal.latest"
-        latest.addAction(UIAction { [weak self] _ in self?.returnToLatest() }, for: .touchUpInside)
+        latest.addAction(UIAction { [weak self] _ in self?.scrollToLatest() }, for: .touchUpInside)
         latest.translatesAutoresizingMaskIntoConstraints = false
         latest.isHidden = true
         addSubview(latest)
@@ -401,12 +401,12 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         if terminal.viewport.isScrolling { endScroll() }
     }
 
-    private func returnToLatest() {
+    private func scrollToLatest() {
         if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .pageScrolled, argument: "Latest output") }
         // A glide that passes to the program ends first, so the way to the latest is a scroll of its own.
         if terminal.viewport.isScrolling { endScroll() }
         let viewport = terminal.viewport
-        let target = min(max(viewport.position, viewport.latest.lowerBound), viewport.latest.upperBound)
+        let target = viewport.positionAtLatest
         // UIKit skips the end of an animation that's already at its target, so the view goes there directly.
         guard target != viewport.position, !terminal.reducesMotion else {
             terminal.updateViewport { $0.scrollToLatest() }

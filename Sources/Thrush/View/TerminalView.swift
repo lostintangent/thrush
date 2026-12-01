@@ -7,8 +7,8 @@ import ThrushCore
 ///
 /// Like a SwiftUI background, the view's canvas extends under any bar, toolbar or safe area its frame meets,
 /// while its grid stays inside the safe area. The iPhone keyboard covers the canvas's bottom without changing the
-/// grid, and the screen rises to keep the cursor above it. With the keyboard down, iPhone rows run on under the
-/// home indicator.
+/// grid, and the screen rises to keep its last row that isn't blank above the key row, with the cursor in view.
+/// With the keyboard down, iPhone rows run on under the home indicator.
 @MainActor public struct TerminalView: View {
     private let session: TerminalSession
     private let isActive: Bool
@@ -81,7 +81,7 @@ import ThrushCore
     /// The terminal surface for this session.
     public var body: some View {
         Representable(view: self, coordinator: coordinator)
-            // The canvas insets the grid itself, from the native safe area and keyboard.
+            // The canvas insets the grid itself, from the native safe area.
             .ignoresSafeArea()
             .onAppear { coordinator.setPresented(true) }
             .onDisappear { coordinator.setPresented(false) }
