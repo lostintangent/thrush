@@ -91,12 +91,12 @@ Rows move inside the grid's rectangle and are clipped at its padding, so the pad
 | | Rows | Pixels |
 | --- | --- | --- |
 | Under the finger | The text jumps a whole row at a time while the finger and glide move smoothly | The text moves with the finger, as in every Apple scroll view |
-| The inset | The keyboard isn't a whole number of rows, so the latest would still need a part-row offset | Exact |
+| The inset | The keyboard isn't a whole number of rows, so the latest would still need part of a row | Exact |
 | Native scroll views | Both adapters round to rows and re-sync when the native view drifts | Both report points, which the adapters scale to pixels and pass straight through |
-| Drawing | Unchanged | Metal draws the rows that cross the canvas less its padding, at a part-row offset |
-| Hit testing | Unchanged | `cellRect` and `cell(at:)` add the same offset, in one place |
+| Drawing | Unchanged | Metal draws the rows that cross the canvas less its padding, shifted up by the part |
+| Hit testing | Unchanged | `cellRect` and `cell(at:)` add the same part, in one place |
 
-The position is in device pixels, the finest step the screen shows. A row is a whole number of pixels, so the arithmetic is exact, and the drawing and hit testing land on whole pixels, where glyphs are rasterized. The cost is one offset in the renderer and one in hit testing. The gain is text that moves like the rest of the system, and adapters that pass native values straight through.
+The position is in device pixels, the finest step the screen shows. A row is a whole number of pixels, so the arithmetic is exact, and the drawing and hit testing land on whole pixels, where glyphs are rasterized. The cost is the part, in the renderer and in hit testing. The gain is text that moves like the rest of the system, and adapters that pass native values straight through.
 
 ### Resize
 
@@ -233,9 +233,9 @@ Each adapter turns off a native behavior only where it would fight the model.
 
 ### Drawing the position
 
-Metal draws the rows that cross the canvas less its padding at the position, each at its offset. That can be two more than fit, one partly above and one partly below. The clip is the canvas less its padding, so away from the latest the extra rows fill the strips beside the whole rows, and at the latest the strip under the last row stays background. The renderer already places every row at its own offset and caches its geometry by content, so a part-row scroll rebuilds only the row that enters. The cursor, selection and links draw through the same rows, so they move together.
+Metal draws the rows that cross the canvas less its padding at the position, shifted up by the part. That can be two more than fit, one partly above and one partly below. The clip is the canvas less its padding, so away from the latest the extra rows fill the strips beside the whole rows, and at the latest the strip under the last row stays background. The renderer already places each row on its own and caches its geometry by content, so a part-row scroll rebuilds only the row that enters. The cursor, selection and links draw through the same rows, so they move together.
 
-The offset is in device pixels, and hit testing uses the same value. Glyphs are rasterized on whole pixels, so a fractional offset would make text shimmer during a glide.
+The part is in device pixels, and hit testing uses the same value. Glyphs are rasterized on whole pixels, so a fractional part would make text shimmer during a glide.
 
 ### The lift
 
