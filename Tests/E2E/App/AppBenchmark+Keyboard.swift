@@ -38,9 +38,13 @@ extension AppBenchmark {
             let largestDeparture: Double
             /// How far the row ever went under the key row.
             let largestOverlap: Double
+            /// Whether the answer landed in the motion it was meant for, or after it.
+            var answerLanded: Bool { (answerSeconds < keyRowSeconds) == (answer == "during") }
         }
 
         let motions: [Motion]
+        /// Each hide and show that ran again because an answer missed the motion it was meant for, and when it landed.
+        let retries: [String]
     }
 }
 
@@ -50,6 +54,9 @@ extension AppBenchmark.Keyboard {
     static let interval = 1.0 / 120
     /// How far the row may leave the key row's path, well under the key row's 60 pt height.
     static let allowedDeparture = 4.0
+    /// How many times a hide and show runs when an answer misses its motion, as a loaded runner can delay it. A row
+    /// that leaves the key row's path never runs again.
+    static let attempts = 3
 
     /// How long the server takes to answer each resize, so its answer lands partway through the keyboard's motion,
     /// which takes about half a second, or after it.
@@ -57,7 +64,7 @@ extension AppBenchmark.Keyboard {
 
     @MainActor static func measure(on view: TerminalMetalView, probe: NativeInteractionProbe) async throws -> Self {
         guard let rows = view.gridSize?.rows else { throw Failure("The terminal has no grid for the keyboard motion.") }
-        var motions: [Motion] = []
+        var motions: [Motion] = [], retries: [String] = []
         // The mock server reads each Enter as its own message, so each waits a moment.
         func type(_ text: String) async throws {
             try probe.commit(text)
@@ -76,8 +83,20 @@ extension AppBenchmark.Keyboard {
             for (answer, delay) in answers {
                 try await type("delay \(delay)")
                 try await type("\n")
-                try await settle(view) { cursorRow() == row }
-                motions += try await hideAndShow(view, screen: screen, answer: answer)
+                for attempt in 1...attempts {
+                    try await settle(view) { cursorRow() == row }
+                    let pair = try await hideAndShow(view, screen: screen, answer: answer)
+                    let missed = pair.filter { !$0.answerLanded }
+                    guard attempt < attempts, !missed.isEmpty,
+                          pair.allSatisfy({ $0.largestDeparture <= allowedDeparture }) else {
+                        motions += pair
+                        break
+                    }
+                    let retry = "Ran the \(screen) hide and show again with the answer \(answer), because it landed at "
+                        + missed.map { "\(describe($0)) in the \($0.keyboard)" }.joined(separator: " and ") + "."
+                    retries.append(retry)
+                    FileHandle.standardOutput.write(Data((retry + "\n").utf8))
+                }
             }
         }
         let departures = motions.filter { $0.largestDeparture > allowedDeparture }
@@ -86,14 +105,17 @@ extension AppBenchmark.Keyboard {
                 String(format: "%.1f pt", $0.largestDeparture) + " in the \($0.screen) \($0.keyboard) with the answer \($0.answer)"
             }.joined(separator: ", ") + ".")
         }
-        let misplaced = motions.filter { ($0.answerSeconds < $0.keyRowSeconds) != ($0.answer == "during") }
+        let misplaced = motions.filter { !$0.answerLanded }
         guard misplaced.isEmpty else {
             throw Failure("The answer didn't land " + misplaced.map {
-                "\($0.answer) the \($0.screen) \($0.keyboard), at " + String(format: "%.0f ms of %.0f ms",
-                                                                         $0.answerSeconds * 1_000, $0.keyRowSeconds * 1_000)
-            }.joined(separator: ", ") + ".")
+                "\($0.answer) the \($0.screen) \($0.keyboard), at \(describe($0))"
+            }.joined(separator: ", ") + ", in \(attempts) tries each.")
         }
-        return Self(motions: motions)
+        return Self(motions: motions, retries: retries)
+    }
+
+    private static func describe(_ motion: Motion) -> String {
+        String(format: "%.0f ms of %.0f ms", motion.answerSeconds * 1_000, motion.keyRowSeconds * 1_000)
     }
 
     @MainActor private static func hideAndShow(_ view: TerminalMetalView, screen: String,

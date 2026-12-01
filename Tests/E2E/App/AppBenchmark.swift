@@ -200,6 +200,7 @@ extension AppBenchmark.Report {
                      points(motion.gapAtStart), points(motion.gapAtEnd), points(motion.largestDeparture),
                      points(motion.largestOverlap)]
                 })
+            lines += keyboard.retries
         }
         return lines.joined(separator: "\n")
     }
