@@ -379,7 +379,7 @@ private extension Viewport {
     /// The lines above the inset, from the canvas's top: the rows the view draws at the offset, raised by the lift.
     var shown: [String] {
         guard let source else { return [] }
-        let rows = max(1, (height - inset) / rowHeight), raised = lifts ? lift / rowHeight : 0
+        let rows = max(1, (height - inset) / rowHeight), raised = firstRowOnCanvas
         return source.viewport(rowsFromBottom: offset, below: raised + rows).rows.dropFirst(raised).prefix(rows).map(\.text)
     }
 }
@@ -509,7 +509,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
 
     // The window shrinks, and the old grid shows from its top until the answer.
     viewport.layout(height: 210, rowHeight: 10, padding: 0, inset: 0)
-    #expect(viewport.isAtLatest && viewport.offset == 0 && viewport.shown.first == "row 21")
+    #expect(viewport.isAtLatest && viewport.offset == 0 && viewport.lift == 0 && viewport.shown.first == "row 21")
     viewport.answer(&terminal)
     #expect(viewport.isAtLatest && viewport.shown.first == "row 40")
 }

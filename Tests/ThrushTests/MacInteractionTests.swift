@@ -441,6 +441,28 @@ private struct MacInputFixture {
     #expect(history.documentView?.frame.height == clip.bounds.height && clip.bounds.minY == 0)
 }
 
+/// The window shrinks under a shell with its cursor on the bottom row, and no answer comes. The Mac draws the old
+/// grid from its top, so a click and a link on the top row still reach row 0.
+@MainActor
+@Test func appKitShorterGridsWaitKeepsTheTopRowsClicksAndLinks() throws {
+    let host = try MacInputFixture()
+    fit(host.view, rows: 6)
+    var terminal = Terminal(size: .init(columns: 20, rows: 6))
+    _ = terminal.write("see \u{1b}]8;;https://example.com/docs\u{1b}\\the docs\u{1b}]8;;\u{1b}\\\r\n\n\n\n\n$ ".utf8)
+    host.view.display(terminal)
+    var opened: [URL] = []
+    host.view.openURL = { opened.append($0) }
+    fit(host.view, rows: 3)
+    try #require(host.view.viewport.latest > 0 && host.view.viewport.isAtLatest && host.view.viewport.offset == 0)
+
+    try host.mouse(.leftMouseDown, row: 0, column: 1, clicks: 3)
+    try host.mouse(.leftMouseUp, row: 0, column: 1, clicks: 3)
+    #expect(host.view.selection?.anchorRow == 0 && host.view.selectedText == "see the docs")
+    try host.mouse(.leftMouseDown, row: 0, column: 5, flags: .command)
+    try host.mouse(.leftMouseUp, row: 0, column: 5, flags: .command)
+    #expect(opened == [try #require(URL(string: "https://example.com/docs"))])
+}
+
 /// A page is a scroll of its own, so it stops Latest's glide and stays where it went.
 @MainActor
 @Test func appKitPageDuringLatestsGlideStays() throws {
