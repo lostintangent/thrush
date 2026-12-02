@@ -32,6 +32,35 @@
       }
     ]
   },
+  "DECDC · pending wrap": {
+    "reason": "Thrush ignores DECDC, as KnownGaps.json explains, so the replay rebuilds the rows Thrush has. The reference's live terminal shifted them left, and a reference resumed from the replay shows them as they were.",
+    "reference": [
+      {
+        "after steps": "1",
+        "at": "replay",
+        "differences": [
+          "active.visible[0][0]: live \"D\", resumed \"A\"",
+          "active.visible[1][0]: live \"d\", resumed \"a\"",
+          "active.visible[2][0]: live \"e\", resumed \"w\"",
+          "active.visible[3][0]: live \"d\" {fg=1 bold}, resumed \"b\" {fg=1 bold}",
+          "active.visible[4][0]: live \"n\", resumed \"k\"",
+          "active.visible[5][0]: live \"X\", resumed \"U\""
+        ]
+      },
+      {
+        "after steps": "3",
+        "at": "replay",
+        "differences": [
+          "active.visible[0][0]: live \"D\", resumed \"A\"",
+          "active.visible[1][0]: live \"d\", resumed \"a\"",
+          "active.visible[2][1]: live \" \", resumed \"i\"",
+          "active.visible[3][0]: live \"d\" {fg=1 bold}, resumed \"b\" {fg=1 bold}",
+          "active.visible[4][0]: live \"n\", resumed \"k\"",
+          "active.visible[5][0]: live \"X\", resumed \"U\""
+        ]
+      }
+    ]
+  },
   "DECIC · at a pending wrap on a narrowed alternate screen": {
     "reason": "The reference keeps the columns a narrowing hides on the alternate screen, so at the pending wrap DECIC inserts among them and widening shows them again. A reference resumed from the replay has only the columns the screen shows, so DECIC inserts from the row's first column and widening shows blanks. Thrush ignores DECIC, as KnownGaps.json explains.",
     "reference": [
@@ -54,6 +83,33 @@
         "at": "replay",
         "differences": [
           "active.visible[1][14]: live \"m\", resumed blank"
+        ]
+      }
+    ]
+  },
+  "ED 1 · from a pending wrap on the bottom row": {
+    "reason": "The reference throws partway through ED 1 on the bottom row and swallows the * after it, as ReferenceDefects.json explains. The replay rebuilds Thrush's completed erase, which the reference's live terminal doesn't have.",
+    "reference": [
+      {
+        "after steps": "1",
+        "at": "replay",
+        "differences": [
+          "active.visible[0][0]: live \"A\", resumed blank",
+          "active.visible[1].wrapped: live true, resumed false",
+          "active.visible[1][0]: live \"D\", resumed blank"
+        ]
+      },
+      {
+        "after steps": "3",
+        "at": "replay",
+        "differences": [
+          "cursor.column: live 3, resumed 1",
+          "active.history.count: live 0, resumed 1",
+          "active.visible[0][0]: live \"A\", resumed blank",
+          "active.visible[1].wrapped: live true, resumed false",
+          "active.visible[1][0]: live \"D\", resumed blank",
+          "active.visible[2].wrapped: live false, resumed true",
+          "active.visible[2][0]: live blank, resumed \"*\""
         ]
       }
     ]
@@ -280,6 +336,81 @@
         "at": "replay",
         "differences": [
           "active.visible[1][6]: live \"a\", resumed blank"
+        ]
+      }
+    ]
+  },
+  "SD · pending wrap on the alternate screen": {
+    "reason": "Thrush deliberately ends the pending wrap when SD scrolls the alternate screen, as ReferenceDefects.json explains. The replay rebuilds Thrush's cursor on the last column, which the reference's live terminal doesn't have.",
+    "reference": [
+      {
+        "after steps": "1",
+        "at": "replay",
+        "differences": [
+          "cursor.column: live 20, resumed 19"
+        ]
+      },
+      {
+        "after steps": "3",
+        "at": "replay",
+        "differences": [
+          "cursor.row: live 2, resumed 1",
+          "cursor.column: live 1, resumed 20",
+          "active.visible[1][19]: live blank, resumed \"*\"",
+          "active.visible[2].wrapped: live true, resumed false",
+          "active.visible[2][0]: live \"*\", resumed blank"
+        ]
+      }
+    ]
+  },
+  "SL · pending wrap": {
+    "reason": "Thrush ignores SL, as KnownGaps.json explains, so the replay rebuilds the rows Thrush has. The reference's live terminal shifted them left, and a reference resumed from the replay shows them as they were.",
+    "reference": [
+      {
+        "after steps": "1",
+        "at": "replay",
+        "differences": [
+          "active.visible[0][0]: live \"D\", resumed \"A\"",
+          "active.visible[1][0]: live \"d\", resumed \"a\"",
+          "active.visible[2][0]: live \"e\", resumed \"w\"",
+          "active.visible[3][0]: live \"d\" {fg=1 bold}, resumed \"b\" {fg=1 bold}",
+          "active.visible[4][0]: live \"n\", resumed \"k\"",
+          "active.visible[5][0]: live \"X\", resumed \"U\""
+        ]
+      },
+      {
+        "after steps": "3",
+        "at": "replay",
+        "differences": [
+          "active.visible[0][0]: live \"D\", resumed \"A\"",
+          "active.visible[1][0]: live \"d\", resumed \"a\"",
+          "active.visible[2][1]: live \" \", resumed \"i\"",
+          "active.visible[3][0]: live \"d\" {fg=1 bold}, resumed \"b\" {fg=1 bold}",
+          "active.visible[4][0]: live \"n\", resumed \"k\"",
+          "active.visible[5][0]: live \"X\", resumed \"U\""
+        ]
+      }
+    ]
+  },
+  "SU · pending wrap on the alternate screen": {
+    "reason": "Thrush deliberately ends the pending wrap when SU scrolls the alternate screen, as ReferenceDefects.json explains. The replay rebuilds Thrush's cursor on the last column, which the reference's live terminal doesn't have.",
+    "reference": [
+      {
+        "after steps": "1",
+        "at": "replay",
+        "differences": [
+          "cursor.column: live 20, resumed 19"
+        ]
+      },
+      {
+        "after steps": "3",
+        "at": "replay",
+        "differences": [
+          "cursor.row: live 2, resumed 1",
+          "cursor.column: live 1, resumed 20",
+          "active.visible[1][19]: live blank, resumed \"*\"",
+          "active.visible[2].wrapped: live true, resumed false",
+          "active.visible[2][0]: live \"*\", resumed blank"
         ]
       }
     ]

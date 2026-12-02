@@ -40,16 +40,21 @@ extension Terminal {
         }
         writer.position(row: buffer.row, column: buffer.column, in: buffer)
         if !followsText && buffer.column >= size.columns {
-            // A style or character-set control can leave the cursor at the pending wrap. Paint the edge in
-            // replace mode with ASCII still active, unless a restored set is, then apply the controls.
+            // A control can leave the cursor at the pending wrap. Print the last character again in replace
+            // mode with ASCII still active, unless a restored set is, then apply the controls.
+            let row = buffer.visible[buffer.row]
             let printing = restoredSet ? characterSets.active : CharacterSet.ascii
-            writer.finishGlyph(in: buffer, insert: false, characterSet: printing)
+            if !writer.reprint(endingBefore: size.columns, in: row, insert: false, characterSet: printing) {
+                writer.reachPendingWrap(overBlank: row[size.columns - 1], row: buffer.row, columns: size.columns,
+                                        isAlternate: screen.isAlternate)
+            }
         }
         writer.setModes(modes)
         if !restoredSet { writer.setCharacterSets(characterSets) }
         writer.setStyle(style)
         if followsText {
-            writer.finishGlyph(in: buffer, insert: modes.insert, characterSet: characterSets.active)
+            writer.reprint(endingBefore: buffer.column, in: buffer.visible[buffer.row], insert: modes.insert,
+                           characterSet: characterSets.active)
             writer.setStyle(style)
         } else {
             writer.endTextRun()
@@ -76,6 +81,8 @@ extension Terminal {
             guard saved.row != 0 || saved.column != 0 || saved.style != .init() || saved.characterSet != .ascii
                     || keyboard.count > 0 else { return }
             output += csi + "?47h" + csi + "\(min(saved.row, size.rows - 1) + 1);\(min(saved.column, size.columns - 1) + 1)H"
+            // The alternate screen is discarded on the way back, so a stand-in reaches the pending wrap.
+            if saved.column >= size.columns { output += "x" }
             setRendition(saved.style)
             designate(saved.characterSet, slot: 0)
             output += escape + "7"
@@ -94,6 +101,7 @@ extension Terminal {
             let start = history.previousShellCount
             let count = history.currentShellCount
             let rows = buffer.visible
+            let columns = buffer.size.columns
             // Without history to scroll into place, the client's rows below the last with content and
             // the saved cursor are already blank. Leaving them out keeps a shorter client from scrolling.
             var drawn = count + rows.count
@@ -108,27 +116,29 @@ extension Terminal {
                 let row = index < count ? history[start + index] : rows[index - count]
                 if index == 0 && row.isWrapped {
                     // The retained history can start in the middle of an evicted soft-wrapped line.
-                    output += csi + "\(buffer.size.columns)Gxx" + csi + "H"
+                    output += csi + "\(columns)Gxx" + csi + "H"
                     output += buffer.size.rows == 1 ? csi + "3J" : csi + "M"
                     output += csi + "X"
                 }
                 if let previous {
                     if row.isWrapped {
-                        beginWrappedLine(after: previous, columns: buffer.size.columns)
+                        beginWrappedLine(after: previous, columns: columns)
                     } else {
                         setRendition(.init())
                         output += "\r\n"
                     }
                 }
-                draw(row, columns: buffer.size.columns)
+                draw(row, columns: columns)
                 // A saved cursor can have scrolled into history. Save it while its row is visible.
                 if index == min(buffer.saved.row, count + rows.count - 1) {
                     let saved = buffer.saved
+                    let standIn = saved.column < columns ? nil : reachPendingWrap(in: row, columns: columns)
+                    if saved.column < columns { output += csi + "\(saved.column + 1)G" }
                     setRendition(saved.style)
-                    output += csi + "\(min(saved.column, buffer.size.columns - 1) + 1)G"
                     designate(saved.characterSet, slot: 0)
                     output += escape + "7"
                     designate(.ascii, slot: 0)
+                    if let standIn { erase(standIn, columns: columns) }
                 }
                 previous = row
             }
@@ -136,11 +146,17 @@ extension Terminal {
             if region != 0...(buffer.size.rows - 1) {
                 output += csi + "\(region.lowerBound + 1);\(region.upperBound + 1)r"
             }
-            let columns = buffer.size.columns
-            if (0..<columns).contains(where: { buffer.tabs[$0] != $0.isMultiple(of: 8) }) {
+            if buffer.tabs != TabStops(columns: columns) {
                 output += csi + "3g"
                 for column in 0..<columns where buffer.tabs[column] {
                     output += csi + "\(column + 1)G" + escape + "H"
+                }
+                if buffer.tabs[columns] {
+                    // DECSTBM homes the cursor, so the stop at the pending wrap is set from the first row.
+                    output += csi + "H"
+                    let standIn = reachPendingWrap(in: rows[0], columns: columns)
+                    output += escape + "H"
+                    if let standIn { erase(standIn, columns: columns) }
                 }
             }
             position(row: buffer.row, column: buffer.column, in: buffer)
@@ -204,21 +220,51 @@ extension Terminal {
             output += csi + "\(row - originTop + 1);\(min(column, buffer.size.columns - 1) + 1)H"
         }
 
-        /// Prints the character that ends at the cursor in the client's active character set.
-        mutating func finishGlyph(in buffer: Buffer, insert: Bool, characterSet: CharacterSet) {
-            let row = buffer.visible[buffer.row]
-            guard buffer.column > 0 else { return }
-            var start = buffer.column - 1
+        /// Prints the character that ends before `column` in the cursor's row again, in the client's active
+        /// character set. Returns false over a blank, which has no character to print.
+        @discardableResult
+        mutating func reprint(endingBefore column: Int, in row: Row, insert: Bool, characterSet: CharacterSet) -> Bool {
+            guard column > 0 else { return false }
+            var start = column - 1
             if row[start].width == 0 && row[start].text.isEmpty && start > 0 { start -= 1 }
             let cell = row[start]
-            guard !cell.text.isEmpty else { return }
-            position(row: buffer.row, column: start, in: buffer)
+            guard !cell.text.isEmpty else { return false }
+            output += csi + "\(start + 1)G"
             if insert { output += csi + "\(max(1, cell.width))P" }
             setStyle(cell.style)
             if cell.width == 0 { endTextRun() }
             output.unicodeScalars.append(contentsOf: cell.text.unicodeScalars.map {
                 characterSet.source(of: $0) ?? $0
             })
+            return true
+        }
+
+        /// Takes the cursor in `row` to its pending wrap, where DECSC or HTS can act on it. Over a blank last
+        /// cell it prints a stand-in and returns the blank, for `erase` to restore once the pending wrap is used.
+        private mutating func reachPendingWrap(in row: Row, columns: Int) -> Cell? {
+            if reprint(endingBefore: columns, in: row, insert: false, characterSet: .ascii) { return nil }
+            output += csi + "\(columns)Gx"
+            return row[columns - 1]
+        }
+
+        private mutating func erase(_ standIn: Cell, columns: Int) {
+            output += csi + "\(columns)G"
+            setStyle(standIn.style)
+            output += csi + "X"
+        }
+
+        /// Takes the cursor to the pending wrap over a blank last cell and leaves its row as it is. On the
+        /// normal screen the cursor gets there on the alternate screen and keeps it on the way back. On the
+        /// alternate screen only erasing the row or entering at the pending wrap leaves the cursor over a
+        /// blank, so the row is all blank, and a stand-in is printed and erased with the row.
+        mutating func reachPendingWrap(overBlank blank: Cell, row: Int, columns: Int, isAlternate: Bool) {
+            guard isAlternate else {
+                output += csi + "?47h" + csi + "\(row + 1);\(columns)Hx" + csi + "?47l"
+                return
+            }
+            output += "x"
+            setStyle(blank.style)
+            output += csi + "1K"
         }
 
         mutating func setStyle(_ style: Style) {

@@ -945,6 +945,47 @@
       }
     ]
   },
+  "SD · pending wrap on the alternate screen": {
+    "reason": "SD brings abc into the cursor's row beside a blank last cell, under the pending wrap. On the alternate screen a replay can reach the pending wrap over a blank only by erasing the row, so it can't rebuild this. Thrush ends the pending wrap there, as ECH and the other edits at a pending wrap do, and the * prints on the last column. The reference keeps the pending wrap and prints the * on the next row.",
+    "differences": [
+      {
+        "checkpoint": "subject",
+        "path": "cursor.column",
+        "reference": "20",
+        "thrush": "19"
+      },
+      {
+        "checkpoint": "end",
+        "path": "cursor.row",
+        "reference": "2",
+        "thrush": "1"
+      },
+      {
+        "checkpoint": "end",
+        "path": "cursor.column",
+        "reference": "1",
+        "thrush": "20"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][19]",
+        "reference": "blank",
+        "thrush": "\"*\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][0]",
+        "reference": "\"*\"",
+        "thrush": "blank"
+      }
+    ]
+  },
   "SGR 4;58;2;7;8;9;59": {
     "reason": "SGR 59 turns the reference's underline white, because it stores the default as -1 in a field that keeps only a color's mode and value. Thrush draws the underline in the text's own color again, as SGR 59 asks.",
     "differences": [
@@ -2100,6 +2141,47 @@
         "path": "links[1]",
         "reference": "\";\"",
         "thrush": "\";;README.md\""
+      }
+    ]
+  },
+  "SU · pending wrap on the alternate screen": {
+    "reason": "SU brings abc into the cursor's row beside a blank last cell, under the pending wrap. On the alternate screen a replay can reach the pending wrap over a blank only by erasing the row, so it can't rebuild this. Thrush ends the pending wrap there, as ECH and the other edits at a pending wrap do, and the * prints on the last column. The reference keeps the pending wrap and prints the * on the next row.",
+    "differences": [
+      {
+        "checkpoint": "subject",
+        "path": "cursor.column",
+        "reference": "20",
+        "thrush": "19"
+      },
+      {
+        "checkpoint": "end",
+        "path": "cursor.row",
+        "reference": "2",
+        "thrush": "1"
+      },
+      {
+        "checkpoint": "end",
+        "path": "cursor.column",
+        "reference": "1",
+        "thrush": "20"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][19]",
+        "reference": "blank",
+        "thrush": "\"*\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][0]",
+        "reference": "\"*\"",
+        "thrush": "blank"
       }
     ]
   },

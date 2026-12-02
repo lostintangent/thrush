@@ -382,10 +382,14 @@ public struct Terminal: Sendable {
             screen.shift(.delete, inRow: screen.row, at: screen.column, count: parser.parameters[0, default: 1],
                          style: style.eraseStyle)
         case .scrollUp:
-            // SU never moves rows into history.
+            // SU never moves rows into history. A scroll can bring text beside a blank last cell under a
+            // pending wrap. A replay reaches that pending wrap from the alternate screen, so on the alternate
+            // screen itself SU and SD end it.
+            if screen.isAlternate { restrict() }
             screen.scroll(screen.scrollRegion, up: parser.parameters[0, default: 1], style: style.eraseStyle)
         case .scrollDown:
             // SD opens rows in the default background, as the reference does.
+            if screen.isAlternate { restrict() }
             screen.scroll(screen.scrollRegion, down: parser.parameters[0, default: 1], style: Style())
         case .eraseCharacters:
             // ECH blanks cells from the cursor without moving it or the cells after them.

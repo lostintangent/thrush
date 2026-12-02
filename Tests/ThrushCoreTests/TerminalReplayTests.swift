@@ -162,6 +162,25 @@ private struct ReplayFailure: Error, CustomStringConvertible {
                        thenResizedTo: .init(columns: 40, rows: 3), suffix: Array("\r\t\t\tZ".utf8))
 }
 
+/// An erase or scroll can leave the cursor at the pending wrap over a blank, and DECSC and HTS can act
+/// there. A resumed terminal reaches the pending wrap without changing the row, so it continues alike.
+@Test func pendingWrapOverBlankSurvivesReplay() {
+    let e = "\u{1b}"
+    let cases: [(prefix: String, widened: Bool, suffix: String)] = [
+        ("abcdef" + e + "[41m" + e + "[2K" + e + "[m", false, "Z"),
+        ("abc\r\nuvwxyz" + e + "[T", false, "Z"),
+        (e + "[?1049habcdef" + e + "[41m" + e + "[2K" + e + "[m", false, "Z"),
+        ("abcdef" + e + "[?47h", false, "Z"),
+        ("abcdef" + e + "[44m" + e + "[2K" + e + "7" + e + "[m" + e + "[H", true, e + "8Z"),
+        (e + "[?47h" + e + "[1;6Hx" + e + "7" + e + "[?47l", true, e + "[?47h" + e + "8Z"),
+        (e + "[1;6Hx" + e + "H" + e + "[2K", true, "\r\tZ"),
+    ]
+    for (prefix, widened, suffix) in cases {
+        assertContinuation(.init(columns: 6, rows: 3), prefix: Array(prefix.utf8),
+                           thenResizedTo: widened ? .init(columns: 12, rows: 3) : nil, suffix: Array(suffix.utf8))
+    }
+}
+
 /// Writes `prefix`, optionally resizes, resumes a second terminal from the replay and optionally resizes
 /// both, then writes `suffix` to both and expects the same screen, cursor, modes and replies.
 private func assertContinuation(_ size: Terminal.Size, prefix: [UInt8], resizedTo resized: Terminal.Size? = nil,

@@ -140,6 +140,8 @@ A renderer reads cells through `row[column]`, which returns a `Cell` with its te
 
 When a reader resumes, `Terminal.ReplayWriter` writes VT bytes that redraw the screen. It tracks the client’s active style in `currentStyle` so adjacent cells with the same style need no intervening SGR.
 
+No control moves the cursor to the pending wrap, so the writer prints the character before it again. Over a blank it prints an `x` and hides it. After DECSC or HTS has used the pending wrap, the writer erases the `x`. The normal screen's cursor gets to its pending wrap on the alternate screen, which keeps the column on the way back. On the alternate screen only an erased row or a fresh screen leaves the cursor over a blank, so erasing the row up to the cursor hides the `x`, and SU and SD end the pending wrap there.
+
 ## Modern Swift we use
 
 - **Swift 6 language mode with strict concurrency.** The core has no isolation of its own. It's a `Sendable` value owned by the session’s internal actor. The public `TerminalSession` is a `@MainActor @Observable` class, like SwiftUI's `WebPage`, and publishes state such as `title` only when it changes.

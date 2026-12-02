@@ -115,6 +115,9 @@ probe('IL', 'with a background color', `${positions.middle}${CSI}42m`, `${CSI}2L
 probe('DL', 'with a background color', `${positions.middle}${CSI}42m`, `${CSI}2M`);
 probe('SU', 'with a background color', `${positions.middle}${CSI}42m`, `${CSI}2S`);
 probe('SD', 'with a background color', `${positions.middle}${CSI}42m`, `${CSI}2T`);
+// A scroll brings text beside a blank last cell under the pending wrap.
+probe('SU', 'pending wrap on the alternate screen', `${CSI}?1049h${CSI}3;1Habc${positions['pending wrap']}`, `${CSI}S`);
+probe('SD', 'pending wrap on the alternate screen', `${CSI}?1049h${CSI}1;1Habc${positions['pending wrap']}`, `${CSI}T`);
 for (const [subject, final] of [['SL', ' @'], ['SR', ' A'], ['DECIC', "'}"], ['DECDC', "'~"]]) {
   probe(subject, 'with a background color', `${positions.middle}${CSI}42m`, `${CSI}2${final}`);
   probe(subject, 'across soft-wrapped rows', `${CSI}6;1H${'x'.repeat(45)}${CSI}7;3H`, `${CSI}2${final}`);
@@ -374,6 +377,16 @@ probe('DECSCUSR 0', 'with DECSET 12', positions.middle, `${CSI}?12h${CSI}2 q${CS
 probe('DECSC', 'and DECRC after moving and styling', positions.middle, `${ESC}7${CSI}1;31m${CSI}7;3H${ESC}8`);
 probe('DECRC', 'without DECSC', positions.middle, `${CSI}1;31m${ESC}8`);
 probe('DECSC', 'at a pending wrap', positions['pending wrap'], `${ESC}7${CSI}1;1H${ESC}8`);
+// A cursor saved at the pending wrap comes back to that column once it's on the screen.
+for (const [variant, setup, restore] of [
+  ['', '', ''],
+  ['over an erased last cell', `${CSI}2K`, ''],
+  ['on the alternate screen', `${CSI}?47h${positions['pending wrap']}`, `${CSI}?47h`],
+]) {
+  const leave = restore ? `${CSI}?47l` : '';
+  add('DECSC', `at a pending wrap, then wider${variant && `, ${variant}`}`, canvas + positions['pending wrap'] + setup,
+    `${ESC}7${CSI}1;1H${leave}`, { checkpoint: 'subject' }, { resize: [25, 8] }, { checkpoint: 'resize 1' }, `${restore}${ESC}8*`);
+}
 probe('DECSC', 'with a charset', positions.middle, `${ESC}(0${ESC}7${ESC}(B${ESC}8`, 'lqk');
 probe('SCOSC', 'and SCORC', positions.middle, `${CSI}s${CSI}1;31m${CSI}7;3H${CSI}u`);
 probe('SCOSC', 'with parameters', positions.middle, `${CSI}1;5s${CSI}7;3H${CSI}u`);
@@ -447,6 +460,11 @@ probe('HT', 'after a resize', '', { resize: [30, 8] }, `${CSI}2;1H\t\t\t`);
 probe('HT', 'between printed words', positions['line start'], 'name\tvalue');
 probe('HTS', 'then HT', `${CSI}2;1H`, `${CSI}4G${ESC}H${CSI}1G\t`);
 probe('HTS', 'by C1 control', `${CSI}2;1H`, `${CSI}4G\u0088${CSI}1G\t`);
+// A stop at the pending wrap becomes a column, and the default interval continues from it.
+for (const [subject, variant, sequence] of [['HTS', '', `${ESC}H`], ['TBC 0', ' after HTS', `${ESC}H${CSI}g`]]) {
+  add(subject, `at a pending wrap${variant}, then wider`, canvas + positions['pending wrap'], sequence,
+    { checkpoint: 'subject' }, { resize: [30, 8] }, { checkpoint: 'resize 1' }, `${CSI}2;1H\t\t\t\t*`);
+}
 for (const mode of ['', '0', '3', '5']) probe(`TBC ${mode || '0'}`, mode === '' ? 'no parameter' : '', `${CSI}2;9H`, `${CSI}${mode}g${CSI}1G\t`);
 probe('TBC 3', 'then CHT', `${CSI}2;1H`, `${CSI}3g${CSI}I`);
 probe('BS', 'twice over a wide character', `${CSI}3;9H`, '\b\b');

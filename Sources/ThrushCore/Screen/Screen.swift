@@ -129,41 +129,36 @@ extension Terminal {
         var characterSet = CharacterSet.ascii
     }
 
-    /// The columns where HT stops, one entry for each column. Each buffer starts with a stop every eight columns.
-    struct TabStops: Sendable {
+    /// The columns where HT stops, one entry for each column and one for the pending wrap, where HTS can
+    /// set a stop that a wider screen keeps. Each buffer starts with a stop every eight columns.
+    struct TabStops: Sendable, Equatable {
         private static let interval = 8
         private var stops: [Bool]
+        private var columns: Int { stops.count - 1 }
 
         init(columns: Int) {
-            stops = Array(repeating: false, count: columns)
+            stops = Array(repeating: false, count: columns + 1)
             for column in stride(from: 0, to: columns, by: Self.interval) { stops[column] = true }
         }
 
         subscript(column: Int) -> Bool { stops[column] }
 
-        /// HTS and TBC 0 at a pending wrap find no column, so they change no stop.
-        mutating func set(_ column: Int, _ isStop: Bool = true) {
-            if column < stops.count { stops[column] = isStop }
-        }
+        mutating func set(_ column: Int, _ isStop: Bool = true) { stops[column] = isStop }
 
         mutating func removeAll() { stops = Array(repeating: false, count: stops.count) }
 
-        /// A resize keeps the stops left of the new margin and continues the default interval from the
-        /// last stop up to it.
+        /// A resize keeps the stops up to the new pending wrap and continues the default interval from the
+        /// last of them up to the margin.
         mutating func resize(to columns: Int) {
             let start = previous(before: min(columns + 1, stops.count))
-            stops.removeLast(max(0, stops.count - columns))
-            stops += repeatElement(false, count: columns - stops.count)
-            extend(from: start)
-        }
-
-        private mutating func extend(from start: Int) {
-            for column in stride(from: start, to: stops.count, by: Self.interval) { stops[column] = true }
+            stops.removeLast(max(0, stops.count - columns - 1))
+            stops += repeatElement(false, count: columns + 1 - stops.count)
+            for column in stride(from: start, to: columns, by: Self.interval) { stops[column] = true }
         }
 
         /// Without a later stop, the cursor stops at the right margin.
         func next(after column: Int) -> Int {
-            stops[(column + 1)...].firstIndex(of: true) ?? stops.count - 1
+            stops[(column + 1)..<columns].firstIndex(of: true) ?? columns - 1
         }
 
         /// Without an earlier stop, the cursor stops at the left margin.

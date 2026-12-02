@@ -1,8 +1,9 @@
 // Replays. A client that falls behind or reconnects gets ThrushCore's replay in place of the output it
-// missed, so a replay has to rebuild everything the live terminal holds. For every recorded program and
-// every function case that resizes, this takes ThrushCore's replay after every write and resize, resumes
-// a terminal from it in ThrushCore and in the reference, and holds each to a live terminal of its own
-// kind: right after the replay, after every later step, and at the end.
+// missed, so a replay has to rebuild everything the live terminal holds. For every recorded program, and
+// every function case that resizes or leaves the cursor at a pending wrap over a blank, this takes
+// ThrushCore's replay after every write and resize, resumes a terminal from it in ThrushCore and in the
+// reference, and holds each to a live terminal of its own kind: right after the replay, after every later
+// step, and at the end.
 //
 //   bun Tests/Fixtures/reference/conformance/replays.mjs --thrush .build/release/ConformanceRunner [--check]
 //
@@ -61,8 +62,10 @@ const probe = [
 // differences so they don't wait behind it.
 const thrush = new Thrush(resolve(options.thrush)), describer = new Thrush(resolve(options.thrush));
 const started = performance.now();
-// A resize can leave the cursor and cells where no output could put them.
-const cases = [...programCases(resolve(here, '..')), ...functionCases.filter(testCase => testCase.steps.some(step => step.resize))];
+// A resize can leave the cursor and cells where no output could put them, and a function can leave the
+// cursor at a pending wrap over a blank, where no printing leaves it.
+const cases = [...programCases(resolve(here, '..')),
+  ...functionCases.filter(testCase => testCase.steps.some(step => step.resize) || pendingWrapOverBlank(testCase))];
 const results = cases.map(testCase =>
   thrush.request({ replays: encodeCase(testCase), probe: probe.map(part => part.toString('base64')) }));
 const found = {};
@@ -177,6 +180,19 @@ async function referenceDivergences({ steps, size, palette }, replays) {
     t.dispose();
     return result;
   }
+}
+
+/** Whether any step of a case leaves the reference's cursor at a pending wrap over a blank last cell. */
+function pendingWrapOverBlank({ size, palette, steps }) {
+  const t = create(size, palette);
+  const found = steps.some(step => {
+    perform(t, step);
+    const buffer = t.buffer.active;
+    const last = buffer.getLine(buffer.baseY + buffer.cursorY).getCell(t.cols - 1);
+    return buffer.cursorX === t.cols && last.getWidth() === 1 && !last.getChars();
+  });
+  t.dispose();
+  return found;
 }
 
 /** What a step showed, as JSON, with what it sent back and what the reference threw. */
