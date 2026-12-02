@@ -143,7 +143,7 @@
     ]
   },
   "OSC 8 · across a wrap": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "1",
@@ -235,7 +235,7 @@
     ]
   },
   "OSC 8 · out of the alternate screen": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "3",
@@ -252,7 +252,7 @@
     ]
   },
   "OSC 8 · reopened without closing": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "1",
@@ -327,7 +327,7 @@
     ]
   },
   "OSC 8 · then DECRC": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "3",
@@ -344,7 +344,7 @@
     ]
   },
   "OSC 8 · then DL": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "3",
@@ -375,7 +375,7 @@
     ]
   },
   "OSC 8 · then ECH": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "3",
@@ -416,7 +416,7 @@
     ]
   },
   "OSC 8 · then EL": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "1",
@@ -489,7 +489,7 @@
     ]
   },
   "OSC 8 · then ICH and IL": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "1",
@@ -584,7 +584,7 @@
     ]
   },
   "OSC 8 · then scrolled into history": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "1",
@@ -623,7 +623,7 @@
     ]
   },
   "OSC 8 · then SGR 0": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "1",
@@ -696,7 +696,7 @@
     ]
   },
   "OSC 8 · with a long target": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "1",
@@ -771,7 +771,7 @@
     ]
   },
   "OSC 8 · with a repeated target and no id": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "1",
@@ -846,7 +846,7 @@
     ]
   },
   "OSC 8 · with an empty id": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "1",
@@ -921,7 +921,7 @@
     ]
   },
   "OSC 8 · with UTF-8 in the target": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "1",
@@ -996,7 +996,7 @@
     ]
   },
   "OSC 8 · with wide text": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "1",
@@ -1070,100 +1070,27 @@
       }
     ]
   },
-  "stream 11": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
-    "thrush": [
-      {
-        "after steps": "10",
-        "at": "replay",
-        "differences": [
-          "probe 1 active.visible[3][2]: live \"\\u{0301}\" width 0 {fg=196 bg=12 underline=2 link=1}, resumed \"\\u{0301}\" width 0 {fg=196 bg=12 underline=2 link=2}",
-          "probe 1 links[2]: live none, resumed \";;│\"",
-          "probe 2 active.visible[3][2]: live \"\\u{0301}\" width 0 {fg=196 bg=12 underline=2 link=1}, resumed \"\\u{0301}\" width 0 {fg=196 bg=12 underline=2 link=2}",
-          "probe 2 links[2]: live none, resumed \";;│\"",
-          "probe 3 active.visible[0][10]: live \"x\" {link=1}, resumed \"x\" {link=2}",
-          "probe 3 active.visible[3][2]: live \"\\u{0301}\" width 0 {fg=196 bg=12 underline=2 link=1}, resumed \"\\u{0301}\" width 0 {fg=196 bg=12 underline=2 link=2}",
-          "probe 3 links[2]: live none, resumed \";;│\"",
-          "probe 4 active.visible[0][10]: live \"x\" {link=1}, resumed \"x\" {link=2}",
-          "probe 4 active.visible[1][0]: live \"q\" {link=1}, resumed \"q\" {link=2}",
-          "probe 4 active.visible[3][2]: live \"\\u{0301}\" width 0 {fg=196 bg=12 underline=2 link=1}, resumed \"\\u{0301}\" width 0 {fg=196 bg=12 underline=2 link=2}",
-          "probe 4 links[2]: live none, resumed \";;│\"",
-          "probe 5 active.visible[0][10]: live \"x\" {link=1}, resumed \"x\" {link=2}",
-          "probe 5 active.visible[1][0]: live \"q\" {link=1}, resumed \"q\" {link=2}",
-          "probe 5 active.visible[3][2]: live \"\\u{0301}\" width 0 {fg=196 bg=12 underline=2 link=1}, resumed \"\\u{0301}\" width 0 {fg=196 bg=12 underline=2 link=2}",
-          "probe 5 links[2]: live none, resumed \";;│\"",
-          "probe 6 active.visible[0][10]: live \"x\" {link=1}, resumed \"x\" {link=2}",
-          "probe 6 active.visible[1][0]: live \"q\" {link=1}, resumed \"q\" {link=2}",
-          "probe 6 active.visible[3][2]: live \"\\u{0301}\" width 0 {fg=196 bg=12 underline=2 link=1}, resumed \"\\u{0301}\" width 0 {fg=196 bg=12 underline=2 link=2}",
-          "probe 6 active.visible[4][0]: live \"x\" {link=1}, resumed \"x\" {link=2}",
-          "probe 6 links[2]: live none, resumed \";;│\"",
-          "probe 7 active.visible[0][10]: live \"x\" {link=1}, resumed \"x\" {link=2}",
-          "probe 7 active.visible[1][0]: live \"q\" {link=1}, resumed \"q\" {link=2}",
-          "probe 7 active.visible[3][2]: live \"\\u{0301}\" width 0 {fg=196 bg=12 underline=2 link=1}, resumed \"\\u{0301}\" width 0 {fg=196 bg=12 underline=2 link=2}",
-          "probe 7 active.visible[4][0]: live \"x\" {link=1}, resumed \"x\" {link=2}",
-          "probe 7 links[2]: live none, resumed \";;│\"",
-          "probe 8 active.visible[0][10]: live \"x\" {link=1}, resumed \"x\" {link=2}",
-          "probe 8 active.visible[1][0]: live \"q\" {link=1}, resumed \"q\" {link=2}",
-          "probe 8 active.visible[3][2]: live \"\\u{0301}\" width 0 {fg=196 bg=12 underline=2 link=1}, resumed \"\\u{0301}\" width 0 {fg=196 bg=12 underline=2 link=2}",
-          "probe 8 active.visible[4][0]: live \"x\" {link=1}, resumed \"x\" {link=2}",
-          "probe 8 links[2]: live none, resumed \";;│\"",
-          "probe 9 active.visible[0][10]: live \"x\" {link=1}, resumed \"x\" {link=2}",
-          "probe 9 active.visible[1][0]: live \"q\" {link=1}, resumed \"q\" {link=2}",
-          "probe 9 active.visible[3][2]: live \"\\u{0301}\" width 0 {fg=196 bg=12 underline=2 link=1}, resumed \"\\u{0301}\" width 0 {fg=196 bg=12 underline=2 link=2}",
-          "probe 9 active.visible[4][0]: live \"x\" {link=1}, resumed \"x\" {link=2}",
-          "probe 9 links[2]: live none, resumed \";;│\""
-        ]
-      }
-    ]
-  },
   "stream 114": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "4",
         "at": "replay",
         "differences": [
-          "normal.visible[4][2]: live \"＿\" width 2 {fg=196 bg=22 link=1}, resumed \"＿\" width 2 {fg=196 bg=22 link=2}",
-          "links[2]: live none, resumed \";;git\"",
           "probe 6 active.visible[1][4]: live \"x\" {fg=4 bg=22 link=1}, resumed \"x\" {fg=4 bg=22 link=2}",
-          "probe 6 active.visible[4][2]: live \"＿\" width 2 {fg=196 bg=22 link=1}, resumed \"＿\" width 2 {fg=196 bg=22 link=3}",
           "probe 6 links[2]: live none, resumed \";;git\"",
-          "probe 6 links[3]: live none, resumed \";;git\"",
           "probe 7 active.visible[1][4]: live \"x\" {fg=4 bg=22 link=1}, resumed \"x\" {fg=4 bg=22 link=2}",
-          "probe 7 active.visible[4][2]: live \"＿\" width 2 {fg=196 bg=22 link=1}, resumed \"＿\" width 2 {fg=196 bg=22 link=3}",
           "probe 7 links[2]: live none, resumed \";;git\"",
-          "probe 7 links[3]: live none, resumed \";;git\"",
           "probe 8 active.visible[1][4]: live \"x\" {fg=4 bg=22 link=1}, resumed \"x\" {fg=4 bg=22 link=2}",
-          "probe 8 active.visible[4][2]: live \"＿\" width 2 {fg=196 bg=22 link=1}, resumed \"＿\" width 2 {fg=196 bg=22 link=3}",
           "probe 8 links[2]: live none, resumed \";;git\"",
-          "probe 8 links[3]: live none, resumed \";;git\"",
           "probe 9 active.visible[1][4]: live \"x\" {fg=4 bg=22 link=1}, resumed \"x\" {fg=4 bg=22 link=2}",
-          "probe 9 active.visible[4][2]: live \"＿\" width 2 {fg=196 bg=22 link=1}, resumed \"＿\" width 2 {fg=196 bg=22 link=3}",
-          "probe 9 links[2]: live none, resumed \";;git\"",
-          "probe 9 links[3]: live none, resumed \";;git\""
-        ]
-      }
-    ]
-  },
-  "stream 116": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
-    "thrush": [
-      {
-        "after steps": "11",
-        "at": "replay",
-        "differences": [
-          "probe 1 active.visible[2][3]: live \"\\u{0301}\" width 0 {fg=11 bg=2 blink overline link=1}, resumed \"\\u{0301}\" width 0 {fg=11 bg=2 blink overline link=2}",
-          "probe 1 links[2]: live none, resumed \";;git\"",
-          "probe 2 active.visible[2][3]: live \"\\u{0301}\" width 0 {fg=11 bg=2 blink overline link=1}, resumed \"\\u{0301}\" width 0 {fg=11 bg=2 blink overline link=2}",
-          "probe 2 links[2]: live none, resumed \";;git\"",
-          "probe 3 active.visible[1][0]: live \"0\" {fg=11 bg=2 blink overline link=1}, resumed \"0\" {fg=11 bg=2 blink overline link=2}",
-          "probe 3 links[2]: live none, resumed \";;git\""
+          "probe 9 links[2]: live none, resumed \";;git\""
         ]
       }
     ]
   },
   "stream 134": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "10",
@@ -1230,7 +1157,7 @@
     ]
   },
   "stream 143": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "13",
@@ -1262,88 +1189,8 @@
       }
     ]
   },
-  "stream 150": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
-    "thrush": [
-      {
-        "after steps": "3",
-        "at": "replay",
-        "differences": [
-          "probe 1 active.visible[9][1]: live \"a\" {bg=2 link=2}, resumed \"a\" {bg=2 link=3}",
-          "probe 1 links[3]: live none, resumed \";;ls\"",
-          "probe 2 active.visible[9][2]: live \"r\" {bg=2 link=2}, resumed \"r\" {bg=2 link=3}",
-          "probe 2 links[3]: live none, resumed \";;ls\"",
-          "probe 3 active.visible[9][2]: live \"r\" {bg=2 link=2}, resumed \"r\" {bg=2 link=3}",
-          "probe 3 links[3]: live none, resumed \";;ls\"",
-          "probe 4 active.visible[9][2]: live \"r\" {bg=2 link=2}, resumed \"r\" {bg=2 link=3}",
-          "probe 4 links[3]: live none, resumed \";;ls\"",
-          "probe 5 active.visible[9][2]: live \"r\" {bg=2 link=2}, resumed \"r\" {bg=2 link=3}",
-          "probe 5 links[3]: live none, resumed \";;ls\"",
-          "probe 6 active.visible[9][2]: live \"r\" {bg=2 link=2}, resumed \"r\" {bg=2 link=3}",
-          "probe 6 links[3]: live none, resumed \";;ls\"",
-          "probe 7 active.visible[9][2]: live \"r\" {bg=2 link=2}, resumed \"r\" {bg=2 link=3}",
-          "probe 7 links[3]: live none, resumed \";;ls\"",
-          "probe 8 active.visible[9][5]: live \"n\" {bg=2 link=2}, resumed \"n\" {bg=2 link=3}",
-          "probe 8 links[3]: live none, resumed \";;ls\"",
-          "probe 9 active.visible[9][5]: live \"n\" {bg=2 link=2}, resumed \"n\" {bg=2 link=3}",
-          "probe 9 links[3]: live none, resumed \";;ls\""
-        ]
-      }
-    ]
-  },
-  "stream 154": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
-    "thrush": [
-      {
-        "after steps": "8",
-        "at": "replay",
-        "differences": [
-          "active.visible[1][30]: live \"s\" {bg=2 bold dim blink link=1}, resumed \"s\" {bg=2 bold dim blink link=2}",
-          "active.visible[2][0]: live \"t\" {bg=2 bold dim blink link=1}, resumed \"t\" {bg=2 bold dim blink link=2}",
-          "links[2]: live none, resumed \";;…\"",
-          "links[3]: live none, resumed \";;…\"",
-          "probe 1 active.visible[1][30]: live \"s\" {bg=2 bold dim blink link=1}, resumed \"s\" {bg=2 bold dim blink link=2}",
-          "probe 1 active.visible[2][0]: live \"t\" {bg=2 bold dim blink link=1}, resumed \"t\" {bg=2 bold dim blink link=2}",
-          "probe 1 links[2]: live none, resumed \";;…\"",
-          "probe 1 links[3]: live none, resumed \";;…\"",
-          "probe 2 active.visible[1][30]: live \"s\" {bg=2 bold dim blink link=1}, resumed \"s\" {bg=2 bold dim blink link=2}",
-          "probe 2 active.visible[2][0]: live \"t\" {bg=2 bold dim blink link=1}, resumed \"t\" {bg=2 bold dim blink link=2}",
-          "probe 2 links[2]: live none, resumed \";;…\"",
-          "probe 2 links[3]: live none, resumed \";;…\"",
-          "probe 3 active.visible[1][24]: live \"…\" {bg=2 bold dim blink link=1}, resumed \"…\" {bg=2 bold dim blink link=2}",
-          "probe 3 active.visible[2][0]: live \"t\" {bg=2 bold dim blink link=1}, resumed \"t\" {bg=2 bold dim blink link=3}",
-          "probe 3 links[2]: live none, resumed \";;…\"",
-          "probe 3 links[3]: live none, resumed \";;…\"",
-          "probe 4 active.visible[1][24]: live \"…\" {bg=2 bold dim blink link=1}, resumed \"…\" {bg=2 bold dim blink link=2}",
-          "probe 4 active.visible[2][0]: live \"t\" {bg=2 bold dim blink link=1}, resumed \"t\" {bg=2 bold dim blink link=3}",
-          "probe 4 links[2]: live none, resumed \";;…\"",
-          "probe 4 links[3]: live none, resumed \";;…\"",
-          "probe 5 active.visible[1][24]: live \"…\" {bg=2 bold dim blink link=1}, resumed \"…\" {bg=2 bold dim blink link=2}",
-          "probe 5 active.visible[2][0]: live \"t\" {bg=2 bold dim blink link=1}, resumed \"t\" {bg=2 bold dim blink link=3}",
-          "probe 5 links[2]: live none, resumed \";;…\"",
-          "probe 5 links[3]: live none, resumed \";;…\"",
-          "probe 6 active.visible[1][24]: live \"…\" {bg=2 bold dim blink link=1}, resumed \"…\" {bg=2 bold dim blink link=2}",
-          "probe 6 active.visible[2][1]: live \"t\" {bg=2 bold dim blink link=1}, resumed \"t\" {bg=2 bold dim blink link=3}",
-          "probe 6 links[2]: live none, resumed \";;…\"",
-          "probe 6 links[3]: live none, resumed \";;…\"",
-          "probe 7 active.visible[1][24]: live \"…\" {bg=2 bold dim blink link=1}, resumed \"…\" {bg=2 bold dim blink link=2}",
-          "probe 7 active.visible[2][2]: live \"t\" {bg=2 bold dim blink link=1}, resumed \"t\" {bg=2 bold dim blink link=3}",
-          "probe 7 links[2]: live none, resumed \";;…\"",
-          "probe 7 links[3]: live none, resumed \";;…\"",
-          "probe 8 active.visible[1][24]: live \"…\" {bg=2 bold dim blink link=1}, resumed \"…\" {bg=2 bold dim blink link=2}",
-          "probe 8 active.visible[2][6]: live \"t\" {bg=2 bold dim blink link=1}, resumed \"t\" {bg=2 bold dim blink link=3}",
-          "probe 8 links[2]: live none, resumed \";;…\"",
-          "probe 8 links[3]: live none, resumed \";;…\"",
-          "probe 9 active.visible[1][24]: live \"…\" {bg=2 bold dim blink link=1}, resumed \"…\" {bg=2 bold dim blink link=2}",
-          "probe 9 active.visible[2][6]: live \"t\" {bg=2 bold dim blink link=1}, resumed \"t\" {bg=2 bold dim blink link=3}",
-          "probe 9 links[2]: live none, resumed \";;…\"",
-          "probe 9 links[3]: live none, resumed \";;…\""
-        ]
-      }
-    ]
-  },
   "stream 156": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "5",
@@ -1375,68 +1222,6 @@
       }
     ]
   },
-  "stream 162": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
-    "thrush": [
-      {
-        "after steps": "7",
-        "at": "replay",
-        "differences": [
-          "active.visible[6][34]: live \"g\" {bg=2 link=1}, resumed \"g\" {bg=2 link=2}",
-          "active.visible[7][0]: live \" \" {bg=2 link=1}, resumed \" \" {bg=2 link=2}",
-          "active.visible[8][0]: live \"x\" {bg=2 dim link=1}, resumed \"x\" {bg=2 dim link=2}",
-          "links[2]: live none, resumed \";;ls\"",
-          "probe 1 active.visible[6][34]: live \"g\" {bg=2 link=1}, resumed \"g\" {bg=2 link=2}",
-          "probe 1 active.visible[7][0]: live \" \" {bg=2 link=1}, resumed \" \" {bg=2 link=2}",
-          "probe 1 active.visible[8][0]: live \"x\" {bg=2 dim link=1}, resumed \"x\" {bg=2 dim link=2}",
-          "probe 1 active.visible[9][24]: live \"\\u{0301}\" width 0 {bg=2 dim link=1}, resumed \"\\u{0301}\" width 0 {bg=2 dim link=3}",
-          "probe 1 links[2]: live none, resumed \";;ls\"",
-          "probe 1 links[3]: live none, resumed \";;ls\"",
-          "probe 2 active.visible[6][34]: live \"g\" {bg=2 link=1}, resumed \"g\" {bg=2 link=2}",
-          "probe 2 active.visible[7][0]: live \" \" {bg=2 link=1}, resumed \" \" {bg=2 link=2}",
-          "probe 2 active.visible[8][0]: live \"x\" {bg=2 dim link=1}, resumed \"x\" {bg=2 dim link=2}",
-          "probe 2 active.visible[9][24]: live \"\\u{0301}\" width 0 {bg=2 dim link=1}, resumed \"\\u{0301}\" width 0 {bg=2 dim link=3}",
-          "probe 2 links[2]: live none, resumed \";;ls\"",
-          "probe 2 links[3]: live none, resumed \";;ls\"",
-          "probe 3 active.visible[6][5]: live \"n\" {bg=2 link=1}, resumed \"n\" {bg=2 link=2}",
-          "probe 3 active.visible[7][0]: live \" \" {bg=2 link=1}, resumed \" \" {bg=2 link=3}",
-          "probe 3 active.visible[8][0]: live \"x\" {bg=2 dim link=1}, resumed \"x\" {bg=2 dim link=3}",
-          "probe 3 links[2]: live none, resumed \";;ls\"",
-          "probe 3 links[3]: live none, resumed \";;ls\"",
-          "probe 4 active.visible[6][5]: live \"n\" {bg=2 link=1}, resumed \"n\" {bg=2 link=2}",
-          "probe 4 active.visible[7][0]: live \" \" {bg=2 link=1}, resumed \" \" {bg=2 link=3}",
-          "probe 4 active.visible[8][0]: live \"x\" {bg=2 dim link=1}, resumed \"x\" {bg=2 dim link=3}",
-          "probe 4 links[2]: live none, resumed \";;ls\"",
-          "probe 4 links[3]: live none, resumed \";;ls\"",
-          "probe 5 active.visible[6][5]: live \"n\" {bg=2 link=1}, resumed \"n\" {bg=2 link=2}",
-          "probe 5 active.visible[7][0]: live \" \" {bg=2 link=1}, resumed \" \" {bg=2 link=3}",
-          "probe 5 active.visible[8][0]: live \"x\" {bg=2 dim link=1}, resumed \"x\" {bg=2 dim link=3}",
-          "probe 5 links[2]: live none, resumed \";;ls\"",
-          "probe 5 links[3]: live none, resumed \";;ls\"",
-          "probe 6 active.visible[6][5]: live \"n\" {bg=2 link=1}, resumed \"n\" {bg=2 link=2}",
-          "probe 6 active.visible[7][0]: live \" \" {bg=2 link=1}, resumed \" \" {bg=2 link=3}",
-          "probe 6 active.visible[8][0]: live \"x\" {bg=2 dim link=1}, resumed \"x\" {bg=2 dim link=3}",
-          "probe 6 links[2]: live none, resumed \";;ls\"",
-          "probe 6 links[3]: live none, resumed \";;ls\"",
-          "probe 7 active.visible[6][5]: live \"n\" {bg=2 link=1}, resumed \"n\" {bg=2 link=2}",
-          "probe 7 active.visible[7][0]: live \" \" {bg=2 link=1}, resumed \" \" {bg=2 link=3}",
-          "probe 7 active.visible[8][0]: live \"x\" {bg=2 dim link=1}, resumed \"x\" {bg=2 dim link=3}",
-          "probe 7 links[2]: live none, resumed \";;ls\"",
-          "probe 7 links[3]: live none, resumed \";;ls\"",
-          "probe 8 active.visible[6][5]: live \"n\" {bg=2 link=1}, resumed \"n\" {bg=2 link=2}",
-          "probe 8 active.visible[7][0]: live \" \" {bg=2 link=1}, resumed \" \" {bg=2 link=3}",
-          "probe 8 active.visible[8][0]: live \"x\" {bg=2 dim link=1}, resumed \"x\" {bg=2 dim link=3}",
-          "probe 8 links[2]: live none, resumed \";;ls\"",
-          "probe 8 links[3]: live none, resumed \";;ls\"",
-          "probe 9 active.visible[6][5]: live \"n\" {bg=2 link=1}, resumed \"n\" {bg=2 link=2}",
-          "probe 9 active.visible[7][0]: live \" \" {bg=2 link=1}, resumed \" \" {bg=2 link=3}",
-          "probe 9 active.visible[8][0]: live \"x\" {bg=2 dim link=1}, resumed \"x\" {bg=2 dim link=3}",
-          "probe 9 links[2]: live none, resumed \";;ls\"",
-          "probe 9 links[3]: live none, resumed \";;ls\""
-        ]
-      }
-    ]
-  },
   "stream 181": {
     "reason": "Without autowrap, a mark after a wide character that doesn't fit at the last column joins the cell before the cursor, as in the reference. Here that cell is empty, and the zero-width joiner fills it with width 1. A replay prints the joiner as a cell of its own, with width 0. Only the width differs, and neither shows anything.",
     "thrush": [
@@ -1459,7 +1244,7 @@
     ]
   },
   "stream 183": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "2",
@@ -1488,7 +1273,7 @@
     ]
   },
   "stream 192": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "2",
@@ -1623,7 +1408,7 @@
     ]
   },
   "stream 224": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "0",
@@ -1677,102 +1462,8 @@
       }
     ]
   },
-  "stream 226": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
-    "thrush": [
-      {
-        "after steps": "3",
-        "at": "replay",
-        "differences": [
-          "active.visible[7][0]: live \"x\" {fg=196 link=1}, resumed \"x\" {fg=196 link=2}",
-          "active.visible[8][0]: live \"0\" {fg=196 link=1}, resumed \"0\" {fg=196 link=3}",
-          "links[2]: live none, resumed \";;→\"",
-          "links[3]: live none, resumed \";;→\"",
-          "probe 1 active.visible[7][0]: live \"x\" {fg=196 link=1}, resumed \"x\" {fg=196 link=2}",
-          "probe 1 active.visible[8][0]: live \"0\" {fg=196 link=1}, resumed \"0\" {fg=196 link=3}",
-          "probe 1 links[2]: live none, resumed \";;→\"",
-          "probe 1 links[3]: live none, resumed \";;→\"",
-          "probe 2 active.visible[7][0]: live \"x\" {fg=196 link=1}, resumed \"x\" {fg=196 link=2}",
-          "probe 2 active.visible[8][0]: live \"0\" {fg=196 link=1}, resumed \"0\" {fg=196 link=3}",
-          "probe 2 links[2]: live none, resumed \";;→\"",
-          "probe 2 links[3]: live none, resumed \";;→\"",
-          "probe 3 active.visible[6][3]: live \"m\" {link=1}, resumed \"m\" {link=2}",
-          "probe 3 active.visible[7][0]: live \"x\" {fg=196 link=1}, resumed \"x\" {fg=196 link=3}",
-          "probe 3 links[2]: live none, resumed \";;→\"",
-          "probe 3 links[3]: live none, resumed \";;→\"",
-          "probe 4 active.visible[6][3]: live \"m\" {link=1}, resumed \"m\" {link=2}",
-          "probe 4 active.visible[7][0]: live \"x\" {fg=196 link=1}, resumed \"x\" {fg=196 link=3}",
-          "probe 4 links[2]: live none, resumed \";;→\"",
-          "probe 4 links[3]: live none, resumed \";;→\"",
-          "probe 5 active.visible[6][3]: live \"m\" {link=1}, resumed \"m\" {link=2}",
-          "probe 5 active.visible[7][0]: live \"x\" {fg=196 link=1}, resumed \"x\" {fg=196 link=3}",
-          "probe 5 links[2]: live none, resumed \";;→\"",
-          "probe 5 links[3]: live none, resumed \";;→\"",
-          "probe 6 active.visible[6][3]: live \"m\" {link=1}, resumed \"m\" {link=2}",
-          "probe 6 active.visible[7][0]: live \"x\" {fg=196 link=1}, resumed \"x\" {fg=196 link=3}",
-          "probe 6 links[2]: live none, resumed \";;→\"",
-          "probe 6 links[3]: live none, resumed \";;→\"",
-          "probe 7 active.visible[6][3]: live \"m\" {link=1}, resumed \"m\" {link=2}",
-          "probe 7 active.visible[7][0]: live \"x\" {fg=196 link=1}, resumed \"x\" {fg=196 link=3}",
-          "probe 7 links[2]: live none, resumed \";;→\"",
-          "probe 7 links[3]: live none, resumed \";;→\"",
-          "probe 8 active.visible[6][3]: live \"m\" {link=1}, resumed \"m\" {link=2}",
-          "probe 8 active.visible[7][0]: live \"x\" {fg=196 link=1}, resumed \"x\" {fg=196 link=3}",
-          "probe 8 links[2]: live none, resumed \";;→\"",
-          "probe 8 links[3]: live none, resumed \";;→\"",
-          "probe 9 active.visible[6][3]: live \"m\" {link=1}, resumed \"m\" {link=2}",
-          "probe 9 active.visible[7][0]: live \"x\" {fg=196 link=1}, resumed \"x\" {fg=196 link=3}",
-          "probe 9 links[2]: live none, resumed \";;→\"",
-          "probe 9 links[3]: live none, resumed \";;→\""
-        ]
-      }
-    ]
-  },
-  "stream 263": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
-    "thrush": [
-      {
-        "after steps": "4",
-        "at": "replay",
-        "differences": [
-          "active.visible[4][2]: live \"x\" {fg=11 bg=#c86400 overline link=1}, resumed \"x\" {fg=11 bg=#c86400 overline link=2}",
-          "links[2]: live none, resumed \";;Sources\"",
-          "probe 1 active.visible[4][2]: live \"x\" {fg=11 bg=#c86400 overline link=1}, resumed \"x\" {fg=11 bg=#c86400 overline link=2}",
-          "probe 1 links[2]: live none, resumed \";;Sources\"",
-          "probe 2 active.visible[4][2]: live \"x\" {fg=11 bg=#c86400 overline link=1}, resumed \"x\" {fg=11 bg=#c86400 overline link=2}",
-          "probe 2 links[2]: live none, resumed \";;Sources\"",
-          "probe 3 active.visible[1][4]: live \"w\" {fg=11 bg=#c86400 link=1}, resumed \"w\" {fg=11 bg=#c86400 link=2}",
-          "probe 3 active.visible[3][11]: live \"x\" {fg=11 bg=#c86400 overline link=1}, resumed \"x\" {fg=11 bg=#c86400 overline link=2}",
-          "probe 3 active.visible[4][0]: live \"x\" {fg=11 bg=#c86400 overline link=1}, resumed \"x\" {fg=11 bg=#c86400 overline link=2}",
-          "probe 3 links[2]: live none, resumed \";;Sources\"",
-          "probe 4 active.visible[1][4]: live \"w\" {fg=11 bg=#c86400 link=1}, resumed \"w\" {fg=11 bg=#c86400 link=2}",
-          "probe 4 active.visible[3][11]: live \"x\" {fg=11 bg=#c86400 overline link=1}, resumed \"x\" {fg=11 bg=#c86400 overline link=2}",
-          "probe 4 active.visible[4][0]: live \"x\" {fg=11 bg=#c86400 overline link=1}, resumed \"x\" {fg=11 bg=#c86400 overline link=2}",
-          "probe 4 links[2]: live none, resumed \";;Sources\"",
-          "probe 5 active.visible[1][4]: live \"w\" {fg=11 bg=#c86400 link=1}, resumed \"w\" {fg=11 bg=#c86400 link=2}",
-          "probe 5 active.visible[3][11]: live \"x\" {fg=11 bg=#c86400 overline link=1}, resumed \"x\" {fg=11 bg=#c86400 overline link=2}",
-          "probe 5 active.visible[4][0]: live \"x\" {fg=11 bg=#c86400 overline link=1}, resumed \"x\" {fg=11 bg=#c86400 overline link=2}",
-          "probe 5 links[2]: live none, resumed \";;Sources\"",
-          "probe 6 active.visible[1][4]: live \"w\" {fg=11 bg=#c86400 link=1}, resumed \"w\" {fg=11 bg=#c86400 link=2}",
-          "probe 6 active.visible[3][11]: live \"x\" {fg=11 bg=#c86400 overline link=1}, resumed \"x\" {fg=11 bg=#c86400 overline link=2}",
-          "probe 6 active.visible[4][1]: live \"x\" {fg=11 bg=#c86400 overline link=1}, resumed \"x\" {fg=11 bg=#c86400 overline link=2}",
-          "probe 6 links[2]: live none, resumed \";;Sources\"",
-          "probe 7 active.visible[1][4]: live \"w\" {fg=11 bg=#c86400 link=1}, resumed \"w\" {fg=11 bg=#c86400 link=2}",
-          "probe 7 active.visible[3][11]: live \"x\" {fg=11 bg=#c86400 overline link=1}, resumed \"x\" {fg=11 bg=#c86400 overline link=2}",
-          "probe 7 active.visible[4][1]: live \"x\" {fg=11 bg=#c86400 overline link=1}, resumed \"x\" {fg=11 bg=#c86400 overline link=2}",
-          "probe 7 links[2]: live none, resumed \";;Sources\"",
-          "probe 8 active.visible[1][4]: live \"w\" {fg=11 bg=#c86400 link=1}, resumed \"w\" {fg=11 bg=#c86400 link=2}",
-          "probe 8 active.visible[3][11]: live \"x\" {fg=11 bg=#c86400 overline link=1}, resumed \"x\" {fg=11 bg=#c86400 overline link=2}",
-          "probe 8 links[2]: live none, resumed \";;Sources\"",
-          "probe 9 active.visible[1][4]: live \"w\" {fg=11 bg=#c86400 link=1}, resumed \"w\" {fg=11 bg=#c86400 link=2}",
-          "probe 9 active.visible[3][11]: live \"x\" {fg=11 bg=#c86400 overline link=1}, resumed \"x\" {fg=11 bg=#c86400 overline link=2}",
-          "probe 9 links[2]: live none, resumed \";;Sources\""
-        ]
-      }
-    ]
-  },
   "stream 274": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "1",
@@ -1826,77 +1517,8 @@
       }
     ]
   },
-  "stream 287": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
-    "thrush": [
-      {
-        "after steps": "5",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][0]: live \"s\" {bg=22 link=1}, resumed \"s\" {bg=22 link=2}",
-          "active.visible[3][0]: live \"e\" {bg=22 link=1}, resumed \"e\" {bg=22 link=3}",
-          "links[2]: live none, resumed \";;└─\"",
-          "links[3]: live none, resumed \";;└─\"",
-          "probe 1 active.visible[0][1]: live \"S\" {bg=22 link=1}, resumed \"S\" {bg=22 link=2}",
-          "probe 1 active.visible[2][0]: live \"s\" {bg=22 link=1}, resumed \"s\" {bg=22 link=3}",
-          "probe 1 active.visible[3][0]: live \"e\" {bg=22 link=1}, resumed \"e\" {bg=22 link=4}",
-          "probe 1 links[2]: live none, resumed \";;└─\"",
-          "probe 1 links[3]: live none, resumed \";;└─\"",
-          "probe 1 links[4]: live none, resumed \";;└─\"",
-          "probe 2 active.visible[0][2]: live \"o\" {bg=22 link=1}, resumed \"o\" {bg=22 link=2}",
-          "probe 2 active.visible[2][0]: live \"s\" {bg=22 link=1}, resumed \"s\" {bg=22 link=3}",
-          "probe 2 active.visible[3][0]: live \"e\" {bg=22 link=1}, resumed \"e\" {bg=22 link=4}",
-          "probe 2 links[2]: live none, resumed \";;└─\"",
-          "probe 2 links[3]: live none, resumed \";;└─\"",
-          "probe 2 links[4]: live none, resumed \";;└─\"",
-          "probe 3 active.visible[0][2]: live \"o\" {bg=22 link=1}, resumed \"o\" {bg=22 link=2}",
-          "probe 3 active.visible[2][0]: live \"s\" {bg=22 link=1}, resumed \"s\" {bg=22 link=3}",
-          "probe 3 active.visible[3][0]: live \"e\" {bg=22 link=1}, resumed \"e\" {bg=22 link=4}",
-          "probe 3 links[2]: live none, resumed \";;└─\"",
-          "probe 3 links[3]: live none, resumed \";;└─\"",
-          "probe 3 links[4]: live none, resumed \";;└─\"",
-          "probe 4 active.visible[0][5]: live \"c\" {bg=22 link=1}, resumed \"c\" {bg=22 link=2}",
-          "probe 4 active.visible[2][0]: live \"s\" {bg=22 link=1}, resumed \"s\" {bg=22 link=3}",
-          "probe 4 active.visible[3][0]: live \"e\" {bg=22 link=1}, resumed \"e\" {bg=22 link=4}",
-          "probe 4 links[2]: live none, resumed \";;└─\"",
-          "probe 4 links[3]: live none, resumed \";;└─\"",
-          "probe 4 links[4]: live none, resumed \";;└─\"",
-          "probe 5 active.visible[0][5]: live \"c\" {bg=22 link=1}, resumed \"c\" {bg=22 link=2}",
-          "probe 5 active.visible[2][0]: live \"s\" {bg=22 link=1}, resumed \"s\" {bg=22 link=3}",
-          "probe 5 active.visible[3][0]: live \"e\" {bg=22 link=1}, resumed \"e\" {bg=22 link=4}",
-          "probe 5 links[2]: live none, resumed \";;└─\"",
-          "probe 5 links[3]: live none, resumed \";;└─\"",
-          "probe 5 links[4]: live none, resumed \";;└─\"",
-          "probe 6 active.visible[0][5]: live \"c\" {bg=22 link=1}, resumed \"c\" {bg=22 link=2}",
-          "probe 6 active.visible[2][0]: live \"s\" {bg=22 link=1}, resumed \"s\" {bg=22 link=3}",
-          "probe 6 active.visible[3][0]: live \"e\" {bg=22 link=1}, resumed \"e\" {bg=22 link=4}",
-          "probe 6 links[2]: live none, resumed \";;└─\"",
-          "probe 6 links[3]: live none, resumed \";;└─\"",
-          "probe 6 links[4]: live none, resumed \";;└─\"",
-          "probe 7 active.visible[0][5]: live \"c\" {bg=22 link=1}, resumed \"c\" {bg=22 link=2}",
-          "probe 7 active.visible[2][0]: live \"s\" {bg=22 link=1}, resumed \"s\" {bg=22 link=3}",
-          "probe 7 active.visible[3][0]: live \"e\" {bg=22 link=1}, resumed \"e\" {bg=22 link=4}",
-          "probe 7 links[2]: live none, resumed \";;└─\"",
-          "probe 7 links[3]: live none, resumed \";;└─\"",
-          "probe 7 links[4]: live none, resumed \";;└─\"",
-          "probe 8 active.visible[0][5]: live \"c\" {bg=22 link=1}, resumed \"c\" {bg=22 link=2}",
-          "probe 8 active.visible[2][0]: live \"s\" {bg=22 link=1}, resumed \"s\" {bg=22 link=3}",
-          "probe 8 active.visible[3][0]: live \"e\" {bg=22 link=1}, resumed \"e\" {bg=22 link=4}",
-          "probe 8 links[2]: live none, resumed \";;└─\"",
-          "probe 8 links[3]: live none, resumed \";;└─\"",
-          "probe 8 links[4]: live none, resumed \";;└─\"",
-          "probe 9 active.visible[0][5]: live \"c\" {bg=22 link=1}, resumed \"c\" {bg=22 link=2}",
-          "probe 9 active.visible[2][0]: live \"s\" {bg=22 link=1}, resumed \"s\" {bg=22 link=3}",
-          "probe 9 active.visible[3][0]: live \"e\" {bg=22 link=1}, resumed \"e\" {bg=22 link=4}",
-          "probe 9 links[2]: live none, resumed \";;└─\"",
-          "probe 9 links[3]: live none, resumed \";;└─\"",
-          "probe 9 links[4]: live none, resumed \";;└─\""
-        ]
-      }
-    ]
-  },
   "stream 298": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "1 3",
@@ -1945,7 +1567,7 @@
     ]
   },
   "stream 299": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "5",
@@ -1973,29 +1595,8 @@
       }
     ]
   },
-  "stream 320": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
-    "thrush": [
-      {
-        "after steps": "10",
-        "at": "replay",
-        "differences": [
-          "probe 1 active.visible[4][0]: live \"＿\" width 2 {bg=12 underline link=1}, resumed \"＿\" width 2 {bg=12 underline link=2}",
-          "probe 1 links[2]: live none, resumed \";;status\"",
-          "probe 2 active.visible[4][0]: live \"＿\" width 2 {bg=12 underline link=1}, resumed \"＿\" width 2 {bg=12 underline link=2}",
-          "probe 2 links[2]: live none, resumed \";;status\"",
-          "probe 3 active.visible[4][0]: live \"＿\" width 2 {bg=12 underline link=1}, resumed \"＿\" width 2 {bg=12 underline link=2}",
-          "probe 3 links[2]: live none, resumed \";;status\"",
-          "probe 4 active.visible[4][0]: live \"＿\" width 2 {bg=12 underline link=1}, resumed \"＿\" width 2 {bg=12 underline link=2}",
-          "probe 4 links[2]: live none, resumed \";;status\"",
-          "probe 5 active.visible[4][0]: live \"＿\" width 2 {bg=12 underline link=1}, resumed \"＿\" width 2 {bg=12 underline link=2}",
-          "probe 5 links[2]: live none, resumed \";;status\""
-        ]
-      }
-    ]
-  },
   "stream 347": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "5",
@@ -2024,7 +1625,7 @@
     ]
   },
   "stream 349": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "3",
@@ -2107,63 +1708,8 @@
       }
     ]
   },
-  "stream 358": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
-    "thrush": [
-      {
-        "after steps": "6",
-        "at": "replay",
-        "differences": [
-          "probe 1 active.visible[1][3]: live \"\\u{0301}\" width 0 {bg=#c86400 dim italic inverse overline link=1}, resumed \"\\u{0301}\" width 0 {bg=#c86400 dim italic inverse overline link=2}",
-          "probe 1 links[2]: live none, resumed \";;✓\"",
-          "probe 2 active.visible[1][3]: live \"\\u{0301}\" width 0 {bg=#c86400 dim italic inverse overline link=1}, resumed \"\\u{0301}\" width 0 {bg=#c86400 dim italic inverse overline link=2}",
-          "probe 2 links[2]: live none, resumed \";;✓\"",
-          "probe 3 active.visible[0][4]: live \"👩‍\" width 2 {bg=2 inverse overline link=1}, resumed \"👩‍\" width 2 {bg=2 inverse overline link=2}",
-          "probe 3 active.visible[1][0]: live \"n\" {bg=2 inverse overline link=1}, resumed \"n\" {bg=2 inverse overline link=2}",
-          "probe 3 active.visible[2][0]: live \"r\" {inverse link=1}, resumed \"r\" {inverse link=2}",
-          "probe 3 active.visible[3][0]: live \"🇯\" {bg=2 inverse link=1}, resumed \"🇯\" {bg=2 inverse link=2}",
-          "probe 3 active.visible[4][0]: live \"x\" {bg=2 inverse link=1}, resumed \"x\" {bg=2 inverse link=2}",
-          "probe 3 links[2]: live none, resumed \";;✓\"",
-          "probe 4 active.visible[0][6]: live \"💻\" width 2 {bg=2 inverse overline link=1}, resumed \"💻\" width 2 {bg=2 inverse overline link=2}",
-          "probe 4 active.visible[1][0]: live \"n\" {bg=2 inverse overline link=1}, resumed \"n\" {bg=2 inverse overline link=2}",
-          "probe 4 active.visible[2][0]: live \"r\" {inverse link=1}, resumed \"r\" {inverse link=2}",
-          "probe 4 active.visible[3][0]: live \"🇯\" {bg=2 inverse link=1}, resumed \"🇯\" {bg=2 inverse link=2}",
-          "probe 4 active.visible[4][0]: live \"x\" {bg=2 inverse link=1}, resumed \"x\" {bg=2 inverse link=2}",
-          "probe 4 links[2]: live none, resumed \";;✓\"",
-          "probe 5 active.visible[0][6]: live \"💻\" width 2 {bg=2 inverse overline link=1}, resumed \"💻\" width 2 {bg=2 inverse overline link=2}",
-          "probe 5 active.visible[1][0]: live \"n\" {bg=2 inverse overline link=1}, resumed \"n\" {bg=2 inverse overline link=2}",
-          "probe 5 active.visible[2][0]: live \"r\" {inverse link=1}, resumed \"r\" {inverse link=2}",
-          "probe 5 active.visible[3][0]: live \"🇯\" {bg=2 inverse link=1}, resumed \"🇯\" {bg=2 inverse link=2}",
-          "probe 5 active.visible[4][0]: live \"x\" {bg=2 inverse link=1}, resumed \"x\" {bg=2 inverse link=2}",
-          "probe 5 links[2]: live none, resumed \";;✓\"",
-          "probe 6 active.visible[0][6]: live \"💻\" width 2 {bg=2 inverse overline link=1}, resumed \"💻\" width 2 {bg=2 inverse overline link=2}",
-          "probe 6 active.visible[1][0]: live \"n\" {bg=2 inverse overline link=1}, resumed \"n\" {bg=2 inverse overline link=2}",
-          "probe 6 active.visible[2][0]: live \"r\" {inverse link=1}, resumed \"r\" {inverse link=2}",
-          "probe 6 active.visible[3][0]: live \"🇯\" {bg=2 inverse link=1}, resumed \"🇯\" {bg=2 inverse link=2}",
-          "probe 6 active.visible[4][1]: live \"翼\" width 2 {bg=2 inverse overline link=1}, resumed \"翼\" width 2 {bg=2 inverse overline link=2}",
-          "probe 6 links[2]: live none, resumed \";;✓\"",
-          "probe 7 active.visible[0][6]: live \"💻\" width 2 {bg=2 inverse overline link=1}, resumed \"💻\" width 2 {bg=2 inverse overline link=2}",
-          "probe 7 active.visible[1][0]: live \"n\" {bg=2 inverse overline link=1}, resumed \"n\" {bg=2 inverse overline link=2}",
-          "probe 7 active.visible[2][0]: live \"r\" {inverse link=1}, resumed \"r\" {inverse link=2}",
-          "probe 7 active.visible[3][0]: live \"🇯\" {bg=2 inverse link=1}, resumed \"🇯\" {bg=2 inverse link=2}",
-          "probe 7 active.visible[4][1]: live \"翼\" width 2 {bg=2 inverse overline link=1}, resumed \"翼\" width 2 {bg=2 inverse overline link=2}",
-          "probe 7 links[2]: live none, resumed \";;✓\"",
-          "probe 8 active.visible[0][6]: live \"💻\" width 2 {bg=2 inverse overline link=1}, resumed \"💻\" width 2 {bg=2 inverse overline link=2}",
-          "probe 8 active.visible[1][0]: live \"n\" {bg=2 inverse overline link=1}, resumed \"n\" {bg=2 inverse overline link=2}",
-          "probe 8 active.visible[2][0]: live \"r\" {inverse link=1}, resumed \"r\" {inverse link=2}",
-          "probe 8 active.visible[3][0]: live \"🇯\" {bg=2 inverse link=1}, resumed \"🇯\" {bg=2 inverse link=2}",
-          "probe 8 links[2]: live none, resumed \";;✓\"",
-          "probe 9 active.visible[0][6]: live \"💻\" width 2 {bg=2 inverse overline link=1}, resumed \"💻\" width 2 {bg=2 inverse overline link=2}",
-          "probe 9 active.visible[1][0]: live \"n\" {bg=2 inverse overline link=1}, resumed \"n\" {bg=2 inverse overline link=2}",
-          "probe 9 active.visible[2][0]: live \"r\" {inverse link=1}, resumed \"r\" {inverse link=2}",
-          "probe 9 active.visible[3][0]: live \"🇯\" {bg=2 inverse link=1}, resumed \"🇯\" {bg=2 inverse link=2}",
-          "probe 9 links[2]: live none, resumed \";;✓\""
-        ]
-      }
-    ]
-  },
   "stream 359": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "4",
@@ -2204,94 +1750,8 @@
       }
     ]
   },
-  "stream 363": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
-    "thrush": [
-      {
-        "after steps": "6",
-        "at": "replay",
-        "differences": [
-          "active.visible[4][1]: live \"4\" {bg=#c86400 italic blink strikethrough link=1}, resumed \"4\" {bg=#c86400 italic blink strikethrough link=2}",
-          "links[2]: live none, resumed \";;error:\"",
-          "links[3]: live none, resumed \";;error:\"",
-          "probe 1 active.visible[4][1]: live \"4\" {bg=#c86400 italic blink strikethrough link=1}, resumed \"4\" {bg=#c86400 italic blink strikethrough link=2}",
-          "probe 1 links[2]: live none, resumed \";;error:\"",
-          "probe 1 links[3]: live none, resumed \";;error:\"",
-          "probe 2 active.visible[4][1]: live \"4\" {bg=#c86400 italic blink strikethrough link=1}, resumed \"4\" {bg=#c86400 italic blink strikethrough link=2}",
-          "probe 2 links[2]: live none, resumed \";;error:\"",
-          "probe 2 links[3]: live none, resumed \";;error:\"",
-          "probe 3 active.visible[4][1]: live \"4\" {bg=#c86400 italic blink strikethrough link=1}, resumed \"4\" {bg=#c86400 italic blink strikethrough link=2}",
-          "probe 3 links[2]: live none, resumed \";;error:\"",
-          "probe 3 links[3]: live none, resumed \";;error:\"",
-          "probe 4 active.visible[4][1]: live \"4\" {bg=#c86400 italic blink strikethrough link=1}, resumed \"4\" {bg=#c86400 italic blink strikethrough link=2}",
-          "probe 4 links[2]: live none, resumed \";;error:\"",
-          "probe 4 links[3]: live none, resumed \";;error:\"",
-          "probe 5 active.visible[4][1]: live \"4\" {bg=#c86400 italic blink strikethrough link=1}, resumed \"4\" {bg=#c86400 italic blink strikethrough link=2}",
-          "probe 5 links[2]: live none, resumed \";;error:\"",
-          "probe 5 links[3]: live none, resumed \";;error:\"",
-          "probe 6 active.visible[4][1]: live \"4\" {bg=#c86400 italic blink strikethrough link=1}, resumed \"4\" {bg=#c86400 italic blink strikethrough link=2}",
-          "probe 6 links[2]: live none, resumed \";;error:\"",
-          "probe 6 links[3]: live none, resumed \";;error:\"",
-          "probe 7 active.visible[4][1]: live \"4\" {bg=#c86400 italic blink strikethrough link=1}, resumed \"4\" {bg=#c86400 italic blink strikethrough link=2}",
-          "probe 7 links[2]: live none, resumed \";;error:\"",
-          "probe 7 links[3]: live none, resumed \";;error:\"",
-          "probe 8 active.visible[4][10]: live \"\\u{FE0F}\" width 0 {fg=11 bg=#c86400 blink strikethrough link=1}, resumed \"\\u{FE0F}\" width 0 {fg=11 bg=#c86400 blink strikethrough link=2}",
-          "probe 8 links[2]: live none, resumed \";;error:\"",
-          "probe 9 active.visible[4][10]: live \"\\u{FE0F}\" width 0 {fg=11 bg=#c86400 blink strikethrough link=1}, resumed \"\\u{FE0F}\" width 0 {fg=11 bg=#c86400 blink strikethrough link=2}",
-          "probe 9 links[2]: live none, resumed \";;error:\""
-        ]
-      }
-    ]
-  },
-  "stream 375": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
-    "thrush": [
-      {
-        "after steps": "8",
-        "at": "replay",
-        "differences": [
-          "active.visible[5][0]: live \"4\" {link=1}, resumed \"4\" {link=2}",
-          "links[2]: live none, resumed \";;git\"",
-          "probe 1 active.visible[0][33]: live \"\\u{0301}\" width 0 {bg=12 link=1}, resumed \"\\u{0301}\" width 0 {bg=12 link=2}",
-          "probe 1 active.visible[5][0]: live \"4\" {link=1}, resumed \"4\" {link=2}",
-          "probe 1 links[2]: live none, resumed \";;git\"",
-          "probe 2 active.visible[0][33]: live \"\\u{0301}\" width 0 {bg=12 link=1}, resumed \"\\u{0301}\" width 0 {bg=12 link=2}",
-          "probe 2 active.visible[5][0]: live \"4\" {link=1}, resumed \"4\" {link=2}",
-          "probe 2 links[2]: live none, resumed \";;git\"",
-          "probe 3 active.visible[0][33]: live \"\\u{0301}\" width 0 {bg=12 link=1}, resumed \"\\u{0301}\" width 0 {bg=12 link=2}",
-          "probe 3 active.visible[5][0]: live \"4\" {link=1}, resumed \"4\" {link=2}",
-          "probe 3 active.visible[6][9]: live \"x\" {link=1}, resumed \"x\" {link=2}",
-          "probe 3 links[2]: live none, resumed \";;git\"",
-          "probe 4 active.visible[0][33]: live \"\\u{0301}\" width 0 {bg=12 link=1}, resumed \"\\u{0301}\" width 0 {bg=12 link=2}",
-          "probe 4 active.visible[5][0]: live \"4\" {link=1}, resumed \"4\" {link=2}",
-          "probe 4 active.visible[6][9]: live \"x\" {link=1}, resumed \"x\" {link=2}",
-          "probe 4 links[2]: live none, resumed \";;git\"",
-          "probe 5 active.visible[0][33]: live \"\\u{0301}\" width 0 {bg=12 link=1}, resumed \"\\u{0301}\" width 0 {bg=12 link=2}",
-          "probe 5 active.visible[5][0]: live \"4\" {link=1}, resumed \"4\" {link=2}",
-          "probe 5 active.visible[6][9]: live \"x\" {link=1}, resumed \"x\" {link=2}",
-          "probe 5 links[2]: live none, resumed \";;git\"",
-          "probe 6 active.visible[0][33]: live \"\\u{0301}\" width 0 {bg=12 link=1}, resumed \"\\u{0301}\" width 0 {bg=12 link=2}",
-          "probe 6 active.visible[5][0]: live \"4\" {link=1}, resumed \"4\" {link=2}",
-          "probe 6 active.visible[6][0]: live \"x\" {link=1}, resumed \"x\" {link=2}",
-          "probe 6 links[2]: live none, resumed \";;git\"",
-          "probe 7 active.visible[0][33]: live \"\\u{0301}\" width 0 {bg=12 link=1}, resumed \"\\u{0301}\" width 0 {bg=12 link=2}",
-          "probe 7 active.visible[5][0]: live \"4\" {link=1}, resumed \"4\" {link=2}",
-          "probe 7 active.visible[6][0]: live \"x\" {link=1}, resumed \"x\" {link=2}",
-          "probe 7 links[2]: live none, resumed \";;git\"",
-          "probe 8 active.visible[0][33]: live \"\\u{0301}\" width 0 {bg=12 link=1}, resumed \"\\u{0301}\" width 0 {bg=12 link=2}",
-          "probe 8 active.visible[5][0]: live \"4\" {link=1}, resumed \"4\" {link=2}",
-          "probe 8 active.visible[6][0]: live \"x\" {link=1}, resumed \"x\" {link=2}",
-          "probe 8 links[2]: live none, resumed \";;git\"",
-          "probe 9 active.visible[0][33]: live \"\\u{0301}\" width 0 {bg=12 link=1}, resumed \"\\u{0301}\" width 0 {bg=12 link=2}",
-          "probe 9 active.visible[5][0]: live \"4\" {link=1}, resumed \"4\" {link=2}",
-          "probe 9 active.visible[6][0]: live \"x\" {link=1}, resumed \"x\" {link=2}",
-          "probe 9 links[2]: live none, resumed \";;git\""
-        ]
-      }
-    ]
-  },
   "stream 387": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "2",
@@ -2328,107 +1788,8 @@
       }
     ]
   },
-  "stream 388": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
-    "thrush": [
-      {
-        "after steps": "2 3",
-        "at": "replay",
-        "differences": [
-          "active.visible[0][0]: live \"👩‍\" width 2 {bold link=1}, resumed \"👩‍\" width 2 {bold link=2}",
-          "active.visible[1][1]: live \"0\" {bold link=1}, resumed \"0\" {bold link=2}",
-          "active.visible[6][0]: live \"👩‍\" width 2 {bold link=1}, resumed \"👩‍\" width 2 {bold link=2}",
-          "active.visible[7][0]: live \"x\" {bold link=1}, resumed \"x\" {bold link=3}",
-          "links[2]: live none, resumed \";;├──\"",
-          "links[3]: live none, resumed \";;├──\"",
-          "probe 1 active.visible[7][0]: live \"x\" {bold link=1}, resumed \"x\" {bold link=2}",
-          "probe 1 links[2]: live none, resumed \";;├──\"",
-          "probe 2 active.visible[7][0]: live \"x\" {bold link=1}, resumed \"x\" {bold link=2}",
-          "probe 2 links[2]: live none, resumed \";;├──\"",
-          "probe 3 active.visible[0][2]: live \"💻\" width 2 {bold link=1}, resumed \"💻\" width 2 {bold link=2}",
-          "probe 3 active.visible[1][1]: live \"0\" {bold link=1}, resumed \"0\" {bold link=2}",
-          "probe 3 active.visible[6][0]: live \"👩‍\" width 2 {bold link=1}, resumed \"👩‍\" width 2 {bold link=2}",
-          "probe 3 links[2]: live none, resumed \";;├──\"",
-          "probe 4 active.visible[0][5]: live \"E\" {link=1}, resumed \"E\" {link=2}",
-          "probe 4 active.visible[1][1]: live \"0\" {bold link=1}, resumed \"0\" {bold link=2}",
-          "probe 4 active.visible[6][0]: live \"👩‍\" width 2 {bold link=1}, resumed \"👩‍\" width 2 {bold link=2}",
-          "probe 4 links[2]: live none, resumed \";;├──\"",
-          "probe 5 active.visible[0][5]: live \"E\" {link=1}, resumed \"E\" {link=2}",
-          "probe 5 active.visible[1][1]: live \"0\" {bold link=1}, resumed \"0\" {bold link=2}",
-          "probe 5 active.visible[6][0]: live \"👩‍\" width 2 {bold link=1}, resumed \"👩‍\" width 2 {bold link=2}",
-          "probe 5 links[2]: live none, resumed \";;├──\"",
-          "probe 6 active.visible[0][5]: live \"E\" {link=1}, resumed \"E\" {link=2}",
-          "probe 6 active.visible[1][1]: live \"0\" {bold link=1}, resumed \"0\" {bold link=2}",
-          "probe 6 active.visible[6][0]: live \"👩‍\" width 2 {bold link=1}, resumed \"👩‍\" width 2 {bold link=2}",
-          "probe 6 links[2]: live none, resumed \";;├──\"",
-          "probe 7 active.visible[0][5]: live \"E\" {link=1}, resumed \"E\" {link=2}",
-          "probe 7 active.visible[1][1]: live \"0\" {bold link=1}, resumed \"0\" {bold link=2}",
-          "probe 7 active.visible[6][0]: live \"👩‍\" width 2 {bold link=1}, resumed \"👩‍\" width 2 {bold link=2}",
-          "probe 7 links[2]: live none, resumed \";;├──\"",
-          "probe 8 active.visible[0][5]: live \"E\" {link=1}, resumed \"E\" {link=2}",
-          "probe 8 active.visible[1][1]: live \"0\" {bold link=1}, resumed \"0\" {bold link=2}",
-          "probe 8 active.visible[6][0]: live \"👩‍\" width 2 {bold link=1}, resumed \"👩‍\" width 2 {bold link=2}",
-          "probe 8 links[2]: live none, resumed \";;├──\"",
-          "probe 9 active.visible[0][5]: live \"E\" {link=1}, resumed \"E\" {link=2}",
-          "probe 9 active.visible[1][1]: live \"0\" {bold link=1}, resumed \"0\" {bold link=2}",
-          "probe 9 active.visible[6][0]: live \"👩‍\" width 2 {bold link=1}, resumed \"👩‍\" width 2 {bold link=2}",
-          "probe 9 links[2]: live none, resumed \";;├──\""
-        ]
-      },
-      {
-        "after steps": "4 5 6",
-        "at": "replay",
-        "differences": [
-          "active.visible[0][0]: live \"👩‍\" width 2 {bold link=1}, resumed \"👩‍\" width 2 {bold link=2}",
-          "active.visible[1][1]: live \"0\" {bold link=1}, resumed \"0\" {bold link=2}",
-          "active.visible[6][0]: live \"👩‍\" width 2 {bold link=1}, resumed \"👩‍\" width 2 {bold link=2}",
-          "active.visible[7][0]: live \"x\" {bold link=1}, resumed \"x\" {bold link=3}",
-          "links[2]: live none, resumed \";;├──\"",
-          "links[3]: live none, resumed \";;├──\"",
-          "probe 1 active.visible[6][0]: live \"x\" {bold link=1}, resumed \"x\" {bold link=2}",
-          "probe 1 active.visible[7][0]: live \" \" {link=1}, resumed \" \" {link=2}",
-          "probe 1 links[2]: live none, resumed \";;├──\"",
-          "probe 2 active.visible[6][0]: live \"x\" {bold link=1}, resumed \"x\" {bold link=2}",
-          "probe 2 active.visible[7][0]: live \" \" {link=1}, resumed \" \" {link=2}",
-          "probe 2 links[2]: live none, resumed \";;├──\"",
-          "probe 3 active.visible[0][1]: live \"0\" {bold link=1}, resumed \"0\" {bold link=2}",
-          "probe 3 active.visible[5][0]: live \"👩‍\" width 2 {bold link=1}, resumed \"👩‍\" width 2 {bold link=2}",
-          "probe 3 links[2]: live none, resumed \";;├──\"",
-          "probe 4 active.visible[0][5]: live \"0\" {bold link=1}, resumed \"0\" {bold link=2}",
-          "probe 4 active.visible[5][0]: live \"👩‍\" width 2 {bold link=1}, resumed \"👩‍\" width 2 {bold link=2}",
-          "probe 4 links[2]: live none, resumed \";;├──\"",
-          "probe 5 active.visible[0][5]: live \"0\" {bold link=1}, resumed \"0\" {bold link=2}",
-          "probe 5 active.visible[5][0]: live \"👩‍\" width 2 {bold link=1}, resumed \"👩‍\" width 2 {bold link=2}",
-          "probe 5 links[2]: live none, resumed \";;├──\"",
-          "probe 6 active.visible[0][5]: live \"0\" {bold link=1}, resumed \"0\" {bold link=2}",
-          "probe 6 active.visible[5][0]: live \"👩‍\" width 2 {bold link=1}, resumed \"👩‍\" width 2 {bold link=2}",
-          "probe 6 links[2]: live none, resumed \";;├──\"",
-          "probe 7 active.visible[0][5]: live \"0\" {bold link=1}, resumed \"0\" {bold link=2}",
-          "probe 7 active.visible[5][0]: live \"👩‍\" width 2 {bold link=1}, resumed \"👩‍\" width 2 {bold link=2}",
-          "probe 7 links[2]: live none, resumed \";;├──\"",
-          "probe 8 active.visible[0][5]: live \"0\" {bold link=1}, resumed \"0\" {bold link=2}",
-          "probe 8 active.visible[5][0]: live \"👩‍\" width 2 {bold link=1}, resumed \"👩‍\" width 2 {bold link=2}",
-          "probe 8 links[2]: live none, resumed \";;├──\"",
-          "probe 9 active.visible[0][5]: live \"0\" {bold link=1}, resumed \"0\" {bold link=2}",
-          "probe 9 active.visible[5][0]: live \"👩‍\" width 2 {bold link=1}, resumed \"👩‍\" width 2 {bold link=2}",
-          "probe 9 links[2]: live none, resumed \";;├──\""
-        ]
-      },
-      {
-        "after steps": "7",
-        "at": "replay",
-        "differences": [
-          "active.history[1][0]: live \"👩‍\" width 2 {bold link=1}, resumed \"👩‍\" width 2 {bold link=2}",
-          "active.visible[0][1]: live \"0\" {bold link=1}, resumed \"0\" {bold link=2}",
-          "active.visible[1][0]: live \"o\" {link=1}, resumed \"o\" {link=2}",
-          "active.visible[4][0]: live \"→\" {link=1}, resumed \"→\" {link=2}",
-          "links[2]: live none, resumed \";;├──\""
-        ]
-      }
-    ]
-  },
   "stream 39": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "7",
@@ -2458,234 +1819,8 @@
       }
     ]
   },
-  "stream 65": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
-    "thrush": [
-      {
-        "after steps": "3",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][9]: live \"r\" {fg=#0a141e link=1}, resumed \"r\" {fg=#0a141e link=2}",
-          "links[2]: live none, resumed \";;0.2.0\"",
-          "probe 1 active.visible[2][9]: live \"r\" {fg=#0a141e link=1}, resumed \"r\" {fg=#0a141e link=2}",
-          "probe 1 links[2]: live \";;█▉▊\", resumed \";;0.2.0\"",
-          "probe 1 links[3]: live none, resumed \";;█▉▊\"",
-          "probe 2 active.visible[2][9]: live \"r\" {fg=#0a141e link=1}, resumed \"r\" {fg=#0a141e link=2}",
-          "probe 2 links[2]: live \";;█▉▊\", resumed \";;0.2.0\"",
-          "probe 2 links[3]: live none, resumed \";;█▉▊\"",
-          "probe 3 active.visible[2][9]: live \"r\" {fg=#0a141e link=2}, resumed \"r\" {fg=#0a141e link=3}",
-          "probe 3 links[3]: live none, resumed \";;0.2.0\"",
-          "probe 4 active.visible[2][9]: live \"r\" {fg=#0a141e link=2}, resumed \"r\" {fg=#0a141e link=3}",
-          "probe 4 links[3]: live none, resumed \";;0.2.0\"",
-          "probe 5 active.visible[2][9]: live \"r\" {fg=#0a141e link=2}, resumed \"r\" {fg=#0a141e link=3}",
-          "probe 5 links[3]: live none, resumed \";;0.2.0\"",
-          "probe 6 active.visible[2][9]: live \"r\" {fg=#0a141e link=2}, resumed \"r\" {fg=#0a141e link=3}",
-          "probe 6 links[3]: live none, resumed \";;0.2.0\"",
-          "probe 7 active.visible[2][9]: live \"r\" {fg=#0a141e link=2}, resumed \"r\" {fg=#0a141e link=3}",
-          "probe 7 links[3]: live none, resumed \";;0.2.0\"",
-          "probe 8 active.visible[2][9]: live \"r\" {fg=#0a141e link=2}, resumed \"r\" {fg=#0a141e link=3}",
-          "probe 8 links[3]: live none, resumed \";;0.2.0\"",
-          "probe 9 active.visible[2][9]: live \"r\" {fg=#0a141e link=2}, resumed \"r\" {fg=#0a141e link=3}",
-          "probe 9 links[3]: live none, resumed \";;0.2.0\""
-        ]
-      }
-    ]
-  },
-  "stream 7": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
-    "thrush": [
-      {
-        "after steps": "3",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
-          "links[2]: live none, resumed \";;0.2.0\"",
-          "probe 1 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
-          "probe 1 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 2 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
-          "probe 2 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 3 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 3 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 4 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 4 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 5 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 5 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 6 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 6 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 7 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 7 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 8 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 8 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 9 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 9 links[2]: live none, resumed \";;0.2.0\""
-        ]
-      },
-      {
-        "after steps": "4",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
-          "active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
-          "links[2]: live none, resumed \";;0.2.0\"",
-          "probe 1 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
-          "probe 1 active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
-          "probe 1 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 2 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
-          "probe 2 active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
-          "probe 2 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 3 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 3 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 4 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 4 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 5 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 5 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 6 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 6 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 7 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 7 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 8 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 8 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 9 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 9 links[2]: live none, resumed \";;0.2.0\""
-        ]
-      },
-      {
-        "after steps": "5 6",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
-          "active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
-          "active.visible[4][0]: live \"i\" {blink inverse link=1}, resumed \"i\" {blink inverse link=2}",
-          "links[2]: live none, resumed \";;0.2.0\"",
-          "probe 1 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
-          "probe 1 active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
-          "probe 1 active.visible[4][0]: live \"i\" {blink inverse link=1}, resumed \"i\" {blink inverse link=2}",
-          "probe 1 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 2 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
-          "probe 2 active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
-          "probe 2 active.visible[4][0]: live \"i\" {blink inverse link=1}, resumed \"i\" {blink inverse link=2}",
-          "probe 2 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 3 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 3 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 4 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 4 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 5 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 5 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 6 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 6 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 7 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 7 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 8 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 8 links[2]: live none, resumed \";;0.2.0\"",
-          "probe 9 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
-          "probe 9 links[2]: live none, resumed \";;0.2.0\""
-        ]
-      },
-      {
-        "after steps": "8",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
-          "active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
-          "active.visible[4][0]: live \"i\" {blink inverse link=1}, resumed \"i\" {blink inverse link=2}",
-          "links[2]: live \";;naïve\", resumed \";;0.2.0\"",
-          "links[3]: live none, resumed \";;naïve\"",
-          "probe 1 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
-          "probe 1 active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
-          "probe 1 active.visible[4][0]: live \"i\" {blink inverse link=1}, resumed \"i\" {blink inverse link=2}",
-          "probe 1 links[2]: live \";;naïve\", resumed \";;0.2.0\"",
-          "probe 1 links[3]: live none, resumed \";;naïve\"",
-          "probe 2 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
-          "probe 2 active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
-          "probe 2 active.visible[4][0]: live \"i\" {blink inverse link=1}, resumed \"i\" {blink inverse link=2}",
-          "probe 2 links[2]: live \";;naïve\", resumed \";;0.2.0\"",
-          "probe 2 links[3]: live none, resumed \";;naïve\"",
-          "probe 3 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
-          "probe 3 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
-          "probe 3 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
-          "probe 3 links[3]: live none, resumed \";;0.2.0\"",
-          "probe 4 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
-          "probe 4 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
-          "probe 4 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
-          "probe 4 links[3]: live none, resumed \";;0.2.0\"",
-          "probe 5 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
-          "probe 5 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
-          "probe 5 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
-          "probe 5 links[3]: live none, resumed \";;0.2.0\"",
-          "probe 6 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
-          "probe 6 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
-          "probe 6 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
-          "probe 6 links[3]: live none, resumed \";;0.2.0\"",
-          "probe 7 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
-          "probe 7 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
-          "probe 7 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
-          "probe 7 links[3]: live none, resumed \";;0.2.0\"",
-          "probe 8 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
-          "probe 8 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
-          "probe 8 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
-          "probe 8 links[3]: live none, resumed \";;0.2.0\"",
-          "probe 9 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
-          "probe 9 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
-          "probe 9 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
-          "probe 9 links[3]: live none, resumed \";;0.2.0\""
-        ]
-      },
-      {
-        "after steps": "9 10",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
-          "active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
-          "active.visible[4][0]: live \"i\" {blink inverse link=1}, resumed \"i\" {blink inverse link=2}",
-          "active.visible[5][0]: live \"█\" {blink inverse link=2}, resumed \"█\" {blink inverse link=3}",
-          "links[2]: live \";;naïve\", resumed \";;0.2.0\"",
-          "links[3]: live none, resumed \";;naïve\"",
-          "probe 1 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
-          "probe 1 active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
-          "probe 1 active.visible[4][0]: live \"i\" {blink inverse link=1}, resumed \"i\" {blink inverse link=2}",
-          "probe 1 active.visible[5][0]: live \"█\" {blink inverse link=2}, resumed \"█\" {blink inverse link=3}",
-          "probe 1 links[2]: live \";;naïve\", resumed \";;0.2.0\"",
-          "probe 1 links[3]: live none, resumed \";;naïve\"",
-          "probe 2 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
-          "probe 2 active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
-          "probe 2 active.visible[4][0]: live \"i\" {blink inverse link=1}, resumed \"i\" {blink inverse link=2}",
-          "probe 2 active.visible[5][0]: live \"█\" {blink inverse link=2}, resumed \"█\" {blink inverse link=3}",
-          "probe 2 links[2]: live \";;naïve\", resumed \";;0.2.0\"",
-          "probe 2 links[3]: live none, resumed \";;naïve\"",
-          "probe 3 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
-          "probe 3 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
-          "probe 3 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
-          "probe 3 links[3]: live none, resumed \";;0.2.0\"",
-          "probe 4 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
-          "probe 4 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
-          "probe 4 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
-          "probe 4 links[3]: live none, resumed \";;0.2.0\"",
-          "probe 5 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
-          "probe 5 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
-          "probe 5 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
-          "probe 5 links[3]: live none, resumed \";;0.2.0\"",
-          "probe 6 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
-          "probe 6 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
-          "probe 6 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
-          "probe 6 links[3]: live none, resumed \";;0.2.0\"",
-          "probe 7 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
-          "probe 7 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
-          "probe 7 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
-          "probe 7 links[3]: live none, resumed \";;0.2.0\"",
-          "probe 8 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
-          "probe 8 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
-          "probe 8 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
-          "probe 8 links[3]: live none, resumed \";;0.2.0\"",
-          "probe 9 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
-          "probe 9 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
-          "probe 9 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
-          "probe 9 links[3]: live none, resumed \";;0.2.0\""
-        ]
-      }
-    ]
-  },
   "stream 79": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "9",
@@ -2718,39 +1853,8 @@
       }
     ]
   },
-  "stream 8": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
-    "thrush": [
-      {
-        "after steps": "3",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][7]: live \"x\" {bg=12 link=1}, resumed \"x\" {bg=12 link=2}",
-          "links[2]: live none, resumed \";;█▉▊\"",
-          "probe 1 active.visible[2][7]: live \"x\" {bg=12 link=1}, resumed \"x\" {bg=12 link=2}",
-          "probe 1 links[2]: live none, resumed \";;█▉▊\"",
-          "probe 2 active.visible[2][7]: live \"x\" {bg=12 link=1}, resumed \"x\" {bg=12 link=2}",
-          "probe 2 links[2]: live none, resumed \";;█▉▊\"",
-          "probe 3 active.visible[2][0]: live \"x\" {bg=12 link=1}, resumed \"x\" {bg=12 link=2}",
-          "probe 3 links[2]: live none, resumed \";;█▉▊\"",
-          "probe 4 active.visible[2][0]: live \"x\" {bg=12 link=1}, resumed \"x\" {bg=12 link=2}",
-          "probe 4 links[2]: live none, resumed \";;█▉▊\"",
-          "probe 5 active.visible[2][0]: live \"x\" {bg=12 link=1}, resumed \"x\" {bg=12 link=2}",
-          "probe 5 links[2]: live none, resumed \";;█▉▊\"",
-          "probe 6 active.visible[2][0]: live \"x\" {bg=12 link=1}, resumed \"x\" {bg=12 link=2}",
-          "probe 6 links[2]: live none, resumed \";;█▉▊\"",
-          "probe 7 active.visible[2][0]: live \"x\" {bg=12 link=1}, resumed \"x\" {bg=12 link=2}",
-          "probe 7 links[2]: live none, resumed \";;█▉▊\"",
-          "probe 8 active.visible[2][0]: live \"x\" {bg=12 link=1}, resumed \"x\" {bg=12 link=2}",
-          "probe 8 links[2]: live none, resumed \";;█▉▊\"",
-          "probe 9 active.visible[2][0]: live \"x\" {bg=12 link=1}, resumed \"x\" {bg=12 link=2}",
-          "probe 9 links[2]: live none, resumed \";;█▉▊\""
-        ]
-      }
-    ]
-  },
   "stream 94": {
-    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "4",

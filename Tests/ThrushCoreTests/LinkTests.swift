@@ -117,6 +117,17 @@ private func terminal(_ text: String, columns: Int = 12, rows: Int = 3) -> Termi
     expectSameLinks(original.snapshot(), resumed.snapshot())
 }
 
+@Test func replayKeepsALinkWithoutAnIdOpenAcrossErasedCells() {
+    // An erased cell between the link's text, and the column a wrapping wide glyph skips.
+    for (text, columns) in [(open("https://a.example") + "a\(esc)[41m\(esc)[X\(esc)[C\(esc)[mb", 8),
+                            (open("https://a.example") + "abc界", 4)] {
+        let original = terminal(text, columns: columns)
+        var resumed = Terminal(size: original.size)
+        _ = resumed.write(original.replayBytes())
+        expectSameLinks(original.snapshot(), resumed.snapshot())
+    }
+}
+
 private func expectSameLinks(_ before: Terminal.Snapshot, _ after: Terminal.Snapshot) {
     #expect(before.history.count == after.history.count)
     // Numbers can differ, but text in one link stays in one link.

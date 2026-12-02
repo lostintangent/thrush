@@ -181,7 +181,7 @@ extension Terminal {
                 repeat { column += 1 }
                 while column < columns && row[column].text.isEmpty && row[column].style == cell.style
                 if cell.style != .init() {
-                    setStyle(cell.style)
+                    setRendition(cell.style)
                     output += csi + "\(column - start)X"
                 }
                 if column < columns { output += csi + "\(column + 1)G" }
@@ -196,7 +196,7 @@ extension Terminal {
             let edge = row[columns - 1]
             if edge.text.isEmpty && edge.width != 0 {
                 output += csi + "\(columns)G"
-                setStyle(edge.style)
+                setRendition(edge.style)
                 output += "界"
             } else {
                 let start = edge.width == 0 && edge.text.isEmpty ? columns - 2 : columns - 1
@@ -282,7 +282,8 @@ extension Terminal {
         }
 
         /// Changes the rendition and keeps the open link. A client gives a link without an id a new
-        /// number each time it opens, so a link that wraps or passes the saved cursor stays one link.
+        /// number each time it opens, so a link that wraps or passes the saved cursor or an erased cell
+        /// stays one link. Erasing never leaves a link in a cell.
         private mutating func setRendition(_ style: Style) {
             var style = style
             style.link = currentStyle.link
