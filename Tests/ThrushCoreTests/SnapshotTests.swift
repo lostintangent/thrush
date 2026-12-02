@@ -258,6 +258,17 @@ import ThrushFixtures
     #expect(snapshot.history.allSatisfy { $0.isWrapped && $0[0].width == 2 && $0[1].width == 0 })
 }
 
+@Test(arguments: ["", "\u{1b}[?1049h"])
+func narrowingThroughAWideGlyphBlanksIt(screen: String) {
+    var terminal = Terminal(size: .init(columns: 4, rows: 2))
+    _ = terminal.write((screen + "ab\u{1b}[41m界\u{1b}[m").utf8)
+    terminal.resize(to: .init(columns: 3, rows: 2))
+    var red = Terminal.Style()
+    red.background = .indexed(1)
+    let row = terminal.snapshot().rows[0]
+    #expect(row.text == "ab" && row[2] == Terminal.Cell(text: "", width: 1, style: red))
+}
+
 @Test func extendedViewportHoldsTheRowsATallerGridBringsIntoView() {
     var terminal = Terminal(size: .init(columns: 8, rows: 3))
     _ = terminal.write("one\r\ntwo\r\nthree\r\nfour\r\n$ ".utf8)

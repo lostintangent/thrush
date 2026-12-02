@@ -781,6 +781,52 @@
       }
     ]
   },
+  "resize · narrower after cutting a wide glyph": {
+    "reason": "Narrowing the screen past a wide glyph's first column cuts it in two. The reference keeps the glyph in the last column without its second half, which no VT output can print, so a resumed terminal can't show it. Thrush blanks the cell in the glyph's style, and a later reflow drops that blank like any other at the end of a line.",
+    "differences": [
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[7][18]",
+        "reference": "\"界\" width 2 {bg=1}",
+        "thrush": "empty {bg=1}"
+      },
+      {
+        "checkpoint": "resize 2",
+        "path": "active.visible[6][8]",
+        "reference": "\"界\" width 2 {bg=1}",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[6][8]",
+        "reference": "\"界\" width 2 {bg=1}",
+        "thrush": "blank"
+      }
+    ]
+  },
+  "resize · narrower after cutting a wide glyph from a wrapped row": {
+    "reason": "Narrowing the screen past a wide glyph's first column cuts it in two. The reference keeps the glyph in the last column without its second half, which no VT output can print, so a resumed terminal can't show it. Thrush blanks the cell in the glyph's style, and a later reflow drops that blank like any other at the end of a line.",
+    "differences": [
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[6][18]",
+        "reference": "\"界\" width 2",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "resize 2",
+        "path": "active.visible[6][8]",
+        "reference": "\"界\" width 2",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[6][8]",
+        "reference": "\"界\" width 2",
+        "thrush": "blank"
+      }
+    ]
+  },
   "resize · narrower after text in another style, then a combining mark": {
     "reason": "Narrowing moves the cursor from the pending wrap after a plain y to the last column, just after a blue d, while the pen is plain. A run of text leaves the cursor after a character in the pen, and the SGR that changed the pen ended the run, so Thrush ends the run of text at the resize, as docs/protocol.md describes, and the mark erases the e and stands alone, as both do when a function comes between. The reference keeps the run and joins the mark to the d, which is beyond a replay.",
     "differences": [

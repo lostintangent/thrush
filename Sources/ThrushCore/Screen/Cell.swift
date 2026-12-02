@@ -225,7 +225,7 @@ extension Terminal {
             var end = length
             while end > 0 {
                 let cell = cells[end - 1]
-                if cell.scalar != 0 { return min(columns, end - 1 + cell.width) }
+                if cell.scalar != 0 { return end - 1 + cell.width }
                 end -= 1
             }
             return 0
@@ -448,12 +448,6 @@ extension Terminal {
             set(range, to: StoredCell(stylePosition: style))
         }
 
-        /// Gives the wide glyph before `column` its second half, in the default style.
-        mutating func restoreContinuation(at column: Int) {
-            prepareToWrite(column..<(column + 1))
-            cells[column] = StoredCell(glyph: StoredCell.continuation)
-        }
-
         mutating func editCharacters(_ edit: CharacterEdit, at start: Int, count requested: Int, style: Style) {
             let count = min(requested, columns - start)
             let style = position(of: style)
@@ -507,11 +501,14 @@ extension Terminal {
         }
 
         /// Changes the row's width. A narrower row stops using the cells past its end but keeps their
-        /// storage, which the rows a resize started from still share.
+        /// storage, which the rows a resize started from still share, and a wide glyph it cuts in two
+        /// becomes a blank in the glyph's style.
         mutating func truncate(to width: Int) {
             columns = width
             length = min(length, width)
             if !clusters.isEmpty { clusters = clusters.filter { $0.key < width } }
+            let last = stored(at: width - 1)
+            if last.width == 2 { fillWithBlanks((width - 1)..<width, style: last.stylePosition) }
         }
     }
 }

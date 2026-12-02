@@ -103,114 +103,33 @@
     ]
   },
   "resize · narrower after cutting a wide glyph": {
-    "reason": "Narrowing past a wide glyph leaves its first half in the last column. VT output can't print half a glyph, so the replay leaves that cell blank. A narrower grid then reflows the glyph whole with a plain second half, and a replay can only print a glyph whose halves share its style.",
-    "thrush": [
-      {
-        "after steps": "1",
-        "at": "replay",
-        "differences": [
-          "active.visible[7][18]: live \"界\" width 2 {bg=1}, resumed blank"
-        ]
-      },
-      {
-        "after steps": "3",
-        "at": "replay",
-        "differences": [
-          "active.visible[6][18]: live \"界\" width 2 {bg=1}, resumed blank",
-          "probe 1 active.visible[6][18]: live \"界\" width 2 {bg=1}, resumed blank",
-          "probe 2 active.visible[6][18]: live \"界\" width 2 {bg=1}, resumed blank",
-          "probe 3 active.visible[6][18]: live \"界\" width 2 {bg=1}, resumed blank",
-          "probe 4 active.visible[6][18]: live \"界\" width 2 {bg=1}, resumed blank",
-          "probe 5 active.visible[6][18]: live \"界\" width 2 {bg=1}, resumed blank",
-          "probe 6 active.visible[6][18]: live \"界\" width 2 {bg=1}, resumed blank",
-          "probe 7 active.visible[6][18]: live \"界\" width 2 {bg=1}, resumed blank"
-        ]
-      },
-      {
-        "after steps": "4 6",
-        "at": "replay",
-        "differences": [
-          "active.visible[6][9]: live empty width 0, resumed empty width 0 {bg=1}",
-          "probe 1 active.visible[6][9]: live empty width 0, resumed empty width 0 {bg=1}",
-          "probe 2 active.visible[6][9]: live empty width 0, resumed empty width 0 {bg=1}",
-          "probe 3 active.visible[6][9]: live empty width 0, resumed empty width 0 {bg=1}",
-          "probe 4 active.visible[6][9]: live empty width 0, resumed empty width 0 {bg=1}",
-          "probe 5 active.visible[6][9]: live empty width 0, resumed empty width 0 {bg=1}",
-          "probe 6 active.visible[6][9]: live empty width 0, resumed empty width 0 {bg=1}",
-          "probe 7 active.visible[6][9]: live empty width 0, resumed empty width 0 {bg=1}"
-        ]
-      }
-    ],
+    "reason": "The reference keeps a wide glyph a narrowing cuts in two, as ReferenceDefects.json explains. No VT output can print half a glyph, so a reference resumed from the replay has the blank Thrush has, and a narrower grid doesn't reflow the glyph.",
     "reference": [
       {
         "after steps": "1",
         "at": "replay",
         "differences": [
-          "active.visible[7][18]: live \"界\" width 2 {bg=1}, resumed blank"
+          "active.visible[7][18]: live \"界\" width 2 {bg=1}, resumed empty {bg=1}"
         ]
       },
       {
         "after steps": "3",
         "at": "replay",
         "differences": [
-          "active.visible[6][18]: live \"界\" width 2 {bg=1}, resumed blank"
+          "active.visible[6][18]: live \"界\" width 2 {bg=1}, resumed empty {bg=1}"
         ]
       },
       {
         "after steps": "4 6",
         "at": "replay",
         "differences": [
-          "active.visible[6][9]: live empty width 0, resumed empty width 0 {bg=1}"
+          "active.visible[6][8]: live \"界\" width 2 {bg=1}, resumed blank"
         ]
       }
     ]
   },
   "resize · narrower after cutting a wide glyph from a wrapped row": {
-    "reason": "Narrowing past a wide glyph leaves its first half in the last column. VT output can't print half a glyph, so the replay leaves that cell blank. A narrower grid then reflows the glyph whole with a plain second half, where a printed glyph has a continuation cell.",
-    "thrush": [
-      {
-        "after steps": "1",
-        "at": "replay",
-        "differences": [
-          "active.visible[6][18]: live \"界\" width 2, resumed blank",
-          "probe 1 active.visible[6][18]: live \"界\" width 2, resumed blank",
-          "probe 2 active.visible[6][18]: live \"界\" width 2, resumed blank",
-          "probe 3 active.visible[6][18]: live \"界\" width 2, resumed blank",
-          "probe 4 active.visible[6][18]: live \"界\" width 2, resumed blank",
-          "probe 5 active.visible[6][18]: live \"界\" width 2, resumed blank",
-          "probe 6 active.visible[6][18]: live \"界\" width 2, resumed blank",
-          "probe 7 active.visible[6][18]: live \"界\" width 2, resumed blank"
-        ]
-      },
-      {
-        "after steps": "3",
-        "at": "replay",
-        "differences": [
-          "active.visible[5][18]: live \"界\" width 2, resumed blank",
-          "probe 1 active.visible[5][18]: live \"界\" width 2, resumed blank",
-          "probe 2 active.visible[5][18]: live \"界\" width 2, resumed blank",
-          "probe 3 active.visible[5][18]: live \"界\" width 2, resumed blank",
-          "probe 4 active.visible[5][18]: live \"界\" width 2, resumed blank",
-          "probe 5 active.visible[5][18]: live \"界\" width 2, resumed blank",
-          "probe 6 active.visible[5][18]: live \"界\" width 2, resumed blank",
-          "probe 7 active.visible[5][18]: live \"界\" width 2, resumed blank"
-        ]
-      },
-      {
-        "after steps": "4 6",
-        "at": "replay",
-        "differences": [
-          "active.visible[6][9]: live blank, resumed empty width 0",
-          "probe 1 active.visible[6][9]: live blank, resumed empty width 0",
-          "probe 2 active.visible[6][9]: live blank, resumed empty width 0",
-          "probe 3 active.visible[6][9]: live blank, resumed empty width 0",
-          "probe 4 active.visible[6][9]: live blank, resumed empty width 0",
-          "probe 5 active.visible[6][9]: live blank, resumed empty width 0",
-          "probe 6 active.visible[6][9]: live blank, resumed empty width 0",
-          "probe 7 active.visible[6][9]: live blank, resumed empty width 0"
-        ]
-      }
-    ],
+    "reason": "The reference keeps a wide glyph a narrowing cuts in two, as ReferenceDefects.json explains. No VT output can print half a glyph, so a reference resumed from the replay has the blank Thrush has, and a narrower grid doesn't reflow the glyph.",
     "reference": [
       {
         "after steps": "1",
@@ -230,7 +149,7 @@
         "after steps": "4 6",
         "at": "replay",
         "differences": [
-          "active.visible[6][9]: live blank, resumed empty width 0"
+          "active.visible[6][8]: live \"界\" width 2, resumed blank"
         ]
       }
     ]

@@ -213,9 +213,7 @@ extension Terminal.Buffer {
     private func narrowed(
         _ group: ArraySlice<Terminal.Row>, oldWidth: Int, newWidth: Int, roomForExtras: Int, generation: UInt64
     ) -> (originals: [Terminal.Row], extras: [Terminal.Row], growth: Int) {
-        var used = group.indices.map { usedLength(of: group, at: $0, width: oldWidth) }
-        // A wide glyph that a narrower screen cut from the last column takes back its second half.
-        if group.last!.stored(at: oldWidth - 1).width == 2 { used[used.count - 1] += 1 }
+        let used = group.indices.map { usedLength(of: group, at: $0, width: oldWidth) }
         let needed = used.reduce(0, +)
         var lengths: [Int] = []
         var laidOut = 0
@@ -262,10 +260,8 @@ extension Terminal.Buffer {
                 }
                 column += count
                 sourceColumn += count
-                if sourceColumn > oldWidth { row.restoreContinuation(at: column - 1) }
             }
-            // Only the cell after a short row is blanked. A wide glyph before it stays, even one a
-            // narrower screen left without its second half.
+            // Only the cell after a short row is blanked.
             if length < newWidth { row.fillWithBlanks(length..<(length + 1)) }
             if offset < group.count { originals.append(row) } else { extras.append(row) }
         }

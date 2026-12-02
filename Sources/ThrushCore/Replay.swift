@@ -150,9 +150,6 @@ extension Terminal {
             var column = 0
             while column < columns {
                 let cell = row[column]
-                // Shrinking the active logical line can clip one half of a wide glyph.
-                // No printable VT sequence can place that glyph in the last column.
-                if column + cell.width > columns { break }
                 if !cell.text.isEmpty {
                     setStyle(cell.style)
                     if cell.width == 0 { endTextRun() }
@@ -176,7 +173,7 @@ extension Terminal {
         // the temporary glyph on the new row before writing its real contents.
         private mutating func beginWrappedLine(after row: Row, columns: Int) {
             let edge = row[columns - 1]
-            if (edge.text.isEmpty && edge.width != 0) || edge.width == 2 {
+            if edge.text.isEmpty && edge.width != 0 {
                 output += csi + "\(columns)G"
                 setStyle(edge.style)
                 output += "界"
