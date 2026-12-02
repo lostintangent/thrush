@@ -153,7 +153,8 @@ extension Terminal {
         /// last stop up to it.
         mutating func resize(to columns: Int) {
             let start = previous(before: min(columns + 1, stops.count))
-            stops = (0..<columns).map { $0 < stops.count && stops[$0] }
+            stops.removeLast(max(0, stops.count - columns))
+            stops += repeatElement(false, count: columns - stops.count)
             extend(from: start)
         }
 
