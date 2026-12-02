@@ -881,7 +881,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                                             showsCursor: acceptsTerminalInput && cursorSpinner == nil,
                                             focused: drawsFocused,
                                             blinkOpacity: reducesMotion ? 1 : textBlink.opacity,
-                                            cursorOpacity: cursorBlinks ? cursorBlink.opacity(moved: moved) : 1)
+                                            blinkHidesCursor: cursorBlinks && cursorBlink.hides(moved: moved))
             let submitted = CACurrentMediaTime()
             let first = snapshot != nil && !hasSubmittedContent
             if first { hasSubmittedContent = true }

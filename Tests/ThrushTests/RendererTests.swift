@@ -59,7 +59,7 @@ private struct OffscreenTerminal {
 
     func draw(_ snapshot: Terminal.Snapshot, theme: TerminalTheme, width: Int = Probe.canvasWidth, part: Int = 0,
               selection: Selection? = nil, links: [RowLinks] = [], showsCursor: Bool = true,
-              focused: Bool = true, blinkOpacity: Float = 1, cursorOpacity: Float = 1) throws -> Pixels {
+              focused: Bool = true, blinkOpacity: Float = 1, blinkHidesCursor: Bool = false) throws -> Pixels {
         view.theme = theme
         let height = Probe.canvasHeight
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width,
@@ -76,7 +76,7 @@ private struct OffscreenTerminal {
         let frame = try renderer.encode(snapshot: snapshot, metrics: .init(scale: 2), theme: view.resolvedTheme,
                                         pass: pass, part: part, selection: selection, links: links,
                                         showsCursor: showsCursor, focused: focused, blinkOpacity: blinkOpacity,
-                                        cursorOpacity: cursorOpacity)
+                                        blinkHidesCursor: blinkHidesCursor)
 
         let size = width * height * 4
         let memory = try #require(device.makeBuffer(length: size, options: .storageModeShared))
@@ -712,7 +712,7 @@ func onlyVisibleBlinkingInkAsksForBlinkFrames() async throws {
 
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func blinkingCursorFadesInItsOwnDrawWithoutRebuildingRows() async throws {
+func blinkingCursorHidesInItsOwnDrawWithoutRebuildingRows() async throws {
     let host = try await OffscreenTerminal()
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
     _ = terminal.write(("HH" + escape + "1;1H").utf8)
@@ -722,59 +722,52 @@ func blinkingCursorFadesInItsOwnDrawWithoutRebuildingRows() async throws {
     #expect(shown.drewCursor && shown.colors(in: 0..<1).contains(0xfd9a01))
 
     // A hidden cursor still counts as drawn, so the view keeps pacing its blink.
-    let hidden = try host.draw(snapshot, theme: .dark, cursorOpacity: 0)
+    let hidden = try host.draw(snapshot, theme: .dark, blinkHidesCursor: true)
     #expect(hidden.drewCursor && hidden.rowsPrepared == 0 && hidden.uploads == 0)
     #expect(hidden.colors(in: 0..<2) == bare.colors(in: 0..<2))
-    let outline = try host.draw(snapshot, theme: .dark, focused: false, cursorOpacity: 0)
+    let outline = try host.draw(snapshot, theme: .dark, focused: false, blinkHidesCursor: true)
     #expect(outline.colors(in: 0..<1) == bare.colors(in: 0..<1))
-
-    // Each step blends the whole cursor over the cell beneath it.
-    let quarter = try host.draw(snapshot, theme: .dark, cursorOpacity: 0.25)
-    let paper = quarter[Probe.edges[0] + 1, Probe.top + 1]
-    let channels = [paper >> 16, paper >> 8 & 255, paper & 255].map(Int.init)
-    #expect(zip(channels, [77, 60, 30]).allSatisfy { abs($0 - $1) <= 1 }, "Measured \(channels)")
-    #expect(quarter.colors(in: 1..<2) == bare.colors(in: 1..<2))
 
     _ = terminal.write((escape + "?25l").utf8)
     #expect(try !host.draw(terminal.snapshot(), theme: .dark).drewCursor)
 }
 
-@MainActor @Test func cursorBlinkStepsLikeTheSystemCaretAndShowsSolidOnAKeystroke() async throws {
+@MainActor @Test func cursorBlinkSwitchesEachHalfSecondAndShowsOnAKeystroke() async throws {
     final class Frames {
         weak var pacer: CursorBlink?
-        var opacities: [Float] = [], times: [Double] = []
+        var hidden: [Bool] = [], times: [Double] = []
     }
     let frames = Frames()
     let pacer = CursorBlink {
-        frames.opacities.append(frames.pacer!.opacity(moved: false))
+        frames.hidden.append(frames.pacer!.hides(moved: false))
         frames.times.append(CACurrentMediaTime())
-        // A keystroke lands while the twelfth step hides the cursor.
-        if frames.opacities.count == 12 { frames.pacer!.restart() }
+        // A keystroke lands as the third switch hides the cursor.
+        if frames.hidden.count == 3 { frames.pacer!.restart() }
     }
     frames.pacer = pacer
     let start = CACurrentMediaTime()
     pacer.frameDrawn(blinking: true)
-    #expect(pacer.opacity(moved: false) == 1)
+    #expect(!pacer.hides(moved: false))
     let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-    while frames.opacities.count < 14 {
-        try #require(ContinuousClock.now < deadline, "The cursor drew \(frames.opacities) by the deadline.")
+    while frames.hidden.count < 5 {
+        try #require(ContinuousClock.now < deadline, "The cursor drew \(frames.hidden) by the deadline.")
         try await Task.sleep(for: .milliseconds(5))
     }
-    // A move shows the cursor solid too.
-    #expect(pacer.opacity(moved: true) == 1)
+    // A move shows the cursor too.
+    #expect(!pacer.hides(moved: true))
     pacer.stop()
-    let stopped = frames.opacities.count
+    let stopped = frames.hidden.count
 
-    // One frame for each step, in quarters and none early. The keystroke shows the cursor at once, and the
-    // next step waits a whole solid spell.
-    #expect(frames.opacities.prefix(14) == [0.75, 0.5, 0.25, 0, 0.25, 0.5, 0.75, 1, 0.75, 0.5, 0.25, 0, 1, 0.75])
-    for (step, time) in frames.times.prefix(12).enumerated() {
-        #expect(time - start >= CursorBlink.start(ofStep: step + 1), "Step \(step + 1) drew at \(time - start) s")
+    // One frame for each switch, none early. The keystroke shows the cursor at once, and the next switch waits
+    // a whole half second.
+    #expect(frames.hidden.prefix(5) == [true, false, true, false, true])
+    for (switches, time) in frames.times.prefix(3).enumerated() {
+        #expect(time - start >= Double(switches + 1) * CursorBlink.interval, "Switch \(switches + 1) drew at \(time - start) s")
     }
-    #expect(frames.times[13] - frames.times[12] >= CursorBlink.start(ofStep: 1))
+    #expect(frames.times[4] - frames.times[3] >= CursorBlink.interval)
 
-    try await Task.sleep(for: .seconds(CursorBlink.start(ofStep: 1) + 0.1))
-    #expect(frames.opacities.count == stopped && !pacer.isRunning)
+    try await Task.sleep(for: .seconds(CursorBlink.interval + 0.1))
+    #expect(frames.hidden.count == stopped && !pacer.isRunning)
 }
 
 @MainActor @Test func cursorBlinksWhileItTakesTypingUntilSomethingHoldsItSteady() {

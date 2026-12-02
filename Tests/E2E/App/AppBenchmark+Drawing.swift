@@ -49,7 +49,7 @@ extension AppBenchmark {
         let steady: Idle
     }
 
-    /// A cursor that takes typing submits a frame at each step of its blink, and none once it stops taking typing
+    /// A cursor that takes typing submits a frame at each switch of its blink, and none once it stops taking typing
     /// or the person or the program holds it steady.
     struct BlinkingCursor: Encodable {
         let seconds: Double
@@ -265,35 +265,34 @@ extension AppBenchmark {
             }
             let allocated = view.device?.currentAllocatedSize ?? 0
             let start = CACurrentMediaTime()
-            let blinking = try await observeIdle(view, for: 2 * CursorBlink.period)
+            let blinking = try await observeIdle(view, for: 4 * CursorBlink.interval)
             let blinkFrames = collector.frames.completions(since: start)
-            // At most one frame for each step of the cycle. A loaded machine wakes late enough to fold a fade step
-            // into the next one, but each whole cycle still hides the cursor for 0.2375 s and shows it again. Either
-            // bound allows a step for a late wake.
-            let cycles = blinking.seconds / CursorBlink.period
-            let minimum = 2 * Int(cycles) - 1
-            let maximum = Int((Double(CursorBlink.steps.count) * cycles).rounded(.up)) + 1
+            // One frame for each switch between shown and hidden. A late wake delays a switch without dropping
+            // one, and either bound allows a switch for a late wake.
+            let switches = blinking.seconds / CursorBlink.interval
+            let minimum = Int(switches) - 1
+            let maximum = Int(switches.rounded(.up)) + 1
             let rows = blinkFrames.map(\.rowsPrepared).reduce(0, +)
             let uploads = blinkFrames.map(\.glyphUploads).reduce(0, +)
             let bytes = (view.device?.currentAllocatedSize ?? 0) - allocated
             guard (minimum...maximum).contains(blinking.submissions) else {
-                throw Failure(String(format: "The blinking cursor submitted %d frames in %.3f s, outside the %d to %d its steps allow.",
+                throw Failure(String(format: "The blinking cursor submitted %d frames in %.3f s, outside the %d to %d its switches allow.",
                                      blinking.submissions, blinking.seconds, minimum, maximum))
             }
             guard rows == 0, uploads == 0, bytes == 0 else {
                 throw Failure("The blinking cursor prepared \(rows) rows, uploaded \(uploads) glyphs and allocated \(bytes) bytes. "
-                              + "Its steps change only the cursor's opacity.")
+                              + "Its switches only show or skip the cursor's draw.")
             }
             try await collector.observeChange { view.drawsFocused = false }
-            let unfocused = try await observeIdle(view, for: CursorBlink.period)
+            let unfocused = try await observeIdle(view, for: 2 * CursorBlink.interval)
             try require(unfocused, "The cursor of an unfocused view")
             try await collector.observeChange { view.drawsFocused = true }
             try await collector.observeChange { view.prefersNonBlinkingCursor = true }
-            let preferredSteady = try await observeIdle(view, for: CursorBlink.period)
+            let preferredSteady = try await observeIdle(view, for: 2 * CursorBlink.interval)
             try require(preferredSteady, "The cursor under Prefer Non-Blinking Cursor")
             view.prefersNonBlinkingCursor = false
             try await collector.show("\u{1b}[2 q")
-            let programSteady = try await observeIdle(view, for: CursorBlink.period)
+            let programSteady = try await observeIdle(view, for: 2 * CursorBlink.interval)
             try require(programSteady, "A steady block cursor that the program chose")
             try await collector.show("\u{1b}[0 q")
             return BlinkingCursor(seconds: blinking.seconds, submissions: blinking.submissions, minimumSubmissions: minimum,
