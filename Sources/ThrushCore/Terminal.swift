@@ -470,8 +470,8 @@ public struct Terminal: Sendable {
             case .close: pen.link = 0
             case nil: break
             }
-        case .clipboard:
-            if let text = Self.clipboardText(parser.payload.bytes) { copiedText = text }
+        case .pasteboard:
+            if let text = Self.pasteboardText(parser.payload.bytes) { copiedText = text }
         default:
             if programColors.apply(function, payload: parser.payload.bytes, palette: palette,
                                    cursor: cursorColor, reply: &reply) {
