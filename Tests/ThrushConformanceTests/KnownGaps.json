@@ -1,4 +1,16 @@
 {
+ "DECALN": {
+  "reason": "DECALN fills the screen with E to align a CRT, which no recorded program does, so Thrush ignores it.",
+  "cases": [
+   "DECALN",
+   "DECALN · inside a scroll region",
+   "DECALN · in origin mode with a region",
+   "DECALN · then a request for the margins",
+   "DECALN · over soft wraps",
+   "DECALN · in a style",
+   "DECALN · with an underline"
+  ]
+ },
  "DECDC": {
   "reason": "No recorded program shifts whole columns, so Thrush ignores SL, SR, DECIC and DECDC.",
   "cases": [

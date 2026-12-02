@@ -49,8 +49,6 @@ enum ControlFunction: Equatable {
         case lockingShift2Right = 0x7d
         /// LS1R, ESC ~, prints with G1.
         case lockingShift1Right = 0x7e
-        /// DECALN, ESC # 8, fills the screen with E.
-        case screenAlignmentPattern = 0x23_38
         /// DOCS, ESC % @, returns to ASCII in G0.
         case selectDefaultCharacterSet = 0x25_40
         /// DOCS, ESC % G. Input is always UTF-8, so this also returns to ASCII in G0.

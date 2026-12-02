@@ -538,18 +538,11 @@ extension Terminal {
             active.rows[index].generation = revision
         }
 
-        /// Replaces whole rows with blanks in `style`, each starting a new line. With `filling`, every cell
-        /// holds that ASCII character in `style` instead.
-        mutating func erase(rows: Range<Int>, style: Style, filling: Unicode.Scalar? = nil) {
+        /// Replaces whole rows with blanks in `style`, each starting a new line.
+        mutating func erase(rows: Range<Int>, style: Style) {
             revision &+= 1
             for row in rows {
-                let index = active.index(of: row)
-                active.rows[index].clear(columns: size.columns, generation: revision,
-                                         style: filling == nil ? style : Style())
-                if let filling {
-                    let pattern = [UInt8](repeating: UInt8(ascii: filling), count: size.columns)
-                    active.rows[index].writeASCII(pattern.span, at: 0, style: style)
-                }
+                active.rows[active.index(of: row)].clear(columns: size.columns, generation: revision, style: style)
             }
         }
 

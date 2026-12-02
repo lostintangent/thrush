@@ -578,7 +578,6 @@ const links = {
   'then DECRC': `${ESC}7${link()}${ESC}8`,
   'then ED 2': `${link()}ab${CSI}2J`,
   'then DL': `${link()}ab${CSI}M`,
-  'then DECALN': `${link()}${ESC}#8`,
   'then DECSTR': `${link()}${CSI}!p`,
   'then RIS': `${link()}${ESC}c`,
   'into the alternate screen': `${link()}${CSI}?1049h`,

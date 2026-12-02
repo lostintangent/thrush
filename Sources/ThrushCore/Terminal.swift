@@ -312,11 +312,6 @@ public struct Terminal: Sendable {
             } else {
                 screen.move(toRow: screen.row - 1)
             }
-        case .screenAlignmentPattern:
-            // As DEC specifies, DECALN fills the whole screen with E and resets the margins before homing.
-            screen.erase(rows: 0..<size.rows, style: style.alignmentStyle, filling: "E")
-            screen.scrollRegion = 0...(size.rows - 1)
-            position(row: 0, column: 0)
         case .fullReset: fullReset()
         }
         generation &+= 1

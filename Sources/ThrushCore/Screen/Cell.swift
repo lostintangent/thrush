@@ -102,13 +102,6 @@ extension Terminal {
             result.bits = bits & Self.color << Self.background
             return result
         }
-
-        /// DECALN's test pattern keeps the colors and flags, but is neither underlined nor a link.
-        var alignmentStyle: Self {
-            var result = Self()
-            result.bits = bits & ~(7 << Self.underline)
-            return result
-        }
     }
 
     package struct Cell: Equatable, Sendable {
