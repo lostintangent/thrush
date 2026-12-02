@@ -21,10 +21,16 @@ extension AppBenchmark {
             /// The key row's top and the bottom of the cursor's row before the change, in scene points.
             let keyRowTop: Double
             let rowBottom: Double
+            /// How far the drawing's top sits below the clip's top, in scene points.
+            let blankAbove: Double
             /// The rows of the grid the drawing shows.
             let rows: Int
             var gap: Double { keyRowTop - rowBottom }
         }
+
+        /// How soon after the key row settles a held answer must show, distinguishing the lift's completion from
+        /// the 1 s backstop and the 1 s "after" delay while tolerating a loaded runner.
+        static let allowedHoldRelease = 0.25
 
         struct Motion: Encodable {
             let screen: String
@@ -48,8 +54,17 @@ extension AppBenchmark {
             let largestDeparture: Double
             /// How far the row ever went under the key row.
             let largestOverlap: Double
-            /// Whether the answer landed in the motion it was meant for, or after it.
-            var answerLanded: Bool { (answerSeconds < keyRowSeconds) == (answer == "during") }
+            /// The tallest empty band that opened above the drawing's top row during the motion.
+            let largestBlankAbove: Double
+            /// Whether a shrinking full-screen program holds its answer until the lift curve ends.
+            var holdsForLift: Bool { screen == "footer" && keyboard == "show" }
+            /// Whether the answer landed in the motion it was meant for, right after the lift when held, or after it.
+            var answerLanded: Bool {
+                if holdsForLift && answer == "during" {
+                    return answerSeconds >= keyRowSeconds && answerSeconds - keyRowSeconds <= Keyboard.allowedHoldRelease
+                }
+                return (answerSeconds < keyRowSeconds) == (answer == "during")
+            }
             /// Whether the motion sent one resize, before the key row started moving.
             var resizedOnce: Bool { resizeSeconds.count == 1 && resizeSeconds[0] <= keyRowStartSeconds }
             var name: String { "\(screen) \(keyboard)" + (hardwareKeyboard ? " with a hardware keyboard" : "") }
@@ -112,7 +127,8 @@ extension AppBenchmark.Keyboard {
                         }
                         let missed = sampled.filter { !$0.answerLanded }
                         guard attempt < attempts, !missed.isEmpty,
-                              sampled.allSatisfy({ $0.largestDeparture <= allowedDeparture && $0.resizedOnce }) else {
+                              sampled.allSatisfy({ $0.largestDeparture <= allowedDeparture
+                                  && $0.largestBlankAbove <= allowedDeparture && $0.resizedOnce }) else {
                             motions += sampled
                             break
                         }
@@ -131,6 +147,12 @@ extension AppBenchmark.Keyboard {
                 String(format: "%.2f pt", $0.largestDeparture) + " in the \($0.name), with the answer \($0.answer)"
             }.joined(separator: ", ") + ".")
         }
+        let blanks = motions.filter { $0.largestBlankAbove > allowedDeparture }
+        guard blanks.isEmpty else {
+            throw Failure("An empty band opened above the terminal by " + blanks.map {
+                String(format: "%.2f pt", $0.largestBlankAbove) + " in the \($0.name), with the answer \($0.answer)"
+            }.joined(separator: ", ") + ".")
+        }
         let resized = motions.filter { !$0.resizedOnce }
         guard resized.isEmpty else {
             throw Failure("Each motion must send one resize before the key row starts moving, but " + resized.map {
@@ -143,7 +165,8 @@ extension AppBenchmark.Keyboard {
         let misplaced = motions.filter { !$0.answerLanded }
         guard misplaced.isEmpty else {
             throw Failure("The answer didn't land " + misplaced.map {
-                "\($0.answer) the \($0.name), at \(describe($0))"
+                let when = $0.holdsForLift && $0.answer == "during" ? "right after" : $0.answer
+                return "\(when) the \($0.name), at \(describe($0))"
             }.joined(separator: ", ") + ", in \(attempts) tries each.")
         }
         return Self(motions: motions, retries: retries)
@@ -285,8 +308,10 @@ extension AppBenchmark.Keyboard {
     /// animation and the lift's, and finds the row in the grid the last submitted frame drew.
     @MainActor private final class Sampler {
         let view: TerminalMetalView
-        /// The cursor's row in the terminal view's own coordinates, and the screen it's on, before the change.
+        /// The cursor's row and the first drawn row's top in the terminal view's own coordinates, and the screen
+        /// it's on, before the change.
         let row: CGRect
+        let initialTop: CGFloat
         let screen: Terminal.Snapshot
         let accessory: UIView
         /// Where the key row is while it's out of the keyboard's window, in scene points.
@@ -310,6 +335,7 @@ extension AppBenchmark.Keyboard {
         init(view: TerminalMetalView, row: CGRect, screen: Terminal.Snapshot, accessory: UIView, keyboardTop: Double?) {
             self.view = view
             self.row = row
+            self.initialTop = row.minY - CGFloat(view.viewport.offset + screen.cursorRow) * row.height
             self.screen = screen
             self.accessory = accessory
             self.keyboardTop = keyboardTop
@@ -370,9 +396,14 @@ extension AppBenchmark.Keyboard {
             // keyboard's window once it has left the screen.
             let bottom = scene.bounds.maxY
             let keyRowTop = accessory.window.map { min(bottom, presented(accessory.layer, accessory.bounds, in: $0).minY) }
+            // The drawing's row 0 sits at initialTop (the top padding), above any history rows drawn above the
+            // screen; a positive offset below the clip's top is an empty band above the terminal.
+            let drawnTop = presented(view.layer, CGRect(x: row.minX, y: initialTop, width: row.width, height: 0), in: window).minY
+            let clipTop = view.superview.map { presented($0.layer, $0.bounds, in: window).minY } ?? drawnTop
             frames.append(Frame(time: CACurrentMediaTime() - start,
                                 keyRowTop: keyRowTop ?? keyboardTop ?? bottom,
                                 rowBottom: presented(view.layer, drawnRow, in: window).maxY,
+                                blankAbove: max(0, drawnTop - clipTop),
                                 rows: drawn?.size.rows ?? screen.size.rows))
         }
     }
@@ -396,7 +427,8 @@ extension AppBenchmark.Keyboard {
                       keyRowSeconds: rest { $0.keyRowTop != end?.keyRowTop },
                       answerSeconds: rest { $0.rows != end?.rows }, resizeSeconds: sampled.resizes,
                       gapAtStart: start?.gap ?? 0, gapAtEnd: end?.gap ?? 0, largestDeparture: departures.max() ?? 0,
-                      largestOverlap: max(0, -(frames.map(\.gap).min() ?? 0)))
+                      largestOverlap: max(0, -(frames.map(\.gap).min() ?? 0)),
+                      largestBlankAbove: frames.map(\.blankAbove).max() ?? 0)
     }
 
     /// Waits until the condition holds and the view has stopped moving for 300 ms.

@@ -203,14 +203,14 @@ extension AppBenchmark.Report {
             let points = { (value: Double) in String(format: "%.2f", value) }
             lines += [""] + Self.aligned([["Keyboard", "answer", "frames", "resize at ms", "key row moves ms",
                                            "answer at ms", "gap at start pt", "gap at end pt", "off the key row's path pt",
-                                           "under the key row pt"]]
+                                           "under the key row pt", "blank above pt"]]
                 + keyboard.motions.map { motion in
                     [motion.name, motion.answer, "\(motion.frames.count)",
                      motion.resizeSeconds.map { String(format: "%.0f", $0 * 1_000) }.joined(separator: ", "),
                      String(format: "%.0f–%.0f", motion.keyRowStartSeconds * 1_000, motion.keyRowSeconds * 1_000),
                      String(format: "%.0f", motion.answerSeconds * 1_000),
                      points(motion.gapAtStart), points(motion.gapAtEnd), points(motion.largestDeparture),
-                     points(motion.largestOverlap)]
+                     points(motion.largestOverlap), points(motion.largestBlankAbove)]
                 })
             lines += keyboard.retries
         }

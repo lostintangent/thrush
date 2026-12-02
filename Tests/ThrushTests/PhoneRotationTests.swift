@@ -189,6 +189,213 @@ import UIKit
     #expect(!metalView.presentsWithTransaction)
 }
 
+/// When the keyboard rises over a full-screen program, a shorter answer arrives with no history above it and would
+/// lower the lift while the additive curve is still moving. It waits until the lift's transaction finishes, and a
+/// later redraw replaces it, while a shell shrink keeps its lift via history and shows at once.
+@MainActor @Test func fullScreenShrinkWaitsForTheLiftAnimationWhileShellShrinkDoesNot() async throws {
+    let host = RotationHost()
+    host.window.isHidden = false
+    defer { host.window.isHidden = true }
+    let metalView = host.metalView
+    let tall = try #require(metalView.gridSize)
+
+    var fullScreen = Terminal(size: tall)
+    _ = fullScreen.write(("\u{1b}[?1049h" + (1...tall.rows).map { "Row \($0)" }.joined(separator: "\r\n")).utf8)
+    metalView.display(fullScreen)
+    try await host.drawFrame()
+
+    UIView.animate(withDuration: 5) { host.showKeyboard(height: 200) }
+    CATransaction.flush()
+    let short = try #require(metalView.gridSize)
+    try #require(short.rows < tall.rows && metalView.viewport.lift > 0 && metalView.transform.ty < 0)
+
+    fullScreen.resize(to: short)
+    metalView.display(fullScreen)
+    _ = fullScreen.write("\u{1b}[H\u{1b}[2JRedrawn header".utf8)
+    metalView.display(fullScreen)
+    #expect(metalView.snapshot?.size == tall)
+    #expect(metalView.transform.ty < 0)
+
+    metalView.layer.removeAllAnimations()
+    CATransaction.flush()
+    try await host.drawFrame()
+    #expect(metalView.snapshot?.size == short)
+    #expect(metalView.snapshot?.rows[0].text == "Redrawn header")
+    #expect(metalView.transform == .identity && metalView.presentsWithTransaction)
+
+    // A shell with history keeps its lift across the shrink, so its answer isn't held.
+    host.showKeyboard(height: 0)
+    var shell = Terminal(size: tall)
+    _ = shell.write(((1...(tall.rows + 30)).map { "Line \($0)" } + ["~/thrush % "]).joined(separator: "\r\n").utf8)
+    metalView.display(shell)
+    try await host.drawFrame()
+
+    UIView.animate(withDuration: 5) { host.showKeyboard(height: 200) }
+    CATransaction.flush()
+    shell.resize(to: short)
+    metalView.display(shell)
+    #expect(metalView.snapshot?.size == short)
+    metalView.layer.removeAllAnimations()
+}
+
+/// A frame waiting on a lift animation always shows when the curve is interrupted: backgrounding, leaving its window,
+/// starting a scroll, starting a turn, reversing the keyboard mid-curve, or hitting the liftWait backstop.
+@MainActor @Test func heldLiftFrameAlwaysReleasesWhenInterrupted() async throws {
+    func startHeldLift(liftWait: Duration = PhoneCanvasController.frameWait) async throws
+        -> (host: RotationHost, terminal: Terminal, tall: Terminal.Size, short: Terminal.Size)
+    {
+        let host = RotationHost()
+        host.window.isHidden = false
+        let metalView = host.metalView
+        metalView.liftWait = liftWait
+        let tall = try #require(metalView.gridSize)
+        var terminal = Terminal(size: tall)
+        _ = terminal.write(("\u{1b}[?1049h" + (1...tall.rows).map { "Row \($0)" }.joined(separator: "\r\n")).utf8)
+        metalView.display(terminal)
+        try await host.drawFrame()
+        UIView.animate(withDuration: 5) { host.showKeyboard(height: 200) }
+        CATransaction.flush()
+        let short = try #require(metalView.gridSize)
+        terminal.resize(to: short)
+        metalView.display(terminal)
+        try #require(metalView.snapshot?.size == tall)
+        return (host, terminal, tall, short)
+    }
+
+    // Going to the background.
+    do {
+        let state = try await startHeldLift()
+        defer { state.host.window.isHidden = true }
+        state.host.metalView.setDrawingVisible(false)
+        #expect(state.host.metalView.snapshot?.size == state.short)
+    }
+
+    // Leaving its window.
+    do {
+        let state = try await startHeldLift()
+        defer { state.host.window.isHidden = true }
+        state.host.canvas.removeFromSuperview()
+        #expect(state.host.metalView.snapshot?.size == state.short)
+    }
+
+    // Starting a scroll.
+    do {
+        let state = try await startHeldLift()
+        defer { state.host.window.isHidden = true }
+        state.host.metalView.updateViewport { $0.beginScroll(toward: -1, programTakesScrolling: true) }
+        #expect(state.host.metalView.snapshot?.size == state.short)
+        #expect(state.host.metalView.layer.animationKeys()?.contains(where: { $0.hasPrefix("transform") }) != true)
+    }
+
+    // Starting a turn hands the waiting frame to the turn's hold.
+    do {
+        let state = try await startHeldLift()
+        defer { state.host.window.isHidden = true }
+        state.host.canvas.beginHold()
+        #expect(state.host.metalView.snapshot?.size == state.tall)
+        state.host.metalView.layer.removeAllAnimations()
+        CATransaction.flush()
+        state.host.canvas.endHold()
+        #expect(state.host.metalView.snapshot?.size == state.short)
+    }
+
+    // Reversing the keyboard mid-curve replaces the stale shrunk frame and shows the restored one when the curve ends.
+    do {
+        var state = try await startHeldLift()
+        defer { state.host.window.isHidden = true }
+        UIView.animate(withDuration: 5) { state.host.showKeyboard(height: 0) }
+        CATransaction.flush()
+        state.terminal.resize(to: state.tall)
+        _ = state.terminal.write("\u{1b}[H\u{1b}[2JRestored".utf8)
+        state.host.metalView.display(state.terminal)
+        state.host.metalView.layer.removeAllAnimations()
+        CATransaction.flush()
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(state.host.metalView.snapshot?.size == state.tall)
+        #expect(state.host.metalView.snapshot?.rows[0].text == "Restored")
+    }
+
+    // Backstop releases if the animation never ends on its own.
+    do {
+        let state = try await startHeldLift(liftWait: .milliseconds(50))
+        defer { state.host.window.isHidden = true }
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(state.host.metalView.snapshot?.size == state.short)
+        #expect(state.host.metalView.layer.animationKeys()?.contains(where: { $0.hasPrefix("transform") }) != true)
+    }
+}
+
+/// If a replay waits on a lift curve and a plain frame arrives after the curve stops (before the transaction releases
+/// it) or through `presentFinal`, the plain frame folds into the waiting replay so its replace semantics and earlier
+/// receipt survive.
+@MainActor @Test func heldReplayFoldsIntoAPlainFrameArrivingBeforeRelease() async throws {
+    func startHeldReplay(receipt: CFTimeInterval) async throws
+        -> (host: RotationHost, terminal: Terminal, short: Terminal.Size)
+    {
+        let host = RotationHost()
+        host.window.isHidden = false
+        let metalView = host.metalView
+        let tall = try #require(metalView.gridSize)
+        var terminal = Terminal(size: tall)
+        _ = terminal.write(("\u{1b}[?1049h" + (1...tall.rows).map { "Row \($0)" }.joined(separator: "\r\n")).utf8)
+        metalView.display(terminal)
+        try await host.drawFrame()
+        let rowSelection = Selection(anchor: .init(row: 0, column: 0), head: .init(row: 0, column: 4))
+        metalView.updateViewport { $0.selection = rowSelection }
+        try #require(metalView.viewport.selection == rowSelection && metalView.received == nil)
+
+        UIView.animate(withDuration: 5) { host.showKeyboard(height: 200) }
+        CATransaction.flush()
+        let short = try #require(metalView.gridSize)
+        try #require(short.rows < tall.rows && metalView.viewport.lift > 0)
+
+        terminal.resize(to: short)
+        metalView.replaceDisplayedSnapshot(terminal.snapshot(), receivedAt: receipt, keepingPreviousShell: true)
+        try #require(metalView.snapshot?.size == tall && metalView.viewport.selection == rowSelection && metalView.received == nil)
+        return (host, terminal, short)
+    }
+
+    // Animation ends, and a plain frame arrives before the transaction's completion releases the waiting replay.
+    do {
+        var state = try await startHeldReplay(receipt: 1.25)
+        defer { state.host.window.isHidden = true }
+        let metalView = state.host.metalView
+        metalView.layer.removeAllAnimations()
+        _ = state.terminal.write("\u{1b}[2;1H\u{1b}[2KPlain update".utf8)
+        metalView.display(state.terminal.snapshot(), receivedAt: 2.50)
+        #expect(metalView.snapshot?.size == state.short)
+        #expect(metalView.snapshot?.rows[1].text == "Plain update")
+        #expect(metalView.viewport.selection == nil)
+        #expect(metalView.received == 1.25)
+        CATransaction.flush()
+        #expect(metalView.snapshot?.rows[1].text == "Plain update")
+        #expect(metalView.viewport.selection == nil)
+    }
+
+    // `presentFinal` arriving mid-curve also folds the waiting replay instead of dropping it.
+    do {
+        var state = try await startHeldReplay(receipt: 3.25)
+        defer { state.host.window.isHidden = true }
+        let metalView = state.host.metalView
+        var presentedReceipt: Double?
+        metalView.onFrame = { presentedReceipt = $0.receivedAt }
+        _ = state.terminal.write("\u{1b}[2;1H\u{1b}[2KFinal update".utf8)
+        let drawn = metalView.submissionCount
+        let presentTask = Task { await metalView.presentFinal(state.terminal.snapshot()) }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while metalView.submissionCount == drawn, ContinuousClock.now < deadline {
+            metalView.draw(in: metalView)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        await presentTask.value
+        #expect(metalView.snapshot?.size == state.short)
+        #expect(metalView.snapshot?.rows[1].text == "Final update")
+        #expect(metalView.viewport.selection == nil)
+        #expect(presentedReceipt == 3.25)
+        #expect(metalView.layer.animationKeys()?.contains(where: { $0.hasPrefix("transform") }) != true)
+    }
+}
+
 /// With the keyboard up, the lift raises the rows at rest past the canvas's top. Their links aren't on the canvas, so
 /// the rotor leaves them out, and a drag above the canvas reaches only the first row it shows.
 @MainActor @Test func rowsTheLiftRaisesPastTheCanvasHaveNoLinksOrCells() throws {
