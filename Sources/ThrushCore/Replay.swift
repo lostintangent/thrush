@@ -45,8 +45,8 @@ extension Terminal {
             let row = buffer.visible[buffer.row]
             let printing = restoredSet ? characterSets.active : CharacterSet.ascii
             if !writer.reprint(endingBefore: size.columns, in: row, insert: false, characterSet: printing) {
-                writer.reachPendingWrap(overBlank: row[size.columns - 1], row: buffer.row, columns: size.columns,
-                                        isAlternate: screen.isAlternate)
+                writer.moveToPendingWrap(overBlank: row[size.columns - 1], row: buffer.row, columns: size.columns,
+                                         isAlternate: screen.isAlternate)
             }
         }
         writer.setModes(modes)
@@ -136,13 +136,13 @@ extension Terminal {
                 // A saved cursor can have scrolled into history. Save it while its row is visible.
                 if index == min(buffer.saved.row, count + rows.count - 1) {
                     let saved = buffer.saved
-                    let standIn = saved.column < columns ? nil : reachPendingWrap(in: row, columns: columns)
+                    let blank = saved.column < columns ? nil : printToPendingWrap(in: row, columns: columns)
                     if saved.column < columns { output += csi + "\(saved.column + 1)G" }
                     setRendition(saved.pen)
                     designate(saved.characterSet, slot: 0)
                     output += escape + "7"
                     designate(.ascii, slot: 0)
-                    if let standIn { erase(standIn, columns: columns) }
+                    if let blank { erase(blank, columns: columns) }
                 }
                 previous = row
             }
@@ -158,9 +158,9 @@ extension Terminal {
                 if buffer.tabs[columns] {
                     // DECSTBM homes the cursor, so the stop at the pending wrap is set from the first row.
                     output += csi + "H"
-                    let standIn = reachPendingWrap(in: rows[0], columns: columns)
+                    let blank = printToPendingWrap(in: rows[0], columns: columns)
                     output += escape + "H"
-                    if let standIn { erase(standIn, columns: columns) }
+                    if let blank { erase(blank, columns: columns) }
                 }
             }
             position(row: buffer.row, column: buffer.column, in: buffer)
@@ -244,25 +244,25 @@ extension Terminal {
             return true
         }
 
-        /// Takes the cursor in `row` to its pending wrap, where DECSC or HTS can act on it. Over a blank last
-        /// cell it prints a stand-in and returns the blank, for `erase` to restore once the pending wrap is used.
-        private mutating func reachPendingWrap(in row: Row, columns: Int) -> Cell? {
+        /// Prints the last character in `row` again, or a stand-in over a blank, so the cursor waits at the
+        /// pending wrap for DECSC or HTS. Returns the blank under a stand-in, for `erase` to restore after.
+        private mutating func printToPendingWrap(in row: Row, columns: Int) -> Cell? {
             if reprint(endingBefore: columns, in: row, insert: false, characterSet: .ascii) { return nil }
             output += csi + "\(columns)Gx"
             return row[columns - 1]
         }
 
-        private mutating func erase(_ standIn: Cell, columns: Int) {
+        private mutating func erase(_ blank: Cell, columns: Int) {
             output += csi + "\(columns)G"
-            setStyle(standIn.style)
+            setStyle(blank.style)
             output += csi + "X"
         }
 
-        /// Takes the cursor to the pending wrap over a blank last cell and leaves its row as it is. On the
+        /// Moves the cursor to the pending wrap over a blank last cell without changing its row. On the
         /// normal screen the cursor gets there on the alternate screen and keeps it on the way back. On the
         /// alternate screen only erasing the row or entering at the pending wrap leaves the cursor over a
         /// blank, so the row is all blank, and a stand-in is printed and erased with the row.
-        mutating func reachPendingWrap(overBlank blank: Cell, row: Int, columns: Int, isAlternate: Bool) {
+        mutating func moveToPendingWrap(overBlank blank: Cell, row: Int, columns: Int, isAlternate: Bool) {
             guard isAlternate else {
                 output += csi + "?47h" + csi + "\(row + 1);\(columns)Hx" + csi + "?47l"
                 return
