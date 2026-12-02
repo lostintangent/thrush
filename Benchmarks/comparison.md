@@ -11,11 +11,11 @@ The runner needs Node and Bun. It installs the [pinned reference](../Tests/Fixtu
 
 ## Where Thrush stands
 
-- **Thrush led libghostty-vt in 15 of 18 conditions.** It led at both grids on the shell recording by 1.10–1.87×, Vim by 1.36–1.82×, Codex by 1.07–1.23×, dense ASCII by 1.15–1.29×, SGR by 1.35–1.53×, cursor addressing by 1.27–1.92× and scrolling by 1.11–1.51×. At 240 × 60 it also led on wide text by 1.05×.
-- **Thrush trails on the scroll region.** It ran at 0.72× of libghostty-vt at 80 × 24 and 0.97× at 240 × 60. On wide text at 80 × 24 the two were even at 1.01×. [Where Thrush loses time](#where-thrush-loses-time)
-- **Thrush ran faster than both @xterm/headless runtimes in every condition**, by 2.95–18.75×.
+- **Thrush led libghostty-vt in 15 of 18 conditions.** It led at both grids on the shell recording by 1.09–1.90×, Vim by 1.38–1.90×, Codex by 1.10–1.28×, dense ASCII by 1.16–1.34×, SGR by 1.41–1.51×, cursor addressing by 1.26–1.97× and scrolling by 1.09–1.49×. At 240 × 60 it also led on wide text by 1.07×.
+- **Thrush trails on the scroll region.** It ran at 0.72× of libghostty-vt at 80 × 24 and 0.92× at 240 × 60. On wide text at 80 × 24 the two were even at 1.01×. [Where Thrush loses time](#where-thrush-loses-time)
+- **Thrush ran faster than both @xterm/headless runtimes in every condition**, by 2.97–19.61×.
 - **Screen checks.** Thrush and xterm under Bun matched the Node reference in all 18 conditions, and libghostty-vt in 16. [Screens](#screens)
-- **Allocations.** Thrush recorded 21 to 8,385 allocations per workload and libghostty-vt recorded 0 to 1,242. [Allocations](#allocations)
+- **Allocations.** Thrush recorded 21 to 7,786 allocations per workload and libghostty-vt recorded 0 to 1,154. [Allocations](#allocations)
 
 ## Identical work
 
@@ -23,7 +23,7 @@ Every core receives the same bytes at the same grid size with a 1,000-row histor
 
 - **libghostty-vt builds the full screen.** `ghostty_terminal_vt_write` drives cells, styles, cursor, modes, both screens and history.
 - **History depth doesn't change its work.** libghostty-vt drops history a whole page at a time, so with the same 1,000-row limit it kept 578 to 964 rows where the others kept 1,000. Every line still scrolls into history, and a dropped page is reused for new rows, so its whole scroll pass allocated 2 times. A separate check on the scroll workload at 80 × 24 raised its limit to 2,000 rows. It kept 1,864 rows, more than Thrush, and ran at 384 to 403 MiB/s against 388 to 407 with the 1,000-row limit. Only an unlimited history, which keeps all 64,616 lines in new pages, slowed it, to 198 to 205 MiB/s.
-- **libghostty-vt did less scrolling in two conditions.** Its shell and Vim runs at 240 × 60 retained the alternate screen’s scroll region. Thrush reached 1.82–1.87× of its throughput there. [Screens](#screens)
+- **libghostty-vt did less scrolling in two conditions.** Its shell and Vim runs at 240 × 60 retained the alternate screen’s scroll region. Thrush reached 1.90× of its throughput there. [Screens](#screens)
 
 ## Method
 
@@ -56,7 +56,7 @@ Each workload is about 1 MiB, generated deterministically by `Benchmarks/compari
 | Workload | What it holds | Bytes | SHA-256 prefix |
 | --- | --- | ---: | --- |
 | shell | `shell-log`: prompts, a long build log with accented and CJK paths, and a short Vim edit | 1,145,837 | `767d3f9e1f704d06` |
-| vim | `vim-edit`, `vim-resume`, `vim-swift-dark` and `vim-swift-light`: full-screen editing and highlighted Swift | 1,078,728 | `98fb468001c430fc` |
+| vim | `vim-edit`, `vim-resume`, `vim-swift-dark` and `vim-swift-light`: full-screen editing and highlighted Swift | 1,058,018 | `097456d6a3acd91c` |
 | codex | `codex-session`: a Codex session's styled, cursor-addressed output | 1,066,156 | `ee53772a6d921fcf` |
 | ascii | Words in lines of 8 to 200 characters ending in CRLF, so long lines wrap | 1,048,634 | `27549df120fad47a` |
 | sgr | 80-cell lines with an SGR before every cell, mixing basic, 256-color and RGB colors with attributes | 1,049,367 | `15e74931214ff067` |
@@ -67,30 +67,28 @@ Each workload is about 1 MiB, generated deterministically by `Benchmarks/compari
 
 ## Results
 
-Recorded November 28, 2026 at 15:13 UTC on an Apple M1 Max with 10 cores, macOS 27.2.1 and Apple Swift version 6.4.2. The one-minute load average was 4 at both the start and the end. Within each round the cores ran back to back. The ranges show how their relative rates varied. [Measured source 6c3a2f0](https://github.com/lostintangent/thrush/commit/6c3a2f0bd759df2c0afc08c4bc515802381b106a)
-
-The styled Vim recordings were later captured again at the iPhone's full grids, so the Vim rows and their allocations were measured again on December 1, 2026 at 01:20 UTC on the same Mac, with one-minute load averages of 8 at the start and 7 at the end. In the same run, every other condition's ratio to libghostty-vt matched or beat the row below, and Thrush's rates ran up to 6% lower under the heavier load. [Measured source 4c70e78](https://github.com/lostintangent/thrush/commit/4c70e786bb202e3561ad992c8a1ebec8a6711a36)
+Recorded December 2, 2026 at 07:49 UTC on an Apple M1 Max with 10 cores, macOS 27.2.1 and Apple Swift version 6.4.2. The one-minute load average was 17 at the start and 27 at the end. Within each round the cores ran back to back. The ranges show how their relative rates varied. Two more runs of the same source within 10 minutes of this one moved each ratio to libghostty-vt by at most 0.06. The scroll region at 240 × 60 ran at 0.98× and 0.96× in those runs. [Measured source d4529d2](https://github.com/lostintangent/thrush/commit/d4529d2df9ee98830968098249d5ce5dc6c8ac88)
 
 | Workload | Grid | Thrush MiB/s | libghostty-vt MiB/s | xterm MiB/s | Thrush ÷ libghostty-vt | Thrush ÷ xterm |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| shell | 80 × 24 | 349 | 317 | 58 (Node) | 1.10× (1.09–1.39) | 5.99× (5.95–6.34) |
-| shell | 240 × 60 | 348 | 181 | 53 (Node) | 1.87× (1.81–1.94) | 6.50× (6.29–6.58) |
-| vim | 80 × 24 | 484 | 367 | 59 (Bun) | 1.36× (1.30–1.42) | 8.45× (7.99–8.52) |
-| vim | 240 × 60 | 435 | 238 | 35 (Bun) | 1.82× (1.81–1.84) | 12.48× (11.99–12.62) |
-| codex | 80 × 24 | 299 | 279 | 66 (Bun) | 1.07× (1.06–1.08) | 4.47× (4.35–4.68) |
-| codex | 240 × 60 | 287 | 240 | 49 (Bun) | 1.23× (1.19–1.23) | 5.82× (5.79–5.90) |
-| ascii | 80 × 24 | 1256 | 1089 | 88 (Node) | 1.15× (1.13–1.19) | 14.38× (12.87–14.73) |
-| ascii | 240 × 60 | 1515 | 1166 | 123 (Bun) | 1.29× (1.25–1.35) | 12.31× (11.47–12.82) |
-| sgr | 80 × 24 | 220 | 164 | 75 (Node) | 1.35× (1.34–1.39) | 2.95× (2.92–3.01) |
-| sgr | 240 × 60 | 222 | 143 | 70 (Node) | 1.53× (1.50–1.58) | 3.18× (3.06–3.33) |
-| wide | 80 × 24 | 364 | 361 | 82 (Node) | 1.01× (1.00–1.05) | 4.33× (4.27–4.50) |
-| wide | 240 × 60 | 383 | 363 | 91 (Bun) | 1.05× (1.02–1.06) | 4.19× (4.01–4.31) |
-| cursor | 80 × 24 | 223 | 179 | 47 (Bun) | 1.27× (1.23–1.31) | 4.77× (4.76–4.88) |
-| cursor | 240 × 60 | 204 | 109 | 11 (Bun) | 1.92× (1.86–1.98) | 18.75× (18.38–19.89) |
-| scroll | 80 × 24 | 477 | 434 | 63 (Bun) | 1.11× (1.09–1.15) | 7.44× (7.16–7.78) |
-| scroll | 240 × 60 | 485 | 323 | 54 (Node) | 1.51× (1.46–1.78) | 8.95× (8.89–9.11) |
-| region | 80 × 24 | 352 | 476 | 44 (Bun) | 0.72× (0.72–0.77) | 7.91× (7.74–7.99) |
-| region | 240 × 60 | 352 | 363 | 35 (Bun) | 0.97× (0.96–1.04) | 9.98× (9.90–10.89) |
+| shell | 80 × 24 | 337 | 300 | 56 (Node) | 1.09× (1.07–1.46) | 5.99× (5.90–6.06) |
+| shell | 240 × 60 | 332 | 173 | 51 (Node) | 1.90× (1.83–1.95) | 6.50× (6.24–6.53) |
+| vim | 80 × 24 | 487 | 351 | 59 (Bun) | 1.38× (1.36–1.40) | 8.01× (7.70–8.73) |
+| vim | 240 × 60 | 432 | 235 | 35 (Bun) | 1.90× (1.83–1.90) | 12.32× (11.74–12.94) |
+| codex | 80 × 24 | 295 | 270 | 63 (Bun) | 1.10× (1.08–1.15) | 4.60× (4.48–4.83) |
+| codex | 240 × 60 | 296 | 227 | 50 (Bun) | 1.28× (1.28–1.37) | 5.10× (4.77–6.08) |
+| ascii | 80 × 24 | 1243 | 1062 | 85 (Node) | 1.16× (1.12–1.19) | 14.43× (13.58–15.15) |
+| ascii | 240 × 60 | 1502 | 1143 | 117 (Bun) | 1.34× (1.26–1.38) | 12.72× (12.45–13.01) |
+| sgr | 80 × 24 | 216 | 154 | 72 (Node) | 1.41× (1.36–1.42) | 2.99× (2.95–3.05) |
+| sgr | 240 × 60 | 210 | 141 | 71 (Node) | 1.51× (1.49–1.52) | 2.97× (2.87–3.00) |
+| wide | 80 × 24 | 353 | 351 | 81 (Node) | 1.01× (0.99–1.04) | 4.36× (4.28–4.46) |
+| wide | 240 × 60 | 372 | 344 | 89 (Bun) | 1.07× (1.06–1.11) | 4.24× (4.11–4.52) |
+| cursor | 80 × 24 | 217 | 175 | 46 (Bun) | 1.26× (1.20–1.33) | 4.64× (4.50–4.85) |
+| cursor | 240 × 60 | 208 | 105 | 11 (Bun) | 1.97× (1.95–2.02) | 19.61× (18.98–19.70) |
+| scroll | 80 × 24 | 458 | 417 | 61 (Bun) | 1.09× (1.08–1.16) | 7.49× (7.21–7.55) |
+| scroll | 240 × 60 | 456 | 304 | 53 (Bun) | 1.49× (1.47–1.80) | 8.53× (8.46–8.91) |
+| region | 80 × 24 | 339 | 467 | 43 (Bun) | 0.72× (0.63–0.74) | 7.84× (7.00–7.85) |
+| region | 240 × 60 | 322 | 348 | 31 (Bun) | 0.92× (0.88–0.96) | 10.31× (9.73–10.82) |
 
 ## Screens
 
@@ -106,19 +104,19 @@ xterm and Thrush finish with `a` on row 9 and ` b` on row 10. libghostty-vt fini
 
 ## Where Thrush spends its time
 
-Shares of all samples in the [hosted profile](https://github.com/lostintangent/thrush/actions/runs/46130896601), taken at `a33dbed` with 1,420 to 2,313 samples per workload. Each of the 20 functions with the most self time in a workload belongs to at most one category. Unclassified functions and the rest of the samples account for the remainder.
+Shares of all samples in the [hosted profile](https://github.com/lostintangent/thrush/actions/runs/46833681219), taken at `d4529d2` with 1,526 to 4,563 samples per workload. Each of the 20 functions with the most self time in a workload belongs to at most one category. Unclassified functions and the rest of the samples account for the remainder.
 
 | Workload | Scrolling | Allocation and ownership | Cell writes | Parsing and dispatch | Write loop, decode and scan | Top functions |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| shell | 3% | 13% | 34% | 7% | 20% | `Screen.print` 18%, `write` 10%, `TextScanner.decodeText<let A>` 8% |
-| vim | 0% | 8% | 20% | 23% | 19% | `write` 15%, `Style.applySGR` 9%, `Row.writeASCII` 8% |
-| codex | 0% | 3% | 9% | 52% | 21% | `write` 18%, `Style.applySGR` 12%, `Parser.readSequence` 10% |
-| ascii | 13% | 10% | 42% | 0% | 27% | `Row.writeASCII` 30%, `TextScanner.endOfASCII` 18%, `Buffer.scroll` 13% |
-| sgr | 0% | 7% | 19% | 46% | 20% | `Style.applySGR` 31%, `write` 16%, `Parser.endOfParameters` 15% |
-| wide | 3% | 3% | 27% | 0% | 63% | `TextScanner.decodeText<let A>` 55%, `Screen.print` 22%, `write` 7% |
-| cursor | 0% | 4% | 51% | 25% | 18% | `Row.writeASCII` 15%, `Row.set` 15%, `write` 13% |
-| scroll | 18% | 8% | 42% | 0% | 29% | `Row.writeASCII` 29%, `write` 23%, `Buffer.scroll` 18% |
-| region | 49% | 3% | 27% | 2% | 16% | `_platform_memmove` 26%, `Row.writeASCII` 20%, `write` 11% |
+| shell | 4% | 12% | 32% | 7% | 21% | `Screen.print` 14%, `Row.writeASCII` 10%, `write` 10% |
+| vim | 1% | 10% | 24% | 21% | 21% | `write` 16%, `Row.writeASCII` 12%, `Style.applySGR` 8% |
+| codex | 0% | 4% | 11% | 49% | 20% | `write` 17%, `Parser.readSequence` 15%, `Style.applySGR` 12% |
+| ascii | 13% | 12% | 43% | 0% | 24% | `Row.writeASCII` 31%, `TextScanner.endOfASCII` 16%, `Buffer.scroll` 13% |
+| sgr | 1% | 5% | 19% | 49% | 17% | `Style.applySGR` 32%, `Parser.endOfParameters` 17%, `write` 13% |
+| wide | 3% | 3% | 27% | 0% | 64% | `TextScanner.decodeText<let A>` 56%, `Screen.print` 24%, `write` 6% |
+| cursor | 0% | 3% | 49% | 27% | 19% | `Row.writeASCII` 20%, `write` 15%, `Row.set` 15% |
+| scroll | 17% | 8% | 43% | 0% | 27% | `Row.writeASCII` 33%, `write` 21%, `Buffer.scroll` 17% |
+| region | 50% | 3% | 25% | 2% | 17% | `_platform_memmove` 27%, `Row.writeASCII` 18%, `write` 12% |
 
 - **Scrolling** advances lines, appends history, clears recycled rows and rotates scroll regions. On the scroll region most of it is the memory move that rotating row values compiles to.
 - **Allocation and ownership** is malloc, free, retain, release, uniqueness checks and hashing.
@@ -133,7 +131,7 @@ Allocation counts for one pass. The terminal starts each pass with empty screens
 | Workload | Thrush 80 × 24 | Thrush 240 × 60 | libghostty-vt 80 × 24 | libghostty-vt 240 × 60 |
 | --- | ---: | ---: | ---: | ---: |
 | shell | 3,673 | 3,935 | 134 | 140 |
-| vim | 6,370 | 8,385 | 1,242 | 1,242 |
+| vim | 5,915 | 7,786 | 1,154 | 1,154 |
 | codex | 3,318 | 3,318 | 475 | 477 |
 | ascii | 1,035 | 1,071 | 2 | 9 |
 | sgr | 3,083 | 3,191 | 6 | 15 |
@@ -153,5 +151,5 @@ At 80 × 24 Thrush trails libghostty-vt on the scroll region and is even with it
 | wide | 1.01× | Decoding wide text |
 | region | 0.72× | Rotating row values |
 
-- **Decoding wide text.** Thrush decodes a run before printing it, as libghostty-vt does, and retires about 13% more instructions per pass on wide text. `TextScanner.decodeText` takes 55% of samples and the screen's print of a run 22%. The two cores are even here, within the spread between rounds, and Thrush leads on wide text at 240 × 60.
-- **Rotating row values.** Scrolling a region rotates the 64-byte `Row` values between its margins, and the memory move, `Array.rotate` and `Buffer.rotate` take 40% of samples on the scroll region. Thrush retires about 46% more instructions per pass there. libghostty-vt moves 8-byte row offsets instead.
+- **Decoding wide text.** Thrush decodes a run before printing it, as libghostty-vt does, and retires about 10% more instructions per pass on wide text. `TextScanner.decodeText` takes 56% of samples and the screen's print of a run 24%. The two cores are even here, within the spread between rounds, and Thrush leads on wide text at 240 × 60.
+- **Rotating row values.** Scrolling a region rotates the 64-byte `Row` values between its margins, and the memory move, `Array.rotate` and `Buffer.rotate` take 40% of samples on the scroll region. Thrush retires about 45% more instructions per pass there. libghostty-vt moves 8-byte row offsets instead.
