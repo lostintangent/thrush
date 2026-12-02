@@ -537,11 +537,14 @@ public struct Terminal: Sendable {
         if screen.row != row { screen.startLine(at: screen.row) }
     }
 
+    // Backspace and tabs stay out of line, so the C0 switch stays small enough to inline into `write`,
+    // where CR and LF need it.
+
     /// BS moves one column left, measuring from the last column at a pending wrap.
+    @inline(never)
     private mutating func backspace() { screen.move(toColumn: min(screen.column, size.columns - 1) - 1) }
 
     /// HT, CHT and CBT move from stop to stop, and keep a pending wrap until the next print.
-    // Out of line, so the C0 switch stays small enough to inline into `write`, where CR and LF need it.
     @inline(never)
     private mutating func tab(_ count: Int, forward: Bool) {
         guard screen.column < size.columns else { return }
