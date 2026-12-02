@@ -333,9 +333,15 @@ extension Terminal {
         /// Blanks both halves of a wide glyph that `boundary` cuts in two, since neither half can stand
         /// alone. A replay redraws an empty cell by erasing it, so they take only the background in
         /// `style`, as erasing does. A caller looks up the position of its own style after this, because
-        /// adding a style can compact the list and renumber the positions.
+        /// adding a style can compact the list and renumber the positions. The repair sits out of line, so
+        /// the check inlines at every cut.
+        @inline(__always)
         private mutating func clearWideGlyph(across boundary: Int, style: Style) {
-            guard boundary > 0, stored(at: boundary - 1).width == 2 else { return }
+            if boundary > 0, stored(at: boundary - 1).width == 2 { blankWideGlyph(endingAt: boundary, style: style) }
+        }
+
+        @inline(never)
+        private mutating func blankWideGlyph(endingAt boundary: Int, style: Style) {
             let blank = StoredCell(stylePosition: position(of: style.eraseStyle))
             cells[boundary - 1] = blank
             if boundary < length { cells[boundary] = blank }
