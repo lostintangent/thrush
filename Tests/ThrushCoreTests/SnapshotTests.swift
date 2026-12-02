@@ -311,3 +311,8 @@ func narrowingThroughAWideGlyphBlanksIt(screen: String) {
     #expect(blink(after: "\u{1b}[0 q") == nil)
     #expect(blink(after: "\u{1b}[6 q\u{1b}c") == nil)
 }
+
+@Test func aRowStaysAtSixtyFourBytes() {
+    // Row's padding keeps it at 64 bytes, so a field that grows it fails here rather than slowing every scroll.
+    #expect(MemoryLayout<Terminal.Row>.stride == 64)
+}

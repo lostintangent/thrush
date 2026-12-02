@@ -84,11 +84,11 @@ private struct ReplayFailure: Error, CustomStringConvertible {
     let e = "\u{1b}"
     let cases = [
         (6, "ABCD" + e + "[2G" + e + "[4hX", "Y"),
-        (4, "ABC#" + e + "(A", "#"),
+        (4, "ABCq" + e + "(0", "q"),
         (4, "ABCD" + e + "[0m", "\u{0301}"),
         (4, "ABCD", "\u{0301}E"),
         (4, "ab" + e + "[0m\u{0301}", "XY"),
-        (6, e + "(A" + e + "7" + e + "(B" + e + "8", "\u{0f}#"),
+        (6, e + "(0" + e + "7" + e + "(B" + e + "8", "\u{0f}q"),
         (6, e + "[?47h" + e + "[2;3H" + e + "7" + e + "[?47l", e + "[?47h" + e + "8Z"),
         (6, e + "[" + String(repeating: "0;", count: 32), "31mZ"),
         (6, e + "]2;title", " end\u{07}Z"),
@@ -101,7 +101,7 @@ private struct ReplayFailure: Error, CustomStringConvertible {
         (6, e + "[2;3r" + e + "[?6h" + e + "[1;2HAB", e + "[6n" + e + "[2;1HZ" + e + "[3AY"),
         (4, e + "[2;3r" + e + "[?6h" + e + "[2;1HABCD", "EF" + e + "[6n"),
         (4, e + "[2;3r" + e + "[?6h" + e + "[2;1HABCD", "\u{0301}E" + e + "[6n"),
-        (6, e + "[2;3r" + e + "[?6h" + e + "(A" + e + "7" + e + "(B" + e + "8", "#" + e + "[6n"),
+        (6, e + "[2;3r" + e + "[?6h" + e + "(0" + e + "7" + e + "(B" + e + "8", "q" + e + "[6n"),
         (6, e + "[2;3r" + e + "[?6h" + e + "[2;2HM" + e + "[?1049h" + e + "[2;2HA",
          e + "[6n" + e + "[?1049l" + e + "[6nZ"),
         (6, e + "[?1049h" + e + "[2;3r" + e + "[?6h" + e + "[1;3HQ",
@@ -122,7 +122,7 @@ private struct ReplayFailure: Error, CustomStringConvertible {
          e + "[?u" + e + "[<u" + e + "[?u" + e + "[?1049h" + e + "[?u" + e + "[<u" + e + "[?uZ"),
         (6, e + "[>1u" + e + "[?1049h" + e + "[=5u", e + "[?u" + e + "[?1049l" + e + "[?u" + e + "[<u" + e + "[?uZ"),
         (5, e + "[1;5Ht" + e + "[m\u{0301}", "Z"),
-        (6, e + "(4]", "\u{0301}" + e + "[2bZ"),
+        (6, e + "(0q", "\u{0301}" + e + "[2bZ"),
     ]
     for (cols, prefix, suffix) in cases {
         assertContinuation(.init(columns: cols, rows: 3), prefix: Array(prefix.utf8), suffix: Array(suffix.utf8))

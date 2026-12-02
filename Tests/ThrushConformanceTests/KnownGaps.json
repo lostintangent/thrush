@@ -28,5 +28,24 @@
   "cases": [
    "DECSET 9"
   ]
+ },
+ "SCS national": {
+  "reason": "No recorded program designates a national character set, and UTF-8 prints every letter those sets replace, so Thrush prints them as ASCII.",
+  "cases": [
+   "SCS national · A",
+   "SCS national · 4",
+   "SCS national · C",
+   "SCS national · 5",
+   "SCS national · R",
+   "SCS national · Q",
+   "SCS national · K",
+   "SCS national · Y",
+   "SCS national · E",
+   "SCS national · 6",
+   "SCS national · Z",
+   "SCS national · H",
+   "SCS national · 7",
+   "SCS national · ="
+  ]
  }
 }

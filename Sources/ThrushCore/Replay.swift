@@ -274,11 +274,7 @@ extension Terminal {
         }
 
         private mutating func designate(_ set: CharacterSet, slot: Int) {
-            let final: String = switch set {
-            case .ascii: "B"; case .lineDrawing: "0"; case .british: "A"; case .dutch: "4"
-            case .finnish: "C"; case .french: "R"; case .frenchCanadian: "Q"; case .german: "K"
-            case .italian: "Y"; case .norwegianDanish: "E"; case .spanish: "Z"; case .swedish: "H"; case .swiss: "="
-            }
+            let final = switch set { case .ascii: "B"; case .lineDrawing: "0" }
             output += escape + ["(", ")", "*", "+"][slot] + final
         }
     }

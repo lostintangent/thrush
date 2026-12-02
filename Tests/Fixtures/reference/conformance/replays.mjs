@@ -38,9 +38,9 @@ const screen = [
       1047, 1048, 1049, 2004, 2026, 2027, 2031].map(mode => `${CSI}?${mode}$p`).join(''),
   // The saved cursor: its place, pen, character set, origin mode and wraparound.
   `${ESC}8${CSI}6nx${CSI}?6$p${CSI}?7$p`,
-  // The character set in each slot, where DEC graphics draw q as a line and the British set draws # as £,
-  // then tab stops, as where each tab lands.
-  ['\x0f', '\x0e', `${ESC}n`, `${ESC}o`].map(shift => `${shift}#q`).join('') + `\x0f\r${`\t${CSI}6n`.repeat(32)}`,
+  // The character set in each slot, where DEC graphics draw q as a line, then tab stops, as where each
+  // tab lands.
+  ['\x0f', '\x0e', `${ESC}n`, `${ESC}o`].map(shift => `${shift}q`).join('') + `\x0f\r${`\t${CSI}6n`.repeat(32)}`,
 ];
 // The probe runs on a copy of each terminal in parts, and each part ends with a visible checkpoint.
 const probe = [

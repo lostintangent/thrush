@@ -101,8 +101,6 @@ probe('REP', 'scrolling the screen', `${CSI}8;6Hx`, `${CSI}40b`);
 probe('REP', 'without wraparound', `${CSI}?7l${CSI}2;18Hx`, `${CSI}4b`);
 probe('REP', 'in insert mode', `${CSI}4h${CSI}2;6Hx`, `${CSI}3b`);
 probe('REP', 'after a line-drawing character', `${ESC}(0${CSI}2;6Hq`, `${CSI}3b`);
-// The Dutch set prints ] as |, and prints | as another glyph.
-probe('REP', 'after a Dutch character', `${ESC}(4${CSI}2;6H]`, `${CSI}3b`);
 probe('REP', 'after DEL', `${CSI}2;6Hx\x7f`, `${CSI}3b`);
 probe('REP', 'after SGR', `${CSI}2;6Hx${CSI}1m`, `${CSI}3b`);
 probe('REP', 'twice', `${CSI}2;6Hx`, `${CSI}2b${CSI}2b`);
@@ -412,10 +410,17 @@ for (const [subject, sequence] of Object.entries(escapes)) {
 }
 for (const [designate, set] of [['(', 'G0'], [')', 'G1'], ['*', 'G2'], ['+', 'G3'], ['-', 'G1'], ['.', 'G2'], ['/', 'G3']]) {
   const invoke = { G0: '', G1: '\x0e', G2: `${ESC}n`, G3: `${ESC}o` }[set];
-  for (const charset of ['0', 'A', 'B', '4', 'C', '5', 'R', 'Q', 'K', 'Y', 'E', '6', 'Z', 'H', '7', '=', '<', '%5', '"?']) {
+  for (const charset of ['0', 'B', '<', '%5', '"?']) {
     probe(`SCS ${set} ${charset}`, designate === '(' || designate === ')' ? '' : `with ${designate}`, positions.middle,
       `${ESC}${designate}${charset}${invoke}`, "jklmnqtuvwx`afg~{}|#@[\\]^_'");
   }
+}
+// Thrush declines the national sets. Each case designates one into every slot and prints the characters
+// those sets replace from each, one row per slot.
+for (const charset of ['A', '4', 'C', '5', 'R', 'Q', 'K', 'Y', 'E', '6', 'Z', 'H', '7', '=']) {
+  const slots = [['(', ''], [')', '\x0e'], ['*', `${ESC}n`], ['+', `${ESC}o`], ['-', '\x0e'], ['.', `${ESC}n`], ['/', `${ESC}o`]];
+  probe('SCS national', charset, '', slots.map(([designate, invoke], row) =>
+    `${CSI}${row + 1};1H${ESC}${designate}${charset}${invoke}#@[\\]^_\`{|}~`).join(''));
 }
 probe('SO', 'without a G1 designation', positions.middle, '\x0e', 'lqk');
 probe('SI', 'after SO', positions.middle, `${ESC})0\x0e\x0f`, 'lqk');
