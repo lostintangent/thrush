@@ -26,7 +26,8 @@ import Testing
     let endpoint = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
     let sockets = URLSession(configuration: .ephemeral)
     defer { sockets.invalidateAndCancel() }
-    let session = TerminalSession { _ in sockets.webSocketTask(with: endpoint) }
+    // Retrying at once leaves only the view's own delays. The integration tests cover the backoff.
+    let session = TerminalSession(sleepForRetry: { _ in }) { _ in sockets.webSocketTask(with: endpoint) }
     var announcements: [String] = []
     var times: [ContinuousClock.Instant] = []
     let rect = CGRect(x: 0, y: 0, width: 440, height: 300)

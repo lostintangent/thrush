@@ -425,8 +425,10 @@ extension SessionActor {
         self.init(socket: socket, size: size, palette: palette, observer: nil)
     }
 
-    init(observer: TerminalSession.MetadataObserver, makeSocket: @escaping @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask) {
-        self.init(socket: WebSocketTransport(makeSocket: makeSocket), size: nil, palette: .default, observer: observer)
+    init(observer: TerminalSession.MetadataObserver, sleepForRetry: @escaping @Sendable (Duration) async throws -> Void,
+         makeSocket: @escaping @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask) {
+        let socket = WebSocketTransport(sleepForRetry: sleepForRetry, makeSocket: makeSocket)
+        self.init(socket: socket, size: nil, palette: .default, observer: observer)
     }
 
     private init(socket: WebSocketTransport, size: Terminal.Size?, palette: Terminal.Palette,

@@ -37,7 +37,12 @@ import UIKit
     /// The factory receives the measured terminal size. Return a fresh, suspended
     /// task from the app's URLSession with the same client ID on every attachment.
     public convenience init(makeSocket: @escaping @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask) {
-        self.init { observer in SessionActor(observer: observer, makeSocket: makeSocket) }
+        self.init(sleepForRetry: { try await Task.sleep(for: $0) }, makeSocket: makeSocket)
+    }
+
+    convenience init(sleepForRetry: @escaping @Sendable (Duration) async throws -> Void,
+                     makeSocket: @escaping @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask) {
+        self.init { observer in SessionActor(observer: observer, sleepForRetry: sleepForRetry, makeSocket: makeSocket) }
     }
 
     /// Creates a session on a transport supplied by the app.
