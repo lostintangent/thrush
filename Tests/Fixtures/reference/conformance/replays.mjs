@@ -8,25 +8,19 @@
 //   bun Tests/Fixtures/reference/conformance/replays.mjs --thrush .build/release/ConformanceRunner [--check]
 //
 // A program whose resumed terminals differ needs an entry in replay-gaps.json with a reason, and
-// `--check` fails if the file would change.
+// `--check` fails if the file would change. The cases spread across a worker per core, and the report
+// lists them the same way however many run.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { collect, create, perform, state } from './xterm.mjs';
 import { functionCases } from './functions.mjs';
 import { programCases } from './programs.mjs';
 import { streamCases } from './streams.mjs';
 import { Thrush, encodeCase } from './thrush.mjs';
-
-const { values: options } = parseArgs({
-  options: { thrush: { type: 'string' }, check: { type: 'boolean' } },
-});
-assert(options.thrush, 'Pass --thrush with a release build of ConformanceRunner');
-
-const here = import.meta.dir;
-const root = resolve(here, '../../../..');
-const gapsFile = join(here, 'replay-gaps.json');
 
 const ESC = '\x1b', CSI = `${ESC}[`, DCS = `${ESC}P`, OSC = `${ESC}]`, ST = `${ESC}\\`;
 // What one screen keeps that a checkpoint can't show, in parts so nothing a part prints hides another's.
@@ -58,78 +52,130 @@ const probe = [
   `${CSI}?1049l${screen[0]}`, ...screen.slice(1),
   `${CSI}?1049h${screen[0]}`, ...screen.slice(1),
 ].map(part => Buffer.from(part, 'utf8'));
+const encodedProbe = probe.map(part => part.toString('base64'));
 
-// ThrushCore resumes every program in turn while the reference follows, and a second process describes
-// differences so they don't wait behind it.
-const thrush = new Thrush(resolve(options.thrush)), describer = new Thrush(resolve(options.thrush));
-const started = performance.now();
-// A live reference terminal shows what ThrushCore does only where the two match, so a function case
-// with a known gap or reference defect is resumed in ThrushCore alone. So is a stream, since resuming the
-// reference after every write of 400 streams takes minutes.
-const tests = join(root, 'Tests/ThrushConformanceTests');
-const unmatched = new Set([
-  ...Object.values(JSON.parse(readFileSync(join(tests, 'KnownGaps.json'), 'utf8'))).flatMap(gap => gap.cases),
-  ...Object.keys(JSON.parse(readFileSync(join(tests, 'ReferenceDefects.json'), 'utf8'))),
-]);
-const cases = [
-  ...programCases(resolve(here, '..')).map(testCase => ({ testCase, inReference: true })),
-  ...functionCases.map(testCase => ({ testCase, inReference: !unmatched.has(testCase.name) })),
-  ...streamCases.map(testCase => ({ testCase, inReference: false })),
-];
-const results = cases.map(({ testCase }) =>
-  thrush.request({ replays: encodeCase(testCase), probe: probe.map(part => part.toString('base64')) }));
-const found = {};
-let points = 0;
-for (const [index, { testCase, inReference }] of cases.entries()) {
-  const result = await results[index];
-  assert(!result.crashed, `ThrushCore crashed replaying ${testCase.program ?? testCase.name}: ${result.crashed}`);
-  points += result.replays.length;
+if (isMainThread) await check(); else work(workerData.thrush);
+
+async function check() {
+  const { values: options } = parseArgs({
+    options: { thrush: { type: 'string' }, check: { type: 'boolean' } },
+  });
+  assert(options.thrush, 'Pass --thrush with a release build of ConformanceRunner');
+
+  const here = import.meta.dir;
+  const root = resolve(here, '../../../..');
+  const gapsFile = join(here, 'replay-gaps.json');
+  const started = performance.now();
+  // A live reference terminal shows what ThrushCore does only where the two match, so a function case
+  // with a known gap or reference defect is resumed in ThrushCore alone. So is a stream, since resuming the
+  // reference after every write of 400 streams takes minutes.
+  const tests = join(root, 'Tests/ThrushConformanceTests');
+  const unmatched = new Set([
+    ...Object.values(JSON.parse(readFileSync(join(tests, 'KnownGaps.json'), 'utf8'))).flatMap(gap => gap.cases),
+    ...Object.keys(JSON.parse(readFileSync(join(tests, 'ReferenceDefects.json'), 'utf8'))),
+  ]);
+  const cases = [
+    ...programCases(resolve(here, '..')).map(testCase => ({ testCase, inReference: true })),
+    ...functionCases.map(testCase => ({ testCase, inReference: !unmatched.has(testCase.name) })),
+    ...streamCases.map(testCase => ({ testCase, inReference: false })),
+  ];
+  const results = await resumeCases(cases, resolve(options.thrush));
+  const found = {};
+  let points = 0;
+  for (const [index, { testCase }] of cases.entries()) {
+    const result = results[index];
+    assert(!result.crashed, `ThrushCore crashed replaying ${testCase.program ?? testCase.name}: ${result.crashed}`);
+    points += result.points;
+    if (result.divergent) found[testCase.program ?? testCase.name] = result.divergent;
+  }
+  log(`Resumed ${points} replays of ${cases.length} cases in ThrushCore and the reference in ${seconds(performance.now() - started)}`);
+
+  // A gap's reason is written by hand, and its divergences are regenerated so a change on either side shows.
+  const listed = existsSync(gapsFile) ? JSON.parse(readFileSync(gapsFile, 'utf8')) : {};
+  const gaps = Object.fromEntries(Object.entries(found).sort(([a], [b]) => a.localeCompare(b))
+    .map(([program, sides]) => [program, { ...(listed[program]?.reason && { reason: listed[program].reason }), ...sides }]));
+  const contents = `${JSON.stringify(gaps, null, 2)}\n`;
+  const current = existsSync(gapsFile) ? readFileSync(gapsFile, 'utf8') : undefined;
+  if (contents !== current) {
+    if (options.check) {
+      console.error(`Resumed terminals differ from the listed gaps in ${gapsFile.slice(root.length + 1)}:`);
+      for (const [program, { reason, ...sides }] of Object.entries(gaps)) {
+        if (JSON.stringify(sides) === JSON.stringify({ ...listed[program], reason: undefined })) continue;
+        for (const [side, groups] of Object.entries(sides)) {
+          for (const { 'after steps': steps, at, differences } of groups) {
+            console.error(`  ${program}, ${side} resumed after steps ${steps}, differs at ${at}:\n${differences.map(line => `    ${line}`).join('\n')}`);
+          }
+        }
+      }
+      for (const program of Object.keys(listed).filter(program => !gaps[program])) console.error(`  ${program} no longer differs`);
+      process.exit(1);
+    }
+    writeFileSync(gapsFile, contents);
+    log(`Wrote ${gapsFile.slice(root.length + 1)}`);
+  }
+  const unexplained = Object.keys(gaps).filter(program => !gaps[program].reason);
+  assert.deepEqual(unexplained, [], 'Resumed terminals differ in these programs. Give each a reason in replay-gaps.json');
+  log(`Every replay resumes as listed`);
+  // The reference's browser theme service keeps a handle open, so leave explicitly.
+  process.exit(0);
+}
+
+/**
+ * Hands the cases out in order to a worker per core as each finishes one, so the long programs at the
+ * front start first, and returns every case's result in case order.
+ */
+function resumeCases(cases, executable) {
+  const results = [];
+  let handed = 0, finished = 0;
+  return new Promise((done, fail) => {
+    const workers = Array.from({ length: Math.min(availableParallelism(), cases.length) }, () => {
+      const worker = new Worker(import.meta.path, { workerData: { thrush: executable } });
+      worker.on('error', fail);
+      worker.on('message', ({ index, result }) => {
+        results[index] = result;
+        if (++finished < cases.length) return hand(worker);
+        for (const each of workers) each.terminate();
+        done(results);
+      });
+      hand(worker);
+      return worker;
+    });
+  });
+
+  function hand(worker) {
+    if (handed < cases.length) worker.postMessage({ index: handed, ...cases[handed++] });
+  }
+}
+
+/** A worker resumes each case it's handed in its own ConformanceRunner, which also describes differences. */
+function work(executable) {
+  const thrush = new Thrush(executable);
+  parentPort.on('message', async ({ index, testCase, inReference }) => {
+    parentPort.postMessage({ index, result: await resumeCase(thrush, testCase, inReference) });
+  });
+}
+
+/**
+ * Where terminals resumed from ThrushCore's replays of one case differ from the live ones, in ThrushCore
+ * and, if `inReference`, in the reference, as `{ points, divergent? }`, or `{ crashed }`.
+ */
+async function resumeCase(thrush, testCase, inReference) {
+  const result = await thrush.request({ replays: encodeCase(testCase), probe: encodedProbe });
+  if (result.crashed) return result;
   const sides = {
     thrush: grouped(Object.fromEntries(result.replays.filter(replay => replay.divergence)
       .map(replay => [replay.step, replay.divergence]))),
-    reference: inReference ? grouped(await referenceDivergences(testCase, result.replays)) : [],
+    reference: inReference ? grouped(await referenceDivergences(thrush, testCase, result.replays)) : [],
   };
   const divergent = Object.fromEntries(Object.entries(sides).filter(([, groups]) => groups.length));
-  if (Object.keys(divergent).length) found[testCase.program ?? testCase.name] = divergent;
+  return { points: result.replays.length, ...(Object.keys(divergent).length && { divergent }) };
 }
-thrush.close();
-describer.close();
-log(`Resumed ${points} replays of ${cases.length} cases in ThrushCore and the reference in ${seconds(performance.now() - started)}`);
-
-// A gap's reason is written by hand, and its divergences are regenerated so a change on either side shows.
-const listed = existsSync(gapsFile) ? JSON.parse(readFileSync(gapsFile, 'utf8')) : {};
-const gaps = Object.fromEntries(Object.entries(found).sort(([a], [b]) => a.localeCompare(b))
-  .map(([program, sides]) => [program, { ...(listed[program]?.reason && { reason: listed[program].reason }), ...sides }]));
-const contents = `${JSON.stringify(gaps, null, 2)}\n`;
-const current = existsSync(gapsFile) ? readFileSync(gapsFile, 'utf8') : undefined;
-if (contents !== current) {
-  if (options.check) {
-    console.error(`Resumed terminals differ from the listed gaps in ${gapsFile.slice(root.length + 1)}:`);
-    for (const [program, { reason, ...sides }] of Object.entries(gaps)) {
-      if (JSON.stringify(sides) === JSON.stringify({ ...listed[program], reason: undefined })) continue;
-      for (const [side, groups] of Object.entries(sides)) {
-        for (const { 'after steps': steps, at, differences } of groups) {
-          console.error(`  ${program}, ${side} resumed after steps ${steps}, differs at ${at}:\n${differences.map(line => `    ${line}`).join('\n')}`);
-        }
-      }
-    }
-    for (const program of Object.keys(listed).filter(program => !gaps[program])) console.error(`  ${program} no longer differs`);
-    process.exit(1);
-  }
-  writeFileSync(gapsFile, contents);
-  log(`Wrote ${gapsFile.slice(root.length + 1)}`);
-}
-const unexplained = Object.keys(gaps).filter(program => !gaps[program].reason);
-assert.deepEqual(unexplained, [], 'Resumed terminals differ in these programs. Give each a reason in replay-gaps.json');
-log(`Every replay resumes as listed`);
-// The reference's browser theme service keeps a handle open, so leave explicitly.
-process.exit(0);
 
 /**
  * Resumes a reference terminal from each of ThrushCore's replays, and returns where each first differs
  * from the live reference terminal. The reference can't be copied, so the probe runs at the end only.
  */
-async function referenceDivergences({ steps, size, palette }, replays) {
+async function referenceDivergences(thrush, { steps, size, palette }, replays) {
   const acting = steps.flatMap((step, index) => step.checkpoint ? [] : [index]);
   const taken = new Set(replays.map(replay => replay.step));
   // The live terminal: what each step showed, and its size, focus and full state where a replay was taken.
@@ -190,6 +236,8 @@ async function referenceDivergences({ steps, size, palette }, replays) {
     t.dispose();
     return result;
   }
+
+  async function describe(live, resumed) { return (await thrush.request({ compare: [live, resumed] })).differences; }
 }
 
 /** What a step showed, as JSON, with what it sent back and what the reference threw. */
@@ -210,7 +258,6 @@ function finish(t, replies) {
   return checkpoints;
 }
 
-async function describe(live, resumed) { return (await describer.request({ compare: [live, resumed] })).differences; }
 /** Divergences by the step each replay follows, with the steps of identical ones listed together. */
 function grouped(divergences) {
   const groups = new Map();
