@@ -46,7 +46,7 @@ extension ConformanceCase {
             case .write, .resize: break
             default: return nil
             }
-            let bytes = point.terminal.replayBytes()
+            let bytes = point.terminal.replay()
             var resumed = point.terminal
             resumed.prepareForReplay(at: resumed.size)
             let replies = resumed.write(bytes)

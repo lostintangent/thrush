@@ -1,7 +1,7 @@
 // Describe a screen in the same VT bytes a program would use to draw it. The client
 // starts with a blank terminal of the same size. This path runs only when a reader resumes.
 extension Terminal {
-    package func replayBytes() -> [UInt8] {
+    package func replay() -> [UInt8] {
         var writer = ReplayWriter(links: screen.links)
         // A resumed client can keep the title and colors a program set through a reset, so the replay
         // always sets the title and restores the theme's colors before setting this program's.

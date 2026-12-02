@@ -360,7 +360,7 @@ private func control(_ json: String) -> NSDictionary? {
 
     // A slow reader's replay restores the server's terminal, which is what the screen already shows.
     try peer.send(#"{"type":"ready","resumed":true}"#, opcode: .text)
-    try peer.send(String(decoding: server.replayBytes(), as: UTF8.self), opcode: .binary)
+    try peer.send(String(decoding: server.replay(), as: UTF8.self), opcode: .binary)
     #expect(try await session.actor.nextEvent() == .replay)
     #expect(await rows() == ["one", "two!"])
     #expect(peer.receivedText.compactMap(control) == [["type": "resize", "cols": 6, "rows": 2] as NSDictionary])

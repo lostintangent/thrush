@@ -102,7 +102,7 @@ private func terminal(_ text: String, columns: Int = 12, rows: Int = 3) -> Termi
         + "\r\n\n\n"
     var original = terminal(normal, columns: 8, rows: 4)
     var resumed = Terminal(size: original.size)
-    _ = resumed.write(original.replayBytes())
+    _ = resumed.write(original.replay())
     expectSameLinks(original.snapshot(), resumed.snapshot())
     let identified = resumed.snapshot().history[0][0].style.link
     #expect(identified != 0 && resumed.snapshot().history[2][0].style.link == identified)
@@ -110,7 +110,7 @@ private func terminal(_ text: String, columns: Int = 12, rows: Int = 3) -> Termi
     // The alternate screen replays too, and so does the normal screen behind it.
     _ = original.write(("\(esc)[?1049h" + open("https://c.example", id: "y") + "alt").utf8)
     resumed = Terminal(size: original.size)
-    _ = resumed.write(original.replayBytes())
+    _ = resumed.write(original.replay())
     expectSameLinks(original.snapshot(), resumed.snapshot())
     _ = original.write("\(esc)[?1049lafter".utf8)
     _ = resumed.write("\(esc)[?1049lafter".utf8)
@@ -123,7 +123,7 @@ private func terminal(_ text: String, columns: Int = 12, rows: Int = 3) -> Termi
                             (open("https://a.example") + "abc界", 4)] {
         let original = terminal(text, columns: columns)
         var resumed = Terminal(size: original.size)
-        _ = resumed.write(original.replayBytes())
+        _ = resumed.write(original.replay())
         expectSameLinks(original.snapshot(), resumed.snapshot())
     }
 }

@@ -32,7 +32,7 @@ private func checkSerialization(_ fixture: Recording) throws {
         try check(resumed, against: event.resize == nil ? replayed(expected) : expected, "\(fixture.name) #\(index) continued")
         resumed = Terminal(size: original.size, palette: original.palette)
         // A restored focus mode answers with the new host's focus, which starts out.
-        let reply = resumed.write(original.replayBytes())
+        let reply = resumed.write(original.replay())
         #expect(reply == (original.modes.sendFocus ? Array("\u{1b}[O".utf8) : []))
         try check(resumed, against: replayed(expected), "\(fixture.name) #\(index) fresh")
     }
@@ -213,7 +213,7 @@ private func assertContinuation(_ size: Terminal.Size, prefix: [UInt8], resizedT
     _ = before.write(prefix)
     if let resized { before.resize(to: resized) }
     var resumed = Terminal(size: before.size)
-    #expect(resumed.write(before.replayBytes()).isEmpty)
+    #expect(resumed.write(before.replay()).isEmpty)
     if let later { before.resize(to: later); resumed.resize(to: later) }
     #expect(before.write(suffix) == resumed.write(suffix))
     let a = before.snapshot(), b = resumed.snapshot()
@@ -255,7 +255,7 @@ private func assertContinuation(_ size: Terminal.Size, prefix: [UInt8], resizedT
         "]10;rgb:1111/1111/1111", "]11;rgb:4040/5050/6060", "]12;rgb:1212/3434/5656",
     ].map { e + $0 + e + "\\" }.joined())
     var resumed = Terminal(size: server.size, palette: theme, cursorColor: cursor)
-    #expect(resumed.write(server.replayBytes()).isEmpty)
+    #expect(resumed.write(server.replay()).isEmpty)
     #expect(resumed.programColors == client.programColors)
     #expect(resumed.write(query) == reply)
 }
@@ -281,7 +281,7 @@ private func assertContinuation(_ size: Terminal.Size, prefix: [UInt8], resizedT
     // A resumed shell keeps asking, and a new shell starts with the app's appearance.
     var resumed = Terminal(size: terminal.size)
     resumed.appearance = .light
-    #expect(resumed.write(terminal.replayBytes()).isEmpty)
+    #expect(resumed.write(terminal.replay()).isEmpty)
     #expect(resumed.modes.reportAppearance)
     terminal.startNewShell(at: terminal.size)
     #expect(!terminal.modes.reportAppearance && terminal.appearance == .dark)
@@ -301,11 +301,11 @@ private func assertContinuation(_ size: Terminal.Size, prefix: [UInt8], resizedT
     var terminal = Terminal(size: .init(columns: 8, rows: 6))
     let reply = terminal.write(Array((e + "[>3u" + e + "]11;#000000\u{07}hi" + e + "[?u").utf8))
     #expect(reply == Array((e + "[?1u").utf8))
-    let replay = String(decoding: terminal.replayBytes(), as: UTF8.self)
+    let replay = String(decoding: terminal.replay(), as: UTF8.self)
     #expect(replay.contains(e + "[>3u"))
     #expect(replay.contains(["]104", "]110", "]111", "]112", "]11;rgb:00/00/00"].map { e + $0 + "\u{7}" }.joined()))
     var shorter = Terminal(size: .init(columns: 8, rows: 3))
-    _ = shorter.write(terminal.replayBytes())
+    _ = shorter.write(terminal.replay())
     #expect(shorter.snapshot().rows[0].text == "hi")
 }
 
@@ -333,7 +333,7 @@ private func assertContinuation(_ size: Terminal.Size, prefix: [UInt8], resizedT
 private func checkReplay(of text: String, columns: Int) -> String {
     var original = Terminal(size: .init(columns: columns, rows: 2))
     _ = original.write(Array(text.utf8))
-    let replay = original.replayBytes()
+    let replay = original.replay()
     var resumed = Terminal(size: original.size)
     _ = resumed.write(replay)
     // One more character shows the pen each continues with.
@@ -359,7 +359,7 @@ private func checkReplay(of text: String, columns: Int) -> String {
         var original = Terminal(size: .init(columns: 6, rows: 3))
         _ = original.write(Array(prefix.utf8))
         var resumed = Terminal(size: original.size)
-        #expect(resumed.write(original.replayBytes()).isEmpty)
+        #expect(resumed.write(original.replay()).isEmpty)
         #expect(String(decoding: original.write(Array(suffix.utf8)), as: UTF8.self) == reply)
         #expect(String(decoding: resumed.write(Array(suffix.utf8)), as: UTF8.self) == reply)
     }
@@ -372,7 +372,7 @@ private func checkReplay(of text: String, columns: Int) -> String {
         _ = original.write(start.utf8)
         _ = original.write(Array(repeating: UInt8(ascii: "x"), count: 10_000_000 - length))
         var resumed = Terminal(size: original.size)
-        #expect(resumed.write(original.replayBytes()).isEmpty)
+        #expect(resumed.write(original.replay()).isEmpty)
         #expect(original.write(Array(end.utf8)).isEmpty)
         #expect(resumed.write(Array(end.utf8)).isEmpty)
     }

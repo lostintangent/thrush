@@ -26,7 +26,7 @@ private final class Shell: @unchecked Sendable {
     }
 
     func restore(on attachment: Attachment) {
-        let snapshot = Data(terminal.replayBytes())
+        let snapshot = Data(terminal.replay())
         guard snapshot.count <= 64 * 1024 * 1024 else {
             attachment.close(.protocolCode(.messageTooBig))
             return

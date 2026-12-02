@@ -48,7 +48,7 @@ func resize(handle: Int32, columns: Int32, rows: Int32) {
 /// their length.
 @_expose(wasm, "thrush_replay")
 func replay(handle: Int32) -> Int32 {
-    output.store(terminals[Int(handle)]!.replayBytes())
+    output.store(terminals[Int(handle)]!.replay())
 }
 
 @_expose(wasm, "thrush_output")

@@ -31,11 +31,11 @@ for path in CommandLine.arguments.dropFirst() {
         if let size = event.resize {
             terminal.resize(to: .init(columns: size.columns, rows: size.rows))
             record([])
-            record(terminal.replayBytes())
+            record(terminal.replay())
         }
         if let bytes = event.bytes {
             record(terminal.write(bytes))
-            record(terminal.replayBytes())
+            record(terminal.replay())
         }
     }
 }

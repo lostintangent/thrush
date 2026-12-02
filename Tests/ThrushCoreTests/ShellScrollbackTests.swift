@@ -80,8 +80,8 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
     let output = "a\r\nb\r\nc\r\nd\r\ne"
     _ = server.write(output.utf8)
     _ = local.write(output.utf8)
-    let replay = server.replayBytes()
-    #expect(local.replayBytes() == replay)
+    let replay = server.replay()
+    #expect(local.replay() == replay)
     for _ in 0..<2 {
         #expect(local.snapshot().history.map(\.text) == ["old", "a", "b"])
         #expect(local.snapshot().currentShellHistoryCount == 2)
@@ -95,7 +95,7 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
     _ = server.write("\u{1b}[3J".utf8)
     #expect(local.snapshot().history.isEmpty)
     local.prepareForReplay(at: size)
-    _ = local.write(server.replayBytes())
+    _ = local.write(server.replay())
     #expect(local.snapshot().history.isEmpty)
     #expect(local.snapshot().rows.map(\.text) == ["c", "d", "e"])
 }
