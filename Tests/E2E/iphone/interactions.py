@@ -127,6 +127,12 @@ def collect(phone, device, endpoint, plan, out, work, attempt):
         spans[-1].append((time.time(), state))
 
     video_start, _ = run_gestures(phone, device, plan, result, out, attempt, observe_layout)
+    gestures = out / "ui-gestures.log"
+    launches = re.findall(r"The (\w+) launch's keyboard appeared after ([\d.]+) s\.",
+                          gestures.read_text(errors="replace") if gestures.is_file() else "")
+    if launches:
+        print("Launch keyboards appeared after " + ", ".join(f"{seconds} s ({test})" for test, seconds in launches) + ".",
+              flush=True)
     names = [f"{gesture}-{appearance}" for appearance in APPEARANCES for gesture in CLIPS]
     if result.exists():
         frame_times = {}

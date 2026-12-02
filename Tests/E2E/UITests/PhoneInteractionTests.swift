@@ -6,6 +6,7 @@ import XCTest
 @MainActor
 final class PhoneInteractionTests: XCTestCase {
     private let app = XCUIApplication(bundleIdentifier: "app.thrush.e2e")
+    private var launched: (test: String, time: Date)?
     private static let wrappedText = "1024  compile units/café/界/e\u{301}/long-dependency/with/nested-source-folders/unit-1024.h"
 
     func testDarkInteractions() throws { try capture(appearance: "dark") }
@@ -366,6 +367,7 @@ final class PhoneInteractionTests: XCTestCase {
             app.launchArguments.append("--capture-landscape")
         }
         app.launch()
+        launched = (test, .now)
     }
 
     private func waitForOrientation(landscape: Bool) throws {
@@ -376,7 +378,14 @@ final class PhoneInteractionTests: XCTestCase {
 
     private func assertKeyboard() throws {
         let keyboard = app.keyboards.firstMatch
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 12), app.debugDescription)
+        // The system's keyboard process draws the keyboard. On a loaded hosted Mac it has taken 95 s to attach to a
+        // new launch, showing only the app's own key row until then, so a launch's keyboard waits longer.
+        XCTAssertTrue(keyboard.waitForExistence(timeout: launched == nil ? 12 : 150), app.debugDescription)
+        if let launched {
+            print(String(format: "The %@ launch's keyboard appeared after %.1f s.", launched.test,
+                         Date.now.timeIntervalSince(launched.time)))
+            self.launched = nil
+        }
         let keys = ["Esc", "Control", "Tab", "Left arrow", "Up arrow", "Down arrow", "Right arrow", "Hide Keyboard"]
         for name in keys {
             let key = app.buttons[name]
