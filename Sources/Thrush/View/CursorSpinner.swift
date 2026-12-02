@@ -1,3 +1,4 @@
+import ThrushCore
 #if os(macOS)
 import AppKit
 
@@ -95,3 +96,97 @@ import UIKit
     }
 }
 #endif
+
+extension TerminalMetalView {
+    /// Shows the spinner over the cursor's cell while the view waits for its session, with a label VoiceOver reads,
+    /// or removes it for `nil`. The view draws no cursor while the spinner shows.
+    func setWaiting(_ label: String?) {
+        if let label {
+            let spinner = cursorSpinner ?? CursorSpinner()
+            #if os(macOS)
+            if spinner.accessibilityLabel() != label { spinner.setAccessibilityLabel(label) }
+            #else
+            if spinner.accessibilityLabel != label { spinner.accessibilityLabel = label }
+            #endif
+            guard cursorSpinner == nil else { return }
+            cursorSpinner = spinner
+            addSubview(spinner)
+            updateCursorSpinner()
+        } else {
+            guard let spinner = cursorSpinner else { return }
+            spinner.removeFromSuperview()
+            cursorSpinner = nil
+        }
+        invalidateFrame()
+    }
+
+    private var spinnerPosition: (row: Int, column: Int) {
+        let cursor = cursorRect
+        guard let snapshot, snapshot.cursorVisible, !cursor.isEmpty, bounds.contains(cursor) else { return (0, 0) }
+        return (snapshot.cursorRow, min(snapshot.cursorColumn, snapshot.size.columns - 1))
+    }
+
+    private var visibleCursorCell: CGRect {
+        let position = spinnerPosition
+        let cell = cellRect(row: position.row, column: position.column)
+        // Grid coordinates start at the top left. AppKit's Metal view may be unflipped.
+        #if os(macOS)
+        return macInput.convert(cell, to: self)
+        #else
+        return cell
+        #endif
+    }
+
+    func updateCursorSpinner() {
+        guard let spinner = cursorSpinner else { return }
+        let cell = visibleCursorCell
+        let side = min(16, cell.width, cell.height)
+        guard side > 0, bounds.contains(cell), active, window != nil else {
+            spinner.setAnimating(false)
+            spinner.isHidden = true
+            return
+        }
+        let rect = CGRect(x: cell.midX - side / 2, y: cell.midY - side / 2, width: side, height: side)
+        #if os(macOS)
+        spinner.ink = spinnerInk.cgColor
+        #else
+        spinner.color = UIColor(terminal: spinnerInk)
+        #endif
+        spinner.place(in: rect)
+        spinner.isHidden = false
+        spinner.setAnimating(!reducesMotion)
+    }
+
+    /// Match the painted cursor, allowing contrast headroom for antialiasing at small cell sizes.
+    private var spinnerInk: Terminal.RGB {
+        var ink = color(.cursor)
+        var paper = color(.background)
+        if let snapshot {
+            let (y, x) = spinnerPosition
+            let row = snapshot.rows[y]
+            let start = x > 0 && row[x].width == 0 && row[x - 1].width == 2 ? x - 1 : x
+            let cell = row[start]
+            if selection?.columns(in: y, width: snapshot.size.columns)?.overlaps(start..<(start + max(1, cell.width))) == true {
+                ink = resolvedTheme.selectionInk
+                paper = resolvedTheme.selection
+            } else {
+                let style = cell.style
+                paper = switch style.inverse ? style.foreground : style.background {
+                case .default: style.inverse ? color(.foreground) : paper
+                case .indexed(let index): color(.indexed(index))
+                case let .rgb(r, g, b): .init(red: r, green: g, blue: b)
+                }
+            }
+        }
+        guard ink.contrast(with: paper) < 4.5 else { return ink }
+        return paper.isDark ? .white : .init(red: 0, green: 0, blue: 0)
+    }
+
+    /// Top-left window coordinates, measured independently from the grid and its native indicator.
+    package var cursorCellFrameInWindow: CGRect? { frameInWindow(visibleCursorCell, from: self) }
+
+    package var cursorSpinnerFrameInWindow: CGRect? {
+        guard let spinner = cursorSpinner, !spinner.isHidden else { return nil }
+        return frameInWindow(spinner.bounds, from: spinner)
+    }
+}
