@@ -19,9 +19,12 @@ final class KeyRow: UIView {
     private let dividers = [UIView(), UIView()]
     private let onKey: (Terminal.Input.Key) -> Void
     /// UIKit moves the key row inside the keyboard's animation without changing the keyboard layout guide when the
-    /// row is all of the keyboard, as it is over a hardware keyboard. The row says so inside that animation: as it
-    /// shows, from its layout there, and as it hides, from the keyboard's frame change, which UIKit sends there.
+    /// row is all of the keyboard, as it is over a hardware keyboard. The row says so as it moves: as it shows, from
+    /// its layout inside that animation, or as it reaches the screen when UIKit moves it without one, and as it
+    /// hides, from the keyboard's frame change, which UIKit sends inside the animation.
     private let onMove: () -> Void
+    /// Whether the row was on the screen when it last looked, at its layout or the keyboard's frame change.
+    private var wasShown = false
     /// UIKit sends a touch above the keyboard's accessory to the window beneath, so the chooser floats in the
     /// terminal's window, over the row's place in the keyboard's own window.
     private weak var host: UIView?
@@ -152,7 +155,20 @@ final class KeyRow: UIView {
             stack.layoutIfNeeded()
         }
         placeChooser()
-        if UIView.inheritedAnimationDuration > 0 { onMove() }
+        let shown = isShown
+        if UIView.inheritedAnimationDuration > 0 || shown && !wasShown { onMove() }
+        wasShown = shown
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { wasShown = false }
+    }
+
+    /// Whether the row's place in the keyboard's window, where UIKit is taking it, is on the screen.
+    var isShown: Bool {
+        guard let window else { return false }
+        return convert(bounds, to: window).minY < window.bounds.maxY
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -222,7 +238,11 @@ final class KeyRow: UIView {
 
     /// The chooser moves with the keyboard, and lands where the row does.
     @objc private func keyboardFrameChanged(_ note: Notification) {
-        if note.name == UIResponder.keyboardWillChangeFrameNotification { onMove() }
+        if note.name == UIResponder.keyboardWillChangeFrameNotification {
+            // A hide moves the row without its layout, and a focus during the hide brings it back with one.
+            wasShown = isShown
+            onMove()
+        }
         guard chooser.shown, let canvas = chooser.superview as? UIWindow else { return }
         guard note.name == UIResponder.keyboardWillChangeFrameNotification,
               let screen = canvas.windowScene?.screen,

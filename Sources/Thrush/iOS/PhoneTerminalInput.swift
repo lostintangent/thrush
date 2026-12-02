@@ -216,17 +216,17 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
     /// the key row while it's in the keyboard's window, wherever it is there, so it counts it a moment late both
     /// ways. As the keyboard shows, the guide adds it just after the keyboard's animation begins, and as it hides,
     /// the guide drops it just after the animation ends. So inside the show's animation, a key row that isn't in
-    /// the window yet counts on top of the guide. From this input's resign, where UIKit lays the canvas out for a
-    /// hide, until the key row leaves the window, a guide no taller than the key row is the key row leaving. Over a
-    /// hardware keyboard the key row is all of the keyboard, and it joins the window below the screen before UIKit
-    /// moves it up, so until then a guide no taller than the key row is the key row arriving.
+    /// the window yet counts on top of the guide. From this input's resign or the key row's removal, where UIKit
+    /// lays the canvas out for a hide, until the key row leaves the window, a guide no taller than the key row is
+    /// the key row leaving. Over a hardware keyboard the key row is all of the keyboard, and UIKit can count it
+    /// before the row reaches the screen, so until then a guide no taller than the key row is the key row arriving.
     func keyboardHeight(fromGuide height: CGFloat) -> CGFloat {
-        guard inputAccessoryView === keyRow else { return height }
         let keyRowHeight = keyRow.intrinsicContentSize.height
-        if isResigning || !isFirstResponder { return keyRow.window != nil && height <= keyRowHeight ? 0 : height }
-        if keyRow.window == nil, height > 0, UIView.inheritedAnimationDuration > 0 { return height + keyRowHeight }
-        if let window = keyRow.window, height <= keyRowHeight,
-           keyRow.convert(keyRow.bounds, to: window).minY >= window.bounds.maxY { return 0 }
+        if inputAccessoryView !== keyRow || isResigning || !isFirstResponder {
+            return keyRow.window != nil && height <= keyRowHeight ? 0 : height
+        }
+        if height <= keyRowHeight { return keyRow.isShown ? height : 0 }
+        if keyRow.window == nil, UIView.inheritedAnimationDuration > 0 { return height + keyRowHeight }
         return height
     }
 

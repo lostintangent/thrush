@@ -361,6 +361,84 @@ func theKeyRowCentersOverTheKeyboardBesideTheDuosCamera(window size: CGSize) thr
 }
 
 @MainActor
+@Test func theKeyboardCountsTheKeyRowOnlyWhileItsOnTheScreen() throws {
+    let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 420))
+    let window = try #require(mountTestView(view) as? UIWindow)
+    defer { withExtendedLifetime(window) {} }
+    view.display(Terminal(size: .init(columns: 28, rows: 4)))
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+    view.layoutIfNeeded()
+    try #require(view.focusInput())
+    let input = view.phoneInput
+    let row = try #require(input.inputAccessoryView as? KeyRow)
+    let height = row.intrinsicContentSize.height
+    // The test host shows no keyboard, so the row sits where the test puts it in a keyboard's window.
+    try #require(row.window == nil)
+    let keyboard = UIWindow(frame: window.bounds)
+    defer { withExtendedLifetime(keyboard) {} }
+
+    // A software keyboard's guide counts the row only once it joins the window, a moment into the show.
+    UIView.animate(withDuration: 0.25) {
+        #expect(input.keyboardHeight(fromGuide: 265) == 265 + height)
+        #expect(input.keyboardHeight(fromGuide: height) == 0)
+    }
+    // Over a hardware keyboard the row is all of the keyboard, and it counts from its arrival on the screen.
+    #expect(input.keyboardHeight(fromGuide: height) == 0)
+    row.frame = CGRect(x: 0, y: keyboard.bounds.maxY, width: keyboard.bounds.width, height: height)
+    keyboard.addSubview(row)
+    #expect(input.keyboardHeight(fromGuide: height) == 0)
+    row.frame.origin.y -= height
+    #expect(input.keyboardHeight(fromGuide: height) == height)
+    #expect(input.keyboardHeight(fromGuide: 325) == 325)
+
+    // The guide counts the row until it leaves the window, after it has left the screen.
+    view.showsKeyRow = false
+    try #require(row.window === keyboard)
+    #expect(input.keyboardHeight(fromGuide: height) == 0)
+    #expect(input.keyboardHeight(fromGuide: 325) == 325)
+    view.showsKeyRow = true
+    _ = input.resignFirstResponder()
+    #expect(input.keyboardHeight(fromGuide: height) == 0)
+}
+
+@MainActor
+@Test func theKeyRowSaysItMovedInTheKeyboardsAnimationOrAsItReachesTheScreen() throws {
+    var moves = 0
+    let row = KeyRow(host: nil, onKey: { _ in }, onHide: {}, onMove: { moves += 1 })
+    let keyboard = UIWindow(frame: .init(x: 0, y: 0, width: 402, height: 874))
+    defer { withExtendedLifetime(keyboard) {} }
+    func place(_ y: CGFloat) {
+        row.frame.origin.y = y
+        row.setNeedsLayout()
+        row.layoutIfNeeded()
+    }
+    row.frame = CGRect(x: 0, y: 874, width: 402, height: 60)
+    keyboard.addSubview(row)
+    place(874)
+    #expect(moves == 0)
+    // UIKit moves the row onto the screen without an animation when animations are off.
+    place(814)
+    #expect(moves == 1)
+    place(814)
+    #expect(moves == 1)
+    UIView.animate(withDuration: 0.25) { place(814) }
+    #expect(moves == 2)
+    // A hide moves the row off the screen without its layout, and its frame change comes inside the animation.
+    row.frame.origin.y = 874
+    NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+    #expect(moves == 3)
+    // A focus during the hide brings the row back.
+    place(814)
+    #expect(moves == 4)
+    // A row that comes back on the screen after leaving the window says so again.
+    row.removeFromSuperview()
+    keyboard.addSubview(row)
+    place(814)
+    #expect(moves == 5)
+}
+
+@MainActor
 @Test func aDisplacedPhoneShellKeepsSelectionAndRejectsNewInput() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 390, height: 500))
     let window = UIWindow(frame: view.bounds)
