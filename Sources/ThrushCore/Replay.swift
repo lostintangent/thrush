@@ -39,12 +39,11 @@ extension Terminal {
             writer.restoreSaved(buffer.saved)
         }
         writer.position(row: buffer.row, column: buffer.column, in: buffer)
-        var paintedEdge = false
         if !followsText && buffer.column >= size.columns {
-            // A style or character-set control can leave the cursor just past the margin. Paint the edge in
+            // A style or character-set control can leave the cursor at the pending wrap. Paint the edge in
             // replace mode with ASCII still active, unless a restored set is, then apply the controls.
             let printing = restoredSet ? characterSets.active : CharacterSet.ascii
-            paintedEdge = writer.finishGlyph(in: buffer, insert: false, characterSet: printing)
+            writer.finishGlyph(in: buffer, insert: false, characterSet: printing)
         }
         writer.setModes(modes)
         if !restoredSet { writer.setCharacterSets(characterSets) }
@@ -54,8 +53,6 @@ extension Terminal {
             writer.setStyle(style)
         } else {
             writer.endTextRun()
-            // A lone combining mark at the pending wrap reaches no cell and takes the cursor one column beyond.
-            if paintedEdge && buffer.column > size.columns { writer.output += "\u{301}" }
         }
         return Array((writer.output + parser.replayPrefix).utf8) + parser.scanner.replayPrefix
     }
@@ -210,16 +207,14 @@ extension Terminal {
             output += csi + "\(row - originTop + 1);\(min(column, buffer.size.columns - 1) + 1)H"
         }
 
-        /// Prints the character that ends at the cursor in the client's active character set, and returns
-        /// whether there was one.
-        @discardableResult
-        mutating func finishGlyph(in buffer: Buffer, insert: Bool, characterSet: CharacterSet) -> Bool {
+        /// Prints the character that ends at the cursor in the client's active character set.
+        mutating func finishGlyph(in buffer: Buffer, insert: Bool, characterSet: CharacterSet) {
             let row = buffer.visible[buffer.row]
-            guard buffer.column > 0 else { return false }
-            var start = min(buffer.column, buffer.size.columns) - 1
+            guard buffer.column > 0 else { return }
+            var start = buffer.column - 1
             if row[start].width == 0 && row[start].text.isEmpty && start > 0 { start -= 1 }
             let cell = row[start]
-            guard !cell.text.isEmpty else { return false }
+            guard !cell.text.isEmpty else { return }
             position(row: buffer.row, column: start, in: buffer)
             if insert { output += csi + "\(max(1, cell.width))P" }
             setStyle(cell.style)
@@ -227,7 +222,6 @@ extension Terminal {
             output.unicodeScalars.append(contentsOf: cell.text.unicodeScalars.map {
                 characterSet.source(of: $0) ?? $0
             })
-            return true
         }
 
         mutating func setStyle(_ style: Style) {

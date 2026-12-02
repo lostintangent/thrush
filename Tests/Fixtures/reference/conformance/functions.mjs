@@ -32,8 +32,6 @@ export const positions = {
   'line start': `${CSI}2;1H`,
   'last column': `${CSI}2;20H`,
   'pending wrap': `${CSI}2;20Ht`,
-  // After SGR a combining mark has nothing to join, so it takes a cell of its own, past the last column.
-  'beyond a pending wrap': `${CSI}2;20Ht${CSI}m\u0301`,
   'wide left half': `${CSI}3;6H`,
   'wide right half': `${CSI}3;7H`,
   'top row': `${CSI}1;6H`,
@@ -240,6 +238,7 @@ probe('DECSET 47', 'and back in origin mode, then CUF', `${CSI}1;3r${CSI}?6h`, `
 probe('DECSET 47', 'in origin mode with a region', `${CSI}4;7r${CSI}?6h`, `${CSI}?47h${CSI}2;5r${CSI}2;3H`);
 probe('DECRST 7', 'then a wide character at the edge', positions.middle, `${CSI}?7l${CSI}2;20H界`);
 probe('DECRST 7', 'then a combining mark after a dropped wide character', positions.middle, `${CSI}?7l${CSI}2;19Ha界\u0301`);
+probe('DECRST 7', 'then a combining mark alone at the edge', positions.middle, `${CSI}?7l${CSI}2;20Hx${CSI}m\u0301`);
 // Text past the margin lands on the last column, which can hold a wide character's second half.
 probe('DECRST 7', 'then a narrow character over a wide right half at the edge', positions.middle, `${CSI}?7l${CSI}2;17Hab界c`);
 probe('DECRST 7', 'then a wide character dropped after a wide character at the edge', positions.middle, `${CSI}?7l${CSI}2;19H界界`);
@@ -484,6 +483,8 @@ const texts = {
   'combining mark after a cursor move': [positions.middle, `e${CSI}C\u0301`],
   'combining mark after an ignored sequence': [positions.middle, `e${CSI}1<2m\u0301`],
   'combining mark at a pending wrap': [`${CSI}2;20H`, 'e\u0301'],
+  // After SGR a combining mark has nothing to join, so it takes a cell of its own.
+  'combining mark alone at a pending wrap': [`${positions['pending wrap']}${CSI}m`, '\u0301x'],
   'emoji': [positions.middle, '😀x'],
   'emoji with VS16': [positions.middle, '☺\ufe0fx'],
   'emoji with VS15': [positions.middle, '☺\ufe0ex'],
@@ -520,28 +521,6 @@ add('CSI', 'split across writes', canvas + positions.middle, `${CSI}3`, ';4', 'H
 add('OSC 2', 'split across writes', canvas + positions.middle, `${OSC}2;ti`, `tle${ESC}`, '\\', { checkpoint: 'subject' }, '*');
 add('OSC 777', 'long, with ST split across writes', canvas + positions.middle, `${OSC}777;`, 'x'.repeat(16_384), ESC, '\\',
   { checkpoint: 'subject' }, 'after');
-
-// One column beyond a pending wrap, LF, VT and FF step back a column, which keeps the pending wrap.
-// ED and EL return to the pending wrap, HT and REP do nothing, DSR reports the column, and the
-// functions that restrict the cursor clamp it to the last column.
-const beyond = positions['beyond a pending wrap'];
-for (const [subject, [final]] of Object.entries(counted)) probe(subject, 'beyond a pending wrap', beyond, `${CSI}3${final}`);
-for (const mode of ['0', '1', '2']) {
-  probe(`ED ${mode}`, 'beyond a pending wrap', beyond, `${CSI}${mode}J`);
-  probe(`EL ${mode}`, 'beyond a pending wrap', beyond, `${CSI}${mode}K`);
-}
-for (const [subject, sequence] of Object.entries({ IND: `${ESC}D`, NEL: `${ESC}E`, RI: `${ESC}M`, BS: '\b', HT: '\t', LF: '\n', VT: '\v', FF: '\f', CR: '\r' })) {
-  probe(subject, 'beyond a pending wrap', beyond, sequence);
-}
-probe('LF', 'beyond a pending wrap on the bottom row', `${CSI}8;20Ht${CSI}m\u0301`, '\n');
-probe('DECSET 45', 'then BS beyond a pending wrap', beyond, `${CSI}?45h\b`);
-probe('DECSC', 'beyond a pending wrap', beyond, `${ESC}7${CSI}1;1H${ESC}8`);
-probe('DSR 6', 'beyond a pending wrap', beyond, `${CSI}6n`);
-probe('DECSET 47', 'beyond a pending wrap', beyond, `${CSI}?47h`);
-probe('SM 4', 'beyond a pending wrap', beyond, `${CSI}4h`, 'x');
-probe('DECRST 7', 'beyond a pending wrap', beyond, `${CSI}?7l`, 'x');
-probe('print', 'wide text beyond a pending wrap', beyond, '界');
-probe('print', 'a combining mark beyond a pending wrap', beyond, '\u0301');
 
 // Operating system commands and other strings.
 const strings = {
@@ -612,7 +591,6 @@ const resizes = {
   'shorter with the cursor at the top': [`${CSI}1;3H`, [[20, 4], [20, 8]]],
   'taller with history': [`\r\n1\r\n2\r\n3\r\n4\r\n5\r\n6`, [[20, 12], [20, 4], [20, 10]]],
   'wider and narrower at a pending wrap': [positions['pending wrap'], [[25, 8], [20, 8], [10, 8]]],
-  'wider and narrower beyond a pending wrap': [positions['beyond a pending wrap'], [[25, 8], [20, 8], [10, 8]]],
   'narrower after cutting a wide glyph': [`${CSI}7;1H${'x'.repeat(18)}${CSI}41m界${CSI}m`, [[19, 8], '\r\n', [10, 8]]],
   'narrower after cutting a wide glyph from a wrapped row': [`${CSI}7;1H${'x'.repeat(18)}界y\r${CSI}X`, [[19, 8], '\r\n', [10, 8]]],
   'narrower with combining marks': [`${CSI}6;1H${'x'.repeat(20)}abn\u0303de\u0301${CSI}8;1H`, [[18, 8]]],

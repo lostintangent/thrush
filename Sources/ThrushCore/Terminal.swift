@@ -176,7 +176,7 @@ public struct Terminal: Sendable {
         // A replay prints it again.
         if followsText, let (column, cell) = precedingCharacter {
             followsText = !cell.text.isEmpty && cell.width > 0 && cell.style == style
-                && column + cell.width == min(screen.column, size.columns)
+                && column + cell.width == screen.column
                 && cell.text.unicodeScalars.allSatisfy { characterSets.active.source(of: $0) != nil }
         } else {
             followsText = false
@@ -514,8 +514,8 @@ public struct Terminal: Sendable {
         screen.move(toRow: confined(originTop + row), column: column)
     }
 
-    /// Brings a cursor past the right margin back to the last column, as the reference does before most
-    /// functions that act at the cursor.
+    /// Brings a cursor at the pending wrap back to the last column, as most functions that act at the cursor
+    /// do first.
     private mutating func restrict() { screen.move(toRow: screen.row, column: screen.column) }
 
     // CUU and CUD stop at the scroll margin when they start inside the region, and at the screen's edge otherwise.
@@ -540,17 +540,17 @@ public struct Terminal: Sendable {
         }
     }
 
-    /// LF, VT and FF move down as IND does, and the row they move to starts a new line. Past the right
-    /// margin they step back one column, as the reference does, so one beyond a pending wrap stays a pending wrap.
+    /// LF, VT and FF move down as IND does, and the row they move to starts a new line. At a pending wrap
+    /// they first come back to the last column.
     private mutating func lineFeed() {
-        if screen.column >= size.columns { screen.move(toColumn: screen.column - 1) }
+        if screen.column == size.columns { screen.move(toColumn: size.columns - 1) }
         let row = screen.row
         index()
         if screen.row != row { screen.startLine(at: screen.row) }
     }
 
     /// BS moves one column left, measuring from the last column at a pending wrap. With reverse
-    /// wraparound, a pending wrap or beyond goes to the last column, and the start of a continued row
+    /// wraparound, a pending wrap goes to the last column, and the start of a continued row
     /// inside the region goes to the end of the row above, so the row no longer continues it.
     private mutating func backspace() {
         let last = size.columns - 1
@@ -596,16 +596,15 @@ public struct Terminal: Sendable {
 
     /// The cell left of the cursor, or the wide character whose second half is there.
     private var precedingCharacter: (column: Int, cell: Cell)? {
-        var column = min(screen.column, size.columns) - 1
+        var column = screen.column - 1
         guard column >= 0 else { return nil }
         let row = screen[row: screen.row]
         if column > 0, row[column].width == 0, row[column].text.isEmpty { column -= 1 }
         return (column, row[column])
     }
 
-    /// EL first brings a cursor beyond a pending wrap back to it, as the reference does.
+    /// EL erases the cursor's row from or through the cursor, or all of it.
     private mutating func eraseLine(_ range: EraseRange) {
-        screen.move(toColumn: screen.column)
         let row = screen.row, column = screen.column
         switch range {
         case .toEnd:
@@ -622,7 +621,6 @@ public struct Terminal: Sendable {
 
     /// ED erases the cursor's row as EL does and every row after or before it, or the whole screen.
     private mutating func eraseDisplay(_ range: EraseRange) {
-        screen.move(toColumn: screen.column)
         let row = screen.row
         switch range {
         case .toEnd:

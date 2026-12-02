@@ -453,7 +453,10 @@ extension Terminal {
                 active.rows[index].generation = revision
                 return
             }
-            if column + width > size.columns {
+            // A standalone combining mark occupies a cell of width zero, and wraps and moves the cursor as a
+            // narrow character does.
+            let advance = max(1, width)
+            if column + advance > size.columns {
                 if wraparound {
                     if column < size.columns {
                         let index = active.index(of: row)
@@ -474,9 +477,7 @@ extension Terminal {
                 active.rows[index].write(scalar, at: column, width: width, style: style)
                 active.rows[index].generation = revision
             }
-            // A standalone combining mark occupies a cell of width zero. At the pending wrap
-            // margin the cursor advances even though no visible cell receives the mark.
-            active.column += max(1, width)
+            active.column += advance
         }
 
         /// Text that reaches the right margin continues at the start of the next row, which continues this

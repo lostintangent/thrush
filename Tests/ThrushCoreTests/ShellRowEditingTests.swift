@@ -97,6 +97,18 @@ func repeatWritesAtMostSixtyFiveThousandScalars(text: String, repeats: Int) {
     }
 }
 
+@Test func aLoneCombiningMarkAtThePendingWrapTakesACell() {
+    var terminal = Terminal(size: .init(columns: 4, rows: 2))
+    _ = terminal.write(("ABCD" + csi + "m\u{301}E").utf8)
+    #expect(terminal.snapshot().rows[1].isWrapped)
+    #expect(terminal.snapshot().rows[1][0].text == "\u{301}" && terminal.snapshot().rows[1][1].text == "E")
+    #expect(terminal.snapshot().cursorColumn == 2)
+
+    var unwrapped = Terminal(size: .init(columns: 4, rows: 2))
+    _ = unwrapped.write(("\(csi)?7lABCD" + csi + "m\u{301}").utf8)
+    #expect(unwrapped.snapshot().rows[0][3].text == "\u{301}" && unwrapped.snapshot().cursorColumn == 4)
+}
+
 @Test func rowEditsRespectTheHiddenSuffixOfANarrowedAlternateBuffer() {
     for (operation, result) in [("@", "A BCDEFG"), ("P", "ACDEFGH"), ("2K", "    EFGH")] {
         var terminal = Terminal(size: .init(columns: 8, rows: 2))

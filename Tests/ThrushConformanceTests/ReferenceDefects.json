@@ -162,6 +162,23 @@
       }
     ]
   },
+  "DECRST 7 · then a combining mark alone at the edge": {
+    "reason": "With autowrap off, a zero-width character such as a combining mark that has nothing to join takes the last column and replaces what was there, as any narrow character does at the edge. The reference drops it and moves the cursor a column past the right margin, where no cell is. Thrush writes it over the last column, so it shows and the cursor stays where a narrow character would leave it.",
+    "differences": [
+      {
+        "checkpoint": "subject",
+        "path": "cursor.column",
+        "reference": "21",
+        "thrush": "20"
+      },
+      {
+        "checkpoint": "subject",
+        "path": "active.visible[1][19]",
+        "reference": "\"x\"",
+        "thrush": "\"\\u{0301}\" width 0"
+      }
+    ]
+  },
   "DECRST 7 · then a narrow character over a wide right half at the edge": {
     "reason": "Without autowrap, text past the right margin overwrites the last column. When that column holds a wide character's second half, the reference leaves the first half two columns wide, so the 界 and the c claim the same cell. Thrush blanks the first half, as both do when text starts on a second half anywhere else.",
     "differences": [
@@ -640,6 +657,35 @@
         "path": "replies",
         "reference": "ESC[O ESC[?1;2c ESC[2;1R ESC]10;rgb:ffff/ffff/ffff ESC\\ ESC]11;rgb:0000/0000/0000 ESC\\",
         "thrush": "ESC[O ESC[?5u ESC[?1;2c ESC[2;1R ESC]10;rgb:ffff/ffff/ffff ESC\\ ESC]11;rgb:0000/0000/0000 ESC\\"
+      }
+    ]
+  },
+  "print · combining mark alone at a pending wrap": {
+    "reason": "After a control, a zero-width character such as a combining mark has nothing to join, so it takes a cell of its own, as it does anywhere else on a row. At a pending wrap the reference drops it and moves the cursor a column past the right margin, where no cell is. Thrush wraps it like any other character, so it shows and the cursor never passes the pending wrap.",
+    "differences": [
+      {
+        "checkpoint": "subject",
+        "path": "cursor.column",
+        "reference": "1",
+        "thrush": "2"
+      },
+      {
+        "checkpoint": "subject",
+        "path": "active.visible[2][0]",
+        "reference": "\"x\"",
+        "thrush": "\"\\u{0301}\" width 0"
+      },
+      {
+        "checkpoint": "end",
+        "path": "cursor.column",
+        "reference": "2",
+        "thrush": "3"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][0]",
+        "reference": "\"x\"",
+        "thrush": "\"\\u{0301}\" width 0"
       }
     ]
   },
@@ -1601,6 +1647,17 @@
       }
     ]
   },
+  "stream 30": {
+    "reason": "The stream prints a zero-width character alone at a pending wrap. After a control, a zero-width character such as a combining mark has nothing to join, so it takes a cell of its own, as it does anywhere else on a row. At a pending wrap the reference drops it and moves the cursor a column past the right margin, where no cell is. Thrush wraps it like any other character, so it shows and the cursor never passes the pending wrap.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[9][1]",
+        "reference": "\"日\" width 2 {fg=196 bg=2}",
+        "thrush": "\"\\u{200D}\" width 0 {fg=196 bg=2}"
+      }
+    ]
+  },
   "stream 309": {
     "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again.",
     "differences": [
@@ -1654,6 +1711,23 @@
         "path": "active.visible[1][14]",
         "reference": "\" \" {bg=22}",
         "thrush": "\"…\" {bg=22}"
+      }
+    ]
+  },
+  "stream 345": {
+    "reason": "The stream prints a zero-width character alone at a pending wrap. After a control, a zero-width character such as a combining mark has nothing to join, so it takes a cell of its own, as it does anywhere else on a row. At a pending wrap the reference drops it and moves the cursor a column past the right margin, where no cell is. Thrush wraps it like any other character, so it shows and the cursor never passes the pending wrap.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[4][0]",
+        "reference": "\"界\" width 2 {dim}",
+        "thrush": "\"\\u{FE0F}\" width 0 {dim}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3][0]",
+        "reference": "\"界\" width 2 {dim}",
+        "thrush": "\"\\u{FE0F}\" width 0 {dim}"
       }
     ]
   },
@@ -1928,6 +2002,65 @@
       }
     ]
   },
+  "stream 55": {
+    "reason": "The stream prints a zero-width character alone at a pending wrap. After a control, a zero-width character such as a combining mark has nothing to join, so it takes a cell of its own, as it does anywhere else on a row. At a pending wrap the reference drops it and moves the cursor a column past the right margin, where no cell is. Thrush wraps it like any other character, so it shows and the cursor never passes the pending wrap.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.history.count",
+        "reference": "3",
+        "thrush": "4"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.history[0][0]",
+        "reference": "\"m\" {dim invisible}",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.history[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.history[1][0]",
+        "reference": "blank",
+        "thrush": "\"f\" {dim invisible}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.history[2].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.history[2][0]",
+        "reference": "\"f\" {dim invisible}",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][5]",
+        "reference": "\"x\" {dim inverse invisible strikethrough}",
+        "thrush": "\"e\" {dim inverse invisible strikethrough}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3][0]",
+        "reference": "\"x\" {dim inverse invisible strikethrough}",
+        "thrush": "\"x\" {fg=#0a141e dim italic inverse invisible strikethrough}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[4][0]",
+        "reference": "\"x\" {fg=#0a141e dim italic inverse invisible strikethrough}",
+        "thrush": "\"\\u{200D}\" width 0 {fg=#0a141e bg=22 dim italic inverse invisible strikethrough}"
+      }
+    ]
+  },
   "stream 72": {
     "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again.",
     "differences": [
@@ -1966,6 +2099,17 @@
         "path": "active.visible[3][5]",
         "reference": "\"r\" {fg=#0a141e bg=2 underline underlineColor=#ffffff blink}",
         "thrush": "\"r\" {fg=#0a141e bg=2 underline blink}"
+      }
+    ]
+  },
+  "stream 8": {
+    "reason": "The stream prints a zero-width character alone at a pending wrap. After a control, a zero-width character such as a combining mark has nothing to join, so it takes a cell of its own, as it does anywhere else on a row. At a pending wrap the reference drops it and moves the cursor a column past the right margin, where no cell is. Thrush wraps it like any other character, so it shows and the cursor never passes the pending wrap.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[2][0]",
+        "reference": "\"👍\" width 2",
+        "thrush": "\"\\u{0301}\" width 0"
       }
     ]
   },
