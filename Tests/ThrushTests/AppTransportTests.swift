@@ -272,3 +272,19 @@ func failedTransportOperationKeepsFinalOutputAndNeverRetries(_ operation: Failin
     await actor.setPalette(light.palette, cursor: light.cursor)
     #expect(await transport.writes == [Data("\u{1b}[?997;2n".utf8)])
 }
+
+// A visible view hears an app shell's resize as output, in order with the bytes around it.
+@MainActor @Test(.timeLimit(.minutes(1))) func appShellResizeReachesItsViewAsOutput() async throws {
+    let transport = ControlledTransport()
+    let session = TerminalSession(openTransport: { _ in transport })
+    let actor = session.actor
+    try await actor.sendResize(to: .init(columns: 20, rows: 4))
+    try #require(await actor.show())
+    try #require(try await actor.nextEvent() == .ready(resumed: false))
+
+    let resized = Terminal.Size(columns: 12, rows: 6)
+    try await actor.sendResize(to: resized)
+    #expect(try await actor.nextEvent() == .output)
+    #expect(await actor.snapshot().size == resized)
+    try await session.close()
+}

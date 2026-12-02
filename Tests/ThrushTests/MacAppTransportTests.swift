@@ -167,6 +167,7 @@ import Testing
         try await Task.sleep(for: .milliseconds(10))
     }
     #expect(await transport.resizes == [settled])
+    try await waitForView("the settled grid on screen") { view.snapshot?.size == settled }
     try await session.close()
 }
 #endif

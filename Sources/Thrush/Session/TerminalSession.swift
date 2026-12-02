@@ -156,11 +156,6 @@ extension SessionActor {
         return .init(state: state, screen: screen, shellRevision: shellRevision)
     }
 
-    func resize(to size: Terminal.Size, needsScreen: Bool) async throws -> Terminal.Snapshot? {
-        try await sendResize(to: size)
-        return needsScreen && state == .connected ? snapshot() : nil
-    }
-
     private func update(_ event: Event) -> TerminalSession.Update {
         defer { pendingReceipt = nil }
         return .init(event: event, screen: snapshot(), receivedAt: pendingReceipt, shellRevision: shellRevision)

@@ -288,17 +288,9 @@ import ThrushCore
                 // One layout can pass through several grids, as when a window toolbar's safe area settles after
                 // the window resizes. The shell hears only the grid it settles on.
                 guard let self, size == measured else { return }
-                let screen = try await session.actor.resize(to: measured, needsScreen: reader != nil && phase == .connected)
-                guard lifetime == stamp else { return }
-                if reader == nil {
-                    await start(session, userInitiated: false, stamp: stamp)
-                } else if phase == .connected, let screen {
-                    if let frame = output?.take() {
-                        present(frame)
-                        if frame.screen.generation >= screen.generation { return }
-                    }
-                    metalView?.display(screen)
-                }
+                // The new grid arrives as output, so a screen from before it can't draw after it.
+                try await session.actor.sendResize(to: measured)
+                await start(session, userInitiated: false, stamp: stamp)
             }
         }
 

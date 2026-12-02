@@ -129,6 +129,9 @@ final class AppTransport: SessionActor.Transport {
         guard size != scheduledSize else { return }
         scheduledSize = size
         try await write(.resize(size), in: session)
+        // Like a WebSocket answer, the new grid reaches the view as output, in order with the bytes around it.
+        subscription?.hasOutput = true
+        subscription?.changes.continuation.yield()
     }
 
     private enum Write { case bytes(Data), resize(Terminal.Size) }
