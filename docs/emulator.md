@@ -116,6 +116,7 @@ Each technique sits behind one name in one place, and none is spelled in `write`
 | A rotation moves its elements in three block moves, without retaining or releasing them | inside `Array.rotate` | region +8% in cycles with a ring of slot indices, +42% with swaps. A stream of character insertions and deletions +42% with a loop of single cells, though no comparison workload edits a line |
 | Clearing a row resets its length instead of blanking its cells | `Row.clear` | ascii +12.6%, scroll +12.3% |
 | Rarely taken row paths are kept out of line | `Row` | scroll +1.8% to +9.2% across code layouts |
+| A row is padded to 64 bytes, a power of two, so scrolling a region and filling history move whole rows faster | `Row` | region +1.6%, scroll +1.8%, ascii +1.1%, and region +4% in cycles |
 
 ## Storage
 

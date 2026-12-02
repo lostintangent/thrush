@@ -424,11 +424,11 @@ extension Terminal {
             var next = 0
             while next < glyphs.count {
                 let index = active.index(of: row)
-                let limit = min(size.columns, active.rows[index].storageColumns)
                 let glyph = StoredCell(glyph: glyphs[next])
                 let width = glyph.width
-                if width > 0, column + width <= limit, column >= active.rows[index].length {
-                    let n = active.rows[index].appendRun(glyphs, from: &next, at: column, limit: limit, style: style)
+                if width > 0, column + width <= size.columns, column >= active.rows[index].length {
+                    let n = active.rows[index].appendRun(glyphs, from: &next, at: column, limit: size.columns,
+                                                         style: style)
                     active.column = active.rows[index].length
                     revision &+= n
                     active.rows[index].generation = revision
@@ -472,11 +472,9 @@ extension Terminal {
                 }
             }
             let index = active.index(of: row)
-            if column < active.rows[index].storageColumns {
-                if insert { active.rows[index].editCharacters(.insert, at: column, count: width, style: style) }
-                active.rows[index].write(scalar, at: column, width: width, style: style)
-                active.rows[index].generation = revision
-            }
+            if insert { active.rows[index].editCharacters(.insert, at: column, count: width, style: style) }
+            active.rows[index].write(scalar, at: column, width: width, style: style)
+            active.rows[index].generation = revision
             active.column += advance
         }
 
@@ -529,7 +527,7 @@ extension Terminal {
         // MARK: Shift
 
         /// Slides the cells of each row from `column` right by `count` and blanks the cells that open in
-        /// `style`. Cells pushed past the end go, including an alternate row's hidden columns.
+        /// `style`. Cells pushed past the end go.
         mutating func shift(_ rows: ClosedRange<Int>, at column: Int, right count: Int, style: Style) {
             shift(.insert, rows, at: column, count: count, style: style)
         }
@@ -540,14 +538,14 @@ extension Terminal {
             shift(.delete, rows, at: column, count: count, style: style)
         }
 
-        /// As in the reference, a column past a row's stored cells wraps to its first. Each row gets its own
-        /// generation, because the rows hold different cells.
+        /// An edit at a pending wrap starts from the first column. Each row gets its own generation, because
+        /// the rows hold different cells.
         private mutating func shift(_ edit: CharacterEdit, _ rows: ClosedRange<Int>, at column: Int, count: Int,
                                     style: Style) {
             for row in rows {
                 revision &+= 1
                 let index = active.index(of: row)
-                let start = column % active.rows[index].storageColumns
+                let start = column % size.columns
                 active.rows[index].editCharacters(edit, at: start, count: count, style: style)
                 active.rows[index].generation = revision
             }
@@ -555,26 +553,24 @@ extension Terminal {
 
         // MARK: Erase
 
-        /// Blanks cells in a row in `style`, clipped to the cells the row stores. A narrowed alternate row
-        /// stores its hidden columns too.
+        /// Blanks cells in a row in `style`, clipped to the row.
         mutating func erase(_ columns: Range<Int>, inRow row: Int, style: Style) {
             revision &+= 1
             let index = active.index(of: row)
-            active.rows[index].erase(columns.clamped(to: 0..<active.rows[index].storageColumns), style: style)
+            active.rows[index].erase(columns.clamped(to: 0..<size.columns), style: style)
             active.rows[index].generation = revision
         }
 
-        /// Replaces whole rows, hidden alternate columns included, with blanks in `style`, each starting a
-        /// new line. With `filling`, every cell holds that ASCII character in `style` instead.
+        /// Replaces whole rows with blanks in `style`, each starting a new line. With `filling`, every cell
+        /// holds that ASCII character in `style` instead.
         mutating func erase(rows: Range<Int>, style: Style, filling: Unicode.Scalar? = nil) {
             revision &+= 1
             for row in rows {
                 let index = active.index(of: row)
-                let columns = active.rows[index].storageColumns
-                active.rows[index].clear(columns: columns, generation: revision, style: filling == nil ? style : Style())
-                active.rows[index].columns = size.columns
+                active.rows[index].clear(columns: size.columns, generation: revision,
+                                         style: filling == nil ? style : Style())
                 if let filling {
-                    let pattern = [UInt8](repeating: UInt8(ascii: filling), count: columns)
+                    let pattern = [UInt8](repeating: UInt8(ascii: filling), count: size.columns)
                     active.rows[index].writeASCII(pattern.span, at: 0, style: style)
                 }
             }

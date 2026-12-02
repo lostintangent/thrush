@@ -143,8 +143,6 @@ extension Terminal {
         package internal(set) var isWrapped = false
         package internal(set) var generation: UInt64
         var columns: Int
-        // Narrowing an alternate screen leaves the original row slots available on widening.
-        var storageColumns: Int
         // The cells written so far, with room for every column so writing never reallocates. Only
         // the cells before `length` are in use, and the columns from there on are blank in the
         // default style. Clearing a row just resets `length`. ASCII written past the stored cells is
@@ -155,10 +153,12 @@ extension Terminal {
         // after its last cell changes until the list is compacted.
         private(set) var styles: [Style] = []
         var clusters: [Int: String] = [:]
+        // Rows move whole when a region scrolls or history fills, and the ring indexes them. Padding a
+        // row to 64 bytes, a power of two, keeps both cheaper than at the 56 its fields need.
+        private let padding = 0
 
         init(columns: Int, generation: UInt64, style: Style = .init(), wrapped: Bool = false) {
             self.columns = columns
-            storageColumns = columns
             self.generation = generation
             self.isWrapped = wrapped
             cells = []
@@ -169,7 +169,6 @@ extension Terminal {
         /// so a recycled row takes its next line without allocating.
         mutating func clear(columns: Int, generation: UInt64, style: Style = .init(), wrapped: Bool = false) {
             self.columns = columns
-            storageColumns = columns
             self.generation = generation
             isWrapped = wrapped
             // A snapshot that still shares the cells, styles or clusters keeps them. This row copies
@@ -220,7 +219,7 @@ extension Terminal {
         }
 
         // A printed space or an erased cell with a background belongs to the transcript.
-        var hasContent: Bool { cells.prefix(min(columns, length)).contains { $0.glyph != 0 || $0.stylePosition != 0 } }
+        var hasContent: Bool { cells[..<length].contains { $0.glyph != 0 || $0.stylePosition != 0 } }
 
         package var trimmedLength: Int {
             var end = length
@@ -270,7 +269,7 @@ extension Terminal {
 
         /// Appends the cells `body` writes, up to `end`, keeping room for every column.
         private mutating func appendCells(upTo end: Int, _ body: (inout OutputSpan<StoredCell>) -> Void) {
-            cells.append(addingCapacity: max(storageColumns, end) - cells.count, initializingWith: body)
+            cells.append(addingCapacity: max(columns, end) - cells.count, initializingWith: body)
         }
 
         // Out of line, so the checks above inline into every write.
@@ -308,10 +307,10 @@ extension Terminal {
         /// few cells, so its list grows straight to the row's width.
         @inline(never)
         private mutating func makeRoomForStyle() {
-            if styles.count >= 2 * storageColumns {
+            if styles.count >= 2 * columns {
                 compactStyles()
             } else {
-                styles.reserveCapacity(styles.isEmpty ? 8 : max(storageColumns, 2 * styles.count))
+                styles.reserveCapacity(styles.isEmpty ? 8 : max(columns, 2 * styles.count))
             }
         }
 
@@ -430,7 +429,7 @@ extension Terminal {
             let style = position(of: style)
             clearWideLead(before: range.lowerBound, style: style)
             let end = range.upperBound
-            if end < storageColumns, stored(at: end - 1).width == 2 {
+            if end < columns, stored(at: end - 1).width == 2 {
                 fillWithBlanks(end..<(end + 1), style: style)
             }
             fillWithBlanks(range, style: style)
@@ -456,22 +455,21 @@ extension Terminal {
         }
 
         mutating func editCharacters(_ edit: CharacterEdit, at start: Int, count requested: Int, style: Style) {
-            // Editing shifts the entire stored row, including cells hidden by a narrower alternate viewport.
-            let count = min(requested, storageColumns - start)
+            let count = min(requested, columns - start)
             let style = position(of: style)
             clearWideLead(before: start, style: style)
             switch edit {
             case .insert:
                 // The cells pushed past the row's end come around to the start of the edit and are blanked there.
-                rotate(start..<storageColumns, by: count)
+                rotate(start..<columns, by: count)
                 fillWithBlanks(start..<(start + count), style: style)
-                if stored(at: storageColumns - 1).width == 2 {
-                    fillWithBlanks((storageColumns - 1)..<storageColumns, style: style)
+                if stored(at: columns - 1).width == 2 {
+                    fillWithBlanks((columns - 1)..<columns, style: style)
                 }
             case .delete:
                 // The deleted cells come around to the row's end and are blanked there.
-                rotate(start..<storageColumns, by: -count)
-                fillWithBlanks((storageColumns - count)..<storageColumns, style: style)
+                rotate(start..<columns, by: -count)
+                fillWithBlanks((columns - count)..<columns, style: style)
                 // An orphaned continuation is empty. A standalone combining mark also has width zero.
                 if stored(at: start).glyph == StoredCell.continuation {
                     fillWithBlanks(start..<(start + 1), style: style)
@@ -508,14 +506,12 @@ extension Terminal {
             }
         }
 
+        /// Changes the row's width. A narrower row stops using the cells past its end but keeps their
+        /// storage, which the rows a resize started from still share.
         mutating func truncate(to width: Int) {
             columns = width
-            storageColumns = width
             length = min(length, width)
-            if cells.count > width {
-                cells.removeLast(cells.count - width)
-                if !clusters.isEmpty { clusters = clusters.filter { $0.key < width } }
-            }
+            if !clusters.isEmpty { clusters = clusters.filter { $0.key < width } }
         }
     }
 }

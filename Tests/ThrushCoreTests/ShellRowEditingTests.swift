@@ -109,8 +109,8 @@ func repeatWritesAtMostSixtyFiveThousandScalars(text: String, repeats: Int) {
     #expect(unwrapped.snapshot().rows[0][3].text == "\u{301}" && unwrapped.snapshot().cursorColumn == 4)
 }
 
-@Test func rowEditsRespectTheHiddenSuffixOfANarrowedAlternateBuffer() {
-    for (operation, result) in [("@", "A BCDEFG"), ("P", "ACDEFGH"), ("2K", "    EFGH")] {
+@Test func narrowingTheAlternateScreenDropsTheColumnsItNoLongerShows() {
+    for (operation, result) in [("@", "A BC"), ("P", "ACD"), ("2K", "")] {
         var terminal = Terminal(size: .init(columns: 8, rows: 2))
         _ = terminal.write((csi + "?1049hABCDEFGH").utf8)
         terminal.resize(to: .init(columns: 4, rows: 2))
@@ -161,18 +161,6 @@ func repeatWritesAtMostSixtyFiveThousandScalars(text: String, repeats: Int) {
     let top = wrapped.snapshot()
     #expect(top.rows.map(\.text) == ["", "", "GHI"])
     #expect(!top.rows[2].isWrapped)
-}
-
-@Test(arguments: ["1J", "1K"])
-func eraseThroughPendingCursorIncludesTheFirstHiddenAlternateCell(_ operation: String) {
-    var terminal = Terminal(size: .init(columns: 8, rows: 3))
-    _ = terminal.write((csi + "?1049hABCDEFGH\r\nabcdefgh").utf8)
-    terminal.resize(to: .init(columns: 4, rows: 3))
-    _ = terminal.write((csi + "2;4Hx" + csi + operation).utf8)
-    #expect(terminal.snapshot().cursorColumn == 4)
-    terminal.resize(to: .init(columns: 8, rows: 3))
-    #expect(terminal.text(inRow: 0) == (operation == "1J" ? "" : "ABCDEFGH"))
-    #expect(terminal.text(inRow: 1) == "     fgh")
 }
 
 @Test(arguments: [false, true])

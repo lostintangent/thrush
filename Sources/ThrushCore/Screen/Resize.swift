@@ -85,13 +85,9 @@ extension Terminal.Buffer {
 
         if oldSize.columns != newSize.columns {
             if alternate {
-                // Shrinking the alternate buffer preserves its off-screen columns.
-                // Growing can expose them again until the application repaints.
-                for index in lines.indices {
-                    if newSize.columns > oldSize.columns { lines[index].truncate(to: newSize.columns) }
-                    lines[index].columns = newSize.columns
-                    lines[index].generation = generation
-                }
+                // The alternate screen doesn't reflow. A narrower one drops the columns it no longer shows,
+                // and a wider one shows blanks there until the program redraws.
+                for index in lines.indices { lines[index].truncate(to: newSize.columns) }
             } else if newSize.columns < oldSize.columns {
                 reflowNarrower(&lines, base: &base, oldWidth: oldSize.columns, newSize: newSize,
                                maxCount: maxCount, generation: generation)

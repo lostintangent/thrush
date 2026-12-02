@@ -122,7 +122,8 @@ for (const [subject, final] of [['SL', ' @'], ['SR', ' A'], ['DECIC', "'}"], ['D
   probe(subject, 'across soft-wrapped rows', `${CSI}6;1H${'x'.repeat(45)}${CSI}7;3H`, `${CSI}2${final}`);
   probe(subject, 'on the alternate screen', `${CSI}?1049h${CSI}2;1Habcdef${CSI}2;3H`, `${CSI}2${final}`);
 }
-// A narrowed alternate row keeps its hidden columns, so a pending wrap edits from the first of them.
+// The reference keeps the columns a narrowing hides on the alternate screen, and a pending wrap edits from the
+// first of them.
 for (const [subject, final] of [['DECIC', "'}"], ['DECDC', "'~"]]) {
   add(subject, 'at a pending wrap on a narrowed alternate screen', `${canvas}${CSI}?1049h${CSI}2;1Habcdefghijklmnopqrst`,
     { resize: [12, 8] }, `${CSI}2;12Hx${CSI}2${final}`, { resize: [20, 8] }, { checkpoint: 'subject' }, '*');

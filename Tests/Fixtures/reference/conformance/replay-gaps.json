@@ -1,19 +1,25 @@
 {
   "DECDC · at a pending wrap on a narrowed alternate screen": {
-    "reason": "The alternate screen keeps the columns a shrink hides, and at a pending wrap DECDC and DECIC edit from the first of them. A replay rebuilds only the columns the grid shows, so the resumed edit lands among the visible columns, and widening shows blanks where the live screen shows hidden text.",
+    "reason": "The reference keeps the columns a narrowing hides on the alternate screen, as ReferenceDefects.json explains. A reference resumed from the replay has only the columns the screen shows, so at the pending wrap DECDC deletes from the row's first column, as Thrush does, rather than among the hidden columns. In both, DECDC there leaves the last column blank with the pending wrap after it. A replay restores a pending wrap by printing the character before it again, and a blank has none, so the resumed cursor stops on the last column.",
     "thrush": [
       {
-        "after steps": "1",
-        "at": "step 2",
-        "differences": [
-          "active.visible[1][0]: live \"a\", resumed \"c\""
-        ]
-      },
-      {
         "after steps": "2",
-        "at": "step 3",
+        "at": "replay",
         "differences": [
-          "active.visible[1][12]: live \"o\", resumed blank"
+          "cursor.column: live 12, resumed 11",
+          "probe 1 cursor.row: live 2, resumed 1",
+          "probe 1 cursor.column: live 1, resumed 12",
+          "probe 1 active.visible[1][11]: live blank, resumed \"\\u{0301}\" width 0",
+          "probe 1 active.visible[2].wrapped: live true, resumed false",
+          "probe 1 active.visible[2][0]: live \"\\u{0301}\" width 0, resumed blank",
+          "probe 2 cursor.column: live 2, resumed 1",
+          "probe 2 replies: live ESC[3;3R ESCP1$r0m ESC\\ ESCP1$r1;8r ESC\\ ESCP1$r2 q ESC\\ ESC[?0u ESC[?0u ESC[?0u…, resumed ESC[3;2R ESCP1$r0m ESC\\ ESCP1$r1;8r ESC\\ ESCP1$r2 q ESC\\ ESC[?0u ESC[?0u ESC[?0u…",
+          "probe 2 active.visible[1][11]: live blank, resumed \"\\u{0301}\" width 0",
+          "probe 2 active.visible[2][0]: live \"\\u{0301}\" width 0, resumed \"x\"",
+          "probe 3 active.visible[1][11]: live blank, resumed \"\\u{0301}\" width 0",
+          "probe 3 active.visible[2][0]: live \"\\u{0301}\" width 0, resumed \"x\"",
+          "probe 4 active.visible[1][11]: live blank, resumed \"\\u{0301}\" width 0",
+          "probe 4 active.visible[2][0]: live \"\\u{0301}\" width 0, resumed \"x\""
         ]
       }
     ],
@@ -27,31 +33,23 @@
       },
       {
         "after steps": "2",
-        "at": "step 3",
+        "at": "replay",
         "differences": [
-          "active.visible[1][12]: live \"o\", resumed blank"
+          "cursor.column: live 12, resumed 11",
+          "active.visible[1][0]: live \"a\", resumed \"c\""
+        ]
+      },
+      {
+        "after steps": "3 5",
+        "at": "replay",
+        "differences": [
+          "active.visible[1][0]: live \"a\", resumed \"c\""
         ]
       }
     ]
   },
   "DECIC · at a pending wrap on a narrowed alternate screen": {
-    "reason": "The alternate screen keeps the columns a shrink hides, and at a pending wrap DECDC and DECIC edit from the first of them. A replay rebuilds only the columns the grid shows, so the resumed edit lands among the visible columns, and widening shows blanks where the live screen shows hidden text.",
-    "thrush": [
-      {
-        "after steps": "1",
-        "at": "step 2",
-        "differences": [
-          "active.visible[1][0]: live \"a\", resumed blank"
-        ]
-      },
-      {
-        "after steps": "2",
-        "at": "step 3",
-        "differences": [
-          "active.visible[1][14]: live \"m\", resumed blank"
-        ]
-      }
-    ],
+    "reason": "The reference keeps the columns a narrowing hides on the alternate screen, as ReferenceDefects.json explains. A reference resumed from the replay has only the columns the screen shows, so at the pending wrap DECIC inserts from the row's first column, as Thrush does, rather than among the hidden columns.",
     "reference": [
       {
         "after steps": "1",
@@ -61,10 +59,10 @@
         ]
       },
       {
-        "after steps": "2",
-        "at": "step 3",
+        "after steps": "2 3 5",
+        "at": "replay",
         "differences": [
-          "active.visible[1][14]: live \"m\", resumed blank"
+          "active.visible[1][0]: live \"a\", resumed blank"
         ]
       }
     ]
@@ -346,8 +344,8 @@
     ]
   },
   "resize · on the alternate screen": {
-    "reason": "The alternate screen keeps the columns a shrink hides, and widening shows them again. A replay rebuilds only the columns the grid shows, so the resumed terminal has blanks there until the program redraws.",
-    "thrush": [
+    "reason": "The reference keeps the columns a narrowing hides on the alternate screen and shows them again when it widens, as ReferenceDefects.json explains. A reference resumed from the replay has only the columns the screen shows, so it has blanks there, as Thrush does.",
+    "reference": [
       {
         "after steps": "1",
         "at": "step 3",
@@ -355,12 +353,10 @@
           "active.visible[1][10]: live \"t\", resumed blank",
           "active.visible[2][10]: live \"n\", resumed blank"
         ]
-      }
-    ],
-    "reference": [
+      },
       {
-        "after steps": "1",
-        "at": "step 3",
+        "after steps": "3 5 7",
+        "at": "replay",
         "differences": [
           "active.visible[1][10]: live \"t\", resumed blank",
           "active.visible[2][10]: live \"n\", resumed blank"
@@ -369,20 +365,18 @@
     ]
   },
   "resize · on the alternate screen, then back": {
-    "reason": "The alternate screen keeps the columns a shrink hides, and widening shows them again. A replay rebuilds only the columns the grid shows, so the resumed terminal has blanks there until the program redraws.",
-    "thrush": [
+    "reason": "The reference keeps the columns a narrowing hides on the alternate screen and shows them again when it widens, as ReferenceDefects.json explains. A reference resumed from the replay has only the columns the screen shows, so it has blanks there, as Thrush does.",
+    "reference": [
       {
         "after steps": "1",
         "at": "step 3",
         "differences": [
           "active.visible[1][6]: live \"a\", resumed blank"
         ]
-      }
-    ],
-    "reference": [
+      },
       {
-        "after steps": "1",
-        "at": "step 3",
+        "after steps": "3",
+        "at": "replay",
         "differences": [
           "active.visible[1][6]: live \"a\", resumed blank"
         ]

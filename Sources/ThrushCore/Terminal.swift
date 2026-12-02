@@ -611,7 +611,6 @@ public struct Terminal: Sendable {
             screen.erase(column..<size.columns, inRow: row, style: style.eraseStyle)
             if column == 0 { screen.startLine(at: row) }
         case .toCursor:
-            // A pending wrap includes the first hidden column of a narrowed alternate row.
             screen.erase(0..<(column + 1), inRow: row, style: style.eraseStyle)
         case .entire:
             screen.erase(0..<size.columns, inRow: row, style: style.eraseStyle)
