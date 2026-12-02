@@ -155,15 +155,15 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     // The state they keep, since an extension can't store properties.
     #if os(macOS)
-    lazy var macInput = MacTerminalInput(terminal: self)
+    lazy var macInput = MacTerminalInput(metalView: self)
     #else
     package var showsKeyRow: Bool {
         get { phoneInput.showsKeyRow }
         set { phoneInput.showsKeyRow = newValue }
     }
-    lazy var phoneInput = PhoneTerminalInput(terminal: self)
+    lazy var phoneInput = PhoneTerminalInput(metalView: self)
     /// The canvas mounts it beside the terminal, so it stays put while the terminal lifts.
-    lazy var historyScrollView = PhoneHistoryScrollView(terminal: self)
+    lazy var historyScrollView = PhoneHistoryScrollView(metalView: self)
     /// UIKit's measure of the last swipe as it lifted, which captures check each glide against.
     package var lastScrollRelease: (time: Double, travel: CGFloat, velocity: CGFloat)? { historyScrollView.lastRelease }
     #endif
@@ -463,19 +463,19 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     /// Install a replay, retained screen, or new shell without disturbing its native responder.
     package func replaceDisplayedSnapshot(_ next: Terminal.Snapshot, receivedAt: CFTimeInterval?,
-                                          archivingMainScreen: Bool = false) {
+                                          keepingPreviousShell: Bool = false) {
         synchronizedOutput.reset()
         #if os(iOS)
-        if waitsForTurn(next, receivedAt: receivedAt, replaces: true, archivingMainScreen: archivingMainScreen) { return }
+        if waitsForTurn(next, receivedAt: receivedAt, replaces: true, keepingPreviousShell: keepingPreviousShell) { return }
         #endif
-        replace(next, receivedAt: receivedAt, archivingMainScreen: archivingMainScreen)
+        replace(next, receivedAt: receivedAt, keepingPreviousShell: keepingPreviousShell)
     }
 
-    private func replace(_ next: Terminal.Snapshot, receivedAt: CFTimeInterval?, archivingMainScreen: Bool) {
+    private func replace(_ next: Terminal.Snapshot, receivedAt: CFTimeInterval?, keepingPreviousShell: Bool) {
         #if os(macOS)
         macInput.invalidateAccessibleText()
         #endif
-        viewport.replace(next, archivingMainScreen: archivingMainScreen)
+        viewport.replace(next, keepingPreviousShell: keepingPreviousShell)
         renderer?.discardGeometry()
         forgetPointer()
         updateDisplayedFrame(receivedAt: receivedAt)
@@ -574,7 +574,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private struct WaitingFrame {
         var output: Output
         var replaces: Bool
-        var archivingMainScreen: Bool
+        var keepingPreviousShell: Bool
     }
     private var waitingFrame: WaitingFrame?
 
@@ -597,12 +597,12 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// While a turn holds the picture, a frame at its size still draws. A frame at any other size waits for the
     /// turn to end, and so does every frame after it, so they show in order.
     private func waitsForTurn(_ next: Terminal.Snapshot, receivedAt: CFTimeInterval?,
-                              replaces: Bool = false, archivingMainScreen: Bool = false) -> Bool {
+                              replaces: Bool = false, keepingPreviousShell: Bool = false) -> Bool {
         guard holdsGridGeometry, waitingFrame != nil || next.size != snapshot?.size else { return false }
         let earlier = waitingFrame
         waitingFrame = WaitingFrame(output: .init(screen: next, receipt: earlier?.output.receipt ?? receivedAt),
                                     replaces: replaces || earlier?.replaces == true,
-                                    archivingMainScreen: archivingMainScreen || earlier?.archivingMainScreen == true)
+                                    keepingPreviousShell: keepingPreviousShell || earlier?.keepingPreviousShell == true)
         if next.size == heldGrid {
             heldGrid = nil
             onHeldGridReady?()
@@ -612,7 +612,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     private func show(_ waiting: WaitingFrame) {
         if waiting.replaces {
-            replace(waiting.output.screen, receivedAt: waiting.output.receipt, archivingMainScreen: waiting.archivingMainScreen)
+            replace(waiting.output.screen, receivedAt: waiting.output.receipt, keepingPreviousShell: waiting.keepingPreviousShell)
         } else {
             accept(waiting.output.screen, receivedAt: waiting.output.receipt)
         }

@@ -193,7 +193,7 @@ import UIKit
     view.display(terminal)
     terminal.startNewShell(at: size)
     _ = terminal.write("new prompt\r\nfinal output\r\n".utf8)
-    view.replaceDisplayedSnapshot(terminal.snapshot(), receivedAt: nil, archivingMainScreen: true)
+    view.replaceDisplayedSnapshot(terminal.snapshot(), receivedAt: nil, keepingPreviousShell: true)
 
     let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
     let scroll = try #require(history.subviews.compactMap { $0 as? UIScrollView }.first)

@@ -175,7 +175,7 @@ struct Viewport {                                 // Every length is in device p
     mutating func reset()                         // Another terminal replaces the content. The canvas and the inset stay.
     mutating func layout(height: Int, rowHeight: Int, padding: Int, inset: Int)   // The canvas, text size or inset changes, all at once.
     mutating func display(_ next: Terminal.Snapshot)                  // The content changes.
-    mutating func replace(_ next: Terminal.Snapshot, archivingMainScreen: Bool)   // A replayed terminal's content, matched by its lines' text.
+    mutating func replace(_ next: Terminal.Snapshot, keepingPreviousShell: Bool)   // A replayed terminal's content, matched by its lines' text.
     mutating func beginScroll(toward distance: Int, programTakesScrolling: Bool)   // Picks scroll or pass, or joins the scroll in progress.
     mutating func beginPass()                     // The momentum of a gesture that passed goes on to the program.
     mutating func scroll(to position: Int)

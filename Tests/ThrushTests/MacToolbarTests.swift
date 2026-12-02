@@ -14,9 +14,9 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     let session = TerminalSession { _ in
         throw URLError(.cannotConnectToHost)
     }
-    let terminal = TerminalMetalView(frame: .zero)
+    let metalView = TerminalMetalView(frame: .zero)
     let terminalView = TerminalView(session, isActive: false, theme: .dark)
-        .environment(\.terminalProbe, .init(metalView: terminal))
+        .environment(\.terminalProbe, .init(metalView: metalView))
     var style: NSWindow.StyleMask = [.titled, .closable, .resizable]
     if layout != .window { style.insert(.fullSizeContentView) }
     let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: 720, height: 480),
@@ -40,7 +40,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     let host = try #require(window.contentView)
     host.layoutSubtreeIfNeeded()
 
-    let canvas = try #require(terminal.superview as? CanvasView)
+    let canvas = try #require(metalView.superview as? CanvasView)
     let canvasFrame = canvas.convert(canvas.bounds, to: nil)
     let bounds = host.convert(host.bounds, to: nil)
     // A view meeting the toolbar's edge paints beneath it. A padded view stays inside the safe area.
@@ -58,9 +58,9 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     let fill = CGColor(srgbRed: CGFloat(shade.red) / 255, green: CGFloat(shade.green) / 255,
                        blue: CGFloat(shade.blue) / 255, alpha: 1)
     #expect(canvas.layer?.backgroundColor == fill)
-    #expect(terminal.convert(terminal.bounds, to: nil) == safe)
-    let input = try #require(terminal.subviews.compactMap { $0 as? MacTerminalInput }.first)
-    let firstCell = input.convert(terminal.cellRect(row: 0, column: 0), to: nil)
+    #expect(metalView.convert(metalView.bounds, to: nil) == safe)
+    let input = try #require(metalView.subviews.compactMap { $0 as? MacTerminalInput }.first)
+    let firstCell = input.convert(metalView.cellRect(row: 0, column: 0), to: nil)
     #expect(!firstCell.isEmpty && safe.contains(firstCell))
 
 }

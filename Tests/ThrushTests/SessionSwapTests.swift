@@ -66,9 +66,9 @@ import Testing
     // Unhosted UIKit tests have no owning scene to send an activation notification.
     if window.windowScene == nil { canvas.sceneLifecycleChanged(UIScene.didActivateNotification) }
     #endif
-    let view = canvas.terminal
+    let view = canvas.metalView
     let size = try #require(view.gridSize)
-    await first.emit("archived in A\r\nfirst shell" + String(repeating: "\r\n", count: size.rows - 1))
+    await first.emit("history in A\r\nfirst shell" + String(repeating: "\r\n", count: size.rows - 1))
     try await waitFor("The first shell displayed.") { view.snapshot?.rows.first?.text == "first shell" && view.historyCount == 1 }
     #if os(macOS)
     let input = try #require(view.subviews.compactMap { $0 as? MacTerminalInput }.first)
@@ -86,7 +86,7 @@ import Testing
     try await waitFor("The same native view displayed the second shell.") {
         view.snapshot?.rows.first?.text == "second shell"
     }
-    #expect(mountedCanvas(in: root) === canvas && canvas.terminal === view)
+    #expect(mountedCanvas(in: root) === canvas && canvas.metalView === view)
     #expect(view.selectedText == nil && view.historyCount == 0)
     // Output arriving on the old, still-owned transport cannot change the selected tab.
     await first.emit("\u{1b}]2;hidden output\u{7} only in A")

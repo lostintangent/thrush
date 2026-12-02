@@ -26,7 +26,7 @@ import UIKit
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        canvas.terminal.onHeldGridReady = { [weak self] in
+        canvas.metalView.onHeldGridReady = { [weak self] in
             // A frame that arrives while the turn moves waits for its end, where finishHold finds it.
             if self?.releaseTask != nil { self?.releaseHold() }
         }
@@ -34,20 +34,20 @@ import UIKit
 
     /// Rotating turns the canvas, and folding or unfolding a phone resizes it in a turn that doesn't rotate.
     override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
-        if !coordinator.targetTransform.isIdentity || size != view.bounds.size, canvas.terminal.gridSize != nil {
+        if !coordinator.targetTransform.isIdentity || size != view.bounds.size, canvas.metalView.gridSize != nil {
             releaseTask?.cancel()
             releaseTask = nil
             turn = coordinator
-            canvas.terminal.historyScrollView.endScroll()
+            canvas.metalView.historyScrollView.endScroll()
             canvas.beginHold()
             // The keyboard lays out again for the new size after the turn, so with it up the grid waits for the end.
-            let keyboardDown = canvas.terminal.viewport.inset == 0
+            let keyboardDown = canvas.metalView.viewport.inset == 0
             let registered = coordinator.animate { [weak self, weak coordinator] _ in
                 // UIKit has laid out the destination, so the program answers while the turn moves.
                 guard let self, let coordinator, turn === coordinator, keyboardDown else { return }
                 canvas.layoutIfNeeded()
                 canvas.layoutViewport()
-                _ = canvas.terminal.publishHeldGrid(for: canvas.viewportSize)
+                _ = canvas.metalView.publishHeldGrid(for: canvas.viewportSize)
             } completion: { [weak self, weak coordinator] _ in
                 guard let self, let coordinator, turn === coordinator else { return }
                 finishHold()
@@ -69,7 +69,7 @@ import UIKit
             do { try await Task.sleep(for: Self.frameWait) } catch { return }
             self?.releaseHold()
         }
-        if !canvas.terminal.publishHeldGrid(for: canvas.viewportSize) { releaseHold() }
+        if !canvas.metalView.publishHeldGrid(for: canvas.viewportSize) { releaseHold() }
     }
 
     /// A connection that is replaying or reconnecting may not answer a resize with a frame, and a

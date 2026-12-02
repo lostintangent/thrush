@@ -4,7 +4,7 @@ import UIKit
 
 /// UIKit owns the editable document only until its input method commits. The terminal owns all echo.
 final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDelegate {
-    private weak var terminal: TerminalMetalView?
+    private weak var metalView: TerminalMetalView?
     private lazy var terminalKeyCommands = makeKeyCommands()
     private var editingDepth = 0
     private var cursorRect = CGRect.zero
@@ -14,14 +14,14 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
     private var paper: Terminal.RGB?
     private var isResigning = false
     private lazy var keyRow = KeyRow(
-        host: terminal,
+        host: metalView,
         onKey: { [weak self] key in self?.sendKey(key) },
         onHide: { [weak self] in _ = self?.resignFirstResponder() },
-        onMove: { [weak self] in self?.terminal?.canvas?.layoutViewport() }
+        onMove: { [weak self] in self?.metalView?.canvas?.layoutViewport() }
     )
 
-    init(terminal: TerminalMetalView) {
-        self.terminal = terminal
+    init(metalView: TerminalMetalView) {
+        self.metalView = metalView
         super.init(frame: .zero, textContainer: nil)
         delegate = self
         pasteDelegate = self
@@ -57,7 +57,7 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
     override var hasText: Bool { true }
     // The shell owns echo, so Shake to Undo and ⌘Z find nothing to undo here.
     override var undoManager: UndoManager? { nil }
-    private var acceptsInput: Bool { terminal?.acceptsTerminalInput == true }
+    private var acceptsInput: Bool { metalView?.acceptsTerminalInput == true }
     override var canBecomeFirstResponder: Bool { acceptsInput && super.canBecomeFirstResponder }
 
     var showsKeyRow = true {
@@ -86,7 +86,7 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
             keyRow.accessibilityElementsHidden = !acceptsInput
             if !acceptsInput { keyRow.clearModifier() }
         }
-        let width = terminal?.bounds.width ?? 0
+        let width = metalView?.bounds.width ?? 0
         let themeChanged = self.theme != theme
         let inkChanged = self.ink != ink || self.paper != paper
         let fontChanged = font?.pointSize != pointSize
@@ -109,11 +109,11 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
     }
 
     private func layoutComposition() {
-        guard let font, let terminal, let ink, let paper else { return }
+        guard let font, let metalView, let ink, let paper else { return }
         let marked = markedTextRange != nil
         let measuredWidth = ceil((text as NSString).size(withAttributes: [.font: font]).width) + 2
-        let width = min(terminal.bounds.width, max(cursorRect.width, measuredWidth))
-        let x = min(cursorRect.minX, max(0, terminal.bounds.maxX - width))
+        let width = min(metalView.bounds.width, max(cursorRect.width, measuredWidth))
+        let x = min(cursorRect.minX, max(0, metalView.bounds.maxX - width))
         let rect = CGRect(x: x, y: cursorRect.minY, width: width,
                           height: max(cursorRect.height, ceil(font.lineHeight)))
         if frame != rect { frame = rect }
@@ -176,7 +176,7 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
                 sendKey(.character(character))
             } else {
                 keyRow.clearModifier()
-                terminal?.sendInput(.text(committed))
+                metalView?.sendInput(.text(committed))
             }
         }
     }
@@ -199,7 +199,7 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
     override func becomeFirstResponder() -> Bool {
         if !isFirstResponder, canBecomeFirstResponder { matchKeyRowToWindow() }
         guard super.becomeFirstResponder() else { return false }
-        terminal?.inputFocusDidChange()
+        metalView?.inputFocusDidChange()
         return true
     }
 
@@ -208,7 +208,7 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
         isResigning = true
         defer { isResigning = false }
         guard super.resignFirstResponder() else { return false }
-        terminal?.inputFocusDidChange()
+        metalView?.inputFocusDidChange()
         return true
     }
 
@@ -232,7 +232,7 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
 
     override func paste(_ sender: Any?) {
         guard acceptsInput else { return }
-        terminal?.paste(from: .general)
+        metalView?.paste(from: .general)
     }
 
     override func paste(itemProviders: [NSItemProvider]) {
@@ -256,18 +256,18 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
         guard acceptsInput, !content.isEmpty else { return }
         if markedTextRange != nil { unmarkText() }
         keyRow.clearModifier()
-        terminal?.sendInput(.paste(content))
+        metalView?.sendInput(.paste(content))
     }
 
     override func copy(_ sender: Any?) {
-        if let selected = terminal?.selectedText, !selected.isEmpty {
+        if let selected = metalView?.selectedText, !selected.isEmpty {
             UIPasteboard.general.string = selected
         }
     }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if action == #selector(terminalKey(_:)) { return acceptsInput && markedTextRange == nil }
-        if action == #selector(copy(_:)) { return terminal?.selectedText?.isEmpty == false }
+        if action == #selector(copy(_:)) { return metalView?.selectedText?.isEmpty == false }
         if action == #selector(paste(_:)) { return acceptsInput && UIPasteboard.general.hasStrings }
         if action == #selector(cut(_:)) { return false }
         return super.canPerformAction(action, withSender: sender)
@@ -278,7 +278,7 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
         var modifiers = modifiers
         modifiers.formUnion(keyRow.armed)
         keyRow.clearModifier()
-        terminal?.sendInput(.key(key, modifiers: modifiers))
+        metalView?.sendInput(.key(key, modifiers: modifiers))
     }
 
     // UIKit binds unmodified arrows, Tab and several Control keys to local text editing before

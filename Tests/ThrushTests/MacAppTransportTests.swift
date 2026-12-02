@@ -23,9 +23,9 @@ import Testing
     }
 }
 
-@MainActor private func terminal(in view: NSView) -> TerminalMetalView? {
-    if let terminal = view as? TerminalMetalView { return terminal }
-    return view.subviews.lazy.compactMap { terminal(in: $0) }.first
+@MainActor private func metalView(in view: NSView) -> TerminalMetalView? {
+    if let metalView = view as? TerminalMetalView { return metalView }
+    return view.subviews.lazy.compactMap { metalView(in: $0) }.first
 }
 
 @MainActor private func waitForView(_ change: String, until condition: () -> Bool) async throws {
@@ -55,15 +55,15 @@ import Testing
     hostingView.layoutSubtreeIfNeeded()
 
     await transport.emit("first\r\n")
-    try await waitForView("the first native grid") { terminal(in: hostingView)?.snapshot?.rows.first?.text == "first" }
-    let firstView = try #require(terminal(in: hostingView))
+    try await waitForView("the first native grid") { metalView(in: hostingView)?.snapshot?.rows.first?.text == "first" }
+    let firstView = try #require(metalView(in: hostingView))
     let measured = try #require(firstView.gridSize)
     #expect(measured.columns > 1 && measured.rows > 1)
     #expect(opens.withLock { $0 } == [measured])
 
     hostingView.rootView = SessionTestView(session: session, shown: false)
     hostingView.layoutSubtreeIfNeeded()
-    try await waitForView("native view removal") { firstView.window == nil && terminal(in: hostingView) == nil }
+    try await waitForView("native view removal") { firstView.window == nil && metalView(in: hostingView) == nil }
     await transport.emit("\u{1b}]2;Hidden title\u{7}second")
     try await waitForView("output while unmounted") { session.title == "Hidden title" }
     #expect(await transport.closes == 0)
@@ -71,7 +71,7 @@ import Testing
     hostingView.rootView = SessionTestView(session: session, shown: true)
     hostingView.layoutSubtreeIfNeeded()
     try await waitForView("the new native grid") {
-        guard let view = terminal(in: hostingView), view !== firstView, let rows = view.snapshot?.rows else { return false }
+        guard let view = metalView(in: hostingView), view !== firstView, let rows = view.snapshot?.rows else { return false }
         return rows.prefix(2).map(\.text) == ["first", "second"]
     }
     #expect(opens.withLock { $0 } == [measured])
@@ -94,8 +94,8 @@ import Testing
     defer { window.close() }
     hostingView.layoutSubtreeIfNeeded()
 
-    try await waitForView("the mounted view") { terminal(in: hostingView) != nil }
-    let view = try #require(terminal(in: hostingView))
+    try await waitForView("the mounted view") { metalView(in: hostingView) != nil }
+    let view = try #require(metalView(in: hostingView))
     try await waitForView("the unfocused cursor") { !view.drawsFocused }
     try await session.close()
 }
@@ -126,7 +126,7 @@ import Testing
     // spinner's wakeup runs after the first screen has already cancelled it.
     opening.continuation.yield()
     usleep(400_000)
-    let view = try #require(terminal(in: hostingView))
+    let view = try #require(metalView(in: hostingView))
     try await waitForView("the fresh shell") { view.snapshot != nil }
     try await Task.sleep(for: .milliseconds(100))
     #expect(view.cursorSpinnerFrameInWindow == nil)
@@ -149,8 +149,8 @@ import Testing
     defer { window.close() }
     hostingView.layoutSubtreeIfNeeded()
     await transport.emit("first")
-    try await waitForView("the first native grid") { terminal(in: hostingView)?.snapshot?.rows.first?.text == "first" }
-    let view = try #require(terminal(in: hostingView))
+    try await waitForView("the first native grid") { metalView(in: hostingView)?.snapshot?.rows.first?.text == "first" }
+    let view = try #require(metalView(in: hostingView))
     let first = try #require(view.gridSize)
 
     window.setContentSize(NSSize(width: 440, height: 280))

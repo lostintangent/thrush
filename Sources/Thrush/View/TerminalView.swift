@@ -97,7 +97,7 @@ import ThrushCore
     }
 
     fileprivate func makeCanvas(_ coordinator: Coordinator, probe: Probe) -> CanvasView {
-        let canvas = CanvasView(terminal: probe.metalView ?? TerminalMetalView(frame: .zero))
+        let canvas = CanvasView(metalView: probe.metalView ?? TerminalMetalView(frame: .zero))
         coordinator.bind(canvas)
         return canvas
     }
@@ -108,7 +108,7 @@ import ThrushCore
             case idle, connecting, connected, displaced, closed
         }
         private weak var canvas: CanvasView?
-        private var metalView: TerminalMetalView? { canvas?.terminal }
+        private var metalView: TerminalMetalView? { canvas?.metalView }
         #if os(iOS)
         /// A navigation bar over the view takes the scheme of the background it draws, so its title stays readable.
         @Published private(set) var barScheme: ColorScheme?
@@ -161,13 +161,13 @@ import ThrushCore
                 }
             }
             #endif
-            canvas.terminal.onGridSizeChange = { [weak self] in self?.resize($0) }
-            canvas.terminal.onThemeChange = { [weak self] theme in
+            canvas.metalView.onGridSizeChange = { [weak self] in self?.resize($0) }
+            canvas.metalView.onThemeChange = { [weak self] theme in
                 self?.perform { session, _ in await session.actor.setPalette(theme.palette, cursor: theme.cursor) }
             }
-            canvas.terminal.beforeOutputDraw = { [weak self] in self?.presentOutput() }
-            canvas.terminal.onInput = { [weak self] in self?.input($0) }
-            canvas.terminal.onInputFocusChange = { [weak self] in self?.updateFocus() }
+            canvas.metalView.beforeOutputDraw = { [weak self] in self?.presentOutput() }
+            canvas.metalView.onInput = { [weak self] in self?.input($0) }
+            canvas.metalView.onInputFocusChange = { [weak self] in self?.updateFocus() }
         }
 
         fileprivate func apply(_ next: TerminalView, probe: Probe) {
@@ -400,7 +400,7 @@ import ThrushCore
             case .replaced:
                 shellRevision = update.shellRevision
                 metalView?.cancelPendingInput()
-                metalView?.replaceDisplayedSnapshot(screen, receivedAt: nil, archivingMainScreen: true)
+                metalView?.replaceDisplayedSnapshot(screen, receivedAt: nil, keepingPreviousShell: true)
                 hasScreen = true
                 becomeConnected()
                 probe.observe?(.ready(resumed: false))
@@ -520,7 +520,7 @@ extension TerminalView {
         func update(_ canvas: PlatformView, _ environment: EnvironmentValues) {
             coordinator.apply(view, probe: environment.terminalProbe)
             let openURL = environment.openURL
-            (canvas as? CanvasView)?.terminal.openURL = { openURL($0) }
+            (canvas as? CanvasView)?.metalView.openURL = { openURL($0) }
         }
     }
 }

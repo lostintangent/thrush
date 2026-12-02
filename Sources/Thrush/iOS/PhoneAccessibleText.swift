@@ -18,16 +18,16 @@ final class PhoneAccessibleText {
 
     func elements(in view: PhoneHistoryScrollView, latest: UIButton) -> [Any] {
         if let cached { return cached }
-        let terminal = view.terminal
+        let metalView = view.metalView
         var result: [Any] = []
         var next: [LineID: UIAccessibilityElement] = [:]
         var occurrences: [UInt64: Int] = [:]
-        if let snapshot = terminal.snapshot {
-            var start = terminal.viewport.firstRowOnCanvas
-            while start < snapshot.rows.count, let line = terminal.line(row: start) {
+        if let snapshot = metalView.snapshot {
+            var start = metalView.viewport.firstRowOnCanvas
+            while start < snapshot.rows.count, let line = metalView.line(row: start) {
                 // Always advance, so a viewport whose source disagrees with the snapshot can't stall the walk.
                 let end = max(start, min(line.headRow, snapshot.rows.count - 1))
-                let text = terminal.text(in: line, spoken: true)
+                let text = metalView.text(in: line, spoken: true)
                 if !text.isEmpty {
                     let generation = snapshot.rows[start].generation
                     let id = LineID(generation: generation, occurrence: occurrences[generation, default: 0])
@@ -35,8 +35,8 @@ final class PhoneAccessibleText {
                     let element = rows[id] ?? UIAccessibilityElement(accessibilityContainer: view)
                     element.accessibilityLabel = text
                     element.accessibilityTraits = .staticText
-                    element.accessibilityFrameInContainerSpace = view.convert(terminal.cellRect(row: start, column: 0)
-                        .union(terminal.cellRect(row: end, column: snapshot.size.columns - 1)), from: terminal)
+                    element.accessibilityFrameInContainerSpace = view.convert(metalView.cellRect(row: start, column: 0)
+                        .union(metalView.cellRect(row: end, column: snapshot.size.columns - 1)), from: metalView)
                     let row = start
                     element.accessibilityCustomActions = [
                         UIAccessibilityCustomAction(name: "Select line") { [weak view] _ in
@@ -45,13 +45,13 @@ final class PhoneAccessibleText {
                             return true
                         },
                     ]
-                    if terminal.onDisplacedTap != nil {
+                    if metalView.onDisplacedTap != nil {
                         element.accessibilityCustomActions?.append(UIAccessibilityCustomAction(name: "Reconnect") { [weak view] _ in
-                            view?.terminal.tapDisplacedGrid() ?? false
+                            view?.metalView.tapDisplacedGrid() ?? false
                         })
-                    } else if terminal.acceptsTerminalInput {
+                    } else if metalView.acceptsTerminalInput {
                         element.accessibilityCustomActions?.append(UIAccessibilityCustomAction(name: "Type in terminal") { [weak view] _ in
-                            view?.terminal.focusInput() ?? false
+                            view?.metalView.focusInput() ?? false
                         })
                     }
                     next[id] = element
@@ -60,24 +60,24 @@ final class PhoneAccessibleText {
                 start = end + 1
             }
         }
-        if let selected = terminal.selectedText, !selected.isEmpty {
+        if let selected = metalView.selectedText, !selected.isEmpty {
             let element = selectionElement ?? UIAccessibilityElement(accessibilityContainer: view)
             element.accessibilityLabel = "Selected text"
-            element.accessibilityValue = terminal.spokenSelectedText
+            element.accessibilityValue = metalView.spokenSelectedText
             element.accessibilityTraits = [.staticText, .selected]
-            if let selection = terminal.selection {
-                let endpoint = max(0, min(terminal.snapshot.map { $0.rows.count - 1 } ?? 0, selection.headRow))
-                element.accessibilityFrameInContainerSpace = view.convert(terminal.cellRect(row: endpoint, column: selection.headColumn),
-                                                                          from: terminal)
+            if let selection = metalView.selection {
+                let endpoint = max(0, min(metalView.snapshot.map { $0.rows.count - 1 } ?? 0, selection.headRow))
+                element.accessibilityFrameInContainerSpace = view.convert(metalView.cellRect(row: endpoint, column: selection.headColumn),
+                                                                          from: metalView)
             }
             element.accessibilityCustomActions = [
                 UIAccessibilityCustomAction(name: "Copy") { [weak view] _ in
-                    guard let value = view?.terminal.selectedText else { return false }
+                    guard let value = view?.metalView.selectedText else { return false }
                     UIPasteboard.general.string = value
                     return true
                 },
                 UIAccessibilityCustomAction(name: "Clear selection") { [weak view] _ in
-                    view?.terminal.selection = nil
+                    view?.metalView.selection = nil
                     return view != nil
                 },
             ]
@@ -99,8 +99,8 @@ final class PhoneAccessibleText {
 
     private final class EmptyTerminalElement: UIAccessibilityElement {
         override func accessibilityActivate() -> Bool {
-            guard let terminal = (accessibilityContainer as? PhoneHistoryScrollView)?.terminal else { return false }
-            return terminal.tapDisplacedGrid() || terminal.focusInput()
+            guard let metalView = (accessibilityContainer as? PhoneHistoryScrollView)?.metalView else { return false }
+            return metalView.tapDisplacedGrid() || metalView.focusInput()
         }
     }
 }

@@ -13,7 +13,7 @@ typealias PlatformView = UIView
 /// Metal view's grid inside the window's safe area. On iPhone the grid runs on into the home indicator's
 /// strip, and the keyboard covers its bottom as an inset, so the grid is the rows that fit above it.
 @MainActor final class CanvasView: PlatformView {
-    let terminal: TerminalMetalView
+    let metalView: TerminalMetalView
     var onVisibility: (() -> Void)?
     #if os(macOS)
     private weak var closingWindow: NSWindow?
@@ -59,20 +59,20 @@ typealias PlatformView = UIView
     var toolbarCoverColor: CGColor? { toolbarCover.isHidden ? nil : toolbarCover.layer?.backgroundColor }
     #endif
 
-    init(terminal: TerminalMetalView) {
-        self.terminal = terminal
+    init(metalView: TerminalMetalView) {
+        self.metalView = metalView
         super.init(frame: .zero)
         #if os(macOS)
         wantsLayer = true
         toolbarCover.wantsLayer = true
         toolbarCover.isHidden = true
-        addSubview(terminal)
-        terminal.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(metalView)
+        metalView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            terminal.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
-            terminal.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
-            terminal.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
-            terminal.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor),
+            metalView.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
+            metalView.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
+            metalView.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
+            metalView.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor),
         ])
         addSubview(toolbarCover)
         toolbarCover.translatesAutoresizingMaskIntoConstraints = false
@@ -85,24 +85,24 @@ typealias PlatformView = UIView
         #else
         // The history scroll view, Latest and the selection handles belong to the canvas, so the lift never moves
         // what a finger drags. The terminal rises inside the clip.
-        let history = terminal.historyScrollView
+        let history = metalView.historyScrollView
         addSubview(clip)
         clip.clipsToBounds = true
-        clip.addSubview(terminal)
+        clip.addSubview(metalView)
         addSubview(history)
-        for view in [clip, terminal, history] { view.translatesAutoresizingMaskIntoConstraints = false }
+        for view in [clip, metalView, history] { view.translatesAutoresizingMaskIntoConstraints = false }
         clipTop = clip.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor)
         gridConstraints = [
-            terminal.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
-            terminal.bottomAnchor.constraint(equalTo: bottomAnchor),
+            metalView.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
+            metalView.bottomAnchor.constraint(equalTo: bottomAnchor),
         ]
         NSLayoutConstraint.activate(gridConstraints + [
             clipTop,
             clip.bottomAnchor.constraint(equalTo: bottomAnchor),
             clip.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
             clip.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
-            terminal.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
-            terminal.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
+            metalView.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
+            metalView.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
             history.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
             history.bottomAnchor.constraint(equalTo: bottomAnchor),
             history.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
@@ -112,7 +112,7 @@ typealias PlatformView = UIView
         keyboardLayoutGuide.usesBottomSafeArea = false
         history.placeLatest(above: keyboardLayoutGuide)
         #endif
-        terminal.onBackgroundChange = { [weak self] in self?.updateBacking() }
+        metalView.onBackgroundChange = { [weak self] in self?.updateBacking() }
 
         let center = NotificationCenter.default
         #if os(macOS)
@@ -164,7 +164,7 @@ typealias PlatformView = UIView
     /// Whether keystrokes reach the terminal: its input is first responder in the key window of the
     /// active app on Mac, or in the active foreground scene on iPhone.
     var hasKeyboardFocus: Bool {
-        guard isShellPresented, terminal.hasInputFocus, let window else { return false }
+        guard isShellPresented, metalView.hasInputFocus, let window else { return false }
         #if os(macOS)
         return NSApp.isActive && window.isKeyWindow
         #else
@@ -217,9 +217,9 @@ typealias PlatformView = UIView
     // draws the new grid.
     func beginHold() {
         guard holdConstraints.isEmpty else { return }
-        terminal.holdsGridGeometry = true
-        let top = terminal.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor)
-        holdConstraints = [terminal.heightAnchor.constraint(equalToConstant: terminal.bounds.height), top]
+        metalView.holdsGridGeometry = true
+        let top = metalView.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor)
+        holdConstraints = [metalView.heightAnchor.constraint(equalToConstant: metalView.bounds.height), top]
         NSLayoutConstraint.deactivate(gridConstraints)
         NSLayoutConstraint.activate(holdConstraints)
     }
@@ -230,11 +230,11 @@ typealias PlatformView = UIView
         holdConstraints.removeAll()
         NSLayoutConstraint.activate(gridConstraints)
         layoutIfNeeded()
-        terminal.holdsGridGeometry = false
+        metalView.holdsGridGeometry = false
     }
 
     override func layoutSubviews() {
-        if let metrics = terminal.metrics { clipTop.constant = CGFloat(metrics.y(0)) / metrics.scale }
+        if let metrics = metalView.metrics { clipTop.constant = CGFloat(metrics.y(0)) / metrics.scale }
         super.layoutSubviews()
         layoutViewport()
         updateBar()
@@ -244,8 +244,8 @@ typealias PlatformView = UIView
     /// keyboard's top. Reading the guide never causes a layout.
     func layoutViewport() {
         let guide = keyboardLayoutGuide.layoutFrame
-        let inset = max(0, bounds.maxY - guide.maxY + terminal.phoneInput.keyboardHeight(fromGuide: guide.height))
-        terminal.layoutViewport(height: viewportSize.height, inset: inset)
+        let inset = max(0, bounds.maxY - guide.maxY + metalView.phoneInput.keyboardHeight(fromGuide: guide.height))
+        metalView.layoutViewport(height: viewportSize.height, inset: inset)
         alignHeldGrid()
     }
 
@@ -253,11 +253,11 @@ typealias PlatformView = UIView
     // drawing grows by the rows the new canvas shows below them, so they're drawn before the program answers and
     // the prompt doesn't jump.
     private func alignHeldGrid() {
-        guard !holdConstraints.isEmpty, let metrics = terminal.metrics else { return }
+        guard !holdConstraints.isEmpty, let metrics = metalView.metrics else { return }
         let canvasRows = metrics.size(in: viewportSize).rows
-        let heldRows = metrics.size(in: terminal.bounds.size).rows
-        let lifted = (terminal.viewport.lift + metrics.rowHeightPixels - 1) / metrics.rowHeightPixels
-        terminal.heldRowsAround = max(terminal.heldRowsAround, canvasRows + lifted - heldRows)
+        let heldRows = metrics.size(in: metalView.bounds.size).rows
+        let lifted = (metalView.viewport.lift + metrics.rowHeightPixels - 1) / metrics.rowHeightPixels
+        metalView.heldRowsAround = max(metalView.heldRowsAround, canvasRows + lifted - heldRows)
     }
 
     // During willDeactivate / willEnterForeground the scene can still report the old state.
@@ -289,7 +289,7 @@ typealias PlatformView = UIView
 
     /// The area outside the grid follows the program. An overlapping Mac toolbar may need the app's theme.
     private func updateBacking() {
-        let background = terminal.color(.background).cgColor
+        let background = metalView.color(.background).cgColor
         #if os(macOS)
         layer?.backgroundColor = background
         #else
@@ -300,7 +300,7 @@ typealias PlatformView = UIView
 
     /// A bar over the canvas takes the scheme of the background the canvas draws, so its title stays readable.
     private func updateBar() {
-        let dark = terminal.color(.background).isDark
+        let dark = metalView.color(.background).isDark
         #if os(macOS)
         updateTitlebar(dark: dark)
         #else
@@ -346,7 +346,7 @@ typealias PlatformView = UIView
         } else {
             if let next { release(next) }
             // The theme's background where it suits the window's title, or else the window's.
-            let theme = terminal.resolvedTheme.palette.background
+            let theme = metalView.resolvedTheme.palette.background
             var cover = theme.cgColor
             if theme.isDark == dark {
                 window.effectiveAppearance.performAsCurrentDrawingAppearance { cover = NSColor.windowBackgroundColor.cgColor }

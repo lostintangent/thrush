@@ -6,7 +6,7 @@ import UIKit
 @MainActor
 final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionDelegate, @MainActor UIEditMenuInteractionDelegate {
     private unowned let scrollView: PhoneHistoryScrollView
-    private var terminal: TerminalMetalView { scrollView.terminal }
+    private var metalView: TerminalMetalView { scrollView.metalView }
     private lazy var menu = UIEditMenuInteraction(delegate: self)
     private var handles: [UIView & UITextSelectionHandleView] = []
     private var visibleButtons: [HandleTarget] = []
@@ -28,7 +28,7 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
         if handles.isEmpty {
             // Obtain UIKit's standard selection handles for the same text input context as
             // the keyboard. Their positions track terminal cells rather than shaped text.
-            let display = UITextSelectionDisplayInteraction(textInput: terminal.phoneInput, delegate: self)
+            let display = UITextSelectionDisplayInteraction(textInput: metalView.phoneInput, delegate: self)
             handles = display.handleViews
             for (index, handle) in handles.prefix(2).enumerated() {
                 let target = HandleTarget()
@@ -43,12 +43,12 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
                 visibleButtons.append(target)
             }
         }
-        if terminal.selection != nil { update() }
+        if metalView.selection != nil { update() }
     }
 
     func update() {
         guard active else { return }
-        guard let selection = terminal.selection, let snapshot = terminal.snapshot else {
+        guard let selection = metalView.selection, let snapshot = metalView.snapshot else {
             active = false
             visibleButtons.forEach { $0.isHidden = true }
             dismissMenu()
@@ -58,7 +58,7 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
         var last = (selection.headRow, selection.headColumn)
         if last < first { swap(&first, &last) }
         // Rows clip at the canvas's padding, and so do the handles that mark them.
-        let clipTop = terminal.superview.map { scrollView.convert($0.bounds, from: $0).minY } ?? -.infinity
+        let clipTop = metalView.superview.map { scrollView.convert($0.bounds, from: $0).minY } ?? -.infinity
         for (index, target) in visibleButtons.enumerated() {
             let (row, col) = index == 0 ? first : last
             guard snapshot.rows.indices.contains(row), (0..<snapshot.size.columns).contains(col) else {
@@ -70,8 +70,8 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
             if column > 0, line[column - 1].width == 2 { column -= 1 }
             let boundary = index == 0 ? column : min(snapshot.size.columns, column + max(1, line[column].width))
             // The handles sit in the scroll view, which the terminal's lift doesn't move, and mark cells in the terminal.
-            let cells = terminal.cellRect(row: row, column: min(boundary, snapshot.size.columns - 1))
-            let cell = scrollView.convert(cells, from: terminal)
+            let cells = metalView.cellRect(row: row, column: min(boundary, snapshot.size.columns - 1))
+            let cell = scrollView.convert(cells, from: metalView)
             guard cell.midY >= clipTop else {
                 target.isHidden = true
                 continue
@@ -105,13 +105,13 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
             var edge = CGPoint(x: point.x + dragOffset.x, y: point.y + dragOffset.y)
             // The trailing handle is an insertion boundary immediately after the last cell.
             if !movingStart { edge.x -= 0.5 }
-            guard let selection = terminal.selection, let cell = terminal.cell(at: scrollView.convert(edge, to: terminal)) else { break }
+            guard let selection = metalView.selection, let cell = metalView.cell(at: scrollView.convert(edge, to: metalView)) else { break }
             var low = (selection.anchorRow, selection.anchorColumn)
             var high = (selection.headRow, selection.headColumn)
             if high < low { swap(&low, &high) }
             let fixed = movingStart ? high : low
             movingStart = cell == fixed ? movingStart : cell < fixed
-            terminal.selection = .init(anchorRow: fixed.0, anchorColumn: fixed.1,
+            metalView.selection = .init(anchorRow: fixed.0, anchorColumn: fixed.1,
                                        headRow: cell.row, headColumn: cell.column)
         default: break
         }
@@ -146,14 +146,14 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
     }
 
     private var selectedRect: CGRect? {
-        guard let selection = terminal.selection, let snapshot = terminal.snapshot else { return nil }
+        guard let selection = metalView.selection, let snapshot = metalView.snapshot else { return nil }
         var rect = CGRect.null
         for row in snapshot.rows.indices {
             guard let columns = selection.columns(in: row, width: snapshot.size.columns) else { continue }
-            rect = rect.union(terminal.cellRect(row: row, column: columns.lowerBound))
-                .union(terminal.cellRect(row: row, column: columns.upperBound - 1))
+            rect = rect.union(metalView.cellRect(row: row, column: columns.lowerBound))
+                .union(metalView.cellRect(row: row, column: columns.upperBound - 1))
         }
-        return rect.isNull ? nil : scrollView.convert(rect, from: terminal).intersection(scrollView.bounds)
+        return rect.isNull ? nil : scrollView.convert(rect, from: metalView).intersection(scrollView.bounds)
     }
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {
@@ -163,19 +163,19 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
                              suggestedActions: [UIMenuElement]) -> UIMenu? {
         var actions: [UIMenuElement] = []
-        if terminal.selectedText != nil {
+        if metalView.selectedText != nil {
             actions.append(UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
-                if let text = self?.terminal.selectedText { UIPasteboard.general.string = text }
+                if let text = self?.metalView.selectedText { UIPasteboard.general.string = text }
             })
             actions.append(UIAction(title: "Select Line", image: UIImage(systemName: "text.line.first.and.arrowtriangle.forward"),
                                     attributes: .keepsMenuPresented) { [weak self] _ in
-                guard let self, let selection = terminal.selection else { return }
-                terminal.selectLine(row: selection.headRow)
+                guard let self, let selection = metalView.selection else { return }
+                metalView.selectLine(row: selection.headRow)
             })
         }
-        if terminal.acceptsTerminalInput && UIPasteboard.general.hasStrings {
+        if metalView.acceptsTerminalInput && UIPasteboard.general.hasStrings {
             actions.append(UIAction(title: "Paste", image: UIImage(systemName: "document.on.clipboard")) { [weak self] _ in
-                self?.terminal.phoneInput.paste(nil)
+                self?.metalView.phoneInput.paste(nil)
             })
         }
         return UIMenu(children: actions)

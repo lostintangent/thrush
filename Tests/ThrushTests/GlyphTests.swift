@@ -143,21 +143,21 @@ func fontRenditionsAndCombiningMarksReachTheAtlas() throws {
     window.rootViewController = host
     window.makeKeyAndVisible()
     defer { window.isHidden = true }
-    let terminal = TerminalMetalView(frame: .zero)
+    let metalView = TerminalMetalView(frame: .zero)
     let session = TerminalSession { _ in URLSession.shared.webSocketTask(with: URL(string: "ws://127.0.0.1:1/socket")!) }
     var grids: [Terminal.Size] = []
 
     func show(_ size: DynamicTypeSize, fontSize: CGFloat? = nil, drawsAt points: CGFloat) async throws {
         host.rootView = AnyView(TerminalView(session, fontSize: fontSize).dynamicTypeSize(size)
-            .environment(\.terminalProbe, .init(metalView: terminal)))
+            .environment(\.terminalProbe, .init(metalView: metalView)))
         let end = ContinuousClock.now.advanced(by: .seconds(5))
-        while terminal.metrics?.pointSize != points {
-            let drawn = terminal.metrics.map { "\($0.pointSize) pt" } ?? "nothing"
+        while metalView.metrics?.pointSize != points {
+            let drawn = metalView.metrics.map { "\($0.pointSize) pt" } ?? "nothing"
             try #require(ContinuousClock.now < end, "\(size) with \(String(describing: fontSize)) drew at \(drawn), not \(points) pt.")
             host.view.layoutIfNeeded()
             try await Task.sleep(for: .milliseconds(25))
         }
-        grids.append(try #require(terminal.gridSize))
+        grids.append(try #require(metalView.gridSize))
     }
 
     try await show(.large, drawsAt: 13)

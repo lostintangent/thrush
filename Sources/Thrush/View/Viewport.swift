@@ -133,9 +133,9 @@ package struct Viewport {
         restore(place, at: row, holdingPlace: holds, from: old)
     }
 
-    mutating func replace(_ next: Terminal.Snapshot, archivingMainScreen: Bool = false) {
-        if archivingMainScreen {
-            // Main-screen rows keep their positions in scrollback, including identical prompts.
+    mutating func replace(_ next: Terminal.Snapshot, keepingPreviousShell: Bool = false) {
+        if keepingPreviousShell {
+            // The previous shell's rows keep their positions in history, including identical prompts.
             display(next)
             if let range = selection, max(range.anchorRow, range.headRow) >= next.history.count {
                 selection = nil // The old screen's unused trailing rows were discarded.

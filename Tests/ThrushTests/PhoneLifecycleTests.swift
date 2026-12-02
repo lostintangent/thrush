@@ -26,13 +26,13 @@ import UIKit
         urlSession.webSocketTask(with: address)
     }
 
-    let terminal = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 550))
-    let host = UIHostingController(rootView: TerminalView(session).environment(\.terminalProbe, .init(metalView: terminal)))
+    let metalView = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 550))
+    let host = UIHostingController(rootView: TerminalView(session).environment(\.terminalProbe, .init(metalView: metalView)))
     let window: UIWindow
     if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
         window = UIWindow(windowScene: scene)
     } else {
-        window = UIWindow(frame: terminal.bounds)
+        window = UIWindow(frame: metalView.bounds)
     }
     window.rootViewController = host
     window.makeKeyAndVisible()
@@ -40,7 +40,7 @@ import UIKit
     host.view.setNeedsLayout()
     host.view.layoutIfNeeded()
     func mountedCanvas() -> CanvasView? {
-        var ancestor = terminal.superview
+        var ancestor = metalView.superview
         while let view = ancestor {
             if let canvas = view as? CanvasView { return canvas }
             ancestor = view.superview
@@ -65,7 +65,7 @@ import UIKit
     #expect(peer.closes == 0)
     let prompt = "foreground shell"
     try peer.send(prompt, opcode: .binary)
-    try await waitFor("the live shell's first row") { terminal.snapshot?.rows.first?.text == prompt }
+    try await waitFor("the live shell's first row") { metalView.snapshot?.rows.first?.text == prompt }
 
     // Control Center briefly deactivates the scene and then dismisses, without
     // entering background. The mounted view pauses Metal and retains its live PTY.
@@ -94,11 +94,11 @@ import UIKit
     deliver(UIScene.willEnterForegroundNotification)
     deliver(UIScene.didActivateNotification)
     try await waitFor("the resumed foreground socket") { await session.actor.state == .awaitingReplay && peer.opens == 2 }
-    #expect(terminal.snapshot?.rows.first?.text == prompt)
+    #expect(metalView.snapshot?.rows.first?.text == prompt)
     let output = "while hidden"
     try peer.send("\(prompt)\r\n\(output)", opcode: .binary)
     try await waitFor("the foreground replay") {
-        await session.actor.state == .connected && terminal.snapshot?.rows.dropFirst().first?.text == output
+        await session.actor.state == .connected && metalView.snapshot?.rows.dropFirst().first?.text == output
     }
     #expect(session.state != .closed && peer.opens == 2 && peer.closes == 1)
 }
@@ -114,31 +114,31 @@ import UIKit
     }
 
     let session = TerminalSession(openTransport: { _ in ControlledTransport() })
-    let terminal = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 550))
-    terminal.prefersNonBlinkingCursor = false
-    let host = UIHostingController(rootView: TerminalView(session).environment(\.terminalProbe, .init(metalView: terminal)))
+    let metalView = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 550))
+    metalView.prefersNonBlinkingCursor = false
+    let host = UIHostingController(rootView: TerminalView(session).environment(\.terminalProbe, .init(metalView: metalView)))
     let window: UIWindow
     if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
         window = UIWindow(windowScene: scene)
     } else {
-        window = UIWindow(frame: terminal.bounds)
+        window = UIWindow(frame: metalView.bounds)
     }
     window.rootViewController = host
     window.makeKeyAndVisible()
     defer { window.isHidden = true }
     host.view.layoutIfNeeded()
-    try await waitFor("the mounted canvas") { terminal.superview?.superview is CanvasView }
-    let canvas = try #require(terminal.superview?.superview as? CanvasView)
+    try await waitFor("the mounted canvas") { metalView.superview?.superview is CanvasView }
+    let canvas = try #require(metalView.superview?.superview as? CanvasView)
     canvas.sceneLifecycleChanged(UIScene.didActivateNotification)
-    try await waitFor("the live shell") { terminal.acceptsTerminalInput }
-    #expect(terminal.blinksCursor && !terminal.drawsFocused && !terminal.cursorBlinks)
+    try await waitFor("the live shell") { metalView.acceptsTerminalInput }
+    #expect(metalView.blinksCursor && !metalView.drawsFocused && !metalView.cursorBlinks)
 
-    try #require(terminal.focusInput())
-    try await waitFor("the focused cursor") { terminal.drawsFocused }
-    #expect(terminal.cursorBlinks)
-    _ = terminal.phoneInput.resignFirstResponder()
-    try await waitFor("the hollow cursor") { !terminal.drawsFocused }
-    #expect(!terminal.cursorBlinks)
+    try #require(metalView.focusInput())
+    try await waitFor("the focused cursor") { metalView.drawsFocused }
+    #expect(metalView.cursorBlinks)
+    _ = metalView.phoneInput.resignFirstResponder()
+    try await waitFor("the hollow cursor") { !metalView.drawsFocused }
+    #expect(!metalView.cursorBlinks)
     try await session.close()
 }
 #endif

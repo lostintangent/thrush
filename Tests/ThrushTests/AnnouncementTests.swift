@@ -113,13 +113,13 @@ import Testing
     try await waitFor("Fresh output appears on the live grid.") { view.snapshot?.rows.first?.text == newPrompt }
     view.setHistoryOffset(view.historyCount)
     #expect(view.snapshot?.rows.first?.text == output && view.selectedText == "keep")
-    let archivedRows = view.historyCount
+    let previousShellRows = view.historyCount
     peer.drop()
     try await waitFor("The next socket reattaches to the replacement shell.") { label(in: view) == "Reconnecting" && peer.opens == 7 }
     try peer.send(#"{"type":"ready","resumed":true}"#, opcode: .text)
     try peer.send(newPrompt, opcode: .binary) // The server knows only its current shell.
-    try await waitFor("The view finished replay while reading its archive.") { label(in: view) == nil }
-    #expect(view.viewport.offset == archivedRows && view.historyCount == archivedRows)
+    try await waitFor("The view finished replay while reading the previous shell.") { label(in: view) == nil }
+    #expect(view.viewport.offset == previousShellRows && view.historyCount == previousShellRows)
     #expect(view.snapshot?.rows.first?.text == output && view.selectedText == "keep")
     view.setHistoryOffset(0)
     view.sendInput(.text("new-shell-only"))

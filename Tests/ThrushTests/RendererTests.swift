@@ -241,7 +241,7 @@ func livePaletteChangesRecolorCachedRows() async throws {
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
 func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async throws {
     let host = try await OffscreenTerminal()
-    let canvas = CanvasView(terminal: host.view)
+    let canvas = CanvasView(metalView: host.view)
     // A mounted view displays each snapshot as it arrives. A dark title bar overlaps the canvas on the Mac, and a
     // navigation bar does on iPhone.
     #if os(macOS)
