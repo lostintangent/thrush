@@ -34,7 +34,7 @@ The workflows Thrush serves define what each byte should do, and the conformance
 
 ## Layers
 
-ThrushCore's folders follow its layers. [Terminal.swift](../Sources/ThrushCore/Terminal.swift) is the place to start, with [Replay.swift](../Sources/ThrushCore/Replay.swift) beside it, which describes the terminal as the bytes that draw it.
+ThrushCore's folders follow its layers. [Terminal.swift](../Sources/ThrushCore/Terminal.swift) is the place to start.
 
 | Layer | Lives in | Knows | Doesn't know |
 | --- | --- | --- | --- |
@@ -42,6 +42,7 @@ ThrushCore's folders follow its layers. [Terminal.swift](../Sources/ThrushCore/T
 | `Parser` | [Parser/](../Sources/ThrushCore/Parser) | Where text ends and where a control function starts and ends, across reads that split either anywhere. It reads text through `TextScanner`, names each complete function, keeps the parameter bytes as they arrive and keeps the payload of a string Thrush performs, up to its size limit. | What any function does. Adding a function names it in [ControlFunctions.swift](../Sources/ThrushCore/Functions/ControlFunctions.swift) and never changes the parser. |
 | `Terminal` | [Terminal.swift](../Sources/ThrushCore/Terminal.swift), with the functions in [Functions/](../Sources/ThrushCore/Functions) | `write` prints text, gives SGR to the pen and hands every other function to `perform`, which knows each function's parameter defaults and writes it in the screen's operations. LF is an index and then a new line, and IL scrolls the rows from the cursor down. | How the grid stores cells. |
 | `Screen` | [Screen/](../Sources/ThrushCore/Screen) | Cursor, margins, cells, wraps, history and both buffers. Functions change the cells and cursor through five operations: `print`, `move`, `scroll`, `shift` and `erase`. Only `resize`, `setAlternate` and `reset` rebuild the grid as a whole. The rest is state the functions set and read, such as whether a row starts a new line. | Escape sequences, or which function a change came from. |
+| `ReplayWriter` | [Replay.swift](../Sources/ThrushCore/Replay.swift), beside Terminal.swift | The bytes a program would write to bring a blank terminal of the same size to this one's state: both screens and their history, the modes, keyboard flags, colors and title. It ends with the control or scalar a read left unfinished, which the parser and scanner keep, so the next live byte completes it. | How the state came about. |
 | `Terminal.Input` | [Input/](../Sources/ThrushCore/Input) | `encode` turns a key, a paste or a click into the bytes the program expects, reading the modes and keyboard flags its output set. | Which native event a key came from. |
 
 `Terminal.CharacterSet` translates printable ASCII using the mapping the program selected, such as ASCII or DEC line drawing. `Terminal.CharacterSets` holds the four slots G0 through G3 and tracks which mapping is active.

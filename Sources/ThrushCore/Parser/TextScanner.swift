@@ -128,22 +128,32 @@ struct TextScanner: Sendable {
         return Unicode.Scalar(value)
     }
 
-    private(set) var value: UInt32 = 0
-    private(set) var remaining = 0
-    private(set) var nextRange: ClosedRange<UInt8> = 0x80...0xbf
+    private var value: UInt32 = 0
+    private var remaining = 0
+    private var nextRange: ClosedRange<UInt8> = 0x80...0xbf
+    /// The bytes read so far of the scalar being decoded, first byte highest.
+    private var bytes: UInt32 = 0
 
     var isComplete: Bool { remaining == 0 }
+
+    /// The bytes of a scalar the last read ended partway through. A replay ends with them, so the next
+    /// live byte completes the same scalar.
+    var replayPrefix: [UInt8] {
+        isComplete ? [] : [16, 8, 0].map { UInt8(truncatingIfNeeded: bytes >> $0) }.filter { $0 != 0 }
+    }
 
     @inline(__always)
     mutating func decode(_ byte: UInt8) -> Unicode.Scalar? {
         if remaining > 0 && !nextRange.contains(byte) { self = Self() }
         if remaining > 0 {
             value = (value << 6) | UInt32(byte & 0x3f)
+            bytes = bytes << 8 | UInt32(byte)
             remaining -= 1
             nextRange = 0x80...0xbf
             return remaining == 0 ? Unicode.Scalar(value) : nil
         }
 
+        bytes = UInt32(byte)
         switch byte {
         case 0x00...0x7f:
             return Unicode.Scalar(byte)

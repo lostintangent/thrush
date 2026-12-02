@@ -127,7 +127,7 @@ private struct ReplayFailure: Error, CustomStringConvertible {
     for (cols, prefix, suffix) in cases {
         assertContinuation(.init(columns: cols, rows: 3), prefix: Array(prefix.utf8), suffix: Array(suffix.utf8))
     }
-    for bytes in ["é", "界", "🐥"].map({ Array($0.utf8) }) {
+    for bytes in ["é", "\u{800}", "\u{d7ff}", "界", "🐥", "\u{10ffff}"].map({ Array($0.utf8) }) {
         for split in 1..<bytes.count {
             assertContinuation(.init(columns: 8, rows: 3), prefix: Array(bytes.prefix(split)),
                                suffix: Array(bytes.dropFirst(split)))

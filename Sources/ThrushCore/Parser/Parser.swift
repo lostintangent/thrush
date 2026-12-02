@@ -206,3 +206,37 @@ struct Parser: Sendable {
         payload.start(keeping: function != nil)
     }
 }
+
+extension Parser {
+    /// An unfinished control equivalent to the one the last read ended inside. A replay ends with it, and
+    /// with the scanner's, so the next live byte completes the same function.
+    var replayPrefix: String {
+        if state == .ground { return "" }
+        let esc = "\u{1b}"
+        let bytes = [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: collected >> $0) }.filter { $0 != 0 }
+        let prefix = String(decoding: bytes.filter { $0 >= 0x3c }, as: UTF8.self)
+        let intermediates = String(decoding: bytes.filter { $0 < 0x3c }, as: UTF8.self)
+        switch state {
+        case .escape, .escapeIntermediate: return esc + intermediates
+        case .csiEntry: return esc + "["
+        case .dcsEntry: return esc + "P"
+        case .csiParameters, .csiIntermediate, .dcsParameters, .dcsIntermediate:
+            let introducer = state == .csiParameters || state == .csiIntermediate ? "[" : "P"
+            return esc + introducer + prefix + parameters.description + intermediates
+        case .csiIgnore: return esc + "[1?"
+        case .dcsIgnore: return esc + "P1?"
+        case .oscIdentifier: return esc + "]" + (oscIdentifier < 0 ? "" : String(oscIdentifier))
+        case .oscPayload:
+            guard payload.isKept else { return esc + "]999;" }
+            return esc + "]" + String(oscIdentifier) + ";" + payload.text
+        case .invalidOSC: return esc + "]!"
+        case .dcsPayload:
+            // The function's intermediate and final byte start the payload read so far.
+            guard payload.isKept, case .dcs(let function) = string else { return esc + "Pq" }
+            let bytes = [8, 0].map { UInt8(truncatingIfNeeded: function.rawValue >> $0) }
+            return esc + "P" + String(decoding: bytes, as: UTF8.self) + payload.text
+        case .ignoredString: return esc + "_"
+        default: return ""
+        }
+    }
+}

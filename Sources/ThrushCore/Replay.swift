@@ -53,8 +53,7 @@ extension Terminal {
             writer.finishGlyph(in: buffer, insert: modes.insert, characterSet: characterSets.active)
             writer.setStyle(style)
         } else {
-            // An ignored SGR preserves the current style and pending wrap while ending the run of text.
-            writer.output += "\u{1b}[999m"
+            writer.endTextRun()
             // A lone combining mark at the pending wrap reaches no cell and takes the cursor one column beyond.
             if paintedEdge && buffer.column > size.columns { writer.output += "\u{301}" }
         }
@@ -159,7 +158,7 @@ extension Terminal {
                 if column + cell.width > columns { break }
                 if !cell.text.isEmpty {
                     setStyle(cell.style)
-                    if cell.width == 0 { output += csi + "999m" }
+                    if cell.width == 0 { endTextRun() }
                     output += cell.text
                     column += max(1, cell.width)
                     continue
@@ -189,7 +188,7 @@ extension Terminal {
                 let cell = row[start]
                 output += csi + "\(start + 1)G"
                 setStyle(cell.style)
-                if cell.width == 0 { output += csi + "999m" }
+                if cell.width == 0 { endTextRun() }
                 output += cell.text
                 setRendition(.init())
                 output += "x"
@@ -197,6 +196,10 @@ extension Terminal {
             setRendition(.init())
             output += "\r" + csi + "2X"
         }
+
+        /// Writes SGR 999, which no terminal defines, so it changes neither the style nor a pending wrap. It ends
+        /// the run of text, so a combining mark printed next starts its own cell instead of joining a glyph.
+        mutating func endTextRun() { output += csi + "999m" }
 
         mutating func setOrigin(top: Int) {
             output += csi + "?6h"
@@ -220,7 +223,7 @@ extension Terminal {
             position(row: buffer.row, column: start, in: buffer)
             if insert { output += csi + "\(max(1, cell.width))P" }
             setStyle(cell.style)
-            if cell.width == 0 { output += csi + "999m" }
+            if cell.width == 0 { endTextRun() }
             output.unicodeScalars.append(contentsOf: cell.text.unicodeScalars.map {
                 characterSet.source(of: $0) ?? $0
             })
@@ -287,60 +290,5 @@ extension Terminal {
             }
             output += escape + ["(", ")", "*", "+"][slot] + final
         }
-    }
-}
-
-// A socket can detach in the middle of a control or scalar. End the repaint with an
-// equivalent unfinished prefix so the next live PTY byte completes the same operation.
-private extension Parser {
-    var replayPrefix: String {
-        if state == .ground { return "" }
-        let esc = "\u{1b}"
-        let bytes = [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: collected >> $0) }.filter { $0 != 0 }
-        let prefix = String(decoding: bytes.filter { $0 >= 0x3c }, as: UTF8.self)
-        let intermediates = String(decoding: bytes.filter { $0 < 0x3c }, as: UTF8.self)
-        switch state {
-        case .escape, .escapeIntermediate: return esc + intermediates
-        case .csiEntry: return esc + "["
-        case .dcsEntry: return esc + "P"
-        case .csiParameters, .csiIntermediate, .dcsParameters, .dcsIntermediate:
-            let introducer = state == .csiParameters || state == .csiIntermediate ? "[" : "P"
-            return esc + introducer + prefix + parameters.description + intermediates
-        case .csiIgnore: return esc + "[1?"
-        case .dcsIgnore: return esc + "P1?"
-        case .oscIdentifier: return esc + "]" + (oscIdentifier < 0 ? "" : String(oscIdentifier))
-        case .oscPayload:
-            guard payload.isKept else { return esc + "]999;" }
-            return esc + "]" + String(oscIdentifier) + ";" + payload.text
-        case .invalidOSC: return esc + "]!"
-        case .dcsPayload:
-            // The function's intermediate and final byte start the payload read so far.
-            guard payload.isKept, case .dcs(let function) = string else { return esc + "Pq" }
-            let bytes = [8, 0].map { UInt8(truncatingIfNeeded: function.rawValue >> $0) }
-            return esc + "P" + String(decoding: bytes, as: UTF8.self) + payload.text
-        case .ignoredString: return esc + "_"
-        default: return ""
-        }
-    }
-}
-
-private extension TextScanner {
-    var replayPrefix: [UInt8] {
-        guard !isComplete else { return [] }
-        // Several UTF-8 prefixes can have the same accumulated bits. Choose the one
-        // with the same remaining length and accepted range for the next byte.
-        for (length, tag, mask): (Int, UInt8, UInt32) in [(2, 0xc0, 31), (3, 0xe0, 15), (4, 0xf0, 7)] where length > remaining {
-            let consumed = length - remaining
-            let leading = value >> (6 * (consumed - 1))
-            guard leading <= mask else { continue }
-            var bytes = [tag | UInt8(leading)]
-            for i in 1..<consumed {
-                bytes.append(0x80 | UInt8((value >> (6 * (consumed - i - 1))) & 63))
-            }
-            var check = Self()
-            for byte in bytes { _ = check.decode(byte) }
-            if check.remaining == remaining && check.nextRange == nextRange { return bytes }
-        }
-        preconditionFailure("Invalid partial UTF-8 scalar")
     }
 }
