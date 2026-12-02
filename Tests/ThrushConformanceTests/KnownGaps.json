@@ -1,4 +1,40 @@
 {
+ "DECDC": {
+  "reason": "No recorded program shifts whole columns, so Thrush ignores SL, SR, DECIC and DECDC.",
+  "cases": [
+   "DECDC · no parameter",
+   "DECDC · parameter 0",
+   "DECDC · parameter 1",
+   "DECDC · parameter 3",
+   "DECDC · parameter 99",
+   "DECDC · pending wrap",
+   "DECDC · inside a scroll region",
+   "DECDC · wide left half",
+   "DECDC · wide right half",
+   "DECDC · with a background color",
+   "DECDC · across soft-wrapped rows",
+   "DECDC · on the alternate screen",
+   "DECDC · at a pending wrap on a narrowed alternate screen"
+  ]
+ },
+ "DECIC": {
+  "reason": "No recorded program shifts whole columns, so Thrush ignores SL, SR, DECIC and DECDC.",
+  "cases": [
+   "DECIC · no parameter",
+   "DECIC · parameter 0",
+   "DECIC · parameter 1",
+   "DECIC · parameter 3",
+   "DECIC · parameter 99",
+   "DECIC · pending wrap",
+   "DECIC · inside a scroll region",
+   "DECIC · wide left half",
+   "DECIC · wide right half",
+   "DECIC · with a background color",
+   "DECIC · across soft-wrapped rows",
+   "DECIC · on the alternate screen",
+   "DECIC · at a pending wrap on a narrowed alternate screen"
+  ]
+ },
  "DECRQSS \" q": {
   "reason": "Thrush doesn't protect cells with DECSCA, which no recorded program sends, so it always reports 0.",
   "cases": [
@@ -46,6 +82,36 @@
    "SCS national · H",
    "SCS national · 7",
    "SCS national · ="
+  ]
+ },
+ "SL": {
+  "reason": "No recorded program shifts whole columns, so Thrush ignores SL, SR, DECIC and DECDC.",
+  "cases": [
+   "SL · no parameter",
+   "SL · parameter 0",
+   "SL · parameter 1",
+   "SL · parameter 3",
+   "SL · parameter 99",
+   "SL · pending wrap",
+   "SL · inside a scroll region",
+   "SL · with a background color",
+   "SL · across soft-wrapped rows",
+   "SL · on the alternate screen"
+  ]
+ },
+ "SR": {
+  "reason": "No recorded program shifts whole columns, so Thrush ignores SL, SR, DECIC and DECDC.",
+  "cases": [
+   "SR · no parameter",
+   "SR · parameter 0",
+   "SR · parameter 1",
+   "SR · parameter 3",
+   "SR · parameter 99",
+   "SR · pending wrap",
+   "SR · inside a scroll region",
+   "SR · with a background color",
+   "SR · across soft-wrapped rows",
+   "SR · on the alternate screen"
   ]
  }
 }

@@ -327,7 +327,7 @@ public struct Terminal: Sendable {
         switch function {
         case .insertCharacters:
             restrict()
-            screen.shift(screen.row...screen.row, at: screen.column, right: parser.parameters[0, default: 1],
+            screen.shift(.insert, inRow: screen.row, at: screen.column, count: parser.parameters[0, default: 1],
                          style: style.eraseStyle)
         case .cursorUp: screen.move(toRow: row(above: parser.parameters[0, default: 1]), column: screen.column)
         case .cursorDown: screen.move(toRow: row(below: parser.parameters[0, default: 1]), column: screen.column)
@@ -386,7 +386,7 @@ public struct Terminal: Sendable {
             }
         case .deleteCharacters:
             restrict()
-            screen.shift(screen.row...screen.row, at: screen.column, left: parser.parameters[0, default: 1],
+            screen.shift(.delete, inRow: screen.row, at: screen.column, count: parser.parameters[0, default: 1],
                          style: style.eraseStyle)
         case .scrollUp:
             // SU never moves rows into history.
@@ -399,8 +399,6 @@ public struct Terminal: Sendable {
             restrict()
             screen.erase(screen.column..<(screen.column + parser.parameters[0, default: 1]), inRow: screen.row,
                          style: style.eraseStyle)
-        case .insertColumns, .deleteColumns, .scrollLeft, .scrollRight:
-            shiftColumns(function, by: parser.parameters[0, default: 1])
         case .primaryDeviceAttributes:
             if parser.parameters[0] == 0 { reply.append(contentsOf: Reply.primaryDeviceAttributes.utf8) }
             return
@@ -634,20 +632,6 @@ public struct Terminal: Sendable {
         case .entire:
             screen.erase(rows: 0..<size.rows, style: style.eraseStyle)
         }
-    }
-
-    /// DECIC and DECDC shift every row in the region from the cursor's column, and SR and SL from the
-    /// first. They act only while the cursor is inside the region, and each of its rows then starts a new line.
-    private mutating func shiftColumns(_ function: ControlFunction.CSI, by count: Int) {
-        let region = screen.scrollRegion
-        guard region.contains(screen.row) else { return }
-        let column = function == .insertColumns || function == .deleteColumns ? screen.column : 0
-        if function == .insertColumns || function == .scrollRight {
-            screen.shift(region, at: column, right: count, style: style.eraseStyle)
-        } else {
-            screen.shift(region, at: column, left: count, style: style.eraseStyle)
-        }
-        for row in region { screen.startLine(at: row) }
     }
 
     /// DECSC saves the position, the style and the character set. It leaves out origin mode, as the

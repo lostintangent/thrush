@@ -518,29 +518,14 @@ extension Terminal {
 
         // MARK: Shift
 
-        /// Slides the cells of each row from `column` right by `count` and blanks the cells that open in
-        /// `style`. Cells pushed past the end go.
-        mutating func shift(_ rows: ClosedRange<Int>, at column: Int, right count: Int, style: Style) {
-            shift(.insert, rows, at: column, count: count, style: style)
-        }
-
-        /// Slides the cells of each row after `column + count` left to `column` and blanks the cells that
-        /// arrive at the end in `style`.
-        mutating func shift(_ rows: ClosedRange<Int>, at column: Int, left count: Int, style: Style) {
-            shift(.delete, rows, at: column, count: count, style: style)
-        }
-
-        /// An edit at a pending wrap starts from the first column. Each row gets its own generation, because
-        /// the rows hold different cells.
-        private mutating func shift(_ edit: CharacterEdit, _ rows: ClosedRange<Int>, at column: Int, count: Int,
-                                    style: Style) {
-            for row in rows {
-                revision &+= 1
-                let index = active.index(of: row)
-                let start = column % size.columns
-                active.rows[index].editCharacters(edit, at: start, count: count, style: style)
-                active.rows[index].generation = revision
-            }
+        /// Inserts `count` blanks in `style` at `column`, pushing the cells after them toward the row's end,
+        /// where cells pushed past it go. Or deletes `count` cells there, pulling the rest back and blanking
+        /// the cells that arrive at the end in `style`.
+        mutating func shift(_ edit: CharacterEdit, inRow row: Int, at column: Int, count: Int, style: Style) {
+            revision &+= 1
+            let index = active.index(of: row)
+            active.rows[index].editCharacters(edit, at: column, count: count, style: style)
+            active.rows[index].generation = revision
         }
 
         // MARK: Erase

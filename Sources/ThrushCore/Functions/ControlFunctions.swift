@@ -66,12 +66,8 @@ enum ControlFunction: Equatable {
     enum CSI: UInt32 {
         /// ICH, CSI Ps @.
         case insertCharacters = 0x40
-        /// SL, CSI Ps SP @.
-        case scrollLeft = 0x20_40
         /// CUU, CSI Ps A.
         case cursorUp = 0x41
-        /// SR, CSI Ps SP A.
-        case scrollRight = 0x20_41
         /// CUD, CSI Ps B.
         case cursorDown = 0x42
         /// CUF, CSI Ps C.
@@ -164,10 +160,6 @@ enum ControlFunction: Equatable {
         case popKeyboardFlags = 0x3c_75
         /// The kitty keyboard protocol's update, CSI = Ps ; Ps u.
         case setKeyboardFlags = 0x3d_75
-        /// DECIC, CSI Ps ' }.
-        case insertColumns = 0x27_7d
-        /// DECDC, CSI Ps ' ~.
-        case deleteColumns = 0x27_7e
     }
 
     enum OSC: Int {

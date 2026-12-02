@@ -90,40 +90,6 @@
       }
     ]
   },
-  "DECDC · at a pending wrap on a narrowed alternate screen": {
-    "reason": "Narrowing the alternate screen to 12 columns hides 8. The reference keeps them, so at the pending wrap DECIC and DECDC edit from the first hidden column, and widening shows them again. No replay can rebuild columns the screen doesn't show, so Thrush drops them when the screen narrows. At the pending wrap the edit starts from the row's first column, and widening shows blanks until the program redraws.",
-    "differences": [
-      {
-        "checkpoint": "subject",
-        "path": "active.visible[1][0]",
-        "reference": "\"a\"",
-        "thrush": "\"c\""
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[1][0]",
-        "reference": "\"a\"",
-        "thrush": "\"c\""
-      }
-    ]
-  },
-  "DECIC · at a pending wrap on a narrowed alternate screen": {
-    "reason": "Narrowing the alternate screen to 12 columns hides 8. The reference keeps them, so at the pending wrap DECIC and DECDC edit from the first hidden column, and widening shows them again. No replay can rebuild columns the screen doesn't show, so Thrush drops them when the screen narrows. At the pending wrap the edit starts from the row's first column, and widening shows blanks until the program redraws.",
-    "differences": [
-      {
-        "checkpoint": "subject",
-        "path": "active.visible[1][0]",
-        "reference": "\"a\"",
-        "thrush": "blank"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[1][0]",
-        "reference": "\"a\"",
-        "thrush": "blank"
-      }
-    ]
-  },
   "DECRC · after an underline style and color": {
     "reason": "DECSC saves the whole rendition, but the reference's DECRC restores only the colors and flags, and keeps the current underline style and color. Thrush restores the saved underline too.",
     "differences": [
