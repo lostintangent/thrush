@@ -197,12 +197,10 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
             if scroll.contentSize != extent { scroll.contentSize = extent }
             if !viewport.isScrolling, isMoving || scroll.contentOffset.y != Self.endless { rest(at: Self.endless) }
         } else {
-            // The largest offset is the latest, where the screen's last row sits just above the inset. While a taller
-            // grid's wait puts it above the content's top, the scroll view rests at the top.
-            let extent = CGSize(width: bounds.width,
-                                height: points(max(0, viewport.range(programTakesScrolling: false).upperBound)) + bounds.height)
+            // The largest offset is the latest, where the screen's last row sits just above the inset.
+            let extent = CGSize(width: bounds.width, height: points(viewport.latest) + bounds.height)
             if scroll.contentSize != extent { scroll.contentSize = extent }
-            let position = max(0, viewport.position)
+            let position = viewport.position
             let target = points(position)
             if !viewport.isScrolling {
                 if isMoving || pixels(scroll.contentOffset.y) != position { rest(at: target) }

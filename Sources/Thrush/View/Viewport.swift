@@ -42,7 +42,7 @@ package struct Viewport {
         self.lifts = lifts
     }
 
-    var historyCount: Int { source.map { $0.isAlternate ? 0 : $0.history.count } ?? 0 }
+    var historyCount: Int { source?.history.count ?? 0 }
     private var screenTop: Int { historyCount * rowHeight }
 
     /// The position that shows the newest output with its cursor: the screen's top, where the whole screen shows
@@ -58,8 +58,7 @@ package struct Viewport {
     /// Whether the position is at or past the screen's top, or the latest when a taller grid's wait puts it above.
     /// A scroll that begins here goes to the program while the program takes scrolling.
     var isOnScreen: Bool { position >= min(screenTop, latest) }
-    /// Rows the snapshot keeps above the screen that fit with it in the canvas: history, or the rows a full-screen
-    /// program's page scrolled off that a taller grid can pull back. The drawing rests on them with the screen.
+    /// Rows of history that fit with the screen in the canvas. The drawing rests on them with the screen.
     private var rowsAtRest: Int {
         guard lifts, let source, height > 0 else { return 0 }
         let canvasRows = max(1, (height - 2 * padding) / rowHeight)
@@ -77,13 +76,13 @@ package struct Viewport {
     /// How far into its first row the drawing starts, while the position sits above the rows at rest.
     var part: Int { position < restTop ? position % rowHeight : 0 }
     /// The first drawn row, in absolute rows.
-    var top: Int { (source?.history.count ?? 0) - offset }
+    var top: Int { historyCount - offset }
 
     /// Where a scroll can move the position: the content down to the latest, or while the program takes
     /// scrolling the latest alone, where the whole screen shows.
     func range(programTakesScrolling: Bool) -> ClosedRange<Int> {
         let latest = latest
-        return (programTakesScrolling ? latest : min(0, latest))...latest
+        return (programTakesScrolling ? latest : 0)...latest
     }
 
     // MARK: Changes
@@ -236,11 +235,8 @@ package struct Viewport {
     /// A scroll in progress or a view away from the latest holds its place. Otherwise the view stays at the latest.
     private var holdsPlace: Bool { isScrolling || !isAtLatest }
 
-    /// The content's top in absolute rows: history's oldest row, or a full-screen page's first.
-    private var firstRow: Int { (source?.history.count ?? 0) - historyCount }
-
     /// Your place: the line at the canvas's top, in absolute rows, and how far into it the canvas's top sits.
-    private var lineAtTop: (row: Int, part: Int) { (firstRow + position / rowHeight, position % rowHeight) }
+    private var lineAtTop: (row: Int, part: Int) { (position / rowHeight, position % rowHeight) }
 
     /// After the content changes, puts `place`, now at absolute `row`, back at the canvas's top.
     private mutating func restore(_ place: (row: Int, part: Int), at row: Int, holdingPlace: Bool, from old: Terminal.Snapshot) {
@@ -248,7 +244,7 @@ package struct Viewport {
         if holdingPlace, !old.isAlternate {
             // With no history left, a place in history is gone, so the view goes to the latest.
             guard place.row >= old.history.count || historyCount > 0 else { return settle(holdingPlace: false) }
-            position = max(0, (row - firstRow) * rowHeight + place.part)
+            position = max(0, row * rowHeight + place.part)
         }
         settle(holdingPlace: holdingPlace)
     }

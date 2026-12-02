@@ -123,7 +123,7 @@ extension TerminalMetalView {
         #if os(iOS)
         if heldRowsAround > 0, let source = viewport.source {
             // The held rows read on from the same lines, so the viewport's links keep their numbers.
-            let top = source.history.count - min(max(0, viewport.offset), source.history.count) - heldRowsAround
+            let top = viewport.top - heldRowsAround
             let first = max(0, top)
             found = finder.find(in: source, top: first, count: drawn.rows.count - (first - top)).map { link in
                 LinkFinder.Found(number: link.number, link: link.link, runs: link.runs.map {
