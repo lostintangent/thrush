@@ -1,9 +1,9 @@
 // Replays. A client that falls behind or reconnects gets ThrushCore's replay in place of the output it
-// missed, so a replay has to rebuild everything the live terminal holds. For every recorded program, and
-// every function case that resizes or leaves the cursor at a pending wrap over a blank, this takes
-// ThrushCore's replay after every write and resize, resumes a terminal from it in ThrushCore and in the
-// reference, and holds each to a live terminal of its own kind: right after the replay, after every later
-// step, and at the end.
+// missed, so a replay has to rebuild everything the live terminal holds. For every recorded program,
+// function case and stream, this takes ThrushCore's replay after every write and resize, resumes a terminal
+// from it in ThrushCore, and holds it to a live ThrushCore terminal: right after the replay, after every
+// later step, and at the end. A terminal resumed in the reference is held to a live reference terminal
+// the same way, for every program and for every function case Thrush matches the reference in.
 //
 //   bun Tests/Fixtures/reference/conformance/replays.mjs --thrush .build/release/ConformanceRunner [--check]
 //
@@ -16,6 +16,7 @@ import { parseArgs } from 'node:util';
 import { collect, create, perform, state } from './xterm.mjs';
 import { functionCases } from './functions.mjs';
 import { programCases } from './programs.mjs';
+import { streamCases } from './streams.mjs';
 import { Thrush, encodeCase } from './thrush.mjs';
 
 const { values: options } = parseArgs({
@@ -62,22 +63,31 @@ const probe = [
 // differences so they don't wait behind it.
 const thrush = new Thrush(resolve(options.thrush)), describer = new Thrush(resolve(options.thrush));
 const started = performance.now();
-// A resize can leave the cursor and cells where no output could put them, and a function can leave the
-// cursor at a pending wrap over a blank, where no printing leaves it.
-const cases = [...programCases(resolve(here, '..')),
-  ...functionCases.filter(testCase => testCase.steps.some(step => step.resize) || pendingWrapOverBlank(testCase))];
-const results = cases.map(testCase =>
+// A live reference terminal shows what ThrushCore does only where the two match, so a function case
+// with a known gap or reference defect is resumed in ThrushCore alone. So is a stream, since resuming the
+// reference after every write of 400 streams takes minutes.
+const tests = join(root, 'Tests/ThrushConformanceTests');
+const unmatched = new Set([
+  ...Object.values(JSON.parse(readFileSync(join(tests, 'KnownGaps.json'), 'utf8'))).flatMap(gap => gap.cases),
+  ...Object.keys(JSON.parse(readFileSync(join(tests, 'ReferenceDefects.json'), 'utf8'))),
+]);
+const cases = [
+  ...programCases(resolve(here, '..')).map(testCase => ({ testCase, inReference: true })),
+  ...functionCases.map(testCase => ({ testCase, inReference: !unmatched.has(testCase.name) })),
+  ...streamCases.map(testCase => ({ testCase, inReference: false })),
+];
+const results = cases.map(({ testCase }) =>
   thrush.request({ replays: encodeCase(testCase), probe: probe.map(part => part.toString('base64')) }));
 const found = {};
 let points = 0;
-for (const [index, testCase] of cases.entries()) {
+for (const [index, { testCase, inReference }] of cases.entries()) {
   const result = await results[index];
   assert(!result.crashed, `ThrushCore crashed replaying ${testCase.program ?? testCase.name}: ${result.crashed}`);
   points += result.replays.length;
   const sides = {
     thrush: grouped(Object.fromEntries(result.replays.filter(replay => replay.divergence)
       .map(replay => [replay.step, replay.divergence]))),
-    reference: grouped(await referenceDivergences(testCase, result.replays)),
+    reference: inReference ? grouped(await referenceDivergences(testCase, result.replays)) : [],
   };
   const divergent = Object.fromEntries(Object.entries(sides).filter(([, groups]) => groups.length));
   if (Object.keys(divergent).length) found[testCase.program ?? testCase.name] = divergent;
@@ -180,19 +190,6 @@ async function referenceDivergences({ steps, size, palette }, replays) {
     t.dispose();
     return result;
   }
-}
-
-/** Whether any step of a case leaves the reference's cursor at a pending wrap over a blank last cell. */
-function pendingWrapOverBlank({ size, palette, steps }) {
-  const t = create(size, palette);
-  const found = steps.some(step => {
-    perform(t, step);
-    const buffer = t.buffer.active;
-    const last = buffer.getLine(buffer.baseY + buffer.cursorY).getCell(t.cols - 1);
-    return buffer.cursorX === t.cols && last.getWidth() === 1 && !last.getChars();
-  });
-  t.dispose();
-  return found;
 }
 
 /** What a step showed, as JSON, with what it sent back and what the reference threw. */

@@ -1,8 +1,8 @@
 #!/bin/sh
 # Keeps the conformance cases in sync with the pinned reference emulator. Every conformance case replays
 # through the reference, and the check fails if a generated case would change. Then a terminal resumes from
-# ThrushCore's replay after every write and resize of each recorded program, and the check fails if a
-# replay gap would change. Then the Swift conformance tests replay every case through ThrushCore.
+# ThrushCore's replay after every write and resize of each case, and the check fails if a replay gap would
+# change. Then the Swift conformance tests replay every case through ThrushCore.
 #
 #   scripts/sync-conformance.sh [--write]
 #

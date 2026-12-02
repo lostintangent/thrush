@@ -119,11 +119,17 @@ private func terminal(_ text: String, columns: Int = 12, rows: Int = 3) -> Termi
 
 private func expectSameLinks(_ before: Terminal.Snapshot, _ after: Terminal.Snapshot) {
     #expect(before.history.count == after.history.count)
+    // Numbers can differ, but text in one link stays in one link.
+    var numbers: [UInt32: UInt32] = [:], originals: [UInt32: UInt32] = [:]
     for index in 0..<(before.history.count + before.rows.count) {
         let (old, new) = (before.row(atAbsoluteIndex: index), after.row(atAbsoluteIndex: index))
         for column in 0..<before.size.columns {
             #expect(old[column].text == new[column].text, "row \(index) column \(column)")
             #expect(before.link(for: old[column].style) == after.link(for: new[column].style), "row \(index) column \(column)")
+            let (link, resumedLink) = (old[column].style.link, new[column].style.link)
+            #expect(numbers[link, default: resumedLink] == resumedLink && originals[resumedLink, default: link] == link,
+                    "row \(index) column \(column)")
+            (numbers[link], originals[resumedLink]) = (resumedLink, link)
             var (oldStyle, newStyle) = (old[column].style, new[column].style)
             (oldStyle.link, newStyle.link) = (0, 0)
             #expect(oldStyle == newStyle, "row \(index) column \(column)")
