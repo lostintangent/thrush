@@ -65,11 +65,20 @@ jobs:
             live simulator --appearance light
             live mac --appearance dark
             live mac --appearance light
+          # Each test's limit in minutes, about twice its slowest passing run, so a hung test fails in its own step
+          # and its job still uploads the evidence and shuts the phone down. A test not listed here gets 40.
+          MINUTES: >-
+            {"iphone interactions": 40, "iphone links": 40, "iphone text-blink": 40, "iphone benchmark": 40,
+            "iphone rendering": 30, "iphone program-colors": 30, "iphone under-bars": 30, "live simulator": 30,
+            "iphone cursor-spinners": 25, "mac voiceover": 20, "mac window-lifecycle": 15, "mac program-colors": 15,
+            "mac spinners": 10, "mac text-blink": 10, "mac appearance-reports": 10, "mac links": 10,
+            "mac benchmark": 10, "live mac": 10}
         run: |
           if [[ "$TEST" == release ]]; then TEST=$RELEASE; fi
-          echo "tests=$(jq -cR 'select(. != "") | {command: .,
+          echo "tests=$(jq -cR --argjson minutes "$MINUTES" 'select(. != "") | {command: .,
             name: (gsub("--"; "") | gsub(" +"; " ") | sub("^iphone"; "iPhone") | sub("^mac"; "Mac") | sub("^live"; "Live")),
-            artifact: (gsub("--"; "") | gsub(" +"; "-"))}' <<< "$TEST" | jq -cs .)" >> "$GITHUB_OUTPUT"
+            artifact: (gsub("--"; "") | gsub(" +"; "-")),
+            minutes: ($minutes[[splits(" +")][0:2] | join(" ")] // 40)}' <<< "$TEST" | jq -cs .)" >> "$GITHUB_OUTPUT"
 
   test:
     needs: plan
@@ -99,9 +108,16 @@ jobs:
             "mac appearance-reports"*) brew install neovim ;;
           esac
       - name: Run the test
+        timeout-minutes: ${{ matrix.minutes }}
         run: |
           read -ra test <<< "$TEST"
           scripts/test-e2e.sh "${test[@]}"
+      # A test that runs out of time leaves its phone booted, which slows the upload and can hold the runner
+      # long after the job ends.
+      - name: Shut down any phone the test left running
+        if: always() && (startsWith(matrix.command, 'iphone') || startsWith(matrix.command, 'live simulator'))
+        timeout-minutes: 5
+        run: xcrun simctl shutdown all
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
