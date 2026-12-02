@@ -34,11 +34,15 @@ for part in "${parts[@]}"; do
             swift build -c release --product ThrushServer
             python3 -B Tests/Integration/pty/run.py "$(client release)" ;;
         sample)
-            scripts/build-app.sh sample mac
-            scripts/build-app.sh sample simulator
+            # Each build has its own scratch path, so the three build side by side.
+            scripts/build-app.sh sample mac & mac=$!
+            scripts/build-app.sh sample simulator & simulator=$!
             # An app for a physical iPhone needs a provisioning profile, so that build stops at linking.
             xcrun swift build -c release --package-path examples/swiftui --scratch-path .build/sample/swiftpm/iphoneos \
                 --sdk "$(xcrun --sdk iphoneos --show-sdk-path)" --triple arm64-apple-ios27.2 \
-                --explicit-target-dependency-import-check error --product Sample ;;
+                --explicit-target-dependency-import-check error --product Sample & iphone=$!
+            failed=0
+            for build in $mac $simulator $iphone; do wait $build || failed=1; done
+            (( failed == 0 )) ;;
     esac
 done
