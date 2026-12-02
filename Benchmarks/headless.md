@@ -71,3 +71,41 @@ done
 ```
 
 Each report records the load average and sets `environment.contended` when the one-minute load exceeds the active core count. Rerun the series if any run is contended. Sort the five 80 × 24 ASCII receive rates and use the middle run.
+
+## Compare two builds
+
+To tell whether a change to ThrushCore costs time, count what the processor did rather than timing it. `ThrushBench --workload` feeds one [comparison workload](comparison.md#workloads) to a fresh terminal on each pass, and `/usr/bin/time -l` reports the instructions the process retired and the cycles it took. A run with zero passes counts startup, so subtract it.
+
+```sh
+python3 Benchmarks/comparison/workloads.py .build/comparison/workloads
+/usr/bin/time -l "$bin_dir/ThrushBench" --workload .build/comparison/workloads/vim.bin 80 24 4096 0 30 1000
+```
+
+After the file come the columns, rows, chunk size, warmup passes, measured passes and history limit. Build each revision into its own binary and run them in a fresh random order for every sample, so load on a shared Mac falls on all of them alike. Take 7 samples of each at 80 × 24 and 240 × 60, then compare median cycles and minimum instructions. The same binary can retire up to 1% more instructions in one process than in another on ascii, scroll and region, so the minimum is the steadier count.
+
+Two kinds of noise decide whether a difference belongs to the change.
+
+- **Run to run.** A binary measured against itself stays within 0.1% on instructions and 1.2% on cycles. ThrushBench's recording and resize medians stay within 2.5%. Resize medians move in steps of the clock's 42 ns tick, which is 2.3% of the 1.8 µs a recorded Vim narrowing takes, so time a smaller difference over many resizes.
+- **Code placement.** Any edit to ThrushCore can move where the linker puts the hot loops, which changes cycles and instructions without changing what the code does. To measure it, add a file whose name sorts ahead of the rest of `Sources/ThrushCore` with an unused function, and build with `swift build -c release --product ThrushBench --disable-dead-strip` so the function stays. Each added copy of its middle line moves the code after it by 8 bytes, which `nm` confirms for `Terminal.write` and `Screen.print`.
+
+```swift
+@inline(never) public func layoutPad(_ x: UInt64) -> UInt64 {
+    var x = x
+    x = (x ^ (x >> 13)) &* 0x9E37_79B9_7F4A_7C15
+    return x
+}
+```
+
+The layout band is how far placement alone spreads each workload. It comes from v0.7.2 (`7f7a715`) as released and eight padded builds that put `Terminal.write` at seven of the eight 8-byte offsets in a 64-byte cache line, measured on the Mac above with Swift 6.4.2 and a one-minute load of 10 to 35. A difference inside its workload's band is placement. A difference outside it gets a second run, and if it holds, it belongs to the change.
+
+| Workload | Cycles, 80 × 24 | Cycles, 240 × 60 | Instructions, 80 × 24 | Instructions, 240 × 60 |
+| --- | ---: | ---: | ---: | ---: |
+| ascii | 2.0% | 2.4% | 0.69% | 0.53% |
+| scroll | 1.6% | 1.8% | 0.95% | 0.85% |
+| cursor | 0.8% | 0.6% | 0.02% | 0.05% |
+| sgr | 0.8% | 1.3% | 0.10% | 0.15% |
+| wide | 0.9% | 1.2% | 0.14% | 0.06% |
+| shell | 1.3% | 1.1% | 0.15% | 0.20% |
+| codex | 0.9% | 1.0% | 0.07% | 0.09% |
+| vim | 1.1% | 0.9% | 0.14% | 0.14% |
+| region | 1.1% | 1.0% | 0.56% | 0.52% |
