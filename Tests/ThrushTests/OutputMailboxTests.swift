@@ -29,7 +29,8 @@ import ThrushCore
     #expect(mailbox.offer(terminal.snapshot(), receivedAt: 1))
     let first = try #require(mailbox.take(notification: true))
     #expect(first.screen.rows.last?.text == "~ # " && first.receipt == 1)
-    #expect(view.displayOutput(first) == 1)
+    view.display(first.screen, receivedAt: first.receipt)
+    #expect(view.received == 1)
 
     // These two reads can complete while the main actor is obtaining its drawable.
     _ = terminal.write("\u{1b}[32mclear\u{1b}[0m".utf8)
@@ -39,7 +40,8 @@ import ThrushCore
     let encode = try #require(mailbox.take())
     #expect(encode.screen.rows.map(\.text) == ["~ # clear", ""])
     #expect(encode.receipt == 1.000026)
-    #expect(view.displayOutput(encode) == 1)
+    view.display(encode.screen, receivedAt: encode.receipt)
+    #expect(view.received == 1)
     #expect(view.snapshot?.generation == encode.screen.generation)
 
     // Drawing takes the latest frame without queuing a second wakeup.
@@ -124,7 +126,7 @@ import ThrushCore
     let mailbox = OutputMailbox()
     var step = 0
     var typedAt: CFTimeInterval?
-    var echo: OutputMailbox.Frame?
+    var echo: Output?
     try await actor.readUpdates(into: mailbox, notify: {}) { _ in
         step += 1
         switch step {

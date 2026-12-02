@@ -57,7 +57,7 @@ import ThrushCore
             /// The shell is ready, or a resumed shell awaits its replay.
             case ready(resumed: Bool)
             /// Output from the wire reached the screen.
-            case output(generation: UInt64, receivedAt: CFTimeInterval)
+            case output
         }
 
         /// A native view to present instead of a new one, so a check can drive it directly.
@@ -381,10 +381,10 @@ import ThrushCore
             if let frame = output?.take(notification: notification) { present(frame) }
         }
 
-        private func present(_ frame: OutputMailbox.Frame) {
-            let firstReceipt = metalView?.displayOutput(frame)
+        private func present(_ output: Output) {
+            metalView?.display(output.screen, receivedAt: output.receipt)
             hasScreen = true
-            if let receipt = firstReceipt { probe.observe?(.output(generation: frame.screen.generation, receivedAt: receipt)) }
+            if output.receipt != nil { probe.observe?(.output) }
         }
 
         @discardableResult
@@ -410,12 +410,12 @@ import ThrushCore
             case .output:
                 metalView?.display(screen, receivedAt: update.receivedAt)
                 hasScreen = true
-                if let time = update.receivedAt { probe.observe?(.output(generation: screen.generation, receivedAt: time)) }
+                if update.receivedAt != nil { probe.observe?(.output) }
             case .replay:
                 metalView?.replaceDisplayedSnapshot(screen, receivedAt: update.receivedAt)
                 hasScreen = true
                 if phase != .connected { becomeConnected() }
-                if let time = update.receivedAt { probe.observe?(.output(generation: screen.generation, receivedAt: time)) }
+                if update.receivedAt != nil { probe.observe?(.output) }
             case .reconnecting:
                 becomeConnecting()
             case .displaced:

@@ -25,7 +25,7 @@ ThrushCore holds the parser, terminal, screen, input and replay, and knows nothi
   - [`Replay.swift`](Sources/ThrushCore/Replay.swift) turns a terminal into the bytes that redraw it exactly.
 - [`Sources/Thrush`](Sources/Thrush) is the library an app imports.
   - [`Session/`](Sources/Thrush/Session) attaches a terminal to a program through the app's transport or a WebSocket, and resumes it when a WebSocket reattaches. [The protocol](docs/protocol.md) and [the session lifecycle](docs/design/lifecycle.md) explain it.
-  - [`Renderer/`](Sources/Thrush/Renderer) draws the rows the view shows with Metal, from metrics, glyphs and box drawing to frame pacing, synchronized output and blinking. [Rendering](docs/rendering.md) explains it.
+  - [`Renderer/`](Sources/Thrush/Renderer) draws the rows the view shows with Metal, from metrics, glyphs and box drawing to frame pacing and measurement, synchronized output and blinking. [Rendering](docs/rendering.md) explains it.
   - [`View/`](Sources/Thrush/View) holds `TerminalView`, its theme and canvas, the Metal view, and the rules both platforms share for the viewport over history, selection and finding links. [Scrolling](docs/design/scrolling.md) explains the viewport.
   - [`macOS/`](Sources/Thrush/macOS) and [`iOS/`](Sources/Thrush/iOS) adapt each platform. Their native views turn keys, text, gestures and scrolls into the terminal's input and the viewport's scrolls, and give VoiceOver its text. [Thrush on Mac and iPhone](docs/design/README.md) shows them.
 - [`Sources/ThrushServer`](Sources/ThrushServer) runs each shell in a pseudoterminal and serves it over [the protocol](docs/protocol.md).

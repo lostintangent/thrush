@@ -2,15 +2,11 @@ import ThrushCore
 
 /// DEC synchronized output suppresses visible updates while the terminal keeps parsing.
 /// Only released generations reach the view, including during unrelated layout or theme changes.
+/// Output that replaces held or unreleased output keeps its receipt, since those bytes are still undrawn.
 @MainActor
 final class SynchronizedOutputGate {
     typealias Instant = ContinuousClock.Instant
     typealias Alarm = @MainActor (_ deadline: Instant, _ fire: @escaping @MainActor () -> Void) -> (@MainActor () -> Void)
-
-    private struct Frame {
-        let snapshot: Terminal.Snapshot
-        let receivedAt: Double?
-    }
 
     private let now: @MainActor () -> Instant
     private let schedule: Alarm
@@ -19,8 +15,8 @@ final class SynchronizedOutputGate {
     private var active = true
     private var group: UInt64?
     private var deadline: Instant?
-    private var held: Frame?
-    private var ready: Frame?  // Most recent displayable frame received while inactive.
+    private var held: Output?
+    private var ready: Output?  // The latest displayable output that arrived while inactive.
     private var cancelAlarm: (@MainActor () -> Void)?
     private var alarmRevision: UInt64 = 0
 
@@ -42,12 +38,10 @@ final class SynchronizedOutputGate {
     isolated deinit { cancelAlarm?() }
 
     func submit(_ snapshot: Terminal.Snapshot, receivedAt: Double?, synchronizedOutputID id: UInt64?) {
-        let frame = Frame(snapshot: snapshot, receivedAt: receivedAt)
         if id != group {
             if id == nil {
                 disarm()
                 deadline = nil
-                held = nil
             } else {
                 // Repeated DECSET changes the ID but retains the
                 // first watchdog running. A DECSET after expiry starts a new hold.
@@ -56,12 +50,14 @@ final class SynchronizedOutputGate {
             }
             group = id
         }
-        guard deadline != nil else {
-            publish(frame)
-            return
+        let output = Output(screen: snapshot, receipt: held?.receipt ?? receivedAt)
+        if deadline == nil {
+            held = nil
+            publish(output)
+        } else {
+            held = output
+            serviceDeadline()
         }
-        held = frame
-        serviceDeadline()
     }
 
     func setActive(_ value: Bool) {
@@ -85,12 +81,13 @@ final class SynchronizedOutputGate {
         ready = nil
     }
 
-    private func publish(_ frame: Frame) {
+    private func publish(_ output: Output) {
+        let output = Output(screen: output.screen, receipt: ready?.receipt ?? output.receipt)
         if active {
             ready = nil
-            release(frame.snapshot, frame.receivedAt)
+            release(output.screen, output.receipt)
         } else {
-            ready = frame
+            ready = output
         }
     }
 

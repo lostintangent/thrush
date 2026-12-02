@@ -54,7 +54,7 @@ private final class GateProbe {
     #expect(p.clock.canceled == [0])
     p.clock.advance(.seconds(1))
     p.clock.fire(0)
-    #expect(p.outputs == [.init(text: "ready", receivedAt: 0), .init(text: "complete", receivedAt: 3)])
+    #expect(p.outputs == [.init(text: "ready", receivedAt: 0), .init(text: "complete", receivedAt: 1)])
 }
 
 @MainActor
@@ -68,7 +68,7 @@ private final class GateProbe {
     #expect(p.outputs.isEmpty)
     p.clock.advance(.milliseconds(1))
     p.clock.fire(0)
-    #expect(p.outputs == [.init(text: "second", receivedAt: 2)])
+    #expect(p.outputs == [.init(text: "second", receivedAt: 1)])
     p.send("third", 3, 17)
     #expect(p.outputs.last == .init(text: "third", receivedAt: 3))
     #expect(p.clock.deadlines.count == 1)
@@ -114,7 +114,7 @@ private final class GateProbe {
     p.send("latest", 2, 30)
     #expect(p.outputs.count == 1)
     p.gate.setActive(true)
-    #expect(p.outputs.last == .init(text: "latest", receivedAt: 2))
+    #expect(p.outputs.last == .init(text: "latest", receivedAt: 1))
     #expect(p.clock.deadlines.count == 1)
 }
 
@@ -125,7 +125,7 @@ private final class GateProbe {
     p.clock.advance(.seconds(2))
     p.send("latest", 2, 20)
     p.clock.fire(0)
-    #expect(p.outputs == [.init(text: "latest", receivedAt: 2)])
+    #expect(p.outputs == [.init(text: "latest", receivedAt: 1)])
     #expect(p.clock.canceled == [0])
 }
 

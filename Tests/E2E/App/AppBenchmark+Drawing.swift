@@ -317,7 +317,7 @@ extension AppBenchmark {
             let whileHeld = view.submissionCount - held
             guard whileHeld == 0 else { throw Failure("Synchronized output submitted \(whileHeld) frames while held. It submits none.") }
             let closing = view.submissionCount
-            let closed = try await collector.apply(rewrite + "complete" + end, as: nil)
+            let closed = try await collector.apply(rewrite + "complete" + end, as: nil, heldSince: opened.time)
             guard closed.time - opened.time < 1 else {
                 throw Failure(String(format: "The held update stayed open %.3f s, past its 1 s watchdog.", closed.time - opened.time))
             }
@@ -327,7 +327,7 @@ extension AppBenchmark {
             let watched = view.submissionCount
             let unfinished = collector.feed(begin + rewrite + "unfinished")
             try await Task.sleep(for: .milliseconds(50))
-            let released = try await collector.apply(rewrite + "watchdog", as: nil)
+            let released = try await collector.apply(rewrite + "watchdog", as: nil, heldSince: unfinished.time)
             let onWatchdog = view.submissionCount - watched
             let idle = try await observeIdle(view)
             let delay = released.frame.submittedAt - unfinished.time
@@ -374,13 +374,14 @@ extension AppBenchmark {
             return (receipt, generation)
         }
 
-        /// Feeds hashed bytes and waits for their frame, recording it as a sample of the named operation.
+        /// Feeds hashed bytes and waits for their frame, recording it as a sample of the named operation. A frame
+        /// that releases held output counts from the first held bytes' receipt.
         @discardableResult
-        func apply(_ string: String, as operation: String?) async throws -> Update {
+        func apply(_ string: String, as operation: String?, heldSince: Double? = nil) async throws -> Update {
             let submissions = view.submissionCount
             let (receipt, generation) = feed(string)
             let frame = try await frames.frame(for: operation ?? "synchronized output", generation: generation,
-                                               after: receipt, receivedAt: receipt, initialSubmissions: submissions)
+                                               after: receipt, receivedAt: heldSince ?? receipt, initialSubmissions: submissions)
             if let operation { samples.append(Sample(operation: operation, frame: frame)) }
             return Update(time: receipt, frame: frame)
         }

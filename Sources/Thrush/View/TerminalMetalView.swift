@@ -2,42 +2,6 @@ import Accessibility
 import MetalKit
 import ThrushCore
 
-/// Timing from the monotonic media clock used by CAMetalDrawable.presentedTime.
-package struct FrameMeasurement: Sendable, Encodable {
-    package let generation: UInt64
-    package internal(set) var gpuCompleted = false
-    package let cpuPreparationSeconds: Double
-    package let shaderCompileSeconds: Double?
-    package let firstFrameSeconds: Double?
-    package internal(set) var gpuSeconds: Double?
-    package internal(set) var presentedTime: Double?
-    package let receivedAt: Double?
-    package let submittedAt: Double
-    package let glyphUploads: Int
-    package let rowsPrepared: Int
-}
-
-/// Collects one frame's timing until its GPU work and its presentation are both known, then reports the measurement.
-@MainActor
-private final class FrameTiming {
-    var frame: FrameMeasurement
-    let report: (FrameMeasurement) -> Void
-    var completed = false
-    var presentationKnown = false
-    var delivered = false
-
-    init(_ frame: FrameMeasurement, report: @escaping (FrameMeasurement) -> Void) {
-        self.frame = frame
-        self.report = report
-    }
-
-    func resolve() {
-        guard completed, presentationKnown, !delivered else { return }
-        delivered = true
-        report(frame)
-    }
-}
-
 /// The Metal view inside a terminal view. It draws the viewport's terminal snapshots
 /// and forwards native input and geometry changes to the terminal view's coordinator.
 @MainActor
@@ -131,10 +95,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// The grid the hold waits for a frame at, while the newest frame, waiting or shown, is at another.
     private var heldGrid: Terminal.Size?
     /// A frame the held picture can't show waits for the turn to end, and a later frame takes its place. It
-    /// remembers whether a frame it took the place of replaced the screen, as a replay does.
+    /// keeps the earlier output's receipt, and remembers whether a frame it took the place of replaced the screen,
+    /// as a replay does.
     private struct WaitingFrame {
-        var snapshot: Terminal.Snapshot
-        var receivedAt: CFTimeInterval?
+        var output: Output
         var replaces: Bool
         var archivingMainScreen: Bool
     }
@@ -152,7 +116,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             onGridSizeChange?(next)
         }
         // Measured after publishing, so a frame that answers at once counts.
-        heldGrid = (waitingFrame?.snapshot ?? snapshot)?.size != next ? next : nil
+        heldGrid = (waitingFrame?.output.screen ?? snapshot)?.size != next ? next : nil
         return heldGrid != nil
     }
 
@@ -162,7 +126,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                               replaces: Bool = false, archivingMainScreen: Bool = false) -> Bool {
         guard holdsGridGeometry, waitingFrame != nil || next.size != snapshot?.size else { return false }
         let earlier = waitingFrame
-        waitingFrame = WaitingFrame(snapshot: next, receivedAt: receivedAt,
+        waitingFrame = WaitingFrame(output: .init(screen: next, receipt: earlier?.output.receipt ?? receivedAt),
                                     replaces: replaces || earlier?.replaces == true,
                                     archivingMainScreen: archivingMainScreen || earlier?.archivingMainScreen == true)
         if next.size == heldGrid {
@@ -174,9 +138,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     private func show(_ waiting: WaitingFrame) {
         if waiting.replaces {
-            replace(waiting.snapshot, receivedAt: waiting.receivedAt, archivingMainScreen: waiting.archivingMainScreen)
+            replace(waiting.output.screen, receivedAt: waiting.output.receipt, archivingMainScreen: waiting.archivingMainScreen)
         } else {
-            accept(waiting.snapshot, receivedAt: waiting.receivedAt)
+            accept(waiting.output.screen, receivedAt: waiting.output.receipt)
         }
     }
 
@@ -307,7 +271,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// UIKit's measure of the last swipe as it lifted, which captures check each glide against.
     package var lastScrollRelease: (time: Double, travel: CGFloat, velocity: CGFloat)? { historyScrollView.lastRelease }
     #endif
-    private var received: Double?
+    /// When the first bytes the next frame draws arrived, like an ``Output``'s receipt. A submission clears it.
+    private(set) var received: Double?
     private var active = true
     private var dirty = true
     private var inFlight = 0
@@ -625,14 +590,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         display(terminal.snapshot(), receivedAt: receivedAt)
     }
 
-    /// A draw can pick up another ordinary snapshot after the first wakeup invalidated the view.
-    /// Its latency still starts at the first receipt. A successful submission clears that receipt.
-    func displayOutput(_ frame: OutputMailbox.Frame) -> Double? {
-        let firstReceipt = received ?? frame.receipt
-        display(frame.screen, receivedAt: firstReceipt)
-        return firstReceipt
-    }
-
     package func display(_ next: Terminal.Snapshot, receivedAt: CFTimeInterval? = nil) {
         synchronizedOutput.submit(next, receivedAt: receivedAt, synchronizedOutputID: next.synchronizedOutputID)
     }
@@ -682,7 +639,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     private func updateDisplayedFrame(receivedAt: CFTimeInterval?) {
         refreshInteraction()
-        received = receivedAt
+        received = received ?? receivedAt
         invalidateOutput()
     }
 
@@ -690,7 +647,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// Simulator provides the GPU completion callback in place of a drawable presentation handler.
     func presentFinal(_ next: Terminal.Snapshot) async {
         synchronizedOutput.reset()
-        accept(next, receivedAt: received)
+        accept(next, receivedAt: nil)
         guard window != nil, device != nil else { return }
         finishFinalFrame()
         await withCheckedContinuation { continuation in
@@ -1059,53 +1016,27 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             if first { hasSubmittedContent = true }
             let finalRevision = finalFrameWaiter == nil ? nil : finalFrameRevision
             let report = onFrame
-            let reportCompletion = onFrameCompleted
-            let observesPresentation = report != nil || finalRevision != nil
-            let timing: FrameTiming? = (observesPresentation || reportCompletion != nil) ?
-                FrameTiming(.init(generation: snapshot?.generation ?? 0, cpuPreparationSeconds: submitted - started,
-                                  shaderCompileSeconds: first ? firstCompilation : nil,
-                                  firstFrameSeconds: first ? submitted - firstContentStart : nil, receivedAt: received,
-                                  submittedAt: submitted, glyphUploads: frame.glyphUploads,
-                                  rowsPrepared: frame.rowsPrepared)) { [weak self] frame in
-                    report?(frame)
-                    if let self, let finalRevision, self.finalFrameRevision == finalRevision {
-                        if frame.gpuCompleted { self.finishFinalFrame() }
-                        else { self.invalidateFrame() }
-                    }
-                } : nil
-            #if targetEnvironment(simulator)
-            // The Simulator SDK exposes no drawable presentation handler or timestamp.
-            timing?.presentationKnown = true
-            #else
-            if observesPresentation, let timing {
-                drawable.addPresentedHandler { output in
-                    let time = output.presentedTime
-                    Task { @MainActor in
-                        timing.frame.presentedTime = time > 0 ? time : nil
-                        timing.presentationKnown = true
-                        timing.resolve()
-                    }
-                }
+            let presented: ((FrameMeasurement) -> Void)? = report == nil && finalRevision == nil ? nil : { [weak self] frame in
+                report?(frame)
+                guard let self, let finalRevision, finalFrameRevision == finalRevision else { return }
+                if frame.gpuCompleted { finishFinalFrame() } else { invalidateFrame() }
             }
-            #endif
+            let timing = presented == nil && onFrameCompleted == nil ? nil : FrameTiming(
+                .init(generation: snapshot?.generation ?? 0, cpuPreparationSeconds: submitted - started,
+                      shaderCompileSeconds: first ? firstCompilation : nil,
+                      firstFrameSeconds: first ? submitted - firstContentStart : nil, receivedAt: received,
+                      submittedAt: submitted, glyphUploads: frame.glyphUploads, rowsPrepared: frame.rowsPrepared),
+                drawable: drawable, completed: onFrameCompleted, presented: presented)
             frame.buffer.addCompletedHandler { [weak self] command in
                 let gpu = command.gpuEndTime - command.gpuStartTime
                 let completed = command.status == .completed
                 let ready = command.gpuEndTime > 0 ? command.gpuEndTime : CACurrentMediaTime()
                 Task { @MainActor in
-                    if let timing {
-                        timing.frame.gpuSeconds = gpu > 0 ? gpu : nil
-                        timing.frame.gpuCompleted = completed
-                        timing.completed = true
-                        reportCompletion?(timing.frame)
-                        if !completed { timing.presentationKnown = true }
-                        timing.resolve()
-                    }
-                    if let self {
-                        if completed { self.framePacer.record(cost: ready - due) }
-                        self.inFlight -= 1
-                        if self.dirty { self.invalidateFrame() }
-                    }
+                    timing?.complete(gpuSeconds: gpu, succeeded: completed)
+                    guard let self else { return }
+                    if completed { self.framePacer.record(cost: ready - due) }
+                    self.inFlight -= 1
+                    if self.dirty { self.invalidateFrame() }
                 }
             }
             dirty = false
