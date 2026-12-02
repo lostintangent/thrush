@@ -113,12 +113,12 @@ public struct Terminal: Sendable {
         self.cursorColor = cursorColor
     }
 
-    /// Starts a replacement shell at the top of a blank grid, with the previous main screen in history.
+    /// Starts a replacement shell at the top of a blank grid, with the previous shell's normal screen in history.
     package mutating func startNewShell(at size: Size) {
         restart(at: size, includingCurrentShell: true)
     }
 
-    /// A replay supplies the current shell's history and screen. Earlier shells belong to the app.
+    /// A replay supplies the current shell's history and screen. Previous shells belong to the app.
     package mutating func prepareForReplay(at size: Size) {
         restart(at: size, includingCurrentShell: false)
     }

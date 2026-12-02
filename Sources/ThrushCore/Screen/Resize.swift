@@ -19,28 +19,27 @@ extension Terminal.Buffer {
     }
 
     mutating func resize(to newSize: Terminal.Size, revision: inout UInt64) {
-        let archived = history.previousShellCount
-        guard archived > 0 else {
+        guard history.previousShellCount > 0 else {
             resizeCurrentShell(to: newSize, revision: &revision)
             return
         }
         // The new program can draw only on its own screen. A taller viewport must never
-        // pull an older shell's lines into it, even when the cursor is at the bottom.
-        let earlier = history.retainingPreviousShells()
-        history = Terminal.History(history.dropFirst(archived))
+        // pull a previous shell's lines into it, even when the cursor is at the bottom.
+        let previousShells = history.retainingPreviousShells()
+        history = Terminal.History(history.dropFirst(previousShells.count))
         let oldColumns = size.columns
         resizeCurrentShell(to: newSize, revision: &revision)
-        prependPreviousShells(earlier, fromColumns: oldColumns, revision: &revision)
+        prependPreviousShells(previousShells, fromColumns: oldColumns, revision: &revision)
     }
 
-    mutating func prependPreviousShells(_ earlier: Terminal.History, fromColumns columns: Int,
+    mutating func prependPreviousShells(_ previousShells: Terminal.History, fromColumns columns: Int,
                                         revision: inout UInt64) {
-        guard !earlier.isEmpty else { return }
-        var combined = earlier
+        guard !previousShells.isEmpty else { return }
+        var combined = previousShells
         if columns != size.columns {
             // A blank live row leaves every line of the old transcript eligible for reflow.
             var transcript = Self(size: .init(columns: columns, rows: 1))
-            transcript.history = earlier
+            transcript.history = previousShells
             transcript.resizeCurrentShell(to: .init(columns: size.columns, rows: 1), revision: &revision)
             combined = transcript.history
         }

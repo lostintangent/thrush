@@ -8,7 +8,7 @@ extension Terminal {
         private var storage: [Row] = []
         private var head = 0
         package private(set) var evictedRows = 0
-        // Absolute index just past the last row that came from an earlier shell. Scrolling
+        // Absolute index just past the last row that came from a previous shell. Scrolling
         // or ED 3 evicts those rows through the same ring as the current shell's rows.
         private var previousShellEnd = 0
         static let limit = 1_000
@@ -311,19 +311,19 @@ extension Terminal {
 
         func startingShell(at size: Size, includingCurrentShell: Bool) -> Self {
             let normal = normalWhileAlternate ?? active
-            var earlier = normal.history
+            var previousShells = normal.history
             if includingCurrentShell {
                 // Keep blank lines within the transcript and omit unused space below it.
                 let rows = normal.visible
                 if let last = rows.lastIndex(where: { $0.hasContent || $0.isWrapped }) {
-                    for var row in rows[...last] { earlier.append(&row) }
+                    for var row in rows[...last] { previousShells.append(&row) }
                 }
             } else {
-                earlier = earlier.retainingPreviousShells()
+                previousShells = previousShells.retainingPreviousShells()
             }
             var next = Self(size: size, generation: revision &+ 1)
             next.links = links
-            next.active.prependPreviousShells(earlier, fromColumns: normal.size.columns, revision: &next.revision)
+            next.active.prependPreviousShells(previousShells, fromColumns: normal.size.columns, revision: &next.revision)
             return next
         }
 

@@ -48,7 +48,7 @@ struct ShellTransitions: Encodable {
 
             guard terminal.write(currentOutput).isEmpty,
                   terminal.snapshot().history.lazy.map(\.text).elementsEqual(mixedHistory) else {
-                throw BenchmarkError("Expected 992 archived rows followed by eight current-shell rows before replay.")
+                throw BenchmarkError("Expected 992 previous-shell rows followed by eight current-shell rows before replay.")
             }
 
             let replay = DispatchTime.now().uptimeNanoseconds
@@ -70,7 +70,7 @@ struct ShellTransitions: Encodable {
                                          prompt: Recording.Event) throws {
         let fresh = terminal.snapshot()
         guard fresh.history.lazy.map(\.text).elementsEqual(history) else {
-            throw BenchmarkError("Expected \(history.count) archived rows in their original order.")
+            throw BenchmarkError("Expected \(history.count) previous-shell rows in their original order.")
         }
         guard !fresh.isAlternate, fresh.cursorRow == 0, fresh.cursorColumn == 0, fresh.cursorVisible,
               !fresh.modes.bracketedPaste, fresh.rows.allSatisfy({ $0.text.isEmpty }) else {

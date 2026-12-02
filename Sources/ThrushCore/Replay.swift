@@ -100,7 +100,7 @@ extension Terminal {
         }
 
         mutating func draw(_ buffer: Buffer) {
-            // A replay describes this shell. The app may also show older shells above it.
+            // A replay describes this shell. The app may also show previous shells above it.
             let history = buffer.history
             let start = history.previousShellCount
             let count = history.currentShellCount

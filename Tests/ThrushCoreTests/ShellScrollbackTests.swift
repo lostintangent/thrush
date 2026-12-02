@@ -2,7 +2,7 @@ import Testing
 import ThrushCore
 
 @Test(arguments: [false, true])
-func newShellArchivesTheNormalBuffer(inAlternateScreen: Bool) throws {
+func newShellMovesTheNormalScreenIntoHistory(inAlternateScreen: Bool) throws {
     var terminal = Terminal(size: .init(columns: 6, rows: 4))
     _ = terminal.write("one\r\ntwo\r\n\r\n\u{1b}[1;31mred\u{1b}[0m\r\n ".utf8)
     let normal = terminal.snapshot()
@@ -39,7 +39,7 @@ func newShellArchivesTheNormalBuffer(inAlternateScreen: Bool) throws {
 }
 
 // Clearing a row keeps its old cells in storage, and they aren't part of the transcript.
-@Test func newShellArchivesNothingBelowTheLastLineAfterAClear() {
+@Test func newShellKeepsNothingBelowTheLastLineAfterAClear() {
     var terminal = Terminal(size: .init(columns: 6, rows: 4))
     _ = terminal.write("one\r\ntwo\r\nthree\r\nfour\u{1b}[2J\u{1b}[Hhi".utf8)
     terminal.startNewShell(at: terminal.size)
@@ -167,9 +167,9 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
         _ = terminal.write(((1...lines).map { "\(prefix)\($0)" }.joined(separator: "\r\n") + then).utf8)
         return terminal
     }
-    var earlierShell = shell(20)
-    earlierShell.startNewShell(at: size)
-    _ = earlierShell.write((1...10).map { "M\($0)" }.joined(separator: "\r\n").utf8)
+    var previousShell = shell(20)
+    previousShell.startNewShell(at: size)
+    _ = previousShell.write((1...10).map { "M\($0)" }.joined(separator: "\r\n").utf8)
     let rows = [2, 5, 10, 13]
     let cases: [(name: String, terminal: Terminal, moved: [Int])] = [
         ("no history", shell(8), [6, 3, 0, 0]),
@@ -177,7 +177,7 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
         ("full history", shell(1_010), [6, 3, -2, -5]),
         ("cursor higher up", shell(20, then: "\u{1b}[4;1H"), [2, 0, 0, 0]),
         ("cursor on the top row", shell(20, then: "\u{1b}[H"), [0, 0, 0, 0]),
-        ("after an earlier shell", earlierShell, [6, 3, -2, -2]),
+        ("after a previous shell", previousShell, [6, 3, -2, -2]),
         ("alternate page", shell(20, then: "\u{1b}[?1049h" + (1...8).map { "A\($0)" }.joined(separator: "\r\n")), [6, 3, 0, 0]),
     ]
     for item in cases {
