@@ -1,13 +1,12 @@
 import Testing
 @testable import ThrushCore
 
-// Reference keyboard evaluator in Mac mode, using F1, F12 and Insert.
+// Reference keyboard evaluator in Mac mode, using F1 and F12.
 private let referenceKeyReports: [(Terminal.KeySequence, [String])] = [
     (.ss3(UInt8(ascii: "P")), ["\u{1b}OP", "\u{1b}[1;2P", "\u{1b}[1;3P",
                                 "\u{1b}[1;5P", "\u{1b}[1;7P", "\u{1b}[1;8P"]),
     (.numbered(24), ["\u{1b}[24~", "\u{1b}[24;2~", "\u{1b}[24;3~",
                      "\u{1b}[24;5~", "\u{1b}[24;7~", "\u{1b}[24;8~"]),
-    (.numbered(2, modifyOn: [], localOn: [.shift, .control]), ["\u{1b}[2~", "", "\u{1b}[2~", "", "", ""]),
 ]
 
 @Test(arguments: referenceKeyReports, [false, true])
@@ -56,8 +55,10 @@ private func letterAndNumberedKeyReports(_ sample: (Terminal.KeySequence, [Strin
     #expect((1...12).map { send(.function($0)) } == ["\u{1b}OP", "\u{1b}OQ", "\u{1b}OR", "\u{1b}OS"] + numbered)
     #expect(send(.function(3), .shift) == "\u{1b}[1;2R")
     #expect(send(.function(13)) == "")
+    // The reference leaves Shift- and Control-Insert to its app, as copy and paste. Thrush's view keeps
+    // neither, so every chord reaches the program as Insert, as Alt-Insert does in the reference.
     #expect([send(.insert), send(.insert, .alt), send(.insert, .shift), send(.insert, .control)]
-            == ["\u{1b}[2~", "\u{1b}[2~", "", ""])
+            == Array(repeating: "\u{1b}[2~", count: 4))
 
     // Disambiguation keeps F3 from reading as a cursor position report and reports every modifier.
     _ = terminal.write(Array("\u{1b}[>1u".utf8))
@@ -65,7 +66,7 @@ private func letterAndNumberedKeyReports(_ sample: (Terminal.KeySequence, [Strin
     #expect([send(.function(1), .control), send(.function(3), .shift), send(.function(12), .alt)]
             == ["\u{1b}[1;5P", "\u{1b}[13;2~", "\u{1b}[24;3~"])
     #expect([send(.insert, .alt), send(.insert, .shift), send(.pageUp, .alt), send(.pageUp, .shift)]
-            == ["\u{1b}[2;3~", "", "\u{1b}[5;3~", ""])
+            == ["\u{1b}[2;3~", "\u{1b}[2;2~", "\u{1b}[5;3~", "\u{1b}[5;2~"])
 }
 
 /// Programs ask for kitty reports so they can tell Shift-Enter from Enter and Control-I from Tab.

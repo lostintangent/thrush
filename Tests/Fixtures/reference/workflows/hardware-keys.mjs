@@ -10,6 +10,8 @@ export function hardwareKeys() {
     for (const key of ['up','down','left','right','home','end','pageUp','pageDown','delete',
                        'escape','enter','tab','backspace']) {
       for (const modifiers of [[], ['shift'], ['alt'], ['control'], ['shift','alt','control']]) {
+        // The reference keeps the page keys with Shift for its own history, so it has no bytes to expect.
+        if (key.startsWith('page') && modifiers.includes('shift')) continue;
         append([mode, ...modifiers, key].join(' '), {action:{kind:'key', value:key, modifiers}});
       }
     }

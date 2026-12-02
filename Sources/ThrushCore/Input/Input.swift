@@ -126,10 +126,10 @@ extension Terminal {
         case .left: return report(.cursor(UInt8(ascii: "D")))
         case .home: return report(.cursor(UInt8(ascii: "H")))
         case .end: return report(.cursor(UInt8(ascii: "F")))
-        case .insert: return report(.numbered(2, modifyOn: [], localOn: [.shift, .control]))
+        case .insert: return report(.numbered(2, modifyOn: []))
         case .delete: return report(.numbered(3))
-        case .pageUp: return report(.numbered(5, modifyOn: .control, localOn: .shift))
-        case .pageDown: return report(.numbered(6, modifyOn: .control, localOn: .shift))
+        case .pageUp: return report(.numbered(5, modifyOn: .control))
+        case .pageDown: return report(.numbered(6, modifyOn: .control))
         case .function(let number):
             guard let sequence = KeySequence.function(number) else { return [] }
             return report(sequence)
@@ -153,8 +153,8 @@ extension Terminal {
     enum KeySequence {
         case cursor(UInt8)
         case ss3(UInt8)
-        /// Local modifiers consume the key. A matching reporting modifier includes the whole chord.
-        case numbered(UInt8, modifyOn: Input.Modifiers = [.shift, .alt, .control], localOn: Input.Modifiers = [])
+        /// A chord that holds any of `modifyOn` reports all its modifiers, and any other chord sends the bare key.
+        case numbered(UInt8, modifyOn: Input.Modifiers = [.shift, .alt, .control])
 
         /// F1 to F4 send SS3 like the keypad, and F5 to F12 are numbered with gaps from the VT220's keyboard.
         static func function(_ number: Int) -> Self? {
@@ -165,14 +165,14 @@ extension Terminal {
             }
         }
 
-        /// The kitty protocol reports every modifier, except those the app keeps, and sends F1 to F4 as
-        /// CSI. F3 becomes numbered, because `CSI 1 ; 2 R` would read as a cursor position report.
+        /// The kitty protocol reports every modifier and sends F1 to F4 as CSI. F3 becomes numbered,
+        /// because `CSI 1 ; 2 R` would read as a cursor position report.
         var disambiguated: Self {
             switch self {
             case .cursor: self
             case .ss3(UInt8(ascii: "R")): .numbered(13)
             case .ss3(let final): .cursor(final)
-            case .numbered(let number, _, let localOn): .numbered(number, localOn: localOn)
+            case .numbered(let number, _): .numbered(number)
             }
         }
 
@@ -196,8 +196,7 @@ extension Terminal {
             switch self {
             case .cursor(let final): return letter(final, ss3: applicationCursorKeys)
             case .ss3(let final): return letter(final, ss3: true)
-            case .numbered(let number, let modifyOn, let localOn):
-                guard modifiers.isDisjoint(with: localOn) else { return [] }
+            case .numbered(let number, let modifyOn):
                 let wireModifiers: Input.Modifiers = modifiers.isDisjoint(with: modifyOn) ? [] : modifiers
                 return csi(number, final: UInt8(ascii: "~"), modifiers: wireModifiers)
             }
