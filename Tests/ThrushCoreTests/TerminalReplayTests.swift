@@ -121,6 +121,8 @@ private struct ReplayFailure: Error, CustomStringConvertible {
         (6, e + "[>1u" + e + "[?1049h" + e + "[=5u", e + "[?u" + e + "[?1049l" + e + "[?u" + e + "[<u" + e + "[?uZ"),
         (5, e + "[1;5Ht" + e + "[m\u{0301}", "Z"),
         (6, e + "(0q", "\u{0301}" + e + "[2bZ"),
+        (6, e + "[?7l" + e + "[1;5H界界", e + "[?7hZ"),
+        (4, "a\r\n\n" + e + "[42m" + e + "[3;4H界" + e + "[m" + e + "[K", "Z"),
     ]
     for (cols, prefix, suffix) in cases {
         assertContinuation(.init(columns: cols, rows: 3), prefix: Array(prefix.utf8), suffix: Array(suffix.utf8))

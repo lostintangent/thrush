@@ -56,6 +56,10 @@ extension Terminal {
             writer.reprint(endingBefore: buffer.column, in: buffer.visible[buffer.row], insert: modes.insert,
                            characterSet: characterSets.active)
             writer.setStyle(style)
+            // Without autowrap, a wide character that doesn't fit leaves the cursor on the last column, even
+            // on a wide glyph's right half. Reprinting that glyph moves the client's cursor past it, and a
+            // dropped wide character puts it back.
+            if !modes.wraparound && buffer.column == size.columns - 1 { writer.output += "界" }
         } else {
             writer.endTextRun()
         }
@@ -185,8 +189,9 @@ extension Terminal {
         }
 
         // VT marks a row as a continuation only when printing crosses the right edge.
-        // A wide glyph at an empty last column wraps without filling that column. Clear
-        // the temporary glyph on the new row before writing its real contents.
+        // A wide glyph at an empty last column wraps without filling that column. Erase the
+        // new row before writing its real contents, since it holds the temporary glyph and,
+        // if the wrap scrolled, the edge's background.
         private mutating func beginWrappedLine(after row: Row, columns: Int) {
             let edge = row[columns - 1]
             if edge.text.isEmpty && edge.width != 0 {
@@ -204,7 +209,7 @@ extension Terminal {
                 output += "x"
             }
             setRendition(.init())
-            output += "\r" + csi + "2X"
+            output += "\r" + csi + "\(columns)X"
         }
 
         /// Writes SGR 999, which no terminal defines, so it changes neither the style nor a pending wrap. It ends
