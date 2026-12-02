@@ -30,7 +30,7 @@ export function referenceDocument(terminal, fixture, event, previousScreen = und
     const { replies: _, ...expected } = state(terminal, event.name, undefined, '');
     if (previousScreen) {
         const old = state(previousScreen, event.name, undefined, '');
-        assert(old.buffer === 'normal', 'The Bash lifecycle fixture archives the main screen');
+        assert(old.buffer === 'normal', "The Bash lifecycle fixture keeps the previous shell's normal screen");
         const last = old.active.visible.findLastIndex(line => line.wrapped || line.cells.length);
         expected.active.history.unshift(...old.active.history, ...old.active.visible.slice(0, last + 1));
     }

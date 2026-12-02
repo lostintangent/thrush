@@ -120,7 +120,7 @@ struct Reconnect {
         try await session.send(.paste("abcd"))
         try await reject(.text("x"), from: session)
         try await expect(.replaced, from: session)
-        // Replacement archives the main screen, resets shell state and discards held input.
+        // Replacement keeps the previous shell's normal screen in history, resets shell state and discards held input.
         let fresh = await session.snapshot()
         try await expectEqual(session.state, .connected, "The state after replacement")
         try expectEqual(fresh.isAlternate, false, "The alternate screen after replacement")

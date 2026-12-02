@@ -20,7 +20,7 @@ final class WorkflowDriver {
         let error: String?
         let capture: Bool?
         let closed: Bool?
-        let archivedRows: [String]?
+        let previousShellRows: [String]?
     }
     private struct Entry: Codable {
         let name: String, eventIndex: Int
@@ -29,7 +29,7 @@ final class WorkflowDriver {
         let synchronized: Bool, hasPresentationTime: Bool
         let copiedText: String?
         let sameNativeCanvas, sessionClosed: Bool?
-        let archivedRows: [String]?
+        let previousShellRows: [String]?
         /// Whether the iPhone keyboard was up, so the grid fit the canvas above it. Nil on Mac.
         let keyboard: Bool?
     }
@@ -274,7 +274,7 @@ final class WorkflowDriver {
                     lastCheckpoint = expected
                     let captures = state.capture ?? shouldCapture(event.name)
                     if captures { try await capture(entry, closed: state.closed == true) }
-                    if let archived = state.archivedRows { try await readPreviousShell(archived, capturing: captures ? entry : nil) }
+                    if let rows = state.previousShellRows { try await readPreviousShell(rows, capturing: captures ? entry : nil) }
                     if state.closed == true { try await pauseForLifecycleRecording() }
                     let (status, body) = try await request("ack", post: JSONEncoder().encode(entry))
                     guard status == 204 else { throw httpFailure("ack", status, body) }
@@ -352,10 +352,10 @@ final class WorkflowDriver {
                             throw Failure("The native session has an unexpected closed state")
                         }
                     }
-                    if let markers = state.archivedRows {
+                    if let markers = state.previousShellRows {
                         var remaining = markers[...]
                         for row in snapshot.history where row.text == remaining.first { remaining = remaining.dropFirst() }
-                        guard remaining.isEmpty else { throw Failure("The native scrollback lost earlier shell rows") }
+                        guard remaining.isEmpty else { throw Failure("The native scrollback lost the previous shell's rows") }
                     }
                     return Entry(name: expected.name, eventIndex: state.eventIndex, columns: snapshot.size.columns,
                                  rows: snapshot.size.rows, receivedBytes: received,
@@ -363,7 +363,7 @@ final class WorkflowDriver {
                                  acceptedGeneration: accepted.generation, renderedGeneration: frame.generation,
                                  synchronized: snapshot.synchronizedOutputID != nil, hasPresentationTime: lastTimedSubmission == frame.submittedAt,
                                  copiedText: copied, sameNativeCanvas: lifecycle ? true : nil,
-                                 sessionClosed: lifecycle ? session.state == .closed : nil, archivedRows: state.archivedRows,
+                                 sessionClosed: lifecycle ? session.state == .closed : nil, previousShellRows: state.previousShellRows,
                                  keyboard: NativeWorkflowActions.keyboardIsUp(view))
                 } catch {
                     detail = "\(error) (session cursor row \(snapshot.cursorRow), displayed \(accepted?.cursorRow ?? -1), history offset \(view.viewport.offset))"

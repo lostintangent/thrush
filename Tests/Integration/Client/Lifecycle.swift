@@ -77,11 +77,11 @@ struct Lifecycle {
         try await expectEqual(first.nextEvent(), .replaced, "The event after orphan expiry")
         try await expectEqual(first.state, .connected, "The state after replacement")
         guard await tab.state != .closed else { throw Failure("The open tab closed instead of adopting the replacement shell") }
-        let archived = ["history", "one", "two", "shell$"]
+        let previousShell = ["history", "one", "two", "shell$"]
         let fresh = await first.snapshot()
         try expectEqual(fresh.size, size, "The grid after replacement")
         try expectEqual(fresh.palette, palette, "The palette after replacement")
-        try expectEqual(fresh.history.map(\.text), archived, "History after replacement")
+        try expectEqual(fresh.history.map(\.text), previousShell, "History after replacement")
         try expectEqual(fresh.rows.map(\.text), ["", "", ""], "Rows after replacement")
         try expectEqual([fresh.cursorRow, fresh.cursorColumn], [0, 0], "The cursor after replacement")
         try await first.send(.key(.up)) // Immediately accepted on the fresh attachment.
@@ -90,7 +90,7 @@ struct Lifecycle {
         try await checkpoint("replacement-replay")
         try await expectEqual(first.nextEvent(), .replay, "The new shell's in-band replay")
         let repaired = await first.snapshot()
-        try expectEqual(repaired.history.map(\.text), archived, "History after the new shell's replay")
+        try expectEqual(repaired.history.map(\.text), previousShell, "History after the new shell's replay")
         try expectEqual(repaired.rows.map(\.text), ["new$ N", "", ""], "Rows after the new shell's replay")
         try await closeWithPendingRead(first)
         try await checkpoint("closed")

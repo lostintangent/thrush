@@ -38,10 +38,10 @@ export class LiveRun {
     attachments = 0;
     exits = 0;
     explicitCloses = 0;
-    // The native session archives its old main screen only on an unexpected fresh ready.
-    private archiveNextFresh = false;
+    // The native session moves the previous shell's normal screen into history only on an unexpected fresh ready.
+    private expectsReplacement = false;
     private previousScreen?: ReturnType<typeof openReference>;
-    expectReplacement() { this.archiveNextFresh = true; }
+    expectReplacement() { this.expectsReplacement = true; }
     inputBytes = 0;
     outputBytes = 0;
     grid: Grid;
@@ -49,7 +49,7 @@ export class LiveRun {
     readonly wire = { upstreamBinaryFrames: 0, upstreamBinaryBytes: 0, forwardedBinaryFrames: 0,
         forwardedBinaryBytes: 0, replayFrames: 0, replayBytes: 0, synchronizedIntermediateFrames: 0,
         upstreamControls: 0, forwardedControls: 0, clientBinaryFrames: 0, clientControls: 0 };
-    state: { phase: Phase; eventIndex: number; name: string; error?: string; capture?: boolean; closed?: boolean; archivedRows?: string[] } =
+    state: { phase: Phase; eventIndex: number; name: string; error?: string; capture?: boolean; closed?: boolean; previousShellRows?: string[] } =
         { phase: "attaching", eventIndex: -1, name: "" };
     failure?: Error;
     private active?: Link;
@@ -200,10 +200,10 @@ export class LiveRun {
             if (control.type === "ready") {
                 assert(typeof control.resumed === "boolean");
                 this.ready.push(control.resumed);
-                if (this.archiveNextFresh) {
+                if (this.expectsReplacement) {
                     assert.equal(control.resumed, false, "Expected a new PTY after expiry");
                     this.previousScreen = this.reference;
-                    this.archiveNextFresh = false;
+                    this.expectsReplacement = false;
                 } else {
                     this.reference.dispose();
                     if (!control.resumed) {
@@ -305,14 +305,14 @@ export class LiveRun {
         if (!["layout", "resize", "focus"].includes(this.state.phase) || index !== this.state.eventIndex || !same(grid, this.grid)) return false;
         this.accepted = true; this.wake?.(); return true;
     }
-    async checkpoint(index: number, predicate: () => boolean, capture?: boolean, closed = false, archivedRows?: string[]) {
+    async checkpoint(index: number, predicate: () => boolean, capture?: boolean, closed = false, previousShellRows?: string[]) {
         const event = this.fixture.events[index];
         this.phase("playing", index);
         await this.until(predicate, event.name);
         this.phase("checkpoint", index);
         if (capture !== undefined) this.state.capture = capture;
         if (closed) this.state.closed = true;
-        if (archivedRows) this.state.archivedRows = archivedRows;
+        if (previousShellRows) this.state.previousShellRows = previousShellRows;
         this.pendingReference = referenceDocument(this.reference, this.fixture, event, this.previousScreen);
         // Native framebuffer capture can retry for 160 seconds before the view acknowledges.
         await this.until(() => this.accepted, "acknowledgement of " + event.name, 190_000, false);
@@ -329,7 +329,7 @@ export class LiveRun {
         if (this.fixture.name === "live-lifecycle") {
             assert.equal(body.sameNativeCanvas, true, "The native view moved to a different canvas or window");
             assert.equal(body.sessionClosed, this.state.closed ?? false);
-            if (this.state.archivedRows) assert.deepEqual(body.archivedRows, this.state.archivedRows);
+            if (this.state.previousShellRows) assert.deepEqual(body.previousShellRows, this.state.previousShellRows);
         }
         this.acknowledgements.push(body); this.accepted = true; this.wake?.();
         return true;
