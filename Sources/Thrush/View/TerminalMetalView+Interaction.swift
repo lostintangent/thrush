@@ -25,12 +25,28 @@ extension TerminalMetalView {
         selection = viewport.source?.word(row: viewport.top + row, column: column).shifted(by: -viewport.top)
     }
 
+    /// Sends input to the program from the latest. The view keeps Shift-Page Up and Shift-Page Down, which page
+    /// through history.
     func sendInput(_ input: Terminal.Input) {
+        if case .key(.pageUp, .shift) = input { return scrollPage(by: -1) }
+        if case .key(.pageDown, .shift) = input { return scrollPage(by: 1) }
         guard acceptsTerminalInput else { return }
         updateViewport { $0.scrollToLatest() }
         selection = nil
         cursorBlink.restart()
         onInput?(input)
+    }
+
+    /// A page is the drawn rows less one, so the line at the edge stays in view. It's a whole scroll of its own, so
+    /// it ends any scroll in progress first.
+    private func scrollPage(by pages: Int) {
+        #if os(macOS)
+        macInput.endScroll()
+        #else
+        historyScrollView.endScroll()
+        #endif
+        let page = max(1, (snapshot?.size.rows ?? 1) - 1)
+        updateViewport { $0.scroll(by: pages * page * $0.rowHeight) }
     }
 
     /// All native input surfaces use top-left-origin points and the renderer's snapped cell edges, which sit

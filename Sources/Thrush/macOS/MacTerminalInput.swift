@@ -149,16 +149,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         // Give the active input method its navigation, escape and confirmation keys.
         if !hasMarkedText() {
             let modifiers = Self.modifiers(flags)
-            if let key = Self.specialKey(event.keyCode) {
-                if modifiers == .shift, case .pageUp = key {
-                    scrollPage(by: -1)
-                } else if modifiers == .shift, case .pageDown = key {
-                    scrollPage(by: 1)
-                } else if terminal.acceptsTerminalInput {
-                    terminal.sendInput(.key(key, modifiers: modifiers))
-                }
-                return
-            }
+            if let key = Self.specialKey(event.keyCode) { return terminal.sendInput(.key(key, modifiers: modifiers)) }
             guard terminal.acceptsTerminalInput else { return }
             if flags.contains(.control), let text = event.charactersIgnoringModifiers, text.count == 1, let key = text.first {
                 terminal.sendInput(.key(.character(key), modifiers: modifiers))
@@ -675,18 +666,11 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         if ends { endScroll() }
     }
 
-    /// A page is a whole scroll of its own, so it ends any scroll in progress first.
-    private func scrollPage(by pages: Int) {
-        endScroll()
-        let page = max(1, (terminal.snapshot?.size.rows ?? 1) - 1)
-        terminal.updateViewport { $0.scroll(by: pages * page * $0.rowHeight) }
-    }
-
     private func selectionDidChange() {
         NSAccessibility.post(element: self, notification: .selectedTextChanged)
     }
 
-    private func endScroll() {
+    func endScroll() {
         stopResting()
         terminal.updateViewport { $0.endScroll() }
     }

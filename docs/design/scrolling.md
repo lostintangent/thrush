@@ -14,7 +14,7 @@ What the person sees, grouped by who causes the scroll.
 | Trackpad or mouse wheel | The same, from the device's own deltas, on Mac and on iPhone with a pointer. |
 | Scroller or scroll indicator | Dragging it moves through history the same way. |
 | Tapping the status bar on iPhone | The system's animated scroll to the oldest line in history, as in any iOS scroll view. A full-screen program ignores it. |
-| Shift-Page Up or Shift-Page Down on Mac | A page of history. A page is the uncovered rows less one, so the line at the edge stays in view. |
+| Shift-Page Up or Shift-Page Down on a hardware keyboard | A page of history. A page is the uncovered rows less one, so the line at the edge stays in view. |
 | Latest | The system's animated scroll back to the latest, with the cursor in view. Output that arrives during it is in view when it ends. With Reduce Motion on, it jumps. |
 | Typing or pasting away from the latest, while gliding or during Latest's animation | The view jumps to the latest and the input reaches the program at once. |
 | A swipe, wheel or trackpad in a full-screen program | The program scrolls one row per row of travel, with the keyboard up or down, and a swipe's glide keeps scrolling it. The view doesn't move. |
@@ -191,7 +191,7 @@ Each change first notes whether the view holds its place, because a scroll is in
 
 ### The platforms turn native events into verbs
 
-Each adapter turns native points into pixels with `(points × scale).rounded()` and back, so it passes native values straight through.
+Each adapter turns native points into pixels with `(points × scale).rounded()` and back, so it passes native values straight through. Both pass keys to the view, which keeps Shift-Page Up and Shift-Page Down as a page of history. A page is `scroll(by:)` once any scroll in progress, glide included, has ended.
 
 - **iPhone, `PhoneHistoryScrollView`.**
   - A pan, a pointer's scroll, the status bar tap and Latest begin a scroll in the direction of their first travel. A touch during a glide or an animation joins the scroll in progress, so the finger takes over where the text is. While no program takes scrolling, or while one does and the person is reading history, the native extent is the content, and the native offset becomes `scroll(to:)`. The native content height is the latest plus the scroll view's height, with no content inset, so the largest offset is the latest and a short screen after `clear` can't scroll into blank rows. While a taller grid's wait puts the latest above the content's top, the content is the scroll view's height and the offset rests at zero. While a program takes scrolling and the position is on the screen, the native extent is endless, so every gesture's travel reaches the adapter. The extent changes only between scrolls, so mouse reporting turning on mid-swipe waits for the swipe's end, and a scroll down that reaches the screen passes from the next swipe. A scroll moves the position by that travel and stops at the range's edges. `scrollViewWillEndDragging` aims its glide no further than the edge, and a glide that reaches the edge anyway stops there and ends the scroll, so a still view never holds a glide that would swallow the next tap or join the next swipe. A pass sends the travel as `pass`, with the cell under the pan for a program that reports the mouse. Only a scroll in progress moves the position, so UIKit's own offset changes during layout never do.
@@ -205,7 +205,7 @@ Each adapter turns native points into pixels with `(points × scale).rounded()` 
   - A trackpad gesture often begins with no travel, so the adapter holds its began event until the first travel picks scroll or pass, then hands it to the scroll view with that travel when the gesture scrolls. The gesture's momentum keeps its pick. Momentum after a pass begins one with `beginPass()`, and momentum after a scroll joins the scroll view's live scroll, so a flick never splits between history and the program.
   - The clip view follows the position, during a scroll too, so output that drops the oldest history under a scroll leaves the clip view on the same line. While a taller grid's wait puts the latest above the content's top, the document is the clip view's height and the clip view rests at the top. Only an animation toward where a scroll rests moves it on its own, and that animation stops when its scroll ends, so no animation outlives its scroll.
   - A live scroll that ends within half a row of the latest animates the short distance to `resting(at:)` before it ends. The Latest button animates there the same way and ends with `scrollToLatest()`, and jumps with Reduce Motion on.
-  - Shift-Page Up and Shift-Page Down are `scroll(by:)`, which ends any glide in progress first. The scroll view's line scroll is one row, so a wheel click moves a row as it does in other terminals. The inset is always zero, so the screen always fits and a program that takes scrolling gets every scroll.
+  - The scroll view's line scroll is one row, so a wheel click moves a row as it does in other terminals. The inset is always zero, so the screen always fits and a program that takes scrolling gets every scroll.
   - Latest sits at the trailing edge on Auto Layout.
 
 ### The inset

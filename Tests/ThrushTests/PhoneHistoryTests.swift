@@ -118,6 +118,28 @@ import UIKit
     #expect(latest.isHidden)
 }
 
+/// A hardware keyboard's Shift-Page Up and Shift-Page Down page through history, as on Mac, and send nothing.
+@MainActor
+@Test func phoneShiftPageKeysPageHistory() throws {
+    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
+    let window = mountTestView(view)
+    defer { withExtendedLifetime(window) {} }
+    fit(view, rows: 4)
+    var terminal = Terminal(size: .init(columns: 12, rows: 4))
+    _ = terminal.write((1...10).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
+    view.display(terminal)
+    var sent = 0
+    view.onInput = { _ in sent += 1 }
+    func press(_ key: String) throws {
+        let command = try #require(view.phoneInput.keyCommands?.first { $0.input == key && $0.modifierFlags == .shift })
+        _ = view.phoneInput.perform(try #require(command.action), with: command)
+    }
+    try press(UIKeyCommand.inputPageUp)
+    #expect(view.viewport.offset == 3, "A page keeps the line at the edge in view.")
+    try press(UIKeyCommand.inputPageDown)
+    #expect(view.viewport.isAtLatest && sent == 0)
+}
+
 /// The selection can cross both lower corners while someone reads history with the keyboard open.
 @MainActor
 @Test func latestAndBothSelectionHandlesKeepSeparateTouchTargets() throws {
