@@ -50,6 +50,8 @@ ThrushCore holds the parser, terminal, screen, input and replay, and knows nothi
 
 The product is Thrush. The folder, the GitHub repo and anything path-like are lowercase `thrush`.
 
+Thrush serves Mac and iPhone apps, and the iPad isn't a target. The platform folders name the OS, `macOS` and `iOS`, and the types in them name the device they're built for, such as `MacTerminalInput` and `PhoneTerminalInput`.
+
 ## Shipping a change
 
 - Work on `main` in small commits. Stage only the paths you own, because teammates share this working tree.
