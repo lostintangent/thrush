@@ -88,19 +88,21 @@ private func sgrStyle(_ parameters: Parameters) -> Terminal.Style {
     return style
 }
 
-/// Expects stored parameters to read as the reference reads the bytes that arrived.
-private func expectReading(_ stored: Parameters, of header: [UInt8], sourceLocation: SourceLocation = #_sourceLocation) {
-    var stored = stored
+/// Expects each stored parameters to read as the reference reads the header that arrived.
+private func expectReadings(_ storedParameters: [Parameters], of header: [UInt8], sourceLocation: SourceLocation = #_sourceLocation) {
     let reference = Reading(header)
-    let described = Array(stored.description.utf8)
-    #expect(Reading(described) == reference, "compacted \(described.count) bytes", sourceLocation: sourceLocation)
-    #expect(stored.count == reference.parameters.count, sourceLocation: sourceLocation)
-    let values = (0...Parameters.limit + 1).map { stored[$0, default: -1] }
     let expected = (0...Parameters.limit + 1).map { index in
         index < reference.parameters.count && reference.parameters[index] != 0 ? Int(reference.parameters[index]) : -1
     }
-    #expect(values == expected, sourceLocation: sourceLocation)
-    #expect(sgrStyle(stored) == sgrStyle(parameters([ArraySlice(reference.header.utf8)])), sourceLocation: sourceLocation)
+    let style = sgrStyle(parameters([ArraySlice(reference.header.utf8)]))
+    for var stored in storedParameters {
+        let described = Array(stored.description.utf8)
+        #expect(Reading(described) == reference, "compacted \(described.count) bytes", sourceLocation: sourceLocation)
+        #expect(stored.count == reference.parameters.count, sourceLocation: sourceLocation)
+        let values = (0...Parameters.limit + 1).map { stored[$0, default: -1] }
+        #expect(values == expected, sourceLocation: sourceLocation)
+        #expect(sgrStyle(stored) == style, sourceLocation: sourceLocation)
+    }
 }
 
 @Test func parametersReadAsTheyArrivedAtEverySplit() {
@@ -108,11 +110,9 @@ private func expectReading(_ stored: Parameters, of header: [UInt8], sourceLocat
     var headers = (0..<400).map { _ in randomHeader(length: Int.random(in: 0...48, using: &random), using: &random) }
     headers += ["", ";", ":", "0", "00:00", "38:2::255:128:0;1", "2147483647;2147483648;99999999999"].map { Array($0.utf8) }
     for header in headers {
-        for split in 0...header.count {
-            expectReading(parameters([header[..<split], header[split...]]), of: header)
-            expectReading(parameters([header[..<split], header[split...]], followed: false), of: header)
-        }
-        expectReading(parameters([header[...]], byteAtATime: true), of: header)
+        let splits = (0...header.count).map { [header[..<$0], header[$0...]] }
+        let followed = splits.map { parameters($0) }, unfollowed = splits.map { parameters($0, followed: false) }
+        expectReadings(followed + unfollowed + [parameters([header[...]], byteAtATime: true)], of: header)
     }
 }
 
@@ -134,8 +134,6 @@ private func expectReading(_ stored: Parameters, of header: [UInt8], sourceLocat
     ]
     headers += (0..<40).map { _ in randomHeader(length: Int.random(in: 900...4000, using: &random), using: &random) }
     for header in headers {
-        expectReading(parameters([header[...]]), of: header)
-        expectReading(parameters([header[...]], byteAtATime: true), of: header)
         var pieces: [ArraySlice<UInt8>] = []
         var start = 0
         while start < header.count {
@@ -143,6 +141,6 @@ private func expectReading(_ stored: Parameters, of header: [UInt8], sourceLocat
             pieces.append(header[start..<end])
             start = end
         }
-        expectReading(parameters(pieces), of: header)
+        expectReadings([parameters([header[...]]), parameters([header[...]], byteAtATime: true), parameters(pieces)], of: header)
     }
 }

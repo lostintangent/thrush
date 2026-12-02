@@ -365,15 +365,14 @@ private func checkReplay(of text: String, columns: Int) -> String {
     }
 }
 
-@Test func partialControlStringsKeepTheirLengthLimit() {
-    // Each start is filled to exactly the limit, so one more character makes it overlong.
-    for (start, length, end) in [("\u{1b}]10;?;?;", 4, "!\u{07}"), ("\u{1b}P$q", 0, "!\u{1b}\\")] {
-        var original = Terminal(size: .init(columns: 4, rows: 2))
-        _ = original.write(start.utf8)
-        _ = original.write(Array(repeating: UInt8(ascii: "x"), count: 10_000_000 - length))
-        var resumed = Terminal(size: original.size)
-        #expect(resumed.write(original.replay()).isEmpty)
-        #expect(original.write(Array(end.utf8)).isEmpty)
-        #expect(resumed.write(Array(end.utf8)).isEmpty)
-    }
+@Test(arguments: [("\u{1b}]10;?;?;", 4, "!\u{07}"), ("\u{1b}P$q", 0, "!\u{1b}\\")])
+func partialControlStringsKeepTheirLengthLimit(start: String, length: Int, end: String) {
+    // The start is filled to exactly the limit, so one more character makes it overlong.
+    var original = Terminal(size: .init(columns: 4, rows: 2))
+    _ = original.write(start.utf8)
+    _ = original.write(Array(repeating: UInt8(ascii: "x"), count: 10_000_000 - length))
+    var resumed = Terminal(size: original.size)
+    #expect(resumed.write(original.replay()).isEmpty)
+    #expect(original.write(Array(end.utf8)).isEmpty)
+    #expect(resumed.write(Array(end.utf8)).isEmpty)
 }
