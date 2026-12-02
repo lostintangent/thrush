@@ -6,9 +6,10 @@ import UIKit
 
 extension AppBenchmark {
     /// The keyboard hiding and rising under a prompt on the last row and under an agent's footer, with the
-    /// server's answer to the resize landing partway through the motion and after it, sampled at 120 Hz from
-    /// what Core Animation presents. The software keyboard moves first, and under the prompt the app also turns the
-    /// key row off and on over it, which raises the key row from the keyboard's top. Then the key row moves alone,
+    /// server's answer to the resize landing partway through the motion and after it, sampled from what Core
+    /// Animation presents after each of its commits, at least 120 times a second. The software keyboard moves
+    /// first, and under the prompt the app also turns the key row off over it, which takes the key row away at
+    /// once, and on, which raises it from the keyboard's top. Then the key row moves alone,
     /// as it does with a hardware keyboard connected. The cursor's row must cover the same fraction of its way as
     /// the key row at every frame, even when the views around the terminal lay out again partway through, as output
     /// arriving makes them, and the answer must move nothing. Each motion must send the server one resize, before
@@ -107,7 +108,7 @@ extension AppBenchmark.Keyboard {
                         var sampled = try await hideAndShow(view, screen: screen, answer: answer,
                                                             hardwareKeyboard: hardwareKeyboard)
                         if screen == "prompt", !hardwareKeyboard {
-                            sampled.append(try await keyRowOn(view, screen: screen, answer: answer))
+                            sampled += try await turnKeyRowOffAndOn(view, screen: screen, answer: answer)
                         }
                         let missed = sampled.filter { !$0.answerLanded }
                         guard attempt < attempts, !missed.isEmpty,
@@ -186,9 +187,11 @@ extension AppBenchmark.Keyboard {
                 motion(screen: screen, keyboard: "show", hardwareKeyboard: hardwareKeyboard, answer: answer, sampled: shown)]
     }
 
-    /// The app turning the key row off over the software keyboard, and then on, which UIKit raises from the
-    /// keyboard's top. Only turning it on is sampled.
-    @MainActor private static func keyRowOn(_ view: TerminalMetalView, screen: String, answer: String) async throws -> Motion {
+    /// The app turning the key row off over the software keyboard, which UIKit takes away at once, and then on,
+    /// which UIKit raises from the keyboard's top. Turning it off has no motion for the answer to land in, so it's
+    /// sampled only with the answer after, and the row must drop in the frame the key row leaves.
+    @MainActor private static func turnKeyRowOffAndOn(_ view: TerminalMetalView, screen: String,
+                                                      answer: String) async throws -> [Motion] {
         guard let input = view.subviews.first(where: \.isFirstResponder), let accessory = input.inputAccessoryView,
               let window = accessory.window, let scene = window.windowScene?.coordinateSpace,
               let rows = view.gridSize?.rows else {
@@ -196,28 +199,46 @@ extension AppBenchmark.Keyboard {
         }
         // The key row sits on the keyboard, so its bottom is the keyboard's top.
         let keyboardTop = window.convert(accessory.convert(accessory.bounds, to: window), to: scene).maxY
-        view.showsKeyRow = false
+        var motions: [Motion] = []
+        if answer == "after" {
+            let hidden = try await sample(view, accessory: accessory, keyboardTop: keyboardTop) { view.showsKeyRow = false }
+            motions.append(motion(screen: screen, keyboard: "key row off", hardwareKeyboard: false, answer: answer,
+                                  sampled: hidden))
+        } else {
+            view.showsKeyRow = false
+        }
         try await settle(view, until: "the terminal shows the grid the key row's leaving published") {
             accessory.window == nil && view.gridSize?.rows != rows && view.snapshot?.size == view.gridSize
         }
-        let shown = try await sample(view, accessory: accessory, keyRowStart: keyboardTop) { view.showsKeyRow = true }
-        return motion(screen: screen, keyboard: "key row on", hardwareKeyboard: false, answer: answer, sampled: shown)
+        let shown = try await sample(view, accessory: accessory, keyboardTop: keyboardTop) { view.showsKeyRow = true }
+        motions.append(motion(screen: screen, keyboard: "key row on", hardwareKeyboard: false, answer: answer, sampled: shown))
+        return motions
     }
 
     /// Samples from the change until the key row has moved and the drawing shows the grid the change published,
     /// and then the key row, the row and the grid have been still for 100 ms. At the first frame the key row has
-    /// moved, the terminal and the views around it lay out again. Until the key row first joins the keyboard's
-    /// window it's at its start, the screen's bottom unless the caller knows better. Returns the frames and the
-    /// seconds from the change until each grid the terminal published.
-    @MainActor private static func sample(_ view: TerminalMetalView, accessory: UIView, keyRowStart: Double? = nil,
+    /// moved, the terminal and the views around it lay out again. While the key row is out of the keyboard's window
+    /// it's at the screen's bottom, or at the keyboard's top when the app turns it on or off over the keyboard.
+    /// Returns the frames and the seconds from the change until each grid the terminal published.
+    @MainActor private static func sample(_ view: TerminalMetalView, accessory: UIView, keyboardTop: Double? = nil,
                                           change: () -> Void) async throws -> (frames: [Frame], resizes: [Double]) {
         guard let window = view.window, let rows = view.gridSize?.rows, let screen = view.viewport.source,
               let rect = view.cursorCellFrameInWindow.map({ view.convert($0, from: window) }) else {
             throw Failure("The cursor isn't on screen before the keyboard moves.")
         }
-        let sampler = Sampler(view: view, row: rect, screen: screen, accessory: accessory, keyRowStart: keyRowStart)
+        let sampler = Sampler(view: view, row: rect, screen: screen, accessory: accessory, keyboardTop: keyboardTop)
+        // UIKit can take the key row out of its window in a turn of the run loop before the timer fires in it, and
+        // the screen shows that only with the turn's other changes, once Core Animation commits them as the run loop
+        // is about to wait. So the frames are read just after that commit, which runs at order 2,000,000, and the
+        // timer wakes the run loop 120 times a second.
+        let committed = CFRunLoopObserverCreateWithHandler(
+            nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue, true, 2_000_001
+        ) { _, _ in
+            MainActor.assumeIsolated { sampler.record() }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), committed, .commonModes)
         let timer = Timer(timeInterval: interval, repeats: true) { _ in
-            MainActor.assumeIsolated { sampler.sample() }
+            MainActor.assumeIsolated { sampler.tick() }
         }
         RunLoop.main.add(timer, forMode: .common)
         let submitted = view.onFrameSubmitted
@@ -233,6 +254,7 @@ extension AppBenchmark.Keyboard {
         window.layer.addSublayer(sampler.marker)
         defer {
             timer.invalidate()
+            CFRunLoopObserverInvalidate(committed)
             view.onFrameSubmitted = submitted
             view.onGridSizeChange = published
             sampler.marker.removeFromSuperlayer()
@@ -267,9 +289,8 @@ extension AppBenchmark.Keyboard {
         let row: CGRect
         let screen: Terminal.Snapshot
         let accessory: UIView
-        /// Where the key row is until it first joins the keyboard's window, in scene points.
-        let keyRowStart: Double?
-        var joined = false
+        /// Where the key row is while it's out of the keyboard's window, in scene points.
+        let keyboardTop: Double?
         /// The screen the presented frame drew and where its cells sit, in pixels.
         var drawn: (size: Terminal.Size, cells: CGRect)?
         /// Frames submitted since that present with Core Animation's transaction, and how many there have been.
@@ -286,12 +307,12 @@ extension AppBenchmark.Keyboard {
         var ticks = 0
         var laidOut = false
 
-        init(view: TerminalMetalView, row: CGRect, screen: Terminal.Snapshot, accessory: UIView, keyRowStart: Double?) {
+        init(view: TerminalMetalView, row: CGRect, screen: Terminal.Snapshot, accessory: UIView, keyboardTop: Double?) {
             self.view = view
             self.row = row
             self.screen = screen
             self.accessory = accessory
-            self.keyRowStart = keyRowStart
+            self.keyboardTop = keyboardTop
         }
 
         func submit(_ size: Terminal.Size, _ cells: CGRect) {
@@ -323,9 +344,8 @@ extension AppBenchmark.Keyboard {
                           width: row.width, height: height / scale)
         }
 
-        func sample() {
+        func tick() {
             ticks += 1
-            record()
             // Only the timer lays out, because a layout inside the view's drawing could draw again.
             if !laidOut, let window = view.window, let first = frames.first, frames.last?.keyRowTop != first.keyRowTop {
                 laidOut = true
@@ -350,9 +370,8 @@ extension AppBenchmark.Keyboard {
             // keyboard's window once it has left the screen.
             let bottom = scene.bounds.maxY
             let keyRowTop = accessory.window.map { min(bottom, presented(accessory.layer, accessory.bounds, in: $0).minY) }
-            if keyRowTop != nil { joined = true }
             frames.append(Frame(time: CACurrentMediaTime() - start,
-                                keyRowTop: keyRowTop ?? (joined ? bottom : keyRowStart ?? bottom),
+                                keyRowTop: keyRowTop ?? keyboardTop ?? bottom,
                                 rowBottom: presented(view.layer, drawnRow, in: window).maxY,
                                 rows: drawn?.size.rows ?? screen.size.rows))
         }

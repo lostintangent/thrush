@@ -11,7 +11,8 @@ import UIKit
 /// then typing sends keys through the sample's window to the mock server's prompt test and times each
 /// echo to the screen. On iPhone the keyboard then hides and rises under a prompt and an agent's footer, with
 /// the server's answer to each resize landing partway through the motion and after it, the app turns the key row
-/// on over the keyboard under the prompt, and the key row hides and rises alone with a hardware keyboard connected.
+/// off and on over the keyboard under the prompt, and the key row hides and rises alone with a hardware keyboard
+/// connected.
 /// Counts that break a renderer promise fail the run, and so does a row that leaves the key row's path or a
 /// keyboard motion that doesn't send one resize before the key row starts moving.
 /// Timings are only reported.
@@ -200,7 +201,7 @@ extension AppBenchmark.Report {
         ])
         if let keyboard {
             let points = { (value: Double) in String(format: "%.2f", value) }
-            lines += [""] + Self.aligned([["Keyboard at 120 Hz", "answer", "frames", "resize at ms", "key row moves ms",
+            lines += [""] + Self.aligned([["Keyboard", "answer", "frames", "resize at ms", "key row moves ms",
                                            "answer at ms", "gap at start pt", "gap at end pt", "off the key row's path pt",
                                            "under the key row pt"]]
                 + keyboard.motions.map { motion in
