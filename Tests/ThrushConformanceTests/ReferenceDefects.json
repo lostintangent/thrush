@@ -616,6 +616,17 @@
       }
     ]
   },
+  "multiplexers program": {
+    "reason": "tmux leaves the alternate screen at 100×30, the terminal shrinks to 80×24, and then GNU screen enters it. The reference keeps the alternate screen's 30 rows from before the shrink, so GNU screen's output scrolls 6 of them into the alternate screen's history. A replay can't give the alternate screen history, so Thrush keeps none there, and rows that scroll off its top are gone. The screen GNU screen draws matches.",
+    "differences": [
+      {
+        "checkpoint": "screen regions",
+        "path": "active.history.count",
+        "reference": "6",
+        "thrush": "0"
+      }
+    ]
+  },
   "neovim program": {
     "reason": "Neovim asks which modes, underline styles, keyboard flags and capabilities the terminal knows, as in DECRQM ?2031, DECRQSS m · after a rendition, kitty keyboard query and XTGETTCAP Ms. The reference doesn't know mode 2031 or the kitty keyboard protocol, always reports the default rendition and answers no capability names. Thrush answers 2, since it sends dark and light appearance reports, reports the curly underline Neovim set, answers keyboard flags 0 and answers Ms, so Neovim could turn on appearance reports, push keyboard flags and copy its yanks to the pasteboard.",
     "differences": [
@@ -1542,6 +1553,17 @@
         "path": "links[1]",
         "reference": "\";\"",
         "thrush": "\";;→\""
+      }
+    ]
+  },
+  "stream 228": {
+    "reason": "The stream shrinks the terminal from 40×10 to 19×3 on the normal screen, then enters the alternate screen and scrolls it. The reference keeps the alternate screen's 10 rows from before the shrink, so 2 rows scroll into the alternate screen's history. A replay can't give the alternate screen history, so Thrush keeps none there, and rows that scroll off its top are gone. The screen matches.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.history.count",
+        "reference": "2",
+        "thrush": "0"
       }
     ]
   },

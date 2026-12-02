@@ -61,14 +61,7 @@ extension Terminal.Buffer {
         base += moved
         row -= moved
         if newSize.rows > oldSize.rows {
-            for _ in 0..<(newSize.rows - oldSize.rows + moved) {
-                // On an alternate buffer with surplus capacity, the reference's intermediate
-                // circular list can already be full before it adjusts to the new row count.
-                if alternate, lines.count == max(oldSize.rows + history.capacity, newSize.rows) {
-                    lines.removeFirst()
-                }
-                lines.append(blank)
-            }
+            lines.append(contentsOf: repeatElement(blank, count: newSize.rows - oldSize.rows + moved))
         } else {
             lines.removeLast(oldSize.rows - newSize.rows - moved)
         }
@@ -102,11 +95,9 @@ extension Terminal.Buffer {
             }
         }
 
-        // A previously inactive alternate buffer may report a history row but omit the last
-        // viewport slot after a height change. Materialize that missing display row as a blank.
-        let required = newSize.rows + (alternate ? base : 0)
-        if lines.count < required {
-            lines.append(contentsOf: repeatElement(blank, count: required - lines.count))
+        // Widening can join more rows than history holds, and blank rows fill the screen below them.
+        if lines.count < newSize.rows {
+            lines.append(contentsOf: repeatElement(blank, count: newSize.rows - lines.count))
         }
         // Distinct row generations let a renderer recognize moving lines after the next scroll.
         for index in lines.indices {
@@ -114,9 +105,8 @@ extension Terminal.Buffer {
             lines[index].generation = revision
         }
         let historyEnd = lines.count - newSize.rows
-        let retained = alternate ? base : historyLimit
-        history = Terminal.History(capacity: retained)
-        for var line in lines[max(0, historyEnd - retained)..<historyEnd] { history.append(&line) }
+        history = Terminal.History(capacity: historyLimit)
+        for var line in lines[max(0, historyEnd - historyLimit)..<historyEnd] { history.append(&line) }
         rows = Array(lines[historyEnd...])
         head = 0
         size = newSize

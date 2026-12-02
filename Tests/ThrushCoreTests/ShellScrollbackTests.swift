@@ -144,7 +144,7 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
 
 /// A view puts the old grid where the resized screen will show its rows, by the rule the resize follows, so the
 /// resized screen's top row is the old row that many rows below the old screen's top. A taller grid pulls back
-/// only a cursor's own shell's history, and on the alternate screen only the rows its page scrolled off.
+/// only a cursor's own shell's history, and none on the alternate screen.
 @Test func resizeMovesRowsByTheRuleAViewFollows() {
     let size = Terminal.Size(columns: 10, rows: 8)
     func shell(_ lines: Int, prefix: String = "L", then: String = "") -> Terminal {
@@ -155,9 +155,6 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
     var earlierShell = shell(20)
     earlierShell.startNewShell(at: size)
     _ = earlierShell.write((1...10).map { "M\($0)" }.joined(separator: "\r\n").utf8)
-    var scrolledPage = shell(20)
-    scrolledPage.resize(to: .init(columns: 10, rows: 5))
-    _ = scrolledPage.write(("\u{1b}[?1049h" + (1...9).map { "A\($0)" }.joined(separator: "\r\n")).utf8)
     let rows = [2, 5, 10, 13]
     let cases: [(name: String, terminal: Terminal, moved: [Int])] = [
         ("no history", shell(8), [6, 3, 0, 0]),
@@ -167,7 +164,6 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
         ("cursor on the top row", shell(20, then: "\u{1b}[H"), [0, 0, 0, 0]),
         ("after an earlier shell", earlierShell, [6, 3, -2, -2]),
         ("alternate page", shell(20, then: "\u{1b}[?1049h" + (1...8).map { "A\($0)" }.joined(separator: "\r\n")), [6, 3, 0, 0]),
-        ("alternate page that scrolled", scrolledPage, [3, 0, -3, -3]),
     ]
     for item in cases {
         let before = item.terminal.snapshot()

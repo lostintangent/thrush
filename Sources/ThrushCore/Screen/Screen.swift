@@ -105,9 +105,8 @@ extension Terminal {
 
         /// Shows the rows `offset` rows above the screen's top, with `above` and `below` them as many more, in
         /// the same immutable generation, so a view can draw what a scroll, a taller canvas or a resize's wait
-        /// brings into view before the program answers. Above the screen are the rows the snapshot keeps:
-        /// history, or the rows a full-screen program's page scrolled off. Blank rows stand in for rows it
-        /// doesn't have. The size stays the program's, and the live case shares its row array.
+        /// brings into view before the program answers. Above the screen is history, and blank rows stand in
+        /// for rows it doesn't have. The size stays the program's, and the live case shares its row array.
         package func viewport(rowsFromBottom offset: Int, above: Int = 0, below: Int = 0) -> Self {
             let first = history.count - min(max(0, offset), history.count) - above
             guard first != history.count || below > 0 else { return self }
@@ -186,11 +185,10 @@ extension Terminal {
         var scrollRegion: ClosedRange<Int>
         let alternate: Bool
 
-        init(size: Size, alternate: Bool = false, generation: UInt64 = 0, style: Style = .init(),
-             historyCapacity: Int = History.limit) {
+        init(size: Size, alternate: Bool = false, generation: UInt64 = 0, style: Style = .init()) {
             self.size = size
             self.alternate = alternate
-            history = History(capacity: historyCapacity)
+            history = History(capacity: alternate ? 0 : History.limit)
             rows = Array(repeating: Row(columns: size.columns, generation: generation, style: style), count: size.rows)
             tabs = TabStops(columns: size.columns)
             scrollRegion = 0...(size.rows - 1)
@@ -279,8 +277,6 @@ extension Terminal {
         // Both buffers and every shell in history share one table, so a style's link means the same
         // wherever its row goes.
         private(set) var links = Links()
-        // The reference retains its empty alternate buffer’s row capacity across an inactive shrink.
-        private var alternateCapacity: Int
         private var revision: UInt64 = 0
 
         var row: Int { active.row }
@@ -316,7 +312,6 @@ extension Terminal {
         init(size: Size, generation: UInt64 = 0) {
             revision = generation
             active = Buffer(size: size, generation: generation)
-            alternateCapacity = size.rows
         }
 
         func startingShell(at size: Size, includingCurrentShell: Bool) -> Self {
@@ -377,11 +372,9 @@ extension Terminal {
             if enabled {
                 normalWhileAlternate = active
                 revision &+= 1
-                active = Buffer(size: size, alternate: true, generation: revision, style: style.eraseStyle,
-                                historyCapacity: max(0, alternateCapacity - size.rows))
+                active = Buffer(size: size, alternate: true, generation: revision, style: style.eraseStyle)
                 active.saved = alternateSaved
             } else if let normalWhileAlternate {
-                alternateCapacity = size.rows
                 alternateSaved = active.saved
                 active = normalWhileAlternate
                 self.normalWhileAlternate = nil
@@ -397,7 +390,6 @@ extension Terminal {
             active = Buffer(size: size, generation: revision)
             normalWhileAlternate = nil
             alternateSaved = SavedCursor()
-            alternateCapacity = size.rows
             links = Links()
         }
 
@@ -589,7 +581,6 @@ extension Terminal {
 
         mutating func resize(to size: Size) {
             guard size != active.size else { return }
-            alternateCapacity = isAlternate ? size.rows : max(alternateCapacity, size.rows)
             active.resize(to: size, revision: &revision)
             normalWhileAlternate?.resize(to: size, revision: &revision)
         }

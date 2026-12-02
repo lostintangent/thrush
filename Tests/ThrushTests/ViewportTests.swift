@@ -479,18 +479,15 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     }
 }
 
-@Test func aTallerGridsWaitShowsTheRowsLessScrolledOffItsPage() {
-    // less starts with the keyboard up, on a shorter grid than the shell has had, and scrolls 5 rows off its page.
-    var terminal = shell(rows: 40)
-    terminal.resize(to: .init(columns: 20, rows: 21))
+@Test func aTallerGridsWaitAddsBlankRowsBelowAFullScreenPage() {
+    // less starts with the keyboard up and scrolls 5 rows off its page, which a taller grid can't pull back.
+    var terminal = shell()
     _ = terminal.write("\u{1b}[?1049h\u{1b}[H".utf8)
     _ = terminal.write((0..<26).map { "page \($0)" }.joined(separator: "\r\n").utf8)
     var viewport = phone(terminal)
-    #expect(viewport.isAtLatest && viewport.shown.first == "page 5")
-    #expect(viewport.range(programTakesScrolling: false) == 0...0, "The view never scrolls to the rows off the page.")
     viewport.cover(0)
     #expect(viewport.isAtLatest && viewport.lift == 0)
-    #expect(viewport.shown == (0..<26).map { "page \($0)" } + Array(repeating: "", count: 14))
+    #expect(viewport.shown == (5..<26).map { "page \($0)" } + Array(repeating: "", count: 19))
     let shown = viewport.shown
     viewport.answer(&terminal)
     #expect(viewport.isAtLatest && viewport.position == 0 && viewport.shown == shown)

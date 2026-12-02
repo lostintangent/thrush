@@ -41,42 +41,6 @@ import ThrushFixtures
     #expect(reset.rows.allSatisfy { $0.generation > drawn })
 }
 
-@Test func alternateResizeMaterializesAMissingRowAndErasePreservesHistory() {
-    let size = Terminal.Size(columns: 2, rows: 3)
-    var terminal = Terminal(size: size)
-    terminal.resize(to: .init(columns: 2, rows: 2))
-    _ = terminal.write("\u{1b}[?1049hA\r\nB\r\nC\u{1b}[H".utf8)
-    let beforeGrow = terminal.snapshot()
-    #expect(beforeGrow.history.map(\.text) == ["A"])
-    #expect(beforeGrow.rows.map(\.text) == ["B", "C"])
-
-    // Shrinking the alternate screen retains B above the viewport and exposes only two rows below it.
-    // Its next physical slot aliases B. Thrush supplies an ordinary blank row there.
-    terminal.resize(to: size)
-    let grown = terminal.snapshot()
-    #expect(grown.size == size)
-    #expect(grown.isAlternate)
-    #expect(grown.cursorRow == 0)
-    #expect(grown.cursorColumn == 0)
-    #expect(grown.history.map(\.text) == ["B"])
-    #expect(grown.rows.map(\.text) == ["C", "", ""])
-    #expect(grown.rows.allSatisfy { !$0.isWrapped })
-    let missing = grown.rows[2]
-    for column in 0..<size.columns {
-        #expect(missing[column] == Terminal.Cell(text: "", width: 1, style: .init()))
-    }
-
-    _ = terminal.write("\u{1b}[2J".utf8)
-    let erased = terminal.snapshot()
-    #expect(erased.history.map(\.text) == ["B"])
-    #expect(erased.rows.map(\.text) == ["", "", ""])
-    #expect(erased.cursorRow == 0)
-    #expect(erased.cursorColumn == 0)
-    #expect(grown.rows[0].text == "C")
-    #expect(beforeGrow.history.map(\.text) == ["A"])
-    #expect(beforeGrow.rows.map(\.text) == ["B", "C"])
-}
-
 @Test func switchingPaletteReusesStyledCellsAndPreservesPreviousFrame() {
     var terminal = Terminal(size: .init(columns: 4, rows: 2))
     _ = terminal.write("A\u{1b}[31mB\u{1b}[38;2;12;34;56mC".utf8)
@@ -293,28 +257,17 @@ func narrowingThroughAWideGlyphBlanksIt(screen: String) {
     #expect(resting.cursorRow == 3 && resting.size == held.size)
 }
 
-@Test func extendedViewportShowsTheRowsAnAlternatePageScrolledOff() {
-    // Shrinking on the normal screen leaves the alternate screen room to scroll rows into its history.
+@Test func alternateScreenKeepsNoHistoryAfterTheNormalScreenShrinks() {
     var terminal = Terminal(size: .init(columns: 8, rows: 6))
     terminal.resize(to: .init(columns: 8, rows: 3))
     _ = terminal.write("\u{1b}[?1049h".utf8)
     _ = terminal.write((1...5).map { "alt \($0)" }.joined(separator: "\r\n").utf8)
     let alternate = terminal.snapshot()
-    #expect(alternate.isAlternate && alternate.history.map(\.text) == ["alt 1", "alt 2"])
+    #expect(alternate.history.isEmpty && alternate.rows.map(\.text) == ["alt 3", "alt 4", "alt 5"])
 
-    let extended = alternate.viewport(rowsFromBottom: 0, above: 1, below: 3)
-    #expect(extended.rows.map(\.text) == ["alt 2", "alt 3", "alt 4", "alt 5", "", "", ""])
-    #expect(extended.cursorRow == alternate.cursorRow + 1 && extended.cursorVisible)
-
-    // Blank rows stand in above the rows the page kept, the same as above the oldest history.
-    let resting = alternate.viewport(rowsFromBottom: 2, above: 1, below: 1)
-    #expect(resting.rows.map(\.text) == ["", "alt 1", "alt 2", "alt 3", "alt 4"])
-    #expect(resting.cursorRow == alternate.cursorRow + 3 && !resting.cursorVisible)
-
-    // A taller grid pulls the same rows back above a cursor on the bottom row.
+    // A taller grid adds blank rows below a cursor on the bottom row, with no history to pull back.
     terminal.resize(to: .init(columns: 8, rows: 5))
-    #expect(terminal.snapshot().rows.map(\.text) == alternate.viewport(rowsFromBottom: 2).rows.map(\.text)
-                + ["alt 4", "alt 5"])
+    #expect(terminal.snapshot().rows.map(\.text) == ["alt 3", "alt 4", "alt 5", "", ""])
 }
 
 @Test func heldSnapshotKeepsRowsAndCursorAcrossEditsAndScroll() {
