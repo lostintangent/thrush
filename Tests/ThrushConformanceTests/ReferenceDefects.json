@@ -958,27 +958,9 @@
     "differences": [
       {
         "checkpoint": "end",
-        "path": "active.visible[3][1]",
-        "reference": "\"a\" {fg=11 bold underline underlineColor=9}",
-        "thrush": "\"a\" {fg=11 bold underline}"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[4][4]",
+        "path": "active.visible[4][7]",
         "reference": "\"→\" {fg=11 bold underline underlineColor=9}",
         "thrush": "\"→\" {fg=11 bold underline}"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[6][0]",
-        "reference": "\"t\" {fg=11 bold underline underlineColor=9}",
-        "thrush": "\"t\" {fg=11 bold underline}"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[7][8]",
-        "reference": "\"\\u{200D}\" width 0 {fg=11 bold underline underlineColor=9}",
-        "thrush": "\"\\u{200D}\" width 0 {fg=11 bold underline}"
       }
     ]
   },
@@ -994,14 +976,8 @@
     ]
   },
   "stream 110": {
-    "reason": "The stream restores the cursor while a link is open, so the reference drops the link from the text that follows, as in OSC 8 · then DECRC, and it erases the row the link opened on, so the reference forgets its target, as in OSC 8 · then ED 2.",
+    "reason": "The stream restores the cursor while a link is open, so the reference drops the link from the text that follows, as in OSC 8 · then DECRC. Thrush keeps the open link.",
     "differences": [
-      {
-        "checkpoint": "middle",
-        "path": "links[1]",
-        "reference": "\";\"",
-        "thrush": "\";;thrush$\""
-      },
       {
         "checkpoint": "end",
         "path": "active.visible[0][0]",
@@ -1024,40 +1000,6 @@
         "path": "active.visible[4][1]",
         "reference": "\"g\" {fg=1 italic underline=2 underlineColor=9 overline}",
         "thrush": "\"g\" {fg=1 italic underline=2 overline}"
-      }
-    ]
-  },
-  "stream 114": {
-    "reason": "The stream restores the cursor while a link is open, so the reference drops the link from the text that follows, as in OSC 8 · then DECRC. Thrush keeps the open link.",
-    "differences": [
-      {
-        "checkpoint": "middle",
-        "path": "active.visible[0][0]",
-        "reference": "\"x\"",
-        "thrush": "\"x\" {link=1}"
-      },
-      {
-        "checkpoint": "middle",
-        "path": "active.visible[1][0]",
-        "reference": "\"x\"",
-        "thrush": "\"x\" {link=1}"
-      },
-      {
-        "checkpoint": "middle",
-        "path": "active.visible[2][0]",
-        "reference": "\" \" {fg=196}",
-        "thrush": "\" \" {fg=196 link=1}"
-      }
-    ]
-  },
-  "stream 116": {
-    "reason": "The stream erases or deletes the row a link opened on while the link is still open, so the reference forgets its target, as in OSC 8 · then ED 2. Thrush keeps the target while the pen or any cell uses it.",
-    "differences": [
-      {
-        "checkpoint": "end",
-        "path": "links[1]",
-        "reference": "\";\"",
-        "thrush": "\";;git\""
       }
     ]
   },
@@ -1088,13 +1030,13 @@
     "differences": [
       {
         "checkpoint": "middle",
-        "path": "active.visible[1][5]",
+        "path": "active.visible[2][0]",
         "reference": "\"👩\" width 2 {blink}",
         "thrush": "\"👩‍\" width 2 {blink}"
       },
       {
         "checkpoint": "end",
-        "path": "active.visible[0][5]",
+        "path": "active.visible[1][0]",
         "reference": "\"👩\" width 2 {blink}",
         "thrush": "\"👩‍\" width 2 {blink}"
       }
@@ -1111,15 +1053,20 @@
       }
     ]
   },
-  "stream 150": {
-    "reason": "The stream restores the cursor while a link is open, so the reference drops the link from the text that follows, as in OSC 8 · then DECRC. Thrush keeps the open link.",
+  "stream 143": {
+    "reason": "The stream erases or deletes the row a link opened on while the link is still open, so the reference forgets its target, as in OSC 8 · then ED 2. Thrush keeps the target while the pen or any cell uses it.",
     "differences": [
       {
         "checkpoint": "end",
-        "path": "active.history[0][0]",
-        "reference": "\"x\"",
-        "thrush": "\"x\" {link=1}"
-      },
+        "path": "links[1]",
+        "reference": "\";\"",
+        "thrush": "\";;warning\""
+      }
+    ]
+  },
+  "stream 150": {
+    "reason": "The stream restores the cursor while a link is open, so the reference drops the link from the text that follows, as in OSC 8 · then DECRC. Thrush keeps the open link.",
+    "differences": [
       {
         "checkpoint": "end",
         "path": "active.visible[0][0]",
@@ -1128,15 +1075,15 @@
       },
       {
         "checkpoint": "end",
-        "path": "active.visible[8][39]",
-        "reference": "\"±\" {bg=2 link=1}",
-        "thrush": "\"±\" {bg=2 link=2}"
+        "path": "active.visible[1][0]",
+        "reference": "\"x\"",
+        "thrush": "\"x\" {link=1}"
       },
       {
         "checkpoint": "end",
         "path": "active.visible[9][0]",
-        "reference": "\" \" {bg=2 link=1}",
-        "thrush": "\" \" {bg=2 link=2}"
+        "reference": "\"w\" {bg=2 link=1}",
+        "thrush": "\"w\" {bg=2 link=2}"
       },
       {
         "checkpoint": "end",
@@ -1152,31 +1099,31 @@
       }
     ]
   },
-  "stream 154": {
-    "reason": "The stream erases or deletes the row a link opened on while the link is still open, so the reference forgets its target, as in OSC 8 · then ED 2. Thrush keeps the target while the pen or any cell uses it.",
-    "differences": [
-      {
-        "checkpoint": "end",
-        "path": "links[1]",
-        "reference": "\";\"",
-        "thrush": "\";;…\""
-      }
-    ]
-  },
   "stream 174": {
     "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again.",
     "differences": [
       {
         "checkpoint": "end",
-        "path": "active.visible[0][0]",
-        "reference": "\"█\" {fg=11 bold underline=3 underlineColor=#ffffff inverse invisible}",
-        "thrush": "\"█\" {fg=11 bold underline=3 inverse invisible}"
-      },
-      {
-        "checkpoint": "end",
         "path": "active.visible[3][3]",
         "reference": "\"4\" {fg=11 bold underline=3 underlineColor=#ffffff inverse invisible}",
         "thrush": "\"4\" {fg=11 bold underline=3 inverse invisible}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[4][7]",
+        "reference": "\"█\" {fg=11 bold underline=3 underlineColor=#ffffff inverse invisible}",
+        "thrush": "\"█\" {fg=11 bold underline=3 inverse invisible}"
+      }
+    ]
+  },
+  "stream 181": {
+    "reason": "With autowrap off, a wide character at the last column doesn't print. The reference then joins the zero-width joiner that followed it to the cell before the cursor and makes that cell two columns wide, so the next character erases the cell in the current rendition. Thrush leaves the cell's width and rendition as they were.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3][11]",
+        "reference": "empty {fg=1 dim underline=2}",
+        "thrush": "\"\\u{200D}\""
       }
     ]
   },
@@ -1185,7 +1132,7 @@
     "differences": [
       {
         "checkpoint": "end",
-        "path": "active.visible[7][1]",
+        "path": "active.visible[7][0]",
         "reference": "\"x\" {bg=22 underline underlineColor=#ffffff}",
         "thrush": "\"x\" {bg=22 underline}"
       }
@@ -1199,6 +1146,17 @@
         "path": "replies",
         "reference": "ESCP1$r0m ESC\\",
         "thrush": "ESCP1$r0;53;38;5;196m ESC\\"
+      }
+    ]
+  },
+  "stream 192": {
+    "reason": "The stream erases or deletes the row a link opened on while the link is still open, so the reference forgets its target, as in OSC 8 · then ED 2. Thrush keeps the target while the pen or any cell uses it.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "links[1]",
+        "reference": "\";\"",
+        "thrush": "\";;café\""
       }
     ]
   },
@@ -1230,33 +1188,21 @@
       },
       {
         "checkpoint": "end",
-        "path": "active.visible[1][26]",
+        "path": "active.visible[2][26]",
         "reference": "\"🙂\" width 2 {bg=#c86400 italic underline underlineColor=#ffffff}",
         "thrush": "\"🙂\" width 2 {bg=#c86400 italic underline}"
       },
       {
         "checkpoint": "end",
-        "path": "active.visible[2][39]",
+        "path": "active.visible[3][0]",
         "reference": "\"S\" {bg=#c86400 italic underline underlineColor=#ffffff}",
         "thrush": "\"S\" {bg=#c86400 italic underline}"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[3][0]",
-        "reference": "\"u\" {bg=#c86400 italic underline underlineColor=#ffffff}",
-        "thrush": "\"u\" {bg=#c86400 italic underline}"
       }
     ]
   },
   "stream 204": {
-    "reason": "The stream splits a character across writes right after a 0x80 continuation byte, so the reference drops it, as in UTF-8 · split after a 0x80 continuation byte, and it asks DECRQSS for the rendition after setting one, which the reference always reports as the default. Thrush prints the character and reports the rendition the program set.",
+    "reason": "The stream asks DECRQSS for the rendition after setting one. The reference always reports the default rendition, and Thrush reports the one the program set.",
     "differences": [
-      {
-        "checkpoint": "middle",
-        "path": "active.visible[2][6]",
-        "reference": "\"👩\" width 2",
-        "thrush": "\"👩‍\" width 2"
-      },
       {
         "checkpoint": "end",
         "path": "replies",
@@ -1270,7 +1216,7 @@
     "differences": [
       {
         "checkpoint": "middle",
-        "path": "active.visible[6][3]",
+        "path": "active.visible[6][2]",
         "reference": "\"👩\" width 2 {inverse}",
         "thrush": "\"👩‍\" width 2 {inverse}"
       }
@@ -1357,19 +1303,13 @@
       {
         "checkpoint": "end",
         "path": "active.visible[1][0]",
-        "reference": "\"→\"",
+        "reference": "\"ñ\"",
         "thrush": "\"h\" {link=1}"
       },
       {
         "checkpoint": "end",
-        "path": "active.visible[2].wrapped",
-        "reference": "true",
-        "thrush": "false"
-      },
-      {
-        "checkpoint": "end",
         "path": "active.visible[2][0]",
-        "reference": "\"x\"",
+        "reference": "\"→\"",
         "thrush": "blank"
       },
       {
@@ -1398,68 +1338,21 @@
       },
       {
         "checkpoint": "end",
+        "path": "active.visible[5].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[5][0]",
+        "reference": "\"x\"",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
         "path": "links[1]",
         "reference": "none",
         "thrush": "\";;café\""
-      }
-    ]
-  },
-  "stream 220": {
-    "reason": "The stream sets a scrolling region before DECALN. The reference keeps the region, as in DECALN · then a request for the margins, so the text that follows scrolls inside it. Thrush resets the margins, as DEC STD 070 asks.",
-    "differences": [
-      {
-        "checkpoint": "end",
-        "path": "active.visible[0][3]",
-        "reference": "\"w\"",
-        "thrush": "blank"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[1].wrapped",
-        "reference": "true",
-        "thrush": "false"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[1][3]",
-        "reference": "\"x\" {strikethrough}",
-        "thrush": "blank"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[2].wrapped",
-        "reference": "true",
-        "thrush": "false"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[3][3]",
-        "reference": "\"E\"",
-        "thrush": "blank"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[4][3]",
-        "reference": "\"E\"",
-        "thrush": "blank"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[5][3]",
-        "reference": "\"E\"",
-        "thrush": "blank"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[6][3]",
-        "reference": "\"E\"",
-        "thrush": "blank"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[7][3]",
-        "reference": "\"E\"",
-        "thrush": "blank"
       }
     ]
   },
@@ -1468,12 +1361,6 @@
     "differences": [
       {
         "checkpoint": "middle",
-        "path": "links[1]",
-        "reference": "\";\"",
-        "thrush": "\";;→\""
-      },
-      {
-        "checkpoint": "end",
         "path": "links[1]",
         "reference": "\";\"",
         "thrush": "\";;→\""
@@ -1491,12 +1378,6 @@
       },
       {
         "checkpoint": "middle",
-        "path": "cursor.row",
-        "reference": "7",
-        "thrush": "6"
-      },
-      {
-        "checkpoint": "middle",
         "path": "replies",
         "reference": "none",
         "thrush": "ESC[6;9R"
@@ -1509,13 +1390,25 @@
       },
       {
         "checkpoint": "middle",
+        "path": "active.visible[6].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "middle",
         "path": "active.visible[6][0]",
         "reference": "blank",
         "thrush": "\"x\""
       },
       {
         "checkpoint": "middle",
-        "path": "active.visible[7][1]",
+        "path": "active.visible[7].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[7][0]",
         "reference": "blank",
         "thrush": "\"o\""
       },
@@ -1527,9 +1420,15 @@
       },
       {
         "checkpoint": "end",
-        "path": "active.visible[7][1]",
+        "path": "active.visible[6][19]",
         "reference": "blank",
-        "thrush": "\"o\""
+        "thrush": "\"S\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7].wrapped",
+        "reference": "false",
+        "thrush": "true"
       }
     ]
   },
@@ -1567,71 +1466,41 @@
     ]
   },
   "stream 25": {
-    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again.",
+    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59, and the stream asks DECRQSS for the rendition after setting one, which the reference always reports as the default. Thrush draws the underline in the text's own color again and reports the rendition the program set.",
     "differences": [
       {
         "checkpoint": "end",
-        "path": "active.visible[2][12]",
-        "reference": "\"x\" {fg=1 bg=2 dim underline=2 underlineColor=#ffffff}",
-        "thrush": "\"x\" {fg=1 bg=2 dim underline=2}"
+        "path": "replies",
+        "reference": "ESC[?5;4R ESCP1$r0m ESC\\",
+        "thrush": "ESC[?5;4R ESCP1$r0;2;4:2;31;48;2;200;100;0m ESC\\"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][7]",
+        "reference": "empty {fg=1 bg=2 dim underline=2 underlineColor=#ffffff}",
+        "thrush": "empty {fg=1 bg=2 dim underline=2}"
       },
       {
         "checkpoint": "end",
         "path": "active.visible[3][0]",
-        "reference": "\"x\" {fg=1 bg=2 dim underline=2 underlineColor=#ffffff}",
-        "thrush": "\"x\" {fg=1 bg=2 dim underline=2}"
+        "reference": "\"│\" {fg=1 bg=2 dim underline=2 underlineColor=#ffffff}",
+        "thrush": "\"│\" {fg=1 bg=2 dim underline=2}"
       },
       {
         "checkpoint": "end",
         "path": "active.visible[4][0]",
-        "reference": "\"x\" {fg=1 bg=#c86400 dim underline=2 underlineColor=#ffffff}",
-        "thrush": "\"x\" {fg=1 bg=#c86400 dim underline=2}"
+        "reference": "\"│\" {fg=1 bg=#c86400 dim underline=2 underlineColor=#ffffff}",
+        "thrush": "\"│\" {fg=1 bg=#c86400 dim underline=2}"
       }
     ]
   },
   "stream 251": {
-    "reason": "An ED 1 at the bottom right margin makes the reference throw before it erases the rows above, as in ED 1 · at the bottom right corner. Thrush completes the erase and keeps processing output normally.",
+    "reason": "The stream erases or deletes the row a link opened on while the link is still open, so the reference forgets its target, as in OSC 8 · then ED 2. Thrush keeps the target while the pen or any cell uses it.",
     "differences": [
       {
         "checkpoint": "end",
-        "path": "error",
-        "reference": "TypeError: undefined is not an object (evaluating 'this._activeBuffer.lines.get(s + 1).isWrapped = !1')",
-        "thrush": "none"
-      },
-      {
-        "checkpoint": "end",
-        "path": "buffer",
-        "reference": "normal",
-        "thrush": "alternate"
-      },
-      {
-        "checkpoint": "end",
-        "path": "cursor.row",
-        "reference": "6",
-        "thrush": "0"
-      },
-      {
-        "checkpoint": "end",
-        "path": "cursor.column",
-        "reference": "23",
-        "thrush": "0"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[0][6]",
-        "reference": "\"\\u{200D}\" width 0",
-        "thrush": "blank"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[1][0]",
-        "reference": "blank",
-        "thrush": "\"R\" {bg=12 inverse link=1}"
-      },
-      {
-        "checkpoint": "end",
         "path": "links[1]",
-        "reference": "none",
+        "reference": "\";\"",
         "thrush": "\";;→\""
       }
     ]
@@ -1647,7 +1516,7 @@
       },
       {
         "checkpoint": "end",
-        "path": "active.visible[1][0]",
+        "path": "active.visible[1][7]",
         "reference": "\"＿\" width 2 {fg=196 dim underline=2 underlineColor=#ffffff overline}",
         "thrush": "\"＿\" width 2 {fg=196 dim underline=2 overline}"
       },
@@ -1656,6 +1525,12 @@
         "path": "active.visible[2][0]",
         "reference": "\"x\" {fg=196 dim underline=2 underlineColor=#ffffff overline}",
         "thrush": "\"x\" {fg=196 dim underline=2 overline}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[4][0]",
+        "reference": "\"n\" {fg=196 dim underline=2 underlineColor=#ffffff overline}",
+        "thrush": "\"n\" {fg=196 dim underline=2 overline}"
       }
     ]
   },
@@ -1664,26 +1539,42 @@
     "differences": [
       {
         "checkpoint": "end",
-        "path": "active.visible[1][0]",
+        "path": "active.visible[0][0]",
         "reference": "\"＿\" width 2",
         "thrush": "\"＿\" width 2 {link=1}"
       }
     ]
   },
-  "stream 274": {
-    "reason": "The stream restores the cursor while a link is open, so the reference drops the link from the text that follows, as in OSC 8 · then DECRC. Thrush keeps the open link.",
+  "stream 279": {
+    "reason": "The stream asks DECRQSS for the rendition after setting one. The reference always reports the default rendition, and Thrush reports the one the program set.",
     "differences": [
       {
         "checkpoint": "end",
-        "path": "active.visible[2][9]",
-        "reference": "\"翼\" width 2",
-        "thrush": "\"翼\" width 2 {link=1}"
-      },
+        "path": "replies",
+        "reference": "ESCP1$r0m ESC\\",
+        "thrush": "ESCP1$r0;1;38;5;196;104m ESC\\"
+      }
+    ]
+  },
+  "stream 293": {
+    "reason": "The stream asks DECRQSS for the rendition after setting one. The reference always reports the default rendition, and Thrush reports the one the program set.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "ESCP1$r0m ESC\\",
+        "thrush": "ESCP1$r0;2;104m ESC\\"
+      }
+    ]
+  },
+  "stream 296": {
+    "reason": "The stream erases or deletes the row a link opened on while the link is still open, so the reference forgets its target, as in OSC 8 · then ED 2. Thrush keeps the target while the pen or any cell uses it.",
+    "differences": [
       {
         "checkpoint": "end",
         "path": "links[1]",
-        "reference": "none",
-        "thrush": "\";;café\""
+        "reference": "\";\"",
+        "thrush": "\";;42\""
       }
     ]
   },
@@ -1707,12 +1598,6 @@
         "path": "active.visible[0][0]",
         "reference": "\"m\"",
         "thrush": "\"m\" {link=1}"
-      },
-      {
-        "checkpoint": "end",
-        "path": "links[1]",
-        "reference": "none",
-        "thrush": "\";;±\""
       }
     ]
   },
@@ -1761,113 +1646,42 @@
       }
     ]
   },
-  "stream 334": {
-    "reason": "The stream sets a scrolling region before DECALN. The reference keeps the region, as in DECALN · then a request for the margins, so the text that follows scrolls inside it. Thrush resets the margins, as DEC STD 070 asks.",
-    "differences": [
-      {
-        "checkpoint": "end",
-        "path": "active.history.count",
-        "reference": "2",
-        "thrush": "6"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.history[0][0]",
-        "reference": "blank",
-        "thrush": "empty {bg=#c86400}"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.history[1][0]",
-        "reference": "blank",
-        "thrush": "empty {bg=#c86400}"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[0][0]",
-        "reference": "\"E\" {fg=4 invisible}",
-        "thrush": "empty {bg=#c86400}"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[1][0]",
-        "reference": "\"E\" {fg=4 invisible}",
-        "thrush": "empty {bg=#c86400}"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[2].wrapped",
-        "reference": "false",
-        "thrush": "true"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[2][0]",
-        "reference": "\"E\" {fg=4 invisible}",
-        "thrush": "\"x\" {fg=4 bg=#c86400 invisible}"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[3].wrapped",
-        "reference": "false",
-        "thrush": "true"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[3][0]",
-        "reference": "\"E\" {fg=4 invisible}",
-        "thrush": "\"x\" {fg=4 bg=#c86400 invisible}"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[4].wrapped",
-        "reference": "true",
-        "thrush": "false"
-      },
-      {
-        "checkpoint": "end",
-        "path": "active.visible[4][0]",
-        "reference": "\"x\" {fg=4 bg=#c86400 invisible}",
-        "thrush": "empty {bg=#c86400}"
-      }
-    ]
-  },
   "stream 341": {
     "reason": "The stream splits a character across writes right after a 0x80 continuation byte, so the reference drops it, as in UTF-8 · split after a 0x80 continuation byte. Thrush prints it.",
     "differences": [
       {
         "checkpoint": "end",
-        "path": "active.visible[1][8]",
+        "path": "active.visible[1][14]",
         "reference": "\" \" {bg=22}",
         "thrush": "\"…\" {bg=22}"
       }
     ]
   },
-  "stream 360": {
+  "stream 354": {
     "reason": "The stream erases or deletes the row a link opened on while the link is still open, so the reference forgets its target, as in OSC 8 · then ED 2. Thrush keeps the target while the pen or any cell uses it.",
     "differences": [
       {
         "checkpoint": "end",
         "path": "links[1]",
         "reference": "\";\"",
-        "thrush": "\";;Sources\""
+        "thrush": "\";;…\""
       }
     ]
   },
-  "stream 363": {
+  "stream 358": {
     "reason": "The stream erases or deletes the row a link opened on while the link is still open, so the reference forgets its target, as in OSC 8 · then ED 2. Thrush keeps the target while the pen or any cell uses it.",
     "differences": [
       {
         "checkpoint": "middle",
         "path": "links[1]",
         "reference": "\";\"",
-        "thrush": "\";;error:\""
+        "thrush": "\";;✓\""
       },
       {
         "checkpoint": "end",
         "path": "links[1]",
         "reference": "\";\"",
-        "thrush": "\";;error:\""
+        "thrush": "\";;✓\""
       }
     ]
   },
@@ -1876,21 +1690,27 @@
     "differences": [
       {
         "checkpoint": "middle",
-        "path": "active.visible[1][5]",
+        "path": "active.visible[2][5]",
         "reference": "\"👩\" width 2 {bg=#c86400 invisible}",
         "thrush": "\"👩‍\" width 2 {bg=#c86400 invisible}"
       },
       {
         "checkpoint": "end",
-        "path": "active.visible[1][5]",
+        "path": "active.visible[2][5]",
         "reference": "\"👩\" width 2 {bg=#c86400 invisible}",
         "thrush": "\"👩‍\" width 2 {bg=#c86400 invisible}"
       }
     ]
   },
   "stream 377": {
-    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again.",
+    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59, and the stream asks DECRQSS for the rendition after setting one, which the reference always reports as the default. Thrush draws the underline in the text's own color again and reports the rendition the program set.",
     "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[1][3]",
+        "reference": "\"└\" {underline=3 underlineColor=#ffffff strikethrough}",
+        "thrush": "\"└\" {underline=3 strikethrough}"
+      },
       {
         "checkpoint": "middle",
         "path": "active.visible[2][0]",
@@ -1904,52 +1724,46 @@
         "thrush": "\"x\" {underline=3 strikethrough}"
       },
       {
-        "checkpoint": "end",
-        "path": "active.visible[3][0]",
-        "reference": "\"x\" {underline=3 underlineColor=#ffffff strikethrough}",
-        "thrush": "\"x\" {underline=3 strikethrough}"
-      },
-      {
-        "checkpoint": "end",
+        "checkpoint": "middle",
         "path": "active.visible[4][0]",
         "reference": "\"x\" {underline=3 underlineColor=#ffffff strikethrough}",
         "thrush": "\"x\" {underline=3 strikethrough}"
       },
       {
         "checkpoint": "end",
-        "path": "active.visible[6][0]",
+        "path": "replies",
+        "reference": "ESCP1$r0m ESC\\",
+        "thrush": "ESCP1$r0;4:3;9;53;58;5;9m ESC\\"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[0][5]",
+        "reference": "\"└\" {underline=3 underlineColor=#ffffff strikethrough}",
+        "thrush": "\"└\" {underline=3 strikethrough}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][0]",
+        "reference": "\"x\" {underline=3 underlineColor=#ffffff strikethrough}",
+        "thrush": "\"x\" {underline=3 strikethrough}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][0]",
+        "reference": "\"x\" {underline=3 underlineColor=#ffffff strikethrough}",
+        "thrush": "\"x\" {underline=3 strikethrough}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3][0]",
         "reference": "\"e\" {underline=3 underlineColor=#ffffff strikethrough}",
         "thrush": "\"e\" {underline=3 strikethrough}"
       },
       {
         "checkpoint": "end",
-        "path": "normal.visible[0][7]",
-        "reference": "\"x\" {underline=3 underlineColor=#ffffff strikethrough}",
-        "thrush": "\"x\" {underline=3 strikethrough}"
-      },
-      {
-        "checkpoint": "end",
-        "path": "normal.visible[1][0]",
-        "reference": "\"x\" {underline=3 underlineColor=#ffffff strikethrough}",
-        "thrush": "\"x\" {underline=3 strikethrough}"
-      },
-      {
-        "checkpoint": "end",
-        "path": "normal.visible[2][0]",
-        "reference": "\"s\" {underline=3 underlineColor=#ffffff strikethrough}",
-        "thrush": "\"s\" {underline=3 strikethrough}"
-      },
-      {
-        "checkpoint": "end",
-        "path": "normal.visible[3][0]",
-        "reference": "\"x\" {underline=3 underlineColor=#ffffff strikethrough}",
-        "thrush": "\"x\" {underline=3 strikethrough}"
-      },
-      {
-        "checkpoint": "end",
-        "path": "normal.visible[4][1]",
-        "reference": "\"│\" {underline=3 underlineColor=#ffffff strikethrough}",
-        "thrush": "\"│\" {underline=3 strikethrough}"
+        "path": "active.visible[4][6]",
+        "reference": "\"…\" {underline=3 underlineColor=#ffffff strikethrough}",
+        "thrush": "\"…\" {underline=3 strikethrough}"
       }
     ]
   },
@@ -1965,8 +1779,8 @@
       {
         "checkpoint": "end",
         "path": "active.visible[4][0]",
-        "reference": "\"日\" width 2 {fg=#0a141e italic underline underlineColor=#ffffff blink strikethrough}",
-        "thrush": "\"日\" width 2 {fg=#0a141e italic underline blink strikethrough}"
+        "reference": "\"語\" width 2 {fg=#0a141e italic underline underlineColor=#ffffff blink strikethrough}",
+        "thrush": "\"語\" width 2 {fg=#0a141e italic underline blink strikethrough}"
       },
       {
         "checkpoint": "end",
@@ -2021,6 +1835,12 @@
     "reason": "The stream erases or deletes the row a link opened on while the link is still open, so the reference forgets its target, as in OSC 8 · then ED 2. Thrush keeps the target while the pen or any cell uses it.",
     "differences": [
       {
+        "checkpoint": "middle",
+        "path": "links[1]",
+        "reference": "\";\"",
+        "thrush": "\";;├──\""
+      },
+      {
         "checkpoint": "end",
         "path": "links[1]",
         "reference": "\";\"",
@@ -2044,7 +1864,7 @@
     "differences": [
       {
         "checkpoint": "end",
-        "path": "active.visible[1][13]",
+        "path": "active.visible[1][11]",
         "reference": "\"x\" {underline underlineColor=9}",
         "thrush": "\"x\" {underline}"
       },
@@ -2057,8 +1877,32 @@
       {
         "checkpoint": "end",
         "path": "active.visible[3][0]",
-        "reference": "\"g\" {underline underlineColor=9}",
-        "thrush": "\"g\" {underline}"
+        "reference": "\"x\" {underline underlineColor=9}",
+        "thrush": "\"x\" {underline}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[4][0]",
+        "reference": "\"i\" {underline underlineColor=9}",
+        "thrush": "\"i\" {underline}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[5][9]",
+        "reference": "\"4\" {underline underlineColor=9}",
+        "thrush": "\"4\" {underline}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[6][0]",
+        "reference": "\"e\" {underline underlineColor=9}",
+        "thrush": "\"e\" {underline}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7][0]",
+        "reference": "\"x\" {underline underlineColor=9}",
+        "thrush": "\"x\" {underline}"
       }
     ]
   },
@@ -2067,7 +1911,7 @@
     "differences": [
       {
         "checkpoint": "end",
-        "path": "active.visible[0][7]",
+        "path": "active.visible[0][0]",
         "reference": "\"±\" {underline=3 underlineColor=#ffffff blink}",
         "thrush": "\"±\" {underline=3 blink}"
       }
@@ -2078,15 +1922,9 @@
     "differences": [
       {
         "checkpoint": "middle",
-        "path": "active.visible[5][17]",
+        "path": "active.visible[8][1]",
         "reference": "\"ñ\" {fg=196 dim italic blink}",
         "thrush": "blank"
-      },
-      {
-        "checkpoint": "middle",
-        "path": "active.visible[6][0]",
-        "reference": "\"x\" {dim}",
-        "thrush": "\"…\" {dim}"
       }
     ]
   },
@@ -2095,31 +1933,37 @@
     "differences": [
       {
         "checkpoint": "middle",
-        "path": "active.visible[0][0]",
+        "path": "active.visible[0][16]",
         "reference": "\"中\" width 2 {underline underlineColor=#ffffff blink}",
         "thrush": "\"中\" width 2 {underline blink}"
       },
       {
+        "checkpoint": "middle",
+        "path": "active.visible[1][0]",
+        "reference": "\"字\" width 2 {underline underlineColor=#ffffff blink}",
+        "thrush": "\"字\" width 2 {underline blink}"
+      },
+      {
         "checkpoint": "end",
-        "path": "active.visible[4][7]",
+        "path": "active.visible[0][4]",
         "reference": "\"x\" {fg=#0a141e bg=2 underline underlineColor=#ffffff blink}",
         "thrush": "\"x\" {fg=#0a141e bg=2 underline blink}"
       },
       {
         "checkpoint": "end",
-        "path": "active.visible[5][0]",
+        "path": "active.visible[1][0]",
         "reference": "\"x\" {fg=#0a141e bg=2 underline underlineColor=#ffffff blink}",
         "thrush": "\"x\" {fg=#0a141e bg=2 underline blink}"
       },
       {
         "checkpoint": "end",
-        "path": "active.visible[6][0]",
-        "reference": "\"x\" {fg=#0a141e bg=2 underline underlineColor=#ffffff blink}",
-        "thrush": "\"x\" {fg=#0a141e bg=2 underline blink}"
+        "path": "active.visible[2][0]",
+        "reference": "\"u\" {fg=#0a141e bg=2 underline underlineColor=#ffffff blink}",
+        "thrush": "\"u\" {fg=#0a141e bg=2 underline blink}"
       },
       {
         "checkpoint": "end",
-        "path": "active.visible[7][8]",
+        "path": "active.visible[3][5]",
         "reference": "\"r\" {fg=#0a141e bg=2 underline underlineColor=#ffffff blink}",
         "thrush": "\"r\" {fg=#0a141e bg=2 underline blink}"
       }
