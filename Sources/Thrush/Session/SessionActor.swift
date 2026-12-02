@@ -12,7 +12,7 @@ package actor SessionActor {
         case displaced
         /// The shell opened. A resumed WebSocket delivers its replay next.
         case ready(resumed: Bool)
-        /// The old shell expired. Its main screen is in history and the new shell accepts input.
+        /// The old shell expired. Its normal screen is in history and the new shell accepts input.
         case replaced
         /// The terminal applied new program output, or a resize the WebSocket server answered.
         case output
