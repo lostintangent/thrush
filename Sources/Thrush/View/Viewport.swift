@@ -7,8 +7,6 @@ import ThrushCore
 ///
 /// Cell indexes in this type include retained history. Only the native view deals in viewport coordinates.
 package struct Viewport {
-    typealias Selection = TerminalMetalView.Selection
-
     struct Cell: Comparable {
         var row: Int
         var column: Int
@@ -37,7 +35,8 @@ package struct Viewport {
     private var staysOnScreen = false
     /// Travel the program hasn't had yet as whole rows.
     private var unpassed = 0
-    private var absoluteSelection: Selection?
+    /// The selected cells, in absolute rows so the selection stays on its text.
+    var selection: Selection?
 
     init(lifts: Bool = false) {
         self.lifts = lifts
@@ -78,11 +77,7 @@ package struct Viewport {
     /// How far into its first row the drawing starts, while the position sits above the rows at rest.
     var part: Int { position < restTop ? position % rowHeight : 0 }
     /// The first drawn row, in absolute rows.
-    private var top: Int { (source?.history.count ?? 0) - offset }
-    var selection: Selection? {
-        get { absoluteSelection?.shifted(by: -top) }
-        set { absoluteSelection = newValue?.shifted(by: top) }
-    }
+    var top: Int { (source?.history.count ?? 0) - offset }
 
     /// Where a scroll can move the position: the content down to the latest, or while the program takes
     /// scrolling the latest alone, where the whole screen shows.
@@ -119,21 +114,21 @@ package struct Viewport {
         source = next
         var row = place.row
         if old.size != next.size {
-            if holds || absoluteSelection != nil {
+            if holds || selection != nil {
                 let before = Lines(old), after = Lines(next, numberedLike: before)
                 func find(_ cell: Cell) -> Cell? { after.cell(of: cell, from: before, nearest: true) }
                 row = find(.init(row: row, column: 0))?.row
                     ?? after.nearestSurvivingRow(to: before.lineAtRow[min(row, before.lineAtRow.count - 1)], from: before, nearest: true) ?? 0
-                if let range = absoluteSelection {
-                    absoluteSelection = find(range.anchor).flatMap { a in find(range.head).map { .init(anchor: a, head: $0) } }
+                if let range = selection {
+                    selection = find(range.anchor).flatMap { a in find(range.head).map { .init(anchor: a, head: $0) } }
                 }
             }
         } else {
             let discarded = max(0, next.history.evictedRows - old.history.evictedRows)
             row -= discarded
-            if let range = absoluteSelection, discarded > 0 {
+            if let range = selection, discarded > 0 {
                 let shifted = range.shifted(by: -discarded)
-                absoluteSelection = min(shifted.headRow, shifted.anchorRow) >= 0 ? shifted : nil
+                selection = min(shifted.headRow, shifted.anchorRow) >= 0 ? shifted : nil
             }
         }
         restore(place, at: row, holdingPlace: holds, from: old)
@@ -143,34 +138,31 @@ package struct Viewport {
         if archivingMainScreen {
             // Main-screen rows keep their positions in scrollback, including identical prompts.
             display(next)
-            if let range = absoluteSelection, max(range.anchorRow, range.headRow) >= next.history.count {
-                absoluteSelection = nil // The old screen's unused trailing rows were discarded.
+            if let range = selection, max(range.anchorRow, range.headRow) >= next.history.count {
+                selection = nil // The old screen's unused trailing rows were discarded.
             }
             return
         }
         // Serialized replay has its own history indexes. Identify surviving rows by their logical text.
         let holds = holdsPlace
-        guard let old = source, old.isAlternate == next.isAlternate, holds || absoluteSelection != nil else {
+        guard let old = source, old.isAlternate == next.isAlternate, holds || selection != nil else {
             return switchScreen(to: next)
         }
 
         let before = Lines(old), after = Lines(next, numberedLike: before)
         func find(_ cell: Cell) -> Cell? { after.cell(of: cell, from: before, nearest: false) }
         let place = lineAtTop
-        let previousRange = absoluteSelection
-        let previousText = selection.map { text(in: $0) }
+        let previous = selection
         source = next
-        absoluteSelection = nil
+        selection = nil
         let row = find(.init(row: place.row, column: 0))?.row
             ?? after.nearestSurvivingRow(to: before.lineAtRow[min(place.row, before.lineAtRow.count - 1)], from: before, nearest: false) ?? 0
         restore(place, at: row, holdingPlace: holds, from: old)
 
-        guard let previousRange, let previousText, let a = find(previousRange.anchor), let b = find(previousRange.head),
-              (previousRange.anchor <= previousRange.head) == (a <= b) else { return }
+        guard let previous, let a = find(previous.anchor), let b = find(previous.head),
+              (previous.anchor <= previous.head) == (a <= b) else { return }
         let candidate = Selection(anchor: a, head: b)
-        if text(in: candidate.shifted(by: -top)).utf8.elementsEqual(previousText.utf8) {
-            absoluteSelection = candidate
-        }
+        if next.text(in: candidate).utf8.elementsEqual(old.text(in: previous).utf8) { selection = candidate }
     }
 
     // MARK: Scrolls
@@ -269,7 +261,7 @@ package struct Viewport {
     /// The other screen replaces the content and your place with it, so any scroll ends and the view goes to the latest from its top.
     private mutating func switchScreen(to next: Terminal.Snapshot) {
         source = next
-        absoluteSelection = nil
+        selection = nil
         unpassed = 0
         position = screenTop
         scrollToLatest()
@@ -391,106 +383,9 @@ package struct Viewport {
             return nil
         }
     }
-
-    /// Like a terminal emulator's line translation, keep printed spaces and omit unused trailing cells.
-    /// Copied text keeps concealed characters, so selecting and copying reveals them as in other
-    /// terminals. Spoken text reads them as the blank cells they show.
-    func text(in selection: Selection, spoken: Bool = false) -> String {
-        guard let source else { return "" }
-        let range = selection.shifted(by: top)
-        let a = min(range.anchor, range.head), b = max(range.anchor, range.head)
-        let lo = max(0, a.row), hi = min(source.count - 1, b.row)
-        guard lo <= hi else { return "" }
-        var result = ""
-        for y in lo...hi {
-            let row = source.row(atAbsoluteIndex: y)
-            if y > lo && !row.isWrapped { result.append("\n") }
-            var column = y == a.row ? min(max(0, a.column), source.size.columns - 1) : 0
-            if column > 0 && row[column - 1].width == 2 { column -= 1 }
-            let end = y == b.row ? min(max(-1, b.column), source.size.columns - 1) : source.size.columns - 1
-            let limit = min(end + 1, source.textEnd(in: y))
-            while column < limit {
-                let cell = row[column]
-                result.append(cell.text(spoken: spoken))
-                column += max(1, cell.width)
-            }
-        }
-        return result
-    }
-
-    /// The logical line through `row`, from its first cell to the end of its text.
-    func line(row: Int) -> Selection? {
-        guard let source else { return nil }
-        let rows = source.logicalRows(containing: min(max(top + row, 0), source.count - 1))
-        return Selection(anchorRow: rows.lowerBound, anchorColumn: 0, headRow: rows.upperBound,
-                         headColumn: max(0, source.textEnd(in: rows.upperBound) - 1)).shifted(by: -top)
-    }
-
-    mutating func selectLine(row: Int) {
-        selection = line(row: row)
-    }
-
-    mutating func selectWord(row: Int, column: Int) {
-        guard let source else { return }
-        let y = min(max(top + row, 0), source.count - 1)
-        let x = min(max(column, 0), source.size.columns - 1)
-        let lines = source.logicalRows(containing: y)
-        // Gather cells of just this logical line. The two halves of a wide glyph occupy one token.
-        var spans: [(start: Cell, end: Cell, group: Int)] = []
-        var selected = 0
-        for index in lines {
-            let row = source.row(atAbsoluteIndex: index)
-            let end = max(source.textEnd(in: index), index == y ? x + 1 : 0)
-            var c = 0
-            while c < end {
-                let cell = row[c]
-                let last = c + max(1, cell.width) - 1
-                if index == y, (c...last).contains(x) { selected = spans.count }
-                let group = Self.wordGroup(cell.text)
-                spans.append((.init(row: index, column: c), .init(row: index, column: last), group))
-                c = last + 1
-            }
-        }
-        guard !spans.isEmpty else { return }
-        var first = selected, last = selected
-        let group = spans[selected].group
-        while first > 0 && spans[first - 1].group == group { first -= 1 }
-        while last + 1 < spans.count && spans[last + 1].group == group { last += 1 }
-        absoluteSelection = .init(anchor: spans[first].start, head: spans[last].end)
-    }
-
-    private static func wordGroup(_ text: String) -> Int {
-        guard let c = text.first, !c.isWhitespace else { return 0 }
-        return "()[]{}'\"\u{60},;:".contains(c) ? Int(c.unicodeScalars.first!.value) + 2 : 1
-    }
-}
-
-extension Terminal.Cell {
-    /// The cell's copied or spoken text, where an empty cell reads as a space. Spoken concealed text reads as
-    /// one space per UTF-16 unit, so spoken and copied text share every range.
-    func text(spoken: Bool) -> String {
-        if text.isEmpty { return " " }
-        return spoken && style.invisible ? String(repeating: " ", count: text.utf16.count) : text
-    }
-}
-
-private extension TerminalMetalView.Selection {
-    typealias Cell = Viewport.Cell
-    var anchor: Cell { .init(row: anchorRow, column: anchorColumn) }
-    var head: Cell { .init(row: headRow, column: headColumn) }
-
-    init(anchor: Cell, head: Cell) {
-        self.init(anchorRow: anchor.row, anchorColumn: anchor.column, headRow: head.row, headColumn: head.column)
-    }
-
-    func shifted(by delta: Int) -> Self {
-        .init(anchorRow: anchorRow + delta, anchorColumn: anchorColumn, headRow: headRow + delta, headColumn: headColumn)
-    }
 }
 
 private extension Terminal.Snapshot {
-    var count: Int { history.count + rows.count }
-
     func cellOffset(of cell: Viewport.Cell, in rows: ClosedRange<Int>) -> Int {
         (rows.lowerBound..<cell.row).reduce(cell.column) { $0 + textEnd(in: $1) }
     }

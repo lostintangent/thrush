@@ -168,7 +168,8 @@ struct Viewport {                                 // Every length is in device p
     var lift: Int                                 // How far the position sits below the drawing at rest. Zero on Mac.
     var offset: Int                               // The drawing: whole rows it shows above the screen.
     var part: Int                                 // The drawing: how far into its first row it starts, above the drawing at rest.
-    var selection: Selection?                     // In drawn rows, kept in absolute rows so it stays on its text.
+    var top: Int                                  // The first drawn row, in absolute rows.
+    var selection: Selection?                     // In absolute rows, so it stays on its text. The view shifts it by `top`.
     func range(programTakesScrolling: Bool) -> ClosedRange<Int>      // Where a scroll can move the position: the content, or the screen.
 
     mutating func reset()                         // Another terminal replaces the content. The canvas and the inset stay.

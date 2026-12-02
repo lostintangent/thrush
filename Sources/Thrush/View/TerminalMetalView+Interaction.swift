@@ -6,21 +6,23 @@ extension TerminalMetalView {
     var isPointerReporting: Bool { inputAvailability == .live && viewport.isOnScreen && snapshot.map { $0.modes.mouseTracking != .off } == true }
     /// Whether the program takes a scroll that the viewport passes to it. The viewport decides from the position.
     var programTakesScrolling: Bool { inputAvailability == .live && snapshot?.programTakesScrolling == true }
-    var selectedText: String? { selection.map { viewport.text(in: $0) } }
+    var selectedText: String? { selection.map { text(in: $0) } }
     /// VoiceOver reads what a sighted reader sees, so concealed text is blank. Copy keeps it.
-    var spokenSelectedText: String? { selection.map { viewport.text(in: $0, spoken: true) } }
-    func text(in selection: Selection, spoken: Bool = false) -> String { viewport.text(in: selection, spoken: spoken) }
+    var spokenSelectedText: String? { selection.map { text(in: $0, spoken: true) } }
+
+    // A selection here counts rows from the first drawn row, and the snapshot counts them from the oldest in history.
+    func text(in selection: Selection, spoken: Bool = false) -> String {
+        viewport.source?.text(in: selection.shifted(by: viewport.top), spoken: spoken) ?? ""
+    }
+
+    func line(row: Int) -> Selection? { viewport.source?.line(through: viewport.top + row).shifted(by: -viewport.top) }
+
+    func spokenLineText(row: Int) -> String { line(row: row).map { text(in: $0, spoken: true) } ?? "" }
+
+    func selectLine(row: Int) { selection = line(row: row) }
 
     func selectWord(row: Int, column: Int) {
-        updateSelection { $0.selectWord(row: row, column: column) }
-    }
-
-    func spokenLineText(row: Int) -> String {
-        viewport.line(row: row).map { viewport.text(in: $0, spoken: true) } ?? ""
-    }
-
-    func selectLine(row: Int) {
-        updateSelection { $0.selectLine(row: row) }
+        selection = viewport.source?.word(row: viewport.top + row, column: column).shifted(by: -viewport.top)
     }
 
     func sendInput(_ input: Terminal.Input) {

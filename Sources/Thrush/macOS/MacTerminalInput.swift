@@ -11,7 +11,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private var insertion = NSRange(location: 0, length: 0)
     private var preview: NSTextView?
     private var dragAnchor: (row: Int, column: Int)?
-    private var initialSelection: TerminalMetalView.Selection?
+    private var initialSelection: Selection?
     private var clickCount = 0
     private var displacedClick: TimeInterval?
     private var singleClick: Task<Void, Never>?

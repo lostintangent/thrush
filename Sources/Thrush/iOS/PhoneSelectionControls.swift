@@ -12,7 +12,7 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
     private var visibleButtons: [HandleTarget] = []
     private var active = false
     private var menuVisible = false
-    private var lastSelection: TerminalMetalView.Selection?
+    private var lastSelection: Selection?
     private var movingStart = false
     private var dragOffset: CGPoint = .zero
 

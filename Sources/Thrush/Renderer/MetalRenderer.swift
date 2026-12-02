@@ -59,7 +59,7 @@ final class MetalRenderer {
     /// cells' styles don't carry. Unless `focused`, a block cursor outlines its cell and leaves the glyph's colors.
     /// The cursor takes `cursorOpacity` in its own draw, so its blink reuses every row too.
     func encode(snapshot: Terminal.Snapshot?, metrics: GridMetrics, theme: TerminalTheme,
-                pass: MTLRenderPassDescriptor, part: Int = 0, selection: TerminalMetalView.Selection? = nil,
+                pass: MTLRenderPassDescriptor, part: Int = 0, selection: Selection? = nil,
                 links: [RowLinks] = [], showsCursor: Bool = true, focused: Bool = true,
                 blinkOpacity: Float = 1, cursorOpacity: Float = 1) throws -> Prepared {
         guard let target = pass.colorAttachments[0].texture else { throw RendererFailure.missingRenderTarget }

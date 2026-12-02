@@ -24,7 +24,7 @@ final class PhoneAccessibleText {
         var occurrences: [UInt64: Int] = [:]
         if let snapshot = terminal.snapshot {
             var start = terminal.viewport.firstRowOnCanvas
-            while start < snapshot.rows.count, let line = terminal.viewport.line(row: start) {
+            while start < snapshot.rows.count, let line = terminal.line(row: start) {
                 // Always advance, so a viewport whose source disagrees with the snapshot can't stall the walk.
                 let end = max(start, min(line.headRow, snapshot.rows.count - 1))
                 let text = terminal.text(in: line, spoken: true)

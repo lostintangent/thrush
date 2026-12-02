@@ -50,7 +50,7 @@ struct MacAccessibleText {
     let string: NSString
     let lines: [Line]
 
-    init(snapshot: Terminal.Snapshot?, textIn selectionText: (TerminalMetalView.Selection) -> String) {
+    init(snapshot: Terminal.Snapshot?, textIn selectionText: (Selection) -> String) {
         guard let snapshot else { string = ""; lines = []; return }
         var output = ""
         var offset = 0
@@ -110,13 +110,13 @@ struct MacAccessibleText {
         return (row, column ?? max(0, cells.count - 1))
     }
 
-    func range(for selection: TerminalMetalView.Selection) -> NSRange {
+    func range(for selection: Selection) -> NSRange {
         let anchor = range(row: selection.anchorRow, column: selection.anchorColumn)
         let head = range(row: selection.headRow, column: selection.headColumn)
         return NSUnionRange(anchor, head)
     }
 
-    func selection(for range: NSRange) -> TerminalMetalView.Selection? {
+    func selection(for range: NSRange) -> Selection? {
         guard range.length > 0 else { return nil }
         let first = position(at: range.location)
         let last = position(at: NSMaxRange(range) - 1)

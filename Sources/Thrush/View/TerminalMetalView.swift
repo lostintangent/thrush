@@ -42,42 +42,13 @@ private final class FrameTiming {
 /// and forwards native input and geometry changes to the terminal view's coordinator.
 @MainActor
 package final class TerminalMetalView: MTKView, MTKViewDelegate {
-    /// Two inclusive cell positions relative to the displayed viewport, with the origin at its top left.
-    /// A selection may extend in either direction. Selecting either column of a wide glyph highlights the whole glyph.
-    package struct Selection: Equatable, Sendable {
-        /// The zero-based row where the selection began.
-        package let anchorRow: Int
-        /// The zero-based column where the selection began.
-        package let anchorColumn: Int
-        /// The zero-based row at the moving end of the selection.
-        package let headRow: Int
-        /// The zero-based column at the moving end of the selection.
-        package let headColumn: Int
-
-        /// Creates a selection from its starting cell through its current end cell, inclusive.
-        package init(anchorRow: Int, anchorColumn: Int, headRow: Int, headColumn: Int) {
-            self.anchorRow = anchorRow
-            self.anchorColumn = anchorColumn
-            self.headRow = headRow
-            self.headColumn = headColumn
-        }
-
-        func columns(in row: Int, width: Int) -> Range<Int>? {
-            var start = (anchorRow, anchorColumn), end = (headRow, headColumn)
-            if end < start { swap(&start, &end) }
-            guard (start.0...end.0).contains(row) else { return nil }
-            let lo = row == start.0 ? max(0, start.1) : 0
-            let hi = row == end.0 ? min(width - 1, end.1) : width - 1
-            return lo <= hi ? lo..<(hi + 1) : nil
-        }
-    }
-
-    /// The selected cells in viewport coordinates. Assign `nil` to clear the selection.
+    /// The selected cells, counting rows from the first drawn row. Assign `nil` to clear the selection.
     package var selection: Selection? {
-        get { viewport.selection }
+        get { viewport.selection?.shifted(by: -viewport.top) }
         set {
-            guard newValue != viewport.selection else { return }
-            viewport.selection = newValue
+            let next = newValue?.shifted(by: viewport.top)
+            guard next != viewport.selection else { return }
+            viewport.selection = next
             refreshInteraction()
             invalidateFrame()
         }
@@ -1013,15 +984,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// The screen's row at a drawn row. The drawing can show rows above the screen, as at rest on iPhone.
     private func screenRow(_ row: Int) -> Int { max(0, row - viewport.offset) }
 
-    func updateSelection(_ update: (inout Viewport) -> Void) {
-        let previous = selection
-        update(&viewport)
-        if selection != previous {
-            refreshInteraction()
-            invalidateFrame()
-        }
-    }
-
     /// Program output draws at the frame pacer's deadline, so a burst of writes shares one frame.
     /// Output taken by the frame being drawn needs no other.
     private func invalidateOutput() {
@@ -1049,10 +1011,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         let around = heldRowsAround
         if around > 0, let source = viewport.source, let snapshot {
             let below = snapshot.rows.count - snapshot.size.rows
-            return (source.viewport(rowsFromBottom: viewport.offset, above: around, below: around + below), selection.map {
-                Selection(anchorRow: $0.anchorRow + around, anchorColumn: $0.anchorColumn,
-                          headRow: $0.headRow + around, headColumn: $0.headColumn)
-            })
+            return (source.viewport(rowsFromBottom: viewport.offset, above: around, below: around + below),
+                    selection?.shifted(by: around))
         }
         #endif
         return (snapshot, selection)

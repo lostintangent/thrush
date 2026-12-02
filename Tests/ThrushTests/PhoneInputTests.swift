@@ -369,7 +369,7 @@ func theKeyRowCentersOverTheKeyboardBesideTheDuosCamera(window size: CGSize) thr
     var term = Terminal(size: .init(columns: 40, rows: 20))
     _ = term.write("Final output.".utf8)
     view.display(term)
-    let selected = TerminalMetalView.Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 12)
+    let selected = Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 12)
     view.selection = selected
     var sent: [[UInt8]] = []
     view.onInput = { sent.append(term.encode($0)) }

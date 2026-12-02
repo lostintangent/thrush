@@ -110,7 +110,7 @@ extension TerminalMetalView {
     var foundLinks: [LinkFinder.Found] {
         if let found { return found }
         guard let source = viewport.source, let snapshot else { return [] }
-        let links = finder.find(in: source, top: source.history.count - viewport.offset, count: snapshot.rows.count)
+        let links = finder.find(in: source, top: viewport.top, count: snapshot.rows.count)
         found = links
         return links
     }

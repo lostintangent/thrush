@@ -21,7 +21,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     private var syncing = false
     private var lastTheme: TerminalTheme?
     private var reducedTransparency: Bool?
-    private var pressAnchor: TerminalMetalView.Selection?
+    private var pressAnchor: Selection?
     private var pointerAnchor: (row: Int, column: Int)?
     private var pointerButton = Terminal.Input.Pointer.Button.left
     private var remotePress = false

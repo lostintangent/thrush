@@ -6,16 +6,16 @@ import ThrushCore
 @Test func copyIncludesWholeGlyphsAndJoinsOnlySoftWraps() {
     var terminal = Terminal(size: .init(columns: 5, rows: 5))
     _ = terminal.write("abcd翼🐦e\u{301}Z\r\nnext  ".utf8)
-    var viewport = Viewport()
-    viewport.display(terminal.snapshot())
-    #expect(viewport.text(in: .init(anchorRow: 1, anchorColumn: 1, headRow: 1, headColumn: 2)) == "翼🐦")
-    #expect(viewport.text(in: .init(anchorRow: 4, anchorColumn: 0, headRow: 0, headColumn: 0))
+    let snapshot = terminal.snapshot()
+    #expect(snapshot.text(in: .init(anchorRow: 1, anchorColumn: 1, headRow: 1, headColumn: 2)) == "翼🐦")
+    #expect(snapshot.text(in: .init(anchorRow: 4, anchorColumn: 0, headRow: 0, headColumn: 0))
             == "abcd翼🐦e\u{301}Z\nnext  ")
-    viewport.selectLine(row: 1)
-    #expect(viewport.selection.map { viewport.text(in: $0) } == "abcd翼🐦e\u{301}Z")
-    viewport.selectWord(row: 1, column: 0)
-    #expect(viewport.selection.map { viewport.text(in: $0) } == "abcd翼🐦e\u{301}Z")
+    #expect(snapshot.text(in: snapshot.line(through: 1)) == "abcd翼🐦e\u{301}Z")
+    #expect(snapshot.text(in: snapshot.word(row: 1, column: 0)) == "abcd翼🐦e\u{301}Z")
 }
+
+/// The text under a viewport's selection, whose rows count from the oldest in history.
+private func selectedText(_ viewport: Viewport) -> String? { viewport.selection.flatMap { viewport.source?.text(in: $0) } }
 
 @Test func scrollingAndSelectionStayOnTheSameRowsThroughRingEviction() {
     var terminal = Terminal(size: .init(columns: 20, rows: 4))
@@ -23,18 +23,18 @@ import ThrushCore
     var viewport = Viewport()
     viewport.display(terminal.snapshot())
     viewport.scroll(by: -5)
-    viewport.selectLine(row: 1)
-    let firstLine = viewport.text(in: .init(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 19))
-    let selectedLine = viewport.selection.map { viewport.text(in: $0) }
+    viewport.selection = viewport.source?.line(through: viewport.top + 1)
+    let firstLine = viewport.source?.text(in: .init(anchorRow: viewport.top, anchorColumn: 0, headRow: viewport.top, headColumn: 19))
+    let selectedLine = selectedText(viewport)
     #expect(firstLine == "row 1092")
     #expect(selectedLine == "row 1093")
     for i in 1_100..<1_112 { _ = terminal.write("row \(i)\r\n".utf8) }
     viewport.display(terminal.snapshot())
     #expect(viewport.offset == 17)
     #expect(viewport.source?.viewport(rowsFromBottom: viewport.offset).rows[0].text == firstLine)
-    #expect(viewport.selection.map { viewport.text(in: $0) } == selectedLine)
+    #expect(selectedText(viewport) == selectedLine)
     viewport.scroll(by: viewport.offset)
-    #expect(viewport.selection.map { viewport.text(in: $0) } == selectedLine)
+    #expect(selectedText(viewport) == selectedLine)
     _ = terminal.write("\u{1b}[?1049h".utf8)
     viewport.display(terminal.snapshot())
     #expect(viewport.selection == nil)
@@ -47,13 +47,13 @@ import ThrushCore
     var viewport = Viewport()
     viewport.display(terminal.snapshot())
     viewport.scroll(by: -(viewport.historyCount - 1))
-    viewport.selectLine(row: 1)
-    let selected = viewport.selection.map { viewport.text(in: $0) }
+    viewport.selection = viewport.source?.line(through: viewport.top + 1)
+    let selected = selectedText(viewport)
     #expect(selected == "0128  units/café/界/long-source-path")
     terminal.resize(to: .init(columns: 11, rows: 4))
     viewport.display(terminal.snapshot())
     #expect(viewport.source?.viewport(rowsFromBottom: viewport.offset).rows[0].text == "0128  units")
-    #expect(viewport.selection.map { viewport.text(in: $0) } == selected)
+    #expect(selectedText(viewport) == selected)
 }
 
 @MainActor @Test func hitTestingFollowsTheDrawnOffset() throws {
@@ -142,20 +142,20 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     var reader = Viewport()
     reader.display(replayScreen(["old", "0123456789abcdef", "after", "tail", "extra", "$"], columns: 8))
     reader.scroll(by: -(reader.historyCount - 2))
-    reader.selection = .init(anchorRow: 0, anchorColumn: 3, headRow: 0, headColumn: 0)
-    #expect(reader.selection.map { reader.text(in: $0) } == "89ab")
+    reader.selection = .init(anchorRow: reader.top, anchorColumn: 3, headRow: reader.top, headColumn: 0)
+    #expect(selectedText(reader) == "89ab")
 
     reader.replace(replayScreen(["new", "old", "0123456789abcdef", "after", "tail", "extra", "$"], columns: 4))
     #expect(reader.source?.viewport(rowsFromBottom: reader.offset).rows.first?.text == "89ab")
-    #expect(reader.selection == .init(anchorRow: 0, anchorColumn: 3, headRow: 0, headColumn: 0))
-    #expect(reader.selection.map { reader.text(in: $0) } == "89ab")
+    #expect(reader.selection == .init(anchorRow: reader.top, anchorColumn: 3, headRow: reader.top, headColumn: 0))
+    #expect(selectedText(reader) == "89ab")
 }
 
 @Test func replacingReplayFindsNearestSurvivingNeighborOrOldestRow() {
     var reader = Viewport()
     reader.display(replayScreen(["apple", "birch", "cedar", "elm", "fern", "ivy"]))
     reader.scroll(by: -(reader.historyCount - 2))
-    reader.selectLine(row: 0)
+    reader.selection = reader.source?.line(through: reader.top)
     reader.replace(replayScreen(["first", "elm", "spruce", "birch", "end"]))
     #expect(reader.source?.viewport(rowsFromBottom: reader.offset).rows.first?.text == "elm")
     #expect(reader.selection == nil)
@@ -169,9 +169,9 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     var reader = Viewport()
     reader.display(replayScreen(["one", "repeat", "two", "tag", "repeat", "end", "live"]))
     reader.scroll(by: -(reader.historyCount - 1))
-    reader.selectLine(row: 0)
+    reader.selection = reader.source?.line(through: reader.top)
     reader.replace(replayScreen(["new", "one", "repeat", "two", "tag", "repeat", "end", "live"]))
-    #expect(reader.selection.map { reader.text(in: $0) } == "repeat")
+    #expect(selectedText(reader) == "repeat")
     #expect(reader.source?.viewport(rowsFromBottom: reader.offset).rows[1].text == "two")
 
     // The retained copy in the new snapshot cannot identify which of two identical
@@ -179,7 +179,7 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     reader = Viewport()
     reader.display(replayScreen(["a", "repeat", "b", "a", "repeat", "b", "live"]))
     reader.scroll(by: -(reader.historyCount - 1))
-    reader.selectLine(row: 0)
+    reader.selection = reader.source?.line(through: reader.top)
     reader.replace(replayScreen(["a", "repeat", "b", "live"]))
     #expect(reader.selection == nil)
 }
