@@ -388,9 +388,24 @@ func theKeyRowCentersOverTheKeyboardBesideTheDuosCamera(window size: CGSize) thr
     row.frame = CGRect(x: 0, y: keyboard.bounds.maxY, width: keyboard.bounds.width, height: height)
     keyboard.addSubview(row)
     #expect(input.keyboardHeight(fromGuide: height) == 0)
+    // A row below the screen comes up with a software keyboard, so the whole guide counts.
+    #expect(input.keyboardHeight(fromGuide: 265 + height) == 265 + height)
     row.frame.origin.y -= height
     #expect(input.keyboardHeight(fromGuide: height) == height)
-    #expect(input.keyboardHeight(fromGuide: 325) == 325)
+
+    // A row the app turns on over a software keyboard joins the window at the keyboard's top, and counts as it rises.
+    row.frame.origin.y = keyboard.bounds.maxY - 265
+    #expect(input.keyboardHeight(fromGuide: 265 + height) == 265)
+    row.frame.origin.y -= height / 2
+    #expect(input.keyboardHeight(fromGuide: 265 + height) == 265 + height / 2)
+    row.frame.origin.y -= height / 2
+    #expect(input.keyboardHeight(fromGuide: 265 + height) == 265 + height)
+    // Inside the keyboard's animation the row is on its way, as when a software keyboard rises under the row a
+    // hardware keyboard left at the screen's bottom, so the whole guide counts.
+    row.frame.origin.y = keyboard.bounds.maxY - height
+    UIView.animate(withDuration: 0.25) {
+        #expect(input.keyboardHeight(fromGuide: 265 + height) == 265 + height)
+    }
 
     // The guide counts the row until it leaves the window, after it has left the screen.
     view.showsKeyRow = false

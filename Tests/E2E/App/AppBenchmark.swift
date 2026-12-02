@@ -10,8 +10,8 @@ import UIKit
 /// Measures the packaged app the way a person uses it. Drawing plays a fixed workload on the bare view,
 /// then typing sends keys through the sample's window to the mock server's prompt test and times each
 /// echo to the screen. On iPhone the keyboard then hides and rises under a prompt and an agent's footer, with
-/// the server's answer to each resize landing partway through the motion and after it, and the key row does the
-/// same alone with a hardware keyboard connected.
+/// the server's answer to each resize landing partway through the motion and after it, the app turns the key row
+/// on over the keyboard under the prompt, and the key row hides and rises alone with a hardware keyboard connected.
 /// Counts that break a renderer promise fail the run, and so does a row that leaves the key row's path or a
 /// keyboard motion that doesn't send one resize before the key row starts moving.
 /// Timings are only reported.

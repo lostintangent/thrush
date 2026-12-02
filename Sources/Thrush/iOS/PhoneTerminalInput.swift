@@ -220,14 +220,21 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
     /// lays the canvas out for a hide, until the key row leaves the window, a guide no taller than the key row is
     /// the key row leaving. Over a hardware keyboard the key row is all of the keyboard, and UIKit can count it
     /// before the row reaches the screen, so until then a guide no taller than the key row is the key row arriving.
+    /// A key row the app turns on over a software keyboard joins the window at the keyboard's top, where the guide
+    /// counts it at once, outside any animation, and then rises above the keyboard inside the keyboard's animation.
+    /// So outside an animation, a key row on the screen counts only as far as it has risen.
     func keyboardHeight(fromGuide height: CGFloat) -> CGFloat {
         let keyRowHeight = keyRow.intrinsicContentSize.height
         if inputAccessoryView !== keyRow || isResigning || !isFirstResponder {
             return keyRow.window != nil && height <= keyRowHeight ? 0 : height
         }
         if height <= keyRowHeight { return keyRow.isShown ? height : 0 }
-        if keyRow.window == nil, UIView.inheritedAnimationDuration > 0 { return height + keyRowHeight }
-        return height
+        guard let window = keyRow.window else {
+            return UIView.inheritedAnimationDuration > 0 ? height + keyRowHeight : height
+        }
+        guard keyRow.isShown, UIView.inheritedAnimationDuration == 0 else { return height }
+        let risen = window.bounds.maxY - keyRow.convert(keyRow.bounds, to: window).minY
+        return min(height, max(height - keyRowHeight, risen))
     }
 
     override func paste(_ sender: Any?) {
