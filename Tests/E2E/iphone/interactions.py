@@ -310,7 +310,7 @@ def main():
                 attempt("gesture capture", collect, phone, device, endpoint, plan, out, work, attempt)
                 attempt("interaction screenshots", check_images, out)
                 attempt("keyboard grid", check_keyboard_grid, out)
-            attempt("UIKit tests", run_logged, ["scripts/test-ios.sh", device], out / "uikit-tests.log", 720)
+                attempt("UIKit tests", run_logged, ["scripts/test-ios.sh", device], out / "uikit-tests.log", 720)
             harness.save(out / "checks.json", {"failures": failures})
             if failures:
                 raise harness.failed(failures)
@@ -319,7 +319,7 @@ def main():
     elif options.links_only:
         print("Verified that iPhone links open with a tap, show their menus and lift under a long press.")
     else:
-        print("Captured the iPhone terminal, selection, controls, scrolling and landscape in both appearances.")
+        print("Captured the iPhone terminal, selection, controls, scrolling and landscape in both appearances, and ran the UIKit tests.")
 
 
 if __name__ == "__main__":
