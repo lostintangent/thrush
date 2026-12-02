@@ -306,9 +306,8 @@ private func checkReplay(of text: String, columns: Int) -> String {
 @Test func partialRequestsGetTheSameAnswerAfterReplay() {
     let e = "\u{1b}"
     let cases = [
-        (e + "[2;3r" + e + "P$", "qr" + e + "\\", e + "P1$r2;3r" + e + "\\"),
-        (e + "P1;2$qr", e + "\\", e + "P1$r1;3r" + e + "\\"),
-        (e + "P$q\"", "p" + e + "\\", e + "P1$r61;1\"p" + e + "\\"),
+        (e + "[1m" + e + "P$", "qm" + e + "\\", e + "P1$r0;1m" + e + "\\"),
+        (e + "P1;2$qm", e + "\\", e + "P1$r0m" + e + "\\"),
         (e + "P$qm\u{07}", e + "\\", e + "P0$r" + e + "\\"),
         (e + "P+q544e", e + "\\", ""),
         (e + "P+q4d", "73" + e + "\\", e + "P1+r4d73=1B5D35323B25703125733B257032257307" + e + "\\"),

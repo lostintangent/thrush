@@ -480,10 +480,7 @@ public struct Terminal: Sendable {
     private mutating func perform(_ function: ControlFunction.DCS, reply: inout [UInt8]) {
         switch function {
         case .requestStatusString:
-            let cursorStyle = CursorStyleParameter(modes.cursorShape,
-                                                   blinking: modes.cursorBlinkOverride ?? modes.cursorBlink)
-            reply += Reply.statusString(parser.payload.text, style: style, cursorStyle: cursorStyle,
-                                          scrollRegion: screen.scrollRegion).utf8
+            reply += Reply.statusString(parser.payload.text, style: style).utf8
         case .requestCapabilities:
             reply += Reply.capabilities(parser.payload.bytes)
         }

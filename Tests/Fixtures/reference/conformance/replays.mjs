@@ -29,10 +29,9 @@ const gapsFile = join(here, 'replay-gaps.json');
 const ESC = '\x1b', CSI = `${ESC}[`, DCS = `${ESC}P`, OSC = `${ESC}]`, ST = `${ESC}\\`;
 // What one screen keeps that a checkpoint can't show, in parts so nothing a part prints hides another's.
 const screen = [
-  // The pen, the character set and a pending wrap, as the next character shows them. Then the pen,
-  // scroll margins and cursor style as answers, the keyboard flags and each entry below them, and every
-  // mode either emulator might keep.
-  `x${CSI}6n${['m', 'r', ' q'].map(setting => `${DCS}$q${setting}${ST}`).join('')}${`${CSI}?u${CSI}<u`.repeat(8)}`
+  // The pen, the character set and a pending wrap, as the next character shows them. Then the pen as an
+  // answer, the keyboard flags and each entry below them, and every mode either emulator might keep.
+  `x${CSI}6n${DCS}$qm${ST}${`${CSI}?u${CSI}<u`.repeat(8)}`
     + [4, 20].map(mode => `${CSI}${mode}$p`).join('')
     + [1, 3, 5, 6, 7, 8, 9, 12, 25, 45, 47, 66, 67, 69, 1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1015, 1016,
       1047, 1048, 1049, 2004, 2026, 2027, 2031].map(mode => `${CSI}?${mode}$p`).join(''),
@@ -41,6 +40,9 @@ const screen = [
   // The character set in each slot, where DEC graphics draw q as a line, then tab stops, as where each
   // tab lands.
   ['\x0f', '\x0e', `${ESC}n`, `${ESC}o`].map(shift => `${shift}q`).join('') + `\x0f\r${`\t${CSI}6n`.repeat(32)}`,
+  // The scroll margins. CPR counts from the top margin in origin mode, so each margin row is saved, then
+  // restored with origin mode off and reported.
+  `${CSI}?6h${ESC}7${CSI}?6l${ESC}8${CSI}6n${CSI}?6h${CSI}999B${ESC}7${CSI}?6l${ESC}8${CSI}6n`,
 ];
 // The probe runs on a copy of each terminal in parts, and each part ends with a visible checkpoint.
 const probe = [

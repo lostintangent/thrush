@@ -306,7 +306,7 @@ probe('DECRQSS SP q', 'after DECSCUSR 6', positions.middle, `${CSI}6 q${DCS}$q q
 probe('DECRQSS SP q', 'after DECSET 12', positions.middle, `${CSI}?12h${DCS}$q q${ST}`);
 probe('DECRQSS r', 'on the alternate screen', `${CSI}2;5r${CSI}?1049h${CSI}3;9r`, `${DCS}$qr${ST}${CSI}?1049l${DCS}$qr${ST}`);
 probe('DECRQSS " q', 'after DECSCA 1', positions.middle, `${CSI}1"q${DCS}$q"q${ST}`);
-probe('DECRQSS m', 'with parameters and an 8-bit introducer', positions.middle, `${DCS}1;2$qm${ST}\x90$qr\x9c`);
+probe('DECRQSS m', 'with parameters and an 8-bit introducer', positions.middle, `${DCS}1;2$qm${ST}\x90$qm\x9c`);
 probe('DECRQSS m', 'with a private marker', positions.middle, `${DCS}?$qm${ST}`);
 probe('DECRQSS m', 'with a longer payload', positions.middle, `${DCS}$q0m${ST}${DCS}$qmm${ST}${DCS}$q${ST}`);
 probe('DECRQSS m', 'cancelled', positions.middle, `${DCS}$qm\x18${DCS}$qr\x1a`);

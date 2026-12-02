@@ -285,21 +285,12 @@ extension Terminal {
             "\u{1b}[\(isPrivate ? "?" : "")\(mode);\(state.rawValue)$y"
         }
 
-        /// DECRPSS answers DECRQSS with the control function that restores the setting the payload names,
-        /// or with 0 when it names none the terminal reports.
-        static func statusString(_ payload: String, style: Style, cursorStyle: CursorStyleParameter,
-                                 scrollRegion: ClosedRange<Int>) -> String {
-            let setting: String? = switch payload {
-            // No cell is protected from selective erase.
-            case "\"q": "0\"q"
-            // A VT100-level terminal that sends 7-bit controls, matching DA1.
-            case "\"p": "61;1\"p"
-            case "r": "\(scrollRegion.lowerBound + 1);\(scrollRegion.upperBound + 1)r"
-            case "m": "\(style.renditionParameters(from: nil))m"
-            case " q": "\(cursorStyle.rawValue) q"
-            default: nil
-            }
-            return setting.map { "\u{1b}P1$r\($0)\u{1b}\\" } ?? "\u{1b}P0$r\u{1b}\\"
+        /// DECRPSS answers DECRQSS for SGR, which programs ask to learn which underline styles the terminal
+        /// keeps, with the SGR that restores the pen. It answers 0 for every other setting.
+        // Out of line, so building the answer stays out of `write`, where the DCS dispatch inlines.
+        @inline(never)
+        static func statusString(_ payload: String, style: Style) -> String {
+            payload == "m" ? "\u{1b}P1$r\(style.renditionParameters(from: nil))m\u{1b}\\" : "\u{1b}P0$r\u{1b}\\"
         }
 
         /// XTGETTCAP names capabilities in hex, separated by semicolons. The terminal answers only Ms, which

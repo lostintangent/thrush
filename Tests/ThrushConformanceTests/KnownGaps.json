@@ -54,10 +54,33 @@
    "DECRQM ?45 · after DECSET"
   ]
  },
- "DECRQSS \" q": {
-  "reason": "Thrush doesn't protect cells with DECSCA, which no recorded program sends, so it always reports 0.",
+ "DECRQSS \" p": {
+  "reason": "No recorded program asks for any setting but the pen, so Thrush answers DECRQSS for SGR alone and reports every other request as invalid.",
   "cases": [
+   "DECRQSS \" p"
+  ]
+ },
+ "DECRQSS \" q": {
+  "reason": "No recorded program asks for any setting but the pen, so Thrush answers DECRQSS for SGR alone and reports every other request as invalid.",
+  "cases": [
+   "DECRQSS \" q",
    "DECRQSS \" q · after DECSCA 1"
+  ]
+ },
+ "DECRQSS r": {
+  "reason": "No recorded program asks for any setting but the pen, so Thrush answers DECRQSS for SGR alone and reports every other request as invalid.",
+  "cases": [
+   "DECRQSS r",
+   "DECRQSS r · with a region",
+   "DECRQSS r · on the alternate screen"
+  ]
+ },
+ "DECRQSS SP q": {
+  "reason": "No recorded program asks for any setting but the pen, so Thrush answers DECRQSS for SGR alone and reports every other request as invalid.",
+  "cases": [
+   "DECRQSS SP q",
+   "DECRQSS SP q · after DECSCUSR 6",
+   "DECRQSS SP q · after DECSET 12"
   ]
  },
  "DECSED 2": {
