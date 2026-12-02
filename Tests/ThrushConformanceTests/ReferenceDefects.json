@@ -458,6 +458,52 @@
       }
     ]
   },
+  "ED 3 · then DECRC": {
+    "reason": "The reference's DECSC saves the cursor's row counted from the top of history, and its ED 3 removes history without lowering that row, so DECRC lands as many rows lower as ED 3 removed. Thrush lowers the saved cursor by the rows ED 3 removes, so DECRC returns to the row where DECSC saved it.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "cursor.row",
+        "reference": "4",
+        "thrush": "1"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][2]",
+        "reference": "\"m\"",
+        "thrush": "\"*\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[4][2]",
+        "reference": "\"*\"",
+        "thrush": "blank"
+      }
+    ]
+  },
+  "ED 3 · then DECRC from a row in history": {
+    "reason": "The cursor was saved on a row that has since scrolled into history. The reference's ED 3 removes that row without lowering the saved row, so DECRC lands as many rows down the screen as the saved row was below the top of history. Thrush lowers the saved cursor by the rows ED 3 removes, which leaves it above the screen, so DECRC goes to the top row as it did before ED 3.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "cursor.row",
+        "reference": "3",
+        "thrush": "0"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[0][2]",
+        "reference": "\"W\"",
+        "thrush": "\"*\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3][2]",
+        "reference": "\"*\"",
+        "thrush": "blank"
+      }
+    ]
+  },
   "helix program": {
     "reason": "Helix asks for the keyboard flags before it pushes any, as in kitty keyboard query. The reference doesn't know the kitty keyboard protocol, so it doesn't answer. Thrush answers 0, so Helix could push flags and tell Shift-Enter from Enter.",
     "differences": [

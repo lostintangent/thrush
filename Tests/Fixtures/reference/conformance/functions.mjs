@@ -158,6 +158,14 @@ for (const subject of ['ED', 'DECSED']) {
     add(`${subject} ${mode}`, 'with history', `${canvas}\r\n1\r\n2\r\n3\r\n4\r\n5`, `${CSI}${q}${mode}J`, { checkpoint: 'subject' }, '*');
   }
 }
+// ED 3 removes the rows above the screen, where a saved cursor's row can have scrolled. Each case is a
+// listed reference defect.
+for (const [variant, setup] of [
+  ['then DECRC', `${CSI}2;3H${ESC}7`],
+  ['then DECRC from a row in history', `${CSI}1;3H${ESC}7${CSI}8;1H\n\n`],
+]) {
+  add('ED 3', variant, `${canvas}\r\n1\r\n2\r\n3\r\n4\r\n5${setup}`, `${CSI}3J`, { checkpoint: 'subject' }, `${ESC}8*`);
+}
 // Erasing through the cursor at the bottom right of a small screen, where the reference's ED 1 fails.
 // Each case is a listed reference defect.
 for (const [variant, setup] of [

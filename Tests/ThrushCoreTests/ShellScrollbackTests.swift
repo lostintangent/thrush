@@ -142,6 +142,21 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
     #expect(terminal.snapshot().rows.map(\.text) == ["B", "C"])
 }
 
+/// ED 3 removes every shell's history, and a cursor DECSC saved stays on its row. One saved on a row that ED 3
+/// removes goes to the top.
+@Test func erasingHistoryKeepsTheSavedCursorOnItsRow() {
+    let size = Terminal.Size(columns: 8, rows: 4)
+    var terminal = Terminal(size: size)
+    _ = terminal.write("1\r\n2\r\n3".utf8)
+    terminal.startNewShell(at: size)
+    #expect(terminal.write("a\r\nb\r\nc\u{1b}7\r\nd\r\ne\u{1b}[3J\u{1b}8\u{1b}[6n".utf8) == Array("\u{1b}[2;2R".utf8))
+    #expect(terminal.snapshot().history.isEmpty)
+    #expect(terminal.snapshot().rows.map(\.text) == ["b", "c", "d", "e"])
+
+    let output = "\u{1b}[4;1H\nf\u{1b}[1;2H\u{1b}7\u{1b}[4;1H\n\n\u{1b}[3J\u{1b}8\u{1b}[6n"
+    #expect(terminal.write(output.utf8) == Array("\u{1b}[1;2R".utf8))
+}
+
 /// A view puts the old grid where the resized screen will show its rows, by the rule the resize follows, so the
 /// resized screen's top row is the old row that many rows below the old screen's top. A taller grid pulls back
 /// only a cursor's own shell's history, and none on the alternate screen.

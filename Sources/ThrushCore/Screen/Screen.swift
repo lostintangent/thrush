@@ -541,8 +541,12 @@ extension Terminal {
             }
         }
 
-        /// Empties history and leaves the screen and saved cursor as they are.
-        mutating func eraseHistory() { active.history.removeAll() }
+        /// Empties history and leaves the screen as it is. The saved cursor keeps its row on the screen,
+        /// and one saved on a row that scrolled into history moves to the top.
+        mutating func eraseHistory() {
+            active.saved.row = max(0, active.saved.row - active.history.currentShellCount)
+            active.history.removeAll()
+        }
 
         // MARK: State
 
