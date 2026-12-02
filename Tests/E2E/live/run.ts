@@ -37,7 +37,7 @@ export class LiveRun {
     beforeComplete?: () => Promise<void>;
     attachments = 0;
     exits = 0;
-    explicitCloses = 0;
+    requestedExits = 0;
     // The native session moves the previous shell's normal screen into history only on an unexpected fresh ready.
     private expectsReplacement = false;
     private previousScreen?: ReturnType<typeof openReference>;
@@ -74,7 +74,7 @@ export class LiveRun {
     get driverState() { return { ...this.state, outputBytes: this.outputBytes, attachments: this.attachments, grid: this.grid }; }
     get observations() {
         return { state: this.driverState, wire: this.wire, inputBytes: this.inputBytes, attachments: this.attachments,
-            ready: this.ready, exits: this.exits, explicitCloses: this.explicitCloses, perAttachment: this.perAttachment,
+            ready: this.ready, exits: this.exits, requestedExits: this.requestedExits, perAttachment: this.perAttachment,
             closures: this.closures, checkpoints: this.acknowledgements, evidence: this.evidence, error: this.failure?.message,
             queuedFrames: this.frames.length, queuedBytes: this.queuedBytes, forwardingAttachment: this.forwarding?.number,
             lifecycleTrace: this.traceLifecycleFrames ? { timeOriginUnixMs: performance.timeOrigin, observations: this.observationCount,
@@ -173,7 +173,7 @@ export class LiveRun {
             const control = JSON.parse(raw);
             // The reference takes the grid where the server's answer falls in its output.
             if (control.type === "resize") this.grid = { columns: control.cols, rows: control.rows };
-            else if (control.type === "close") this.explicitCloses++;
+            else if (control.type === "exit") this.requestedExits++;
             else throw Error("Unknown terminal control " + control.type);
             this.wire.clientControls++;
         } else {

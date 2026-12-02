@@ -426,7 +426,7 @@ def stopped_before_attach(output, device):
                 or state["attachments"] != 0 or state["outputBytes"] != 0
                 or observed["attachments"] != 0 or observed["inputBytes"] != 0
                 or any(observed[key] for key in ("ready", "closures", "checkpoints", "perAttachment",
-                                                 "queuedFrames", "queuedBytes", "exits", "explicitCloses"))
+                                                 "queuedFrames", "queuedBytes", "exits", "requestedExits"))
                 or not observed["wire"] or any(observed["wire"].values())):
             return False
         # A traced lifecycle first uses simctl to start the recorder, then to launch the app.

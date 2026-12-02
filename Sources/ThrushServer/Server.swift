@@ -205,7 +205,7 @@ private final class Server: @unchecked Sendable {
                 guard let data, let command = try? JSONDecoder().decode(Control.self, from: data) else {
                     attachment.close(.protocolCode(.protocolError)); return
                 }
-                if command.type == "close" { finish(shell, natural: false); return }
+                if command.type == "exit" { finish(shell, natural: false); return }
                 guard command.type == "resize", let cols = command.cols, let rows = command.rows,
                       TerminalRequest.valid(columns: cols, rows: rows) else { attachment.close(.protocolCode(.protocolError)); return }
                 shell.resize(cols, rows)

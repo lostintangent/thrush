@@ -100,8 +100,8 @@ try {
     else if (recovery) await recovery.runRecovery(run);
     else { assert(workflow !== "lifecycle" && workflow !== "recovery"); await exercise(run, workflow); }
     run.phase("close", fixture.events.length);
-    await run.until(() => run.explicitCloses === 1 && !run.downstreamOpen &&
-        run.closures.some(c => c.attachment === run.attachments && c.side === "upstream"), "explicit PTY close");
+    await run.until(() => run.requestedExits === 1 && !run.downstreamOpen &&
+        run.closures.some(c => c.attachment === run.attachments && c.side === "upstream"), "requested exit");
     await run.beforeComplete?.();
     assert.equal(run.wire.upstreamBinaryBytes, run.outputBytes, "Every upstream byte must reach the native session");
     assert.equal(run.wire.upstreamBinaryFrames, run.wire.forwardedBinaryFrames, "Binary frame count changed in transit");

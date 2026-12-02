@@ -47,7 +47,7 @@ test("shell keeps output frames intact when stdin spans multiple recorded key ev
                 expect(Buffer.from(frame as ArrayBuffer).equals(Buffer.from(event.bytes, "base64"))).toBe(true);
             }
         }
-        socket.send(JSON.stringify({ type: "close" }));
+        socket.send(JSON.stringify({ type: "exit" }));
         expect(await completed).toEqual({ clientId: "fixture client", attachments: 1 });
     } finally {
         socket.close();
@@ -111,7 +111,7 @@ test("immediate same-ID reconnect at the detach boundary ignores the displaced s
             }
             if (event.reply) connection.socket.send(Buffer.from(event.reply, "base64"));
         }
-        connection.socket.send(JSON.stringify({ type: "close" }));
+        connection.socket.send(JSON.stringify({ type: "exit" }));
         expect(replacements).toBe(1);
         expect((await completed).attachments).toBe(2);
     } finally {

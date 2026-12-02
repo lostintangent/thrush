@@ -328,7 +328,7 @@ const server = Bun.serve({
             const state = socket.data;
             if (typeof message === "string") {
                 const control = JSON.parse(message);
-                if (control.type === "close") { socket.close(1000); return; }
+                if (control.type === "exit") { socket.close(1000); return; }
                 if (control.type === "resize" && Number.isSafeInteger(control.cols) && Number.isSafeInteger(control.rows)
                         && control.cols >= 2 && control.rows > 0) {
                     if (state.answerDelay) await Bun.sleep(state.answerDelay);

@@ -7,7 +7,7 @@ if (process.argv.length !== 3) {
     throw new Error("Usage: bun Tests/Integration/peers/lifecycle.ts PATH_TO_CLIENT");
 }
 
-type Control = { type: "resize"; cols: number; rows: number } | { type: "close" };
+type Control = { type: "resize"; cols: number; rows: number } | { type: "exit" };
 type Exchange = { input: string | Control; output?: string[] };
 type Attachment = {
     name: string;
@@ -15,7 +15,7 @@ type Attachment = {
     output: string[];
     inBandReady?: boolean[];
     exchanges: Exchange[];
-    end: "detach" | "takeover" | "close" | "exit" | "lost" | "protocol error";
+    end: "detach" | "takeover" | "requested exit" | "exit" | "lost" | "protocol error";
 };
 
 // While detached the shell clears its normal screen, prints four lines on a three-row grid,
@@ -50,8 +50,8 @@ const attachments: Attachment[] = [
         name: "after expiry", resumed: false, output: ["new$ "],
         exchanges: [
             { input: "\x1b[A", output: ["N"] },
-            { input: { type: "close" } },
-        ], end: "close",
+            { input: { type: "exit" } },
+        ], end: "requested exit",
     },
     {
         name: "after explicit close", resumed: false, output: ["last ", "bytes"], exchanges: [], end: "exit",
@@ -284,7 +284,7 @@ const server = Bun.serve({
                 }
                 if (exchange.output) output(socket, exchange.output);
                 if (state.script.name === "slow reader" && state.received === 1) inputDuringStall.resolve();
-                if (typeof exchange.input !== "string" && exchange.input.type === "close") {
+                if (typeof exchange.input !== "string" && exchange.input.type === "exit") {
                     shell = undefined;
                     socket.close(1000);
                     explicitlyClosed.resolve();

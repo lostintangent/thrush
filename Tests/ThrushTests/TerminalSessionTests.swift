@@ -428,6 +428,6 @@ private func control(_ json: String) -> NSDictionary? {
 
     let closes = (0..<2).map { _ in Task { try await session.close(); return session.state } }
     for close in closes { #expect(try await close.value == .closed) }
-    try await waitFor("The server must hear one close.") { peer.receivedText == [#"{"type":"close"}"#] }
+    try await waitFor("The server must hear one exit.") { peer.receivedText == [#"{"type":"exit"}"#] }
     #expect(await session.actor.show(userInitiated: true) == false)
 }

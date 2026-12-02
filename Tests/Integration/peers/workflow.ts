@@ -206,8 +206,8 @@ class Run {
         if (socket !== this.socket || this.phase === "closed") return;
         if (typeof data === "string") {
             const control = JSON.parse(data);
-            if (control?.type === "close") {
-                if (this.phase !== "done") throw Error("Explicit close before the final checkpoint");
+            if (control?.type === "exit") {
+                if (this.phase !== "done") throw Error("Exit before the final checkpoint");
                 this.phase = "closed";
                 this.inbox.stop();
                 socket.close(1000);
@@ -215,7 +215,7 @@ class Run {
                 return;
             }
             const grid = { columns: control?.cols, rows: control?.rows };
-            if (control?.type !== "resize" || !validGrid(grid)) throw Error("expected a resize or close control, got " + data);
+            if (control?.type !== "resize" || !validGrid(grid)) throw Error("expected a resize or exit control, got " + data);
             this.inbox.push({ kind: "resize", grid });
         } else {
             this.inbox.push({ kind: "stdin", bytes: Buffer.from(data) });
@@ -290,11 +290,11 @@ class Run {
         }
         if (this.inbox.next) throw Error("expected nothing after the final checkpoint, got " + this.inbox.next);
         this.phase = "done";
-        console.log("Workflow complete for " + this.socket?.data.id + ". Waiting for explicit close.");
+        console.log("Workflow complete for " + this.socket?.data.id + ". Waiting for exit.");
     }
 }
 
-/** Start one fixture per attaching client ID, on a free loopback port. Completion requires explicit close after the last output. */
+/** Start one fixture per attaching client ID, on a free loopback port. Completion requires an exit after the last output. */
 export async function serveWorkflow(workflow: string) {
     if (!Object.hasOwn(recordings, workflow)) throw Error("Expected shell, vim, or codex workflow");
     const name = recordings[workflow as keyof typeof recordings];

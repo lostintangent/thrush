@@ -14,14 +14,14 @@ final class WebSocketTransport: SessionActor.Transport {
     }
 
     private struct ClientControl: Encodable, Sendable {
-        private enum Kind: String, Encodable { case resize, close }
+        private enum Kind: String, Encodable { case resize, exit }
         private let type: Kind
         private let cols: Int?
         private let rows: Int?
 
         static func resize(_ size: Terminal.Size) -> Self { Self(type: .resize, cols: size.columns, rows: size.rows) }
 
-        static let close = Self(type: .close, cols: nil, rows: nil)
+        static let exit = Self(type: .exit, cols: nil, rows: nil)
     }
 
     private struct HeldInput {
@@ -331,7 +331,7 @@ final class WebSocketTransport: SessionActor.Transport {
         session.state = .closing
         discardHeldInput()
         defer { if socket === current { park(as: .closed, in: session) } }
-        try await writeControl(.close, to: current, in: session)
+        try await writeControl(.exit, to: current, in: session)
     }
 
     /// Ends the attachment. The server keeps the shell for the next one.

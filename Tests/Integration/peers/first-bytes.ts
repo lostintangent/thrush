@@ -18,7 +18,7 @@ const expectedInput = fixture.events.flatMap(event => [event.reply, event.input]
 const finished = Promise.withResolvers<void>();
 let attachmentCount = 0;
 let fixturesAccepted = 0;
-let closesAccepted = 0;
+let exitsAccepted = 0;
 
 async function replay(socket: ServerWebSocket<Session>) {
     const start = performance.now();
@@ -74,7 +74,7 @@ const server = Bun.serve({
                         state.received++;
                         return;
                     }
-                    assert.equal(typeof message, "string", "Expected a resize or close control");
+                    assert.equal(typeof message, "string", "Expected a resize or exit control");
                     const control = JSON.parse(message as string);
                     const controls = [{ type: "resize", cols: 5, rows: 3 }, { type: "resize", cols: 2, rows: 2 }];
                     if (state.received <= controls.length) {
@@ -84,9 +84,9 @@ const server = Bun.serve({
                         if (state.received === 3) socket.sendBinary(new TextEncoder().encode("\x1b[HXYZ" + backgroundQuery));
                         return;
                     }
-                    assert.deepEqual(control, { type: "close" });
+                    assert.deepEqual(control, { type: "exit" });
                     state.complete = true;
-                    closesAccepted++;
+                    exitsAccepted++;
                     socket.close(1000);
                     finished.resolve();
                 } else if (state.received < expectedInput.length) {
@@ -120,7 +120,7 @@ try {
     // Both sides must finish: client exit alone does not prove its last write reached the peer.
     await Promise.all([finished.promise, client.exited.then(code => assert.equal(code, 0, "Swift client failed"))]);
     assert.equal(fixturesAccepted, 1);
-    assert.equal(closesAccepted, 1);
+    assert.equal(exitsAccepted, 1);
     console.log("First-bytes peer verified " + output.length + " output chunks, " + expectedInput.length
         + " ordered binary writes, fresh ready, resize, exit, minimum-width reattach, live palette replies, deduplicated resize and explicit close.");
 } finally {

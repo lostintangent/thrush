@@ -235,7 +235,7 @@ export async function runLifecycle(run: LiveRun) {
     assert.deepEqual(run.ready, [false, true, true, false, false]);
     run.beforeComplete = async () => {
         await waitForDeath(restarted, 5_000);
-        assert.equal(run.explicitCloses, 1, "The final shell needs one explicit close");
+        assert.equal(run.requestedExits, 1, "The final shell needs one requested exit");
         run.evidence.lifecycle = { originalPID: original, replacementPID: replacement, restartedPID: restarted,
             observedOrphanLifetimeMs: Math.round(orphanMs), reclaimTapInputBytes: reclaimBytes, newSessionInputBytes: restartBytes,
             focusGrids: [newShellFocus],
