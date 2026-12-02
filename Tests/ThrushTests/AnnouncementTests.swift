@@ -4,7 +4,8 @@ import Testing
 
 @MainActor @Test func visibleViewAnnouncesEachDelayedReconnectAndEndsOnlyOnce() async throws {
     func waitFor(_ reason: Comment, until condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
+        // A fresh simulator can stall the first test it runs for several seconds.
+        let deadline = ContinuousClock.now + .seconds(30)
         while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
         try #require(condition(), reason)
     }
