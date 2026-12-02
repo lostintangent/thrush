@@ -1622,27 +1622,6 @@
       }
     ]
   },
-  "stream 198": {
-    "reason": "A wide glyph that doesn't fit in the last column wraps and leaves that column an empty cell in the whole pen. A replay rebuilds the cell only by wrapping the same glyph again, so once the stream replaces that glyph, the replay erases the cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "4",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][7]: live empty {underline underlineColor=9}, resumed blank",
-          "probe 1 active.visible[2][7]: live empty {underline underlineColor=9}, resumed blank",
-          "probe 2 active.visible[2][7]: live empty {underline underlineColor=9}, resumed blank",
-          "probe 3 active.visible[2][7]: live empty {underline underlineColor=9}, resumed blank",
-          "probe 4 active.visible[2][7]: live empty {underline underlineColor=9}, resumed blank",
-          "probe 5 active.visible[2][7]: live empty {underline underlineColor=9}, resumed blank",
-          "probe 6 active.visible[2][7]: live empty {underline underlineColor=9}, resumed blank",
-          "probe 7 active.visible[2][7]: live empty {underline underlineColor=9}, resumed blank",
-          "probe 8 active.visible[2][7]: live empty {underline underlineColor=9}, resumed blank",
-          "probe 9 active.visible[2][7]: live empty {underline underlineColor=9}, resumed blank"
-        ]
-      }
-    ]
-  },
   "stream 224": {
     "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
@@ -1847,35 +1826,13 @@
       }
     ]
   },
-  "stream 28": {
-    "reason": "A wide glyph that doesn't fit in the last column wraps and leaves that column an empty cell in the whole pen. A replay rebuilds the cell only by wrapping the same glyph again, so once the stream replaces that glyph, the replay erases the cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "4",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][12]: live empty {underline=2}, resumed blank",
-          "probe 1 active.visible[2][12]: live empty {underline=2}, resumed blank",
-          "probe 2 active.visible[2][12]: live empty {underline=2}, resumed blank",
-          "probe 3 active.visible[2][12]: live empty {underline=2}, resumed blank",
-          "probe 4 active.visible[2][12]: live empty {underline=2}, resumed blank",
-          "probe 5 active.visible[2][12]: live empty {underline=2}, resumed blank",
-          "probe 6 active.visible[2][12]: live empty {underline=2}, resumed blank",
-          "probe 7 active.visible[2][12]: live empty {underline=2}, resumed blank",
-          "probe 8 active.visible[2][12]: live empty {underline=2}, resumed blank",
-          "probe 9 active.visible[2][12]: live empty {underline=2}, resumed blank"
-        ]
-      }
-    ]
-  },
   "stream 287": {
-    "reason": "A wide glyph that doesn't fit in the last column wraps and leaves that column an empty cell in the whole pen. A replay rebuilds the cell only by wrapping the same glyph again, so once the stream replaces that glyph, the replay erases the cell, which leaves only its background. Text in a link without an id also resumes as more than one link, since a replay opens such a link again wherever other cells come between its text.",
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
       {
         "after steps": "5",
         "at": "replay",
         "differences": [
-          "active.visible[0][12]: live empty {bg=22 link=1}, resumed empty {bg=22}",
           "active.visible[2][0]: live \"s\" {bg=22 link=1}, resumed \"s\" {bg=22 link=2}",
           "active.visible[3][0]: live \"e\" {bg=22 link=1}, resumed \"e\" {bg=22 link=3}",
           "links[2]: live none, resumed \";;└─\"",
@@ -2033,48 +1990,6 @@
           "probe 4 links[2]: live none, resumed \";;status\"",
           "probe 5 active.visible[4][0]: live \"＿\" width 2 {bg=12 underline link=1}, resumed \"＿\" width 2 {bg=12 underline link=2}",
           "probe 5 links[2]: live none, resumed \";;status\""
-        ]
-      }
-    ]
-  },
-  "stream 334": {
-    "reason": "A wide glyph that doesn't fit in the last column wraps and leaves that column an empty cell in the whole pen. A replay rebuilds the cell only by wrapping the same glyph again, so once the stream replaces that glyph, the replay erases the cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "9",
-        "at": "replay",
-        "differences": [
-          "active.visible[4][12]: live empty {fg=4 bg=#c86400 invisible}, resumed empty {bg=#c86400}",
-          "probe 1 active.visible[4][12]: live empty {fg=4 bg=#c86400 invisible}, resumed empty {bg=#c86400}",
-          "probe 2 active.visible[4][12]: live empty {fg=4 bg=#c86400 invisible}, resumed empty {bg=#c86400}",
-          "probe 3 active.visible[4][12]: live empty {fg=4 bg=#c86400 invisible}, resumed empty {bg=#c86400}",
-          "probe 4 active.visible[4][12]: live empty {fg=4 bg=#c86400 invisible}, resumed empty {bg=#c86400}",
-          "probe 5 active.visible[4][12]: live empty {fg=4 bg=#c86400 invisible}, resumed empty {bg=#c86400}",
-          "probe 6 active.visible[4][12]: live empty {fg=4 bg=#c86400 invisible}, resumed empty {bg=#c86400}",
-          "probe 7 active.visible[4][12]: live empty {fg=4 bg=#c86400 invisible}, resumed empty {bg=#c86400}",
-          "probe 8 active.visible[4][12]: live empty {fg=4 bg=#c86400 invisible}, resumed empty {bg=#c86400}",
-          "probe 9 active.visible[4][12]: live empty {fg=4 bg=#c86400 invisible}, resumed empty {bg=#c86400}"
-        ]
-      }
-    ]
-  },
-  "stream 342": {
-    "reason": "A wide glyph that doesn't fit in the last column wraps and leaves that column an empty cell in the whole pen. A replay rebuilds the cell only by wrapping the same glyph again, so once the stream replaces that glyph, the replay erases the cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "4 5 6 7",
-        "at": "replay",
-        "differences": [
-          "active.visible[4][12]: live empty {bg=2 underline=2 underlineColor=9}, resumed empty {bg=2}",
-          "probe 1 active.visible[4][12]: live empty {bg=2 underline=2 underlineColor=9}, resumed empty {bg=2}",
-          "probe 2 active.visible[4][12]: live empty {bg=2 underline=2 underlineColor=9}, resumed empty {bg=2}",
-          "probe 3 active.visible[4][12]: live empty {bg=2 underline=2 underlineColor=9}, resumed empty {bg=2}",
-          "probe 4 active.visible[4][12]: live empty {bg=2 underline=2 underlineColor=9}, resumed empty {bg=2}",
-          "probe 5 active.visible[4][12]: live empty {bg=2 underline=2 underlineColor=9}, resumed empty {bg=2}",
-          "probe 6 active.visible[4][12]: live empty {bg=2 underline=2 underlineColor=9}, resumed empty {bg=2}",
-          "probe 7 active.visible[4][12]: live empty {bg=2 underline=2 underlineColor=9}, resumed empty {bg=2}",
-          "probe 8 active.visible[4][12]: live empty {bg=2 underline=2 underlineColor=9}, resumed empty {bg=2}",
-          "probe 9 active.visible[4][12]: live empty {bg=2 underline=2 underlineColor=9}, resumed empty {bg=2}"
         ]
       }
     ]
@@ -2571,6 +2486,199 @@
           "probe 8 active.visible[2][9]: live \"r\" {fg=#0a141e link=2}, resumed \"r\" {fg=#0a141e link=3}",
           "probe 8 links[3]: live none, resumed \";;0.2.0\"",
           "probe 9 active.visible[2][9]: live \"r\" {fg=#0a141e link=2}, resumed \"r\" {fg=#0a141e link=3}",
+          "probe 9 links[3]: live none, resumed \";;0.2.0\""
+        ]
+      }
+    ]
+  },
+  "stream 7": {
+    "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
+    "thrush": [
+      {
+        "after steps": "3",
+        "at": "replay",
+        "differences": [
+          "active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
+          "links[2]: live none, resumed \";;0.2.0\"",
+          "probe 1 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
+          "probe 1 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 2 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
+          "probe 2 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 3 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 3 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 4 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 4 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 5 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 5 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 6 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 6 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 7 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 7 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 8 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 8 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 9 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 9 links[2]: live none, resumed \";;0.2.0\""
+        ]
+      },
+      {
+        "after steps": "4",
+        "at": "replay",
+        "differences": [
+          "active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
+          "active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
+          "links[2]: live none, resumed \";;0.2.0\"",
+          "probe 1 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
+          "probe 1 active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
+          "probe 1 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 2 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
+          "probe 2 active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
+          "probe 2 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 3 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 3 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 4 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 4 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 5 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 5 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 6 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 6 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 7 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 7 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 8 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 8 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 9 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 9 links[2]: live none, resumed \";;0.2.0\""
+        ]
+      },
+      {
+        "after steps": "5 6",
+        "at": "replay",
+        "differences": [
+          "active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
+          "active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
+          "active.visible[4][0]: live \"i\" {blink inverse link=1}, resumed \"i\" {blink inverse link=2}",
+          "links[2]: live none, resumed \";;0.2.0\"",
+          "probe 1 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
+          "probe 1 active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
+          "probe 1 active.visible[4][0]: live \"i\" {blink inverse link=1}, resumed \"i\" {blink inverse link=2}",
+          "probe 1 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 2 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
+          "probe 2 active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
+          "probe 2 active.visible[4][0]: live \"i\" {blink inverse link=1}, resumed \"i\" {blink inverse link=2}",
+          "probe 2 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 3 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 3 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 4 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 4 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 5 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 5 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 6 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 6 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 7 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 7 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 8 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 8 links[2]: live none, resumed \";;0.2.0\"",
+          "probe 9 active.visible[1][11]: live \"👍\" width 2 {blink inverse link=1}, resumed \"👍\" width 2 {blink inverse link=2}",
+          "probe 9 links[2]: live none, resumed \";;0.2.0\""
+        ]
+      },
+      {
+        "after steps": "8",
+        "at": "replay",
+        "differences": [
+          "active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
+          "active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
+          "active.visible[4][0]: live \"i\" {blink inverse link=1}, resumed \"i\" {blink inverse link=2}",
+          "links[2]: live \";;naïve\", resumed \";;0.2.0\"",
+          "links[3]: live none, resumed \";;naïve\"",
+          "probe 1 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
+          "probe 1 active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
+          "probe 1 active.visible[4][0]: live \"i\" {blink inverse link=1}, resumed \"i\" {blink inverse link=2}",
+          "probe 1 links[2]: live \";;naïve\", resumed \";;0.2.0\"",
+          "probe 1 links[3]: live none, resumed \";;naïve\"",
+          "probe 2 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
+          "probe 2 active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
+          "probe 2 active.visible[4][0]: live \"i\" {blink inverse link=1}, resumed \"i\" {blink inverse link=2}",
+          "probe 2 links[2]: live \";;naïve\", resumed \";;0.2.0\"",
+          "probe 2 links[3]: live none, resumed \";;naïve\"",
+          "probe 3 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
+          "probe 3 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
+          "probe 3 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
+          "probe 3 links[3]: live none, resumed \";;0.2.0\"",
+          "probe 4 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
+          "probe 4 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
+          "probe 4 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
+          "probe 4 links[3]: live none, resumed \";;0.2.0\"",
+          "probe 5 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
+          "probe 5 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
+          "probe 5 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
+          "probe 5 links[3]: live none, resumed \";;0.2.0\"",
+          "probe 6 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
+          "probe 6 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
+          "probe 6 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
+          "probe 6 links[3]: live none, resumed \";;0.2.0\"",
+          "probe 7 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
+          "probe 7 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
+          "probe 7 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
+          "probe 7 links[3]: live none, resumed \";;0.2.0\"",
+          "probe 8 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
+          "probe 8 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
+          "probe 8 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
+          "probe 8 links[3]: live none, resumed \";;0.2.0\"",
+          "probe 9 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
+          "probe 9 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
+          "probe 9 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
+          "probe 9 links[3]: live none, resumed \";;0.2.0\""
+        ]
+      },
+      {
+        "after steps": "9 10",
+        "at": "replay",
+        "differences": [
+          "active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
+          "active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
+          "active.visible[4][0]: live \"i\" {blink inverse link=1}, resumed \"i\" {blink inverse link=2}",
+          "active.visible[5][0]: live \"█\" {blink inverse link=2}, resumed \"█\" {blink inverse link=3}",
+          "links[2]: live \";;naïve\", resumed \";;0.2.0\"",
+          "links[3]: live none, resumed \";;naïve\"",
+          "probe 1 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
+          "probe 1 active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
+          "probe 1 active.visible[4][0]: live \"i\" {blink inverse link=1}, resumed \"i\" {blink inverse link=2}",
+          "probe 1 active.visible[5][0]: live \"█\" {blink inverse link=2}, resumed \"█\" {blink inverse link=3}",
+          "probe 1 links[2]: live \";;naïve\", resumed \";;0.2.0\"",
+          "probe 1 links[3]: live none, resumed \";;naïve\"",
+          "probe 2 active.visible[2][0]: live \"字\" width 2 {blink inverse link=1}, resumed \"字\" width 2 {blink inverse link=2}",
+          "probe 2 active.visible[3][0]: live \"x\" {blink inverse link=1}, resumed \"x\" {blink inverse link=2}",
+          "probe 2 active.visible[4][0]: live \"i\" {blink inverse link=1}, resumed \"i\" {blink inverse link=2}",
+          "probe 2 active.visible[5][0]: live \"█\" {blink inverse link=2}, resumed \"█\" {blink inverse link=3}",
+          "probe 2 links[2]: live \";;naïve\", resumed \";;0.2.0\"",
+          "probe 2 links[3]: live none, resumed \";;naïve\"",
+          "probe 3 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
+          "probe 3 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
+          "probe 3 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
+          "probe 3 links[3]: live none, resumed \";;0.2.0\"",
+          "probe 4 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
+          "probe 4 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
+          "probe 4 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
+          "probe 4 links[3]: live none, resumed \";;0.2.0\"",
+          "probe 5 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
+          "probe 5 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
+          "probe 5 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
+          "probe 5 links[3]: live none, resumed \";;0.2.0\"",
+          "probe 6 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
+          "probe 6 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
+          "probe 6 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
+          "probe 6 links[3]: live none, resumed \";;0.2.0\"",
+          "probe 7 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
+          "probe 7 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
+          "probe 7 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
+          "probe 7 links[3]: live none, resumed \";;0.2.0\"",
+          "probe 8 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
+          "probe 8 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
+          "probe 8 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
+          "probe 8 links[3]: live none, resumed \";;0.2.0\"",
+          "probe 9 active.visible[2][0]: live \"字\" width 2 {blink inverse link=2}, resumed \"字\" width 2 {blink inverse link=3}",
+          "probe 9 active.visible[3][0]: live \"x\" {blink inverse link=2}, resumed \"x\" {blink inverse link=3}",
+          "probe 9 active.visible[4][0]: live \"i\" {blink inverse link=2}, resumed \"i\" {blink inverse link=3}",
           "probe 9 links[3]: live none, resumed \";;0.2.0\""
         ]
       }

@@ -183,9 +183,10 @@ private struct ReplayFailure: Error, CustomStringConvertible {
     }
 }
 
-/// Printing over half of a wide character, or inserting cells inside one, blanks both halves. A replay
-/// redraws an empty cell by erasing it, so the blanks take only the pen's background, as erasing does, and a
-/// resumed terminal draws them the same way. A narrower screen that cuts one keeps the character's background.
+/// Printing over half of a wide character, or inserting cells inside one, blanks both halves, and a wide
+/// character that wraps blanks the last column it skips. A replay redraws an empty cell by erasing it, so the
+/// blanks take only the pen's background, as erasing does, and a resumed terminal draws them the same way. A
+/// narrower screen that cuts a wide character keeps its background.
 @Test func leftoverHalvesSurviveReplay() {
     let e = "\u{1b}"
     let cases = [
@@ -195,6 +196,7 @@ private struct ReplayFailure: Error, CustomStringConvertible {
         (8, e + "[4m界" + e + "[2G" + e + "[31ma" + e + "[2G界" + e + "[3G" + e + "[7mb"),
         (6, e + "[4;41m界" + e + "[m" + e + "[2G" + e + "[@"),
         (6, e + "[4;41m界" + e + "[m" + e + "[2G" + e + "[@" + e + "[1Gz"),
+        (6, e + "[1;6H" + e + "[4;41m界" + e + "[m" + e + "[M"),
     ]
     for (columns, prefix) in cases {
         assertContinuation(.init(columns: columns, rows: 3), prefix: Array(prefix.utf8), suffix: Array("Z".utf8))

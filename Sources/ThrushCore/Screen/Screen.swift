@@ -447,7 +447,7 @@ extension Terminal {
                 if wraparound {
                     if column < size.columns {
                         let index = active.index(of: row)
-                        active.rows[index].erase(column..<size.columns, style: style)
+                        active.rows[index].erase(column..<size.columns, style: style.eraseStyle)
                         active.rows[index].generation = revision
                         revision &+= 1
                     }
