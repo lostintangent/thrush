@@ -761,7 +761,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         takingOutput = false
         updateGeometry()
         #if os(iOS)
-        let withTransaction = nextFramePresentsWithTransaction || pendingLift != nil
+        // Until the screen shows the lift, while the keyboard moves it or a frame that carried it is still on its
+        // way, a frame presented on its own could reach the screen first and show its rows beside the old lift.
+        let presentedLift = (layer.presentation() ?? layer).affineTransform().ty
+        let withTransaction = nextFramePresentsWithTransaction || pendingLift != nil || presentedLift != transform.ty
         if presentsWithTransaction != withTransaction {
             // A frame still in flight would present the other way and could reach the screen after this one,
             // leaving its rows showing.

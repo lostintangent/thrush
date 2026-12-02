@@ -155,6 +155,40 @@ import UIKit
     #expect(metalView.transform.ty == lift())
 }
 
+/// While the keyboard moves the terminal, the screen hasn't caught up with the lift, and a frame presented on its
+/// own could reach the screen ahead of it. Frames present with the transaction until the screen shows the lift, and
+/// on their own once it does.
+@MainActor @Test func framesPresentWithTheTransactionUntilTheScreenShowsTheLift() async throws {
+    let host = RotationHost()
+    host.window.isHidden = false
+    defer { host.window.isHidden = true }
+    let metalView = host.metalView
+    host.showKeyboard(height: 200)
+    var shell = Terminal(size: try #require(metalView.gridSize))
+    _ = shell.write(((1..<80).map { "Line \($0)" } + ["~/thrush % "]).joined(separator: "\r\n").utf8)
+    metalView.display(shell)
+    try await host.drawFrame()
+    func type(_ text: String) async throws {
+        _ = shell.write(text.utf8)
+        metalView.display(shell)
+        try await host.drawFrame()
+    }
+    try await type("l")
+    try #require(!metalView.presentsWithTransaction)
+
+    let lift = metalView.transform.ty
+    UIView.animate(withDuration: 5) { host.showKeyboard(height: 0) }
+    CATransaction.flush()
+    try #require(metalView.transform.ty != lift && metalView.layer.presentation()?.affineTransform().ty != metalView.transform.ty)
+    try await type("s")
+    #expect(metalView.presentsWithTransaction)
+
+    metalView.layer.removeAllAnimations()
+    CATransaction.flush()
+    try await type(" -l")
+    #expect(!metalView.presentsWithTransaction)
+}
+
 /// With the keyboard up, the lift raises the rows at rest past the canvas's top. Their links aren't on the canvas, so
 /// the rotor leaves them out, and a drag above the canvas reaches only the first row it shows.
 @MainActor @Test func rowsTheLiftRaisesPastTheCanvasHaveNoLinksOrCells() throws {
