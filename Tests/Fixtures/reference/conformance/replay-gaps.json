@@ -130,43 +130,6 @@
       }
     ]
   },
-  "ICH · wide right half": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "1",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][9]: live empty width 0, resumed blank",
-          "probe 1 active.visible[2][9]: live empty width 0, resumed blank",
-          "probe 2 active.visible[2][9]: live empty width 0, resumed blank",
-          "probe 3 active.visible[2][9]: live empty width 0, resumed blank",
-          "probe 4 active.visible[2][9]: live empty width 0, resumed blank",
-          "probe 5 active.visible[2][9]: live empty width 0, resumed blank",
-          "probe 6 active.visible[2][9]: live empty width 0, resumed blank",
-          "probe 7 active.visible[2][9]: live empty width 0, resumed blank",
-          "probe 8 active.visible[2][9]: live empty width 0, resumed blank",
-          "probe 9 active.visible[2][9]: live empty width 0, resumed blank"
-        ]
-      },
-      {
-        "after steps": "3",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][9]: live empty width 0, resumed blank"
-        ]
-      }
-    ],
-    "reference": [
-      {
-        "after steps": "1 3",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][9]: live empty width 0, resumed blank"
-        ]
-      }
-    ]
-  },
   "multiplexers": {
     "reason": "tmux leaves the alternate screen at 100×30, the terminal shrinks to 80×24, and then GNU screen enters it. The reference keeps the alternate screen's 30 rows from before the shrink, as ReferenceDefects.json explains, so GNU screen's output scrolls 6 of them into its history. A reference resumed at 80×24 never had those rows, so its alternate screen has no history, as Thrush's never does.",
     "reference": [
@@ -246,24 +209,6 @@
           "probe 9 active.visible[1][17]: live \"w\" {link=1}, resumed \"w\" {link=2}",
           "probe 9 active.visible[2][0]: live \"p\" {link=1}, resumed \"p\" {link=2}",
           "probe 9 links[2]: live none, resumed \";https://a.example\""
-        ]
-      }
-    ],
-    "reference": [
-      {
-        "after steps": "1",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][3]: live \"d\" {link=1}, resumed \"d\" {link=2}",
-          "links[2]: live none, resumed \";https://a.example\""
-        ]
-      },
-      {
-        "after steps": "3",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][5]: live \"x\" {link=1}, resumed \"x\" {link=2}",
-          "links[2]: live none, resumed \";https://a.example\""
         ]
       }
     ]
@@ -1217,130 +1162,6 @@
       }
     ]
   },
-  "stream 127": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "6",
-        "at": "replay",
-        "differences": [
-          "active.visible[7][8]: live empty {fg=196 underline}, resumed blank"
-        ]
-      },
-      {
-        "after steps": "7",
-        "at": "replay",
-        "differences": [
-          "active.visible[7][10]: live empty {fg=196 underline}, resumed blank"
-        ]
-      },
-      {
-        "after steps": "8",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 1 active.visible[2][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 2 active.visible[2][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 3 active.visible[2][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 4 active.visible[2][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 5 active.visible[2][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 6 active.visible[2][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 7 active.visible[2][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 8 active.visible[2][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 9 active.visible[2][10]: live empty {fg=196 underline}, resumed blank"
-        ]
-      },
-      {
-        "after steps": "9",
-        "at": "replay",
-        "differences": [
-          "active.visible[1][10]: live empty {fg=196 underline}, resumed blank",
-          "active.visible[6][12]: live empty {fg=11}, resumed blank",
-          "probe 1 active.visible[1][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 1 active.visible[6][12]: live empty {fg=11}, resumed blank",
-          "probe 2 active.visible[1][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 2 active.visible[6][12]: live empty {fg=11}, resumed blank",
-          "probe 3 active.visible[1][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 3 active.visible[6][12]: live empty {fg=11}, resumed blank",
-          "probe 4 active.visible[1][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 4 active.visible[6][12]: live empty {fg=11}, resumed blank",
-          "probe 5 active.visible[1][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 5 active.visible[6][12]: live empty {fg=11}, resumed blank",
-          "probe 6 active.visible[1][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 6 active.visible[6][12]: live empty {fg=11}, resumed blank",
-          "probe 7 active.visible[1][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 7 active.visible[6][12]: live empty {fg=11}, resumed blank",
-          "probe 8 active.visible[1][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 8 active.visible[6][12]: live empty {fg=11}, resumed blank",
-          "probe 9 active.visible[1][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 9 active.visible[6][12]: live empty {fg=11}, resumed blank"
-        ]
-      },
-      {
-        "after steps": "11",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][10]: live empty {fg=196 underline}, resumed blank",
-          "active.visible[7][12]: live empty {fg=11}, resumed blank",
-          "probe 1 active.visible[2][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 1 active.visible[7][12]: live empty {fg=11}, resumed blank",
-          "probe 2 active.visible[2][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 2 active.visible[7][12]: live empty {fg=11}, resumed blank",
-          "probe 3 active.visible[2][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 3 active.visible[7][12]: live empty {fg=11}, resumed blank",
-          "probe 4 active.visible[2][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 4 active.visible[7][12]: live empty {fg=11}, resumed blank",
-          "probe 5 active.visible[2][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 5 active.visible[7][12]: live empty {fg=11}, resumed blank",
-          "probe 6 active.visible[2][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 6 active.visible[7][12]: live empty {fg=11}, resumed blank",
-          "probe 7 active.visible[2][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 7 active.visible[7][12]: live empty {fg=11}, resumed blank",
-          "probe 8 active.visible[2][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 8 active.visible[7][12]: live empty {fg=11}, resumed blank",
-          "probe 9 active.visible[2][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 9 active.visible[7][12]: live empty {fg=11}, resumed blank"
-        ]
-      },
-      {
-        "after steps": "12 13 14 15 16 17 18",
-        "at": "replay",
-        "differences": [
-          "active.visible[11][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 1 active.visible[11][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 2 active.visible[11][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 3 active.visible[11][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 4 active.visible[11][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 5 active.visible[11][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 6 active.visible[11][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 7 active.visible[11][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 8 active.visible[11][10]: live empty {fg=196 underline}, resumed blank",
-          "probe 9 active.visible[11][10]: live empty {fg=196 underline}, resumed blank"
-        ]
-      }
-    ]
-  },
-  "stream 129": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "3",
-        "at": "replay",
-        "differences": [
-          "active.visible[3][9]: live empty {fg=11 dim invisible}, resumed blank",
-          "probe 1 active.visible[3][9]: live empty {fg=11 dim invisible}, resumed blank",
-          "probe 2 active.visible[3][9]: live empty {fg=11 dim invisible}, resumed blank",
-          "probe 3 active.visible[3][9]: live empty {fg=11 dim invisible}, resumed blank",
-          "probe 4 active.visible[3][9]: live empty {fg=11 dim invisible}, resumed blank",
-          "probe 5 active.visible[3][9]: live empty {fg=11 dim invisible}, resumed blank",
-          "probe 6 active.visible[3][9]: live empty {fg=11 dim invisible}, resumed blank",
-          "probe 7 active.visible[3][9]: live empty {fg=11 dim invisible}, resumed blank",
-          "probe 8 active.visible[3][9]: live empty {fg=11 dim invisible}, resumed blank",
-          "probe 9 active.visible[3][9]: live empty {fg=11 dim invisible}, resumed blank"
-        ]
-      }
-    ]
-  },
   "stream 134": {
     "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
@@ -1616,47 +1437,6 @@
       }
     ]
   },
-  "stream 172": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "1 4 5 9",
-        "at": "replay",
-        "differences": [
-          "active.visible[1][3]: live empty {fg=#0a141e strikethrough overline}, resumed blank"
-        ]
-      },
-      {
-        "after steps": "3 6 7 8",
-        "at": "replay",
-        "differences": [
-          "active.visible[1][3]: live empty {fg=#0a141e strikethrough overline}, resumed blank",
-          "probe 1 active.visible[1][3]: live empty {fg=#0a141e strikethrough overline}, resumed blank"
-        ]
-      }
-    ]
-  },
-  "stream 173": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "7",
-        "at": "replay",
-        "differences": [
-          "active.visible[4][2]: live empty {fg=1 bg=12 bold dim underline=2 blink}, resumed empty {bg=12}",
-          "probe 1 active.visible[4][2]: live empty {fg=1 bg=12 bold dim underline=2 blink}, resumed empty {bg=12}",
-          "probe 2 active.visible[4][2]: live empty {fg=1 bg=12 bold dim underline=2 blink}, resumed empty {bg=12}",
-          "probe 3 active.visible[4][2]: live empty {fg=1 bg=12 bold dim underline=2 blink}, resumed empty {bg=12}",
-          "probe 4 active.visible[4][2]: live empty {fg=1 bg=12 bold dim underline=2 blink}, resumed empty {bg=12}",
-          "probe 5 active.visible[4][2]: live empty {fg=1 bg=12 bold dim underline=2 blink}, resumed empty {bg=12}",
-          "probe 6 active.visible[4][2]: live empty {fg=1 bg=12 bold dim underline=2 blink}, resumed empty {bg=12}",
-          "probe 7 active.visible[4][2]: live empty {fg=1 bg=12 bold dim underline=2 blink}, resumed empty {bg=12}",
-          "probe 8 active.visible[4][2]: live empty {fg=1 bg=12 bold dim underline=2 blink}, resumed empty {bg=12}",
-          "probe 9 active.visible[4][2]: live empty {fg=1 bg=12 bold dim underline=2 blink}, resumed empty {bg=12}"
-        ]
-      }
-    ]
-  },
   "stream 181": {
     "reason": "Without autowrap, a mark after a wide character that doesn't fit at the last column joins the cell before the cursor, as in the reference. Here that cell is empty, and the zero-width joiner fills it with width 1. A replay prints the joiner as a cell of its own, with width 0. Only the width differs, and neither shows anything.",
     "thrush": [
@@ -1843,7 +1623,7 @@
     ]
   },
   "stream 198": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
+    "reason": "A wide glyph that doesn't fit in the last column wraps and leaves that column an empty cell in the whole pen. A replay rebuilds the cell only by wrapping the same glyph again, so once the stream replaces that glyph, the replay erases the cell, which leaves only its background.",
     "thrush": [
       {
         "after steps": "4",
@@ -1859,27 +1639,6 @@
           "probe 7 active.visible[2][7]: live empty {underline underlineColor=9}, resumed blank",
           "probe 8 active.visible[2][7]: live empty {underline underlineColor=9}, resumed blank",
           "probe 9 active.visible[2][7]: live empty {underline underlineColor=9}, resumed blank"
-        ]
-      }
-    ]
-  },
-  "stream 21": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "9",
-        "at": "replay",
-        "differences": [
-          "active.visible[0][8]: live empty {invisible}, resumed blank",
-          "probe 1 active.visible[0][8]: live empty {invisible}, resumed blank",
-          "probe 2 active.visible[0][8]: live empty {invisible}, resumed blank",
-          "probe 3 active.visible[0][8]: live empty {invisible}, resumed blank",
-          "probe 4 active.visible[0][8]: live empty {invisible}, resumed blank",
-          "probe 5 active.visible[0][8]: live empty {invisible}, resumed blank",
-          "probe 6 active.visible[0][8]: live empty {invisible}, resumed blank",
-          "probe 7 active.visible[0][8]: live empty {invisible}, resumed blank",
-          "probe 8 active.visible[0][8]: live empty {invisible}, resumed blank",
-          "probe 9 active.visible[0][8]: live empty {invisible}, resumed blank"
         ]
       }
     ]
@@ -1990,48 +1749,6 @@
       }
     ]
   },
-  "stream 229": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "5",
-        "at": "replay",
-        "differences": [
-          "active.visible[0][9]: live empty {italic invisible overline}, resumed blank",
-          "probe 1 active.visible[0][9]: live empty {italic invisible overline}, resumed blank",
-          "probe 2 active.visible[0][9]: live empty {italic invisible overline}, resumed blank",
-          "probe 3 active.visible[0][9]: live empty {italic invisible overline}, resumed blank",
-          "probe 4 active.visible[0][9]: live empty {italic invisible overline}, resumed blank",
-          "probe 5 active.visible[0][9]: live empty {italic invisible overline}, resumed blank",
-          "probe 6 active.visible[0][9]: live empty {italic invisible overline}, resumed blank",
-          "probe 7 active.visible[0][9]: live empty {italic invisible overline}, resumed blank",
-          "probe 8 active.visible[0][9]: live empty {italic invisible overline}, resumed blank",
-          "probe 9 active.visible[0][9]: live empty {italic invisible overline}, resumed blank"
-        ]
-      }
-    ]
-  },
-  "stream 25": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "11",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][7]: live empty {fg=1 bg=2 dim underline=2}, resumed empty {bg=2}",
-          "probe 1 active.visible[2][7]: live empty {fg=1 bg=2 dim underline=2}, resumed empty {bg=2}",
-          "probe 2 active.visible[2][7]: live empty {fg=1 bg=2 dim underline=2}, resumed empty {bg=2}",
-          "probe 3 active.visible[2][7]: live empty {fg=1 bg=2 dim underline=2}, resumed empty {bg=2}",
-          "probe 4 active.visible[2][7]: live empty {fg=1 bg=2 dim underline=2}, resumed empty {bg=2}",
-          "probe 5 active.visible[2][7]: live empty {fg=1 bg=2 dim underline=2}, resumed empty {bg=2}",
-          "probe 6 active.visible[2][7]: live empty {fg=1 bg=2 dim underline=2}, resumed empty {bg=2}",
-          "probe 7 active.visible[2][7]: live empty {fg=1 bg=2 dim underline=2}, resumed empty {bg=2}",
-          "probe 8 active.visible[2][7]: live empty {fg=1 bg=2 dim underline=2}, resumed empty {bg=2}",
-          "probe 9 active.visible[2][7]: live empty {fg=1 bg=2 dim underline=2}, resumed empty {bg=2}"
-        ]
-      }
-    ]
-  },
   "stream 263": {
     "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
@@ -2071,27 +1788,6 @@
           "probe 9 active.visible[1][4]: live \"w\" {fg=11 bg=#c86400 link=1}, resumed \"w\" {fg=11 bg=#c86400 link=2}",
           "probe 9 active.visible[3][11]: live \"x\" {fg=11 bg=#c86400 overline link=1}, resumed \"x\" {fg=11 bg=#c86400 overline link=2}",
           "probe 9 links[2]: live none, resumed \";;Sources\""
-        ]
-      }
-    ]
-  },
-  "stream 268": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "4",
-        "at": "replay",
-        "differences": [
-          "active.visible[1][2]: live empty {fg=11 bg=12 underline}, resumed empty {bg=12}",
-          "probe 1 active.visible[1][2]: live empty {fg=11 bg=12 underline}, resumed empty {bg=12}",
-          "probe 2 active.visible[1][2]: live empty {fg=11 bg=12 underline}, resumed empty {bg=12}",
-          "probe 3 active.visible[1][2]: live empty {fg=11 bg=12 underline}, resumed empty {bg=12}",
-          "probe 4 active.visible[1][2]: live empty {fg=11 bg=12 underline}, resumed empty {bg=12}",
-          "probe 5 active.visible[1][2]: live empty {fg=11 bg=12 underline}, resumed empty {bg=12}",
-          "probe 6 active.visible[1][2]: live empty {fg=11 bg=12 underline}, resumed empty {bg=12}",
-          "probe 7 active.visible[1][2]: live empty {fg=11 bg=12 underline}, resumed empty {bg=12}",
-          "probe 8 active.visible[1][2]: live empty {fg=11 bg=12 underline}, resumed empty {bg=12}",
-          "probe 9 active.visible[1][2]: live empty {fg=11 bg=12 underline}, resumed empty {bg=12}"
         ]
       }
     ]
@@ -2152,7 +1848,7 @@
     ]
   },
   "stream 28": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
+    "reason": "A wide glyph that doesn't fit in the last column wraps and leaves that column an empty cell in the whole pen. A replay rebuilds the cell only by wrapping the same glyph again, so once the stream replaces that glyph, the replay erases the cell, which leaves only its background.",
     "thrush": [
       {
         "after steps": "4",
@@ -2172,34 +1868,8 @@
       }
     ]
   },
-  "stream 284": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "8",
-        "at": "replay",
-        "differences": [
-          "active.visible[7][2]: live empty {fg=11 bg=22 dim italic underline=3 blink inverse strikethrough}, resumed empty {bg=22}"
-        ]
-      },
-      {
-        "after steps": "9 10",
-        "at": "replay",
-        "differences": [
-          "active.visible[7][2]: live empty {fg=11 bg=22 dim italic underline=3 blink inverse strikethrough}, resumed empty {bg=22}",
-          "probe 1 active.visible[7][2]: live empty {fg=11 bg=22 dim italic underline=3 blink inverse strikethrough}, resumed empty {bg=22}",
-          "probe 2 active.visible[7][2]: live empty {fg=11 bg=22 dim italic underline=3 blink inverse strikethrough}, resumed empty {bg=22}",
-          "probe 3 active.visible[7][2]: live empty {fg=11 bg=22 dim italic underline=3 blink inverse strikethrough}, resumed empty {bg=22}",
-          "probe 4 active.visible[7][2]: live empty {fg=11 bg=22 dim italic underline=3 blink inverse strikethrough}, resumed empty {bg=22}",
-          "probe 5 active.visible[7][2]: live empty {fg=11 bg=22 dim italic underline=3 blink inverse strikethrough}, resumed empty {bg=22}",
-          "probe 6 active.visible[7][2]: live empty {fg=11 bg=22 dim italic underline=3 blink inverse strikethrough}, resumed empty {bg=22}",
-          "probe 7 active.visible[7][2]: live empty {fg=11 bg=22 dim italic underline=3 blink inverse strikethrough}, resumed empty {bg=22}"
-        ]
-      }
-    ]
-  },
   "stream 287": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background. Text in a link without an id also resumes as more than one link, since a replay opens such a link again wherever other cells come between its text.",
+    "reason": "A wide glyph that doesn't fit in the last column wraps and leaves that column an empty cell in the whole pen. A replay rebuilds the cell only by wrapping the same glyph again, so once the stream replaces that glyph, the replay erases the cell, which leaves only its background. Text in a link without an id also resumes as more than one link, since a replay opens such a link again wherever other cells come between its text.",
     "thrush": [
       {
         "after steps": "5",
@@ -2264,59 +1934,6 @@
           "probe 9 links[2]: live none, resumed \";;└─\"",
           "probe 9 links[3]: live none, resumed \";;└─\"",
           "probe 9 links[4]: live none, resumed \";;└─\""
-        ]
-      }
-    ]
-  },
-  "stream 288": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "1 3",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}",
-          "probe 1 active.visible[2][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}",
-          "probe 2 active.visible[2][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}",
-          "probe 3 active.visible[2][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}",
-          "probe 4 active.visible[2][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}",
-          "probe 5 active.visible[2][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}",
-          "probe 6 active.visible[2][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}",
-          "probe 7 active.visible[2][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}",
-          "probe 8 active.visible[2][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}",
-          "probe 9 active.visible[2][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}"
-        ]
-      },
-      {
-        "after steps": "4",
-        "at": "replay",
-        "differences": [
-          "active.visible[1][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}",
-          "probe 1 active.visible[1][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}",
-          "probe 2 active.visible[1][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}",
-          "probe 3 active.visible[1][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}",
-          "probe 4 active.visible[1][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}",
-          "probe 5 active.visible[1][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}",
-          "probe 6 active.visible[1][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}",
-          "probe 7 active.visible[1][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}",
-          "probe 8 active.visible[1][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}",
-          "probe 9 active.visible[1][11]: live empty {bg=12 dim italic underline inverse}, resumed empty {bg=12}"
-        ]
-      }
-    ]
-  },
-  "stream 291": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "7",
-        "at": "replay",
-        "differences": [
-          "normal.visible[8][31]: live empty {strikethrough}, resumed blank",
-          "probe 6 active.visible[8][31]: live empty {strikethrough}, resumed blank",
-          "probe 7 active.visible[8][31]: live empty {strikethrough}, resumed blank",
-          "probe 8 active.visible[8][31]: live empty {strikethrough}, resumed blank",
-          "probe 9 active.visible[8][31]: live empty {strikethrough}, resumed blank"
         ]
       }
     ]
@@ -2399,67 +2016,6 @@
       }
     ]
   },
-  "stream 30": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "3",
-        "at": "replay",
-        "differences": [
-          "active.visible[9][4]: live empty {fg=11 bg=2 underline=3}, resumed empty {bg=2}",
-          "probe 1 active.visible[9][4]: live empty {fg=11 bg=2 underline=3}, resumed empty {bg=2}",
-          "probe 2 active.visible[9][4]: live empty {fg=11 bg=2 underline=3}, resumed empty {bg=2}",
-          "probe 3 active.visible[9][4]: live empty {fg=11 bg=2 underline=3}, resumed empty {bg=2}",
-          "probe 4 active.visible[9][4]: live empty {fg=11 bg=2 underline=3}, resumed empty {bg=2}",
-          "probe 5 active.visible[9][4]: live empty {fg=11 bg=2 underline=3}, resumed empty {bg=2}",
-          "probe 6 active.visible[9][4]: live empty {fg=11 bg=2 underline=3}, resumed empty {bg=2}",
-          "probe 7 active.visible[9][4]: live empty {fg=11 bg=2 underline=3}, resumed empty {bg=2}"
-        ]
-      }
-    ]
-  },
-  "stream 307": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "11",
-        "at": "replay",
-        "differences": [
-          "active.visible[0][0]: live empty {bg=12 underline=3}, resumed empty {bg=12}",
-          "probe 1 active.visible[0][0]: live empty {bg=12 underline=3}, resumed empty {bg=12}",
-          "probe 2 active.visible[0][0]: live empty {bg=12 underline=3}, resumed empty {bg=12}"
-        ]
-      }
-    ]
-  },
-  "stream 317": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "7",
-        "at": "replay",
-        "differences": [
-          "active.visible[0][1]: live empty {fg=#0a141e}, resumed blank"
-        ]
-      },
-      {
-        "after steps": "8",
-        "at": "replay",
-        "differences": [
-          "active.visible[0][5]: live empty {fg=#0a141e}, resumed blank",
-          "probe 1 active.visible[0][5]: live empty {fg=#0a141e}, resumed blank",
-          "probe 2 active.visible[0][5]: live empty {fg=#0a141e}, resumed blank",
-          "probe 3 active.visible[0][5]: live empty {fg=#0a141e}, resumed blank",
-          "probe 4 active.visible[0][5]: live empty {fg=#0a141e}, resumed blank",
-          "probe 5 active.visible[0][5]: live empty {fg=#0a141e}, resumed blank",
-          "probe 6 active.visible[0][5]: live empty {fg=#0a141e}, resumed blank",
-          "probe 7 active.visible[0][5]: live empty {fg=#0a141e}, resumed blank",
-          "probe 8 active.visible[0][5]: live empty {fg=#0a141e}, resumed blank",
-          "probe 9 active.visible[0][5]: live empty {fg=#0a141e}, resumed blank"
-        ]
-      }
-    ]
-  },
   "stream 320": {
     "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
@@ -2482,7 +2038,7 @@
     ]
   },
   "stream 334": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
+    "reason": "A wide glyph that doesn't fit in the last column wraps and leaves that column an empty cell in the whole pen. A replay rebuilds the cell only by wrapping the same glyph again, so once the stream replaces that glyph, the replay erases the cell, which leaves only its background.",
     "thrush": [
       {
         "after steps": "9",
@@ -2503,7 +2059,7 @@
     ]
   },
   "stream 342": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
+    "reason": "A wide glyph that doesn't fit in the last column wraps and leaves that column an empty cell in the whole pen. A replay rebuilds the cell only by wrapping the same glyph again, so once the stream replaces that glyph, the replay erases the cell, which leaves only its background.",
     "thrush": [
       {
         "after steps": "4 5 6 7",
@@ -2772,49 +2328,6 @@
       }
     ]
   },
-  "stream 369": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "2 4",
-        "at": "replay",
-        "differences": [
-          "active.visible[0][1]: live empty {invisible}, resumed blank",
-          "probe 1 active.visible[0][1]: live empty {invisible}, resumed blank",
-          "probe 2 active.visible[0][1]: live empty {invisible}, resumed blank",
-          "probe 3 active.visible[0][1]: live empty {invisible}, resumed blank"
-        ]
-      }
-    ]
-  },
-  "stream 374": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "4 5 6 7 9 10",
-        "at": "replay",
-        "differences": [
-          "active.visible[1][2]: live empty {fg=11 bg=#c86400}, resumed empty {bg=#c86400}",
-          "probe 1 active.visible[1][2]: live empty {fg=11 bg=#c86400}, resumed empty {bg=#c86400}",
-          "probe 2 active.visible[1][2]: live empty {fg=11 bg=#c86400}, resumed empty {bg=#c86400}",
-          "probe 3 active.visible[1][2]: live empty {fg=11 bg=#c86400}, resumed empty {bg=#c86400}",
-          "probe 4 active.visible[1][2]: live empty {fg=11 bg=#c86400}, resumed empty {bg=#c86400}",
-          "probe 5 active.visible[1][2]: live empty {fg=11 bg=#c86400}, resumed empty {bg=#c86400}",
-          "probe 6 active.visible[1][2]: live empty {fg=11 bg=#c86400}, resumed empty {bg=#c86400}",
-          "probe 7 active.visible[1][2]: live empty {fg=11 bg=#c86400}, resumed empty {bg=#c86400}",
-          "probe 8 active.visible[1][2]: live empty {fg=11 bg=#c86400}, resumed empty {bg=#c86400}",
-          "probe 9 active.visible[1][2]: live empty {fg=11 bg=#c86400}, resumed empty {bg=#c86400}"
-        ]
-      },
-      {
-        "after steps": "11",
-        "at": "replay",
-        "differences": [
-          "active.history[1][2]: live empty {fg=11 bg=#c86400}, resumed empty {bg=#c86400}"
-        ]
-      }
-    ]
-  },
   "stream 375": {
     "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
@@ -2858,39 +2371,6 @@
           "probe 9 active.visible[5][0]: live \"4\" {link=1}, resumed \"4\" {link=2}",
           "probe 9 active.visible[6][0]: live \"x\" {link=1}, resumed \"x\" {link=2}",
           "probe 9 links[2]: live none, resumed \";;git\""
-        ]
-      }
-    ]
-  },
-  "stream 379": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "5",
-        "at": "replay",
-        "differences": [
-          "active.visible[2][15]: live empty {underline=2 blink}, resumed blank",
-          "probe 1 active.visible[2][15]: live empty {underline=2 blink}, resumed blank",
-          "probe 2 active.visible[2][15]: live empty {underline=2 blink}, resumed blank",
-          "probe 3 active.visible[2][15]: live empty {underline=2 blink}, resumed blank",
-          "probe 4 active.visible[2][15]: live empty {underline=2 blink}, resumed blank",
-          "probe 5 active.visible[2][15]: live empty {underline=2 blink}, resumed blank",
-          "probe 6 active.visible[2][15]: live empty {underline=2 blink}, resumed blank",
-          "probe 7 active.visible[2][15]: live empty {underline=2 blink}, resumed blank",
-          "probe 8 active.visible[2][15]: live empty {underline=2 blink}, resumed blank",
-          "probe 9 active.visible[2][15]: live empty {underline=2 blink}, resumed blank"
-        ]
-      }
-    ]
-  },
-  "stream 38": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "6",
-        "at": "replay",
-        "differences": [
-          "active.visible[0][5]: live empty {underline=3}, resumed blank"
         ]
       }
     ]
@@ -3063,25 +2543,6 @@
       }
     ]
   },
-  "stream 56": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "7 9 10",
-        "at": "replay",
-        "differences": [
-          "active.visible[0][3]: live empty {dim}, resumed blank"
-        ]
-      },
-      {
-        "after steps": "11 12 13 14 15",
-        "at": "replay",
-        "differences": [
-          "active.history[0][3]: live empty {dim}, resumed blank"
-        ]
-      }
-    ]
-  },
   "stream 65": {
     "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other cells or the other screen come between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [
@@ -3111,23 +2572,6 @@
           "probe 8 links[3]: live none, resumed \";;0.2.0\"",
           "probe 9 active.visible[2][9]: live \"r\" {fg=#0a141e link=2}, resumed \"r\" {fg=#0a141e link=3}",
           "probe 9 links[3]: live none, resumed \";;0.2.0\""
-        ]
-      }
-    ]
-  },
-  "stream 68": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "8",
-        "at": "replay",
-        "differences": [
-          "active.visible[4][0]: live empty {fg=4 underline=2}, resumed blank",
-          "probe 1 active.visible[4][0]: live empty {fg=4 underline=2}, resumed blank",
-          "probe 2 active.visible[4][0]: live empty {fg=4 underline=2}, resumed blank",
-          "probe 3 active.visible[4][0]: live empty {fg=4 underline=2}, resumed blank",
-          "probe 4 active.visible[4][0]: live empty {fg=4 underline=2}, resumed blank",
-          "probe 5 active.visible[4][0]: live empty {fg=4 underline=2}, resumed blank"
         ]
       }
     ]
@@ -3193,23 +2637,6 @@
           "probe 8 links[2]: live none, resumed \";;█▉▊\"",
           "probe 9 active.visible[2][0]: live \"x\" {bg=12 link=1}, resumed \"x\" {bg=12 link=2}",
           "probe 9 links[2]: live none, resumed \";;█▉▊\""
-        ]
-      }
-    ]
-  },
-  "stream 87": {
-    "reason": "Printing over half of a wide glyph leaves the other half an empty cell in the whole pen, and ICH at a right half moves it away from its left. A replay erases such a cell, which leaves only its background.",
-    "thrush": [
-      {
-        "after steps": "5",
-        "at": "replay",
-        "differences": [
-          "active.visible[7][0]: live empty {bg=2 inverse}, resumed empty {bg=2}",
-          "probe 1 active.visible[7][0]: live empty {bg=2 inverse}, resumed empty {bg=2}",
-          "probe 2 active.visible[7][0]: live empty {bg=2 inverse}, resumed empty {bg=2}",
-          "probe 3 active.visible[7][0]: live empty {bg=2 inverse}, resumed empty {bg=2}",
-          "probe 4 active.visible[7][0]: live empty {bg=2 inverse}, resumed empty {bg=2}",
-          "probe 5 active.visible[7][0]: live empty {bg=2 inverse}, resumed empty {bg=2}"
         ]
       }
     ]

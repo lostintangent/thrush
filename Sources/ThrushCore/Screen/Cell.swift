@@ -330,27 +330,24 @@ extension Terminal {
             }
         }
 
-        private mutating func clearWideLead(before column: Int, style: UInt32) {
-            if column > 0, stored(at: column - 1).width == 2 {
-                cells[column - 1] = StoredCell(stylePosition: style)
-                if !clusters.isEmpty { clusters.removeValue(forKey: column - 1) }
-            }
-        }
-
-        private mutating func clearWideEdges(_ range: Range<Int>, style: UInt32) {
-            guard !range.isEmpty else { return }
-            clearWideLead(before: range.lowerBound, style: style)
-            let end = range.upperBound
-            if end < length, cells[end].glyph == StoredCell.continuation {
-                cells[end] = StoredCell(stylePosition: style)
-            }
+        /// Blanks both halves of a wide glyph that `boundary` cuts in two, since neither half can stand
+        /// alone. A replay redraws an empty cell by erasing it, so they take only the background in
+        /// `style`, as erasing does. A caller looks up the position of its own style after this, because
+        /// adding a style can compact the list and renumber the positions.
+        private mutating func clearWideGlyph(across boundary: Int, style: Style) {
+            guard boundary > 0, stored(at: boundary - 1).width == 2 else { return }
+            let blank = StoredCell(stylePosition: position(of: style.eraseStyle))
+            cells[boundary - 1] = blank
+            if boundary < length { cells[boundary] = blank }
+            if !clusters.isEmpty { clusters.removeValue(forKey: boundary - 1) }
         }
 
         mutating func writeASCII(_ bytes: Span<UInt8>, at column: Int, style: Style) {
-            let style = position(of: style)
             let end = column + bytes.count
             let range = column..<end
-            clearWideEdges(range, style: style)
+            clearWideGlyph(across: column, style: style)
+            clearWideGlyph(across: end, style: style)
+            let style = position(of: style)
             discardClusters(in: range)
             extend(to: column)
             if column == cells.count {
@@ -370,9 +367,10 @@ extension Terminal {
         }
 
         mutating func write(_ scalar: Unicode.Scalar, at column: Int, width: Int, style: Style) {
-            let style = position(of: style)
             let end = column + max(1, width)
-            clearWideEdges(column..<end, style: style)
+            clearWideGlyph(across: column, style: style)
+            clearWideGlyph(across: end, style: style)
+            let style = position(of: style)
             discardClusters(in: column..<end)
             prepareToWrite(column..<end)
             cells[column] = StoredCell(glyph: StoredCell.glyph(scalar, width: width), stylePosition: style)
@@ -383,8 +381,8 @@ extension Terminal {
         /// doesn't fit before `limit`. Returns how many it wrote.
         mutating func appendRun(_ glyphs: Span<UInt32>, from next: inout Int, at column: Int, limit: Int,
                                 style: Style) -> UInt64 {
+            clearWideGlyph(across: column, style: style)
             let style = position(of: style)
-            clearWideLead(before: column, style: style)
             extend(to: column)
             store(upTo: limit)
             var target = cells.mutableSpan
@@ -419,13 +417,9 @@ extension Terminal {
 
         mutating func erase(_ range: Range<Int>, style: Style) {
             guard !range.isEmpty else { return }
-            let style = position(of: style)
-            clearWideLead(before: range.lowerBound, style: style)
-            let end = range.upperBound
-            if end < columns, stored(at: end - 1).width == 2 {
-                fillWithBlanks(end..<(end + 1), style: style)
-            }
-            fillWithBlanks(range, style: style)
+            clearWideGlyph(across: range.lowerBound, style: style)
+            clearWideGlyph(across: range.upperBound, style: style)
+            fillWithBlanks(range, style: position(of: style))
         }
 
         /// Blanks cells without repairing a wide glyph that the range splits. `style` is a position
@@ -443,24 +437,20 @@ extension Terminal {
 
         mutating func editCharacters(_ edit: CharacterEdit, at start: Int, count requested: Int, style: Style) {
             let count = min(requested, columns - start)
+            // The edit cuts the row at its start, and where the cells it pushes past the row's end or
+            // deletes end.
+            clearWideGlyph(across: start, style: style)
+            clearWideGlyph(across: edit == .insert ? columns - count : start + count, style: style)
             let style = position(of: style)
-            clearWideLead(before: start, style: style)
             switch edit {
             case .insert:
                 // The cells pushed past the row's end come around to the start of the edit and are blanked there.
                 rotate(start..<columns, by: count)
                 fillWithBlanks(start..<(start + count), style: style)
-                if stored(at: columns - 1).width == 2 {
-                    fillWithBlanks((columns - 1)..<columns, style: style)
-                }
             case .delete:
                 // The deleted cells come around to the row's end and are blanked there.
                 rotate(start..<columns, by: -count)
                 fillWithBlanks((columns - count)..<columns, style: style)
-                // An orphaned continuation is empty. A standalone combining mark also has width zero.
-                if stored(at: start).glyph == StoredCell.continuation {
-                    fillWithBlanks(start..<(start + 1), style: style)
-                }
             }
         }
 
@@ -495,13 +485,15 @@ extension Terminal {
 
         /// Changes the row's width. A narrower row stops using the cells past its end but keeps their
         /// storage, which the rows a resize started from still share, and a wide glyph it cuts in two
-        /// becomes a blank in the glyph's style.
+        /// becomes a blank with the glyph's background.
         mutating func truncate(to width: Int) {
             columns = width
             length = min(length, width)
             if !clusters.isEmpty { clusters = clusters.filter { $0.key < width } }
             let last = stored(at: width - 1)
-            if last.width == 2 { fillWithBlanks((width - 1)..<width, style: last.stylePosition) }
+            if last.width == 2 {
+                fillWithBlanks((width - 1)..<width, style: position(of: style(of: last).eraseStyle))
+            }
         }
     }
 }

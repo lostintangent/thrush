@@ -52,9 +52,9 @@ func repeatWritesAtMostSixtyFiveThousandScalars(text: String, repeats: Int) {
     var terminal = Terminal(size: .init(columns: 6, rows: 2))
     _ = terminal.write(("A界BCD" + csi + "1;3H" + csi + "0@").utf8)
     let row = terminal.snapshot().rows[0]
-    // Insertion shifts the original continuation and erases the leading half left of the cursor.
+    // Insertion blanks both halves of the wide character it cuts.
     #expect((0..<6).map { row[$0].text } == ["A", "", "", "", "B", "C"])
-    #expect((0..<6).map { row[$0].width } == [1, 1, 1, 0, 1, 1])
+    #expect((0..<6).allSatisfy { row[$0].width == 1 })
 
     for cursor in [2, 3] {
         var deletion = Terminal(size: .init(columns: 6, rows: 2))

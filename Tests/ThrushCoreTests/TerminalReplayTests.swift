@@ -183,6 +183,26 @@ private struct ReplayFailure: Error, CustomStringConvertible {
     }
 }
 
+/// Printing over half of a wide character, or inserting cells inside one, blanks both halves. A replay
+/// redraws an empty cell by erasing it, so the blanks take only the pen's background, as erasing does, and a
+/// resumed terminal draws them the same way. A narrower screen that cuts one keeps the character's background.
+@Test func leftoverHalvesSurviveReplay() {
+    let e = "\u{1b}"
+    let cases = [
+        (6, e + "[4m界" + e + "[2Ga"),
+        (6, e + "[4m界" + e + "[2Ga" + e + "[2G" + e + "[m" + e + "[X"),
+        (6, e + "[1;5H" + e + "[4m界" + e + "[1;5H" + e + "[7mb"),
+        (8, e + "[4m界" + e + "[2G" + e + "[31ma" + e + "[2G界" + e + "[3G" + e + "[7mb"),
+        (6, e + "[4;41m界" + e + "[m" + e + "[2G" + e + "[@"),
+        (6, e + "[4;41m界" + e + "[m" + e + "[2G" + e + "[@" + e + "[1Gz"),
+    ]
+    for (columns, prefix) in cases {
+        assertContinuation(.init(columns: columns, rows: 3), prefix: Array(prefix.utf8), suffix: Array("Z".utf8))
+    }
+    assertContinuation(.init(columns: 6, rows: 3), prefix: Array((e + "[?1049h" + e + "[1;5H" + e + "[4;41m界" + e + "[m").utf8),
+                       resizedTo: .init(columns: 5, rows: 3), suffix: Array("\r\nZ".utf8))
+}
+
 /// Writes `prefix`, optionally resizes, resumes a second terminal from the replay and optionally resizes
 /// both, then writes `suffix` to both and expects the same screen, cursor, modes and replies.
 private func assertContinuation(_ size: Terminal.Size, prefix: [UInt8], resizedTo resized: Terminal.Size? = nil,

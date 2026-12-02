@@ -515,6 +515,23 @@
       }
     ]
   },
+  "ICH · wide right half": {
+    "reason": "ICH at the right half of a wide character moves that half away from its left half, which it blanks. The reference keeps the moved half as an empty cell of width zero in the character's style. A half can't stand alone and a replay redraws an empty cell by erasing it, so Thrush blanks both halves with only the pen's background, as erasing does.",
+    "differences": [
+      {
+        "checkpoint": "subject",
+        "path": "active.visible[2][9]",
+        "reference": "empty width 0",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][9]",
+        "reference": "empty width 0",
+        "thrush": "blank"
+      }
+    ]
+  },
   "kitty keyboard query": {
     "reason": "The reference doesn't know the kitty keyboard protocol, so it doesn't answer. Thrush answers with the flags a program pushed, 0 until one does, so a program that asks first, as Claude Code, Codex, Helix and Neovim do, learns it may push flags and tell Shift-Enter from Enter.",
     "differences": [
@@ -578,6 +595,17 @@
         "path": "replies",
         "reference": "ESC[?69;0$y ESC[?2026;2$y ESC[?2027;0$y ESC[?2031;0$y ESC[?2048;0$y ESCP1$r0m ESC\\ ESC[?1;2c ESC]11;rgb:0000/0000/0000 ESC\\ ESC[0n ESC]11;rgb:0000/0000/0000 ESC\\ ESC[0n ESC[O ESC[?1;2c",
         "thrush": "ESC[?69;0$y ESC[?2026;2$y ESC[?2027;0$y ESC[?2031;2$y ESC[?2048;0$y ESCP1$r0;4:3m ESC\\ ESC[?0u ESC[?1;2c ESC]11;rgb:0000/0000/0000 ESC\\ ESC[0n ESC]11;rgb:0000/0000/0000 ESC\\ ESC[0n ESC[O ESC[?1;2c ESCP1+r4D73=1B5D35323B25703125733B257032257307 ESC\\"
+      }
+    ]
+  },
+  "OSC 8 · across a wrap": {
+    "reason": "The x after the link prints over the left half of a wide character, and the reference leaves the right half empty in the whole pen, link included. A replay redraws an empty cell by erasing it, so Thrush keeps only the pen's background there, as erasing does, and like an erased cell it holds no link.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][6]",
+        "reference": "empty {link=1}",
+        "thrush": "blank"
       }
     ]
   },
@@ -1115,6 +1143,34 @@
       }
     ]
   },
+  "stream 127": {
+    "reason": "The stream prints over half of a wide character, and the reference leaves the other half empty in the whole pen. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[1][10]",
+        "reference": "empty {fg=196 underline}",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[6][12]",
+        "reference": "empty {fg=11}",
+        "thrush": "blank"
+      }
+    ]
+  },
+  "stream 129": {
+    "reason": "The stream prints over half of a wide character, and the reference leaves the other half empty in the whole pen. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3][9]",
+        "reference": "empty {fg=11 dim invisible}",
+        "thrush": "blank"
+      }
+    ]
+  },
   "stream 13": {
     "reason": "The stream splits a character across writes right after a 0x80 continuation byte, so the reference drops it, as in UTF-8 · split after a 0x80 continuation byte. Thrush prints it.",
     "differences": [
@@ -1186,6 +1242,34 @@
         "path": "links[2]",
         "reference": "none",
         "thrush": "\";;ls\""
+      }
+    ]
+  },
+  "stream 172": {
+    "reason": "The stream prints over half of a wide character, and the reference leaves the other half empty in the whole pen. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[1][3]",
+        "reference": "empty {fg=#0a141e strikethrough overline}",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][3]",
+        "reference": "empty {fg=#0a141e strikethrough overline}",
+        "thrush": "blank"
+      }
+    ]
+  },
+  "stream 173": {
+    "reason": "The stream prints over half of a wide character, and the reference leaves the other half empty in the whole pen. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[4][2]",
+        "reference": "empty {fg=1 bg=12 bold dim underline=2 blink}",
+        "thrush": "empty {bg=12}"
       }
     ]
   },
@@ -1309,6 +1393,17 @@
         "path": "active.visible[6][2]",
         "reference": "\"👩\" width 2 {inverse}",
         "thrush": "\"👩‍\" width 2 {inverse}"
+      }
+    ]
+  },
+  "stream 21": {
+    "reason": "The stream prints over half of a wide character, and the reference leaves the other half empty in the whole pen. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[0][8]",
+        "reference": "empty {invisible}",
+        "thrush": "blank"
       }
     ]
   },
@@ -1468,6 +1563,17 @@
       }
     ]
   },
+  "stream 229": {
+    "reason": "The stream prints over half of a wide character, and the reference leaves the other half empty in the whole pen. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[0][9]",
+        "reference": "empty {italic invisible overline}",
+        "thrush": "blank"
+      }
+    ]
+  },
   "stream 236": {
     "reason": "An ED 1 at the bottom right margin makes the reference throw before it erases the rows above, as in ED 1 · at the bottom right corner. Thrush completes the erase and keeps processing output normally.",
     "differences": [
@@ -1567,7 +1673,7 @@
     ]
   },
   "stream 25": {
-    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59, and the stream asks DECRQSS for the rendition after setting one, which the reference always reports as the default. Thrush draws the underline in the text's own color again and reports the rendition the program set.",
+    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59, and the stream asks DECRQSS for the rendition after setting one, which the reference always reports as the default. Thrush draws the underline in the text's own color again and reports the rendition the program set. The stream also prints over half of a wide character, where the reference leaves the other half empty in the whole pen and Thrush keeps only the pen's background.",
     "differences": [
       {
         "checkpoint": "end",
@@ -1579,7 +1685,7 @@
         "checkpoint": "end",
         "path": "active.visible[2][7]",
         "reference": "empty {fg=1 bg=2 dim underline=2 underlineColor=#ffffff}",
-        "thrush": "empty {fg=1 bg=2 dim underline=2}"
+        "thrush": "empty {bg=2}"
       },
       {
         "checkpoint": "end",
@@ -1646,6 +1752,17 @@
       }
     ]
   },
+  "stream 268": {
+    "reason": "The stream prints over half of a wide character, and the reference leaves the other half empty in the whole pen. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][2]",
+        "reference": "empty {fg=11 bg=12 underline}",
+        "thrush": "empty {bg=12}"
+      }
+    ]
+  },
   "stream 279": {
     "reason": "The stream asks DECRQSS for the rendition after setting one. The reference always reports the default rendition, and Thrush reports the one the program set.",
     "differences": [
@@ -1654,6 +1771,39 @@
         "path": "replies",
         "reference": "ESCP1$r0m ESC\\",
         "thrush": "ESCP1$r0;1;38;5;196;104m ESC\\"
+      }
+    ]
+  },
+  "stream 284": {
+    "reason": "The stream prints over half of a wide character, and the reference leaves the other half empty in the whole pen. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7][2]",
+        "reference": "empty {fg=11 bg=22 dim italic underline=3 blink inverse strikethrough}",
+        "thrush": "empty {bg=22}"
+      }
+    ]
+  },
+  "stream 288": {
+    "reason": "The stream prints over half of a wide character, and the reference leaves the other half empty in the whole pen. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[2][11]",
+        "reference": "empty {bg=12 dim italic underline inverse}",
+        "thrush": "empty {bg=12}"
+      }
+    ]
+  },
+  "stream 291": {
+    "reason": "The stream prints over half of a wide character, and the reference leaves the other half empty in the whole pen. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "normal.visible[8][31]",
+        "reference": "empty {strikethrough}",
+        "thrush": "blank"
       }
     ]
   },
@@ -1710,6 +1860,17 @@
         "path": "active.visible[9][1]",
         "reference": "\"日\" width 2 {fg=196 bg=2}",
         "thrush": "\"\\u{200D}\" width 0 {fg=196 bg=2}"
+      }
+    ]
+  },
+  "stream 307": {
+    "reason": "The stream prints over half of a wide character, and the reference leaves the other half empty in the whole pen. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[0][0]",
+        "reference": "empty {bg=12 underline=3}",
+        "thrush": "empty {bg=12}"
       }
     ]
   },
@@ -1814,6 +1975,17 @@
       }
     ]
   },
+  "stream 369": {
+    "reason": "The stream prints over half of a wide character, and the reference leaves the other half empty in the whole pen. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[0][1]",
+        "reference": "empty {invisible}",
+        "thrush": "blank"
+      }
+    ]
+  },
   "stream 372": {
     "reason": "The stream splits a character across writes right after a 0x80 continuation byte, so the reference drops it, as in UTF-8 · split after a 0x80 continuation byte. Thrush prints it.",
     "differences": [
@@ -1828,6 +2000,23 @@
         "path": "active.visible[2][5]",
         "reference": "\"👩\" width 2 {bg=#c86400 invisible}",
         "thrush": "\"👩‍\" width 2 {bg=#c86400 invisible}"
+      }
+    ]
+  },
+  "stream 374": {
+    "reason": "The stream prints over half of a wide character, and the reference leaves the other half empty in the whole pen. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[1][2]",
+        "reference": "empty {fg=11 bg=#c86400}",
+        "thrush": "empty {bg=#c86400}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.history[1][2]",
+        "reference": "empty {fg=11 bg=#c86400}",
+        "thrush": "empty {bg=#c86400}"
       }
     ]
   },
@@ -1893,6 +2082,17 @@
         "path": "active.visible[4][6]",
         "reference": "\"…\" {underline=3 underlineColor=#ffffff strikethrough}",
         "thrush": "\"…\" {underline=3 strikethrough}"
+      }
+    ]
+  },
+  "stream 379": {
+    "reason": "The stream prints over half of a wide character, and the reference leaves the other half empty in the whole pen. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][15]",
+        "reference": "empty {underline=2 blink}",
+        "thrush": "blank"
       }
     ]
   },
@@ -2116,6 +2316,34 @@
       }
     ]
   },
+  "stream 56": {
+    "reason": "The stream prints over half of a wide character, and the reference leaves the other half empty in the whole pen. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[0][3]",
+        "reference": "empty {dim}",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.history[0][3]",
+        "reference": "empty {dim}",
+        "thrush": "blank"
+      }
+    ]
+  },
+  "stream 68": {
+    "reason": "The stream prints over half of a wide character, and the reference leaves the other half empty in the whole pen. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[4][0]",
+        "reference": "empty {fg=4 underline=2}",
+        "thrush": "blank"
+      }
+    ]
+  },
   "stream 72": {
     "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again.",
     "differences": [
@@ -2176,6 +2404,17 @@
         "path": "replies",
         "reference": "ESCP1$r0m ESC\\",
         "thrush": "ESCP1$r0;38;5;196m ESC\\"
+      }
+    ]
+  },
+  "stream 87": {
+    "reason": "The stream prints over half of a wide character, and the reference leaves the other half empty in the whole pen. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7][0]",
+        "reference": "empty {bg=2 inverse}",
+        "thrush": "empty {bg=2}"
       }
     ]
   },
