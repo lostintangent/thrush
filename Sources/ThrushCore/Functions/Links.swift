@@ -1,5 +1,5 @@
 // OSC 8 makes the text after it a link, and a style carries the link's number in the screen's
-// link table. A number is never reused while any row or the current style holds it.
+// link table. A number is never reused while any row or the pen holds it.
 
 extension Terminal {
     /// The target of an OSC 8 link. Text with the same id and URI belongs to one link, wherever it is.

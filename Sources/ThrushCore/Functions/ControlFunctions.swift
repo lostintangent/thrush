@@ -289,8 +289,8 @@ extension Terminal {
         /// keeps, with the SGR that restores the pen. It answers 0 for every other setting.
         // Out of line, so building the answer stays out of `write`, where the DCS dispatch inlines.
         @inline(never)
-        static func statusString(_ payload: String, style: Style) -> String {
-            payload == "m" ? "\u{1b}P1$r\(style.renditionParameters(from: nil))m\u{1b}\\" : "\u{1b}P0$r\u{1b}\\"
+        static func statusString(_ payload: String, pen: Style) -> String {
+            payload == "m" ? "\u{1b}P1$r\(pen.renditionParameters(from: nil))m\u{1b}\\" : "\u{1b}P0$r\u{1b}\\"
         }
 
         /// XTGETTCAP names capabilities in hex, separated by semicolons. The terminal answers only Ms, which

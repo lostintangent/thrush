@@ -1,4 +1,4 @@
-// Applies Select Graphic Rendition (SGR) parameters to the style used for subsequent text.
+// Applies Select Graphic Rendition (SGR) parameters to the pen, the style the next text prints with.
 // A single command can change several attributes, so its fields take effect in order.
 
 extension Terminal.Style {

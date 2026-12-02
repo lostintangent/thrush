@@ -87,7 +87,7 @@ public struct Terminal: Sendable {
     /// replaces the one before, so the app takes it after applying output.
     package var copiedText: String?
     private(set) var screen: Screen
-    private(set) var style = Style()
+    private(set) var pen = Style()
     private(set) var characterSets = CharacterSets()
     private var generation: UInt64 = 0
     // Printed text runs up to the cursor until a control function is performed. Until then a combining
@@ -155,7 +155,7 @@ public struct Terminal: Sendable {
             case .function(.csi(.graphicRendition)):
                 // SGR never touches the screen. It only changes the pen the next text prints with,
                 // and reads a whole header straight from the chunk.
-                style.applySGR(&parser.parameters, in: bytes)
+                pen.applySGR(&parser.parameters, in: bytes)
                 followsText = false
             case .function(let function): perform(function, reply: &reply)
             }
@@ -173,7 +173,7 @@ public struct Terminal: Sendable {
         // printing could have left it, with a character in the pen and character set ending at the cursor.
         // A replay prints it again.
         if followsText, let (column, cell) = precedingCharacter {
-            followsText = !cell.text.isEmpty && cell.width > 0 && cell.style == style
+            followsText = !cell.text.isEmpty && cell.width > 0 && cell.style == pen
                 && column + cell.width == screen.column
                 && cell.text.unicodeScalars.allSatisfy { characterSets.active.source(of: $0) != nil }
         } else {
@@ -205,11 +205,11 @@ public struct Terminal: Sendable {
         guard printsInRuns else { return printEach(text, from: bytes) }
         switch text {
         case .ascii(let run):
-            screen.print(bytes.extracting(run), style: style)
+            screen.print(bytes.extracting(run), pen: pen)
             followsText = true
             generation &+= 1
         case .glyphs(let count):
-            generation &+= screen.print(parser.glyphs.span.extracting(..<count), style: style, joinsPrevious: &followsText)
+            generation &+= screen.print(parser.glyphs.span.extracting(..<count), pen: pen, joinsPrevious: &followsText)
         }
     }
 
@@ -218,7 +218,7 @@ public struct Terminal: Sendable {
         func print(_ scalar: Unicode.Scalar) {
             let scalar = characterSets.active.translate(scalar)
             let width = ColumnWidth.of(scalar)
-            screen.print(scalar, width: width, style: style, wraparound: modes.wraparound, insert: modes.insert,
+            screen.print(scalar, width: width, pen: pen, wraparound: modes.wraparound, insert: modes.insert,
                          joinsPrevious: followsText)
             followsText = width > 0 || followsText
             generation &+= 1
@@ -306,7 +306,7 @@ public struct Terminal: Sendable {
             // RI moves up a row, or scrolls the region down at its top margin.
             restrict()
             if screen.row == screen.scrollRegion.lowerBound {
-                screen.scroll(screen.scrollRegion, down: 1, style: style.eraseStyle)
+                screen.scroll(screen.scrollRegion, down: 1, style: pen.eraseStyle)
             } else {
                 screen.move(toRow: screen.row - 1)
             }
@@ -321,7 +321,7 @@ public struct Terminal: Sendable {
         case .insertCharacters:
             restrict()
             screen.shift(.insert, inRow: screen.row, at: screen.column, count: parser.parameters[0, default: 1],
-                         style: style.eraseStyle)
+                         style: pen.eraseStyle)
         case .cursorUp: screen.move(toRow: row(above: parser.parameters[0, default: 1]), column: screen.column)
         case .cursorDown: screen.move(toRow: row(below: parser.parameters[0, default: 1]), column: screen.column)
         case .cursorForward, .columnRelative:
@@ -367,26 +367,26 @@ public struct Terminal: Sendable {
             restrict()
             if screen.scrollRegion.contains(screen.row) {
                 screen.scroll(screen.row...screen.scrollRegion.upperBound, down: parser.parameters[0, default: 1],
-                              style: style.eraseStyle)
+                              style: pen.eraseStyle)
                 screen.move(toColumn: 0)
             }
         case .deleteLines:
             restrict()
             if screen.scrollRegion.contains(screen.row) {
                 screen.scroll(screen.row...screen.scrollRegion.upperBound, up: parser.parameters[0, default: 1],
-                              style: style.eraseStyle)
+                              style: pen.eraseStyle)
                 screen.move(toColumn: 0)
             }
         case .deleteCharacters:
             restrict()
             screen.shift(.delete, inRow: screen.row, at: screen.column, count: parser.parameters[0, default: 1],
-                         style: style.eraseStyle)
+                         style: pen.eraseStyle)
         case .scrollUp:
             // SU never moves rows into history. A scroll can bring text beside a blank last cell under a
             // pending wrap. A replay reaches that pending wrap from the alternate screen, so on the alternate
             // screen itself SU and SD end it.
             if screen.isAlternate { restrict() }
-            screen.scroll(screen.scrollRegion, up: parser.parameters[0, default: 1], style: style.eraseStyle)
+            screen.scroll(screen.scrollRegion, up: parser.parameters[0, default: 1], style: pen.eraseStyle)
         case .scrollDown:
             // SD opens rows in the default background, as the reference does.
             if screen.isAlternate { restrict() }
@@ -395,7 +395,7 @@ public struct Terminal: Sendable {
             // ECH blanks cells from the cursor without moving it or the cells after them.
             restrict()
             screen.erase(screen.column..<(screen.column + parser.parameters[0, default: 1]), inRow: screen.row,
-                         style: style.eraseStyle)
+                         style: pen.eraseStyle)
         case .primaryDeviceAttributes:
             if parser.parameters[0] == 0 { reply.append(contentsOf: Reply.primaryDeviceAttributes.utf8) }
             return
@@ -466,8 +466,8 @@ public struct Terminal: Sendable {
         case .setIconAndWindowTitle, .setWindowTitle: title = parser.payload.text
         case .hyperlink:
             switch Link.command(parser.payload.text) {
-            case .open(let link): style.link = screen.number(for: link, pen: style)
-            case .close: style.link = 0
+            case .open(let link): pen.link = screen.number(for: link, pen: pen)
+            case .close: pen.link = 0
             case nil: break
             }
         case .clipboard:
@@ -484,7 +484,7 @@ public struct Terminal: Sendable {
     private mutating func perform(_ function: ControlFunction.DCS, reply: inout [UInt8]) {
         switch function {
         case .requestStatusString:
-            reply += Reply.statusString(parser.payload.text, style: style).utf8
+            reply += Reply.statusString(parser.payload.text, pen: pen).utf8
         case .requestCapabilities:
             reply += Reply.capabilities(parser.payload.bytes)
         }
@@ -526,7 +526,7 @@ public struct Terminal: Sendable {
     private mutating func index() {
         let region = screen.scrollRegion
         if screen.row == region.upperBound {
-            screen.scroll(region, up: 1, style: style.eraseStyle, intoHistory: true)
+            screen.scroll(region, up: 1, style: pen.eraseStyle, intoHistory: true)
         } else {
             screen.move(toRow: screen.row + 1)
         }
@@ -558,7 +558,7 @@ public struct Terminal: Sendable {
         }
     }
 
-    /// REP prints the character left of the cursor again, with its combining marks, in the current style
+    /// REP prints the character left of the cursor again, with its combining marks, in the pen
     /// and without the character set. It prints at most 65,535 scalars, so a hostile count or cluster
     /// can't stall the reader.
     private mutating func repeatPrecedingCharacter(_ count: Int) {
@@ -567,7 +567,7 @@ public struct Terminal: Sendable {
         }
         for _ in 0..<min(count, 65_535 / scalars.count) {
             for scalar in scalars {
-                screen.print(scalar, width: ColumnWidth.of(scalar), style: style, wraparound: modes.wraparound,
+                screen.print(scalar, width: ColumnWidth.of(scalar), pen: pen, wraparound: modes.wraparound,
                              insert: modes.insert)
             }
         }
@@ -587,12 +587,12 @@ public struct Terminal: Sendable {
         let row = screen.row, column = screen.column
         switch range {
         case .toEnd:
-            screen.erase(column..<size.columns, inRow: row, style: style.eraseStyle)
+            screen.erase(column..<size.columns, inRow: row, style: pen.eraseStyle)
             if column == 0 { screen.startLine(at: row) }
         case .toCursor:
-            screen.erase(0..<(column + 1), inRow: row, style: style.eraseStyle)
+            screen.erase(0..<(column + 1), inRow: row, style: pen.eraseStyle)
         case .entire:
-            screen.erase(0..<size.columns, inRow: row, style: style.eraseStyle)
+            screen.erase(0..<size.columns, inRow: row, style: pen.eraseStyle)
             screen.startLine(at: row)
         }
     }
@@ -603,35 +603,34 @@ public struct Terminal: Sendable {
         switch range {
         case .toEnd:
             eraseLine(.toEnd)
-            screen.erase(rows: (row + 1)..<size.rows, style: style.eraseStyle)
+            screen.erase(rows: (row + 1)..<size.rows, style: pen.eraseStyle)
         case .toCursor:
             eraseLine(.toCursor)
             screen.startLine(at: row)
             // An erased right margin ends the next row's continuation.
             if screen.column + 1 >= size.columns, row + 1 < size.rows { screen.startLine(at: row + 1) }
-            screen.erase(rows: 0..<row, style: style.eraseStyle)
+            screen.erase(rows: 0..<row, style: pen.eraseStyle)
         case .entire:
-            screen.erase(rows: 0..<size.rows, style: style.eraseStyle)
+            screen.erase(rows: 0..<size.rows, style: pen.eraseStyle)
         }
     }
 
-    /// DECSC saves the position, the style and the character set. It leaves out origin mode, as the
-    /// reference does, since no workflow needs it. A restore keeps the open link, so the saved style
+    /// DECSC saves the position, the pen and the character set. It leaves out origin mode, as the
+    /// reference does, since no workflow needs it. A restore keeps the open link, so the saved pen
     /// leaves it out.
     private mutating func saveCursor() {
-        var pen = style
-        pen.link = 0
-        screen.saved = SavedCursor(row: screen.row, column: screen.column, style: pen,
-                                   characterSet: characterSets.active)
+        var saved = SavedCursor(row: screen.row, column: screen.column, pen: pen, characterSet: characterSets.active)
+        saved.pen.link = 0
+        screen.saved = saved
     }
 
     /// The link stays open across a restore, as it does across SGR 0, since it isn't a rendition.
     private mutating func restoreCursor() {
         let saved = screen.saved
         screen.move(toRow: confined(saved.row), column: saved.column)
-        let link = style.link
-        style = saved.style
-        style.link = link
+        let link = pen.link
+        pen = saved.pen
+        pen.link = link
         characterSets.active = saved.characterSet
     }
 
@@ -646,7 +645,7 @@ public struct Terminal: Sendable {
         }
     }
 
-    /// DECSTR resets modes, margins, the style, the character sets and the saved cursor, and empties both
+    /// DECSTR resets modes, margins, the pen, the character sets and the saved cursor, and empties both
     /// screens' keyboard flags. It keeps the screen, the cursor position, mouse reporting, appearance reports
     /// and the program's colors.
     private mutating func softReset() {
@@ -666,14 +665,14 @@ public struct Terminal: Sendable {
         screen.reset()
     }
 
-    /// Both resets return the modes, the style and the character sets to their defaults. LNM and the blink
+    /// Both resets return the modes, the pen and the character sets to their defaults. LNM and the blink
     /// that DECSET 12 chose survive, as they do in the reference, where the app sets them.
     private mutating func resetModes() {
         var reset = Modes()
         reset.cursorBlink = modes.cursorBlink
         reset.newLine = modes.newLine
         modes = reset
-        style = Style()
+        pen = Style()
         characterSets = CharacterSets()
     }
 
@@ -784,13 +783,13 @@ public struct Terminal: Sendable {
         case .alternateScreen:
             // Leaving restores the normal screen's saved cursor even when the alternate screen wasn't active.
             if enabled { saveCursor() }
-            screen.setAlternate(enabled, style: style)
+            screen.setAlternate(enabled, pen: pen)
             if !enabled { restoreCursor() }
             generation &+= 1
         case .alternateScreenOnly, .alternateScreenClearing:
             // Each screen keeps its own region, and origin mode moves the cursor into the new one,
             // keeping a pending wrap.
-            screen.setAlternate(enabled, style: style)
+            screen.setAlternate(enabled, pen: pen)
             screen.move(toRow: confined(screen.row))
             generation &+= 1
         case .bracketedPaste: modes.bracketedPaste = enabled

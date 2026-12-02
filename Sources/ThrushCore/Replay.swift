@@ -51,11 +51,11 @@ extension Terminal {
         }
         writer.setModes(modes)
         if !restoredSet { writer.setCharacterSets(characterSets) }
-        writer.setStyle(style)
+        writer.setStyle(pen)
         if followsText {
             writer.reprint(endingBefore: buffer.column, in: buffer.visible[buffer.row], insert: modes.insert,
                            characterSet: characterSets.active)
-            writer.setStyle(style)
+            writer.setStyle(pen)
             // Without autowrap, a wide character that doesn't fit leaves the cursor on the last column, even
             // on a wide glyph's right half. Reprinting that glyph moves the client's cursor past it, and a
             // dropped wide character puts it back.
@@ -77,17 +77,17 @@ extension Terminal {
         mutating func restoreSaved(_ saved: SavedCursor) {
             output += escape + "8"
             let link = currentStyle.link
-            currentStyle = saved.style
+            currentStyle = saved.pen
             currentStyle.link = link
         }
 
         mutating func saveInactiveAlternate(_ saved: SavedCursor, keyboard: KeyboardStack, size: Size) {
-            guard saved.row != 0 || saved.column != 0 || saved.style != .init() || saved.characterSet != .ascii
+            guard saved.row != 0 || saved.column != 0 || saved.pen != .init() || saved.characterSet != .ascii
                     || keyboard.count > 0 else { return }
             output += csi + "?47h" + csi + "\(min(saved.row, size.rows - 1) + 1);\(min(saved.column, size.columns - 1) + 1)H"
             // The alternate screen is discarded on the way back, so a stand-in reaches the pending wrap.
             if saved.column >= size.columns { output += "x" }
-            setRendition(saved.style)
+            setRendition(saved.pen)
             designate(saved.characterSet, slot: 0)
             output += escape + "7"
             push(keyboard)
@@ -138,7 +138,7 @@ extension Terminal {
                     let saved = buffer.saved
                     let standIn = saved.column < columns ? nil : reachPendingWrap(in: row, columns: columns)
                     if saved.column < columns { output += csi + "\(saved.column + 1)G" }
-                    setRendition(saved.style)
+                    setRendition(saved.pen)
                     designate(saved.characterSet, slot: 0)
                     output += escape + "7"
                     designate(.ascii, slot: 0)

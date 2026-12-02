@@ -125,7 +125,7 @@ extension Terminal {
     struct SavedCursor: Sendable {
         var row = 0  // Absolute within this shell, including its own history.
         var column = 0
-        var style = Style()
+        var pen = Style()
         var characterSet = CharacterSet.ascii
     }
 
@@ -360,14 +360,14 @@ extension Terminal {
             return active.rows[active.index(of: row)]
         }
 
-        mutating func setAlternate(_ enabled: Bool, style: Style = .init()) {
+        mutating func setAlternate(_ enabled: Bool, pen: Style = .init()) {
             guard enabled != isAlternate else { return }
             let row = active.row
             let column = active.column
             if enabled {
                 normalWhileAlternate = active
                 revision &+= 1
-                active = Buffer(size: size, alternate: true, generation: revision, style: style.eraseStyle)
+                active = Buffer(size: size, alternate: true, generation: revision, style: pen.eraseStyle)
                 active.saved = alternateSaved
             } else if let normalWhileAlternate {
                 alternateSaved = active.saved
@@ -391,15 +391,15 @@ extension Terminal {
         // MARK: Print
 
         /// Prints a run of ASCII with autowrap on and insert mode off.
-        mutating func print(_ ascii: Span<UInt8>, style: Style) {
+        mutating func print(_ ascii: Span<UInt8>, pen: Style) {
             var offset = 0
             while offset < ascii.count {
                 revision &+= 1
-                if column >= size.columns { wrap(style: style) }
+                if column >= size.columns { wrap(pen: pen) }
                 let count = min(ascii.count - offset, size.columns - column)
                 let segment = ascii.extracting(offset..<(offset + count))
                 let index = active.index(of: row)
-                active.rows[index].writeASCII(segment, at: column, style: style)
+                active.rows[index].writeASCII(segment, at: column, style: pen)
                 active.rows[index].generation = revision
                 active.column += count
                 offset += count
@@ -407,7 +407,7 @@ extension Terminal {
         }
 
         /// Prints glyphs that carry their widths, with autowrap on and insert mode off. Returns how many it printed.
-        mutating func print(_ glyphs: Span<UInt32>, style: Style, joinsPrevious: inout Bool) -> UInt64 {
+        mutating func print(_ glyphs: Span<UInt32>, pen: Style, joinsPrevious: inout Bool) -> UInt64 {
             var next = 0
             while next < glyphs.count {
                 let index = active.index(of: row)
@@ -415,13 +415,13 @@ extension Terminal {
                 let width = glyph.width
                 if width > 0, column + width <= size.columns, column >= active.rows[index].length {
                     let n = active.rows[index].appendRun(glyphs, from: &next, at: column, limit: size.columns,
-                                                         style: style)
+                                                         style: pen)
                     active.column = active.rows[index].length
                     revision &+= n
                     active.rows[index].generation = revision
                     joinsPrevious = true
                 } else {
-                    print(Unicode.Scalar(glyph.scalar)!, width: width, style: style, wraparound: true, insert: false,
+                    print(Unicode.Scalar(glyph.scalar)!, width: width, pen: pen, wraparound: true, insert: false,
                           joinsPrevious: joinsPrevious)
                     joinsPrevious = width > 0 || joinsPrevious
                     next += 1
@@ -431,7 +431,7 @@ extension Terminal {
         }
 
         /// Prints one scalar. A zero-width one joins the character before the cursor when `joinsPrevious`.
-        mutating func print(_ scalar: Unicode.Scalar, width: Int, style: Style, wraparound: Bool, insert: Bool,
+        mutating func print(_ scalar: Unicode.Scalar, width: Int, pen: Style, wraparound: Bool, insert: Bool,
                             joinsPrevious: Bool = true) {
             revision &+= 1
             if width == 0, joinsPrevious, column > 0 {
@@ -447,11 +447,11 @@ extension Terminal {
                 if wraparound {
                     if column < size.columns {
                         let index = active.index(of: row)
-                        active.rows[index].erase(column..<size.columns, style: style.eraseStyle)
+                        active.rows[index].erase(column..<size.columns, style: pen.eraseStyle)
                         active.rows[index].generation = revision
                         revision &+= 1
                     }
-                    wrap(style: style)
+                    wrap(pen: pen)
                 } else {
                     // Without autowrap, each character replaces the last column. A wide one doesn't fit there.
                     active.column = size.columns - 1
@@ -459,18 +459,18 @@ extension Terminal {
                 }
             }
             let index = active.index(of: row)
-            if insert { active.rows[index].editCharacters(.insert, at: column, count: width, style: style) }
-            active.rows[index].write(scalar, at: column, width: width, style: style)
+            if insert { active.rows[index].editCharacters(.insert, at: column, count: width, style: pen) }
+            active.rows[index].write(scalar, at: column, width: width, style: pen)
             active.rows[index].generation = revision
             active.column += advance
         }
 
         /// Text that reaches the right margin continues at the start of the next row, which continues this
         /// row's line. At the bottom margin the region scrolls up, and below the region the last row stays.
-        private mutating func wrap(style: Style) {
+        private mutating func wrap(pen: Style) {
             active.column = 0
             if row == scrollRegion.upperBound {
-                active.scroll(scrollRegion, up: 1, style: style.eraseStyle, intoHistory: true, wrapped: true,
+                active.scroll(scrollRegion, up: 1, style: pen.eraseStyle, intoHistory: true, wrapped: true,
                               generation: revision)
             } else {
                 active.row = min(row + 1, size.rows - 1)
