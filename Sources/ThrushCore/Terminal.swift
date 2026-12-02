@@ -574,8 +574,8 @@ public struct Terminal: Sendable {
     private mutating func tab(_ count: Int, forward: Bool) {
         guard screen.column < size.columns else { return }
         for _ in 0..<min(count, size.columns) {
-            screen.move(toColumn: forward ? screen.tabs.next(after: screen.column, columns: size.columns)
-                                          : screen.tabs.previous(before: screen.column, columns: size.columns))
+            screen.move(toColumn: forward ? screen.tabs.next(after: screen.column)
+                                          : screen.tabs.previous(before: screen.column))
         }
     }
 

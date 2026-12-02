@@ -45,7 +45,8 @@ extension Terminal {
             case backspace
             /// The Tab key, including backtab when combined with Shift.
             case tab
-            /// The Insert key, which Mac keyboards label Help. Shift–Insert and Control–Insert are left to the app.
+            /// The Insert key, which Mac keyboards label Help. Outside the kitty protocol it reports no
+            /// modifiers, so Shift–Insert and Control–Insert reach the program as Insert.
             case insert
             /// A function key from F1 through F12.
             case function(Int)

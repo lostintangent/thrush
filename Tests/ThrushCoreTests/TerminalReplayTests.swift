@@ -153,15 +153,27 @@ private struct ReplayFailure: Error, CustomStringConvertible {
     }
 }
 
-/// Writes `prefix`, optionally resizes, resumes a second terminal from the replay, then writes `suffix`
-/// to both and expects the same screen, cursor, modes and replies.
+/// A terminal keeps only the tab stops on its screen, as a resumed one does, so the two continue the
+/// default interval from the same stop when they widen.
+@Test func tabStopsWidenAlikeAfterReplay() {
+    let e = "\u{1b}"
+    let stops = e + "[3g" + [11, 21, 31].map { e + "[\($0)G" + e + "H" }.joined()
+    assertContinuation(.init(columns: 40, rows: 3), prefix: Array(stops.utf8), resizedTo: .init(columns: 20, rows: 3),
+                       thenResizedTo: .init(columns: 40, rows: 3), suffix: Array("\r\t\t\tZ".utf8))
+    assertContinuation(.init(columns: 20, rows: 3), prefix: Array((String(repeating: "x", count: 20) + e + "H").utf8),
+                       thenResizedTo: .init(columns: 40, rows: 3), suffix: Array("\r\t\t\tZ".utf8))
+}
+
+/// Writes `prefix`, optionally resizes, resumes a second terminal from the replay and optionally resizes
+/// both, then writes `suffix` to both and expects the same screen, cursor, modes and replies.
 private func assertContinuation(_ size: Terminal.Size, prefix: [UInt8], resizedTo resized: Terminal.Size? = nil,
-                                suffix: [UInt8]) {
+                                thenResizedTo later: Terminal.Size? = nil, suffix: [UInt8]) {
     var before = Terminal(size: size)
     _ = before.write(prefix)
     if let resized { before.resize(to: resized) }
     var resumed = Terminal(size: before.size)
     #expect(resumed.write(before.replayBytes()).isEmpty)
+    if let later { before.resize(to: later); resumed.resize(to: later) }
     #expect(before.write(suffix) == resumed.write(suffix))
     let a = before.snapshot(), b = resumed.snapshot()
     #expect(a.cursorColumn == b.cursorColumn && a.cursorRow == b.cursorRow)

@@ -130,50 +130,45 @@ extension Terminal {
         var characterSet = CharacterSet.ascii
     }
 
-    /// The columns where HT stops. Each buffer starts with a stop every eight columns.
+    /// The columns where HT stops, one entry for each column. Each buffer starts with a stop every eight columns.
     struct TabStops: Sendable {
         private static let interval = 8
-        // Stops past the right margin survive a narrower screen, as they do in the reference.
-        private var stops: [Bool] = []
+        private var stops: [Bool]
 
         init(columns: Int) {
             stops = Array(repeating: false, count: columns)
             for column in stride(from: 0, to: columns, by: Self.interval) { stops[column] = true }
         }
 
-        subscript(column: Int) -> Bool { column >= 0 && column < stops.count && stops[column] }
+        subscript(column: Int) -> Bool { stops[column] }
 
+        /// HTS and TBC 0 at a pending wrap find no column, so they change no stop.
         mutating func set(_ column: Int, _ isStop: Bool = true) {
-            if column >= stops.count {
-                guard isStop else { return }
-                stops.append(contentsOf: repeatElement(false, count: column + 1 - stops.count))
-            }
-            stops[column] = isStop
+            if column < stops.count { stops[column] = isStop }
         }
 
-        mutating func removeAll() { stops = [] }
+        mutating func removeAll() { stops = Array(repeating: false, count: stops.count) }
 
-        /// A resize continues the default interval from the last stop left of the new margin.
+        /// A resize keeps the stops left of the new margin and continues the default interval from the
+        /// last stop up to it.
         mutating func resize(to columns: Int) {
-            extend(from: self[columns] ? columns : previous(before: columns, columns: columns), to: columns)
+            let start = previous(before: min(columns + 1, stops.count))
+            stops = (0..<columns).map { $0 < stops.count && stops[$0] }
+            extend(from: start)
         }
 
-        private mutating func extend(from start: Int, to columns: Int) {
-            for column in stride(from: start, to: columns, by: Self.interval) { set(column) }
+        private mutating func extend(from start: Int) {
+            for column in stride(from: start, to: stops.count, by: Self.interval) { stops[column] = true }
         }
 
         /// Without a later stop, the cursor stops at the right margin.
-        func next(after column: Int, columns: Int) -> Int {
-            let start = column + 1, end = min(columns, stops.count)
-            guard start < end, let stop = stops[start..<end].firstIndex(of: true) else { return columns - 1 }
-            return stop
+        func next(after column: Int) -> Int {
+            stops[(column + 1)...].firstIndex(of: true) ?? stops.count - 1
         }
 
         /// Without an earlier stop, the cursor stops at the left margin.
-        func previous(before column: Int, columns: Int) -> Int {
-            let end = min(column, stops.count)
-            guard end > 1, let stop = stops[1..<end].lastIndex(of: true) else { return 0 }
-            return min(stop, columns - 1)
+        func previous(before column: Int) -> Int {
+            stops[..<column].lastIndex(of: true) ?? 0
         }
     }
 
