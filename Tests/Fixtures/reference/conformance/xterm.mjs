@@ -201,7 +201,7 @@ export function state(t, name, scope, replies) {
     modes: {
       applicationCursorKeys: modes.applicationCursorKeysMode, applicationKeypad: modes.applicationKeypadMode,
       bracketedPaste: modes.bracketedPasteMode, insert: modes.insertMode, origin: modes.originMode,
-      wraparound: modes.wraparoundMode, reverseWraparound: modes.reverseWraparoundMode,
+      wraparound: modes.wraparoundMode,
       cursorBlink: t.options.cursorBlink, sendFocus: modes.sendFocusMode, synchronizedOutput: modes.synchronizedOutputMode,
       mouseTracking: mouseTracking[modes.mouseTrackingMode], mouseEncoding: mouseEncoding[(core.coreMouseService ?? core.mouseStateService).activeEncoding],
     },

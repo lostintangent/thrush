@@ -21,7 +21,6 @@ package struct Checkpoint: Decodable, Equatable, Sendable {
         package var insert: Bool
         package var origin: Bool
         package var wraparound: Bool
-        package var reverseWraparound: Bool
         package var cursorBlink: Bool
         package var sendFocus: Bool
         package var synchronizedOutput: Bool
@@ -151,8 +150,8 @@ extension Checkpoint {
         self.modes = Modes(
             applicationCursorKeys: modes.applicationCursorKeys, applicationKeypad: modes.applicationKeypad,
             bracketedPaste: modes.bracketedPaste, insert: modes.insert, origin: modes.origin,
-            wraparound: modes.wraparound, reverseWraparound: modes.reverseWraparound, cursorBlink: modes.cursorBlink,
-            sendFocus: modes.sendFocus, synchronizedOutput: modes.synchronizedOutput,
+            wraparound: modes.wraparound, cursorBlink: modes.cursorBlink, sendFocus: modes.sendFocus,
+            synchronizedOutput: modes.synchronizedOutput,
             mouseTracking: "\(modes.mouseTracking)", mouseEncoding: modes.mouseSGR ? "sgr" : "default")
         self.title = title
         var styles = Styles()

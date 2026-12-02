@@ -47,6 +47,13 @@
    "DECIC · at a pending wrap on a narrowed alternate screen"
   ]
  },
+ "DECRQM ?45": {
+  "reason": "Thrush has no reverse wraparound, which no recorded program turns on, so it reports mode 45 as unrecognized.",
+  "cases": [
+   "DECRQM ?45",
+   "DECRQM ?45 · after DECSET"
+  ]
+ },
  "DECRQSS \" q": {
   "reason": "Thrush doesn't protect cells with DECSCA, which no recorded program sends, so it always reports 0.",
   "cases": [
@@ -69,6 +76,16 @@
   "reason": "Few programs ask for pixel positions, which need each view's grid size in pixels sent through to the PTY, so Thrush reports cells until it draws images.",
   "cases": [
    "DECSET 1016"
+  ]
+ },
+ "DECSET 45": {
+  "reason": "No recorded program turns on reverse wraparound, so backspace always stops at the left edge.",
+  "cases": [
+   "DECSET 45 · then BS across a wrap",
+   "DECSET 45 · then BS from a pending wrap",
+   "DECSET 45 · then BS across a wrap without wraparound",
+   "DECSET 45 · then BS after an early-wrapped wide character",
+   "DECSET 45 · then BS onto an erased last cell"
   ]
  },
  "DECSET 9": {

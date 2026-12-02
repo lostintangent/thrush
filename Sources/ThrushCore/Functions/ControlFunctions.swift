@@ -370,7 +370,6 @@ extension Terminal {
         case origin = 6
         case wraparound = 7
         case cursorBlink = 12
-        case reverseWraparound = 45
         case cursorVisible = 25
         /// Switches screens without saving the cursor or clearing the alternate screen first.
         case alternateScreenOnly = 47

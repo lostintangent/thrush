@@ -249,11 +249,10 @@ extension Terminal {
             if !modes.wraparound { output += csi + "?7l" }
             if !modes.cursorVisible { output += csi + "?25l" }
             for (enabled, code) in [(modes.applicationCursorKeys, 1), (modes.cursorBlink, 12),
-                                    (modes.reverseWraparound, 45), (modes.mouseTracking == .press, 1000),
-                                    (modes.mouseTracking == .drag, 1002), (modes.mouseTracking == .all, 1003),
-                                    (modes.sendFocus, 1004), (modes.mouseSGR, 1006),
-                                    (modes.bracketedPaste, 2004), (modes.synchronizedOutput, 2026),
-                                    (modes.reportAppearance, 2031)] where enabled {
+                                    (modes.mouseTracking == .press, 1000), (modes.mouseTracking == .drag, 1002),
+                                    (modes.mouseTracking == .all, 1003), (modes.sendFocus, 1004),
+                                    (modes.mouseSGR, 1006), (modes.bracketedPaste, 2004),
+                                    (modes.synchronizedOutput, 2026), (modes.reportAppearance, 2031)] where enabled {
                 output += csi + "?\(code)h"
             }
             if let blink = modes.cursorBlinkOverride {

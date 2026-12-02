@@ -41,8 +41,6 @@ public struct Terminal: Sendable {
         package var insert = false
         /// DECAWM moves printing to the next row at the right margin. Off, it overwrites the last column.
         package var wraparound = true
-        /// Reverse wraparound lets BS reach the last column from a pending wrap and back over a soft wrap.
-        package var reverseWraparound = false
         /// LNM makes LF, VT and FF also return to the first column.
         var newLine = false
         /// Mode 2031 asks the app to report each change between a dark and a light theme.
@@ -542,24 +540,8 @@ public struct Terminal: Sendable {
         if screen.row != row { screen.startLine(at: screen.row) }
     }
 
-    /// BS moves one column left, measuring from the last column at a pending wrap. With reverse
-    /// wraparound, a pending wrap goes to the last column, and the start of a continued row
-    /// inside the region goes to the end of the row above, so the row no longer continues it.
-    private mutating func backspace() {
-        let last = size.columns - 1
-        let region = screen.scrollRegion
-        if modes.reverseWraparound, screen.column >= size.columns {
-            screen.move(toColumn: last)
-        } else if modes.reverseWraparound, screen.column == 0, screen.row > region.lowerBound,
-                  screen.row <= region.upperBound, screen[row: screen.row].isWrapped {
-            screen.startLine(at: screen.row)
-            // An empty last cell is the blank a wide character leaves when it wraps early.
-            let end = screen[row: screen.row - 1][last]
-            screen.move(toRow: screen.row - 1, column: end.width == 1 && end.text.isEmpty ? last - 1 : last)
-        } else {
-            screen.move(toColumn: min(screen.column, last) - 1)
-        }
-    }
+    /// BS moves one column left, measuring from the last column at a pending wrap.
+    private mutating func backspace() { screen.move(toColumn: min(screen.column, size.columns - 1) - 1) }
 
     /// HT, CHT and CBT move from stop to stop, and keep a pending wrap until the next print.
     // Out of line, so the C0 switch stays small enough to inline into `write`, where CR and LF need it.
@@ -726,7 +708,6 @@ public struct Terminal: Sendable {
         case .ansi: .unrecognized
         case .origin: ModeState(modes.origin)
         case .wraparound: ModeState(modes.wraparound)
-        case .reverseWraparound: ModeState(modes.reverseWraparound)
         case .cursorBlink: ModeState(modes.cursorBlink)
         case .cursorVisible: ModeState(modes.cursorVisible)
         case .applicationKeypad: ModeState(modes.applicationKeypad)
@@ -776,7 +757,6 @@ public struct Terminal: Sendable {
             position(row: 0, column: 0)
             generation &+= 1
         case .wraparound: modes.wraparound = enabled
-        case .reverseWraparound: modes.reverseWraparound = enabled
         case .cursorBlink:
             modes.cursorBlink = enabled
             generation &+= 1
