@@ -93,10 +93,12 @@ package struct RowBuilder {
         keys[Int(number)]
     }
 
-    /// Starts over, as when a renderer's atlas does: the next drawing builds every row, numbers glyphs from 0
-    /// and carries the color table. A renderer that draws another terminal calls it too, because row generations
-    /// count within one terminal, so another's rows could match ones built here.
+    /// Starts over, as when a renderer's atlas does: the next drawing builds every row, numbers glyphs from 0,
+    /// carries the color table and starts its blinks over. A renderer that draws another terminal calls it too,
+    /// because row generations count within one terminal, so another's rows could match ones built here, and its
+    /// cursor could sit where a hidden one blinked.
     package mutating func reset() {
+        stopBlinking()
         built.removeAll()
         keys.removeAll()
         numbers.removeAll()
@@ -225,8 +227,11 @@ package struct RowBuilder {
     /// cursor was hidden, so the view draws again at once.
     package mutating func restartCursorBlink(at time: Double) -> Bool { cursorBlink.restart(at: time) }
 
-    /// Stops the cursor's blink, so the next drawing starts it shown, as when a hidden view shows again.
-    package mutating func stopCursorBlink() { cursorBlink.stop() }
+    /// Stops both blinks until the next drawing, which starts the cursor shown, as when a hidden view shows again.
+    package mutating func stopBlinking() {
+        cursorBlink.stop()
+        fades = false
+    }
 
     /// A cell's quads: its background, its glyph, then the lines drawn with its text.
     private mutating func add(_ cell: Terminal.StoredCell, of row: Terminal.Row, column: Int, available: Int,

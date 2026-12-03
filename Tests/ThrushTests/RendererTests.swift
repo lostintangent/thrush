@@ -57,7 +57,7 @@ private struct OffscreenTerminal {
         view = TerminalMetalView(frame: .zero, device: device)
     }
 
-    func draw(_ snapshot: Terminal.Snapshot, theme: TerminalTheme, metrics: GridMetrics = .init(scale: 2),
+    func draw(_ snapshot: Terminal.Snapshot?, theme: TerminalTheme, metrics: GridMetrics = .init(scale: 2),
               width: Int = Probe.canvasWidth, part: Int = 0, selection: Selection? = nil, links: [RowLinks] = [], showsCursor: Bool = true,
               focused: Bool = true, at time: Double = 0, blinksCursor: Bool = false,
               reducesMotion: Bool = false) throws -> Pixels {
@@ -743,6 +743,9 @@ func blinkingCursorHidesInItsOwnDrawWithoutRebuildingRows() async throws {
     let hidden = try host.draw(snapshot, theme: .dark, at: CursorBlink.interval, blinksCursor: true)
     #expect(!hidden.drewCursor && hidden.rowsPrepared == 0 && hidden.uploads == 0)
     #expect(hidden.colors(in: 0..<2) == bare.colors(in: 0..<2))
+    // A blank frame, as after a reset, starts the blink over.
+    _ = try host.draw(nil, theme: .dark, at: CursorBlink.interval, blinksCursor: true)
+    #expect(try host.draw(snapshot, theme: .dark, at: CursorBlink.interval + 0.1, blinksCursor: true).drewCursor)
     // An unfocused view holds its outline steady.
     let outline = try host.draw(snapshot, theme: .dark, focused: false, at: CursorBlink.interval, blinksCursor: true)
     #expect(outline.drewCursor && outline.colors(in: 0..<1).contains(0xfd9a01))

@@ -199,10 +199,18 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     #expect(after.cursor != nil && after.nextDraw == moved + interval)
 
     // A view that hides stops the blink, so it starts shown when it draws again.
-    builder.stopCursorBlink()
+    builder.stopBlinking()
     let restarted = builder.restartCursorBlink(at: moved)
     #expect(builder.nextDraw(after: moved) == nil && !restarted)
     #expect(frame(at: moved + interval).cursor != nil)
+
+    // Another terminal with its cursor in the same cell starts shown, and asks for no frame before it draws.
+    #expect(frame(at: moved + 2 * interval).cursor == nil)
+    builder.reset()
+    #expect(builder.nextDraw(after: moved + 2 * interval) == nil)
+    terminal = Terminal(size: .init(columns: 8, rows: 2))
+    _ = terminal.write("x".utf8)
+    #expect(frame(at: moved + 2 * interval + 0.1).cursor != nil)
 }
 
 @Test func onlyAFocusedCursorThatTheProgramLeftBlinkingBlinks() {

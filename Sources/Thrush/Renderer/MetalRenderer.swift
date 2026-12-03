@@ -77,6 +77,8 @@ final class MetalRenderer {
                       selection: selection, links: links, showsCursor: showsCursor, focused: focused, at: time,
                       blinksCursor: blinksCursor, reducesMotion: reducesMotion)
         }
+        // A blank frame blinks nothing, so the next terminal starts its blinks over.
+        if drawing == nil { rows.stopBlinking() }
         var visible: [(top: Float, geometry: RowGeometry)] = []
         var cursor: RowGeometry?
         if let drawing {
@@ -157,8 +159,8 @@ final class MetalRenderer {
     /// cursor was hidden.
     func restartCursorBlink(at time: Double) -> Bool { rows.restartCursorBlink(at: time) }
 
-    /// Stops the cursor's blink, so it shows when the view next draws.
-    func stopCursorBlink() { rows.stopCursorBlink() }
+    /// Stops both blinks, so the cursor shows when the view next draws.
+    func stopBlinking() { rows.stopBlinking() }
 
     /// When the picture next changes on its own after `time`, as `RowBuilder.nextDraw(after:)` says.
     func nextDraw(after time: Double) -> Double? { rows.nextDraw(after: time) }

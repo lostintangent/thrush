@@ -756,7 +756,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             #if os(iOS)
             releaseLiftHold(force: true)
             #endif
-            renderer?.stopCursorBlink()
+            renderer?.stopBlinking()
             framePacer.stop()
             // No end event reaches a view outside a window.
             if viewport.isScrolling { updateViewport { $0.endScroll() } }
@@ -782,7 +782,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             #if os(iOS)
             releaseLiftHold(force: true)
             #endif
-            renderer?.stopCursorBlink()
+            renderer?.stopBlinking()
             framePacer.stop()
             releaseDrawables()
         }
