@@ -12,18 +12,25 @@ struct E2EApp: App {
     #endif
 
     var body: some Scene {
-        WindowGroup { E2EWindow(host: .shared) }
+        // On the Mac the terminal lives in a single window scene, as an app's terminal window often does. SwiftUI
+        // keeps that window when it closes and shows the same one when it opens again.
+        #if os(macOS)
+        Window("Terminal", id: E2EWindow.id) { E2EWindow(host: .shared) }
             .defaultSize(width: 670, height: 470)
-            #if os(macOS)
             .windowToolbarStyle(.unifiedCompact)
-            #endif
+        #else
+        WindowGroup { E2EWindow(host: .shared) }
+        #endif
     }
 }
 
 struct E2EWindow: View {
+    static let id = "terminal"
     @ObservedObject var host: E2EHost
     #if os(iOS)
     @Environment(\.scenePhase) private var scenePhase
+    #else
+    @Environment(\.openWindow) private var openWindow
     #endif
 
     var body: some View {
@@ -38,6 +45,8 @@ struct E2EWindow: View {
                 UIApplication.shared.open(url) { accepted in host.report(opened: url, accepted: accepted) }
                 return .handled
             })
+            #else
+            .onAppear { [openWindow, host] in host.openWindow = { openWindow(id: Self.id) } }
             #endif
             .task { await host.attend() }
     }
@@ -46,10 +55,49 @@ struct E2EWindow: View {
         if host.showsBareView {
             RendererSurface(view: host.view)
         } else {
+            #if os(macOS)
+            if host.options.checksWindowLifecycle {
+                ResettableShellWindow(shell: host.resettableShell)
+            } else {
+                ShellWindow()
+            }
+            #else
             ShellWindow()
+            #endif
         }
     }
 }
+
+#if os(macOS)
+/// A terminal window with a Reset, as an app shapes one. Resetting hands the same view a new session while the old
+/// one is still connected, and the caller closes the old one once the view shows the new one.
+private struct ResettableShellWindow: View {
+    @ObservedObject var shell: ResettableShell
+
+    var body: some View {
+        NavigationStack {
+            TerminalView(shell.tab.session)
+                .navigationTitle("Terminal")
+                .toolbar(removing: .title)
+        }
+    }
+}
+
+@MainActor final class ResettableShell: ObservableObject {
+    @Published private(set) var tab = ResettableShell.makeTab()
+
+    /// Starts a new shell in the window and returns the one it replaced, which is still connected.
+    func reset() -> TerminalSession {
+        let previous = tab.session
+        tab = Self.makeTab()
+        return previous
+    }
+
+    private static func makeTab() -> ShellTab {
+        ShellTab(id: UUID().uuidString, api: ServerAPI(session: .shared))
+    }
+}
+#endif
 
 /// The app benchmark draws on the Metal view before the sample opens a session on it.
 #if os(macOS)
@@ -87,7 +135,7 @@ private struct RendererSurface: UIViewRepresentable {
     // Connected terminal views observe their window's visibility themselves and keep their shells attached while hidden.
     func applicationWillHide(_ notification: Notification) { host.setRendering(false) }
     func applicationDidUnhide(_ notification: Notification) { host.setRendering(true) }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !host.keepsRunningWithoutWindows }
 
     private func setAppearance(_ appearance: E2EOptions.Appearance) {
         NSApp.appearance = switch appearance {

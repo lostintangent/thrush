@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Run the normal packaged Mac terminal on an interactive desktop, with a second app covering its window."""
+"""Run the normal packaged Mac terminal on an interactive desktop, with a second app covering its window. Then close
+and reopen its window, reset its shell, and check that scrolling, typing and the cursor each draw, and that keys typed as
+the window opens again reach the shell."""
 import argparse
 import json
 import os
@@ -65,7 +67,7 @@ def main():
                         sample_server(pids, host, root, out)
                 finally:
                     try:
-                        status = host.wait(timeout=195)
+                        status = host.wait(timeout=300)
                     except subprocess.TimeoutExpired:
                         host.kill()
                         raise
@@ -89,8 +91,14 @@ def main():
                 problems.append(f"Expected one {noun}, got {count}.")
         if problems:
             raise RuntimeError("\n".join(problems))
-        if pids.read_text().splitlines() != [str(rows[0]["shellPID"])]:
+        if pids.read_text().splitlines()[:1] != [str(rows[0]["shellPID"])]:
             raise RuntimeError("The terminal PID did not match the independent PTY process.")
+        reopen = result["reopen"]
+        if not (reopen["sameWindow"] and reopen["scrolledRows"] > 0 and reopen["framesAfterScroll"] > 0
+                and reopen["scrolledGridTop"] != reopen["latestGridTop"] and reopen["framesAfterTyping"] > 0
+                and reopen["blinkFrames"] >= 3 and reopen["outlineFrames"] > 0 and reopen["framesWhileOutlined"] == 0
+                and reopen["typedWhileAttaching"]):
+            raise RuntimeError(f"After the window opened again, the view didn't draw each change: {reopen}")
         print(json.dumps(result, indent=2))
 
 

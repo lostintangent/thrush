@@ -33,6 +33,8 @@ struct E2EOptions {
     /// The app benchmark records a timing it misses rather than failing the run, as on a hosted runner.
     let recordsTiming: Bool
     let runsWorkflowDriver: Bool
+    /// The Mac window check closes and reopens the window and resets its shell, as an app's terminal window does.
+    let checksWindowLifecycle: Bool
     let frameTraceURL: URL?
 
     init(_ arguments: [String] = CommandLine.arguments) {
@@ -42,6 +44,7 @@ struct E2EOptions {
             return arguments[index + 1]
         }
         runsWorkflowDriver = value(after: "--workflow-driver") != nil && value(after: "--workflow-output") != nil
+        checksWindowLifecycle = arguments.contains("--window-lifecycle")
         frameTraceURL = runsWorkflowDriver && arguments.contains("--trace-lifecycle-frames")
             ? value(after: "--workflow-output").map { URL(fileURLWithPath: $0).appending(path: "native-wire.jsonl") } : nil
         let testName = value(after: "--test")
@@ -97,6 +100,15 @@ final class E2EHost: ObservableObject {
     private var benchmarkTask: Task<Void, Never>?
     private var benchmarkStarted = false
     private var isRendering = false
+    #if os(macOS)
+    /// The shell the window check resets. It lives as long as the app, as an app's own store of shells does, so the
+    /// window keeps it across a close and reopen.
+    lazy var resettableShell = ResettableShell()
+    /// Opens the terminal's window scene again once it has closed.
+    var openWindow: (() -> Void)?
+    /// The window check closes the app's only window and opens it again, so the app keeps running meanwhile.
+    var keepsRunningWithoutWindows = false
+    #endif
 
     init(options: E2EOptions) {
         self.options = options
