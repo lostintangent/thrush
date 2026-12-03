@@ -51,13 +51,12 @@ Five rounds ran on a 10-core Apple M1 Max with macOS 27.2.1, timing the package 
 | wide: paced, frame draws in, p95 | 103 | 208 | 107 | 340 |
 | wide: paced, frame gap, median | 88.3 | 152 | 79.6 | 270 |
 | wide: paced, last shown after | 90.3 | 555 | 75.3 | 1,499 |
-555d6d8558a37f23f4b1979ae84ca0e6a187019d {'loadAverage': [279.3, 425.8, 713.8]} {'loadAverage': [179.3, 282.5, 573]}
 
 Thrush shows a 4 MiB burst 3 to 60 times sooner than xterm, except wide text in WebKit. Its paced frames of shell, Vim, Codex and styled output draw in about a millisecond, so it keeps 60 frames a second where xterm falls to 4 to 6 on styled text. A screen of CJK and emoji it hasn't drawn before draws in about 80 ms in both browsers, against 144 and 256 for xterm. Its typing p95 is 4 to 8 ms against 9 to 15 for xterm, and the tail moves by several milliseconds from round to round on a loaded Mac.
 
 That meets [R9](../docs/plan.md)'s bars on this Mac. A typing frame draws in 0.24 ms in Chrome and 0.32 in WebKit, under 1 ms, and a full 200 × 60 redraw of styled text in 1.1 and 1.2 ms, under 4.
 
 It loses time in three places:
-- **Small frames:** a frame of typing or shell output draws in 0.2 to 1 ms, up to 0.3 ms longer than xterm's. Building the rows' quads allocates for about 0.3 ms of a 0.9 ms shell frame.
+- **Small frames:** a frame of typing or shell output draws in 0.2 to 1 ms, up to 0.3 ms longer than xterm's. At `9684b10b`, once a row stopped drawing the blanks past its stored cells, Chrome drew a paced shell frame in 0.76 to 0.79 ms in two of three interleaved pairs of runs, against 0.92 just before and xterm's 0.64 to 0.71. In the third pair, and in three of five rounds of a full run, Thrush's frames drew in about 2 ms both before and after while xterm's held near 0.65, for a reason not yet found. WebKit drew it in 0.80, as xterm did. A paced shell frame takes in about 2,200 new lines, and most of what's left goes to building their quads, about 0.17 ms, and to freeing the rows the previous frame's snapshot held once the terminal recycled them, about 0.17 ms.
 - **New wide glyphs:** most of a new CJK screen's 80 ms is the browser drawing each glyph through font fallback, about 22 µs a glyph in WebKit. The wide workload picks from 21,069 distinct glyphs, five pages' worth, so nearly every glyph on a screen is new. Real text repeats. Bash's Chinese man page uses 748 distinct characters, and the first 2.5 MB of *Dream of the Red Chamber* uses 4,271.
 - **Wide text all at once in WebKit:** 7.0 s against xterm's 4.0. WebKit lets the page draw between any two messages once a frame is due. Thrush takes each message in at once, so it draws a frame of new glyphs for nearly every one, 101 to 172 frames of about 40 ms. xterm queues what it's written and parses it in 12 ms slices, so it draws 40 to 57 frames. Chrome usually takes every message before it draws, so both views draw once or a few times.
