@@ -1,5 +1,3 @@
-import ThrushCore
-
 /// Two inclusive cells, from where a selection began to its moving end, so it may run either way. Selecting
 /// either column of a wide glyph covers the whole glyph. The view counts rows from the first drawn row, and
 /// `Viewport` and the rules below count them from the oldest row in history.
@@ -21,18 +19,18 @@ package struct Selection: Equatable, Sendable {
         self.headColumn = headColumn
     }
 
-    init(anchor: Viewport.Cell, head: Viewport.Cell) {
+    package init(anchor: Viewport.Cell, head: Viewport.Cell) {
         self.init(anchorRow: anchor.row, anchorColumn: anchor.column, headRow: head.row, headColumn: head.column)
     }
 
-    var anchor: Viewport.Cell { .init(row: anchorRow, column: anchorColumn) }
-    var head: Viewport.Cell { .init(row: headRow, column: headColumn) }
+    package var anchor: Viewport.Cell { .init(row: anchorRow, column: anchorColumn) }
+    package var head: Viewport.Cell { .init(row: headRow, column: headColumn) }
 
-    func shifted(by rows: Int) -> Selection {
+    package func shifted(by rows: Int) -> Selection {
         .init(anchorRow: anchorRow + rows, anchorColumn: anchorColumn, headRow: headRow + rows, headColumn: headColumn)
     }
 
-    func columns(in row: Int, width: Int) -> Range<Int>? {
+    package func columns(in row: Int, width: Int) -> Range<Int>? {
         var start = (anchorRow, anchorColumn), end = (headRow, headColumn)
         if end < start { swap(&start, &end) }
         guard (start.0...end.0).contains(row) else { return nil }
@@ -47,7 +45,7 @@ extension Terminal.Snapshot {
     /// Like a terminal emulator's line translation, keep printed spaces and omit unused trailing cells.
     /// Copied text keeps concealed characters, so selecting and copying reveals them as in other
     /// terminals. Spoken text reads them as the blank cells they show.
-    func text(in selection: Selection, spoken: Bool = false) -> String {
+    package func text(in selection: Selection, spoken: Bool = false) -> String {
         let a = min(selection.anchor, selection.head), b = max(selection.anchor, selection.head)
         let lo = max(0, a.row), hi = min(count - 1, b.row)
         guard lo <= hi else { return "" }
@@ -69,7 +67,7 @@ extension Terminal.Snapshot {
     }
 
     /// The logical line through `row`, from its first cell to the end of its text.
-    func line(through row: Int) -> Selection {
+    package func line(through row: Int) -> Selection {
         let rows = logicalRows(containing: min(max(row, 0), count - 1))
         return Selection(anchorRow: rows.lowerBound, anchorColumn: 0, headRow: rows.upperBound,
                          headColumn: max(0, textEnd(in: rows.upperBound) - 1))
@@ -77,7 +75,7 @@ extension Terminal.Snapshot {
 
     /// The run of cells in the logical line through a cell that group with it: letters and digits, spaces, or one
     /// bracket or quote.
-    func word(row: Int, column: Int) -> Selection {
+    package func word(row: Int, column: Int) -> Selection {
         let y = min(max(row, 0), count - 1)
         let x = min(max(column, 0), size.columns - 1)
         // Gather cells of just this logical line. The two halves of a wide glyph occupy one token.
@@ -111,7 +109,7 @@ extension Terminal.Snapshot {
 extension Terminal.Cell {
     /// The cell's copied or spoken text, where an empty cell reads as a space. Spoken concealed text reads as
     /// one space per UTF-16 unit, so spoken and copied text share every range.
-    func text(spoken: Bool) -> String {
+    package func text(spoken: Bool) -> String {
         if text.isEmpty { return " " }
         return spoken && style.invisible ? String(repeating: " ", count: text.utf16.count) : text
     }

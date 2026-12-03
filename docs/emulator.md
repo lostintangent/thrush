@@ -45,6 +45,8 @@ ThrushCore's folders follow its layers. [Terminal.swift](../Sources/ThrushCore/T
 | `ReplayWriter` | [Replay.swift](../Sources/ThrushCore/Replay.swift), beside Terminal.swift | The bytes a program would write to bring a blank terminal of the same size to this one's state: both screens and their history, the modes, keyboard flags, colors and title. It ends with the control or scalar a read left unfinished, which the parser and scanner keep, so the next live byte completes it. | How the state came about. |
 | `Terminal.Input` | [Input/](../Sources/ThrushCore/Input) | `encode` turns a key, a paste or a click into the bytes the program expects, reading the modes and keyboard flags its output set. | Which native event a key came from. |
 
+[Viewport/](../Sources/ThrushCore/Viewport) sits beside these layers and only reads them, as [From cells to a picture](#from-cells-to-a-picture) explains.
+
 `Terminal.CharacterSet` translates printable ASCII using the mapping the program selected, such as ASCII or DEC line drawing. `Terminal.CharacterSets` holds the four slots G0 through G3 and tracks which mapping is active.
 
 Input keeps one key table that maps each `Terminal.Input.Key` to its sequence, with a single shared modifier rule. Option is Meta on a character key, sending Escape before the chord without it, so Option-B sends `ESC b`. Text that Option composes, as the Mac keyboard does by default, arrives as text instead.
@@ -71,6 +73,17 @@ When a program asks a question, the answer comes back from the same call. If the
 Keys flow the other way. Pressing Up calls `Terminal.encode(.key(.up))`. The key table maps Up to cursor final `A`, so it sends `ESC [ A`. If the program enabled application cursor keys with `ESC [ ? 1 h`, it sends `ESC O A` instead. Enter sends a carriage return, and so does Shift-Enter until the program pushes keyboard flags with `ESC [ > 1 u`, after which Shift-Enter sends `ESC [ 1 3 ; 2 u`.
 
 Scrolling reaches a program that takes it, which is one that reports the mouse or draws the alternate screen. The view sends one wheel press per row of travel, and `encode` turns each into a wheel report. On the alternate screen without reporting it becomes Up or Down through the same key table, without modifiers or position, as in the reference. The reference sends one arrow per wheel event, and Thrush sends one per row so a long swipe moves as far as it would through history.
+
+## From cells to a picture
+
+A person reads the terminal through a viewport, and [Viewport/](../Sources/ThrushCore/Viewport) holds its rules. They live in the core so that every platform scrolls, selects and finds links the same way.
+
+- `Viewport` decides which rows show: history above the screen, the inset that covers the canvas's bottom, and the position a scroll moves. At the latest the view follows new output, and away from it a reader's place holds, even through a resize or a replay that rebuilds every row. [Scrolling](design/scrolling.md) explains the model.
+- `Selection` is two cells counted from the oldest row in history, so it stays on its text as history grows and drops its oldest rows. The snapshot reads the text under it, and the word or line a double or triple click selects.
+- `LinkFinder` finds the `http` and `https` URLs a program prints as plain text, so they open like the links programs send with OSC 8. The platform's own URL parser has the last word on which ones open.
+- [Snapshot+Lines.swift](../Sources/ThrushCore/Viewport/Snapshot+Lines.swift) says which rows make up a logical line across soft wraps, which all three read.
+
+The viewport reads the emulator only through a `Terminal.Snapshot`, and nothing in the emulator reads the viewport. Someone reading ThrushCore from bytes to cells never meets it. Its lengths are device pixels the platform measures, and the platform's renderer draws the rows it shows.
 
 ## Where the speed lives
 
@@ -159,7 +172,7 @@ No control moves the cursor to the pending wrap, so the writer prints the charac
 - Dictionaries of closures, or a protocol with one conforming type per function. A `switch` is the table, compiles to direct calls and keeps every mutation of `self` visible.
 - Macros or result builders for the dispatch. Plain Swift is easier to read and debug.
 - Interpreting payloads inside the parser.
-- Foundation, existentials and `Any` in ThrushCore.
+- Foundation, existentials, `Any` and key paths in ThrushCore. Embedded Swift can't compile a key path, so `map { $0.text }` stands in for `map(\.text)`.
 
 ## Building for WebAssembly
 

@@ -1,5 +1,3 @@
-import ThrushCore
-
 /// Finds the URLs programs print as plain text, so they open like the links programs send with OSC 8.
 ///
 /// A URL starts at `http://` or `https://` and runs to the next space, or to a character a URL can't
@@ -11,16 +9,22 @@ import ThrushCore
 /// A link opens only where the program meant, so a URL a program may have cut short isn't found: one
 /// that fills its row without wrapping on, as when a pager or a split pane breaks a long line itself,
 /// or one that runs into a border, an ellipsis or another symbol.
-struct LinkFinder {
+///
+/// The platform's own URL parser has the last word, so the view keeps only the URLs it reads as web pages.
+package struct LinkFinder {
     /// A URL in the viewport, with its runs on the rows in view.
-    struct Found {
-        let number: UInt32
-        let link: Terminal.Link
-        let runs: [LinkRun]
+    package struct Found {
+        package let number: UInt32
+        package let link: Terminal.Link
+        package let runs: [LinkRun]
+
+        package init(number: UInt32, link: Terminal.Link, runs: [LinkRun]) {
+            (self.number, self.link, self.runs) = (number, link, runs)
+        }
     }
 
     /// Found links take numbers from 2^31 up, past any number the program's link table gives.
-    static func isFound(_ number: UInt32) -> Bool { number >= first }
+    package static func isFound(_ number: UInt32) -> Bool { number >= first }
     private static let first: UInt32 = 1 << 31
     private var next = first
 
@@ -39,9 +43,11 @@ struct LinkFinder {
     /// until its rows change or it leaves the viewport.
     private var lines: [Line: [Match]] = [:]
 
+    package init() {}
+
     /// The URLs in the `count` rows from `top` in `transcript`, where row zero is the oldest in history.
     /// A URL that starts above the viewport or ends below it is read whole, as far as a URI can run.
-    mutating func find(in transcript: Terminal.Snapshot, top: Int, count: Int) -> [Found] {
+    package mutating func find(in transcript: Terminal.Snapshot, top: Int, count: Int) -> [Found] {
         let columns = transcript.size.columns
         let bottom = min(transcript.history.count + transcript.rows.count, top + count)
         let reach = Terminal.Links.uriLimit / max(1, columns) + 1
@@ -56,7 +62,7 @@ struct LinkFinder {
                 guard row.isWrapped else { break }
                 rows.append(row)
             }
-            let line = Line(columns: columns, revisions: rows.map(\.generation))
+            let line = Line(columns: columns, revisions: rows.map { $0.generation })
             let matches = read[line] ?? lines[line] ?? scan(rows, from: start, in: transcript)
             read[line] = matches
             for match in matches {
@@ -93,8 +99,8 @@ struct LinkFinder {
         for range in Self.urls(in: scalars, cut: rows[rows.count - 1].trimmedLength == columns) {
             let cells = places[range].map { rows[$0.row][$0.column] }
             guard !cells.contains(where: { $0.style.link != 0 }) else { continue }
-            let link = Terminal.Link(id: nil, uri: cells.map(\.text).joined())
-            guard link.uri.utf8.count <= Terminal.Links.uriLimit, case .web = link.destination else { continue }
+            let link = Terminal.Link(id: nil, uri: cells.map { $0.text }.joined())
+            guard link.uri.utf8.count <= Terminal.Links.uriLimit else { continue }
             var runs: [(row: Int, columns: Range<Int>)] = []
             for place in places[range] {
                 if let last = runs.last, last.row == place.row {
@@ -161,5 +167,16 @@ struct LinkFinder {
         }
         guard let opener else { return false }
         return url.count { $0 == last } > url.count { $0 == opener }
+    }
+}
+
+/// A link's text on one row of the viewport.
+package struct LinkRun: Equatable {
+    package let number: UInt32
+    package let row: Int
+    package let columns: Range<Int>
+
+    package init(number: UInt32, row: Int, columns: Range<Int>) {
+        (self.number, self.row, self.columns) = (number, row, columns)
     }
 }

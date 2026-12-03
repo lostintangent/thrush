@@ -1,5 +1,3 @@
-import ThrushCore
-
 /// The view onto the terminal's lines: history above the screen, the inset that covers the canvas's
 /// bottom, and the position where the grid's top sits. Only a scroll moves the position. When anything
 /// else changes, a view at the latest stays there and otherwise your place holds, as
@@ -7,42 +5,42 @@ import ThrushCore
 ///
 /// Cell indexes in this type include retained history. Only the native view deals in viewport coordinates.
 package struct Viewport {
-    struct Cell: Comparable {
-        var row: Int
-        var column: Int
+    package struct Cell: Comparable {
+        package var row: Int
+        package var column: Int
 
-        static func < (lhs: Self, rhs: Self) -> Bool {
+        package static func < (lhs: Self, rhs: Self) -> Bool {
             (lhs.row, lhs.column) < (rhs.row, rhs.column)
         }
     }
 
     package private(set) var source: Terminal.Snapshot?
     /// The height at the canvas's bottom that something covers. The grid is the rows that fit above it.
-    private(set) var inset = 0
+    package private(set) var inset = 0
     /// Where the grid's top sits, from the content's top.
     package private(set) var position = 0
     package private(set) var rowHeight = 1
     /// The canvas's height, which the grid and its padding fill.
-    private(set) var height = 0
+    package private(set) var height = 0
     private var padding = 0
     /// Whether the drawing rests on the rows at rest and the terminal view lifts from them to the position, as on
     /// iPhone. On Mac the drawing starts at the position.
-    let lifts: Bool
-    private(set) var isScrolling = false
+    package let lifts: Bool
+    package private(set) var isScrolling = false
     /// Whether the scroll in progress goes to the program. A scroll picks when it begins.
-    private(set) var passes = false
+    package private(set) var passes = false
     /// Whether the scroll in progress stays within the screen.
     private var staysOnScreen = false
     /// Travel the program hasn't had yet as whole rows.
     private var unpassed = 0
     /// The selected cells, in absolute rows so the selection stays on its text.
-    var selection: Selection?
+    package var selection: Selection?
 
-    init(lifts: Bool = false) {
+    package init(lifts: Bool = false) {
         self.lifts = lifts
     }
 
-    var historyCount: Int { source?.history.count ?? 0 }
+    package var historyCount: Int { source?.history.count ?? 0 }
     private var screenTop: Int { historyCount * rowHeight }
 
     /// The position that shows the newest output with its cursor: the screen's top, where the whole screen shows
@@ -57,7 +55,7 @@ package struct Viewport {
     package var isAtLatest: Bool { abs(position - latest) <= rowHeight / 2 }
     /// Whether the position is at or past the screen's top, or the latest when a taller grid's wait puts it above.
     /// A scroll that begins here goes to the program while the program takes scrolling.
-    var isOnScreen: Bool { position >= min(screenTop, latest) }
+    package var isOnScreen: Bool { position >= min(screenTop, latest) }
     /// Rows of history that fit with the screen in the canvas. The drawing rests on them with the screen.
     private var rowsAtRest: Int {
         guard lifts, let source, height > 0 else { return 0 }
@@ -67,20 +65,20 @@ package struct Viewport {
     private var restTop: Int { screenTop - rowsAtRest * rowHeight }
     /// How far the position sits below the top of the rows at rest. The terminal view rises by it, so a view that
     /// doesn't lift has none.
-    var lift: Int { lifts ? max(0, position - restTop) : 0 }
+    package var lift: Int { lifts ? max(0, position - restTop) : 0 }
     /// The first drawn row on the canvas. The lift raises the rows above it past the canvas's top, so nothing reads,
     /// links or touches them.
-    var firstRowOnCanvas: Int { lift / rowHeight }
+    package var firstRowOnCanvas: Int { lift / rowHeight }
     /// Rows the drawing shows above the screen, counted from its bottom.
     package var offset: Int { historyCount - min(position, restTop) / rowHeight }
     /// How far into its first row the drawing starts, while the position sits above the rows at rest.
-    var part: Int { position < restTop ? position % rowHeight : 0 }
+    package var part: Int { position < restTop ? position % rowHeight : 0 }
     /// The first drawn row, in absolute rows.
-    var top: Int { historyCount - offset }
+    package var top: Int { historyCount - offset }
 
     /// Where a scroll can move the position: the content down to the latest, or while the program takes
     /// scrolling the latest alone, where the whole screen shows.
-    func range(programTakesScrolling: Bool) -> ClosedRange<Int> {
+    package func range(programTakesScrolling: Bool) -> ClosedRange<Int> {
         let latest = latest
         return (programTakesScrolling ? latest : 0)...latest
     }
@@ -88,7 +86,7 @@ package struct Viewport {
     // MARK: Changes
 
     /// Another terminal replaces the content. The canvas and the inset stay.
-    mutating func reset() {
+    package mutating func reset() {
         var next = Viewport(lifts: lifts)
         (next.height, next.rowHeight, next.padding, next.inset) = (height, rowHeight, padding, inset)
         self = next
@@ -96,7 +94,7 @@ package struct Viewport {
 
     /// The canvas, the text size or the inset changes. They change together, so a turn that brings a new height
     /// and a new inset settles once.
-    mutating func layout(height: Int, rowHeight: Int, padding: Int, inset: Int) {
+    package mutating func layout(height: Int, rowHeight: Int, padding: Int, inset: Int) {
         let (rowHeight, inset) = (max(1, rowHeight), max(0, inset))
         guard (height, rowHeight, padding, inset) != (self.height, self.rowHeight, self.padding, self.inset) else { return }
         let holds = holdsPlace
@@ -106,7 +104,7 @@ package struct Viewport {
     }
 
     /// The content changes.
-    mutating func display(_ next: Terminal.Snapshot) {
+    package mutating func display(_ next: Terminal.Snapshot) {
         guard let old = source, old.isAlternate == next.isAlternate else { return switchScreen(to: next) }
         let holds = holdsPlace
         let place = lineAtTop
@@ -133,7 +131,7 @@ package struct Viewport {
         restore(place, at: row, holdingPlace: holds, from: old)
     }
 
-    mutating func replace(_ next: Terminal.Snapshot, keepingPreviousShell: Bool = false) {
+    package mutating func replace(_ next: Terminal.Snapshot, keepingPreviousShell: Bool = false) {
         if keepingPreviousShell {
             // The previous shell's rows keep their positions in history, including identical prompts.
             display(next)
@@ -167,7 +165,7 @@ package struct Viewport {
     // MARK: Scrolls
 
     /// Picks scroll or pass for a scroll toward `distance`, or joins the scroll in progress.
-    mutating func beginScroll(toward distance: Int, programTakesScrolling: Bool) {
+    package mutating func beginScroll(toward distance: Int, programTakesScrolling: Bool) {
         guard !isScrolling else { return }
         isScrolling = true
         // A scroll that begins in history stays on the position.
@@ -179,19 +177,19 @@ package struct Viewport {
     }
 
     /// Begins a scroll that goes to the program without picking, for the momentum of a gesture that passed.
-    mutating func beginPass() {
+    package mutating func beginPass() {
         guard !isScrolling else { return }
         (isScrolling, passes, staysOnScreen) = (true, true, true)
     }
 
-    mutating func scroll(to target: Int) {
+    package mutating func scroll(to target: Int) {
         guard isScrolling, !passes else { return }
         position = clamp(target, to: range(programTakesScrolling: staysOnScreen))
     }
 
     /// A whole scroll: it begins, moves and ends. Returns the rows it passes to the program.
     @discardableResult
-    mutating func scroll(by distance: Int, programTakesScrolling: Bool = false) -> Int {
+    package mutating func scroll(by distance: Int, programTakesScrolling: Bool = false) -> Int {
         let joins = isScrolling
         beginScroll(toward: distance, programTakesScrolling: programTakesScrolling)
         let rows = passes ? pass(distance) : 0
@@ -202,7 +200,7 @@ package struct Viewport {
 
     /// Whole rows of travel for the program, toward newer lines when positive. The remainder waits for the
     /// next call. Nothing goes once the program no longer takes scrolling.
-    mutating func pass(_ distance: Int) -> Int {
+    package mutating func pass(_ distance: Int) -> Int {
         guard isScrolling, passes, source?.programTakesScrolling == true else { return 0 }
         if unpassed != 0, (unpassed < 0) != (distance < 0) { unpassed = 0 }
         unpassed += distance
@@ -212,20 +210,20 @@ package struct Viewport {
     }
 
     /// Where a scroll that stops at `target` settles: within half a row of the latest, there.
-    func resting(at target: Int) -> Int {
+    package func resting(at target: Int) -> Int {
         let target = clamp(target, to: range(programTakesScrolling: isScrolling && staysOnScreen))
         return abs(target - latest) <= rowHeight / 2 ? latest : target
     }
 
     /// Does nothing when no scroll is in progress.
-    mutating func endScroll() {
+    package mutating func endScroll() {
         guard isScrolling else { return }
         (isScrolling, passes) = (false, false)
         settle(holdingPlace: !isAtLatest)
     }
 
     /// Typing, the Latest button and a scroll that rests at the latest: ends any scroll, then goes to the latest.
-    mutating func scrollToLatest() {
+    package mutating func scrollToLatest() {
         (isScrolling, passes) = (false, false)
         settle(holdingPlace: false)
     }
@@ -397,15 +395,5 @@ private extension Terminal.Snapshot {
             column -= length
         }
         return nil
-    }
-}
-
-private extension Terminal.Row {
-    /// Every cell is a space that shows the default background.
-    func isBlank(columns: Int) -> Bool {
-        (0..<columns).allSatisfy { column in
-            let cell = self[column]
-            return (cell.text.isEmpty || cell.text == " ") && cell.style.background == .default && !cell.style.inverse
-        }
     }
 }

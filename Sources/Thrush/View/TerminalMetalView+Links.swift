@@ -69,13 +69,6 @@ extension Terminal.Link {
     }
 }
 
-/// A link's text on one row of the viewport.
-struct LinkRun: Equatable {
-    let number: UInt32
-    let row: Int
-    let columns: Range<Int>
-}
-
 extension TerminalMetalView {
     /// A link the reader is about to open: under the pointer with ⌘ held, or pressed.
     struct EngagedLink: Equatable {
@@ -110,9 +103,16 @@ extension TerminalMetalView {
     var foundLinks: [LinkFinder.Found] {
         if let found { return found }
         guard let source = viewport.source, let snapshot else { return [] }
-        let links = finder.find(in: source, top: viewport.top, count: snapshot.rows.count)
+        let links = webLinks(in: source, top: viewport.top, count: snapshot.rows.count)
         found = links
         return links
+    }
+
+    /// The URLs the finder reads in `count` rows from `top` that this platform's URL parser opens as web pages.
+    private func webLinks(in source: Terminal.Snapshot, top: Int, count: Int) -> [LinkFinder.Found] {
+        finder.find(in: source, top: top, count: count).filter {
+            if case .web = $0.link.destination { true } else { false }
+        }
     }
 
     /// What each row of `drawn` shows of the links its cells' styles don't name: the addresses found in
@@ -125,7 +125,7 @@ extension TerminalMetalView {
             // The held rows read on from the same lines, so the viewport's links keep their numbers.
             let top = viewport.top - heldRowsAround
             let first = max(0, top)
-            found = finder.find(in: source, top: first, count: drawn.rows.count - (first - top)).map { link in
+            found = webLinks(in: source, top: first, count: drawn.rows.count - (first - top)).map { link in
                 LinkFinder.Found(number: link.number, link: link.link, runs: link.runs.map {
                     LinkRun(number: $0.number, row: $0.row + first - top, columns: $0.columns)
                 })

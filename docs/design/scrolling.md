@@ -155,7 +155,7 @@ The cost is a redraw each time the keyboard rises or hides, which a shared sessi
 
 ### `Viewport` owns the model
 
-`Viewport` holds the nouns, and each change and each verb is one method that ends by applying the rule. It's plain Swift with no UIKit, AppKit or Metal, so every row of the mapping is a unit test that runs on both platforms.
+`Viewport` holds the nouns, and each change and each verb is one method that ends by applying the rule. It lives in ThrushCore, with no UIKit, AppKit or Metal, so every row of the mapping is a headless unit test and every platform shares the rule.
 
 ```swift
 struct Viewport {                                 // Every length is in device pixels.

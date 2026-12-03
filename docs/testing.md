@@ -18,7 +18,7 @@ Run everything from the repository root with the full Xcode toolchain, `export D
 
 `swift test` runs three targets on the Mac. The two core targets test the same emulator and differ in who writes the expected state. A person writes it in `ThrushCoreTests`, and the reference writes it in `ThrushConformanceTests`.
 
-- `ThrushCoreTests` writes bytes to the emulator and checks its screen, cursor, modes, history and replies by hand. It holds what the reference can't witness, such as Thrush's own keyboard, pasteboard and replay behavior and how often the screen changes. A recording must reach the same state at every checkpoint whether it arrives whole, byte by byte or in its recorded chunks.
+- `ThrushCoreTests` writes bytes to the emulator and checks its screen, cursor, modes, history and replies by hand, and how the viewport scrolls, selects and finds links over them. It holds what the reference can't witness, such as Thrush's own keyboard, pasteboard and replay behavior and how often the screen changes. A recording must reach the same state at every checkpoint whether it arrives whole, byte by byte or in its recorded chunks.
 - `ThrushConformanceTests` runs every [conformance case](../Tests/Fixtures/reference/conformance/README.md), from each control function to real programs and seeded random streams, through ThrushCore and compares the complete state with the reference's, showing both grids side by side when they differ.
 - `ThrushTests` covers the session and its transports, the Metal renderer and the AppKit view.
 

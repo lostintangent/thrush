@@ -344,7 +344,7 @@ private extension CanvasView {
         _ = terminal.write(("\u{1b}[?1049h" + (1...tall.rows).map { "Row \($0)" }.joined(separator: "\r\n")).utf8)
         metalView.display(terminal)
         try await host.drawFrame()
-        let rowSelection = Selection(anchor: .init(row: 0, column: 0), head: .init(row: 0, column: 4))
+        let rowSelection = Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 4)
         metalView.updateViewport { $0.selection = rowSelection }
         try #require(metalView.viewport.selection == rowSelection && metalView.received == nil)
 
