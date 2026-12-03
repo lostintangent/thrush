@@ -22,6 +22,7 @@ struct HeadlessReport: Encodable {
     let bulk: [BulkText]
     let recordings: [HeadlessRecording]
     let shellTransitions: ShellTransitions
+    let replays: [ReplayTiming]
 
     init(environment: Environment) throws {
         self.environment = environment
@@ -46,6 +47,7 @@ struct HeadlessReport: Encodable {
                                  + "\(limits.queueSlotLimit) slots and \(bytes) of \(limits.queueByteLimit) bytes.")
         }
         shellTransitions = try ShellTransitions.measure()
+        replays = try ReplayTiming.measure()
     }
 
     func printTable() {
@@ -87,6 +89,13 @@ struct HeadlessReport: Encodable {
             print(name.padding(toLength: 23, withPad: " ", startingAt: 0)
                   + String(format: "%9d → %-9d %8.3f %8.3f", sample.historyRowsBefore, sample.historyRowsAfter,
                            Double(sample.timing.p50Nanoseconds) / 1e3, Double(sample.timing.p95Nanoseconds) / 1e3))
+        }
+        print("\nReplay              Grid    History rows   Replay bytes   p50 ms   p95 ms   Instructions")
+        for replay in replays {
+            print(columns(replay.screen, replay.grid)
+                  + String(format: "%12d %14d %8.3f %8.3f ", replay.historyRows, replay.replayBytes,
+                           Double(replay.timing.p50Nanoseconds) / 1e6, Double(replay.timing.p95Nanoseconds) / 1e6)
+                  + (replay.instructions.map { String(format: "%14llu", $0) } ?? "     uncounted"))
         }
     }
 

@@ -56,9 +56,24 @@ The current runner also measures two session actions at 80 × 24. The previous s
 
 The table and generated JSON give p50 and p95 over 25 passes after one warmup. The timers cover only the two synchronous session calls. Preparing input, applying the prompt and checking every retained row happen outside the timers.
 
+## Replaying a screen
+
+A reader who attaches, reconnects or falls behind gets a replay, the bytes that redraw the terminal as it stands. The runner replays two kinds of screen with history.
+
+- **links** prints 1,100 lines of `ls --hyperlink` listings and compiler diagnostics at 80 × 24 and 40 × 32, leaving 1,000 rows of history. Every file name and diagnostic links to its file without an id, so the replay writes an id for each one. Each diagnostic's link runs past the 80th column, so it wraps.
+- **shell-log** plays the compiler-output recording to its end and holds it to the reference's last checkpoint. Its final screen keeps 487 rows of history.
+
+Before any timing, a fresh terminal resumes from each replay and must match the live one, history included. The table and generated JSON give the replay's bytes, p50 and p95 over 25 passes, and the fewest instructions one pass retired. These come from `a915ff6` on the Mac above with a one-minute load near 590, so the times are rough, and the instructions aren't.
+
+| Screen | Grid | History rows | Replay bytes | p50 (ms) | p95 (ms) | Instructions |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| links | 80 × 24 | 1,000 | 401,219 | 2.767 | 2.948 | 51,221,821 |
+| links | 40 × 32 | 1,000 | 209,236 | 1.455 | 1.500 | 27,612,020 |
+| shell-log | 80 × 24 | 487 | 28,537 | 1.053 | 1.063 | 15,634,302 |
+
 ## Run the benchmark
 
-From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95.
+From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one.
 
 To record a result, build the Release executable once and collect five consecutive runs.
 
@@ -82,6 +97,8 @@ python3 Benchmarks/comparison/workloads.py .build/comparison/workloads
 ```
 
 After the file come the columns, rows, chunk size, warmup passes, measured passes and history limit. Build each revision into its own binary and run them in a fresh random order for every sample, so load on a shared Mac falls on all of them alike. Take 7 samples of each at 80 × 24 and 240 × 60, then compare median cycles and minimum instructions. The same binary can retire up to 1% more instructions in one process than in another on ascii, scroll and region, so the minimum is the steadier count.
+
+A change to the replay needs no separate run, because the replay table counts its own instructions around each replay. Run ThrushBench from each build and compare the two reports' `replays`. Their instructions stay within 0.02% from run to run, even on a loaded Mac.
 
 Two kinds of noise decide whether a difference belongs to the change.
 
