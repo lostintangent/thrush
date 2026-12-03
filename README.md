@@ -137,6 +137,28 @@ terminal.dispose();
 
 The same package draws a terminal in a browser with WebGL2. A `TerminalView` from `thrush` fills the element it's mounted in, and its module fetches `thrush.wasm` from beside it, so serve the package's files together. Without a theme, it follows the system's light and dark appearance. It draws with the system's monospaced font unless you pass `fontFamily`, since Thrush ships no font. On Apple's systems ⌘C and ⌘V copy and paste. Elsewhere Control-Shift-C and Control-Shift-V do, as in other terminals there, so Control-C and Control-V reach the program.
 
+For a shell on a server that speaks [the terminal protocol](docs/protocol.md), give the view a `TerminalSession`, which fetches `session.wasm` from beside it too. Like a native session, it opens the shell at the grid that fits the view, reconnects and resumes, holds what a person types until the shell can take it, and gives the shell up to another client until a key takes it back.
+
+```ts
+import { TerminalSession, TerminalView } from "thrush";
+
+// The server's URL may be relative to the page. The same ID comes back to the same shell, after a reload too.
+const session = new TerminalSession({
+    server: "/",
+    id: "shell-1",
+    onStatus: (status) => render(status), // "connected", "disconnected" or "closed"
+});
+const view = new TerminalView({ session });
+view.mount(document.getElementById("terminal")!);
+
+// A session shows in one view at a time, so keep one view per session and move it with mount. Disposing the view
+// lets go of the socket, and the server keeps the shell for a while. Closing the session ends the shell.
+view.dispose();
+session.close();
+```
+
+For any other program, write its output to the view and send the program the view's input.
+
 ```ts
 import { TerminalView } from "thrush";
 

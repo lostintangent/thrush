@@ -321,7 +321,31 @@ func restartCursorBlink(handle: Int32, time: Double) -> Int32 {
 func reset(handle: Int32) {
     let index = Int(handle)
     terminals[index]!.prepareForReplay(at: terminals[index]!.size)
-    views[index]?.replays = true
+    views[index]?.replaces = .replay
+}
+
+/// Starts over at `columns` by `rows` for the replay a session writes next, as `thrush_reset` does.
+@_expose(wasm, "thrush_prepare_replay")
+func prepareReplay(handle: Int32, columns: Int32, rows: Int32) {
+    let index = Int(handle)
+    terminals[index]!.prepareForReplay(at: .init(columns: Int(columns), rows: Int(rows)))
+    views[index]?.replaces = .replay
+}
+
+/// Starts a session's new shell at `columns` by `rows` on a blank screen, with the previous shell's screen kept in
+/// history above it, where the reader's place stays.
+@_expose(wasm, "thrush_start_new_shell")
+func startNewShell(handle: Int32, columns: Int32, rows: Int32) {
+    let index = Int(handle)
+    terminals[index]!.startNewShell(at: .init(columns: Int(columns), rows: Int(rows)))
+    views[index]?.replaces = .newShell
+}
+
+/// Leaves the theme's appearance in the output buffer for a program that asked to hear it with mode 2031, which a
+/// shell a session comes back to hears again, and returns its length.
+@_expose(wasm, "thrush_report")
+func report(handle: Int32) -> Int32 {
+    terminals[Int(handle)]!.appearance.map { encode(handle, .appearance($0)) } ?? 0
 }
 
 /// Builds every row again in the next drawing and numbers its glyphs from 0, for a renderer whose atlas
@@ -371,15 +395,22 @@ private final class View {
     var theme = TerminalTheme.dark
     var width = 0
     var height = 0
-    /// Whether the next snapshot is a replay, which replaces the content the view shows.
-    var replays = false
+    /// What the next snapshot replaces the content the view shows with, if anything.
+    var replaces: Replacement?
     private var generation: UInt64?
+
+    enum Replacement {
+        /// A replay, where the view finds the reader's place.
+        case replay
+        /// A new shell's screen below the previous shell's, which keeps its rows where they were.
+        case newShell
+    }
 
     /// Takes the terminal's latest snapshot at `time`, unless synchronized output holds it.
     func display(_ snapshot: Terminal.Snapshot, at time: Double) {
-        if replays {
-            replays = false
-            return replace(snapshot)
+        if let replacement = replaces {
+            replaces = nil
+            return replace(snapshot, keepingPreviousShell: replacement == .newShell)
         }
         var shown: SynchronizedOutputGate.Output?
         if snapshot.generation != generation {
@@ -392,10 +423,10 @@ private final class View {
     }
 
     /// Shows another terminal's content, dropping whatever the gate held.
-    func replace(_ snapshot: Terminal.Snapshot) {
+    func replace(_ snapshot: Terminal.Snapshot, keepingPreviousShell: Bool) {
         generation = snapshot.generation
         gate.reset()
-        viewport.replace(snapshot)
+        viewport.replace(snapshot, keepingPreviousShell: keepingPreviousShell)
     }
 
     /// The drawing at the viewport's position, packed into words for JavaScript. Floats are their bit patterns,

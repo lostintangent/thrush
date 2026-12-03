@@ -3,8 +3,11 @@
 // compiles from thrush.wasm while it downloads.
 
 import { checkSize, input, output, start, type ViewExports, words } from "./wasm.ts";
+import { type Driver, drivers, type TerminalSession } from "./session.ts";
 import { css, type Font, macFont } from "./view/font.ts";
 import { type Place, Renderer } from "./view/renderer.ts";
+
+export { TerminalSession, type TerminalSessionOptions, type TerminalSessionStatus } from "./session.ts";
 
 const core = start<ViewExports>(await WebAssembly.compileStreaming(fetch(new URL("./thrush.wasm", import.meta.url))));
 const encoder = new TextEncoder();
@@ -41,15 +44,22 @@ export interface Theme {
 
 export interface TerminalViewOptions {
     /**
-     * Receives the bytes for the program, in order: what a person types and pastes, the replies to its queries,
-     * and the reports it asks for when the view gains or loses focus and when the theme turns dark or light.
+     * The shell the view shows, on a protocol server. The session writes the shell's output to the view, sends its
+     * input to the shell and keeps the two the same size, so the view takes no `onInput` or `onFit`, and its `write`,
+     * `resize` and `reset` throw. A session shows in one view at a time.
      */
-    onInput(bytes: Uint8Array<ArrayBuffer>): void;
+    session?: TerminalSession;
     /**
-     * Receives the grid that fits the view's element, once it's mounted and whenever that grid changes. The first
-     * comes after `mount` returns, when the element is laid out, so start the program then to open it at that grid.
-     * Resize the program's PTY to it, then the view with `resize` where the program's output takes the new grid.
-     * Without it, the view resizes itself at once.
+     * Without a session, receives the bytes for the program, in order: what a person types and pastes, the replies
+     * to its queries, and the reports it asks for when the view gains or loses focus and when the theme turns dark
+     * or light.
+     */
+    onInput?(bytes: Uint8Array<ArrayBuffer>): void;
+    /**
+     * Without a session, receives the grid that fits the view's element, once it's mounted and whenever that grid
+     * changes. The first comes after `mount` returns, when the element is laid out, so start the program then to
+     * open it at that grid. Resize the program's PTY to it, then the view with `resize` where the program's output
+     * takes the new grid. Without it, the view resizes itself at once.
      */
     onFit?(columns: number, rows: number): void;
     /** The view's colors. Without them, it follows the system's dark or light appearance with Thrush's own. */
@@ -63,12 +73,13 @@ export interface TerminalViewOptions {
 }
 
 /**
- * A terminal and the view that shows it, which fills the element it's mounted in. Write the program's output to it,
- * and send its input to the program.
+ * A terminal and the view that shows it, which fills the element it's mounted in. Show a session in it, or write the
+ * program's output to it and send its input to the program.
  */
 export class TerminalView {
-    #handle = core.thrush_new(80, 24);
+    #handle: number;
     readonly #options: TerminalViewOptions;
+    readonly #driver: Driver | undefined;
     readonly #font: Font;
     readonly #element = document.createElement("div");
     readonly #scroller = document.createElement("div");
@@ -105,7 +116,14 @@ export class TerminalView {
     #ending: ReturnType<typeof setTimeout> | undefined;
 
     constructor(options: TerminalViewOptions) {
+        const driver = options.session && drivers.get(options.session);
+        if (driver && (options.onInput || options.onFit)) {
+            throw new TypeError("A view that shows a session takes no onInput or onFit.");
+        }
+        if (driver?.view) throw new Error("A session shows in one view at a time.");
+        this.#handle = core.thrush_new(80, 24);
         this.#options = options;
+        this.#driver = driver;
         this.#font = {
             ...macFont,
             family: options.fontFamily ?? macFont.family,
@@ -134,6 +152,21 @@ export class TerminalView {
         element.append(scroller, textarea);
         this.#renderer = new Renderer(core, this.#handle, canvas, this.#font);
         this.#applyTheme(options.theme);
+        if (driver) {
+            // The session's actions change the terminal through these, as the view's public methods would for an app.
+            const handle = this.#handle;
+            const grid = (change: typeof core.thrush_resize) => (columns: number, rows: number) => {
+                change(handle, columns, rows);
+                this.#requestFrame();
+            };
+            driver.view = {
+                write: (bytes) => this.#output(this.#write(bytes)),
+                resize: grid(core.thrush_resize),
+                prepareReplay: grid(core.thrush_prepare_replay),
+                startNewShell: grid(core.thrush_start_new_shell),
+                report: () => this.#output(core.thrush_report(handle)),
+            };
+        }
 
         element.addEventListener("mousedown", (event) => this.#press(event), { signal });
         element.addEventListener(
@@ -268,16 +301,14 @@ export class TerminalView {
 
     /** Writes the program's output, and sends the replies to any queries in it as input. */
     write(bytes: Uint8Array) {
-        this.#live();
+        this.#own();
         if (!(bytes instanceof Uint8Array)) throw new TypeError("Write a program's output as a Uint8Array.");
-        input(core, bytes);
-        this.#send(core.thrush_write(this.#handle, bytes.length));
-        this.#requestFrame();
+        this.#send(this.#write(bytes));
     }
 
     /** Resizes the terminal's grid, reflowing history at soft wraps. */
     resize(columns: number, rows: number) {
-        this.#live();
+        this.#own();
         checkSize(columns, rows);
         core.thrush_resize(this.#handle, columns, rows);
         this.#requestFrame();
@@ -288,7 +319,7 @@ export class TerminalView {
      * the whole replay before the view next draws, in the same task, and the view keeps the reader's place in it.
      */
     reset() {
-        this.#live();
+        this.#own();
         core.thrush_reset(this.#handle);
         this.#requestFrame();
     }
@@ -308,9 +339,13 @@ export class TerminalView {
         this.#applyTheme(theme);
     }
 
-    /** Removes the view and frees its terminal. Its other methods throw afterward. */
+    /**
+     * Removes the view and frees its terminal. Its other methods throw afterward. A session it showed lets go of its
+     * socket, and the server keeps the shell for a while.
+     */
     dispose() {
         if (this.#handle < 0) return;
+        this.#driver?.hide();
         this.#listening.abort();
         this.#observer.disconnect();
         cancelAnimationFrame(this.#frame);
@@ -325,6 +360,20 @@ export class TerminalView {
 
     #live() {
         if (this.#handle < 0) throw new Error("This terminal view was disposed.");
+    }
+
+    /** Checks that the app changes the terminal, rather than a session. */
+    #own() {
+        this.#live();
+        if (this.#driver) throw new Error("A view that shows a session takes its output and grid from the session.");
+    }
+
+    /** Writes output to the terminal, and returns the length of its replies in the output buffer. */
+    #write(bytes: Uint8Array): number {
+        input(core, bytes);
+        const count = core.thrush_write(this.#handle, bytes.length);
+        this.#requestFrame();
+        return count;
     }
 
     #observe() {
@@ -374,8 +423,11 @@ export class TerminalView {
         this.#rowHeight = rowHeight;
         this.#textarea.style.height = this.#textarea.style.lineHeight = `${rowHeight / scale}px`;
         if (columns !== this.#fits.columns || rows !== this.#fits.rows) {
+            // A session opens at the first grid that fits.
+            const first = !this.#fits.columns;
             this.#fits = { columns, rows };
-            if (this.#options.onFit) this.#options.onFit(columns, rows);
+            if (this.#driver) this.#driver[first ? "show" : "fit"](columns, rows);
+            else if (this.#options.onFit) this.#options.onFit(columns, rows);
             else core.thrush_resize(this.#handle, columns, rows);
         }
         this.#draw();
@@ -510,17 +562,20 @@ export class TerminalView {
             }
             if (shiftKey && keyCode === (ctrlKey ? 86 : 45)) return;
         }
-        const named = keys.indexOf(key);
-        let count: number;
+        const named = keys.indexOf(key),
+            flags = modifiers(event);
+        let encode: () => number;
         if (named >= 0) {
-            count = core.thrush_key(this.#handle, named, modifiers(event));
+            encode = () => core.thrush_key(this.#handle, named, flags);
         } else {
             // A character arrives as text, unless Control, or Alt where it doesn't type characters, makes its key a
             // chord. Some keyboards type characters with AltGr, which holds both.
             const chord = (ctrlKey || (altKey && !apple)) && !event.getModifierState("AltGraph");
             if (!chord || [...key].length !== 1) return;
-            count = core.thrush_character_key(this.#handle, key.codePointAt(0)!, modifiers(event));
+            const scalar = key.codePointAt(0)!;
+            encode = () => core.thrush_character_key(this.#handle, scalar, flags);
         }
+        const count = encode();
         if (!count) return;
         event.preventDefault();
         // Shift-Page Up and Shift-Page Down page through history.
@@ -528,7 +583,7 @@ export class TerminalView {
             this.#resting = false;
             this.#requestFrame();
         } else {
-            this.#typed(count);
+            this.#typed(count, encode);
         }
     }
 
@@ -542,18 +597,21 @@ export class TerminalView {
     #text(text: string, paste: boolean) {
         if (!text) return;
         const bytes = encoder.encode(text);
-        input(core, bytes);
-        this.#typed(core.thrush_text(this.#handle, bytes.length, paste ? 1 : 0));
+        const encode = () => {
+            input(core, bytes);
+            return core.thrush_text(this.#handle, bytes.length, paste ? 1 : 0);
+        };
+        this.#typed(encode(), encode);
     }
 
     /**
      * Sends a person's input, which took the view to the latest and let go of the selection, and shows a blinking
-     * cursor again.
+     * cursor again. A session that waits for its shell holds it, and encodes it again for the shell's modes.
      */
-    #typed(count: number) {
+    #typed(count: number, encode: () => number) {
         this.#resting = false;
         this.#follow(this.#place.latest);
-        this.#send(count);
+        this.#send(count, encode);
         core.thrush_restart_cursor_blink(this.#handle, performance.now() / 1000);
         this.#requestFrame();
     }
@@ -650,9 +708,17 @@ export class TerminalView {
         this.#requestFrame();
     }
 
-    /** Sends the `count` bytes of input the core left in its output buffer. */
-    #send(count: number) {
-        if (count) this.#options.onInput(output(core, count));
+    /** Sends the `count` bytes of input the core left in its output buffer, and how to encode typed input again. */
+    #send(count: number, encode?: () => number) {
+        if (!count) return;
+        const bytes = output(core, count);
+        if (this.#driver) this.#driver.input(bytes, encode && (() => this.#output(encode())));
+        else this.#options.onInput?.(bytes);
+    }
+
+    /** A copy of the `count` bytes the core left in its output buffer, or nothing for none. */
+    #output(count: number): Uint8Array<ArrayBuffer> | undefined {
+        return count > 0 ? output(core, count) : undefined;
     }
 }
 
