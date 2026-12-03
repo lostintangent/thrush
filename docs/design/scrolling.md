@@ -239,6 +239,7 @@ Each adapter turns off a native behavior only where it would fight the model.
 | A pointer's button drag scrolling | The pan takes only direct touches | A button drag selects, as on Mac. Trackpad and wheel scrolling still reach the scroll view's pan, so they scroll and pass the same way a swipe does. |
 | The scroll indicator while a program takes scrolling | Hidden | The extent is endless then, so it has no meaning to show. |
 | Clip view changes while the Mac view resizes | Ignored | A window resize moves the clip view's bounds, and only a scroll moves the position. |
+| Toolbar insets on the Mac scroll view | `automaticallyAdjustsContentInsets = false` | A window with a full-size toolbar can lay the canvas out under its toolbar before the safe area settles. AppKit's inset there would move the clip view, which reads as a scroll and leaves the reader off the latest. |
 | The Mac scroll view taking clicks | `hitTest` returns only the scroller | Clicks, drags and the wheel reach the terminal, which forwards a scroll to the scroll view. |
 
 ### Drawing the position

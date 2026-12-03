@@ -962,6 +962,7 @@ private final class MacHistoryScrollView: NSScrollView {
         autohidesScrollers = true
         borderType = .noBorder
         verticalScrollElasticity = .none
+        automaticallyAdjustsContentInsets = false
         documentView = ExtentView()
     }
     required init?(coder: NSCoder) { nil }
