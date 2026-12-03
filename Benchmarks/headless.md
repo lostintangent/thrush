@@ -71,9 +71,19 @@ Before any timing, a fresh terminal resumes from each replay and must match the 
 | links | 40 × 32 | 1,000 | 209,236 | 1.455 | 1.500 | 27,612,020 |
 | shell-log | 80 × 24 | 487 | 28,537 | 1.053 | 1.063 | 15,634,302 |
 
+## Drawing a screen
+
+Every renderer draws the rows ThrushCore builds. [Rendering](../docs/rendering.md#row-buffers) explains them. The runner draws a 200 × 60 screen of source code, listings and links in every style a program sets, with wide characters, emoji and box drawing, at 2× scale. A cold drawing builds every row and numbers every glyph, as after a resize or a new font. A warm drawing finds nothing changed, as when the cursor blinks, so it only lists the rows the renderer kept. Each pass must build every row and then none, and every row must reach the last column.
+
+The table gives p50 and p95 over 25 passes after three warmups, and the fewest instructions a cold drawing retired. These come from `ce52dfd` on the Mac above with a one-minute load near 17, so the times are rough, and the instructions aren't. The revision before it took 0.885 ms and 12.7 million instructions for a cold drawing, when every cell built a string and every glyph hashed one.
+
+| Grid | Quads | Glyphs | Cold p50 (ms) | Cold p95 (ms) | Cold instructions | Warm p50 (µs) | Warm p95 (µs) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 200 × 60 | 18,240 | 106 | 0.433 | 0.437 | 6,661,753 | 16.709 | 17.459 |
+
 ## Run the benchmark
 
-From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one.
+From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or the styled screen's drawing doesn't build every row once and then none.
 
 To record a result, build the Release executable once and collect five consecutive runs.
 
