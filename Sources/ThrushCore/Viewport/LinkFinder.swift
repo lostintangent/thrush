@@ -35,17 +35,14 @@ package struct LinkFinder {
         let columns: Int
         let revisions: [UInt64]
     }
-    /// A URL in a line, with its runs on the line's rows.
-    private struct Match {
-        let number: UInt32
-        let link: Terminal.Link
-        let runs: [(row: Int, columns: Range<Int>)]
-    }
     /// What the last call found in each line it read, so a line keeps its links and their numbers
     /// until its rows change or it leaves the viewport.
-    private var lines: [Line: [Match]] = [:]
+    private var lines: [Line: [Found]] = [:]
 
-    package init() {}
+    /// Whether the platform opens a link.
+    private let opens: (Terminal.Link) -> Bool
+
+    package init(opens: @escaping (Terminal.Link) -> Bool = { _ in true }) { self.opens = opens }
 
     /// Reads every line again, as for another terminal, whose rows' revisions count on their own. Numbers carry
     /// on, so a link held by its number never names one found later.
@@ -60,7 +57,7 @@ package struct LinkFinder {
         var start = top
         while start > max(0, top - reach), transcript.row(atAbsoluteIndex: start).isWrapped { start -= 1 }
         var found: [Found] = []
-        var read: [Line: [Match]] = [:]
+        var read: [Line: [Found]] = [:]
         while start < bottom {
             var rows = [transcript.row(atAbsoluteIndex: start)]
             while start + rows.count < min(transcript.history.count + transcript.rows.count, bottom + reach) {
@@ -85,7 +82,7 @@ package struct LinkFinder {
     }
 
     /// Reads `rows`, which start at row `first` of `transcript`.
-    private mutating func scan(_ rows: [Terminal.Row], from first: Int, in transcript: Terminal.Snapshot) -> [Match] {
+    private mutating func scan(_ rows: [Terminal.Row], from first: Int, in transcript: Terminal.Snapshot) -> [Found] {
         let columns = transcript.size.columns
         // Each cell's first scalar and its place. A blank cell reads as a space, and a wide cell's second
         // column is skipped.
@@ -95,27 +92,30 @@ package struct LinkFinder {
             let end = transcript.textEnd(in: first + index)
             var column = 0
             while column < end {
-                let cell = row[column]
-                scalars.append(cell.text.unicodeScalars.first ?? " ")
+                let cell = row.stored(at: column)
+                scalars.append(cell.scalar == 0 ? " " : Unicode.Scalar(cell.scalar)!)
                 places.append((index, column, max(1, cell.width)))
                 column += max(1, cell.width)
             }
         }
-        var matches: [Match] = []
-        for range in Self.urls(in: scalars, cut: rows[rows.count - 1].trimmedLength == columns) {
-            let cells = places[range].map { rows[$0.row][$0.column] }
-            guard !cells.contains(where: { $0.style.link != 0 }) else { continue }
-            let link = Terminal.Link(id: nil, uri: cells.map { $0.text }.joined())
-            guard link.uri.utf8.count <= Terminal.Links.uriLimit, case .web = link.destination else { continue }
-            var runs: [(row: Int, columns: Range<Int>)] = []
+        var matches: [Found] = []
+        urls: for range in Self.urls(in: scalars, cut: rows[rows.count - 1].trimmedLength == columns) {
+            var uri = ""
+            var runs: [LinkRun] = []
             for place in places[range] {
+                let cell = rows[place.row][place.column]
+                guard cell.style.link == 0 else { continue urls }
+                uri += cell.text
+                let end = place.column + place.width
                 if let last = runs.last, last.row == place.row {
-                    runs[runs.count - 1].columns = last.columns.lowerBound..<(place.column + place.width)
+                    runs[runs.count - 1] = LinkRun(number: next, row: place.row, columns: last.columns.lowerBound..<end)
                 } else {
-                    runs.append((place.row, place.column..<(place.column + place.width)))
+                    runs.append(LinkRun(number: next, row: place.row, columns: place.column..<end))
                 }
             }
-            matches.append(Match(number: next, link: link, runs: runs))
+            let link = Terminal.Link(id: nil, uri: uri)
+            guard uri.utf8.count <= Terminal.Links.uriLimit, case .web = link.destination, opens(link) else { continue }
+            matches.append(Found(number: next, link: link, runs: runs))
             next = next == .max ? Self.first : next + 1
         }
         return matches

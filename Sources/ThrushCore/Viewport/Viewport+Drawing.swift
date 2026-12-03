@@ -42,7 +42,7 @@ extension Viewport {
         mutating get {
             guard let source, let count = shown?.rows.count else { return [] }
             if let found, found.top == top, found.count == count { return found.links }
-            let links = finder.find(in: source, top: top, count: count).filter { opens($0.link) }
+            let links = finder.find(in: source, top: top, count: count)
             found = (top, count, links)
             return links
         }
@@ -74,24 +74,20 @@ extension Viewport {
     private mutating func links(in drawn: Terminal.Snapshot, from first: Int) -> [RowLinks] {
         var links = Array(repeating: RowLinks(), count: drawn.rows.count)
         let found: [LinkFinder.Found]
+        // The rows held around the shown ones read on from the same lines, so the shown rows' links keep
+        // their numbers.
+        let start = max(0, first)
         if first != top, let source {
-            // The rows held around the shown ones read on from the same lines, so the shown rows' links keep
-            // their numbers.
-            let start = max(0, first)
             found = finder.find(in: source, top: start, count: drawn.rows.count - (start - first))
-                .filter { opens($0.link) }
-                .map { link in
-                    LinkFinder.Found(number: link.number, link: link.link, runs: link.runs.map {
-                        LinkRun(number: $0.number, row: $0.row + start - first, columns: $0.columns)
-                    })
-                }
         } else {
             found = foundLinks
         }
         for link in found {
-            for run in link.runs where links.indices.contains(run.row) {
-                links[run.row].found.append(run.columns)
-                if link.number == engagedLink?.number { links[run.row].engaged.append(run.columns) }
+            for run in link.runs {
+                let row = run.row + start - first
+                guard links.indices.contains(row) else { continue }
+                links[row].found.append(run.columns)
+                if link.number == engagedLink?.number { links[row].engaged.append(run.columns) }
             }
         }
         guard let engaged = engagedLink else { return links }

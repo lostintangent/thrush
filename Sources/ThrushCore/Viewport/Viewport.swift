@@ -51,7 +51,7 @@ package struct Viewport {
     /// Whether the platform opens a link. A found URL has no program's link to copy, so one the platform won't
     /// open isn't a link at all.
     let opens: (Terminal.Link) -> Bool
-    var finder = LinkFinder()
+    var finder: LinkFinder
     /// The rows last taken from the content, while the position sits above the screen.
     var taken: (offset: Int, below: Int, rows: Terminal.Snapshot)?
     /// The URLs last found in the shown rows.
@@ -71,6 +71,7 @@ package struct Viewport {
     package init(lifts: Bool = false, opens: @escaping (Terminal.Link) -> Bool = { _ in true }) {
         self.lifts = lifts
         self.opens = opens
+        finder = LinkFinder(opens: opens)
     }
 
     package var historyCount: Int { source?.history.count ?? 0 }
