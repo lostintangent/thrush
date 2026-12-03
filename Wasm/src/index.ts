@@ -44,11 +44,12 @@ export interface TerminalViewOptions {
      * Receives the bytes for the program, in order: what a person types and pastes, the replies to its queries,
      * and the reports it asks for when the view gains or loses focus and when the theme turns dark or light.
      */
-    onInput(bytes: Uint8Array): void;
+    onInput(bytes: Uint8Array<ArrayBuffer>): void;
     /**
-     * Receives the grid that fits the view's element, once it's mounted and whenever that grid changes. Resize the
-     * program's PTY to it, then the view with `resize` where the program's output takes the new grid. Without it,
-     * the view resizes itself at once.
+     * Receives the grid that fits the view's element, once it's mounted and whenever that grid changes. The first
+     * comes after `mount` returns, when the element is laid out, so start the program then to open it at that grid.
+     * Resize the program's PTY to it, then the view with `resize` where the program's output takes the new grid.
+     * Without it, the view resizes itself at once.
      */
     onFit?(columns: number, rows: number): void;
     /** The view's colors. Without them, it follows the system's dark or light appearance with Thrush's own. */

@@ -27,7 +27,7 @@ export class Terminal {
      * that receives the same output answers it too, so send each reply to the program, in order, only
      * for output no client receives. Characters and escape sequences can span writes.
      */
-    write(bytes: Uint8Array): Uint8Array | undefined {
+    write(bytes: Uint8Array): Uint8Array<ArrayBuffer> | undefined {
         const handle = this.#live();
         if (!(bytes instanceof Uint8Array)) throw new TypeError("Write a terminal's output as a Uint8Array.");
         const thrush = core();
@@ -44,7 +44,7 @@ export class Terminal {
     }
 
     /** The bytes that redraw this terminal's screen, history and modes on a blank one of the same size. */
-    replay(): Uint8Array {
+    replay(): Uint8Array<ArrayBuffer> {
         const handle = this.#live();
         const thrush = core();
         return output(thrush, thrush.thrush_replay(handle));

@@ -145,7 +145,8 @@ import { TerminalView } from "thrush";
 const view = new TerminalView({
     // Send what a person types and pastes, and the terminal's replies to the shell's queries, to the shell.
     onInput: (bytes) => shell.write(bytes),
-    // Ask the shell's server to resize its PTY to the grid that fits the view. Without onFit, the view
+    // Ask the shell's server to resize its PTY to the grid that fits the view. The first call comes once the
+    // mounted view is laid out, so start the shell then to open it at that size. Without onFit, the view
     // resizes itself.
     onFit: (columns, rows) => shell.resize(columns, rows),
 });

@@ -104,7 +104,7 @@ export function input(core: Exports, bytes: Uint8Array) {
 }
 
 /** A copy of the first `length` bytes of the output buffer. */
-export function output(core: Exports, length: number): Uint8Array {
+export function output(core: Exports, length: number): Uint8Array<ArrayBuffer> {
     // The first call that names the output buffer makes it, which can grow the memory too.
     const start = core.thrush_output();
     return new Uint8Array(core.memory.buffer, start, length).slice();
