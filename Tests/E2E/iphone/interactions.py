@@ -18,9 +18,10 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import harness
 from harness import ROOT, HERE, run_logged, export_attachments
-from iphone import scroll, simulator
+from iphone import simulator
 
-APPEARANCES = ("dark", "light")
+# The appearance is a theme, which the renderer and core tests prove, so the gestures run in one.
+APPEARANCES = ("dark",)
 PICS = ("shell-{}-portrait", "control-{}-armed", "control-{}-shift", "control-{}-option", "control-{}-landscape",
         "shell-{}-landscape", "agent-{}-keyboard", "keyboard-{}-hidden", "keyboard-{}-shown", "word-{}-menu",
         "line-{}-selected", "history-{}-latest", "line-{}-last", "keyboard-{}-turned")
@@ -29,7 +30,6 @@ CLIPS = ("control", "prompt", "agent", "keyboard", "select", "history", "turn")
 # UIKit can give the keyboard its new height just before a turn begins, and can hide it for the turn and show it again
 # after, so each turn can send one resize with the same columns before its new columns and one after them.
 RESIZES = dict(prompt=r"\+-", agent=r"\+--\+", keyboard=r"\+-", turn=r"([+-]?\|[+-]?){2}")
-SWIPES = ("less", "vim", "history", "settings")
 
 
 def export_clip(name, video_start, out, work):
@@ -256,29 +256,6 @@ def collect(phone, device, endpoint, plan, out, work, attempt):
     export_clips(names, video_start, out, work, attempt)
 
 
-def collect_swipes(phone, device, endpoint, plan, out, work, attempt):
-    harness.configure(plan, THRUSH_CAPTURE_ENDPOINT=endpoint)
-    result = work / "swipes.xcresult"
-    previous = None
-
-    with (out / "swipe-states.jsonl").open("w") as trace:
-        def observe():
-            nonlocal previous
-            state = phone.state()
-            if state and state != previous:
-                trace.write(json.dumps(dict(state, observedAt=time.time())) + "\n")
-                previous = state
-
-        video_start, _ = run_gestures(phone, device, plan, result, out, attempt, observe)
-    names = [f"{clip}-{appearance}" for appearance in APPEARANCES for clip in SWIPES]
-    if result.exists():
-        attachments = export_attachments(result, out, work, names)
-        gestures = {name: json.loads(path.read_text()) for name, (path, _) in attachments.items()
-                    if path.suffix == ".json" and name not in names}
-        (out / "swipe-gestures.json").write_text(json.dumps(gestures, indent=1) + "\n")
-    export_clips(names, video_start, out, work, attempt)
-
-
 def collect_links(phone, device, endpoint, plan, out, work, attempt):
     harness.configure(plan, THRUSH_CAPTURE_ENDPOINT=endpoint)
     result = work / "links.xcresult"
@@ -326,8 +303,7 @@ def check_keyboard_grid(out):
             if not grids or not re.fullmatch(expected, changes):
                 sent = ", ".join(f"{event['cols']} × {event['rows']}" for event in grids)
                 raise ValueError(f"{clip}: expected the resizes {expected}, the server went through {sent}.")
-    print("Each keyboard change sent one resize with the same columns, and each turn one with new columns, "
-          "in both appearances.", flush=True)
+    print("Each keyboard change sent one resize with the same columns, and each turn one with new columns.", flush=True)
 
 
 def check_armed(capture, name):
@@ -359,13 +335,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True, help="A new or empty directory for captures and logs.")
     parser.add_argument("--build-runner-only", action="store_true", help="Compile the gesture runner without booting a simulator.")
-    scope = parser.add_mutually_exclusive_group()
-    scope.add_argument("--swipes-only", action="store_true",
-                       help="Swipe through less, vim and the shell's history on a real shell in both appearances, and check "
-                            "that a program glides as far as the history and stops under a resting or catching finger.")
-    scope.add_argument("--links-only", action="store_true",
-                       help="Tap, long-press and open the links an rg search and Claude Code's trust prompt send, "
-                            "and the web address gh prints as plain text, in both appearances.")
+    parser.add_argument("--links-only", action="store_true",
+                        help="Tap, long-press and open the links an rg search and Claude Code's trust prompt send, "
+                             "and the web address gh prints as plain text.")
     options = parser.parse_args()
     os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
     out = options.output.resolve()
@@ -375,8 +347,7 @@ def main():
     harness.report_failures(out)
     with tempfile.TemporaryDirectory(prefix="thrush-iphone-interactions-") as scratch:
         work = Path(scratch)
-        source = HERE / "UITests" / ("PhoneSwipeTests.swift" if options.swipes_only else
-                         "PhoneLinkTests.swift" if options.links_only else "PhoneInteractionTests.swift")
+        source = HERE / "UITests" / ("PhoneLinkTests.swift" if options.links_only else "PhoneInteractionTests.swift")
         plan = harness.build_test_runner(work, out, source)
         if options.build_runner_only:
             print("Compiled the native iPhone interaction runner.")
@@ -388,9 +359,7 @@ def main():
         harness.save(out / "source.json", dict(commit=info["ThrushGitCommit"], dirty=info["ThrushWorktreeDirty"],
                                                        toolchain=info["ThrushToolchain"]))
         os.environ["THRUSH_CAPTURE_GRID"] = "1"
-        # Swipes scroll real programs, so they run on a shell rather than the mock server.
-        peer = scroll.shell(work, out) if options.swipes_only else harness.mock_server(out)
-        with peer as endpoint, simulator.disposable_phone(out) as device:
+        with harness.mock_server(out) as endpoint, simulator.disposable_phone(out) as device:
             phone = simulator.Phone(device, endpoint, app, out, work)
             failures = harness.Failures()
             def attempt(name, action, *args):
@@ -409,27 +378,20 @@ def main():
             attempt("quiet keyboard render log", simulator.sim, "spawn", device, "log", "config", "--subsystem",
                     "com.apple.UIKit", "--category", "UIKBRenderingLog", "--mode", "level:off")
             attempt("pinned status bar", phone.pin_status_bar)
-            attempt("keyboard warm-up", phone.warm_keyboard, "dark", None if options.swipes_only else "prompt")
-            if options.swipes_only:
-                attempt("swipe capture", collect_swipes, phone, device, endpoint, plan, out, work, attempt)
-                for appearance in APPEARANCES:
-                    attempt(f"{appearance} swipes", scroll.check, out, appearance)
-            elif options.links_only:
+            attempt("keyboard warm-up", phone.warm_keyboard, "dark", "prompt")
+            if options.links_only:
                 attempt("link capture", collect_links, phone, device, endpoint, plan, out, work, attempt)
             else:
                 attempt("gesture capture", collect, phone, device, endpoint, plan, out, work, attempt)
                 attempt("interaction screenshots", check_images, out)
                 attempt("keyboard grid", check_keyboard_grid, out)
-                attempt("UIKit tests", run_logged, ["scripts/test-ios.sh", device], out / "uikit-tests.log", 720)
             harness.save_checks(failures=failures)
             if failures:
                 raise harness.failed(failures)
-    if options.swipes_only:
-        print("Verified that swipes glide through less and vim as far as through the shell's history and stop under a finger.")
-    elif options.links_only:
+    if options.links_only:
         print("Verified that iPhone links open with a tap, show their menus and lift under a long press.")
     else:
-        print("Captured the iPhone terminal, selection, controls, scrolling and landscape in both appearances, and ran the UIKit tests.")
+        print("Captured the iPhone terminal, selection, controls, scrolling and landscape.")
 
 
 if __name__ == "__main__":

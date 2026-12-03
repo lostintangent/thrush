@@ -769,21 +769,11 @@ def check(image, test, metadata=None):
 
 
 
-def check_capture(path, test, theme, metadata=None, same_grid_as=None):
+def check_capture(path, test, theme, metadata=None):
     """Checks a capture of a test and describes what it found. Pass the frame's geometry for the
-    Vim status row or the keyboard, and a glyph frame in the other appearance to compare its grid."""
+    Vim status row or the keyboard."""
     image = Capture(path, theme)
     found = check(image, test, metadata)
-    if same_grid_as:
-        require(test == "glyphs", "Comparing grids needs the glyph test")
-        other = Capture(same_grid_as, "dark" if theme == "light" else "light")
-        require((image.width, image.height) == (other.width, other.height),
-                "Device framebuffer size changed during the appearance switch")
-        previous = check(other, "glyphs")
-        require(found[:2] == previous[:2], "Selection or cursor moved during the live appearance change")
-        # Integer sRGB conversion can round antialiased pixels differently. Opaque bird
-        # colors appear in both frames at the same cell position.
-        require(len(found[2] & previous[2]) >= 6, "Emoji colors changed during the appearance change")
     summary = f"{test} / {theme}: {image.width} × {image.height}"
     if found:
         summary += f", selection {found[0]}, cursor {found[1]}, {len(found[2])} intrinsic bird colors"

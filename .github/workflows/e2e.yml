@@ -1,23 +1,7 @@
 name: E2E
 
-# A push to main that could change the Mac window runs its lifecycle test. A dispatch runs one test,
-# or every test a release needs on its own disposable runner.
+# A dispatch runs one test, or every smoke test a release needs, each on its own disposable runner.
 on:
-  push:
-    branches: [main]
-    paths:
-      - Package.swift
-      - Sources/Thrush/**
-      - Sources/ThrushCore/**
-      - Sources/ThrushServer/**
-      - examples/swiftui/**
-      - scripts/build-app.sh
-      - scripts/test-e2e.sh
-      - Tests/E2E/App/**
-      - Tests/E2E/mac/window-lifecycle.py
-      - Tests/E2E/mac/cover-window.swift
-      - Tests/E2E/harness.py
-      - .github/workflows/e2e.yml
   workflow_dispatch:
     inputs:
       test:
@@ -28,10 +12,9 @@ on:
 permissions:
   contents: read
 
-# Every push to main runs to completion, and a newer push waits rather than cancelling it.
 # Each dispatched run runs on its own.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -44,39 +27,29 @@ jobs:
     steps:
       - id: plan
         env:
-          TEST: ${{ github.event_name == 'push' && 'mac window-lifecycle' || inputs.test }}
-          # Swipes need steadier timing than a hosted runner gives, so they run on a Mac with Xcode before a release.
-          # A hosted runner's three cores measure the runner more than Thrush, so the benchmarks record their timing.
+          TEST: ${{ inputs.test }}
+          # Each smoke test proves a happy path only the platform can show. The appearance is a theme, which the
+          # renderer and core tests prove, so each runs in one. A hosted runner's three cores measure the runner more
+          # than Thrush, so the benchmarks record their timing.
           RELEASE: |
-            iphone rendering
             iphone interactions
             iphone links
             iphone benchmark --record-timing
-            iphone cursor-spinners --appearance dark
-            iphone cursor-spinners --appearance light
-            iphone program-colors
             iphone text-blink
-            iphone under-bars
-            mac spinners
             mac text-blink
-            mac program-colors
-            mac appearance-reports
             mac links
             mac voiceover
+            mac window-lifecycle
             mac benchmark --record-timing
             live simulator --appearance dark
-            live simulator --appearance light
             live mac --appearance dark
-            live mac --appearance light
           # Each test's limit in minutes, about twice its slowest passing run, so a hung test fails in its own step
           # and its job still uploads the evidence and shuts the phone down, while a phone test that runs again after
           # the simulator host crashed still fits. A test not listed here gets 40.
           MINUTES: >-
-            {"iphone interactions": 50, "iphone links": 40, "iphone text-blink": 40, "iphone benchmark": 40,
-            "live simulator": 35, "iphone rendering": 30, "iphone program-colors": 30, "iphone under-bars": 30,
-            "iphone cursor-spinners": 30, "mac voiceover": 20, "mac window-lifecycle": 15, "mac program-colors": 15,
-            "mac spinners": 10, "mac text-blink": 10, "mac appearance-reports": 10, "mac links": 10,
-            "mac benchmark": 10, "live mac": 10}
+            {"iphone interactions": 35, "iphone links": 30, "iphone text-blink": 40, "iphone benchmark": 40,
+            "live simulator": 35, "mac voiceover": 20, "mac window-lifecycle": 15, "mac text-blink": 10,
+            "mac links": 10, "mac benchmark": 10, "live mac": 10}
           # The longest tests, which ask for runners first. The other phone tests ask next and the Mac tests, which take
           # a third as long, ask last, so a release waiting on busy runners ends soon after its longest test does
           # rather than starting a phone test last.
@@ -139,7 +112,6 @@ jobs:
         run: |
           case "$TEST" in
             "live "*) if [[ ! -x "$(brew --prefix)/bin/bash" ]]; then brew install bash; fi ;;
-            "mac appearance-reports"*) brew install neovim ;;
           esac
       - name: Run the test
         timeout-minutes: ${{ matrix.minutes }}

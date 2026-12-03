@@ -14,14 +14,13 @@ import XCTest
     private static let guideURL = "https://code.claude.com/docs/en/security"
 
     func testDarkLinks() throws { try capture(appearance: "dark") }
-    func testLightLinks() throws { try capture(appearance: "light") }
 
     private func capture(appearance: String) throws {
         continueAfterFailure = false
         XCUIDevice.shared.appearance = appearance == "dark" ? .dark : .light
         XCUIDevice.shared.orientation = .portrait
         endpoint = try XCTUnwrap(ProcessInfo.processInfo.environment["THRUSH_CAPTURE_ENDPOINT"])
-        // Each appearance starts with Safari closed, so the system launches it for the link either way.
+        // The test starts with Safari closed, so the system launches it for the link.
         safari.terminate()
         app.launchArguments = ["--endpoint", endpoint, "--test", "links", "--hide-keyboard", "--capture-state"]
         launchApp()

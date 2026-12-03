@@ -16,7 +16,6 @@ import XCTest
     private var endpoint = ""
 
     func testDarkLinks() throws { try capture(appearance: "dark") }
-    func testLightLinks() throws { try capture(appearance: "light") }
 
     private func capture(appearance: String) throws {
         let env = ProcessInfo.processInfo.environment

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run one Mac UI test against the packaged end-to-end test app. `links` opens the links test's links with
-⌘-clicks, tooltips and menus in both appearances. `voiceover` has VoiceOver read a known row, turning it
+⌘-clicks, tooltips and menus. `voiceover` has VoiceOver read a known row, turning it
 on for the test. Both drive this Mac's pointer and keyboard."""
 import argparse
 import os

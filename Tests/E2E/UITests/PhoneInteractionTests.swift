@@ -10,7 +10,6 @@ final class PhoneInteractionTests: XCTestCase {
     private static let wrappedText = "1024  compile units/café/界/e\u{301}/long-dependency/with/nested-source-folders/unit-1024.h"
 
     func testDarkInteractions() throws { try capture(appearance: "dark") }
-    func testLightInteractions() throws { try capture(appearance: "light") }
 
     private func capture(appearance: String) throws {
         continueAfterFailure = false

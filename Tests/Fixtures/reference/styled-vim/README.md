@@ -11,7 +11,7 @@ The recorder sends actual PTY reads into the pinned xterm emulator and returns i
 | Styled Swift above keyboard | 45 × 18 | (4, 20) | 16 |
 | Styled Swift landscape | 71 × 25 | (4, 20) | 23 |
 
-The three iPhone checkpoints match the editor's grids on the iPhone Duo simulator running iOS 27.2 at 3× scale, laid out as [the design](../../../../docs/design/README.md#rendering) describes. Portrait and landscape fill the window with the keyboard down. With the keyboard up in portrait, the grid fits the canvas above the keyboard and its key row. The iPhone rendering test measures all three.
+The three iPhone checkpoints match the editor's grids on the iPhone Duo simulator running iOS 27.2 at 3× scale, laid out as [the design](../../../../docs/design/README.md#rendering) describes. Portrait and landscape fill the window with the keyboard down. With the keyboard up in portrait, the grid fits the canvas above the keyboard and its key row. A recorded screen's capture with `--layout-only` measures each, as [testing](../../../../docs/testing.md#iphone) describes.
 
 | Orientation | Window (pt) | Grid origin and size (pt) |
 | --- | --- | --- |

@@ -2,12 +2,12 @@
 # Runs one end-to-end test in the packaged end-to-end test app, on this Mac or a fresh iPhone Duo
 # simulator, and keeps its captures and logs in .build/e2e/results/PLATFORM-TEST. Options after the
 # test go to its runner, such as --appearance light.
-#   scripts/test-e2e.sh mac window-lifecycle|voiceover|links|spinners|text-blink|program-colors|appearance-reports|benchmark
-#   scripts/test-e2e.sh iphone rendering|interactions|links|swipes|benchmark|TEST
+#   scripts/test-e2e.sh mac window-lifecycle|voiceover|links|text-blink|benchmark
+#   scripts/test-e2e.sh iphone interactions|links|text-blink|benchmark|SCREEN
 #   scripts/test-e2e.sh live mac|simulator
-# An iPhone TEST is a registered test that the rendering run captures alone, such as cursor-spinners.
+# An iPhone SCREEN is a recorded screen to capture alone, such as editor.
 # A live test drives the shell, Vim and Codex workflows through real programs, so it needs Homebrew's Bash,
-# and it fetches the pinned Codex once. appearance-reports needs Neovim on the PATH.
+# and it fetches the pinned Codex once.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
@@ -49,13 +49,10 @@ fetch_codex() {
 case "$platform $test" in
     "mac window-lifecycle") run=(python3 -B Tests/E2E/mac/window-lifecycle.py --sample-server) ;;
     "mac voiceover" | "mac links") run=(python3 -B Tests/E2E/mac/ui-test.py "$test") ;;
-    # A disposable hosted Mac first selects normal motion, which a person's own Mac keeps as they set it.
-    "mac spinners") run=(python3 -B Tests/E2E/mac/spinners.py ${CI:+--prepare-hosted-motion}) ;;
-    "mac text-blink" | "mac program-colors" | "mac appearance-reports") run=(python3 -B "Tests/E2E/mac/$test.py") ;;
+    "mac text-blink") run=(python3 -B Tests/E2E/mac/text-blink.py) ;;
     "mac benchmark") run=(scripts/benchmark-app.sh mac) ;;
-    "iphone rendering") run=(python3 -B Tests/E2E/iphone/simulator.py) ;;
     "iphone interactions") run=(python3 -B Tests/E2E/iphone/interactions.py) ;;
-    "iphone links" | "iphone swipes") run=(python3 -B Tests/E2E/iphone/interactions.py "--$test-only") ;;
+    "iphone links") run=(python3 -B Tests/E2E/iphone/interactions.py --links-only) ;;
     "iphone benchmark") run=(scripts/benchmark-app.sh simulator) ;;
     "iphone "*) run=(python3 -B Tests/E2E/iphone/simulator.py --test "$test") ;;
     "live mac" | "live simulator")

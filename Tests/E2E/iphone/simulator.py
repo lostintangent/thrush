@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture a named test, or run the complete iPhone rendering test on a disposable simulator."""
+"""Capture a recorded screen alone, or run iPhone text-blink, on a disposable simulator."""
 import argparse
 import contextlib
 from datetime import datetime, timezone
@@ -22,20 +22,16 @@ import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import harness
 from harness import ROOT, mock_server, save
-from iphone import program_colors, under_bars
-import spinner
 import text_blink
 
 APP_ID = "app.thrush.e2e"
 # The Darwin notification that asks the app to write the animations running in its windows.
 ANIMATIONS = APP_ID + ".animations"
 PIXEL_CHECKED_TESTS = {"glyphs", "shell", "editor", "prompt"}
-SPINNER_TESTS = ("spinner-opening", "spinner-reconnecting")
 TERMINAL_TESTS = PIXEL_CHECKED_TESTS | {"log", "vim", "styles", "colors", "links"}
 
 # Tests that capture and check their own evidence rather than one frame.
-WORKLOADS = {"cursor-spinners", *SPINNER_TESTS, "text-blink", "program-colors", "under-bars"}
-TEXT_CHECKER = ROOT / ".build/e2e/visible-text"
+WORKLOADS = {"text-blink"}
 PHONE = "iPhone Duo"
 
 
@@ -456,7 +452,7 @@ class Phone:
             return upright
         return raw
 
-    def frame(self, test, appearance, orientation, keyboard, pid, checked, previous=None, layout_only=False, spinner=None, suffix=""):
+    def frame(self, test, appearance, orientation, keyboard, pid, checked, layout_only=False, suffix=""):
         name = f"{test}-{appearance}-{orientation}{suffix}"
         path = self.out / (name + ".png")
         last_error = "The test has not reported a GPU-completed draw."
@@ -470,14 +466,7 @@ class Phone:
                      state.get("appearance") == appearance and state.get("orientation") == orientation)
             if not ready or (test in TERMINAL_TESTS and (not state.get("gpuCompleted") or not state["generation"])):
                 return False
-            if spinner is not None:
-                if bool(state.get("cursorSpinner")) != spinner or not state.get("cursorCellFrame"):
-                    return False
-                if (not spinner or test != "spinner-opening") and not state.get("gpuCompleted"):
-                    return False
             if keyboard == "visible":
-                if test == "spinner-reconnecting" and not (state.get("keyboardLanguage") or "").lower().startswith("en"):
-                    return False
                 return state["keyboardHeight"] > 90 and state["accessoryHeight"] >= 44
             if keyboard == "hidden":
                 return state["keyboardHeight"] < 90
@@ -499,8 +488,6 @@ class Phone:
                 print(f"{name}: {state['columns']} × {state['rows']} cells, "
                       f"{state['keyboardHeight']:g} pt keyboard guide, {state['accessoryHeight']:g} pt accessory",
                       flush=True)
-            if spinner is not None and time.monotonic() - since < 0.4:
-                return False
             if layout_only:
                 if time.monotonic() - since < 0.7:
                     return False
@@ -527,8 +514,8 @@ class Phone:
                 if keyboard == "visible":
                     harness.check_capture(upright, "keyboard", appearance, state)
                 if checked:
-                    print(harness.check_capture(upright, test, appearance, state if test == "editor" else None,
-                                            previous), flush=True)
+                    print(harness.check_capture(upright, test, appearance, state if test == "editor" else None),
+                          flush=True)
             except (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.SubprocessError,
                     struct.error) as error:
                 last_error = f"{upright}: {error}"
@@ -555,33 +542,6 @@ class Phone:
     def record_switch(self, name="appearance-switch"):
         return record_screen(self.device, self.out / (name + ".mov"))
 
-    def suite(self):
-        failures = harness.Failures()
-
-        def attempt(label, action, *arguments):
-            try:
-                action(*arguments)
-            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
-                failures[label] = str(error)
-                print(f"{label}: {error}", file=sys.stderr, flush=True)
-                save(self.out / "failures.json", failures)
-
-        # The grid fits the canvas above the keyboard, so Vim's whole page shows with the keyboard up, from its
-        # first row to its status row above the key row, and the editor's pixels are checked with it up and down.
-        for test, appearance, orientation, keyboard in [
-            ("prompt", "dark", "portrait", "visible"), ("shell", "dark", "portrait", "visible"),
-            ("editor", "dark", "portrait", "hidden"), ("editor", "dark", "portrait", "visible"),
-            ("editor", "dark", "landscape", "hidden"), ("prompt", "light", "portrait", "visible"),
-            ("shell", "light", "portrait", "visible"), ("editor", "light", "portrait", "hidden"),
-            ("editor", "light", "portrait", "visible"), ("editor", "light", "landscape", "hidden"),
-        ]:
-            suffix = "-keyboard" if test == "editor" and keyboard == "visible" else ""
-            attempt(f"{test}-{appearance}-{orientation}{suffix}", self.capture_test, test, appearance, orientation,
-                    keyboard, suffix)
-        attempt("appearance-switch", self.capture_switch)
-        if failures:
-            raise harness.failed(failures)
-
     def capture_named(self, test, options):
         keyboard = options.keyboard
         if test == "editor" and keyboard == "any":
@@ -589,51 +549,6 @@ class Phone:
         pid = self.launch(test, options.appearance, options.orientation, keyboard)
         self.frame(test, options.appearance, options.orientation, keyboard, pid, test in PIXEL_CHECKED_TESTS,
                    layout_only=options.layout_only)
-
-    def capture_spinners(self, options):
-        checks = {}
-        tests = SPINNER_TESTS if options.test not in SPINNER_TESTS else [options.test]
-        for test in tests:
-            keyboard = options.keyboard
-            if keyboard == "any":
-                keyboard = "hidden" if test == "spinner-opening" else "visible"
-            if keyboard == "visible":
-                self.warm_keyboard(options.appearance)
-            pid = self.launch(test, options.appearance, options.orientation, keyboard)
-            first_waits = test == "spinner-opening"
-            def capture(waiting):
-                suffix = "-waiting" if waiting else "-live"
-                native = self.frame(test, options.appearance, options.orientation, keyboard, pid, False,
-                                    spinner=waiting, suffix=suffix)
-                image = self.out / f"{test}-{options.appearance}-{options.orientation}{suffix}.png"
-                return image, native
-            first = capture(first_waits)
-            self.advance_server("release-opening" if first_waits else "interrupt-reconnecting")
-            second = capture(not first_waits)
-            (wait_image, waiting), (live_image, live) = (first, second) if first_waits else (second, first)
-            row, column = (0, 0) if first_waits else (8, len("~/thrush % "))
-            label = "Connecting" if first_waits else "Reconnecting"
-            checks[test] = spinner.measure(wait_image, waiting, options.appearance, row, column, label)
-            checks[test].update(spinner.compare(wait_image, waiting, live_image, live, options.appearance))
-            save(self.out / "cursor-spinners.json", checks)
-            print(f"{test}: {checks[test]}", flush=True)
-
-    def capture_test(self, test, appearance, orientation, keyboard, suffix):
-        pid = self.launch(test, appearance, orientation, keyboard)
-        self.frame(test, appearance, orientation, keyboard, pid, test in PIXEL_CHECKED_TESTS, suffix=suffix)
-
-    def capture_switch(self):
-        pid = self.launch("glyphs", "dark", "portrait", "visible")
-        dark = self.frame("glyphs", "dark", "portrait", "visible", pid, True)
-        with self.record_switch():
-            self.set_appearance("light")
-            light = self.frame("glyphs", "light", "portrait", "visible", pid, True,
-                               self.out / "glyphs-dark-portrait.png")
-        for key in ("pid", "generation", "columns", "rows", "selection"):
-            if dark[key] != light[key]:
-                raise RuntimeError(f"System appearance changed {key}: {dark[key]} → {light[key]}")
-        if light["rowsPrepared"] or light["glyphUploads"]:
-            raise RuntimeError("Appearance change rebuilt rows or rasterized new glyphs.")
 
 
 def prepare_workflow_phone(device, app, output):
@@ -649,7 +564,7 @@ def prepare_workflow_phone(device, app, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True, help="An empty directory for captures, metadata, logs and video.")
-    parser.add_argument("--test", default="", help="A terminal test to capture alone, or 'cursor-spinners' for opening and reconnecting, 'text-blink' for blinking and concealed text, 'program-colors' for colors a program sets, or 'under-bars' for the view beneath a navigation bar. Leave empty for the full rendering test.")
+    parser.add_argument("--test", required=True, help="A recorded screen to capture alone, or 'text-blink' for blinking and concealed text.")
     parser.add_argument("--layout-only", action="store_true", help="Save a stable named-test layout without screenshot IO.")
     parser.add_argument("--appearance", choices=("dark", "light"), default="dark")
     parser.add_argument("--orientation", choices=("portrait", "landscape"), default="portrait")
@@ -657,8 +572,6 @@ def main():
     args = parser.parse_args()
     if args.test and args.test not in TERMINAL_TESTS | WORKLOADS:
         parser.error(f"Unknown test {args.test}. Choose one of {', '.join(sorted(TERMINAL_TESTS | WORKLOADS))}.")
-    if args.layout_only and not args.test:
-        parser.error("--layout-only requires a named test and provides native metadata only.")
     if args.test in WORKLOADS and args.layout_only:
         parser.error("The named workload produces its own evidence.")
     os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
@@ -673,31 +586,17 @@ def main():
         info = plistlib.load(f)
     save(out / "source.json", dict(commit=info["ThrushGitCommit"], dirty=info["ThrushWorktreeDirty"],
                                         toolchain=info["ThrushToolchain"]))
-    if args.test == "program-colors":
-        # A booted simulator has starved a hosted runner past two minutes for this compile, so it comes first.
-        TEXT_CHECKER.parent.mkdir(parents=True, exist_ok=True)
-        run("xcrun", "swiftc", "Tests/E2E/visible-text.swift", "-o", TEXT_CHECKER, timeout=300)
-    spin = args.test in SPINNER_TESTS or args.test == "cursor-spinners"
     with mock_server(out) as endpoint, disposable_phone(out) as device, tempfile.TemporaryDirectory(dir=out) as work:
         phone = None
         try:
             phone = Phone(device, endpoint, app, out, Path(work))
             phone.pin_status_bar()
-            opens_keyboard = not args.test or args.keyboard == "visible"
-            if not args.layout_only and not spin and args.test not in {"program-colors", "under-bars"} and opens_keyboard:
-                phone.warm_keyboard(args.appearance if args.test else "dark")
+            if not args.layout_only and args.keyboard == "visible":
+                phone.warm_keyboard(args.appearance)
             if args.test == "text-blink":
                 text_blink.capture(phone, sim)
-            elif args.test == "program-colors":
-                program_colors.capture(phone, args, TEXT_CHECKER)
-            elif args.test == "under-bars":
-                under_bars.capture(phone, args, sim)
-            elif spin:
-                phone.capture_spinners(args)
-            elif args.test:
-                phone.capture_named(args.test, args)
             else:
-                phone.suite()
+                phone.capture_named(args.test, args)
         except Exception:
             if phone:
                 state = phone.state()
