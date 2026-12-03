@@ -40,7 +40,8 @@ final class FramePacer {
     private let redraw: @MainActor () -> Void
     private let release: @MainActor (Double) -> Void
     private var link: CADisplayLink?
-    private var linkFollowsOutput: Bool?
+    /// Whether the link ticks at the display's own rate for output, rather than a fade's slower one.
+    private(set) var linkFollowsOutput: Bool?
     private var timer: DispatchSourceTimer?
     /// Sleeps until the picture next changes or held output must show.
     private var wake: DispatchSourceTimer?
@@ -54,6 +55,8 @@ final class FramePacer {
     private var lastOutput = 0.0
     /// A change arrived since the last tick, so the link runs until the next one.
     private var awaitingTick = false
+    /// A frame couldn't draw, so the next tick draws it.
+    private var retrying = false
 
     init(view: TerminalMetalView, draw: @escaping @MainActor () -> Void,
          redraw: @escaping @MainActor () -> Void, release: @escaping @MainActor (Double) -> Void) {
@@ -97,6 +100,12 @@ final class FramePacer {
 
     func record(cost: Double) { schedule.drew(cost: cost) }
 
+    /// Draws a frame that couldn't draw, such as without a drawable, at the next tick.
+    func retry() {
+        retrying = true
+        updateLink()
+    }
+
     /// Drops the link and its refreshes, so the next link follows the view's current window and display.
     func reattach() {
         link?.invalidate()
@@ -110,6 +119,7 @@ final class FramePacer {
     func stop() {
         cancel()
         awaitingTick = false
+        retrying = false
         nextDraw = nil
         deadline = nil
         link?.invalidate()
@@ -191,6 +201,8 @@ final class FramePacer {
         schedule.observe(target: link.targetTimestamp, duration: link.targetTimestamp - link.timestamp)
         target = link.targetTimestamp
         awaitingTick = false
+        let retry = retrying
+        retrying = false
         if let pending {
             let now = CACurrentMediaTime()
             if schedule.drawTime(for: pending, output: lastOutput) <= now {
@@ -202,15 +214,16 @@ final class FramePacer {
                 self.pending = refresh
                 arm(schedule.drawTime(for: refresh, output: lastOutput))
             }
+        } else if changing || retry {
+            // A fade draws at every tick, unless a waiting frame draws this refresh with it.
+            redraw()
         }
-        // A frame that couldn't draw, such as with no drawable, draws on the next tick.
-        if changing { redraw() }
         updateLink()
     }
 
     private func updateLink() {
         let output = pending != nil || awaitingTick
-        guard output || changing else {
+        guard output || changing || retrying else {
             link?.isPaused = true
             return
         }
