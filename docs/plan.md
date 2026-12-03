@@ -8,7 +8,7 @@ Build a native terminal that any Mac or iPhone app can embed, so someone can run
 
 **Design.** Thrush's default look is SF Mono on a cool blue-gray grid, with the brand amber reserved for the cursor. Its dark theme has a light companion with the same metrics. The view follows the system appearance between the two by default, and apps can supply their own themes (R8). Its palette, metrics, motion and renderer handoff are specified in [Thrush on Mac and iPhone](design/README.md).
 
-**Delivery.** Thrush ships as a package embedded in an app. Each release attaches its emulator built for WebAssembly as `thrush-wasm.tgz`, a package named `thrush`, for JavaScript servers that keep terminals. The sample app and the end-to-end test app stay in the repository for development. They run on the Mac and the iPhone Simulator and are never distributed. Thrush commits to the three workflows below and adds terminal features only when a named workflow or its recording requires them.
+**Delivery.** Thrush ships as a package embedded in an app. Each release attaches its emulator built for WebAssembly as `thrush-wasm.tgz`, a package named `thrush`, for JavaScript servers that keep terminals. Its module uses WebAssembly SIMD, so it needs Bun, Node 22 or later, and in a browser Safari 16.4 or later. The sample app and the end-to-end test app stay in the repository for development. They run on the Mac and the iPhone Simulator and are never distributed. Thrush commits to the three workflows below and adds terminal features only when a named workflow or its recording requires them.
 
 ## Requirements and acceptance
 

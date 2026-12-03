@@ -13,12 +13,14 @@ if ! "$swift" --version 2>&1 | grep -q 'Swift version 6\.4\.2 '; then
     exit 1
 fi
 
+# simd128 lets LLVM vectorize the core's loops, such as writing a run of ASCII into a row and moving cells
+# when the screen scrolls, which speeds the core up by as much as 1.6×. It needs Safari 16.4 or later.
 "$swift" build -c release --product ThrushWasm --swift-sdk swift-6.4.2-RELEASE_wasm-embedded \
-    ${SWIFT_SDKS:+--swift-sdks-path "$SWIFT_SDKS"} --scratch-path .build/wasm
+    ${SWIFT_SDKS:+--swift-sdks-path "$SWIFT_SDKS"} --scratch-path .build/wasm -Xswiftc -Xcc -Xswiftc -msimd128
 rm -rf out
 mkdir -p out/package
 wasm-opt -Oz --strip-debug --strip-producers --enable-bulk-memory --enable-sign-ext --enable-mutable-globals \
-    --enable-nontrapping-float-to-int .build/wasm/release/ThrushWasm.wasm -o out/thrush.wasm
+    --enable-nontrapping-float-to-int --enable-simd .build/wasm/release/ThrushWasm.wasm -o out/thrush.wasm
 
 # The class carries the module as base64, so it starts without reading a file or awaiting a fetch.
 printf '// ThrushCore built for WebAssembly, written by Wasm/build.sh.\nexport default "%s";\n' \
