@@ -150,11 +150,20 @@ Bun.serve({
     },
 });
 
-// At shutdown, end every shell and close every socket.
-await host.dispose();
+// When the server stops, end every shell and close every socket.
+process.on("SIGTERM", () => host.dispose().then(() => process.exit()));
 ```
 
-`attach` takes a socket from Bun, Deno or `ws` and the URL of the request that opened it, and its attachment takes each message the socket receives, text as a string. Pass `orphanWindow` in milliseconds and `limit` to change the defaults.
+`attach` takes a socket from Bun, `ws` or crossws and the URL of the request that opened it. Its attachment takes each message the socket receives, with text as a string, since text carries the protocol's controls and binary carries the keys. Bun hands text over as a string already, and `ws` and crossws need a line each.
+
+```ts
+// ws, which hands over every message as a Buffer
+socket.on("message", (data, isBinary) => attachment.message(isBinary ? (data as Buffer) : data.toString()));
+// crossws, whose peer is the socket
+attachment.message(typeof message.rawData === "string" ? message.text() : message.uint8Array());
+```
+
+Pass `orphanWindow` in milliseconds and `limit` to change the defaults.
 
 For a protocol of your own, keep a `Terminal` for each shell. Its replay redraws the screen on any VT client, such as Thrush or xterm.js.
 

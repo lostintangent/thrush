@@ -19,8 +19,8 @@ type Process = {
 };
 
 /**
- * A server's WebSocket, such as a Bun or Deno socket, one from `ws` or a crossws peer. The host reads how much it has
- * queued, so a client that falls behind skips output and catches up with a replay instead.
+ * A server's WebSocket, such as a Bun socket, one from `ws` or a crossws peer. The host reads how much it has queued,
+ * so a client that falls behind skips output and catches up with a replay instead.
  */
 type Socket = {
     send(data: Uint8Array | string): unknown;
