@@ -184,8 +184,22 @@ package actor SessionActor {
     }
 
     /// Ends the shell from any status. The session is closed, or closes once its socket opens, when this returns.
+    /// It returns once the exit has gone out, or after 3 seconds, while an exit still on its way keeps trying.
     package func closeShell() async {
-        await settle(handle(.close))
+        let writes = handle(.close)
+        // A server that doesn't answer mustn't hold up an app that's dismissing its terminal.
+        let (finished, finish) = AsyncStream<Never>.makeStream()
+        Task {
+            for write in writes { _ = await write.result }
+            finish.finish()
+        }
+        let limit = Task {
+            try? await Task.sleep(for: .seconds(3))
+            finish.finish()
+        }
+        for await _ in finished {}
+        limit.cancel()
+        await publishMetadata()
     }
 
     func releaseSession() async {

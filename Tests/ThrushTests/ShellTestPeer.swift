@@ -13,11 +13,14 @@ import Testing
     private(set) var closes = 0
     private(set) var receivedText: [String] = []
     private(set) var receivedBinary: [String] = []
+    private let answers: Bool
 
-    init() throws {
+    /// A peer that doesn't answer takes each connection and never replies to its WebSocket handshake.
+    init(answers: Bool = true) throws {
+        self.answers = answers
         let options = NWParameters.tcp
         options.requiredInterfaceType = .loopback
-        options.defaultProtocolStack.applicationProtocols.insert(NWProtocolWebSocket.Options(), at: 0)
+        if answers { options.defaultProtocolStack.applicationProtocols.insert(NWProtocolWebSocket.Options(), at: 0) }
         listener = try NWListener(using: options, on: .any)
         listener.stateUpdateHandler = { [weak self] state in
             guard case .ready = state else { return }
@@ -36,6 +39,7 @@ import Testing
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.opens += 1
+                guard self.answers else { return self.awaitHangUp(socket) }
                 if self.automaticallySendsReady {
                     let ready = #"{"type":"ready","resumed":\#(self.resumeNextAttachment)}"#
                     self.send(ready, opcode: .text, to: socket)
@@ -44,6 +48,14 @@ import Testing
             }
         }
         socket.start(queue: .main)
+    }
+
+    private func awaitHangUp(_ socket: NWConnection) {
+        socket.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] _, _, isComplete, error in
+            MainActor.assumeIsolated {
+                if isComplete || error != nil { self?.closes += 1 } else { self?.awaitHangUp(socket) }
+            }
+        }
     }
 
     private func receive(_ socket: NWConnection) {

@@ -112,7 +112,8 @@ import UIKit
     /// If the server can't be reached, the session closes locally and the server ends the shell once its
     /// orphan window expires.
     ///
-    /// Either way, ``status`` is ``Status/closed`` once this returns.
+    /// Either way, ``status`` is ``Status/closed`` once this returns. It returns once the shell has been told,
+    /// or after 3 seconds when the server or transport doesn't answer, and the request keeps trying after that.
     public func close() async { await actor.closeShell() }
 
     /// A transport read can finish after the app releases the session.

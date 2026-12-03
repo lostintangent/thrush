@@ -419,3 +419,22 @@ private func control(_ json: String) -> NSDictionary? {
     try await waitFor("The server must hear one exit.") { peer.receivedText == [#"{"type":"exit"}"#] }
     #expect(await session.actor.show(userInitiated: true) == false)
 }
+
+/// A server that takes the socket and never answers doesn't hold up an app that's dismissing its terminal, and the
+/// exit keeps trying after close returns.
+@MainActor @Test func closingReturnsWithinThreeSecondsWhenTheServerNeverAnswers() async throws {
+    let peer = try ShellTestPeer(answers: false)
+    defer { peer.stop() }
+    let url = try await endpoint(of: peer)
+    let sockets = URLSession(configuration: .ephemeral)
+    defer { sockets.invalidateAndCancel() }
+    let session = TerminalSession { _ in sockets.webSocketTask(with: url) }
+
+    let start = ContinuousClock.now
+    await session.close()
+    let elapsed = start.duration(to: .now)
+    #expect(elapsed >= .seconds(3) && elapsed < .seconds(5))
+    #expect(session.status == .closed)
+    try await Task.sleep(for: .milliseconds(250))
+    #expect(peer.opens == 1 && peer.closes == 0)
+}
