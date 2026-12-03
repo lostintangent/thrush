@@ -163,8 +163,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     lazy var phoneInput = PhoneTerminalInput(metalView: self)
     /// The canvas mounts it beside the terminal, so it stays put while the terminal lifts.
     lazy var historyScrollView = PhoneHistoryScrollView(metalView: self)
-    /// UIKit's measure of the last swipe as it lifted, which captures check each glide against.
-    package var lastScrollRelease: (time: Double, travel: CGFloat, velocity: CGFloat)? { historyScrollView.lastRelease }
     #endif
     var inputAvailability: InputAvailability = .live
     /// The link the renderer draws engaged, while ⌘ is held over a link, one is pressed or a menu holds one.

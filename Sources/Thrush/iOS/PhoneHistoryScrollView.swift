@@ -42,7 +42,6 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     private var programModifiers: Terminal.Input.Modifiers = []
     private var pageSentToProgram: (generation: UInt64, deadline: CFTimeInterval)?
     private let reading = PhoneAccessibleText()
-    private var panStart: CGFloat = 0
     private weak var pressGesture: UILongPressGestureRecognizer?
     private weak var mouseGesture: TerminalPointerGesture?
     /// Whether a finger pressed the link it touched down on, which stays pressed while the finger stays on it.
@@ -51,9 +50,6 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     private var liftedLink: (number: UInt32, preview: UITargetedPreview)?
     /// The link the Links rotor last moved to. A rotor result holds its element weakly.
     private var rotorLink: PhoneLinkElement?
-    /// UIKit's measure of the last pan as the finger lifted: seconds since 1970, the points the content moved
-    /// under the finger, and the velocity in points per second that UIKit's deceleration glides on from.
-    private(set) var lastRelease: (time: Double, travel: CGFloat, velocity: CGFloat)?
 
     init(metalView: TerminalMetalView) {
         self.metalView = metalView
@@ -313,7 +309,6 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         let flags = pan.modifierFlags
         programPoint = pan.location(in: metalView)
         programModifiers = terminalModifiers(flags)
-        panStart = scrollView.contentOffset.y
         animation = nil
         glideToLatest = nil
         let travel = pan.translation(in: self).y != 0 ? pan.translation(in: self).y : pan.velocity(in: self).y
@@ -346,7 +341,6 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     /// than the range's edge.
     func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
                                    targetContentOffset: UnsafeMutablePointer<CGPoint>) {
-        lastRelease = (Date.now.timeIntervalSince1970, scrollView.contentOffset.y - panStart, velocity.y * 1000)
         glideToLatest = nil
         let viewport = metalView.viewport
         guard viewport.isScrolling, !viewport.passes else { return }
