@@ -57,8 +57,8 @@ final class FramePacer {
     private var lastOutput = 0.0
     /// A change arrived since the last tick, so the link runs until the next one.
     private var awaitingTick = false
-    /// A frame couldn't draw, so the next tick draws it.
-    private var retrying = false
+    /// The next tick draws a frame, one that couldn't draw or one that wakes the compositor.
+    private var tickDraws = false
 
     init(view: TerminalMetalView, draw: @escaping @MainActor () -> Void,
          redraw: @escaping @MainActor () -> Void, release: @escaping @MainActor (Double) -> Void) {
@@ -95,10 +95,12 @@ final class FramePacer {
     }
 
     /// Follows a submitted frame, which includes all waiting output, and whose drawing changes next at `next`.
-    /// Only a frame that draws ends a fade, so a fade's last frame never goes missing.
+    /// Only a frame that draws ends a fade, so a fade's last frame never goes missing. It also stands in for a frame
+    /// the next tick would draw.
     func drew(next: Double?) {
         drawn = pending ?? schedule.refresh(after: CACurrentMediaTime(), past: drawn)
         cancel()
+        tickDraws = false
         nextDraw = next
     }
 
@@ -106,9 +108,22 @@ final class FramePacer {
 
     /// Draws a frame that couldn't draw, such as without a drawable, at the next tick.
     func retry() {
-        retrying = true
+        tickDraws = true
         updateLink()
     }
+
+    #if os(macOS)
+    /// Draws an unchanged frame at the next tick, unless a frame waits to draw or the coming refresh already has one.
+    /// AppKit has often queued the scroll's first event already, and a frame drawn at once would make it hold that
+    /// event until the refresh after. A change that arrives before the tick draws in the frame's place.
+    func wakeCompositor() {
+        let now = CACurrentMediaTime()
+        guard pending == nil, schedule.refresh(after: now, past: drawn) == schedule.refresh(after: now, past: nil)
+        else { return }
+        tickDraws = true
+        updateLink()
+    }
+    #endif
 
     /// Drops the link and its refreshes, so the next link follows the view's current window and display.
     func reattach() {
@@ -123,7 +138,7 @@ final class FramePacer {
     func stop() {
         cancel()
         awaitingTick = false
-        retrying = false
+        tickDraws = false
         nextDraw = nil
         deadline = nil
         link?.invalidate()
@@ -205,8 +220,8 @@ final class FramePacer {
         schedule.observe(target: link.targetTimestamp, duration: link.targetTimestamp - link.timestamp)
         target = link.targetTimestamp
         awaitingTick = false
-        let retry = retrying
-        retrying = false
+        let draws = tickDraws
+        tickDraws = false
         if let pending {
             let now = CACurrentMediaTime()
             if schedule.drawTime(for: pending, change: firstChange, output: lastOutput) <= now {
@@ -218,7 +233,7 @@ final class FramePacer {
                 self.pending = refresh
                 arm(schedule.drawTime(for: refresh, change: firstChange, output: lastOutput))
             }
-        } else if changing || retry {
+        } else if changing || draws {
             // A fade draws at every tick, unless a waiting frame draws this refresh with it.
             redraw()
         }
@@ -227,7 +242,7 @@ final class FramePacer {
 
     private func updateLink() {
         let output = pending != nil || awaitingTick
-        guard output || changing || retrying else {
+        guard output || changing || tickDraws else {
             link?.isPaused = true
             return
         }

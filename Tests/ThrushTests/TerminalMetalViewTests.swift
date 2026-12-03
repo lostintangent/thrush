@@ -302,6 +302,31 @@ func aFrameWithoutADrawableDrawsLater() async throws {
     try await waitForFrame(of: view, "The scroll without a drawable")
 }
 
+/// A frame that draws while another waits to retry shows both, so the next tick draws nothing more.
+@MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func aFrameThatDrawsEndsTheRetry() async throws {
+    let (view, window) = try frontTestView()
+    defer { window.close() }
+    let grid = try #require(view.gridSize)
+    var terminal = Terminal(size: grid)
+    for i in 0..<grid.rows * 2 { _ = terminal.write("row \(i)\r\n".utf8) }
+    view.display(terminal)
+    try await waitForFrame(of: view, "The first output")
+    try await Task.sleep(for: .milliseconds(100))
+
+    let layer = try #require(view.layer as? CAMetalLayer)
+    let device = layer.device
+    layer.device = nil
+    let drawn = view.submissionCount
+    view.updateViewport { _ = $0.scroll(by: -$0.rowHeight) }
+    view.draw(in: view)
+    layer.device = device
+    view.draw(in: view)
+    #expect(view.submissionCount == drawn + 1)
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(view.submissionCount == drawn + 1)
+}
+
 @MainActor private func frontTestView() throws -> (TerminalMetalView, NSWindow) {
     _ = NSApplication.shared
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 480, height: 240))

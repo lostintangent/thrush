@@ -823,8 +823,20 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #endif
     }
 
-    /// Draws the refresh the display link ticked for, as a fade's next step or a frame that couldn't draw. On the
-    /// Mac the tick draws it, which keeps the link at the fade's rate. On iPhone MetalKit's display pass does.
+    #if os(macOS)
+    /// Presents an unchanged frame as fingers touch the trackpad, before a scroll moves anything. After about 200 ms
+    /// without a frame, the compositor takes the next one late, and a frame that follows early in the next refresh
+    /// replaces it before it shows. A scroll's first motion would then show a refresh late. This frame takes that
+    /// late pickup instead, so the motion that follows shows on time.
+    func wakeCompositor() {
+        guard active, inFlight < 3, window != nil else { return }
+        framePacer.wakeCompositor()
+    }
+    #endif
+
+    /// Draws the refresh the display link ticked for, as a fade's next step, a frame that couldn't draw or a frame
+    /// that wakes the compositor. On the Mac the tick draws it, which keeps the link at the fade's rate. On iPhone
+    /// MetalKit's display pass does.
     private func redraw() {
         #if os(macOS)
         dirty = true

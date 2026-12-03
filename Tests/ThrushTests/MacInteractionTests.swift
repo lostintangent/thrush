@@ -47,9 +47,10 @@ private struct MacInputFixture {
     func swipe(_ points: Int32, phase: NSEvent.Phase = [], momentum: NSEvent.Phase = []) throws {
         let event = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
                                          wheel1: points, wheel2: 0, wheel3: 0))
-        // The momentum field numbers its phases in order rather than as flags.
+        // Core Graphics numbers a gesture's phases its own way, and its momentum phases in order rather than as flags.
+        let phases: [(NSEvent.Phase, Int64)] = [(.began, 1), (.changed, 2), (.ended, 4), (.cancelled, 8), (.mayBegin, 128)]
         let order: [NSEvent.Phase] = [.began, .changed, .ended]
-        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phases.first { $0.0 == phase }?.1 ?? 0)
         event.setIntegerValueField(.scrollWheelEventMomentumPhase,
                                    value: Int64((order.firstIndex(of: momentum) ?? -1) + 1))
         input.scrollWheel(with: try #require(NSEvent(cgEvent: event)))
@@ -418,6 +419,37 @@ private struct MacInputFixture {
     for _ in 0..<4 { try host.swipe(row, momentum: .changed) }
     try host.swipe(0, momentum: .ended)
     #expect(host.view.viewport.isAtLatest && !host.view.viewport.isScrolling && sent.count == 1)
+}
+
+/// Fingers touching the trackpad present one unchanged frame, so the scroll that follows shows on time, and a
+/// finger resting there draws nothing more. A scroll that moves before that frame draws takes its place.
+@MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func appKitTouchOnTheTrackpadPresentsOneFrame() async throws {
+    let host = try MacInputFixture()
+    // Only a window on screen draws.
+    host.window.orderFront(nil)
+    defer { host.window.orderOut(nil) }
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
+    host.view.display(terminal)
+    let deadline = ContinuousClock.now + .seconds(5)
+    while host.view.submissionCount == 0 {
+        try #require(ContinuousClock.now < deadline, "The terminal drew no frame")
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    try await Task.sleep(for: .milliseconds(200))
+    let drawn = host.view.submissionCount
+    try host.swipe(0, phase: .mayBegin)
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(host.view.submissionCount == drawn + 1)
+    try host.swipe(0, phase: .cancelled)
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(host.view.submissionCount == drawn + 1)
+
+    try host.swipe(0, phase: .mayBegin)
+    host.view.updateViewport { _ = $0.scroll(by: -$0.rowHeight) }
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(host.view.submissionCount == drawn + 2)
 }
 
 /// Output that drops the oldest history under a scroll keeps the reader's line, and the scroll's next travel goes

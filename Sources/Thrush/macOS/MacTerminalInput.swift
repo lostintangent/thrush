@@ -617,6 +617,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// momentum keeps its pick. History goes to the scroll view, whose live scroll and clip view changes move the
     /// position. The program gets the travel as rows.
     override func scrollWheel(with event: NSEvent) {
+        if event.phase.contains(.mayBegin) { metalView.wakeCompositor() }
         cancelDisplacedClick()
         let scale = metalView.metrics?.scale ?? 1
         let unit = event.hasPreciseScrollingDeltas ? scale : CGFloat(metalView.viewport.rowHeight)
