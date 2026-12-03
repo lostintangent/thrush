@@ -2,6 +2,11 @@ import Foundation
 import Testing
 import ThrushCore
 @testable import Thrush
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 @MainActor @Test func hitTestingFollowsTheDrawnOffset() throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 720, height: 454))
@@ -209,3 +214,20 @@ import ThrushCore
     #expect(replaced.map(\.link.uri) == ["https://b.example"] && replaced.first?.number != number)
 }
 
+
+/// The view holds blinking text steady while the system reduces motion. It reads the setting as it starts and again
+/// each time the system says it changed, and the core draws from that answer.
+@MainActor @Test func reduceMotionFollowsTheSystemsSetting() {
+    #if os(macOS)
+    let system = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    let changed = (NSWorkspace.shared.notificationCenter, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)
+    #else
+    let system = UIAccessibility.isReduceMotionEnabled
+    let changed = (NotificationCenter.default, UIAccessibility.reduceMotionStatusDidChangeNotification)
+    #endif
+    let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 720, height: 454))
+    #expect(view.reducesMotion == system)
+    view.reducesMotion = !system
+    changed.0.post(name: changed.1, object: nil)
+    #expect(view.reducesMotion == system)
+}
