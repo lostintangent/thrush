@@ -98,7 +98,7 @@ type State = { script: Attachment; received: number; acceptsInput: boolean };
 type Socket = ServerWebSocket<State>;
 type Shell = { owner?: Socket; orphanedAt?: number };
 const encoder = new TextEncoder();
-const clientID = "thrush lifecycle";
+const sessionID = "thrush lifecycle";
 const orphanLifetime = 30_000;
 let now = 0;
 let shell: Shell | undefined;
@@ -222,9 +222,9 @@ const server = Bun.serve({
                 return new Response(null, { status: 204 });
             }
             assert.equal(pathname, "/socket");
-            assert.deepEqual([...searchParams.keys()].sort(), ["clientId", "cols", "rows", "service"]);
+            assert.deepEqual([...searchParams.keys()].sort(), ["cols", "rows", "service", "sessionId"]);
             assert.equal(searchParams.get("service"), "terminal");
-            assert.equal(searchParams.get("clientId"), clientID);
+            assert.equal(searchParams.get("sessionId"), sessionID);
             assert.equal(searchParams.get("cols"), "16");
             assert.equal(searchParams.get("rows"), "3");
             const script = attachments[attachmentCount++];

@@ -58,8 +58,8 @@ struct Integration {
         let fixture = try Recording.load(named: "first-bytes")
         let size = Terminal.Size(columns: fixture.columns, rows: fixture.rows)
         // A plus and a space round-trip distinctly through the real server's URLSearchParams.
-        let clientID = "thrush + client"
-        let session = SessionActor(size: size, makeSocket: terminalSocket(at: endpoint, clientID: clientID))
+        let sessionID = "thrush + session"
+        let session = SessionActor(size: size, makeSocket: terminalSocket(at: endpoint, sessionID: sessionID))
         try await expectEqual(session.nextEvent(), .ready(resumed: false), "The first event")
         var last: Terminal.Snapshot?
         for event in fixture.events {
@@ -84,7 +84,7 @@ struct Integration {
         let minimum = Terminal.Size(columns: 1, rows: 2)
         let defaults = Terminal.Palette.default
         let light = Terminal.Palette(foreground: defaults.background, background: defaults.foreground, ansi: defaults.ansi)
-        let next = SessionActor(size: minimum, palette: light, makeSocket: terminalSocket(at: endpoint, clientID: clientID))
+        let next = SessionActor(size: minimum, palette: light, makeSocket: terminalSocket(at: endpoint, sessionID: sessionID))
         try await expectEqual(next.nextEvent(), .ready(resumed: false), "The two-column grid's first event")
         try await expectEqual(next.snapshot().rows.map(\.text), ["", ""], "The fresh two-column grid")
         try await expectEqual(next.nextEvent(), .output, "The two-column grid's next event")

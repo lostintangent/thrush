@@ -8,11 +8,11 @@ struct ServerAPI: Sendable {
     let endpoint = UserDefaults.standard.string(forKey: "endpoint").flatMap(URL.init(string:))
         ?? URL(string: "ws://127.0.0.1:9138")!
 
-    func terminalSocket(clientID: String, size: Terminal.Size) -> URLSessionWebSocketTask {
+    func terminalSocket(sessionID: String, size: Terminal.Size) -> URLSessionWebSocketTask {
         var socket = URLComponents(url: endpoint.appending(path: "socket"), resolvingAgainstBaseURL: false)!
         socket.queryItems = [
             .init(name: "service", value: "terminal"),
-            .init(name: "clientId", value: clientID),
+            .init(name: "sessionId", value: sessionID),
             .init(name: "cols", value: String(size.columns)),
             .init(name: "rows", value: String(size.rows)),
         ]
@@ -26,9 +26,9 @@ struct ServerAPI: Sendable {
 struct ShellTab {
     let session: TerminalSession
 
-    init(tabID: String, api: ServerAPI) {
+    init(sessionID: String, api: ServerAPI) {
         session = TerminalSession { size in
-            api.terminalSocket(clientID: tabID, size: size)
+            api.terminalSocket(sessionID: sessionID, size: size)
         }
     }
 

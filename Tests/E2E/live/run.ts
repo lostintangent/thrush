@@ -26,7 +26,7 @@ const replies = /^(?:\x1b\[(?:[?>]?[\d;$]*[cRy]|\?\d*u|[IO])|\x1b\](?:4;\d+|10|1
 
 export class LiveRun {
     // The view that attached last, so a second owner can displace it.
-    clientID = "";
+    sessionID = "";
     readonly ready: boolean[] = [];
     readonly sgrBackgrounds = new Map<string, number>();
     readonly osc11Replies = new Set<string>();

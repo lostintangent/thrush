@@ -27,11 +27,11 @@ import ThrushCore
     let url = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
     let urlSession = URLSession(configuration: .ephemeral)
     defer { urlSession.invalidateAndCancel() }
-    let clientID = UUID().uuidString
+    let sessionID = UUID().uuidString
     let attempts = Mutex<[URL]>([])
     let session = TerminalSession { size in
         let endpoint = url.appending(queryItems: [
-            URLQueryItem(name: "clientId", value: clientID),
+            URLQueryItem(name: "sessionId", value: sessionID),
             URLQueryItem(name: "cols", value: String(size.columns)),
             URLQueryItem(name: "rows", value: String(size.rows)),
         ])
@@ -70,7 +70,7 @@ import ThrushCore
     try await session.actor.sendResize(to: .init(columns: 47, rows: 25))
     try await attach(resumed: true)
     let queries = attempts.withLock { $0.map(\.query) }
-    #expect(queries == ["clientId=\(clientID)&cols=77&rows=21", "clientId=\(clientID)&cols=47&rows=25"])
+    #expect(queries == ["sessionId=\(sessionID)&cols=77&rows=21", "sessionId=\(sessionID)&cols=47&rows=25"])
     #expect(session.title == "Shell title" && titleChanges.count == 1)
     #expect(await session.actor.text(inRow: 0) == "ordinary outputmore output")
     try await output("\u{1b}]2;Shell title\u{7}restored output", expecting: .replay)

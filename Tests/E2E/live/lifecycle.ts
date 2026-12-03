@@ -92,7 +92,7 @@ async function within<T>(work: Promise<T>, description: string): Promise<T> {
 function takeOver(run: LiveRun, originalPID: number) {
     const url = new URL("/socket", run.upstream);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-    url.search = new URLSearchParams({ service: "terminal", clientId: run.clientID,
+    url.search = new URLSearchParams({ service: "terminal", sessionId: run.sessionID,
         cols: String(run.grid.columns), rows: String(run.grid.rows) }).toString();
     const socket = new WebSocket(url);
     socket.binaryType = "arraybuffer";

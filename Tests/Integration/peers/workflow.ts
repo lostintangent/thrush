@@ -9,12 +9,12 @@ type Grid = { columns: number; rows: number };
 type Event = {
     name: string; offsetMicroseconds: number; bytes?: string; input?: string; reply?: string;
     replyOffsetMicroseconds?: number; resize?: Grid; checkpoint?: unknown;
-    lifecycle?: { type: "ready" | "detach"; resumed?: boolean; clientId: string };
+    lifecycle?: { type: "ready" | "detach"; resumed?: boolean; sessionId: string };
 };
 type Recording = Grid & { events: Event[] };
 type Socket = ServerWebSocket<{ id: string; grid: Grid; run?: Run }>;
 type Message = { kind: "stdin"; bytes: Buffer } | { kind: "resize"; grid: Grid } | { kind: "detach" | "resume" };
-type Completion = { clientId: string; attachments: number };
+type Completion = { sessionId: string; attachments: number };
 const sameGrid = (a: Grid, b: Grid) => a.columns === b.columns && a.rows === b.rows;
 const gridLabel = (g: Grid) => g.columns + "×" + g.rows;
 const validGrid = (g: Grid) => Number.isSafeInteger(g.columns) && Number.isSafeInteger(g.rows)
@@ -211,7 +211,7 @@ class Run {
                 this.phase = "closed";
                 this.inbox.stop();
                 socket.close(1000);
-                this.finish({ clientId: socket.data.id, attachments: this.attachments });
+                this.finish({ sessionId: socket.data.id, attachments: this.attachments });
                 return;
             }
             const grid = { columns: control?.cols, rows: control?.rows };
@@ -253,7 +253,7 @@ class Run {
             const sync = (offset = event.offsetMicroseconds) => { origin = performance.now() - offset / 1000; };
             if (event.lifecycle?.type === "detach") {
                 this.phase = "expectDetach";
-                console.log("Workflow waiting for detach and reattach with the same client ID");
+                console.log("Workflow waiting for detach and reattach with the same session ID");
                 await this.inbox.control("detach");
                 sync();
             } else if (event.lifecycle?.type === "ready") {
@@ -294,7 +294,7 @@ class Run {
     }
 }
 
-/** Start one fixture per attaching client ID, on a free loopback port. Completion requires an exit after the last output. */
+/** Start one fixture per attaching session ID, on a free loopback port. Completion requires an exit after the last output. */
 export async function serveWorkflow(workflow: string) {
     if (!Object.hasOwn(recordings, workflow)) throw Error("Expected shell, vim, or codex workflow");
     const name = recordings[workflow as keyof typeof recordings];
@@ -307,10 +307,10 @@ export async function serveWorkflow(workflow: string) {
         fetch(request, server) {
             const url = new URL(request.url);
             const query = url.searchParams;
-            const id = query.get("clientId");
+            const id = query.get("sessionId");
             const grid = { columns: Number(query.get("cols")), rows: Number(query.get("rows")) };
             if (url.pathname !== "/socket" || query.get("service") !== "terminal" || !id || !validGrid(grid))
-                return new Response("Expected terminal attachment with clientId, cols and rows", { status: 400 });
+                return new Response("Expected terminal attachment with sessionId, cols and rows", { status: 400 });
             if (!runs.has(id) && !sameGrid(grid, fixture))
                 return new Response("Start this workflow at " + gridLabel(fixture), { status: 400 });
             if (!server.upgrade(request, { data: { id, grid } })) return new Response("WebSocket required", { status: 426 });

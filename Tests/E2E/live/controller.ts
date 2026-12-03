@@ -43,9 +43,9 @@ const terminal = Bun.serve({
         const url = new URL(request.url), q = url.searchParams;
         const grid = { columns: Number(q.get("cols")), rows: Number(q.get("rows")) };
         if (request.method !== "GET" || url.pathname !== "/socket" || q.get("service") !== "terminal" ||
-            !q.get("clientId") || !validGrid(grid.columns, grid.rows)) return new Response(null, { status: 400 });
+            !q.get("sessionId") || !validGrid(grid.columns, grid.rows)) return new Response(null, { status: 400 });
         if (run.downstreamOpen || run.state.phase === "completed" || run.failure) return new Response(null, { status: 409 });
-        run.clientID = q.get("clientId")!;
+        run.sessionID = q.get("sessionId")!;
         if (!server.upgrade(request, { data: { url: url.pathname + url.search, grid } })) return new Response(null, { status: 426 });
     },
     websocket: {

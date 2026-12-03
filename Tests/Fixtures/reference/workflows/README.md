@@ -7,7 +7,7 @@ The [live workflow tests](../../../../docs/testing.md#live-workflows) check the 
 | Recording | Starting grid | Interactions and checkpoints |
 | --- | --- | --- |
 | `shell-workflow` | 80 × 24 | Resize to 45 × 18, type `./builx`, press Backspace, paste `d 126 130`, then press Enter. Bash 5.3.9 enables bracketed paste. The executed command compiles five numbered headers and returns to the shell. |
-| `vim-resume` | 80 × 24 | Open `scratch.txt`, insert wide and combining text, resize through portrait and landscape, detach, resume on the same client ID, save and quit. The recorded Vim session checks the saved file on disk. |
+| `vim-resume` | 80 × 24 | Open `scratch.txt`, insert wide and combining text, resize through portrait and landscape, detach, resume on the same session ID, save and quit. The recorded Vim session checks the saved file on disk. |
 | `codex-session` | 80 × 16 | Launch Codex CLI 0.166.0 in a disposable workspace, enter a question about songbirds, watch the answer stream, press Ctrl-T, Page Up and Page Down, then enter `/quit`. |
 
 ## Shell selection
@@ -21,7 +21,7 @@ At `Copy soft-wrapped compiler path`, xterm selected from absolute buffer row 3,
 | Boundary | Expected event |
 | --- | --- |
 | `Vim before detach` | Edited alternate screen with cursor at row 0, column 9 |
-| `Vim detached` | Close the socket and retain client ID `r5-vim` |
+| `Vim detached` | Close the socket and retain session ID `r5-vim` |
 | `Vim resumed ready` | Receive the ready control with `resumed: true`. The fresh client grid is empty. |
 | `Vim serialized replay` | Apply one 1,858-byte binary frame. Both buffers, cell colors and styles, modes and the cursor at row 0, column 9 match the uninterrupted session. |
 | `Vim first live output after replay` | Apply Vim’s response to `:wq` after the replay |

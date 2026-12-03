@@ -14,7 +14,7 @@ struct Lifecycle {
 
     func run() async throws {
         // The tab opens the way a view shows a new session: theme and measured grid first.
-        let tab = await TerminalSession(makeSocket: terminalSocket(at: endpoint, clientID: "thrush lifecycle"))
+        let tab = await TerminalSession(makeSocket: terminalSocket(at: endpoint, sessionID: "thrush lifecycle"))
         let first = await tab.actor
         await first.setPalette(palette, cursor: .white)
         try await first.sendResize(to: size)
@@ -113,7 +113,7 @@ struct Lifecycle {
     }
 
     private func open(in session: URLSession) -> SessionActor {
-        SessionActor(size: size, palette: palette, makeSocket: terminalSocket(at: endpoint, clientID: "thrush lifecycle", in: session))
+        SessionActor(size: size, palette: palette, makeSocket: terminalSocket(at: endpoint, sessionID: "thrush lifecycle", in: session))
     }
 
     private func expectReady(_ session: SessionActor, resumed: Bool, retaining previous: Terminal.Snapshot? = nil,

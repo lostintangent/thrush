@@ -36,7 +36,7 @@ Create a `TerminalSession` and show it in a `TerminalView`. Keep the session in 
 import Thrush
 
 let session = TerminalSession { size in
-    api.terminalSocket(clientID: tabID, size: size)
+    api.terminalSocket(sessionID: sessionID, size: size)
 }
 
 TerminalView(session)
@@ -72,7 +72,7 @@ TerminalView(model.tab.session)
 
 ### Connect over WebSocket
 
-The socket factory receives the grid's size each time the session attaches. Return a fresh, suspended `URLSessionWebSocketTask` from your app's `URLSession`, with the same client ID each time, so a reconnect comes back to the same shell. Your server speaks the [Thrush terminal protocol](docs/protocol.md). [The sample's socket factory](examples/swiftui/Sources/Sample/ShellTab.swift)
+The socket factory receives the grid's size each time the session attaches. Return a fresh, suspended `URLSessionWebSocketTask` from your app's `URLSession`, with the same session ID each time, so a reconnect comes back to the same shell. Your server speaks the [Thrush terminal protocol](docs/protocol.md). [The sample's socket factory](examples/swiftui/Sources/Sample/ShellTab.swift)
 
 ### Bring your own transport
 
