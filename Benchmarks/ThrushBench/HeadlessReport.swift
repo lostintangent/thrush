@@ -34,6 +34,7 @@ struct HeadlessReport: Encodable {
     let replays: [ReplayTiming]
     let drawings: [DrawingTiming]
     let drags: [DragTiming]
+    let accessibleText: AccessibleTextTiming
 
     init(environment: Environment) throws {
         self.environment = environment
@@ -61,6 +62,7 @@ struct HeadlessReport: Encodable {
         replays = try ReplayTiming.measure()
         drawings = try DrawingTiming.measure()
         drags = try DragTiming.measure()
+        accessibleText = try AccessibleTextTiming.measure()
     }
 
     func printTable() {
@@ -126,6 +128,12 @@ struct HeadlessReport: Encodable {
                   + String(format: "%9d %7d %17d %13.3f %13.3f", drag.moves, drag.drawn, drag.mostRowsBuilt,
                            Double(drag.move.p50Nanoseconds) / 1e3, Double(drag.move.p95Nanoseconds) / 1e3))
         }
+        print("\nAccessible text     Grid       Lines   UTF-16 units   p50 µs   p95 µs   Instructions")
+        print(columns(accessibleText.screen, accessibleText.grid)
+              + String(format: "%9d %14d %8.3f %8.3f ", accessibleText.lines, accessibleText.units,
+                       Double(accessibleText.build.p50Nanoseconds) / 1e3,
+                       Double(accessibleText.build.p95Nanoseconds) / 1e3)
+              + (accessibleText.instructions.map { String(format: "%14llu", $0) } ?? "     uncounted"))
     }
 
     private func columns(_ name: String, _ grid: BenchmarkGrid) -> String {

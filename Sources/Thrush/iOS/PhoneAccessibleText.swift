@@ -1,4 +1,5 @@
 #if os(iOS)
+import ThrushCore
 import UIKit
 
 /// Build an accessible line only when UIKit requests the reading order. Output and frame
@@ -22,42 +23,41 @@ final class PhoneAccessibleText {
         var result: [Any] = []
         var next: [LineID: UIAccessibilityElement] = [:]
         var occurrences: [UInt64: Int] = [:]
-        if let snapshot = metalView.snapshot {
-            var start = metalView.viewport.firstRowOnCanvas
-            while start < snapshot.rows.count, let line = metalView.line(row: start) {
-                // Always advance, so a viewport whose source disagrees with the snapshot can't stall the walk.
-                let end = max(start, min(line.headRow, snapshot.rows.count - 1))
-                let text = metalView.text(in: line, spoken: true)
-                if !text.isEmpty {
-                    let generation = snapshot.rows[start].generation
-                    let id = LineID(generation: generation, occurrence: occurrences[generation, default: 0])
-                    occurrences[generation, default: 0] += 1
-                    let element = rows[id] ?? UIAccessibilityElement(accessibilityContainer: view)
-                    element.accessibilityLabel = text
-                    element.accessibilityTraits = .staticText
-                    element.accessibilityFrameInContainerSpace = view.convert(metalView.cellRect(row: start, column: 0)
-                        .union(metalView.cellRect(row: end, column: snapshot.size.columns - 1)), from: metalView)
-                    let row = start
-                    element.accessibilityCustomActions = [
-                        UIAccessibilityCustomAction(name: "Select line") { [weak view] _ in
-                            guard let view else { return false }
-                            view.selectAccessibleLine(row)
-                            return true
-                        },
-                    ]
-                    if metalView.onDisplacedTap != nil {
-                        element.accessibilityCustomActions?.append(UIAccessibilityCustomAction(name: "Reconnect") { [weak view] _ in
-                            view?.metalView.tapDisplacedGrid() ?? false
-                        })
-                    } else if metalView.acceptsTerminalInput {
-                        element.accessibilityCustomActions?.append(UIAccessibilityCustomAction(name: "Type in terminal") { [weak view] _ in
-                            view?.metalView.focusInput() ?? false
-                        })
-                    }
-                    next[id] = element
-                    result.append(element)
+        let viewport = metalView.viewport
+        if let source = viewport.source {
+            let text = viewport.accessibleText()
+            for line in text.lines {
+                let label = text.text(in: line.range)
+                guard !label.isEmpty else { continue }
+                let generation = source.row(atAbsoluteIndex: line.rows.lowerBound).generation
+                let id = LineID(generation: generation, occurrence: occurrences[generation, default: 0])
+                occurrences[generation, default: 0] += 1
+                let element = rows[id] ?? UIAccessibilityElement(accessibilityContainer: view)
+                element.accessibilityLabel = label
+                element.accessibilityTraits = .staticText
+                let cells = Selection(anchorRow: line.rows.lowerBound, anchorColumn: 0, headRow: line.rows.upperBound,
+                                      headColumn: source.size.columns - 1)
+                element.accessibilityFrameInContainerSpace = metalView.rect(ofAbsolute: cells)
+                    .map { view.convert($0, from: metalView) } ?? .zero
+                let row = line.rows.lowerBound - viewport.top
+                element.accessibilityCustomActions = [
+                    UIAccessibilityCustomAction(name: "Select line") { [weak view] _ in
+                        guard let view else { return false }
+                        view.selectAccessibleLine(row)
+                        return true
+                    },
+                ]
+                if metalView.onDisplacedTap != nil {
+                    element.accessibilityCustomActions?.append(UIAccessibilityCustomAction(name: "Reconnect") { [weak view] _ in
+                        view?.metalView.tapDisplacedGrid() ?? false
+                    })
+                } else if metalView.acceptsTerminalInput {
+                    element.accessibilityCustomActions?.append(UIAccessibilityCustomAction(name: "Type in terminal") { [weak view] _ in
+                        view?.metalView.focusInput() ?? false
+                    })
                 }
-                start = end + 1
+                next[id] = element
+                result.append(element)
             }
         }
         if let selected = metalView.selectedText, !selected.isEmpty {

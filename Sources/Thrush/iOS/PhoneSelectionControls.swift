@@ -130,10 +130,8 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
     }
 
     private var selectedRect: CGRect? {
-        guard let bounds = metalView.viewport.selectedBounds() else { return nil }
-        let scale = metalView.metrics?.scale ?? 1
-        let rect = CGRect(x: bounds.left / scale, y: bounds.top / scale, width: (bounds.right - bounds.left) / scale,
-                          height: (bounds.bottom - bounds.top) / scale)
+        guard let selection = metalView.viewport.selection,
+              let rect = metalView.rect(ofAbsolute: selection) else { return nil }
         return scrollView.convert(rect, from: metalView).intersection(scrollView.bounds)
     }
 

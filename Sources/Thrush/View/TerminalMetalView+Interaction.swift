@@ -154,6 +154,15 @@ extension TerminalMetalView {
                       height: CGFloat(m.rowHeightPixels) / m.scale)
     }
 
+    /// The bounds of cells on the canvas, with wide glyphs whole, or nil when none are on it. Unlike ``selection``,
+    /// the cells' rows count from the oldest in history, as the viewport's do.
+    func rect(ofAbsolute cells: Selection) -> CGRect? {
+        guard let bounds = viewport.bounds(of: cells) else { return nil }
+        let scale = metrics?.scale ?? 1
+        return CGRect(x: bounds.left / scale, y: bounds.top / scale, width: (bounds.right - bounds.left) / scale,
+                      height: (bounds.bottom - bounds.top) / scale)
+    }
+
     /// The rect a link's run covers.
     func rect(of run: LinkRun) -> CGRect {
         cellRect(row: run.row, column: run.columns.lowerBound)

@@ -25,8 +25,8 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// Whether the last trackpad gesture went to the program, so its momentum does too.
     private var gesturePassed = false
     private var previousCursor = CGRect.null
-    private var accessibilityText: MacAccessibleText?
-    private var readingCaret: MacAccessibleText.Caret?
+    private var accessibilityText: (text: AccessibleText, string: NSString)?
+    private var readingCaret: AccessibleText.Caret?
     private var previousGeneration: UInt64?
     private var previousOffset: Int?
     private var accessibleLinks: [MacLinkElement]?
@@ -75,10 +75,6 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
 
     func refresh() {
-        if let readingCaret, metalView.selection != nil
-            || readingCaret.visibleRow(in: metalView.snapshot, historyOffset: metalView.viewport.offset) == nil {
-            self.readingCaret = nil
-        }
         if !metalView.acceptsTerminalInput { discardComposition() }
         if previousGeneration != metalView.snapshot?.generation || previousOffset != metalView.viewport.offset {
             accessibilityText = nil
@@ -88,6 +84,10 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             if window != nil, NSWorkspace.shared.isVoiceOverEnabled {
                 NSAccessibility.post(element: self, notification: .valueChanged)
             }
+        }
+        // A caret that's gone stays gone, even if the text it rested on comes back.
+        if let readingCaret, metalView.selection != nil || accessible.text.index(of: readingCaret) == nil {
+            self.readingCaret = nil
         }
         if !latest.isHidden { latest.apply(metalView.resolvedTheme) }
         let cursor = metalView.cursorRect
@@ -757,13 +757,14 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     // MARK: - Accessibility
 
-    // VoiceOver addresses UTF-16 ranges. The map is built on the first accessibility query
-    // for a displayed generation, and is reused as the user navigates by line or character.
-    private var accessibleText: MacAccessibleText {
+    // VoiceOver addresses UTF-16 ranges, and its lines are the rows on the canvas. The text is built on the first
+    // accessibility query for a displayed generation, and is reused as the user navigates by line or character.
+    private var accessible: (text: AccessibleText, string: NSString) {
         if let accessibilityText { return accessibilityText }
-        let text = MacAccessibleText(snapshot: metalView.snapshot) { metalView.text(in: $0, spoken: true) }
-        accessibilityText = text
-        return text
+        let text = metalView.viewport.accessibleText()
+        let built = (text, text.text as NSString)
+        accessibilityText = built
+        return built
     }
 
     override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
@@ -828,67 +829,61 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         return result
     }
 
-    override func accessibilityValue() -> Any? { accessibleText.string }
-    override func accessibilityNumberOfCharacters() -> Int { accessibleText.string.length }
-    override func accessibilityVisibleCharacterRange() -> NSRange { NSRange(location: 0, length: accessibleText.string.length) }
+    override func accessibilityValue() -> Any? { accessible.string }
+    override func accessibilityNumberOfCharacters() -> Int { accessible.string.length }
+    override func accessibilityVisibleCharacterRange() -> NSRange { NSRange(location: 0, length: accessible.string.length) }
     override func accessibilitySelectedText() -> String? { metalView.spokenSelectedText ?? "" }
     override func accessibilitySelectedTextRange() -> NSRange {
-        if let selection = metalView.selection { return accessibleText.range(for: selection) }
-        guard let snapshot = metalView.snapshot else { return NSRange(location: 0, length: 0) }
-        if let readingCaret, let row = readingCaret.visibleRow(in: snapshot, historyOffset: metalView.viewport.offset) {
-            let line = accessibleText.lines[row].range
-            if readingCaret.utf16Offset <= line.length {
-                return NSRange(location: line.location + readingCaret.utf16Offset, length: 0)
-            }
-        }
-        return NSRange(location: accessibleText.range(row: snapshot.cursorRow, column: snapshot.cursorColumn).location, length: 0)
+        let text = accessible.text
+        if let selection = metalView.viewport.selection { return NSRange(text.range(of: selection)) }
+        if let readingCaret, let index = text.index(of: readingCaret) { return NSRange(location: index, length: 0) }
+        guard let source = metalView.viewport.source else { return NSRange(location: 0, length: 0) }
+        let cursor = Viewport.Cell(row: source.history.count + source.cursorRow, column: source.cursorColumn)
+        return NSRange(location: text.range(of: cursor).lowerBound, length: 0)
     }
 
     override func setAccessibilitySelectedTextRange(_ range: NSRange) {
-        guard let valid = bounded(range, to: accessibleText.string.length) else { return }
-        if valid.length == 0, let snapshot = metalView.snapshot {
-            readingCaret = MacAccessibleText.Caret(index: valid.location, text: accessibleText, snapshot: snapshot,
-                                                   historyOffset: metalView.viewport.offset)
-        } else {
-            readingCaret = nil
-        }
-        metalView.selection = accessibleText.selection(for: valid)
+        guard let valid = bounded(range, to: accessible.string.length) else { return }
+        let text = accessible.text
+        readingCaret = valid.length == 0 ? text.caret(at: valid.location) : nil
+        metalView.updateViewport { $0.selection = valid.length == 0 ? nil : text.selection(in: characters(valid)) }
         selectionDidChange()
     }
 
     override func accessibilityInsertionPointLineNumber() -> Int {
         accessibilityLine(for: accessibilitySelectedTextRange().location)
     }
-    override func accessibilityLine(for index: Int) -> Int { accessibleText.line(for: index) }
+    override func accessibilityLine(for index: Int) -> Int {
+        let text = accessible.text
+        return text.row(at: index) - text.rows.lowerBound
+    }
     override func accessibilityRange(forLine line: Int) -> NSRange {
-        guard accessibleText.lines.indices.contains(line) else { return NSRange(location: NSNotFound, length: 0) }
-        return accessibleText.lines[line].range
+        let text = accessible.text
+        return text.range(ofRow: text.rows.lowerBound + line).map { NSRange($0) }
+            ?? NSRange(location: NSNotFound, length: 0)
     }
     override func accessibilityString(for range: NSRange) -> String? {
-        bounded(range, to: accessibleText.string.length).map { accessibleText.string.substring(with: $0) }
+        bounded(range, to: accessible.string.length).map { accessible.string.substring(with: $0) }
     }
     override func accessibilityAttributedString(for range: NSRange) -> NSAttributedString? {
         accessibilityString(for: range).map(NSAttributedString.init(string:))
     }
     override func accessibilityRange(for index: Int) -> NSRange {
-        guard index >= 0, index < accessibleText.string.length else { return NSRange(location: NSNotFound, length: 0) }
-        return accessibleText.string.rangeOfComposedCharacterSequence(at: index)
+        guard index >= 0, index < accessible.string.length else { return NSRange(location: NSNotFound, length: 0) }
+        return accessible.string.rangeOfComposedCharacterSequence(at: index)
     }
     override func accessibilityRange(for point: NSPoint) -> NSRange {
-        guard let window, let hit = metalView.cell(at: convert(window.convertPoint(fromScreen: point), from: nil)) else {
+        guard let window else { return NSRange(location: NSNotFound, length: 0) }
+        let local = convert(window.convertPoint(fromScreen: point), from: nil)
+        guard let cell = metalView.viewport.cell(at: metalView.pixel(local)) else {
             return NSRange(location: NSNotFound, length: 0)
         }
-        return accessibleText.range(row: hit.row, column: hit.column)
+        return NSRange(accessible.text.range(of: cell))
     }
     override func accessibilityFrame(for range: NSRange) -> NSRect {
-        guard let window, let range = bounded(range, to: accessibleText.string.length) else { return .zero }
-        let start = accessibleText.position(at: range.location)
-        let end = accessibleText.position(at: max(range.location, NSMaxRange(range) - 1), trailing: range.length > 0)
-        var rect = metalView.cellRect(row: start.row, column: start.column)
-        rect = rect.union(metalView.cellRect(row: end.row, column: end.column))
-        if end.row > start.row, let width = metalView.snapshot?.size.columns {
-            rect = rect.union(metalView.cellRect(row: start.row, column: width - 1))
-            rect = rect.union(metalView.cellRect(row: end.row, column: 0))
+        guard let window, let valid = bounded(range, to: accessible.string.length),
+              let rect = metalView.rect(ofAbsolute: accessible.text.selection(in: characters(valid))) else {
+            return .zero
         }
         return window.convertToScreen(convert(rect, to: nil))
     }
@@ -966,4 +961,7 @@ private func bounded(_ range: NSRange, to length: Int) -> NSRange? {
     guard range.location >= 0, range.location <= length, range.length >= 0 else { return nil }
     return NSRange(location: range.location, length: min(length - range.location, range.length))
 }
+
+/// The UTF-16 offsets a bounded range covers.
+private func characters(_ range: NSRange) -> Range<Int> { range.location..<NSMaxRange(range) }
 #endif

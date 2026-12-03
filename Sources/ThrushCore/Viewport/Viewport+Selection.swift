@@ -61,9 +61,10 @@ extension Viewport {
         return (edge(first, after: false), edge(last, after: true))
     }
 
-    /// The bounds of the selected cells on the canvas, with wide glyphs whole, or nil when none are on it.
-    package func selectedBounds() -> (left: Double, top: Double, right: Double, bottom: Double)? {
-        guard let selection, let source, let metrics else { return nil }
+    /// The bounds of a selection's cells on the canvas, with wide glyphs whole, or nil when none are on it. A host
+    /// places a menu at the selection's, and VoiceOver's frames at the cells of a line or of a range of text.
+    package func bounds(of selection: Selection) -> (left: Double, top: Double, right: Double, bottom: Double)? {
+        guard let source, let metrics else { return nil }
         let columns = source.size.columns
         var bounds: (left: Double, top: Double, right: Double, bottom: Double)?
         for row in rowsOnCanvas {
@@ -79,7 +80,7 @@ extension Viewport {
     }
 
     /// The drawn rows on the canvas, in absolute rows. The lift raises the rows above them past the canvas's top.
-    private var rowsOnCanvas: Range<Int> {
+    var rowsOnCanvas: Range<Int> {
         top + firstRowOnCanvas..<top + max(firstRowOnCanvas, (source?.rows.count ?? 0) + below)
     }
 }

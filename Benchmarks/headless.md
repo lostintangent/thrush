@@ -97,9 +97,17 @@ The double click's times come from the commit that added it, on the Mac above wi
 | Double click | 200 × 60 | 1,501 | 757 | 2 | 51.542 | 59.250 |
 | Long press | 200 × 60 | 3,002 | 3,000 | 3 | 28.500 | 48.083 |
 
+## Reading the screen
+
+A screen reader moves through the rows on the canvas as one text, and the viewport lays it out, with where each cell's text lies in it, when VoiceOver asks after a change. The runner reads the 200 × 60 build log above, whose 30 lines each wrap once, so it reads as 30 lines. The text must match a copy of the whole screen, which joins each wrap the same way. The table gives p50 and p95 over 50 passes after three warmups, and the fewest instructions one pass retired. These come from the commit that added it, on the Mac above with a one-minute load near 900, so the times are rough, and the instructions aren't.
+
+| Screen | Grid | Lines | UTF-16 units | p50 (µs) | p95 (µs) | Instructions |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Linked log | 200 × 60 | 30 | 10,262 | 313.667 | 2,668.625 | 4,988,693 |
+
 ## Run the benchmark
 
-From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection didn't change.
+From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection didn't change, or the log's accessible text doesn't read as a copy of it does.
 
 To record a result, build the Release executable once and collect five consecutive runs.
 
