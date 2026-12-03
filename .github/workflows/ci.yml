@@ -37,6 +37,8 @@ jobs:
         run: |
           swift build
           swift test
+      - name: Check the end-to-end runners' retries with stubs
+        run: python3 -B Tests/E2E/retries_test.py
       - name: Build the Mac and iPhone Simulator end-to-end test apps
         # Each app has its own scratch path, so the two build side by side.
         run: |
