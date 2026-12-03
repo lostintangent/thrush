@@ -263,14 +263,18 @@ private func link(_ uri: String) -> Terminal.Link { Terminal.Link(id: nil, uri: 
 
 @Test func linksShowWhereTheyGoAsWritten() {
     func shown(_ uri: String) -> String { link(uri).displayedDestination }
-    #expect(shown("https://münchen.de/a b") == "https://münchen.de/a b")
     #expect(shown("https://paypal.com%2F@evil.com/a%20b") == "https://paypal.com%2F@evil.com/a%20b")
-    #expect(shown("file://devbox/home/robin/Sources/Thrush/TerminalMetalView%2BLinks.swift")
-        == "/home/robin/Sources/Thrush/TerminalMetalView+Links.swift")
-    // Controls and direction marks show as escapes, so they can't hide or reorder what the link says.
+    // Anything outside visible ASCII shows as escapes, so a lookalike, a control or a direction mark can't disguise
+    // where the link goes.
+    #expect(shown("https://münchen.de/a b") == "https://m%C3%BCnchen.de/a%20b")
+    #expect(shown("ssh://g\u{43E}\u{43E}gle.com") == "ssh://g%D0%BE%D0%BEgle.com")
     #expect(shown("https://example.com/\u{202E}gpj.exe") == "https://example.com/%E2%80%AEgpj.exe")
     #expect(shown("ssh://dev\u{07}box\u{85}") == "ssh://dev%07box%C2%85")
-    let long = shown("https://example.com/" + String(repeating: "é", count: 300) + "/end")
-    #expect(long.unicodeScalars.count == 160 && long.hasPrefix("https://example.com/éé") && long.hasSuffix("éé/end"))
-    #expect(long.contains("é…é"))
+    // A file link only copies, so it shows the path it copies.
+    #expect(shown("file://devbox/home/robin/Sources/Thrush/TerminalMetalView%2BLinks.swift")
+        == "/home/robin/Sources/Thrush/TerminalMetalView+Links.swift")
+    #expect(shown("file:///tmp/caf%C3%A9%20notes.md") == "/tmp/café notes.md")
+    let long = shown("https://example.com/" + String(repeating: "a", count: 300) + "/end")
+    #expect(long.unicodeScalars.count == 160 && long.hasPrefix("https://example.com/aa") && long.hasSuffix("aa/end"))
+    #expect(long.contains("a…a"))
 }

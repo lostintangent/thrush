@@ -50,9 +50,9 @@ extension Terminal.Link {
         return uri
     }
 
-    /// Where the link goes as menus, tooltips and VoiceOver show it: the URI as written, or a file link's path.
-    /// Controls and direction marks show as percent escapes, so they can't hide or reorder what it says, and a long
-    /// one keeps its start and end.
+    /// Where the link goes as menus, alerts, tooltips and VoiceOver show it: the URI as written, or a file link's path,
+    /// which it only copies. Anything in the URI outside visible ASCII, spaces included, shows as percent escapes, so a
+    /// lookalike letter, a control or a direction mark can't disguise where it goes. A long one keeps its start and end.
     package var displayedDestination: String {
         var shown: [Unicode.Scalar] = []
         if case .file(let path) = destination {
@@ -60,7 +60,7 @@ extension Terminal.Link {
         } else {
             let digits = Array("0123456789ABCDEF".unicodeScalars)
             for scalar in uri.unicodeScalars {
-                guard isControlOrDirectionMark(scalar) else {
+                guard !(0x21...0x7E).contains(scalar.value) else {
                     shown.append(scalar)
                     continue
                 }
