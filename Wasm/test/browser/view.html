@@ -20,12 +20,10 @@
                 width: 800px;
             }
         </style>
-        <!-- The page loads thrush and thrush/core as the package ships them. view.ts makes the views. -->
+        <!-- The page loads thrush as the package ships it. view.ts makes the views. -->
         <script type="module">
-            import { Terminal } from "/package/core.js";
             import { TerminalView } from "/package/index.js";
             window.views = {};
-            window.Terminal = Terminal;
             window.TerminalView = TerminalView;
         </script>
     </head>

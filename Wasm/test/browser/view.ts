@@ -7,12 +7,10 @@
 // come from the xterm and kitty keyboard protocols.
 
 import type { Browser, Page } from "playwright-core";
-import type { Terminal } from "../../src/core.ts";
 import type { TerminalView } from "../../src/index.ts";
 
 declare global {
     interface Window {
-        Terminal: typeof Terminal;
         TerminalView: typeof TerminalView;
         /** The views the checks made, with the input each sent and the grids it fit, by name. */
         views: Record<string, { view: TerminalView; sent: string[]; fits: [number, number][] }>;
@@ -89,7 +87,7 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
     /** Whether the main view, in #second, looks as the fresh one beside it does. */
     const looksFresh = async () =>
         (await tab.locator("#second").screenshot()).equals(await tab.locator("#fresh").screenshot());
-    /** Scrolls the main view `top` CSS pixels into its history. */
+    /** Scrolls the main view `top` CSS pixels into its history, or short of the latest when negative. */
     const scroll = (top: number) =>
         tab.evaluate(
             (top) =>
@@ -97,7 +95,7 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
                     const scroller = document.querySelector("#second > div > div")!;
                     const frames = () => requestAnimationFrame(() => requestAnimationFrame(done));
                     scroller.addEventListener("scrollend", frames, { once: true });
-                    scroller.scrollTop = top;
+                    scroller.scrollTop = top < 0 ? scroller.scrollHeight - scroller.clientHeight + top : top;
                 }),
             top,
         );
@@ -186,6 +184,9 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         await write("\x1b[?2031h");
         await theme("#102030");
         expect("an app's dark theme under mode 2031", await sent(), "\x1b[?997;1n");
+        // The view reads the theme's CSS color into the core's palette, channel by channel.
+        await write("\x1b]11;?\x07");
+        expect("the background a program asks for", await sent(), "\x1b]11;rgb:1010/2020/3030\x1b\\");
         await theme();
         expect("the system's theme again, which is light", await sent(), "\x1b[?997;2n");
         await tab.emulateMedia({ colorScheme: "dark" });
@@ -248,6 +249,11 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         await tab.click("#second");
         await tab.keyboard.type("x");
         expect("typing in a view away from the latest", [await sent(), await atLatest()], ["x", true]);
+        // A scroll that stops within half a row of the latest goes on to it with the view's own scroll, and the view
+        // follows output again.
+        await scroll(-3);
+        await write(`\r\n${lines(rows * 4 + 1, rows * 5)}`);
+        expect("a view scrolled to just short of the latest as output arrives", await atLatest(), true);
 
         // A person selects with the mouse, a word with a double click, and copies with ⌘C or the menu.
         await tab.evaluate(() => window.views.main!.view.reset());
@@ -278,6 +284,11 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
                 },
                 (bottom - top) / 2,
             );
+        /** Whether the main view sent `step` one or more times, and nothing else, since `sent` last asked. */
+        const steps = async (step: string) => {
+            const text = await sent();
+            return text.length > 0 && !text.replaceAll(step, "");
+        };
         /** What ⌘C copies. */
         const copied = async () => {
             await tab.evaluate(() => {
@@ -336,8 +347,8 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         await tab.keyboard.type("x");
         expect("typing after the wheel", [await sent(), await atLatest()], ["x", true]);
 
-        // A program that reports the mouse takes a press and the menu's, so the browser shows no menu. The view takes
-        // the program's modes as it draws.
+        // A program that reports the mouse takes a press, the menu's and a wheel's, so the browser shows no menu and
+        // the page's scroller stays put. The view takes the program's modes as it draws.
         await write("\x1b[?1000h\x1b[?1006h");
         await settled();
         await tab.mouse.click(...at(0.5, 2.5));
@@ -347,6 +358,9 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
             [await sent(), await tab.evaluate(() => window.menus.splice(0))],
             ["\x1b[<0;3;1M\x1b[<0;3;1m\x1b[<2;3;1M\x1b[<2;3;1m", [null]],
         );
+        await tab.mouse.wheel(0, -100);
+        await settled();
+        expect("a wheel under mode 1000", [await steps("\x1b[<64;3;1M"), await above()], [true, 0]);
         await write("\x1b[?1000l\x1b[?1006l");
 
         // A composition shows at the cursor as it's composed, and goes to the program once it's done.
