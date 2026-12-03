@@ -249,6 +249,8 @@ def first_line(error):
 # A simulator fails some requests before any of Thrush runs, such as installing or launching the app. Each such
 # failure gets one more try, and the runner names it on a line that begins with this, in its log and in checks.json.
 RETRY = "Retrying after the simulator failed: "
+# What xcodebuild says when it can't see the booted phone it was given, before any test runs.
+DEVICE_MISSING = "Unable to find a device matching the provided destination specifier"
 retries = []
 checks = None
 

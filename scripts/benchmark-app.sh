@@ -41,6 +41,8 @@ app="$PWD/.build/e2e/$platform/Thrush.app"
 server=
 device=
 runner=
+runner_retried=
+device_missing="Unable to find a device matching the provided destination specifier"
 work=
 finish() {
     if [[ -n "$runner" ]]; then kill -INT "$runner" 2>/dev/null && wait "$runner" 2>/dev/null || true; fi
@@ -101,6 +103,14 @@ wait_for() {
         if [[ -n "$runner" ]] && ! kill -0 "$runner" 2>/dev/null; then
             if ! wait "$runner"; then
                 runner=
+                # xcodebuild sometimes can't see the booted phone it was given, before any test runs.
+                if [[ -z "$runner_retried" ]] && grep -q "$device_missing" "$out/runner.log"; then
+                    runner_retried=1
+                    mv "$out/runner.log" "$out/runner-attempt-1.log"
+                    retried "xcodebuild couldn't find the booted phone; see runner-attempt-1.log"
+                    start_runner
+                    continue
+                fi
                 grep -m 1 -E ':[0-9]+: error: ' "$out/runner.log" >&2 || true
                 echo "The typing runner failed. See $out/runner.log." >&2
                 exit 1
@@ -146,10 +156,14 @@ else
     # The app asks for each key beside its report once it reaches typing. The runner taps them on the software
     # keyboard. A booted simulator starts without a hardware keyboard, which would hide it.
     wait_for "$report.key" 90
-    TEST_RUNNER_THRUSH_BENCHMARK_REPORT="$report" xcodebuild test-without-building -xctestrun "$plan" \
-        -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
-        -resultBundlePath "$work/typing.xcresult" >"$out/runner.log" 2>&1 &
-    runner=$!
+    start_runner() {
+        rm -rf "$work/typing.xcresult"
+        TEST_RUNNER_THRUSH_BENCHMARK_REPORT="$report" xcodebuild test-without-building -xctestrun "$plan" \
+            -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
+            -resultBundlePath "$work/typing.xcresult" >"$out/runner.log" 2>&1 &
+        runner=$!
+    }
+    start_runner
     # Starting the runner can take minutes on a hosted Mac. Once the software keyboard has moved, the app asks
     # for a hardware keyboard beside its report, and the request's removal says it's connected.
     wait_for "$report.hardware-keyboard" 720
