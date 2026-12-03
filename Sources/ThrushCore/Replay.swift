@@ -290,13 +290,30 @@ extension Terminal {
         /// A client gives a link without an id a new number each time it opens, so the replay gives each such
         /// link an id of its own, and text the link spans stays one link however often it reopens.
         mutating func setStyle(_ style: Style) {
+            guard currentStyle != style else { return }
             var rendition = style
             rendition.link = currentStyle.link
-            if currentStyle != rendition { output += csi + style.renditionParameters(from: currentStyle) + "m" }
+            if currentStyle != rendition {
+                output += csi
+                output += style.renditionParameters(from: currentStyle)
+                output += "m"
+            }
             if currentStyle.link != style.link {
-                let link = links[style.link]
-                let id = link.map { $0.id ?? Terminal.replayLinkIDPrefix + String(style.link) }
-                output += escape + "]8;" + (id.map { "id=" + $0 } ?? "") + ";" + (link?.uri ?? "") + escape + "\\"
+                output += escape
+                output += "]8;"
+                if let link = links[style.link] {
+                    output += "id="
+                    if let id = link.id { output += id } else {
+                        output += Terminal.replayLinkIDPrefix
+                        output += String(style.link)
+                    }
+                    output += ";"
+                    output += link.uri
+                } else {
+                    output += ";"
+                }
+                output += escape
+                output += "\\"
             }
             currentStyle = style
         }
