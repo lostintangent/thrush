@@ -242,17 +242,14 @@ export class Renderer {
         this.rows = next;
         if (cursorCount) this.upload(this.cursor, drawing, at, cursorCount);
         at += cursorCount * quadWords;
-        for (let number = firstGlyph!; number < firstGlyph! + glyphCount!; number++) {
-            at = atlas.add(number, drawing, at, this.style);
-            if (at < 0) {
-                // The page is full. The core numbers glyphs from 0 again and builds every row, and if a page
-                // that just started over can't hold one drawing's glyphs, a larger one starts in its place.
-                atlas.clear(fresh);
-                core.thrush_reset_rows(this.handle);
-                return this.draw(focused, time, blinksCursor, reducesMotion);
-            }
+        if (!atlas.add(firstGlyph!, firstGlyph! + glyphCount!, drawing, at, this.style)) {
+            // The page can't hold the drawing's new glyphs, so it starts over before drawing any. The core numbers
+            // glyphs from 0 again and builds every row, and if a page that just started over can't hold one
+            // drawing's glyphs, a larger one starts in its place.
+            atlas.clear(fresh);
+            core.thrush_reset_rows(this.handle);
+            return this.draw(focused, time, blinksCursor, reducesMotion);
         }
-        atlas.commit(firstGlyph!, firstGlyph! + glyphCount!);
 
         const { width, height } = this.canvas;
         gl.viewport(0, 0, width, height);

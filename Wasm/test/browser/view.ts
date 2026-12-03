@@ -20,6 +20,8 @@ declare global {
         copied: string;
         /** What each menu's Copy would copy, or null where the view cancelled the menu. */
         menus: (string | null)[];
+        /** How many times the page has drawn text on a canvas. */
+        filled: number;
     }
 }
 
@@ -455,6 +457,54 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         );
         expect("a view scrolled back to the latest without scrollend as output arrives", follows, true);
         await resting.close();
+
+        // Each glyph on a screen the view hasn't drawn draws once, even on the screen that fills the page partway
+        // through and starts it over. Six screens of ideographs hold more glyphs than a page, and showing the first
+        // again draws it again, since the page started over after it.
+        const filling = await browser.newPage({ deviceScaleFactor: 2 });
+        await filling.addInitScript(() => {
+            const fillText = CanvasRenderingContext2D.prototype.fillText;
+            window.filled = 0;
+            CanvasRenderingContext2D.prototype.fillText = function (...text) {
+                window.filled++;
+                fillText.apply(this, text);
+            };
+        });
+        await load(filling);
+        const [glyphs, drawn] = await filling.evaluate(async () => {
+            const drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+            let grid = [0, 0];
+            const view = new window.TerminalView({
+                onInput() {},
+                onFit(columns, rows) {
+                    grid = [columns, rows];
+                    view.resize(columns, rows);
+                },
+            });
+            view.mount(document.getElementById("first")!);
+            await document.fonts.ready;
+            await drawn();
+            const [columns, rows] = grid as [number, number];
+            const across = Math.floor(columns / 2);
+            const screen = (index: number) => {
+                let text = "\x1b[?25l\x1b[2J";
+                for (let row = 0; row < rows; row++) {
+                    const first = 0x4e00 + (index * rows + row) * across;
+                    text += `\x1b[${row + 1}H${String.fromCodePoint(...Array.from({ length: across }, (_, at) => first + at))}`;
+                }
+                return new TextEncoder().encode(text);
+            };
+            const counts: number[] = [];
+            for (const index of [0, 1, 2, 3, 4, 5, 0]) {
+                window.filled = 0;
+                view.write(screen(index));
+                await drawn();
+                counts.push(window.filled);
+            }
+            return [rows * across, counts] as const;
+        });
+        expect("drawing screens of new ideographs as the page fills", drawn, Array(drawn.length).fill(glyphs));
+        await filling.close();
 
         if (browser.browserType().name() === "chromium") {
             // Chromium draws at 2× whatever scale a page emulates, and a view fits the grid it fits at 2×.

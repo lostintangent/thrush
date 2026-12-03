@@ -11,6 +11,14 @@ export interface GlyphStyle {
 /** A tile's x and y in the page, and 1 when it keeps its own colors. The tile table holds one for each glyph number. */
 type Tile = [number, number, number];
 
+/** A glyph new to the page: its tile, its width, and where its key starts and ends in a drawing's words. */
+interface Placed {
+    tile: Tile;
+    width: number;
+    start: number;
+    end: number;
+}
+
 const tableWidth = 1024,
     tableRows = 32;
 
@@ -18,6 +26,9 @@ const tableWidth = 1024,
  * One RGBA page of glyph tiles on shelves, each a row tall, in premultiplied color. A text tile keeps its
  * coverage in alpha, and a color glyph such as an emoji keeps its own colors. The tile table tells the shader
  * where each glyph number's tile is.
+ *
+ * New glyphs draw on a canvas a shelf tall, each at its tile's place across the page, and go to the page a shelf at a
+ * time. So the canvas is read back once for a shelf of glyphs, only to find the color ones, and uploads as it is.
  */
 export class GlyphAtlas {
     page!: WebGLTexture;
@@ -29,7 +40,6 @@ export class GlyphAtlas {
     private nextX = 0;
     private nextY = 0;
     private shelf = 0;
-    uploads = 0;
 
     constructor(
         private readonly gl: WebGL2RenderingContext,
@@ -63,68 +73,96 @@ export class GlyphAtlas {
     }
 
     /**
-     * Gives glyph `number` the tile for the key in `words` at `start`, and returns where the next key starts, or
-     * -1 when the page or the table is full.
+     * Gives glyph numbers `first` up to `end` the tiles for the keys in `words` from `start`, and sends their table
+     * entries to the GPU. Returns false, having drawn none of them, when the page or the table can't hold them all,
+     * and then the page must start over.
      */
-    add(number: number, words: Uint32Array, start: number, style: GlyphStyle): number {
-        const kind = words[start]!;
-        const end = start + (kind & 255 ? 3 + words[start + 2]! : 4 + Math.ceil(words[start + 3]! / 4));
-        if (number >= tableWidth * tableRows) return -1;
-        const key = words.subarray(start, end).join();
-        let tile = this.entries.get(key);
-        if (!tile) {
-            const width = words[start + 1]!,
-                height = style.rowHeight;
-            if (this.nextX + width > this.dimension) {
-                this.nextX = 0;
-                this.nextY += this.shelf;
-                this.shelf = 0;
+    add(first: number, end: number, words: Uint32Array, start: number, style: GlyphStyle): boolean {
+        if (end > tableWidth * tableRows) return false;
+        const height = style.rowHeight,
+            tiles: Tile[] = [],
+            placed: Placed[] = [];
+        // Every new glyph finds its tile before any draws, so a drawing the page can't hold costs no drawing.
+        for (let number = first, at = start; number < end; number++) {
+            const kind = words[at]!,
+                keyEnd = at + (kind & 255 ? 3 + words[at + 2]! : 4 + Math.ceil(words[at + 3]! / 4)),
+                key = words.subarray(at, keyEnd).join();
+            let tile = this.entries.get(key);
+            if (!tile) {
+                const width = words[at + 1]!;
+                if (this.nextX + width > this.dimension) {
+                    this.nextX = 0;
+                    this.nextY += this.shelf;
+                    this.shelf = 0;
+                }
+                if (this.nextY + height > this.dimension || width > this.dimension) return false;
+                tile = [this.nextX, this.nextY, 0];
+                this.entries.set(key, tile);
+                placed.push({ tile, width, start: at, end: keyEnd });
+                this.nextX += width;
+                this.shelf = Math.max(this.shelf, height);
             }
-            if (this.nextY + height > this.dimension || width > this.dimension) return -1;
-            const context = this.context;
-            if (context.canvas.width < width || context.canvas.height < height) {
-                context.canvas.width = Math.max(context.canvas.width, width);
-                context.canvas.height = Math.max(context.canvas.height, height);
-            }
-            context.clearRect(0, 0, width, height);
-            if (kind & 255) box(context, words, start + 3, end, style.boxStroke);
-            else text(context, words, start, style);
-            const pixels = context.getImageData(0, 0, width, height).data;
-            let isColor = false;
-            for (let index = 0; index < pixels.length; index += 4) {
-                // Text draws in pure red, so any green or blue marks a color glyph.
-                if (!(kind & 255) && (pixels[index + 1]! > 0 || pixels[index + 2]! > 0)) isColor = true;
-                // The canvas gives colors without their alpha applied, and the shader blends them premultiplied.
-                const alpha = pixels[index + 3]! / 255;
-                pixels[index]! *= alpha;
-                pixels[index + 1]! *= alpha;
-                pixels[index + 2]! *= alpha;
-            }
-            const gl = this.gl;
-            gl.bindTexture(gl.TEXTURE_2D, this.page);
-            gl.texSubImage2D(
-                gl.TEXTURE_2D,
-                0,
-                this.nextX,
-                this.nextY,
-                width,
-                height,
-                gl.RGBA,
-                gl.UNSIGNED_BYTE,
-                pixels,
-            );
-            tile = [this.nextX, this.nextY, isColor ? 1 : 0];
-            this.entries.set(key, tile);
-            this.nextX += width;
-            this.shelf = Math.max(this.shelf, height);
-            this.uploads += 1;
+            tiles.push(tile);
+            at = keyEnd;
         }
-        this.table.set(tile, number * 4);
-        return end;
+
+        const canvas = this.context.canvas;
+        if (canvas.width < this.dimension || canvas.height < height) {
+            canvas.width = Math.max(canvas.width, this.dimension);
+            canvas.height = Math.max(canvas.height, height);
+        }
+        for (let from = 0, index = 0; from < placed.length; from = index) {
+            const [left, y] = placed[from]!.tile;
+            while (placed[index]?.tile[1] === y) this.draw(placed[index++]!, left, words, style);
+            this.upload(placed.slice(from, index), words, height);
+        }
+        tiles.forEach((tile, index) => this.table.set(tile, (first + index) * 4));
+        this.commit(first, end);
+        return true;
+    }
+
+    /**
+     * Draws a new glyph on the canvas, as far from its left as its tile is from the shelf's first new tile at `left`,
+     * and nowhere outside its tile.
+     */
+    private draw({ tile, width, start, end }: Placed, left: number, words: Uint32Array, style: GlyphStyle) {
+        const context = this.context,
+            x = tile[0] - left,
+            height = style.rowHeight;
+        context.save();
+        context.beginPath();
+        context.rect(x, 0, width, height);
+        context.clip();
+        context.clearRect(x, 0, width, height);
+        context.translate(x, 0);
+        if (words[start]! & 255) box(context, words, start + 3, end, style.boxStroke);
+        else text(context, words, start, style);
+        context.restore();
+    }
+
+    /**
+     * Sends the canvas's glyphs `placed`, side by side on one shelf, to their tiles in the page, and marks the text
+     * keys that drew in their own colors.
+     */
+    private upload(placed: Placed[], words: Uint32Array, height: number) {
+        const [left, y] = placed[0]!.tile,
+            last = placed.at(-1)!,
+            width = last.tile[0] + last.width - left,
+            text = placed.filter((glyph) => !(words[glyph.start]! & 255));
+        if (text.length) {
+            const pixels = this.context.getImageData(0, 0, width, height).data;
+            for (const glyph of text) if (colored(pixels, width, glyph.tile[0] - left, glyph.width)) glyph.tile[2] = 1;
+        }
+        // The canvas keeps its colors premultiplied, as the shader blends them, so they upload as they are.
+        const gl = this.gl;
+        gl.bindTexture(gl.TEXTURE_2D, this.page);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, left, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, this.context.canvas);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     }
 
     /** Sends the table's entries for glyph numbers `first` up to `end` to the GPU. */
-    commit(first: number, end: number) {
+    private commit(first: number, end: number) {
         if (end <= first) return;
         const gl = this.gl,
             top = Math.floor(first / tableWidth),
@@ -143,6 +181,19 @@ export class GlyphAtlas {
             top * tableWidth * 4,
         );
     }
+}
+
+/**
+ * Whether the tile `width` wide at `x` in `pixels`, rows `stride` wide, has any green or blue. Text draws in pure red,
+ * so only a color glyph does.
+ */
+function colored(pixels: Uint8ClampedArray, stride: number, x: number, width: number): boolean {
+    for (let row = x * 4; row < pixels.length; row += stride * 4) {
+        for (let index = row; index < row + width * 4; index += 4) {
+            if (pixels[index + 1]! > 0 || pixels[index + 2]! > 0) return true;
+        }
+    }
+    return false;
 }
 
 /** Draws a text key in red, centered in its tile on the baseline. */
