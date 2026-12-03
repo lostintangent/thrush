@@ -8,7 +8,7 @@ Every check in Thrush belongs to one of five layers. Each layer catches what the
 | [Integration tests](#integration-tests) | Apple's WebSocket client against scripted peers, the standalone server with real shells, the WebAssembly package, the browser view against the Mac view and as a page uses it, and the sample built from the public product alone | `scripts/test-integration.sh`, `scripts/test-wasm.sh`, `scripts/test-browsers.sh` | Every push and pull request, and the WebAssembly package's and the browser view's when the core, the renderer or the package changes |
 | [End-to-end tests](#end-to-end-tests) | The packaged Mac and iPhone apps: pixels in both appearances, gestures, the Mac window's lifetime, VoiceOver on Mac, and Bash, Vim and Codex on real PTYs | `scripts/test-e2e.sh` | The Mac window's lifetime on each push to main, and every release test before a release |
 | [Benchmarks](../Benchmarks/README.md) | Core throughput, resize and replay, the comparison with other cores, and drawing and typing in the packaged app | `swift run -c release ThrushBench` | ThrushBench on every push and pull request, the rest on demand |
-| [Dogfooding](#dogfooding) | What a person judges best on a device: VoiceOver speech, typing, legibility, memory and energy | A physical iPhone and Toy Box's TestFlight build | Each release candidate |
+| [Dogfooding](#dogfooding) | The basics a person does in any terminal, run in the sample apps, and what a person judges best on a device: VoiceOver speech, typing, legibility, memory and energy | The sample app on the Mac and in the iPhone Simulator, then a physical iPhone and Toy Box's TestFlight build | Each release candidate |
 
 The layers share `Tests/Fixtures`: recordings of real programs on real PTYs, and the screens the [pinned reference](../Tests/Fixtures/reference/README.md) emulator shows at each of their checkpoints. Expected output always comes from outside Thrush.
 
@@ -175,6 +175,14 @@ scripts/test-e2e.sh iphone swipes
 ```
 
 ## Dogfooding
+
+Thrush finds its own basic breaks in its own apps, and no app has to find them first. Before each release candidate goes to a person, an agent runs these in the sample app on the Mac and in the iPhone Simulator, and attaches screenshots or a short recording of each:
+
+- Fill history with output, scroll up through it and back, and check that the drawn rows move with the scroller, that Latest shows away from the latest, and that typing returns to it.
+- Select across rows and copy, and follow a link.
+- Check that the cursor blinks while the view takes typing and turns outlined and steady when it stops, such as when its window or the app loses focus.
+- Resize the window or turn the phone, close and reopen the terminal, and let the server replace an expired shell. Each time the view rests at the latest and scrolls only through history it has.
+- Change the font size and the appearance, and check that the grid and colors follow.
 
 A simulator speaks nothing, and a person judges typing, legibility and feel best on the device. Before each release, a person checks these on a physical iPhone running Toy Box's TestFlight build.
 
