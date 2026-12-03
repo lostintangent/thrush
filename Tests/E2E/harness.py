@@ -16,7 +16,6 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.request import Request, urlopen
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -101,13 +100,6 @@ def mock_server(out):
             except subprocess.TimeoutExpired:
                 server.kill()
                 server.wait()
-
-
-def advance(endpoint, action):
-    """Moves the mock server's test to its next step."""
-    with urlopen(Request(endpoint + "/" + action, method="POST"), timeout=10) as response:
-        if response.status != 204:
-            raise RuntimeError(f"The mock server rejected {action}.")
 
 
 def mac_app(out, **source):

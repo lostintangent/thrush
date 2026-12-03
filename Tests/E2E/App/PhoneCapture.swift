@@ -7,10 +7,6 @@ import UIKit
 /// Opt-in metadata for simulator captures. The screenshot oracle checks the framebuffer separately.
 @MainActor
 enum PhoneCapture {
-    struct Toolbar: Encodable, Equatable {
-        let canvasFrame, safeAreaFrame, navigationBarFrame, firstCellFrame: CGRect
-    }
-
     struct State: Encodable, Equatable {
         let test, appearance, orientation: String
         let pid: Int32
@@ -25,18 +21,10 @@ enum PhoneCapture {
         /// The key row's controls, left to right, in `windowPoints` coordinates.
         var keys: [CGRect] = []
         let selection: [Int]?
-        var cursorSpinner: CGRect?
-        var cursorSpinnerLabel: String?
-        var cursorCellFrame, firstCellFrame: CGRect?
-        var keyboardLanguage: String?
-        var toolbar: Toolbar?
-        /// The style UIKit last gave the scene's status bar: default, lightContent or darkContent.
-        var statusBarStyle: String?
+        var cursorCellFrame: CGRect?
         var reducesMotion = false
         var historyOffset = 0
         var showsLatest = false
-        /// Each swipe's lift so far: seconds since 1970, points moved under the finger, and points per second.
-        var scrollReleases: [[Double]] = []
     }
 
     /// UIKit can move the completed drawable or its keyboard without changing a pixel inside it.
@@ -102,7 +90,6 @@ enum PhoneCapture {
             Task { @MainActor in PhoneCapture.writeRunningAnimations() }
         }, animationsNotification as CFString, nil, .deliverImmediately)
         let destination = URL.documentsDirectory.appending(path: "capture-state.json")
-        var releases: [[Double]] = []
         let layout: () -> (state: State, drawing: Drawing?)? = { [weak host, weak view, weak root] in
             guard let host, let view, let root, let scene = root.window?.windowScene, !root.bounds.isEmpty else { return nil }
             let appearance = view.resolvedTheme == .dark ? "dark" : view.resolvedTheme == .light ? "light" : "custom"
@@ -118,33 +105,11 @@ enum PhoneCapture {
                 accessoryHeight: accessory?.window == nil ? 0 : accessory?.bounds.height ?? 0,
                 keys: keyFrames(of: accessory, in: root), selection: selection)
             state.cursorCellFrame = view.cursorCellFrameInWindow
-            if host.options.test.capturesSessionState {
-                state.cursorSpinner = view.cursorSpinnerFrameInWindow
-                state.cursorSpinnerLabel = view.subviews.first {
-                    $0 is UIActivityIndicatorView && !$0.isHidden && $0.isAccessibilityElement
-                        && $0.accessibilityIdentifier == "terminal.cursorSpinner"
-                }?.accessibilityLabel
-                state.firstCellFrame = view.cellFrameInWindow(row: 0, column: 0)
-                state.keyboardLanguage = input?.textInputMode?.primaryLanguage
-            }
-            if host.options.showsToolbar { state.toolbar = PhoneToolbarWindow.measure(view) }
-            state.statusBarStyle = scene.statusBarManager.map {
-                switch $0.statusBarStyle {
-                case .lightContent: "lightContent"
-                case .darkContent: "darkContent"
-                default: "default"
-                }
-            }
             state.reducesMotion = view.reducesMotion
             // How many rows back from the latest the view reads, the way a person scrolls through history.
             let viewport = view.viewport
             state.historyOffset = max(0, viewport.latest - viewport.position + viewport.rowHeight - 1) / viewport.rowHeight
             state.showsLatest = showsLatest(in: root)
-            // Every swipe draws before the next one lifts, so each lift is seen here at least once.
-            if let lift = view.lastScrollRelease, lift.time != releases.last?.first {
-                releases.append([lift.time, lift.travel, lift.velocity])
-            }
-            state.scrollReleases = releases
             let drawing = Drawing(state: state, generation: view.snapshot?.generation, size: view.snapshot?.size,
                                   drawableSize: view.drawableSize, fontSize: view.fontSize,
                                   theme: view.resolvedTheme, historyOffset: view.viewport.offset)

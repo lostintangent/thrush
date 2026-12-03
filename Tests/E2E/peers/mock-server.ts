@@ -129,17 +129,11 @@ function buildLinks(cols: number) {
         "\r\n" + esc + "1C" + esc + "4A";
 }
 
-// A finished test run, which the lifecycle tests below show before their session changes.
-const testRun = [prompt + "swift test", "Building for debugging…", "", "✓  TerminalTests passed",
-    "✓  ConnectionTests passed", "", "Test run passed.", "", prompt].join("\r\n");
-
-// The lifecycle tests change the session itself as their captures advance them through the endpoints below.
-const lifecycle = ["spinner-opening", "spinner-reconnecting", "shell-closed"] as const;
-type Test = "shell" | "editor" | "log" | "vim" | "prompt" | "glyphs" | "styles" | "colors" | "links" | typeof lifecycle[number];
+type Test = "shell" | "editor" | "log" | "vim" | "prompt" | "glyphs" | "styles" | "colors" | "links";
 type Appearance = "light" | "dark";
 type Session = {
     test: Test; id: string; cols: number; rows: number; input: string; appearance?: Appearance;
-    index: number; acknowledged: boolean; agent?: boolean;
+    agent?: boolean;
     // How long the server takes to answer a resize, as a slow host's would.
     answerDelay?: number;
 };
@@ -174,9 +168,6 @@ async function draw(socket: Socket) {
         case "glyphs":
             socket.sendBinary(encode(prompt + "printf 'A翼🐦Z\\n'\r\nA翼🐦Z" + esc + "2;6H" + esc + "2 q"));
             return;
-        // A DSR reply proves that the client applied these bytes before the session changes.
-        case "spinner-opening": socket.sendBinary(encode(esc + "6n")); return;
-        case "spinner-reconnecting": case "shell-closed": socket.sendBinary(encode(testRun + esc + "6n")); return;
         case "editor": {
             // Vim selects its scheme from the client's actual background, including host
             // overrides. Freeze that decision for this attachment just as the recorded Vim did.
@@ -230,52 +221,16 @@ function reportedAppearance(bytes: Buffer): Appearance | undefined {
         >= 32768 ? "light" : "dark";
 }
 
-const tests = new Set<Test>(["shell", "editor", "log", "vim", "prompt", "glyphs", "styles", "colors", "links", ...lifecycle]);
+const tests = new Set<Test>(["shell", "editor", "log", "vim", "prompt", "glyphs", "styles", "colors", "links"]);
 const sockets = new Set<Socket>();
-const attachments = new Map<string, number>();
-const toolbar = { opened: 0, acknowledged: 0, exited: 0 };
 const opened: { url: string, accepted?: boolean }[] = [];
 const ready = (socket: Socket) => socket.sendText(JSON.stringify({ type: "ready", resumed: false }));
-const attached = (test: Test, acknowledged: boolean) =>
-    [...sockets].filter(socket => socket.data.test === test && socket.data.acknowledged === acknowledged);
 const server = Bun.serve({
     hostname: process.env.THRUSH_HOST ?? "127.0.0.1",
     port: Number(process.env.THRUSH_PORT ?? 9138),
     fetch(request, server) {
         const url = new URL(request.url);
         const query = url.searchParams;
-        if (request.method === "POST" && url.pathname === "/release-opening") {
-            const opening = attached("spinner-opening", false);
-            if (opening.length !== 1) return new Response("Expected one waiting shell.", { status: 409 });
-            ready(opening[0]!);
-            void draw(opening[0]!);
-            return new Response(null, { status: 204 });
-        }
-        if (request.method === "POST" && url.pathname === "/interrupt-reconnecting") {
-            // The capture controller sends this only after it observes the requested native
-            // keyboard geometry on the original shell's GPU-completed frame.
-            const shells = attached("spinner-reconnecting", true);
-            if (shells.length !== 1) return new Response("Expected one acknowledged shell.", { status: 409 });
-            shells[0]!.close(1011, "terminal socket lost");
-            return new Response(null, { status: 204 });
-        }
-        if (request.method === "GET" && url.pathname === "/toolbar-state") return Response.json(toolbar);
-        if (request.method === "POST" && url.pathname === "/exit-shell") {
-            const shells = attached("shell-closed", true);
-            if (shells.length !== 1 || toolbar.exited) return new Response("Expected one live shell.", { status: 409 });
-            shells[0]!.sendBinary(encode("exit\r\nlogout"));
-            shells[0]!.sendText(JSON.stringify({ type: "exit" }));
-            shells[0]!.close(1000);
-            toolbar.exited++;
-            return new Response(null, { status: 204 });
-        }
-        // POST /palette?name=paper|night switches each colors test's palette mid-session, as a program would.
-        const palette = query.get("name");
-        if (url.pathname === "/palette" && request.method === "POST" && palette && Object.hasOwn(palettes, palette)) {
-            const bytes = encode(setPalette(palette as keyof typeof palettes) + prompt);
-            for (const socket of sockets) if (socket.data.test === "colors") socket.sendBinary(bytes);
-            return new Response(null, { status: 204 });
-        }
         // POST /links?draw=0 clears each links test and POST /links?draw=1 lays it out again, as output that
         // takes a link from under a resting pointer and brings it back.
         const drawn = query.get("draw");
@@ -305,7 +260,7 @@ const server = Bun.serve({
             return new Response("Expected a terminal attachment", { status: 400 });
         const candidate = path[1] as Test;
         const test = tests.has(candidate) ? candidate : "shell";
-        const data: Session = { test, id, cols, rows, input: "", index: 0, acknowledged: false };
+        const data: Session = { test, id, cols, rows, input: "" };
         if (!server.upgrade(request, { data })) return new Response("Expected a WebSocket upgrade", { status: 426 });
     },
     websocket: {
@@ -314,11 +269,6 @@ const server = Bun.serve({
             const state = socket.data;
             recordGrid("attach", state);
             sockets.add(socket);
-            state.index = (attachments.get(state.id) ?? 0) + 1;
-            attachments.set(state.id, state.index);
-            // An opening shell waits for POST /release-opening, and a lost one never comes back.
-            if (state.test === "spinner-opening" || (state.test === "spinner-reconnecting" && state.index > 1)) return;
-            if (state.test === "shell-closed") toolbar.opened++;
             ready(socket);
             void draw(socket).catch(error => { console.error(error); socket.close(1011, "Mock server failed"); });
         },
@@ -339,13 +289,6 @@ const server = Bun.serve({
                     if (state.agent) socket.sendBinary(encode(buildAgent(state.cols, state.rows)));
                     // Claude lays its prompt out again at a new width. The test starts over with it.
                     if (state.test === "links" && widthChanged) socket.sendBinary(encode(esc + "H" + esc + "2J" + esc + "3J" + buildLinks(state.cols)));
-                }
-                return;
-            }
-            if ((lifecycle as readonly Test[]).includes(state.test)) {
-                if (!state.acknowledged && /^\x1b\[\d+;\d+R$/.test(message.toString())) {
-                    state.acknowledged = true;
-                    if (state.test === "shell-closed") toolbar.acknowledged++;
                 }
                 return;
             }

@@ -10,15 +10,6 @@ struct Failure: Error, CustomStringConvertible {
 struct E2EOptions {
     enum Test: String, CaseIterable {
         case shell, editor, log, vim, prompt, glyphs, styles, colors, links
-        case spinnerOpening = "spinner-opening", spinnerReconnecting = "spinner-reconnecting"
-        case closed = "shell-closed"
-
-        var capturesSessionState: Bool {
-            switch self {
-            case .spinnerOpening, .spinnerReconnecting, .closed: true
-            default: false
-            }
-        }
     }
     enum Appearance: String {
         case system, light, dark
@@ -36,21 +27,12 @@ struct E2EOptions {
     let endpoint: URL?
     let test: Test
     let appearance: Appearance
-    let cyclesAppearance: Bool
     let keyboard: Bool
     /// Where the app benchmark writes its report.
     let benchmarkURL: URL?
     /// The app benchmark records a timing it misses rather than failing the run, as on a hosted runner.
     let recordsTiming: Bool
     let runsWorkflowDriver: Bool
-    let showsToolbar: Bool
-    /// The toolbar window adds the `.ignoresSafeArea()` apps wrote before the view extended under bars itself.
-    let hostIgnoresSafeArea: Bool
-    /// The Mac toolbar window puts the terminal view in a split view's detail,
-    /// beside a sidebar with its own toolbar item.
-    let splitsToolbar: Bool
-    /// The Mac toolbar window keeps the window toolbar's background, which a split view draws per column.
-    let showsToolbarBackground: Bool
     let frameTraceURL: URL?
 
     init(_ arguments: [String] = CommandLine.arguments) {
@@ -59,10 +41,6 @@ struct E2EOptions {
                   !arguments[index + 1].hasPrefix("--") else { return nil }
             return arguments[index + 1]
         }
-        showsToolbar = arguments.contains("--toolbar")
-        hostIgnoresSafeArea = arguments.contains("--host-ignores-safe-area")
-        splitsToolbar = value(after: "--toolbar") == "split"
-        showsToolbarBackground = arguments.contains("--toolbar-background")
         runsWorkflowDriver = value(after: "--workflow-driver") != nil && value(after: "--workflow-output") != nil
         frameTraceURL = runsWorkflowDriver && arguments.contains("--trace-lifecycle-frames")
             ? value(after: "--workflow-output").map { URL(fileURLWithPath: $0).appending(path: "native-wire.jsonl") } : nil
@@ -72,7 +50,6 @@ struct E2EOptions {
         endpoint = (value(after: "--endpoint") ?? testName.map { _ in "http://127.0.0.1:9138" })
             .map { Self.endpoint($0, test: testName) }
         appearance = value(after: "--appearance").flatMap(Appearance.init(rawValue:)) ?? .system
-        cyclesAppearance = arguments.contains("--cycle-appearance")
         if arguments.contains("--benchmark") {
             benchmarkURL = value(after: "--benchmark").map { URL(fileURLWithPath: $0) }
                 ?? URL.documentsDirectory.appending(path: "app.json")
@@ -105,7 +82,6 @@ final class E2EHost: ObservableObject {
 
     let view = TerminalMetalView(frame: .zero)
     let options: E2EOptions
-    @Published var theme: TerminalTheme?
     /// The workflow driver detaches and resumes the sample's view through the probe.
     @Published private(set) var isDetached = false
     /// The app benchmark draws on the bare view, then types into the sample's window.
@@ -147,7 +123,7 @@ final class E2EHost: ObservableObject {
     }
 
     var probe: TerminalView.Probe {
-        let assumesVisible = options.benchmarkURL != nil || options.runsWorkflowDriver || options.cyclesAppearance
+        let assumesVisible = options.benchmarkURL != nil || options.runsWorkflowDriver
         return TerminalView.Probe(metalView: view, isVisible: isDetached ? false : assumesVisible ? true : nil,
                                   observe: { [weak self] in self?.observe($0) },
                                   prepare: { [weak self] in await self?.prepare($0) })
@@ -181,7 +157,7 @@ final class E2EHost: ObservableObject {
                 if scene.activationState == .foregroundActive {
                     if !oriented { PhoneCapture.orient(scene) }
                     oriented = true
-                    if !focused, options.showsToolbar || hasUsableSession || options.benchmarkURL != nil {
+                    if !focused, hasUsableSession || options.benchmarkURL != nil {
                         focused = view.focusInput()
                     }
                 }
@@ -226,7 +202,6 @@ final class E2EHost: ObservableObject {
         #if os(macOS)
         while view.window == nil { try? await Task.sleep(for: .milliseconds(10)) }
         if let window = view.window {
-            MacSpinnerCapture.startIfRequested(host: self, window: window)
             MacWindowLifecycleProbe.startIfRequested(host: self, window: window)
         }
         #endif
@@ -315,18 +290,6 @@ final class E2EHost: ObservableObject {
         }
         guard let session else { throw Failure("The sample's window showed output without a session.") }
         return session
-    }
-
-    static var customTheme: TerminalTheme {
-        func rgb(_ hex: UInt32) -> Terminal.RGB {
-            .init(red: UInt8(hex >> 16), green: UInt8(truncatingIfNeeded: hex >> 8), blue: UInt8(truncatingIfNeeded: hex))
-        }
-        // The tests supply the Ember palette from the design doc. The font and grid metrics stay the same.
-        return TerminalTheme(palette: .init(foreground: rgb(0xEEE4D6), background: rgb(0x1C1A18), ansi: [
-            0x12110F, 0xDE8676, 0xA6BD89, 0xDDB278, 0x98ABD0, 0xC99DAF, 0x88B9B0, 0xCFC2AD,
-            0x978C80, 0xF0A493, 0xBFDAA1, 0xF4CF93, 0xB5C9E8, 0xE3B9C9, 0xA6D4CB, 0xF8EEDD,
-        ].map(rgb)), cursor: rgb(0xF0D9B4), cursorInk: rgb(0x1C1A18), selection: rgb(0x78634E),
-        selectionInk: rgb(0xFFF4E1))
     }
 
 }

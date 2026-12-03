@@ -43,32 +43,10 @@ struct E2EWindow: View {
     }
 
     @ViewBuilder private var content: some View {
-        let options = host.options
         if host.showsBareView {
             RendererSurface(view: host.view)
-        } else if options.showsToolbar {
-            #if os(macOS)
-            MacToolbarWindow(ignoresSafeArea: options.hostIgnoresSafeArea, split: options.splitsToolbar)
-                .toolbarBackgroundVisibility(options.showsToolbarBackground ? .visible : .automatic, for: .windowToolbar)
-            #else
-            PhoneToolbarWindow(ignoresSafeArea: options.hostIgnoresSafeArea)
-            #endif
-        } else if options.cyclesAppearance {
-            ThemedWindow(theme: host.theme)
         } else {
             ShellWindow()
-        }
-    }
-}
-
-/// The sample's window with a theme the appearance cycle sets.
-private struct ThemedWindow: View {
-    let theme: TerminalTheme?
-    @StateObject private var model = WindowModel()
-
-    var body: some View {
-        NavigationStack {
-            TerminalView(model.tab.session, theme: theme).navigationTitle("Terminal")
         }
     }
 }
@@ -91,8 +69,6 @@ private struct RendererSurface: UIViewRepresentable {
 #if os(macOS)
 @MainActor final class E2EDelegate: NSObject, NSApplicationDelegate {
     private let host = E2EHost.shared
-    private var appearanceSignal: DispatchSourceSignal?
-    private var laterAppearances = ["light", "custom"][...]
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // SwiftUI restores the frame a previous run left, so each test starts from the sample's default window.
@@ -100,8 +76,7 @@ private struct RendererSurface: UIViewRepresentable {
         // The tests pass paths as arguments, which AppKit would otherwise open as documents in place of the window.
         UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": false])
         NSWindow.allowsAutomaticWindowTabbing = false
-        setAppearance(host.options.cyclesAppearance ? .dark : host.options.appearance)
-        if host.options.cyclesAppearance { host.onFirstOutput = { [weak self] in self?.cycleAppearance() } }
+        setAppearance(host.options.appearance)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -113,30 +88,6 @@ private struct RendererSurface: UIViewRepresentable {
     func applicationWillHide(_ notification: Notification) { host.setRendering(false) }
     func applicationDidUnhide(_ notification: Notification) { host.setRendering(true) }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-
-    /// Reports dark, then steps to light and a custom theme at each SIGUSR1 while the terminal stays attached.
-    /// The capture runner sends each signal once it has checked the step before, and listens for each step on stdout.
-    private func cycleAppearance() {
-        signal(SIGUSR1, SIG_IGN)
-        let source = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
-        source.setEventHandler { [weak self] in
-            MainActor.assumeIsolated { self?.nextAppearance() }
-        }
-        source.activate()
-        appearanceSignal = source
-        report(appearance: "dark")
-    }
-
-    private func nextAppearance() {
-        guard let step = laterAppearances.popFirst() else { return }
-        setAppearance(step == "light" ? .light : .dark)
-        host.theme = step == "custom" ? E2EHost.customTheme : nil
-        report(appearance: step)
-    }
-
-    private func report(appearance step: String) {
-        FileHandle.standardOutput.write(Data("appearance=\(step)\n".utf8))
-    }
 
     private func setAppearance(_ appearance: E2EOptions.Appearance) {
         NSApp.appearance = switch appearance {

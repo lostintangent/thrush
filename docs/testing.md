@@ -90,7 +90,7 @@ The mock server, `bun Tests/E2E/peers/mock-server.ts`, plays a recorded test on 
 | `colors` | A program that asks for the terminal's background, then sets the opposite canvas |
 | `links` | The links an `rg` search and Claude Code's trust prompt send, and the web address `gh browse` prints as plain text |
 
-Pass `--test` and `--appearance system|dark|light` to the app. On Mac, `--cycle-appearance` shows the open window in Dark from its first output and switches it to Light and then a custom palette at each SIGUSR1, so the capture runner sets the pace. On iPhone, `--hide-keyboard` starts with the keyboard dismissed.
+Pass `--test` and `--appearance system|dark|light` to the app. On iPhone, `--hide-keyboard` starts with the keyboard dismissed.
 
 ```sh
 open -n .build/e2e/mac/Thrush.app --args --test editor --appearance light

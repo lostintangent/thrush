@@ -387,9 +387,6 @@ class Phone:
                 # and the launches that follow replace a warm-up app that is still running.
                 print(f"Simulator termination: {error}", file=sys.stderr, flush=True)
 
-    def advance_server(self, action):
-        harness.advance(self.endpoint, action)
-
     def set_appearance(self, style):
         sim("ui", self.device, "appearance", style)
         style_now = sim("ui", self.device, "appearance").stdout.strip()
