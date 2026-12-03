@@ -279,9 +279,13 @@ final class PhoneInteractionTests: XCTestCase {
     }
 
     /// Within a row of the grid's 8-point bottom padding, so no band opens below the last row.
+    private func assertAtBottom(_ frame: CGRect, in container: CGRect, label: String) {
+        XCTAssertGreaterThanOrEqual(container.maxY - frame.maxY, 7.5, label)
+        XCTAssertLessThan(container.maxY - frame.maxY, 8 + frame.height, label)
+    }
+
     private func assertAtBottom(_ element: XCUIElement) throws {
-        XCTAssertGreaterThanOrEqual(app.frame.maxY - element.frame.maxY, 7.5, element.label)
-        XCTAssertLessThan(app.frame.maxY - element.frame.maxY, 8 + element.frame.height, element.label)
+        assertAtBottom(element.frame, in: app.frame, label: element.label)
     }
 
     private func isJustAboveKeys(_ element: XCUIElement) -> Bool {
@@ -291,10 +295,14 @@ final class PhoneInteractionTests: XCTestCase {
         return gap >= 7.5 && gap < 8 + element.frame.height
     }
 
+    private func isAtBottom(_ frame: CGRect, in container: CGRect) -> Bool {
+        let gap = container.maxY - frame.maxY
+        return gap >= 7.5 && gap < 8 + frame.height
+    }
+
     private func isAtBottom(_ element: XCUIElement) -> Bool {
         guard element.exists else { return false }
-        let gap = app.frame.maxY - element.frame.maxY
-        return gap >= 7.5 && gap < 8 + element.frame.height
+        return isAtBottom(element.frame, in: app.frame)
     }
 
     /// Waits until a state the next checks read has held for half a second, or 30 s pass. After a keyboard change
@@ -337,13 +345,14 @@ final class PhoneInteractionTests: XCTestCase {
         }
     }
 
+    private func staticTexts(in element: XCUIElementSnapshot) -> [XCUIElementSnapshot] {
+        (element.elementType == .staticText ? [element] : []) + element.children.flatMap(staticTexts(in:))
+    }
+
     /// The terminal's lines in view from the grid's top down, in one pass over the accessibility tree. Lines span the
     /// grid's columns, wider than any other text, and rows carried above the grid's top are out of view.
     private func lines(from top: CGFloat) throws -> [(label: String, frame: CGRect)] {
-        func texts(_ element: XCUIElementSnapshot) -> [XCUIElementSnapshot] {
-            (element.elementType == .staticText ? [element] : []) + element.children.flatMap(texts)
-        }
-        let all = texts(try app.snapshot())
+        let all = staticTexts(in: try app.snapshot())
         let columns = all.map(\.frame.width).max() ?? 0
         return all.filter { $0.frame.width > columns - 1 && $0.frame.minY >= top - 0.5 }
             .sorted { $0.frame.minY < $1.frame.minY }
@@ -355,7 +364,8 @@ final class PhoneInteractionTests: XCTestCase {
         let wordPoint = transcript.withOffset(CGVector(dx: wrapped.frame.minX + 8,
                                                        dy: wrapped.frame.minY + 8))
         let select = Date.now.timeIntervalSince1970
-        wordPoint.press(forDuration: 0.65)
+        // Outlast transient hosted-simulator stalls over UIKit's 0.5 s long-press timer.
+        wordPoint.press(forDuration: 1.0)
         let selected = app.staticTexts["Selected text"]
         XCTAssertTrue(selected.waitForExistence(timeout: 6))
         XCTAssertEqual(selected.value as? String, "1024")
@@ -402,18 +412,21 @@ final class PhoneInteractionTests: XCTestCase {
         }
         // Terminal lines span the grid's columns, wider than any other text, even where the status bar insets the
         // grid from the window. The log fills the grid down to its prompt.
-        func lastLine() -> XCUIElement? {
-            let texts = app.staticTexts.allElementsBoundByIndex
+        func lastLine() throws -> (label: String, frame: CGRect, container: CGRect)? {
+            let root = try app.snapshot()
+            let texts = staticTexts(in: root)
             let columns = texts.map(\.frame.width).max() ?? 0
-            return texts.filter { $0.frame.width > columns - 1 }.max { $0.frame.maxY < $1.frame.maxY }
+            guard let line = texts.filter({ $0.frame.width > columns - 1 })
+                .max(by: { $0.frame.maxY < $1.frame.maxY }) else { return nil }
+            return (line.label, line.frame, root.frame)
         }
-        settle { lastLine().map(isAtBottom) ?? false }
-        let last = try XCTUnwrap(lastLine(), app.debugDescription)
+        settle { (try? lastLine()).map { isAtBottom($0.frame, in: $0.container) } ?? false }
+        let last = try XCTUnwrap(try lastLine(), app.debugDescription)
         // Below the home indicator's safe area.
-        try assertAtBottom(last)
+        assertAtBottom(last.frame, in: last.container, label: last.label)
         let label = last.label
         app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: last.frame.minX + 8, dy: last.frame.midY)).press(forDuration: 0.65)
+            .withOffset(CGVector(dx: last.frame.minX + 8, dy: last.frame.midY)).press(forDuration: 1.0)
         let selected = app.staticTexts["Selected text"]
         let word = NSPredicate { element, _ in
             guard let value = (element as? XCUIElement)?.value as? String else { return false }
