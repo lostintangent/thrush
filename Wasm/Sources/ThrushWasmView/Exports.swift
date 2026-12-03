@@ -77,7 +77,8 @@ func replay(handle: Int32) -> Int32 {
 // MARK: Input
 
 // Each encodes what a person does under the modes the program set, leaves the bytes for the program in the output
-// buffer and returns their length.
+// buffer and returns their length. What a person types goes to the program from the latest and lets go of the
+// selection, except Shift-Page Up and Shift-Page Down, which page through history and return -1.
 
 /// Encodes a key that types no character, with `modifiers` adding Shift 1, Alt 2 and Control 4. `key` counts Up,
 /// Down, Right, Left, Home, End, Page Up, Page Down, Delete, Enter, Escape, Backspace, Tab and Insert from 0, then
@@ -87,23 +88,23 @@ func key(handle: Int32, key: Int32, modifiers: Int32) -> Int32 {
     let keys: [Terminal.Input.Key] = [.up, .down, .right, .left, .home, .end, .pageUp, .pageDown, .delete, .enter,
                                       .escape, .backspace, .tab, .insert]
     let index = Int(key)
-    return encode(handle, .key(index < keys.count ? keys[index] : .function(index - keys.count + 1),
-                               modifiers: .init(rawValue: UInt8(truncatingIfNeeded: modifiers))))
+    return type(handle, .key(index < keys.count ? keys[index] : .function(index - keys.count + 1),
+                             modifiers: .init(rawValue: UInt8(truncatingIfNeeded: modifiers))))
 }
 
 /// Encodes a chord on the key that types `scalar`, such as Control-C, with `modifiers` as `thrush_key` takes them.
 @_expose(wasm, "thrush_character_key")
 func characterKey(handle: Int32, scalar: Int32, modifiers: Int32) -> Int32 {
     guard let scalar = Unicode.Scalar(UInt32(bitPattern: scalar)) else { return 0 }
-    return encode(handle, .key(.character(Character(scalar)),
-                               modifiers: .init(rawValue: UInt8(truncatingIfNeeded: modifiers))))
+    return type(handle, .key(.character(Character(scalar)),
+                             modifiers: .init(rawValue: UInt8(truncatingIfNeeded: modifiers))))
 }
 
 /// Encodes the first `count` bytes of the input buffer as typed text, or as a paste.
 @_expose(wasm, "thrush_text")
 func text(handle: Int32, count: Int32, paste: Bool) -> Int32 {
     let text = String(decoding: UnsafeBufferPointer(start: input.base, count: Int(count)), as: UTF8.self)
-    return encode(handle, paste ? .paste(text) : .text(text))
+    return type(handle, paste ? .paste(text) : .text(text))
 }
 
 /// Records whether the view has keyboard focus, and encodes the report a program asked for with mode 1004.
@@ -114,6 +115,99 @@ func focus(handle: Int32, focused: Bool) -> Int32 {
 
 private func encode(_ handle: Int32, _ action: Terminal.Input) -> Int32 {
     output.store(terminals[Int(handle)]!.encode(action))
+}
+
+private func type(_ handle: Int32, _ action: Terminal.Input) -> Int32 {
+    let view = views[Int(handle)]
+    if let pages = Viewport.pages(for: action) {
+        view?.viewport.scrollPage(by: pages)
+        return -1
+    }
+    let count = encode(handle, action)
+    if count > 0 { view?.viewport.prepareForInput() }
+    return count
+}
+
+// MARK: Pointer
+
+// A person's mouse at a point on the canvas, in device pixels from its top-left corner. The viewport decides
+// whether the program hears it or the reader selects, as docs/design/README.md describes. Modifiers are those
+// `thrush_key` takes, with 8 for the link modifier, ⌘ on Apple's platforms and Control elsewhere.
+
+/// Hands the viewport what the mouse does: 0 presses `button` the `clicks` time in quick succession, 1 drags it and
+/// 2 releases it, where 0 is the left button, 1 the middle and 2 the right. 3 moves the pointer with no button down,
+/// and 4 rests it where the link modifier changed or the pointer left. Leaves a report for the program in the
+/// output buffer, and returns its length shifted left 5, then 16 while a link is engaged, 8 when the selection or the
+/// engaged link changed, and what follows: 1 a report, 2 a selection, 3 the menu and 4 opening a link.
+@_expose(wasm, "thrush_pointer")
+func pointer(handle: Int32, event: Int32, button: Int32, clicks: Int32, modifiers: Int32, x: Double,
+             y: Double) -> Int32 {
+    let flags = UInt8(truncatingIfNeeded: modifiers)
+    let (modifiers, linkModifier) = (Terminal.Input.Modifiers(rawValue: flags & 7), flags & 8 != 0)
+    let button: Terminal.Input.Pointer.Button = button == 0 ? .left : button == 1 ? .middle : .right
+    return withViewport(handle) { viewport in
+        let before = (viewport.selection, viewport.engagedLink)
+        var outcome = Viewport.PointerOutcome.none
+        switch event {
+        case 0: outcome = viewport.press(button, clicks: Int(clicks), modifiers: modifiers,
+                                         linkModifier: linkModifier, at: (x, y))
+        case 1: outcome = viewport.drag(button, modifiers: modifiers, at: (x, y))
+        case 2: outcome = viewport.release(button, modifiers: modifiers, linkModifier: linkModifier, at: (x, y))
+        default:
+            viewport.engageLink(at: (x, y), linkModifier: linkModifier)
+            if event == 3 { outcome = viewport.hover(modifiers: modifiers, at: (x, y)) }
+        }
+        var result: Int32 = (viewport.engagedLink == nil ? 0 : 16)
+            | (before == (viewport.selection, viewport.engagedLink) ? 0 : 8)
+        switch outcome {
+        case .report(let pointer): result |= encode(handle, .pointer(pointer)) << 5 | 1
+        case .select: result |= 2
+        case .menu: result |= 3
+        case .open: result |= 4
+        case .none, .click: break
+        }
+        return result
+    } ?? 0
+}
+
+/// A wheel turns `distance` device pixels toward newer lines at a point, with `modifiers` as `thrush_key` takes
+/// them. A turn that begins on the screen while the program takes scrolling goes to the program until the scroll
+/// ends, and leaves its steps for the program in the output buffer and returns their length. Otherwise it returns -1,
+/// and the page's scroller takes the scroll.
+@_expose(wasm, "thrush_wheel")
+func wheel(handle: Int32, distance: Int32, modifiers: Int32, x: Double, y: Double) -> Int32 {
+    let modifiers = Terminal.Input.Modifiers(rawValue: UInt8(truncatingIfNeeded: modifiers))
+    return withViewport(handle) { viewport in
+        let joins = viewport.isScrolling
+        viewport.beginScroll(toward: Int(distance), programTakesScrolling: viewport.programTakesScrolling
+            && !modifiers.contains(.shift))
+        guard viewport.passes else {
+            if !joins { viewport.endScroll() }
+            return -1
+        }
+        let rows = viewport.pass(Int(distance))
+        var bytes: [UInt8] = []
+        for step in viewport.wheel(rows, modifiers: modifiers, at: (x, y)) {
+            bytes += terminals[Int(handle)]!.encode(.pointer(step))
+        }
+        return output.store(bytes)
+    } ?? -1
+}
+
+/// Leaves the selected text in the output buffer as UTF-8, and returns its length, which is 0 with no selection.
+@_expose(wasm, "thrush_selected_text")
+func selectedText(handle: Int32) -> Int32 {
+    withViewport(handle) { viewport in
+        guard let selection = viewport.selection, let source = viewport.source else { return 0 }
+        return output.store(Array(source.text(in: selection).utf8))
+    } ?? 0
+}
+
+/// Works on a view's viewport in place. Reading a member that doesn't change it straight from the view copies the
+/// whole viewport first.
+private func withViewport(_ handle: Int32, _ body: (inout Viewport) -> Int32) -> Int32? {
+    guard let view = views[Int(handle)] else { return nil }
+    return body(&view.viewport)
 }
 
 // MARK: Drawing
@@ -305,10 +399,11 @@ private final class View {
     /// The drawing at the viewport's position, packed into words for JavaScript. Floats are their bit patterns,
     /// and text is UTF-8, padded with zeros to a whole word.
     ///
-    /// It starts with 11 words: flags, where 1 means the color table follows, 2 that the cursor draws and 4
+    /// It starts with 13 words: flags, where 1 means the color table follows, 2 that the cursor draws and 4
     /// that a row blinks, then the clip's top and bottom, the first new glyph number and how many there are,
-    /// how many rows follow, the cursor's top as a float and its quad count, the position, the latest and the
-    /// opacity blinking text draws at, as a float.
+    /// how many rows follow, the cursor's top as a float and its quad count, the position, the latest, the
+    /// opacity blinking text draws at, and the left and top of the cursor's cell, all three as floats. The cell's
+    /// are NaN while its row isn't shown, and it's there whether or not the cursor draws.
     /// Then come the color table's 262 `0xrrggbb` words, each row's id, top as a float, quad count and quads,
     /// the cursor's quads and each new glyph's key. A quad is `Quad`'s 8 fields in order. A kept row's quad
     /// count is `0xffffffff`, and it draws the quads it last had. A key starts with its kind, 0 for text and 1
@@ -326,10 +421,16 @@ private final class View {
         var words: [UInt32] = []
         words.reserveCapacity(16 + drawing.rows.count * 3)
         let flags = (drawing.colors == nil ? 0 : 1) | (drawing.cursor == nil ? 0 : 2) | (drawing.blinks ? 4 : 0)
+        var cell = (x: Float.nan, y: Float.nan)
+        if let shown = viewport.shown, shown.rows.indices.contains(shown.cursorRow) {
+            cell = (metrics.x(min(shown.cursorColumn, shown.size.columns - 1)),
+                    metrics.y(shown.cursorRow) - Float(viewport.part))
+        }
         words += [UInt32(flags), UInt32(drawing.clip.lowerBound), UInt32(drawing.clip.upperBound),
                   drawing.glyphs.lowerBound, UInt32(drawing.glyphs.count), UInt32(drawing.rows.count),
                   (drawing.cursor?.top ?? 0).bitPattern, UInt32(drawing.cursor?.quads.count ?? 0),
-                  UInt32(viewport.position), UInt32(viewport.latest), drawing.blinkOpacity.bitPattern]
+                  UInt32(viewport.position), UInt32(viewport.latest), drawing.blinkOpacity.bitPattern,
+                  cell.x.bitPattern, cell.y.bitPattern]
         for color in drawing.colors ?? [] {
             words.append(UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue))
         }

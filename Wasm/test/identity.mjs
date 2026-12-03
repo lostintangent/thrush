@@ -164,6 +164,19 @@ for (const capture of captures) {
     thrush.thrush_end_scroll(terminal);
     draw(terminal);
     thrush.thrush_scroll_to_latest(terminal);
+    at = `${capture.path} pointing`;
+    // A double click and a drag select by word, or reach a program that tracks the pointer, then a wheel turns.
+    for (const [event, x, y] of [
+        [0, 100, 100],
+        [1, 400, 300],
+        [2, 400, 300],
+    ]) {
+        record(thrush.thrush_pointer(terminal, event, 0, 2, 0, x, y) >> 5);
+    }
+    record(thrush.thrush_selected_text(terminal));
+    draw(terminal);
+    record(Math.max(0, thrush.thrush_wheel(terminal, -200, 0, 100, 100)));
+    thrush.thrush_end_scroll(terminal);
     at = `${capture.path} taking input`;
     for (const [number, modifiers] of keys) record(thrush.thrush_key(terminal, number, modifiers));
     for (const [scalar, modifiers] of characterKeys) {

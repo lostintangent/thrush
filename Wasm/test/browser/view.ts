@@ -1,7 +1,8 @@
 // Checks the package's TerminalView in a page as an app uses it. The view fits its element, sends the program what a
 // person types, pastes and focuses, follows the theme, keeps focus as it moves to another element, and starts over
-// when it's reset. Its history scrolls, and a reader keeps their place through output and a reset with a replay.
-// The bytes each check expects come from the xterm and kitty keyboard protocols.
+// when it's reset. Its history scrolls, and a reader keeps their place through output and a reset with a replay. A
+// person selects and copies with the mouse, unless the program takes it, and composes text at the cursor. The bytes
+// each check expects come from the xterm and kitty keyboard protocols.
 
 import type { Browser, Page } from "playwright-core";
 import type { Terminal } from "../../src/core.ts";
@@ -15,6 +16,10 @@ declare global {
         mirror: Terminal;
         /** The views the checks made, with the input each sent and the grids it fit, by name. */
         views: Record<string, { view: TerminalView; sent: string[]; fits: [number, number][] }>;
+        /** The text the last copy put on the clipboard. */
+        copied: string;
+        /** What each menu's Copy would copy, or null where the view cancelled the menu. */
+        menus: (string | null)[];
     }
 }
 
@@ -279,6 +284,140 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         await scroll(-3);
         await both(`\r\n${lines(rows * 4 + 1, rows * 5)}`);
         expect("a view scrolled to just short of the latest as output arrives", await atLatest(), true);
+
+        // A person selects with the mouse, a word or a line with more clicks, and copies with ⌘C or the menu.
+        await tab.evaluate(() => window.views.main!.view.reset());
+        await write(
+            `${lines(1, rows * 2)}\x1b[H\x1b[2Khello world\r\n\x1b[2Ksee https://example.com/a here\r\n\x1b[2K`,
+        );
+        /** Where the main view's textarea sits, on the cursor's cell, in the page's CSS pixels. */
+        const textarea = async () => {
+            await settled();
+            return tab.evaluate(() => {
+                const { left, top } = document.querySelector("#second textarea")!.getBoundingClientRect();
+                return [left, top] as const;
+            });
+        };
+        const [left, bottom] = await textarea();
+        await write("\x1b[1;11H");
+        const [right, top] = await textarea();
+        await write("\x1b[3;1H");
+        /** The point `rows` and `columns` of cells from the top-left of the grid, in the page's CSS pixels. */
+        const at = (rows: number, columns: number) =>
+            [left + ((right - left) / 10) * columns, top + ((bottom - top) / 2) * rows] as const;
+        /** How many rows the main view sits above the latest. */
+        const above = () =>
+            tab.evaluate(
+                (height) => {
+                    const scroller = document.querySelector("#second > div > div")!;
+                    return Math.round((scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop) / height);
+                },
+                (bottom - top) / 2,
+            );
+        /** What ⌘C copies. */
+        const copied = async () => {
+            await tab.evaluate(() => {
+                window.copied = "";
+                document.addEventListener(
+                    "copy",
+                    (event) => (window.copied = event.clipboardData!.getData("text/plain")),
+                    { once: true },
+                );
+            });
+            await tab.keyboard.press("Meta+c");
+            return tab.evaluate(() => window.copied);
+        };
+        /** Whether the main view sent `step` one or more times, and nothing else, since `sent` last asked. */
+        const steps = async (step: string) => {
+            const text = await sent();
+            return text.length > 0 && !text.replaceAll(step, "");
+        };
+        // The browser builds its menu from what's under the pointer once the menu's event is done.
+        await tab.evaluate(() => {
+            window.menus = [];
+            document.addEventListener("contextmenu", (event) => {
+                const textarea = document.querySelector("#second textarea") as HTMLTextAreaElement;
+                const { value, selectionStart, selectionEnd } = textarea;
+                const under = document.elementFromPoint(event.clientX, event.clientY) === textarea;
+                window.menus.push(
+                    event.defaultPrevented ? null : under ? value.slice(selectionStart, selectionEnd) : "",
+                );
+            });
+        });
+        await tab.mouse.move(...at(0.5, 0.2));
+        await tab.mouse.down();
+        await tab.mouse.move(...at(0.5, 4.8), { steps: 4 });
+        await tab.mouse.up();
+        expect("dragging across a word", await copied(), "hello");
+        await tab.mouse.dblclick(...at(0.5, 8.5));
+        expect("double-clicking a word", await copied(), "world");
+        await tab.mouse.click(...at(0.5, 2.5), { clickCount: 3 });
+        expect("triple-clicking a line", await copied(), "hello world");
+        await tab.mouse.click(...at(1.5, 2.5), { button: "right" });
+        expect("the menu's Copy", await tab.evaluate(() => window.menus.splice(0)), ["hello world"]);
+        await tab.keyboard.type("x");
+        expect("typing lets go of the selection", [await sent(), await copied()], ["x", ""]);
+
+        // The link under the pointer engages while ⌘ is held, and the pointing hand shows it.
+        const pointer = () => tab.evaluate(() => (document.querySelector("#second > div") as HTMLElement).style.cursor);
+        await tab.mouse.move(...at(1.5, 10.5));
+        await tab.keyboard.down("Meta");
+        const engaged = await pointer();
+        await tab.keyboard.up("Meta");
+        expect("holding ⌘ over a link, then letting go", [engaged, await pointer()], ["pointer", "text"]);
+
+        // Shift-Page Up and Shift-Page Down page through history, and a wheel scrolls it, without the program.
+        await tab.keyboard.press("Shift+PageUp");
+        await settled();
+        const paged = await above();
+        await tab.keyboard.press("Shift+PageDown");
+        await settled();
+        expect("paging up and down through history", [await sent(), paged, await above()], ["", rows - 1, 0]);
+        const ended = tab.evaluate(
+            () =>
+                new Promise((done) =>
+                    document.querySelector("#second > div > div")!.addEventListener("scrollend", done, { once: true }),
+                ),
+        );
+        await tab.mouse.wheel(0, -200);
+        await ended;
+        expect("a wheel on the screen", [await sent(), (await above()) > 0], ["", true]);
+        await tab.keyboard.type("x");
+        expect("typing after the wheel", [await sent(), await atLatest()], ["x", true]);
+
+        // A program that reports the mouse takes a press, the menu's and a wheel's, and a full-screen program takes
+        // the wheel as arrow keys. The view takes the program's modes as it draws.
+        await write("\x1b[?1000h\x1b[?1006h");
+        await settled();
+        await tab.mouse.click(...at(0.5, 2.5));
+        await tab.mouse.click(...at(0.5, 2.5), { button: "right" });
+        expect(
+            "clicking and right-clicking under mode 1000",
+            [await sent(), await tab.evaluate(() => window.menus.splice(0))],
+            ["\x1b[<0;3;1M\x1b[<0;3;1m\x1b[<2;3;1M\x1b[<2;3;1m", [null]],
+        );
+        await tab.mouse.wheel(0, -100);
+        await settled();
+        expect("a wheel under mode 1000", [await steps("\x1b[<64;3;1M"), await above()], [true, 0]);
+        // A scroll ends once the wheel rests a moment.
+        await write("\x1b[?1000l\x1b[?1049h");
+        await new Promise((done) => setTimeout(done, 200));
+        await tab.mouse.wheel(0, -100);
+        expect("a wheel on the alternate screen", await steps("\x1b[A"), true);
+        await write("\x1b[?1049l\x1b[?1006l");
+
+        // A composition shows at the cursor as it's composed, and goes to the program once it's done.
+        const composed = await tab.evaluate(() => {
+            const textarea = document.querySelector("#second textarea") as HTMLTextAreaElement;
+            textarea.dispatchEvent(new CompositionEvent("compositionstart"));
+            textarea.value = "にほん";
+            textarea.dispatchEvent(new InputEvent("input", { data: "にほん", isComposing: true }));
+            const shown = [textarea.style.opacity, textarea.getBoundingClientRect().left];
+            textarea.value = "日本";
+            textarea.dispatchEvent(new CompositionEvent("compositionend", { data: "日本" }));
+            return [...shown, textarea.style.opacity];
+        });
+        expect("composing at the cursor", [...composed, await sent()], ["1", left, "0", "日本"]);
 
         await tab.evaluate(() => window.views.fresh!.view.dispose());
         const disposed = await tab.evaluate(() => {

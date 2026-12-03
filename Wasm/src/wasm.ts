@@ -54,6 +54,17 @@ export interface ViewExports extends Exports {
     thrush_character_key(handle: number, scalar: number, modifiers: number): number;
     thrush_text(handle: number, count: number, paste: number): number;
     thrush_focus(handle: number, focused: number): number;
+    thrush_pointer(
+        handle: number,
+        event: number,
+        button: number,
+        clicks: number,
+        modifiers: number,
+        x: number,
+        y: number,
+    ): number;
+    thrush_wheel(handle: number, distance: number, modifiers: number, x: number, y: number): number;
+    thrush_selected_text(handle: number): number;
 }
 
 /** Starts an instance of a module. */

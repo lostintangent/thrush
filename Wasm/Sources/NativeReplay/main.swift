@@ -107,6 +107,14 @@ for path in CommandLine.arguments.dropFirst() {
     endScroll(handle: terminal)
     draw(terminal)
     scrollToLatest(handle: terminal)
+    // A double click and a drag select by word, or reach a program that tracks the pointer, then a wheel turns.
+    for (event, x, y) in [(0, 100.0, 100.0), (1, 400, 300), (2, 400, 300)] as [(Int32, Double, Double)] {
+        record(pointer(handle: terminal, event: event, button: 0, clicks: 2, modifiers: 0, x: x, y: y) >> 5)
+    }
+    record(selectedText(handle: terminal))
+    draw(terminal)
+    record(max(0, wheel(handle: terminal, distance: -200, modifiers: 0, x: 100, y: 100)))
+    endScroll(handle: terminal)
     for (number, modifiers) in keys { record(key(handle: terminal, key: number, modifiers: modifiers)) }
     for (scalar, modifiers) in characterKeys {
         record(characterKey(handle: terminal, scalar: scalar, modifiers: modifiers))

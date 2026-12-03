@@ -14,6 +14,8 @@ export interface Layout {
     /** The canvas the terminal's grid takes. */
     width: number;
     height: number;
+    /** How tall each row is. */
+    rowHeight: number;
 }
 
 /** Where a drawing sits in the terminal's lines, in device pixels from the oldest line's top. */
@@ -22,6 +24,8 @@ export interface Place {
     position: number;
     /** Where the canvas's top shows the newest output. */
     latest: number;
+    /** The top left of the cursor's cell on the canvas, which is NaN while its row isn't shown. */
+    cursor: { x: number; y: number };
 }
 
 const vertexShader = `#version 300 es
@@ -180,7 +184,7 @@ export class Renderer {
             boxStroke: record[6]!,
         };
         this.line = [floats[8]!, floats[9]!, floats[7]!, floats[10]!];
-        return { columns: record[0]!, rows: record[1]!, width: record[2]!, height: record[3]! };
+        return { columns: record[0]!, rows: record[1]!, width: record[2]!, height: record[3]!, rowHeight: record[4]! };
     }
 
     /**
@@ -202,9 +206,9 @@ export class Renderer {
         const [flags, clipTop, clipBottom, firstGlyph, glyphCount, rowCount] = drawing;
         const cursorTop = floats[6]!,
             cursorCount = drawing[7]!,
-            place = { position: drawing[8]!, latest: drawing[9]! },
+            place = { position: drawing[8]!, latest: drawing[9]!, cursor: { x: floats[11]!, y: floats[12]! } },
             opacity = floats[10]!;
-        let at = 11;
+        let at = 13;
         if (flags! & 1) {
             const table = new Uint8Array(262 * 4);
             for (let index = 0; index < 262; index++) {

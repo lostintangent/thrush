@@ -8,12 +8,15 @@ import { type Place, Renderer } from "./view/renderer.ts";
 
 const core = start<ViewExports>(await WebAssembly.compileStreaming(fetch(new URL("./thrush.wasm", import.meta.url))));
 const encoder = new TextEncoder();
+const decoder = new TextDecoder();
 const dark = matchMedia("(prefers-color-scheme: dark)");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 // Safari says when a scroll ends from 26.2.
 const scrollsEnd = "onscrollend" in HTMLElement.prototype;
 // Option types characters on Apple's platforms, where Alt sends Escape elsewhere.
 const apple = /Mac|iPhone|iPad/.test(navigator.platform);
+// Holding it over a link engages the link, and a click on it opens the link.
+const linkKey = apple ? "Meta" : "Control";
 /** The keys that type no character, in the order thrush_key counts them. */
 const keys = [
     ...["ArrowUp", "ArrowDown", "ArrowRight", "ArrowLeft", "Home", "End", "PageUp", "PageDown", "Delete", "Enter"],
@@ -80,7 +83,8 @@ export class TerminalView {
     #pixels = { width: 0, height: 0, scale: 1 };
     #fits = { columns: 0, rows: 0 };
     /** Where the last drawing sat. */
-    #place: Place = { position: 0, latest: 0 };
+    #place: Place = { position: 0, latest: 0, cursor: { x: NaN, y: NaN } };
+    #rowHeight = 0;
     /** The scroller's offset as the view last left it or took it, so a scroll event that reports it moved nothing. */
     #top = 0;
     /** Whether the scroller is carrying a scroll that stopped near the latest the rest of the way. */
@@ -88,6 +92,13 @@ export class TerminalView {
     #focused = false;
     #moving = false;
     #composing = false;
+    /** The last mouse event over the view, where the pointer rests. */
+    #over: MouseEvent | undefined;
+    /** Whether a press in the view holds a button, and whether it was a Control-click, the secondary click on Apple's platforms. */
+    #pressing = false;
+    #controlClick = false;
+    /** Whether the program took the last press, and with it the menu. */
+    #reported = false;
     #frame = 0;
     #timer: ReturnType<typeof setTimeout> | undefined;
     #ending: ReturnType<typeof setTimeout> | undefined;
@@ -110,9 +121,12 @@ export class TerminalView {
         scroller.tabIndex = -1;
         canvas.style.cssText = "position: sticky; top: 0; display: block; width: 100%; height: 100%";
         this.#extent.style.cssText = "width: 1px; height: 0";
+        // The textarea sits on the cursor's cell, where the system shows a composition's candidates, and shows the
+        // composition there over the grid.
         textarea.style.cssText =
             "position: absolute; left: 0; top: 0; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; " +
-            "opacity: 0; resize: none; overflow: hidden; caret-color: transparent; outline: none";
+            "opacity: 0; resize: none; overflow: hidden; white-space: pre; caret-color: transparent; outline: none; " +
+            `font: ${css(this.#font, 1)}`;
         for (const name of ["autocapitalize", "autocomplete", "autocorrect"]) textarea.setAttribute(name, "off");
         textarea.spellcheck = false;
         scroller.append(canvas, this.#extent);
@@ -120,28 +134,89 @@ export class TerminalView {
         this.#renderer = new Renderer(core, this.#handle, canvas, this.#font);
         this.#applyTheme(options.theme);
 
+        element.addEventListener("mousedown", (event) => this.#press(event), { signal });
         element.addEventListener(
-            "mousedown",
+            "mousemove",
             (event) => {
-                // A press on the scroll bar drags it.
-                if (event.target === scroller) return;
-                event.preventDefault();
-                textarea.focus({ preventScroll: true });
+                this.#over = event;
+                if (!event.buttons) this.#pointer(3, event);
             },
             { signal },
         );
+        element.addEventListener(
+            "mouseleave",
+            (event) => {
+                this.#pointer(4, event);
+                this.#over = undefined;
+            },
+            { signal },
+        );
+        // A drag goes on outside the view, until its buttons come up.
+        window.addEventListener(
+            "mousemove",
+            (event) => {
+                const { buttons } = event;
+                if (this.#pressing && buttons) this.#pointer(1, event, buttons & 1 ? 0 : buttons & 4 ? 1 : 2);
+            },
+            { signal },
+        );
+        window.addEventListener(
+            "mouseup",
+            (event) => {
+                if (!this.#pressing) return;
+                this.#pointer(2, event, event.button);
+                this.#pressing = event.buttons !== 0;
+            },
+            { signal },
+        );
+        // The link modifier engages the link under a resting pointer, even while another view has focus.
+        for (const type of ["keydown", "keyup"] as const) {
+            window.addEventListener(type, (event) => event.key === linkKey && this.#over && this.#pointer(4, event), {
+                signal,
+            });
+        }
+        window.addEventListener("blur", () => this.#over && this.#pointer(4, new KeyboardEvent("keyup")), { signal });
+        element.addEventListener("contextmenu", (event) => this.#menu(event), { signal });
+        element.addEventListener("wheel", (event) => this.#wheel(event), { signal });
         // The scroller takes focus from a press on its scroll bar, and passes it on, so keys still reach the program.
         scroller.addEventListener("focus", () => textarea.focus({ preventScroll: true }), { signal });
         scroller.addEventListener("scroll", () => this.#scrolled(), { signal });
         if (scrollsEnd) scroller.addEventListener("scrollend", () => this.#scrollEnded(), { signal });
-        // A person who scrolls while the scroller carries a scroll to the latest takes it over.
-        for (const type of ["wheel", "pointerdown"]) {
-            scroller.addEventListener(type, () => (this.#resting = false), { passive: true, signal });
-        }
+        // A person who scrolls while the scroller carries a scroll to the latest takes it over, as a wheel does.
+        scroller.addEventListener("pointerdown", () => (this.#resting = false), { passive: true, signal });
         textarea.addEventListener("keydown", (event) => this.#key(event), { signal });
-        textarea.addEventListener("compositionstart", () => (this.#composing = true), { signal });
-        textarea.addEventListener("compositionend", () => this.#takeText(), { signal });
-        textarea.addEventListener("input", () => this.#composing || this.#takeText(), { signal });
+        textarea.addEventListener(
+            "compositionstart",
+            () => {
+                this.#composing = true;
+                this.#placeTextarea();
+            },
+            { signal },
+        );
+        textarea.addEventListener(
+            "compositionend",
+            () => {
+                this.#takeText();
+                this.#placeTextarea();
+            },
+            { signal },
+        );
+        textarea.addEventListener("input", () => (this.#composing ? this.#placeTextarea() : this.#takeText()), {
+            signal,
+        });
+        // Safari and Chrome offer Copy with nothing selected in the textarea only when its beforecopy is cancelled.
+        for (const type of ["beforecopy", "copy"]) {
+            textarea.addEventListener(
+                type,
+                (event) => {
+                    const text = this.#selectedText();
+                    if (!text) return;
+                    event.preventDefault();
+                    (event as ClipboardEvent).clipboardData?.setData("text/plain", text);
+                },
+                { signal },
+            );
+        }
         textarea.addEventListener(
             "paste",
             (event) => {
@@ -294,7 +369,9 @@ export class TerminalView {
         if (!width || !height) return;
         if (this.#canvas.width !== width) this.#canvas.width = width;
         if (this.#canvas.height !== height) this.#canvas.height = height;
-        const { columns, rows } = this.#renderer.layout(width, height, scale);
+        const { columns, rows, rowHeight } = this.#renderer.layout(width, height, scale);
+        this.#rowHeight = rowHeight;
+        this.#textarea.style.height = this.#textarea.style.lineHeight = `${rowHeight / scale}px`;
         if (columns !== this.#fits.columns || rows !== this.#fits.rows) {
             this.#fits = { columns, rows };
             if (this.#options.onFit) this.#options.onFit(columns, rows);
@@ -322,6 +399,7 @@ export class TerminalView {
             const height = `${place.latest / this.#pixels.scale}px`;
             if (this.#extent.style.height !== height) this.#extent.style.height = height;
             this.#follow(place.position);
+            this.#placeTextarea();
         }
         this.#schedule(time);
     }
@@ -353,11 +431,28 @@ export class TerminalView {
         this.#top = top;
         core.thrush_scroll_to(this.#handle, Math.round(top * this.#pixels.scale));
         this.#requestFrame();
-        // Without scrollend, a scroll ends once it rests a moment.
-        if (!scrollsEnd) {
-            clearTimeout(this.#ending);
-            this.#ending = setTimeout(() => this.#scrollEnded(), 150);
-        }
+        if (!scrollsEnd) this.#endSoon();
+    }
+
+    /** Ends a scroll once it rests a moment, where the browser doesn't say when it ends. */
+    #endSoon() {
+        clearTimeout(this.#ending);
+        this.#ending = setTimeout(() => this.#scrollEnded(), 150);
+    }
+
+    /** A wheel that begins on the screen while the program takes scrolling turns into input until the scroll ends. */
+    #wheel(event: WheelEvent) {
+        this.#resting = false;
+        // A trackpad's pinch comes as a wheel with Control, and zooms the page.
+        if (event.ctrlKey) return;
+        const { deltaY, deltaMode } = event,
+            { x, y } = this.#point(event);
+        const distance = Math.round(deltaY * (deltaMode ? this.#rowHeight : this.#pixels.scale));
+        const count = core.thrush_wheel(this.#handle, distance, modifiers(event), x, y);
+        if (count < 0) return;
+        event.preventDefault();
+        this.#send(count);
+        this.#endSoon();
     }
 
     /**
@@ -391,29 +486,39 @@ export class TerminalView {
         }
         this.#theme = theme;
         this.#scroller.style.colorScheme = isDark(colors[1]!) ? "dark" : "light";
+        this.#textarea.style.color = hex(colors[0]!);
+        this.#textarea.style.background = hex(colors[1]!);
         input(core, new Uint8Array(colors.buffer));
         this.#send(core.thrush_theme(this.#handle));
         this.#requestFrame();
     }
 
     #key(event: KeyboardEvent) {
-        if (event.isComposing || this.#composing || event.keyCode === 229 || event.metaKey) return;
-        const { key, shiftKey, altKey, ctrlKey } = event;
-        const modifiers = (shiftKey ? 1 : 0) | (altKey ? 2 : 0) | (ctrlKey ? 4 : 0);
+        if (event.isComposing || this.#composing) return;
+        // The menu leaves the selected text in the textarea, which a key that types would add to.
+        if (this.#textarea.value) this.#textarea.value = "";
+        if (event.keyCode === 229 || event.metaKey) return;
+        const { key, altKey, ctrlKey } = event;
         const named = keys.indexOf(key);
         let count: number;
         if (named >= 0) {
-            count = core.thrush_key(this.#handle, named, modifiers);
+            count = core.thrush_key(this.#handle, named, modifiers(event));
         } else {
             // A character arrives as text, unless Control, or Alt where it doesn't type characters, makes its key a
             // chord. Some keyboards type characters with AltGr, which holds both.
             const chord = (ctrlKey || (altKey && !apple)) && !event.getModifierState("AltGraph");
             if (!chord || [...key].length !== 1) return;
-            count = core.thrush_character_key(this.#handle, key.codePointAt(0)!, modifiers);
+            count = core.thrush_character_key(this.#handle, key.codePointAt(0)!, modifiers(event));
         }
         if (!count) return;
         event.preventDefault();
-        this.#typed(count);
+        // Shift-Page Up and Shift-Page Down page through history.
+        if (count < 0) {
+            this.#resting = false;
+            this.#requestFrame();
+        } else {
+            this.#typed(count);
+        }
     }
 
     /** Sends the text the textarea took, which waits for a composition to end. */
@@ -430,15 +535,100 @@ export class TerminalView {
         this.#typed(core.thrush_text(this.#handle, bytes.length, paste ? 1 : 0));
     }
 
-    /** Goes to the latest, ending any scroll, then sends a person's input and shows a blinking cursor again. */
+    /**
+     * Sends a person's input, which took the view to the latest and let go of the selection, and shows a blinking
+     * cursor again.
+     */
     #typed(count: number) {
-        core.thrush_scroll_to_latest(this.#handle);
         this.#resting = false;
-        if (this.#follow(this.#place.latest)) this.#requestFrame();
+        this.#follow(this.#place.latest);
         this.#send(count);
-        const time = performance.now() / 1000;
-        if (core.thrush_restart_cursor_blink(this.#handle, time)) this.#requestFrame();
-        else this.#schedule(time);
+        core.thrush_restart_cursor_blink(this.#handle, performance.now() / 1000);
+        this.#requestFrame();
+    }
+
+    /** A press in the view focuses it, unless it holds a link down. A press on the scroll bar drags it. */
+    #press(event: MouseEvent) {
+        if (event.target === this.#scroller || event.button > 2) return;
+        event.preventDefault();
+        this.#pressing = true;
+        this.#controlClick = apple && event.button === 0 && event.ctrlKey;
+        const result = this.#pointer(0, event, event.button);
+        this.#reported = (result & 7) === 1;
+        if ((result & 7) === 0 && result & 16) return;
+        this.#textarea.focus({ preventScroll: true });
+    }
+
+    /**
+     * Hands the core what the mouse does, as thrush_pointer takes it, with the point and modifiers of `event`, or of
+     * the resting pointer for a key's. Draws what it changed, shows the pointing hand while a link is engaged, and sends
+     * any report to the program.
+     */
+    #pointer(type: number, event: MouseEvent | KeyboardEvent, button = 0): number {
+        const at = event instanceof MouseEvent ? event : this.#over;
+        if (!at) return 0;
+        const { x, y } = this.#point(at);
+        // A Control-click's button is the secondary one until it comes up, and the Control that made it isn't held.
+        const secondary = button === 0 && this.#pressing && this.#controlClick;
+        const result = core.thrush_pointer(
+            this.#handle,
+            type,
+            secondary ? 2 : button,
+            event.detail,
+            (modifiers(event) & (secondary ? ~4 : ~0)) | (event.getModifierState(linkKey) ? 8 : 0),
+            x,
+            y,
+        );
+        if (result & 8) this.#requestFrame();
+        const cursor = result & 16 ? "pointer" : "text";
+        if (this.#element.style.cursor !== cursor) this.#element.style.cursor = cursor;
+        this.#send(result >> 5);
+        return result;
+    }
+
+    /** Where a mouse event is on the canvas, in device pixels. */
+    #point(event: MouseEvent) {
+        const box = this.#canvas.getBoundingClientRect(),
+            scale = this.#pixels.scale;
+        return { x: (event.clientX - box.left) * scale, y: (event.clientY - box.top) * scale };
+    }
+
+    /**
+     * The browser's menu, unless the program took the press. It edits the textarea under the pointer, which holds the
+     * selected text, so its Copy copies the selection.
+     */
+    #menu(event: MouseEvent) {
+        if (this.#reported) return event.preventDefault();
+        const textarea = this.#textarea,
+            box = this.#canvas.getBoundingClientRect();
+        textarea.value = this.#selectedText();
+        textarea.select();
+        textarea.style.transform = `translate(${event.clientX - box.left - 0.5}px, ${event.clientY - box.top - 0.5}px)`;
+    }
+
+    #selectedText(): string {
+        const count = core.thrush_selected_text(this.#handle);
+        return count ? decoder.decode(output(core, count)) : "";
+    }
+
+    /**
+     * Keeps the textarea on the cursor's cell, where the system shows a composition's candidates. A composition
+     * shows there over the grid, as wide as its text, within the view.
+     */
+    #placeTextarea() {
+        const { x, y } = this.#place.cursor,
+            scale = this.#pixels.scale,
+            textarea = this.#textarea;
+        if (Number.isNaN(x)) return;
+        const viewWidth = this.#pixels.width / scale;
+        let width = 1;
+        if (this.#composing) {
+            painter.font = css(this.#font, 1);
+            width = Math.min(viewWidth, Math.ceil(painter.measureText(textarea.value).width) + 1);
+        }
+        textarea.style.width = `${width}px`;
+        textarea.style.opacity = this.#composing ? "1" : "0";
+        textarea.style.transform = `translate(${Math.max(0, Math.min(x / scale, viewWidth - width))}px, ${y / scale}px)`;
     }
 
     #focus(focused: boolean) {
@@ -453,6 +643,16 @@ export class TerminalView {
     #send(count: number) {
         if (count) this.#options.onInput(output(core, count));
     }
+}
+
+/** The modifiers of an event as the core takes them: Shift 1, Alt 2 and Control 4. */
+function modifiers(event: MouseEvent | KeyboardEvent): number {
+    return (event.shiftKey ? 1 : 0) | (event.altKey ? 2 : 0) | (event.ctrlKey ? 4 : 0);
+}
+
+/** A color, `0xrrggbb`, in CSS. */
+function hex(color: number): string {
+    return `#${color.toString(16).padStart(6, "0")}`;
 }
 
 /** Whether white text reads better than black on a color, `0xrrggbb`, as the core decides a theme's appearance. */
