@@ -202,16 +202,20 @@ def collect_capture(marker, output, platform, target, *, require_keyboard=False)
         raise ValueError(f"invalid screenshot request in {marker}")
     image = image_path(output, marker, request["name"])
     raw = output / (marker.stem + "-framebuffer.png")
-    deadline = time.monotonic() + 160
+    # The deadline measures Thrush, so it leaves out a screenshot the Mac hung on and took again.
+    deadline = harness.clock() + 160
     error = "No native image received"
+    retry = True
     with (output / "capture.log").open("ab") as log:
-        while time.monotonic() < deadline:
-            remaining = deadline - time.monotonic()
+        while harness.clock() < deadline:
             try:
                 if platform == "mac":
                     harness.capture(int(target), raw)
                 else:
-                    simulator.screenshot(target, raw, timeout=min(75, remaining))
+                    stalled = harness.stalled
+                    # One hung screenshot is taken again, and a second hang in the same checkpoint fails.
+                    simulator.screenshot(target, raw, timeout=75, retry=retry)
+                    retry = retry and harness.stalled == stalled
                 with raw.open("rb") as stream:
                     header = stream.read(24)
                 if header[:8] != b"\x89PNG\r\n\x1a\n":
@@ -227,6 +231,8 @@ def collect_capture(marker, output, platform, target, *, require_keyboard=False)
                     verify.append("--require-keyboard")
                 subprocess.run(verify, check=True, stdout=log, stderr=subprocess.STDOUT, timeout=15)
                 break
+            except simulator.Hung:
+                raise
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
                 error = str(exc)
                 log.write((error + "\n").encode())
@@ -399,7 +405,7 @@ def run_workflow(name, upstream, work, env, app_executable, output, appearance, 
                             simulator.keep_app_log(device, output / "system.log")
                     if device and name == "lifecycle" and ("app toolbar" in str(failure) or "Final framebuffer" in str(failure)):
                         try:
-                            simulator.screenshot(device, output / "view-at-failure.png", timeout=20)
+                            simulator.screenshot(device, output / "view-at-failure.png", timeout=20, retry=False)
                         except (OSError, RuntimeError, subprocess.SubprocessError) as error:
                             print(f"Could not retain the simulator view image: {error}", file=sys.stderr)
                     raise

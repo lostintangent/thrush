@@ -475,7 +475,8 @@ final class WorkflowDriver {
                                      snapshot: accepted, layout: layout, copied: entry.copiedText, closed: closed)
         try save(marker, as: base + ".json")
         let ack = output.appending(path: base + ".done")
-        let deadline = ContinuousClock.now.advanced(by: .seconds(180))
+        // The runner tries for 160 s, plus one more try at a screenshot the Mac hung on.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(240))
         while !FileManager.default.fileExists(atPath: ack.path) {
             guard ContinuousClock.now < deadline else { throw Failure("No native screenshot for " + name) }
             try await Task.sleep(for: .milliseconds(20))

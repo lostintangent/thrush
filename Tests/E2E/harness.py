@@ -34,10 +34,20 @@ if let window = windows.first(where: {
 """
 
 
+# Seconds the Mac spent hung in a simulator request that was then tried again. That time is the host's, not
+# Thrush's, so a wait doesn't count it against its deadline.
+stalled = 0.0
+
+
+def clock():
+    """A monotonic clock that leaves out the time the host spent stalled."""
+    return time.monotonic() - stalled
+
+
 def wait(description, condition, timeout=22, process=None):
     """Polls until `condition` returns something, failing early if `process` exits."""
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
+    end = clock() + timeout
+    while clock() < end:
         value = condition()
         if value:
             return value

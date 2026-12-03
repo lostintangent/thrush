@@ -319,8 +319,9 @@ export class LiveRun {
         if (closed) this.state.closed = true;
         if (previousShellRows) this.state.previousShellRows = previousShellRows;
         this.pendingReference = referenceDocument(this.reference, this.fixture, event, this.previousScreen);
-        // Native framebuffer capture can retry for 160 seconds before the view acknowledges.
-        await this.until(() => this.accepted, "acknowledgement of " + event.name, 190_000, false);
+        // Native framebuffer capture can retry for 160 seconds, plus one more try at a screenshot the Mac hung on,
+        // before the view acknowledges.
+        await this.until(() => this.accepted, "acknowledgement of " + event.name, 250_000, false);
     }
     projection(index: number) { return index === this.state.eventIndex ? this.pendingReference : undefined; }
     ack(body: Record<string, unknown>) {

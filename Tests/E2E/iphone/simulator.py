@@ -52,21 +52,32 @@ def sim(*args, **kwargs):
 SCREEN = "--display=primary"
 
 
-def screenshot(device, path, timeout=90, check=True, evidence=None):
-    started = time.time()
-    try:
-        sim("io", device, "screenshot", SCREEN, "--mask=black", str(path), timeout=timeout, check=check)
-    except subprocess.TimeoutExpired:
-        # simctl reads each frame from the phone's render server, a process on the Mac, so the Mac's log
-        # shows whether simctl reached the simulator service and whether the render server answered it.
-        kept = (evidence or Path(path).parent) / time.strftime("screenshot-host-%H%M%S.log", time.localtime(started))
-        print(f"simctl io screenshot hung for {timeout} s. Keeping the Mac's log of it in {kept.name}.",
-              file=sys.stderr, flush=True)
-        keep_log(kept, "log", "show", "--debug", start=started - 5, end=time.time(), predicate=(
-            'process IN {"simctl", "SimRenderServer", "SimMetalHost"}'
-            ' OR (process BEGINSWITH "com.apple.CoreSimulator" AND NOT eventMessage CONTAINS "listener=true")'
-            ' OR (process == "kernel" AND (eventMessage CONTAINS[c] "memorystatus" OR eventMessage CONTAINS[c] "jetsam"))'))
-        raise
+class Hung(subprocess.TimeoutExpired):
+    """A screenshot that hung and isn't taken again."""
+
+
+def screenshot(device, path, timeout=90, check=True, evidence=None, retry=True):
+    """Captures the phone's primary display. simctl reads the frame from SimRenderServer, a process on the Mac,
+    which a busy hosted Mac sometimes leaves hanging. A hung capture is killed and, with `retry`, taken once more
+    with a fresh limit, and the time it hung doesn't count against the run's waits. A second hang fails."""
+    for attempt in (1, 2):
+        started, began = time.time(), time.monotonic()
+        try:
+            return sim("io", device, "screenshot", SCREEN, "--mask=black", str(path), timeout=timeout, check=check)
+        except subprocess.TimeoutExpired as error:
+            # The Mac's log shows whether simctl reached the simulator service and whether the render server answered.
+            kept = (evidence or Path(path).parent) / time.strftime("screenshot-host-%H%M%S.log", time.localtime(started))
+            print(f"simctl io screenshot hung for {timeout} s. Keeping the Mac's log of it in {kept.name}.",
+                  file=sys.stderr, flush=True)
+            keep_log(kept, "log", "show", "--debug", start=started - 5, end=time.time(), predicate=(
+                'process IN {"simctl", "SimRenderServer", "SimMetalHost"}'
+                ' OR (process BEGINSWITH "com.apple.CoreSimulator" AND NOT eventMessage CONTAINS "listener=true")'
+                ' OR (process == "kernel" AND (eventMessage CONTAINS[c] "memorystatus" OR eventMessage CONTAINS[c] "jetsam"))'))
+            if attempt == 2 or not retry:
+                raise Hung(error.cmd, error.timeout) from error
+            harness.stalled += time.monotonic() - began
+            harness.retried(f"screenshot {Path(path).name} at {time.strftime('%H:%M:%S', time.gmtime(started))} UTC",
+                            f"simctl io screenshot hung for {timeout:g} s; see {kept.name}")
 
 
 def keep_log(path, *command, start, end, predicate):
@@ -386,8 +397,8 @@ class Phone:
         except FileNotFoundError:
             return {}
 
-    def screenshot(self, path, timeout=90, check=True):
-        screenshot(self.device, path, timeout, check, evidence=self.out)
+    def screenshot(self, path, timeout=90, check=True, retry=True):
+        screenshot(self.device, path, timeout, check, evidence=self.out, retry=retry)
 
     def oriented_image(self, raw, orientation):
         # simctl may return a portrait-mounted framebuffer even after UIKit rotated the
@@ -455,7 +466,7 @@ class Phone:
                 try:
                     self.screenshot(candidate, timeout=75)
                     break
-                except (RuntimeError, subprocess.TimeoutExpired) as error:
+                except RuntimeError as error:
                     print(f"{name} screenshot attempt {attempt}: {error}", file=sys.stderr, flush=True)
                     if attempt == 2:
                         raise
@@ -487,7 +498,7 @@ class Phone:
                 candidate.replace(self.out / (name + "-failed.png"))
             elif not layout_only and observed is None:
                 try:
-                    self.screenshot(self.out / (name + "-failed.png"), timeout=15, check=False)
+                    self.screenshot(self.out / (name + "-failed.png"), timeout=15, check=False, retry=False)
                 except subprocess.TimeoutExpired:
                     pass
             raise RuntimeError(f"{name}: {last_error}") from error
