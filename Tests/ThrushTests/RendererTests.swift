@@ -481,6 +481,31 @@ func boxDrawingCharactersMeetTheirNeighborsWithNoSeam() async throws {
 
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func aGlyphWiderThanItsCellCrossesABlankNextCellOrShrinksIntoItsOwn() async throws {
+    let host = try await OffscreenTerminal()
+    // A heart a program counts as one column, before a blank cell and before a letter.
+    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    _ = terminal.write("❤️ \r\n❤️b".utf8)
+    let shot = try host.draw(terminal.snapshot(), theme: .dark, showsCursor: false)
+    func heart(row: Int) throws -> (x: ClosedRange<Int>, height: Int) {
+        let top = Probe.top + row * Probe.height
+        let red = (top..<(top + Probe.height)).flatMap { y in
+            (Probe.edges[0]..<Probe.edges[3]).compactMap { x in
+                Int(shot[x, y] >> 16) - Int(shot[x, y] & 255) > 45 ? (x: x, y: y) : nil
+            }
+        }
+        let x = try #require(red.map(\.x).min())...(try #require(red.map(\.x).max()))
+        return (x, red.map(\.y).max()! - red.map(\.y).min()! + 1)
+    }
+    let crossing = try heart(row: 0), shrunk = try heart(row: 1)
+    #expect(crossing.x.lowerBound < Probe.edges[1] && crossing.x.upperBound > (Probe.edges[1] + Probe.edges[2]) / 2)
+    #expect(crossing.x.upperBound < Probe.edges[2])
+    #expect(shrunk.x.lowerBound >= Probe.edges[0] && shrunk.x.upperBound < Probe.edges[1])
+    #expect(shrunk.height * 5 < crossing.height * 3)
+}
+
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
 func wideCellsAndSelectionCoverTheirPhysicalColumns() async throws {
     let host = try await OffscreenTerminal()
     var terminal = Terminal(size: .init(columns: 8, rows: 2))

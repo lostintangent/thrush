@@ -83,7 +83,7 @@ func shapedFallbackColorAndPageRollover() throws {
     var tiles: [GlyphTile] = []
     for column in [0, 1, 3, 5] {
         let cell = row[column]
-        let key = GlyphKey.text(cell.text, columns: cell.width, bold: false, italic: false)
+        let key = GlyphKey.text(cell.text, columns: cell.width, room: cell.width, bold: false, italic: false)
         let tile = try atlas.glyph(for: key)
         #expect(tile.pixelSize.x == Float(ceil(metrics.advancePixels * CGFloat(cell.width))))
         let before = atlas.uploadCount
@@ -114,7 +114,7 @@ func atlasRasterBeginsAtTopOfCell() throws {
     let device = try #require(MTLCreateSystemDefaultDevice())
     let metrics = GridMetrics(scale: 2)
     let atlas = try GlyphAtlas(device: device, metrics: metrics)
-    let tile = try atlas.glyph(for: GlyphKey.text("T", columns: 1, bold: false, italic: false))
+    let tile = try atlas.glyph(for: GlyphKey.text("T", columns: 1, room: 1, bold: false, italic: false))
     let width = Int(tile.pixelSize.x)
     let bytes = try read(tile, after: atlas, device: device)
     let ink = (0..<metrics.rowHeightPixels).map { y in
@@ -132,13 +132,13 @@ func fontRenditionsAndCombiningMarksReachTheAtlas() throws {
     let device = try #require(MTLCreateSystemDefaultDevice())
     let atlas = try GlyphAtlas(device: device, metrics: GridMetrics(scale: 2))
     let keys = [
-        GlyphKey.text("e", columns: 1, bold: false, italic: false),
-        GlyphKey.text("e", columns: 1, bold: true, italic: false),
-        GlyphKey.text("e", columns: 1, bold: false, italic: true),
-        GlyphKey.text("e", columns: 1, bold: true, italic: true),
-        GlyphKey.text("e\u{301}", columns: 1, bold: false, italic: false),
-        GlyphKey.text("翼", columns: 2, bold: false, italic: false),
-        GlyphKey.text("\u{10ffff}", columns: 2, bold: false, italic: false)
+        GlyphKey.text("e", columns: 1, room: 1, bold: false, italic: false),
+        GlyphKey.text("e", columns: 1, room: 1, bold: true, italic: false),
+        GlyphKey.text("e", columns: 1, room: 1, bold: false, italic: true),
+        GlyphKey.text("e", columns: 1, room: 1, bold: true, italic: true),
+        GlyphKey.text("e\u{301}", columns: 1, room: 1, bold: false, italic: false),
+        GlyphKey.text("翼", columns: 2, room: 2, bold: false, italic: false),
+        GlyphKey.text("\u{10ffff}", columns: 2, room: 2, bold: false, italic: false)
     ]
     let tiles = try keys.map(atlas.glyph)
     let rasters = try tiles.map { try read($0, after: atlas, device: device) }

@@ -1,14 +1,19 @@
 /// What a glyph's tile in the atlas shows: a cluster's text in its columns and face, or a box-drawing character
 /// drawn to fill a cell `width` pixels wide. Every tile is a row tall.
+///
+/// Text's tile spans its room: its columns, and one more when the cell after them is blank, so a glyph wider than
+/// its cells, such as an emoji a program counts as one column, can draw across that cell whole.
 package enum GlyphKey: Hashable {
-    case text(String, columns: Int, bold: Bool, italic: Bool)
+    case text(String, columns: Int, room: Int, bold: Bool, italic: Bool)
     case box(Unicode.Scalar, width: Int)
 
     // Text keys are the same when their bytes are, so comparing them needs none of Unicode's normalization tables.
     package static func == (a: GlyphKey, b: GlyphKey) -> Bool {
         switch (a, b) {
-        case let (.text(text, columns, bold, italic), .text(other, otherColumns, otherBold, otherItalic)):
-            text.utf8.elementsEqual(other.utf8) && columns == otherColumns && bold == otherBold && italic == otherItalic
+        case let (.text(text, columns, room, bold, italic),
+                  .text(other, otherColumns, otherRoom, otherBold, otherItalic)):
+            text.utf8.elementsEqual(other.utf8) && columns == otherColumns && room == otherRoom && bold == otherBold
+                && italic == otherItalic
         case let (.box(character, width), .box(other, otherWidth)): character == other && width == otherWidth
         default: false
         }
@@ -16,9 +21,10 @@ package enum GlyphKey: Hashable {
 
     package func hash(into hasher: inout Hasher) {
         switch self {
-        case .text(let text, let columns, let bold, let italic):
+        case .text(let text, let columns, let room, let bold, let italic):
             for byte in text.utf8 { hasher.combine(byte) }
             hasher.combine(columns)
+            hasher.combine(room)
             hasher.combine(bold)
             hasher.combine(italic)
         case .box(let character, let width):
@@ -27,12 +33,17 @@ package enum GlyphKey: Hashable {
         }
     }
 
-    /// The tile's width in pixels. Text takes its columns' advance rounded up, so the last column's ink stays whole.
+    /// The tile's width in pixels. Text takes its room's advance, as ``width(of:in:)`` rounds it.
     package func width(in metrics: GridMetrics) -> Int {
         switch self {
-        case .text(_, let columns, _, _): max(1, Int((metrics.advancePixels * Double(columns)).rounded(.up)))
+        case .text(_, _, let room, _, _): Self.width(of: room, in: metrics)
         case .box(_, let width): width
         }
+    }
+
+    /// The pixels `columns` of text take: their advance rounded up, so the last column's ink stays whole.
+    package static func width(of columns: Int, in metrics: GridMetrics) -> Int {
+        max(1, Int((metrics.advancePixels * Double(columns)).rounded(.up)))
     }
 }
 
@@ -186,9 +197,18 @@ package struct RowBuilder {
             while column < end {
                 let cell = row.stored(at: column)
                 let span = column..<(column + max(1, cell.width))
-                add(cell, of: row, column: column, available: count - column, selected: range?.overlaps(span) == true,
-                    link: mark(row.style(of: cell), column: column, in: marks), to: &quads)
-                column = span.upperBound
+                let spills = spills(cell, of: row, into: span.upperBound, count: count)
+                // A glyph that draws across the blank cell after it goes after that cell, over its background.
+                if spills {
+                    let blank = row.stored(at: span.upperBound)
+                    add(blank, of: row, column: span.upperBound, available: count - span.upperBound,
+                        selected: range?.contains(span.upperBound) == true,
+                        link: mark(row.style(of: blank), column: span.upperBound, in: marks), to: &quads)
+                }
+                add(cell, of: row, column: column, available: count - column, spills: spills,
+                    selected: range?.overlaps(span) == true, link: mark(row.style(of: cell), column: column, in: marks),
+                    to: &quads)
+                column = span.upperBound + (spills ? 1 : 0)
             }
             let id = nextRow
             nextRow &+= 1
@@ -226,8 +246,9 @@ package struct RowBuilder {
             case .block:
                 let marks = links.indices.contains(snapshot.cursorRow) ? links[snapshot.cursorRow] : RowLinks()
                 let cell = row.stored(at: x)
-                add(cell, of: row, column: x, available: count - x, underCursor: true, selected: selected,
-                    link: mark(row.style(of: cell), column: x, in: marks), to: &quads)
+                add(cell, of: row, column: x, available: count - x,
+                    spills: spills(cell, of: row, into: span.upperBound, count: count), underCursor: true,
+                    selected: selected, link: mark(row.style(of: cell), column: x, in: marks), to: &quads)
             case .bar:
                 quads.fill(x: left, y: 0, width: min(thickness, right - left), height: height, paint: paint)
             case .underline:
@@ -260,12 +281,22 @@ package struct RowBuilder {
         fades = false
     }
 
-    /// A cell's quads: its background, its glyph, then the lines drawn with its text. Kept out of line, a drawing
-    /// retires fewer instructions and the browser view's module is smaller.
+    /// Whether the glyph in a cell may draw across the cell at `next`, which is blank and on the same row. Box
+    /// drawing fills its own cells, and ASCII, with any accents a cluster adds, fits a monospaced font's, so only
+    /// other text spills.
+    private func spills(_ cell: Terminal.StoredCell, of row: Terminal.Row, into next: Int, count: Int) -> Bool {
+        guard cell.scalar > 0x7f, next < count, !BoxDrawing.draws(cell.scalar) else { return false }
+        let after = row.stored(at: next).scalar
+        return (after == 0 || after == 0x20) && (row.clusters.isEmpty || row.clusters[next] == nil)
+    }
+
+    /// A cell's quads: its background, its glyph, then the lines drawn with its text. When the glyph `spills`, its
+    /// quad crosses the next cell too, except under the cursor, which keeps its copy in the cell's own columns. Kept
+    /// out of line, a drawing retires fewer instructions and the browser view's module is smaller.
     @inline(never)
     private mutating func add(_ cell: Terminal.StoredCell, of row: Terminal.Row, column: Int, available: Int,
-                              underCursor: Bool = false, selected: Bool = false, link: LinkMark = .none,
-                              to quads: inout Quads) {
+                              spills: Bool = false, underCursor: Bool = false, selected: Bool = false,
+                              link: LinkMark = .none, to quads: inout Quads) {
         let metrics = quads.metrics
         let x = metrics.x(column)
         let columns = min(max(1, cell.width), available)
@@ -288,10 +319,11 @@ package struct RowBuilder {
         guard !style.invisible, link != .lifted else { return }
         // The cell being edited stays legible, so the cursor holds its glyph steady.
         let effects = (style.dim ? Effect.dim : 0) | (style.blink && !underCursor ? Effect.blink : 0)
-        if let glyph = glyph(cell, of: row, column: column, width: Int(width), style: style) {
+        if let glyph = glyph(cell, of: row, column: column, width: Int(width), spills: spills, style: style) {
+            let reach = spills && !underCursor ? metrics.x(column + columns + 1) - x : width
             // One tile pixel per device pixel, even when cumulative snapping leaves this cell a pixel narrower
             // than its tile.
-            quads.append(Quad(x: x, y: 0, width: min(width, Float(keys[Int(glyph)].width(in: metrics))), height: height,
+            quads.append(Quad(x: x, y: 0, width: min(reach, Float(keys[Int(glyph)].width(in: metrics))), height: height,
                               paint: ink, material: Material.glyph, effects: effects, glyph: glyph))
         }
         let line = metrics.decorations
@@ -321,23 +353,23 @@ package struct RowBuilder {
 
     /// The number of the glyph a cell `width` pixels wide shows, or nil when it shows none.
     private mutating func glyph(_ cell: Terminal.StoredCell, of row: Terminal.Row, column: Int, width: Int,
-                                style: Terminal.Style) -> UInt32? {
-        let scalar = cell.scalar, columns = max(1, cell.width)
+                                spills: Bool, style: Terminal.Style) -> UInt32? {
+        let scalar = cell.scalar, columns = max(1, cell.width), room = columns + (spills ? 1 : 0)
         guard scalar != 0 else { return nil }
         if !row.clusters.isEmpty, let text = row.clusters[column] {
-            return number(.text(text, columns: columns, bold: style.bold, italic: style.italic))
+            return number(.text(text, columns: columns, room: room, bold: style.bold, italic: style.italic))
         }
         guard scalar != 0x20 else { return nil }
-        // The scalar takes the low 21 bits. Text adds its columns, bold and italic above them, and a box character
-        // its width in pixels from bit 32.
+        // The scalar takes the low 21 bits. Text adds its columns, bold, italic and whether it spills above them,
+        // and a box character its width in pixels from bit 32.
         let box = BoxDrawing.draws(scalar)
         let key = UInt64(scalar) | (box ? UInt64(width) << 32
-            : UInt64(columns) << 21 | (style.bold ? 1 << 23 : 0) | (style.italic ? 1 << 24 : 0))
+            : UInt64(columns) << 21 | (style.bold ? 1 << 23 : 0) | (style.italic ? 1 << 24 : 0) | (spills ? 1 << 25 : 0))
         if let number = scalarNumbers[key] { return number }
         let character = Unicode.Scalar(scalar)!
         let number = UInt32(keys.count)
         keys.append(box ? .box(character, width: width)
-            : .text(String(character), columns: columns, bold: style.bold, italic: style.italic))
+            : .text(String(character), columns: columns, room: room, bold: style.bold, italic: style.italic))
         scalarNumbers[key] = number
         return number
     }

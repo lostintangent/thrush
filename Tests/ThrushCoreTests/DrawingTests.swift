@@ -67,9 +67,9 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     var builder = RowBuilder()
     let drawing = draw(&builder, terminal)
     let box = Int(metrics.x(5) - metrics.x(4))
-    #expect(drawing.glyphs.map(builder.key) == [.text("翼", columns: 2, bold: false, italic: false),
-                                                .text("a", columns: 1, bold: false, italic: false),
-                                                .text("a", columns: 1, bold: true, italic: false), .box("─", width: box)])
+    #expect(drawing.glyphs.map(builder.key) == [.text("翼", columns: 2, room: 2, bold: false, italic: false),
+                                                .text("a", columns: 1, room: 1, bold: false, italic: false),
+                                                .text("a", columns: 1, room: 1, bold: true, italic: false), .box("─", width: box)])
     let glyphs = drawing.rows[0].quads!.filter { $0.material == Material.glyph }
     #expect(glyphs.map(\.glyph) == [0, 1, 2, 3, 1])
     // A wide glyph's tile is its columns' advance rounded up, and its quad never samples past the cells' edge.
@@ -92,9 +92,38 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     _ = terminal.write("e\u{301} \u{301}e".utf8)
     var builder = RowBuilder()
     let drawing = draw(&builder, terminal)
-    #expect(drawing.glyphs.map(builder.key) == [.text("e\u{301}", columns: 1, bold: false, italic: false),
-                                                .text(" \u{301}", columns: 1, bold: false, italic: false),
-                                                .text("e", columns: 1, bold: false, italic: false)])
+    #expect(drawing.glyphs.map(builder.key) == [.text("e\u{301}", columns: 1, room: 1, bold: false, italic: false),
+                                                .text(" \u{301}", columns: 1, room: 1, bold: false, italic: false),
+                                                .text("e", columns: 1, room: 1, bold: false, italic: false)])
+}
+
+@Test func aGlyphMayDrawAcrossABlankNextCellOverItsBackground() throws {
+    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    _ = terminal.write(("⚠" + escape + "41m " + escape + "0m⚠b翼 ⚠\r\na").utf8)
+    var builder = RowBuilder()
+    let drawing = draw(&builder, terminal)
+    func text(_ text: String, _ columns: Int, room: Int) -> GlyphKey {
+        .text(text, columns: columns, room: room, bold: false, italic: false)
+    }
+    // A blank next cell is room, and a filled one or the row's end isn't. ASCII fits its own cell.
+    #expect(drawing.glyphs.map(builder.key) == [text("⚠", 1, room: 2), text("⚠", 1, room: 1), text("b", 1, room: 1),
+                                                text("翼", 2, room: 3), text("a", 1, room: 1)])
+    let quads = try #require(drawing.rows[0].quads)
+    let glyphs = quads.filter { $0.material == Material.glyph }
+    func reach(_ columns: Range<Int>) -> Float {
+        min(metrics.x(columns.upperBound) - metrics.x(columns.lowerBound),
+            Float(GlyphKey.width(of: columns.count, in: metrics)))
+    }
+    #expect(glyphs.map(\.x) == [0, 2, 3, 4, 7].map(metrics.x))
+    #expect(glyphs.map(\.width) == [reach(0..<2), reach(2..<3), reach(3..<4), reach(4..<7), reach(7..<8)])
+    // The blank cell's background draws first, so the glyph crossing it stays on top.
+    let background = try #require(quads.firstIndex { $0.material == Material.solid && $0.x == metrics.x(1) })
+    #expect(background < quads.firstIndex(of: glyphs[0])!)
+
+    // The cursor's copy of the glyph keeps to its own cell, over the row's copy that crosses the next one.
+    _ = terminal.write((escape + "H").utf8)
+    let cursor = try #require(draw(&builder, terminal).cursor).quads.filter { $0.material == Material.glyph }
+    #expect(cursor.map(\.glyph) == [glyphs[0].glyph] && cursor.map(\.width) == [reach(0..<1)])
 }
 
 @Test func boxCharactersBecomeWholePixelFillsOrOneStrokeWhereTheirLinesCross() {

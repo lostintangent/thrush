@@ -78,10 +78,11 @@ final class GlyphAtlas {
         let height = metrics.rowHeightPixels
         let tile: GlyphTile
         switch key {
-        case .text(let text, let columns, let bold, let italic):
+        case .text(let text, let columns, _, let bold, let italic):
             guard (1...2).contains(columns) else { throw GlyphAtlasError.invalidDimensions }
             guard width <= dimension, height <= dimension else { throw GlyphAtlasError.invalidDimensions }
-            let bitmap = try rasterize(text, bold: bold, italic: italic, width: width, height: height)
+            let bitmap = try rasterize(text, bold: bold, italic: italic, width: GlyphKey.width(of: columns, in: metrics),
+                                       room: width, height: height)
             tile = try place(bitmap.pixels, width: width, height: height, isColor: bitmap.isColor)
         case .box(let character, _):
             guard (1...dimension).contains(width), height <= dimension else { throw GlyphAtlasError.invalidDimensions }
@@ -153,7 +154,10 @@ final class GlyphAtlas {
         uploads.removeAll(keepingCapacity: true)
     }
 
-    private func rasterize(_ text: String, bold: Bool, italic: Bool, width: Int,
+    /// Draws text on the baseline of a tile `room` pixels wide, centered in the first `width`, which its columns
+    /// take. A glyph wider than its columns keeps its size while its ink fits the tile, as near their middle as the
+    /// tile allows, and otherwise shrinks about the row's middle until its ink fits.
+    private func rasterize(_ text: String, bold: Bool, italic: Bool, width: Int, room: Int,
                            height: Int) throws -> (pixels: [UInt8], isColor: Bool) {
         let font = fonts[(bold ? 1 : 0) + (italic ? 2 : 0)]
         let attributes: [NSAttributedString.Key: Any] = [
@@ -167,14 +171,23 @@ final class GlyphAtlas {
             let runFont = attributes[kCTFontAttributeName] as! CTFont
             return CTFontGetSymbolicTraits(runFont).contains(.traitColorGlyphs)
         }
-        let pixels = try bitmap(width: width, height: height) { context in
+        let pixels = try bitmap(width: room, height: height) { context in
             context.setShouldSmoothFonts(false)
             context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
             context.textMatrix = .identity
             context.scaleBy(x: metrics.scale, y: metrics.scale)
             let advance = CTLineGetTypographicBounds(line, nil, nil, nil)
             let available = CGFloat(width) / metrics.scale
-            let origin = max(0, (available - advance) / 2)
+            var origin = max(0, (available - advance) / 2)
+            if advance > available {
+                let ink = CTLineGetImageBounds(line, context), room = CGFloat(room) / metrics.scale
+                if ink.width > room {
+                    let scale = room / ink.width, middle = CGFloat(height) / metrics.scale / 2
+                    context.translateBy(x: 0, y: middle * (1 - scale))
+                    context.scaleBy(x: scale, y: scale)
+                }
+                origin = max(0, (available - ink.width) / 2) - ink.minX
+            }
             context.textPosition = CGPoint(x: origin, y: CGFloat(height - metrics.baselinePixels) / metrics.scale)
             CTLineDraw(line, context)
         }

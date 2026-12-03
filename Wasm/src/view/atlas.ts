@@ -196,18 +196,56 @@ function colored(pixels: Uint8ClampedArray, stride: number, x: number, width: nu
     return false;
 }
 
-/** Draws a text key in red, centered in its tile on the baseline. */
+/**
+ * Draws a text key in red on the baseline, centered in the width its columns take. A glyph wider than its columns
+ * keeps its size while its ink fits its tile, as near their middle as the tile allows, and otherwise shrinks about the
+ * row's middle until its ink fits.
+ */
 function text(context: CanvasRenderingContext2D, words: Uint32Array, start: number, style: GlyphStyle) {
     const kind = words[start]!,
-        width = words[start + 1]!;
+        room = words[start + 1]!,
+        width = words[start + 2]!;
     const bytes = new Uint8Array(words.buffer, words.byteOffset + (start + 4) * 4, words[start + 3]!);
     const characters = decoder.decode(bytes);
     context.font = style.font((kind & 256) !== 0, (kind & 512) !== 0);
     context.fillStyle = "#f00";
     const advance = context.measureText(characters).width;
-    // Core Text on a Retina screen puts a glyph on the half pixel at or before its origin, and browsers round
-    // theirs their own ways, so the origin starts on that half pixel for every browser to draw where the Mac does.
-    context.fillText(characters, Math.floor(Math.max(0, width - advance)) / 2, style.baseline);
+    if (advance <= width) {
+        // Core Text on a Retina screen puts a glyph on the half pixel at or before its origin, and browsers round
+        // theirs their own ways, so the origin starts on that half pixel for every browser to draw where the Mac does.
+        context.fillText(characters, Math.floor(width - advance) / 2, style.baseline);
+        return;
+    }
+    const [left, right] = ink(context.font, characters, advance, style),
+        inked = right - left;
+    if (inked > room) {
+        const scale = room / inked;
+        context.translate(0, (style.rowHeight / 2) * (1 - scale));
+        context.scale(scale, scale);
+    }
+    context.fillText(characters, Math.max(0, (width - inked) / 2) - left, style.baseline);
+}
+
+/**
+ * Where the ink of `characters` starts and ends from its origin, in whole pixels. WebKit's text metrics give a glyph's
+ * advance for its ink, so the ink's found by drawing it.
+ */
+function ink(font: string, characters: string, advance: number, style: GlyphStyle): [number, number] {
+    const margin = style.rowHeight,
+        width = Math.ceil(advance) + 2 * margin;
+    // A new size clears the canvas and its state.
+    [scratch.canvas.width, scratch.canvas.height] = [width, style.rowHeight];
+    scratch.font = font;
+    scratch.fillText(characters, margin, style.baseline);
+    const pixels = scratch.getImageData(0, 0, width, style.rowHeight).data;
+    let left = width,
+        right = 0;
+    for (let index = 3; index < pixels.length; index += 4) {
+        if (!pixels[index]) continue;
+        const x = (index >> 2) % width;
+        [left, right] = [Math.min(left, x), Math.max(right, x + 1)];
+    }
+    return right > left ? [left - margin, right - margin] : [0, advance];
 }
 
 /** Draws a box-drawing key's shapes in white, from the words between `start` and `end`. */
@@ -252,4 +290,5 @@ function texture(gl: WebGL2RenderingContext, format: number, width: number, heig
     return texture;
 }
 
-const decoder = new TextDecoder();
+const decoder = new TextDecoder(),
+    scratch = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;

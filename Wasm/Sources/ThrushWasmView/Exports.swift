@@ -441,7 +441,8 @@ private final class View {
     /// the cursor's quads and each new glyph's key. A quad is `Quad`'s 8 fields in order. A kept row's quad
     /// count is `0xffffffff`, and it draws the quads it last had. A key starts with its kind, 0 for text and 1
     /// for a box-drawing character, with 256 for bold and 512 for italic, then its tile's width. Text follows
-    /// with its columns, its byte count and its bytes. A box-drawing character follows with its shapes' word
+    /// with the width its columns take, which its tile's width passes when it may draw across the next cell, then
+    /// its byte count and its bytes. A box-drawing character follows with its shapes' word
     /// count, then each fill as 0, its x and y ranges and its alpha as a float, and each stroke as 1 and its
     /// step count, then each step as 0 to move or 1 to draw a line to x and y, or 2 for an arc's x1, y1, x2, y2
     /// and radius, all floats.
@@ -482,10 +483,10 @@ private final class View {
         for number in drawing.glyphs {
             let key = viewport.rows.key(number)
             switch key {
-            case .text(let text, let columns, let bold, let italic):
+            case .text(let text, let columns, _, let bold, let italic):
                 let bytes = Array(text.utf8), start = words.count + 4
-                words += [(bold ? 256 : 0) | (italic ? 512 : 0), UInt32(key.width(in: metrics)), UInt32(columns),
-                          UInt32(bytes.count)]
+                words += [(bold ? 256 : 0) | (italic ? 512 : 0), UInt32(key.width(in: metrics)),
+                          UInt32(GlyphKey.width(of: columns, in: metrics)), UInt32(bytes.count)]
                 words += repeatElement(0, count: (bytes.count + 3) / 4)
                 for (index, byte) in bytes.enumerated() { words[start + index / 4] |= UInt32(byte) << (index % 4 * 8) }
             case .box(let character, let width):
