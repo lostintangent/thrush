@@ -1,6 +1,6 @@
 # Comparison with other emulator cores
 
-ThrushCore has to outrun the fastest emulator cores we can measure, doing the same work on the same machine. This benchmark feeds identical bytes to ThrushCore, libghostty-vt and @xterm/headless, checks that they finish with the same screen, and reports throughput and allocations. ThrushCore built for WebAssembly runs the same workloads beside xterm in V8 and JavaScriptCore, the engines in Node and Bun. A separate [profile](#profile) shows where ThrushCore spends its time.
+ThrushCore has to outrun the fastest emulator cores we can measure, doing the same work on the same machine. This benchmark feeds identical bytes to ThrushCore, libghostty-vt and @xterm/headless, checks that they finish with the same screen, and reports throughput and allocations. ThrushCore built for WebAssembly runs the same workloads beside xterm in V8 and JavaScriptCore, the engines in Node and Bun. A separate [profile](#profile) shows where ThrushCore spends its time, and [Size](#size) weighs the WebAssembly package against xterm.js with its addons.
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -18,6 +18,7 @@ The runner needs Node and Bun, and uses the first Node on the PATH. It installs 
 - **Thrush trails on the scroll region.** It ran at 0.74× of libghostty-vt at 80 × 24 and 0.96× at 240 × 60. [Where Thrush loses time](#where-thrush-loses-time)
 - **Thrush ran faster than both @xterm/headless runtimes in every condition**, by 2.82–19.77×.
 - **Built for WebAssembly, ThrushCore ran faster than xterm in the same runtime in every condition**, by 2.15–22.07× under Node and 2.83–16.52× under Bun. That's 65–82% of native ThrushCore's speed under Node and 68–89% under Bun. [WebAssembly](#webassembly)
+- **Size.** Gzipped, the `thrush` package is 180,848 bytes and xterm.js with its fit, Unicode 11 and WebGL addons and style sheet is 155,960. The module inside the package is 134,106 bytes gzipped, and the package carries it as base64, which compresses worse. [Size](#size)
 - **Screen checks.** Thrush and xterm under Bun matched the Node reference in all 18 conditions, and libghostty-vt in 16. Under both runtimes, the WebAssembly core ended on native ThrushCore's replay, byte for byte, in all 18. [Screens](#screens)
 - **Allocations.** Thrush recorded 21 to 7,786 allocations per workload and libghostty-vt recorded 0 to 1,154. [Allocations](#allocations)
 
@@ -125,6 +126,36 @@ The same run timed ThrushCore built for WebAssembly from the measured source, a 
 - **The module beat xterm in every condition in both runtimes.** Its smallest lead was 2.15× on per-cell SGR under Node and 2.83× on wide text under Bun. Its largest was on cursor addressing at 240 × 60, at 22.07× and 16.52×.
 - **It ran at 65–89% of native speed.** Under Node it lost the least on cursor addressing and the scroll region, at 1.21–1.26×, and under Bun on Vim and Codex, at 1.13–1.17×. In both runtimes it lost the most on text-heavy output, the shell recording, dense ASCII, wide text and scrolling, at 1.37–1.55×.
 - **JavaScriptCore ran it 5–15% faster than V8 on the recorded workloads.** On the synthetic ones the two runtimes were within 8% of each other.
+
+## Size
+
+A web app downloads the `thrush` package, so its size stands beside xterm.js with the addons a web terminal uses. [Wasm/build.sh](../Wasm/build.sh) built the package from [source 325ea86](https://github.com/lostintangent/thrush/commit/325ea8664f4a7ed74aa24dd56378adea8c92abaa). Bun 1.4.6 bundled each package with `bun build --minify`, from an entry that imports its classes, and minified xterm's style sheet. `gzip -9` and `brotli -q 11` compressed each file. xterm.js is at the versions Toy Box's web client pins: @xterm/xterm 6.1.0-beta.339, @xterm/addon-fit 0.12.0-beta.335, @xterm/addon-unicode11 0.10.0-beta.333 and @xterm/addon-webgl 0.20.0-beta.332. Sizes are in bytes.
+
+| File | Size | gzip | Brotli |
+| --- | ---: | ---: | ---: |
+| `thrush` package, bundled | 437,202 | 180,848 | 144,200 |
+| ThrushCore module, `thrush.wasm` | 326,921 | 134,106 | 107,749 |
+| xterm.js with fit, Unicode 11 and WebGL, bundled | 609,857 | 154,768 | 118,874 |
+| xterm.js alone, bundled | 344,229 | 83,153 | 69,955 |
+| WebGL addon alone, bundled | 254,373 | 68,523 | 52,585 |
+| `xterm.css`, minified | 4,347 | 1,192 | 956 |
+
+- **The module is 14% smaller than xterm.js with its addons and style sheet**, at 134,106 bytes gzipped against 155,960. It holds the whole core, from parsing to the rows of glyphs a view draws. The package doesn't draw in a browser yet, so nothing in it matches the WebGL addon, which is 44% of xterm's bundle.
+- **The package carries the module as base64** in `module.js`, so making a terminal fetches nothing. Base64 compresses worse than the bytes it encodes, so the bundle is 35% larger than the module gzipped, and 16% larger than xterm.js with its addons and style sheet.
+
+Each part below is how much smaller the module gets when `Wasm/Sources/ThrushWasm/Exports.swift` leaves out the exports only that part serves. Leaving out the drawing exports measures the viewport and drawing, and then leaving out `thrush_replay` measures replay. A module with one empty export measures the Swift runtime and allocator, and writing is the rest.
+
+| Part | Size | gzip |
+| --- | ---: | ---: |
+| Writing: the parser, terminal, screen, control functions and width tables | 196,178 | 77,695 |
+| Viewport and drawing | 92,462 | 39,268 |
+| Replay | 26,844 | 11,851 |
+| Swift runtime and allocator | 11,437 | 5,292 |
+| Module | 326,921 | 134,106 |
+
+- **Two exports hold 28% of the code.** Of the 307,734 bytes in function bodies, `thrush_write`, with the parser and dispatch inlined into it, takes 50,696 and `thrush_draw` takes 36,089. Resizing a screen, at 12,446, and `thrush_replay`, at 11,041, come next.
+- **Growing an array is specialized for each element type**, 14,638 bytes across 30 types.
+- **The standard library's Unicode tables stay out.** ThrushCore measures widths and joins combining marks with its own tables, and compares and hashes text by its bytes. In Embedded Swift, `String`'s `==` and hashing link Unicode normalization, iterating `Character`s links grapheme breaking and a scalar's `properties` link the property table. Together they would add about 50,000 bytes gzipped.
 
 ## Screens
 
