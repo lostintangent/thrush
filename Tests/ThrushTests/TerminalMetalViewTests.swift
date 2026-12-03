@@ -79,6 +79,22 @@ import ThrushCore
     #expect(sent == [Array("\u{1b}[<35;4;3M".utf8), Array("\u{1b}[<0;5;2M".utf8)])
 }
 
+@MainActor @Test func aProgramThatChangesItsPointerTrackingHasNoButtonsHeld() {
+    let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 360, height: 200))
+    let window = mountTestView(view)
+    defer { withExtendedLifetime(window) {} }
+    var terminal = Terminal(size: .init(columns: 30, rows: 10))
+    view.onInput = { _ in }
+    _ = terminal.write("\u{1b}[?1000;1006h".utf8)
+    view.display(terminal)
+    #expect(view.reportPointer(.press, button: .left, row: 2, column: 3))
+    // While a button the program saw pressed is down, Shift still reports its release. Once the program tracks the
+    // pointer another way, it holds no buttons, so Shift keeps the release for a selection.
+    _ = terminal.write("\u{1b}[?1002h".utf8)
+    view.display(terminal)
+    #expect(!view.reportPointer(.release, button: .left, row: 2, column: 3, modifiers: .shift))
+}
+
 /// ThrushCore decides where a link goes, and Foundation opens only what it reads the same way.
 @Test func foundationOpensOnlyTheLinksItReadsAsTheCoreDoes() {
     func url(_ uri: String) -> URL? { Terminal.Link(id: nil, uri: uri).openableURL }
