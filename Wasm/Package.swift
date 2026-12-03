@@ -14,8 +14,9 @@ let package = Package(
             linkerSettings: [
                 // The host calls the exports, and nothing runs at start.
                 .unsafeFlags(["-Xclang-linker", "-mexec-model=reactor"]),
-                // Grapheme breaking reads the standard library's Unicode tables, which Embedded Swift links on request.
-                .linkedLibrary("swiftUnicodeDataTables"),
+                // Embedded Swift links the standard library's Unicode tables only when asked, and this module
+                // doesn't ask. A String comparison, hash or Character walk that needs them fails to link here,
+                // rather than adding their bytes to every page that loads the module.
             ]
         ),
         // It links the module's Exports.swift and makes the same calls natively, so the check can compare
