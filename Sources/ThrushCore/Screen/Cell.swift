@@ -17,7 +17,7 @@ extension Terminal {
             }
         }
 
-        fileprivate var bits: UInt32 {
+        var bits: UInt32 {
             switch self {
             case .default: 0
             case .indexed(let index): 1 << 24 | UInt32(index)
