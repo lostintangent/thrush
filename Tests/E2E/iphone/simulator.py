@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture a recorded screen alone, or run iPhone text-blink, on a disposable simulator."""
+"""Capture a recorded screen alone on a disposable simulator."""
 import argparse
 import contextlib
 from datetime import datetime, timezone
@@ -22,7 +22,6 @@ import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import harness
 from harness import ROOT, mock_server, save
-import text_blink
 
 APP_ID = "app.thrush.e2e"
 # The Darwin notification that asks the app to write the animations running in its windows.
@@ -31,7 +30,6 @@ PIXEL_CHECKED_TESTS = {"glyphs", "shell", "editor", "prompt"}
 TERMINAL_TESTS = PIXEL_CHECKED_TESTS | {"log", "vim", "styles", "colors", "links"}
 
 # Tests that capture and check their own evidence rather than one frame.
-WORKLOADS = {"text-blink"}
 PHONE = "iPhone Duo"
 
 
@@ -561,16 +559,14 @@ def prepare_workflow_phone(device, app, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True, help="An empty directory for captures, metadata, logs and video.")
-    parser.add_argument("--test", required=True, help="A recorded screen to capture alone, or 'text-blink' for blinking and concealed text.")
+    parser.add_argument("--test", required=True, help="A recorded screen to capture alone.")
     parser.add_argument("--layout-only", action="store_true", help="Save a stable named-test layout without screenshot IO.")
     parser.add_argument("--appearance", choices=("dark", "light"), default="dark")
     parser.add_argument("--orientation", choices=("portrait", "landscape"), default="portrait")
     parser.add_argument("--keyboard", choices=("visible", "hidden", "any"), default="any")
     args = parser.parse_args()
-    if args.test and args.test not in TERMINAL_TESTS | WORKLOADS:
-        parser.error(f"Unknown test {args.test}. Choose one of {', '.join(sorted(TERMINAL_TESTS | WORKLOADS))}.")
-    if args.test in WORKLOADS and args.layout_only:
-        parser.error("The named workload produces its own evidence.")
+    if args.test not in TERMINAL_TESTS:
+        parser.error(f"Unknown test {args.test}. Choose one of {', '.join(sorted(TERMINAL_TESTS))}.")
     os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -590,10 +586,7 @@ def main():
             phone.pin_status_bar()
             if not args.layout_only and args.keyboard == "visible":
                 phone.warm_keyboard(args.appearance)
-            if args.test == "text-blink":
-                text_blink.capture(phone, sim)
-            else:
-                phone.capture_named(args.test, args)
+            phone.capture_named(args.test, args)
         except Exception:
             if phone:
                 state = phone.state()

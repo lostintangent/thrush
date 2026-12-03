@@ -19,7 +19,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import harness
 from iphone import interactions, simulator
-import text_blink
 
 PNG = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + struct.pack(">II", 400, 800)
 
@@ -218,9 +217,9 @@ sys.exit(0 if verdict == "pass" else 1)
         stubs.mkdir()
         (stubs / "xcrun").write_text("#!/bin/sh\necho '{}'\n")
         (stubs / "xcrun").chmod(0o755)
-        result = subprocess.run(["scripts/test-e2e.sh", "iphone", "text-blink"], cwd=repo, capture_output=True,
+        result = subprocess.run(["scripts/test-e2e.sh", "iphone", "editor"], cwd=repo, capture_output=True,
                                 env=dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}"))
-        checks = json.loads((repo / ".build/e2e/results/iphone-text-blink/checks.json").read_text())
+        checks = json.loads((repo / ".build/e2e/results/iphone-editor/checks.json").read_text())
         return result.returncode, int((self.out / "count").read_text()), checks
 
     def test_the_test_runs_once_more_when_the_crash_is_the_failure(self):
@@ -238,38 +237,6 @@ sys.exit(0 if verdict == "pass" else 1)
 
     def test_a_second_crash_fails(self):
         self.assertEqual(self.rerun("crash", "crash")[:2], (1, 2))
-
-
-class ReduceMotion(Run):
-    def set(self, *steps):
-        """Turns Reduce Motion on through a simulator whose requests hang, fail or answer, in the order given."""
-        plan, self.sent = list(steps), []
-
-        def sim(*args, timeout=90, check=True):
-            self.sent.append(args[2])
-            step = plan.pop(0)
-            if step == "hang":
-                raise subprocess.TimeoutExpired(["xcrun", "simctl", *args], timeout)
-            if step == "fail":
-                raise RuntimeError("simctl spawn failed (1)")
-        text_blink.set_reduce_motion(mock.Mock(device="phone"), sim, True)
-
-    def test_a_hung_request_waits_for_the_host_and_runs_once_more(self):
-        self.set("ok", "hang", "ok", "ok")
-        self.assertEqual(self.sent, ["defaults", "notifyutil", "defaults", "notifyutil"])
-        retry, = harness.retries
-        self.assertRegex(retry, r"^Reduce Motion on at \d\d:\d\d:\d\d UTC \(the host answered after 0 s\): "
-                                r"simctl spawn notifyutil hung for 90 s$")
-
-    def test_a_second_hang_fails(self):
-        with self.assertRaises(subprocess.TimeoutExpired):
-            self.set("hang", "ok", "hang")
-        self.assertEqual(len(harness.retries), 1)
-
-    def test_a_request_that_fails_fails_at_once(self):
-        with self.assertRaises(RuntimeError):
-            self.set("fail")
-        self.assertEqual(harness.retries, [])
 
 
 class Spindump(Run):

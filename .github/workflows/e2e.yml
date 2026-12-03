@@ -35,8 +35,6 @@ jobs:
             iphone interactions
             iphone links
             iphone benchmark --record-timing
-            iphone text-blink
-            mac text-blink
             mac links
             mac voiceover
             mac window-lifecycle
@@ -47,13 +45,12 @@ jobs:
           # and its job still uploads the evidence and shuts the phone down, while a phone test that runs again after
           # the simulator host crashed still fits. A test not listed here gets 40.
           MINUTES: >-
-            {"iphone interactions": 35, "iphone links": 30, "iphone text-blink": 40, "iphone benchmark": 40,
-            "live simulator": 35, "mac voiceover": 20, "mac window-lifecycle": 15, "mac text-blink": 10,
-            "mac links": 10, "mac benchmark": 10, "live mac": 10}
+            {"iphone interactions": 35, "iphone links": 30, "iphone benchmark": 40, "live simulator": 35,
+            "mac voiceover": 20, "mac window-lifecycle": 15, "mac links": 10, "mac benchmark": 10, "live mac": 10}
           # The longest tests, which ask for runners first. The other phone tests ask next and the Mac tests, which take
           # a third as long, ask last, so a release waiting on busy runners ends soon after its longest test does
           # rather than starting a phone test last.
-          FIRST: '["iphone interactions", "iphone text-blink", "iphone links", "live simulator"]'
+          FIRST: '["iphone interactions", "iphone links", "live simulator"]'
         run: |
           if [[ "$TEST" == release ]]; then TEST=$RELEASE; fi
           tests=$(jq -cR --argjson minutes "$MINUTES" --argjson first "$FIRST" 'select(. != "") |

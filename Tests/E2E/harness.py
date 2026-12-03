@@ -129,37 +129,6 @@ def application(bundle, args, log):
                     process.kill()
 
 
-def prepare_hosted_motion(out, reduced=False):
-    # The disposable runner image can ship with Reduce Motion on. Query AppKit in
-    # fresh processes before and after writing the user's macOS preference.
-    if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
-        raise RuntimeError("Hosted motion preparation requires a disposable GitHub runner.")
-    pref = ["com.apple.universalaccess", "reduceMotion"]
-    probe = ["xcrun", "swift", "-e", "import AppKit; print(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)"]
-    def effective():
-        value = subprocess.check_output(probe, text=True, timeout=30).strip()
-        if value not in ("true", "false"):
-            raise ValueError("Unexpected AppKit motion response: " + value)
-        return value == "true"
-    def preference():
-        result = subprocess.run(["defaults", "read", *pref], text=True, capture_output=True)
-        return result.stdout.strip() if result.returncode == 0 else None
-
-    report = dict(requested=reduced, before=effective(), previousPreference=preference())
-    if report["before"] != reduced:
-        write = subprocess.run(["defaults", "write", *pref, "-bool", str(reduced).lower()], text=True, capture_output=True)
-        report.update(writeStatus=write.returncode, writeOutput=(write.stdout + write.stderr).strip())
-    for _ in range(5):
-        report["after"] = effective()
-        if report["after"] == reduced:
-            break
-        time.sleep(.5)
-    report["currentPreference"] = preference()
-    save(out / ("motion-reduced.json" if reduced else "motion-settings.json"), report)
-    if report["after"] != reduced:
-        raise RuntimeError(f"AppKit reports Reduce Motion {report['after']} after setting the disposable host preference: {report}")
-
-
 @functools.cache
 def window_finder():
     """Compiles the window lookup once a run, since `xcrun swift` takes seconds to start."""
@@ -171,15 +140,6 @@ def window_finder():
 
 def window_id(pid):
     return subprocess.run([window_finder(), str(pid)], text=True, capture_output=True, timeout=10).stdout.strip()
-
-
-def window(process):
-    """Waits for the app's window to come on screen."""
-    def found():
-        if process.poll() is not None:
-            raise RuntimeError(f"Application {process.pid} exited with status {process.returncode}")
-        return window_id(process.pid)
-    return wait("the terminal window", found)
 
 
 def capture(pid, path):
