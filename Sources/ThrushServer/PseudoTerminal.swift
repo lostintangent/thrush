@@ -1,6 +1,7 @@
 import Darwin
 import Dispatch
 import Foundation
+import ThrushCore
 
 // All PTY events and ownership changes run on the server's serial queue.
 final class PseudoTerminal: @unchecked Sendable {
@@ -17,9 +18,9 @@ final class PseudoTerminal: @unchecked Sendable {
     var onOutput: (Data) -> Void = { _ in }
     var onExit: () -> Void = {}
 
-    init(shell: String, directory: URL, environment: [String: String], request: TerminalRequest, queue: DispatchQueue, cleanup: DispatchGroup) throws {
+    init(shell: String, directory: URL, environment: [String: String], size: Terminal.Size, queue: DispatchQueue, cleanup: DispatchGroup) throws {
         let (child, master, device) = try Self.spawn(shell: shell, directory: directory, environment: environment,
-                                                     size: Self.size(columns: request.columns, rows: request.rows))
+                                                     size: Self.size(columns: size.columns, rows: size.rows))
         fd = master
         self.queue = queue
         reader = DispatchSource.makeReadSource(fileDescriptor: master, queue: queue)

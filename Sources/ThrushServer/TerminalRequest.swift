@@ -1,14 +1,13 @@
 import Foundation
+import ThrushCore
+import ThrushProtocol
 @preconcurrency import Network
 
 struct TerminalRequest {
     let id: String
-    let columns: Int
-    let rows: Int
-
-    static func valid(columns: Int, rows: Int) -> Bool {
-        (2...512).contains(columns) && (1...256).contains(rows)
-    }
+    let size: Terminal.Size
+    /// Whether the socket asks to end the shell without starting one.
+    let exit: Bool
 
     init?(_ header: String, port: NWEndpoint.Port) {
         var lines = header.components(separatedBy: "\r\n").makeIterator()
@@ -33,11 +32,10 @@ struct TerminalRequest {
             query[item.name] = value
         }
         guard query["service"] == "terminal", let id = query["id"], !id.isEmpty, id.utf8.count <= 128,
-              let columns = Int(query["cols"] ?? ""), let rows = Int(query["rows"] ?? ""),
-              Self.valid(columns: columns, rows: rows) else { return nil }
+              let columns = Int(query["cols"] ?? ""), let rows = Int(query["rows"] ?? "") else { return nil }
         self.id = id
-        self.columns = columns
-        self.rows = rows
+        size = .clamped(columns: columns, rows: rows)
+        exit = query["exit"] == "1"
     }
 }
 

@@ -16,7 +16,7 @@ let package = Package(
         .executableTarget(name: "ThrushE2E", dependencies: ["Thrush", "ThrushFixtures"],
                           path: "Tests/E2E/App", exclude: ["Sample/Sample.swift"]),
         .testTarget(name: "ThrushTests", dependencies: ["Thrush", "ThrushCore", "ThrushFixtures"]),
-        .executableTarget(name: "ThrushServer", dependencies: ["ThrushCore"]),
+        .executableTarget(name: "ThrushServer", dependencies: ["ThrushCore", "ThrushProtocol"]),
         .target(
             name: "ThrushFixtures",
             dependencies: ["ThrushCore"],

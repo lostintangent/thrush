@@ -1,76 +1,51 @@
 import Darwin
 import Foundation
 import ThrushCore
+import ThrushProtocol
 @preconcurrency import Network
 
 private typealias WS = NWProtocolWebSocket
+private typealias Host = HostMachine<String>
 private struct Control: Decodable { let type: String; let cols, rows: Int? }
 
-private final class Shell: @unchecked Sendable {
-    let id: String
+/// A shell's PTY, and the terminal that keeps its screen for a replay.
+private final class Shell {
     let pty: PseudoTerminal
     var terminal: Terminal
-    var attachment: Attachment?
-    var behind = false
-    var orphan: DispatchWorkItem?
 
-    init(_ request: TerminalRequest, _ pty: PseudoTerminal) {
-        id = request.id
+    init(_ pty: PseudoTerminal, size: Terminal.Size) {
         self.pty = pty
-        terminal = Terminal(size: .init(columns: request.columns, rows: request.rows))
-    }
-
-    func resize(_ columns: Int, _ rows: Int) {
-        terminal.resize(to: .init(columns: columns, rows: rows))
-        pty.resize(columns: columns, rows: rows)
-    }
-
-    func restore(on attachment: Attachment) {
-        let snapshot = Data(terminal.replay())
-        guard snapshot.count <= 64 * 1024 * 1024 else {
-            attachment.close(.protocolCode(.messageTooBig))
-            return
-        }
-        behind = false
-        attachment.send(.text, Data(#"{"type":"ready","resumed":true}"#.utf8))
-        attachment.send(.binary, snapshot)
-    }
-
-    func output(_ bytes: Data) {
-        let reply = terminal.write(Span(viewing: bytes.bytes))
-        if let attachment, !attachment.closing, !behind, attachment.pendingFrames < 256, attachment.queuedLiveBytes + bytes.count <= 1_048_576 {
-            attachment.send(.binary, bytes, live: true)
-        } else {
-            behind = attachment != nil
-            if !reply.isEmpty { _ = pty.write(Data(reply)) }
-        }
+        terminal = Terminal(size: size)
     }
 }
 
-private final class Attachment: @unchecked Sendable {
-    let connection: NWConnection
-    weak var shell: Shell?
+/// A client's socket, and how much it has waiting to send.
+private final class Connection: @unchecked Sendable {
+    let socket: NWConnection
+    var request: TerminalRequest?
     var queuedLiveBytes = 0
     var pendingFrames = 0
     var closing = false
+    /// Runs once the socket has sent everything it queued.
+    var onDrain: () -> Void = {}
 
-    init(_ connection: NWConnection) { self.connection = connection }
+    init(_ socket: NWConnection) { self.socket = socket }
 
     func send(_ opcode: WS.Opcode, _ data: Data, live: Bool = false, closeCode: WS.CloseCode? = nil) {
         guard !closing || opcode == .close else { return }
         let metadata = WS.Metadata(opcode: opcode)
         if let closeCode { metadata.closeCode = closeCode }
         let context = NWConnection.ContentContext(identifier: "terminal", isFinal: opcode == .close, metadata: [metadata])
-        // A serialized snapshot may be larger than the live budget. Bound the live frames behind it separately.
+        // A replay may be larger than the live budget, so only live output counts toward it.
         let liveBytes = live ? data.count : 0
         queuedLiveBytes += liveBytes
         pendingFrames += 1
-        connection.send(content: data, contentContext: context, isComplete: true, completion: .contentProcessed { [weak self] error in
+        socket.send(content: data, contentContext: context, isComplete: true, completion: .contentProcessed { [weak self] error in
             guard let self else { return }
             queuedLiveBytes -= liveBytes
             pendingFrames -= 1
-            if error != nil || opcode == .close { connection.cancel(); return }
-            if pendingFrames == 0, !closing, let shell, shell.attachment === self, shell.behind { shell.restore(on: self) }
+            if error != nil || opcode == .close { socket.cancel(); return }
+            if pendingFrames == 0, !closing { onDrain() }
         })
     }
 
@@ -90,8 +65,17 @@ private final class Server: @unchecked Sendable {
     let directory: URL
     let environment: [String: String]
     var failure: NWError?
-    private var attachments: [ObjectIdentifier: Attachment] = [:]
+    /// Decides what happens to every shell and socket, and names each socket by the attachment number it gets here.
+    private var host = Host(orphanWindow: 30_000, limit: 16)
+    private var connections: [Int: Connection] = [:]
     private var shells: [String: Shell] = [:]
+    private var attachments = 0
+    /// Events waiting for the host, including any its actions raise.
+    private var events: [Host.Event] = []
+    /// The input the host is deciding about, and the socket it came from.
+    private var input = (attachment: 0, bytes: Data())
+    /// The output the host is deciding about.
+    private var output = Data()
     private var signals: [DispatchSourceSignal] = []
 
     init(port: UInt16, shellPath: String, directory: URL, environment: [String: String]) throws {
@@ -135,114 +119,147 @@ private final class Server: @unchecked Sendable {
     private func stop() {
         listener.cancel()
         signals.forEach { $0.cancel() }
-        attachments.values.forEach { $0.connection.cancel() }
-        shells.values.forEach { $0.orphan?.cancel(); $0.pty.stop() }
+        connections.values.forEach { $0.socket.cancel() }
+        shells.values.forEach { $0.pty.stop() }
         done.signal()
     }
 
-    private func accept(_ connection: NWConnection) {
-        guard attachments.count < 32 else { connection.cancel(); return }
-        let attachment = Attachment(connection)
-        attachments[ObjectIdentifier(attachment)] = attachment
-        connection.stateUpdateHandler = { [weak self, weak attachment] state in
-            guard let self, let attachment else { return }
+    private func accept(_ socket: NWConnection) {
+        guard connections.count < 32 else { socket.cancel(); return }
+        attachments += 1
+        let a = attachments
+        let connection = Connection(socket)
+        connection.onDrain = { [weak self] in self?.handle(.drained(a)) }
+        connections[a] = connection
+        socket.stateUpdateHandler = { [weak self, weak connection] state in
+            guard let self, let connection else { return }
             switch state {
             case .ready:
-                guard let request = Upgrade.take(attachment.connection.endpoint) else { attachment.connection.cancel(); return }
-                attach(attachment, request)
-            case .failed: attachment.connection.cancel(); disconnect(attachment)
-            case .cancelled: disconnect(attachment)
+                guard let request = Upgrade.take(socket.endpoint) else { socket.cancel(); return }
+                connection.request = request
+                handle(request.exit ? .end(a, request.id) : .attach(a, request.id, request.size))
+                read(a, connection)
+            case .failed: socket.cancel(); disconnect(a)
+            case .cancelled: disconnect(a)
             default: break
             }
         }
-        connection.start(queue: queue)
-        queue.asyncAfter(deadline: .now() + 10) { [weak attachment] in
-            if let attachment, attachment.shell == nil, !attachment.closing { attachment.connection.cancel() }
+        socket.start(queue: queue)
+        queue.asyncAfter(deadline: .now() + 10) { [weak connection] in
+            if let connection, connection.request == nil, !connection.closing { connection.socket.cancel() }
         }
     }
 
-    private func attach(_ attachment: Attachment, _ request: TerminalRequest) {
-        let shell: Shell
-        if let existing = shells[request.id] {
-            shell = existing
-            shell.orphan?.cancel()
-            shell.orphan = nil
-            shell.attachment?.close(.applicationCode(4000))
-            shell.attachment = attachment
-            shell.resize(request.columns, request.rows)
-            shell.restore(on: attachment)
-        } else {
-            guard shells.count < 16 else { attachment.close(.protocolCode(.policyViolation)); return }
-            do {
-                let pty = try PseudoTerminal(shell: shellPath, directory: directory, environment: environment, request: request, queue: queue, cleanup: cleanup)
-                shell = Shell(request, pty)
-            } catch {
-                attachment.close(.protocolCode(.internalServerError))
-                return
-            }
-            shells[shell.id] = shell
-            shell.attachment = attachment
-            shell.pty.onOutput = { [weak shell] in shell?.output($0) }
-            shell.pty.onExit = { [weak self, weak shell] in
-                if let shell { self?.finish(shell, natural: true) }
-            }
-            attachment.send(.text, Data(#"{"type":"ready","resumed":false}"#.utf8))
-        }
-        attachment.shell = shell
-        read(attachment)
-    }
-
-    private func read(_ attachment: Attachment) {
-        attachment.connection.receiveMessage { [weak self, weak attachment] data, context, _, error in
-            guard let self, let attachment, !attachment.closing, let shell = attachment.shell, shell.attachment === attachment else { return }
+    private func read(_ a: Int, _ connection: Connection) {
+        connection.socket.receiveMessage { [weak self, weak connection] data, context, _, error in
+            guard let self, let connection, !connection.closing else { return }
             guard error == nil, let metadata = context?.protocolMetadata(definition: WS.definition) as? WS.Metadata else {
-                attachment.connection.cancel(); return
+                connection.socket.cancel(); return
             }
             switch metadata.opcode {
             case .binary:
-                if let data, !shell.pty.write(data) { attachment.close(.protocolCode(.messageTooBig)); return }
+                input = (a, data ?? Data())
+                handle(.binary(a))
             case .text:
-                guard let data, let command = try? JSONDecoder().decode(Control.self, from: data) else {
-                    attachment.close(.protocolCode(.protocolError)); return
+                let control = data.flatMap { try? JSONDecoder().decode(Control.self, from: $0) }
+                if control?.type == "exit" {
+                    handle(.exit(a))
+                } else if control?.type == "resize", let cols = control?.cols, let rows = control?.rows {
+                    handle(.resize(a, .clamped(columns: cols, rows: rows)))
+                } else {
+                    handle(.malformed(a))
                 }
-                if command.type == "exit" { finish(shell, natural: false); return }
-                guard command.type == "resize", let cols = command.cols, let rows = command.rows,
-                      TerminalRequest.valid(columns: cols, rows: rows) else { attachment.close(.protocolCode(.protocolError)); return }
-                shell.resize(cols, rows)
-                // The answer falls among the output frames where the retained terminal took the grid.
-                attachment.send(.text, Data(#"{"type":"resize","cols":\#(cols),"rows":\#(rows)}"#.utf8))
-            case .close: attachment.close(.protocolCode(.normalClosure)); return
+            case .close: close(a, .protocolCode(.normalClosure))
             case .ping, .pong: break
-            default: attachment.close(.protocolCode(.protocolError)); return
+            default: handle(.malformed(a))
             }
-            read(attachment)
+            if !connection.closing { read(a, connection) }
         }
     }
 
-    private func disconnect(_ attachment: Attachment) {
-        guard attachments.removeValue(forKey: ObjectIdentifier(attachment)) != nil,
-              let shell = attachment.shell, shell.attachment === attachment else { return }
-        shell.attachment = nil
-        let orphan = DispatchWorkItem { [weak self, weak shell] in
-            if let shell, shell.attachment == nil { self?.finish(shell, natural: false) }
-        }
-        shell.orphan = orphan
-        queue.asyncAfter(deadline: .now() + 30, execute: orphan)
+    private func disconnect(_ a: Int) {
+        if connections.removeValue(forKey: a) != nil { handle(.detach(a)) }
     }
 
-    private func finish(_ shell: Shell, natural: Bool) {
-        guard shells[shell.id] === shell else { return }
-        shells.removeValue(forKey: shell.id)
-        shell.orphan?.cancel()
-        shell.pty.stop()
-        if let attachment = shell.attachment {
-            if natural {
-                if shell.behind { shell.restore(on: attachment) }
-                attachment.send(.text, Data(#"{"type":"exit"}"#.utf8))
-            }
-            attachment.close(.protocolCode(.normalClosure))
+    private func close(_ a: Int, _ code: WS.CloseCode) {
+        guard let connection = connections[a], !connection.closing else { return }
+        connection.close(code)
+        // A closing socket hears no more output, so the shell's terminal answers in its place.
+        handle(.detach(a))
+    }
+
+    private func handle(_ event: Host.Event) {
+        events.append(event)
+        // An event an action raises waits for the one that raised it.
+        guard events.count == 1 else { return }
+        while let event = events.first {
+            host.handle(event) { perform($0) }
+            events.removeFirst()
         }
-        shell.attachment = nil
+    }
+
+    private func perform(_ action: Host.Action) {
+        switch action {
+        case .spawn(let id, let size):
+            do {
+                let pty = try PseudoTerminal(shell: shellPath, directory: directory, environment: environment, size: size,
+                                             queue: queue, cleanup: cleanup)
+                let shell = Shell(pty, size: size)
+                shells[id] = shell
+                pty.onOutput = { [weak self, weak shell] bytes in
+                    guard let self, let shell, shells[id] === shell else { return }
+                    output = bytes
+                    handle(.output(id, queued: host.attachment(of: id).flatMap { connections[$0]?.queuedLiveBytes } ?? 0))
+                }
+                pty.onExit = { [weak self, weak shell] in
+                    guard let self, let shell, shells[id] === shell else { return }
+                    handle(.finished(id))
+                    shells.removeValue(forKey: id)
+                    shell.pty.stop()
+                }
+            } catch {
+                // A shell that couldn't start ended at once. Its socket closes in place of the ready below.
+                events.append(.finished(id))
+            }
+        case .kill(let id):
+            shells.removeValue(forKey: id)?.pty.stop()
+        case .forward(let id):
+            if let shell = shells[id], !shell.pty.write(input.bytes) { close(input.attachment, .protocolCode(.messageTooBig)) }
+        case .resize(let id, let size):
+            guard let shell = shells[id] else { return }
+            shell.terminal.resize(to: size)
+            shell.pty.resize(columns: size.columns, rows: size.rows)
+        case .write(let id, let reply):
+            guard let shell = shells[id] else { return }
+            let answer = shell.terminal.write(Span(viewing: output.bytes))
+            if reply, !answer.isEmpty { _ = shell.pty.write(Data(answer)) }
+        case .send(let a):
+            connections[a]?.send(.binary, output, live: true)
+        case .ready(let a, let resumed):
+            guard let connection = connections[a] else { return }
+            if !resumed, let id = connection.request?.id, shells[id] == nil { return close(a, .protocolCode(.internalServerError)) }
+            connection.send(.text, Data(#"{"type":"ready","resumed":\#(resumed)}"#.utf8))
+        case .replay(let a, let id):
+            guard let connection = connections[a], let shell = shells[id] else { return }
+            let replay = Data(shell.terminal.replay())
+            guard replay.count <= 64 * 1024 * 1024 else { return close(a, .protocolCode(.messageTooBig)) }
+            connection.send(.binary, replay)
+        case .answer(let a, let size):
+            connections[a]?.send(.text, Data(#"{"type":"resize","cols":\#(size.columns),"rows":\#(size.rows)}"#.utf8))
+        case .sendExit(let a):
+            connections[a]?.send(.text, Data(#"{"type":"exit"}"#.utf8))
+        case .close(let a, let code):
+            switch code {
+            case 4000: close(a, .applicationCode(4000))
+            case 1002: close(a, .protocolCode(.protocolError))
+            case 1008: close(a, .protocolCode(.policyViolation))
+            default: close(a, .protocolCode(.normalClosure))
+            }
+        case .schedule(let id, let timer, let milliseconds):
+            queue.asyncAfter(deadline: .now() + .milliseconds(milliseconds)) { [weak self] in
+                self?.handle(.expire(id, timer: timer))
+            }
+        }
     }
 }
 
