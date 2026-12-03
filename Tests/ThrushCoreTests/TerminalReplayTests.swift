@@ -205,6 +205,30 @@ private struct ReplayFailure: Error, CustomStringConvertible {
                        resizedTo: .init(columns: 5, rows: 3), suffix: Array("\r\nZ".utf8))
 }
 
+/// With autowrap off, a wide character that doesn't fit at the last column is dropped, and a combining mark
+/// after it meets the cell before the cursor. Over a blank the mark is dropped too, so the blank stays as it
+/// was wherever it moves, and a resumed terminal holds the same cells.
+@Test func marksOverABlankAreDropped() {
+    let e = "\u{1b}"
+    let dropped = e + "[?7l" + e + "[1;6H✓界\u{0301}\u{200D}" + e + "[?7h"
+    var terminal = Terminal(size: .init(columns: 6, rows: 3))
+    _ = terminal.write(Array(dropped.utf8))
+    let row = terminal.snapshot().rows[0]
+    #expect(row[4] == row[0] && row[5].text == "✓")
+    let cases: [(columns: Int, prefix: String, resized: Int?)] = [
+        (6, dropped, nil),
+        (6, dropped + e + "[H" + e + "[2P", nil),
+        (6, dropped + e + "[H" + e + "[@", nil),
+        (6, dropped + e + "[H" + e + "[2P" + dropped, nil),
+        (6, dropped, 9),
+        (5, e + "[?7l" + e + "[1;4H" + e + "[41m" + e + "[X" + e + "[m" + e + "[5G界\u{0301}", nil),
+    ]
+    for (columns, prefix, resized) in cases {
+        assertContinuation(.init(columns: columns, rows: 3), prefix: Array(prefix.utf8),
+                           resizedTo: resized.map { .init(columns: $0, rows: 3) }, suffix: Array("\u{0302}Z".utf8))
+    }
+}
+
 /// Writes `prefix`, optionally resizes, resumes a second terminal from the replay and optionally resizes
 /// both, then writes `suffix` to both and expects the same screen, cursor, modes and replies.
 private func assertContinuation(_ size: Terminal.Size, prefix: [UInt8], resizedTo resized: Terminal.Size? = nil,

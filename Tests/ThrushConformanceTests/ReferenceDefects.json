@@ -1346,13 +1346,13 @@
     ]
   },
   "stream 181": {
-    "reason": "With autowrap off, a wide character at the last column doesn't print. The reference then joins the zero-width joiner that followed it to the cell before the cursor and makes that cell two columns wide, so the next character erases the cell in the current rendition. Thrush leaves the cell's width and rendition as they were.",
+    "reason": "With autowrap off, a wide character at the last column doesn't print. The reference then joins the zero-width joiner that followed it to the blank cell before the cursor and makes that cell two columns wide, so the next character erases the cell in the current rendition. Thrush drops a mark over a blank, so the cell stays as it was.",
     "differences": [
       {
         "checkpoint": "end",
         "path": "active.visible[3][11]",
         "reference": "empty {fg=1 dim underline=2}",
-        "thrush": "\"\\u{200D}\""
+        "thrush": "blank"
       }
     ]
   },

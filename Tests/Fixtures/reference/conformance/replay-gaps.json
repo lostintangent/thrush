@@ -1222,27 +1222,6 @@
       }
     ]
   },
-  "stream 181": {
-    "reason": "Without autowrap, a mark after a wide character that doesn't fit at the last column joins the cell before the cursor, as in the reference. Here that cell is empty, and the zero-width joiner fills it with width 1. A replay prints the joiner as a cell of its own, with width 0. Only the width differs, and neither shows anything.",
-    "thrush": [
-      {
-        "after steps": "8 9 10 11",
-        "at": "replay",
-        "differences": [
-          "active.visible[3][11]: live \"\\u{200D}\", resumed \"\\u{200D}\" width 0",
-          "probe 1 active.visible[3][11]: live \"\\u{200D}\", resumed \"\\u{200D}\" width 0",
-          "probe 2 active.visible[3][11]: live \"\\u{200D}\", resumed \"\\u{200D}\" width 0",
-          "probe 3 active.visible[3][11]: live \"\\u{200D}\", resumed \"\\u{200D}\" width 0",
-          "probe 4 active.visible[3][11]: live \"\\u{200D}\", resumed \"\\u{200D}\" width 0",
-          "probe 5 active.visible[3][11]: live \"\\u{200D}\", resumed \"\\u{200D}\" width 0",
-          "probe 6 active.visible[3][11]: live \"\\u{200D}\", resumed \"\\u{200D}\" width 0",
-          "probe 7 active.visible[3][11]: live \"\\u{200D}\", resumed \"\\u{200D}\" width 0",
-          "probe 8 active.visible[3][11]: live \"\\u{200D}\", resumed \"\\u{200D}\" width 0",
-          "probe 9 active.visible[3][11]: live \"\\u{200D}\", resumed \"\\u{200D}\" width 0"
-        ]
-      }
-    ]
-  },
   "stream 183": {
     "reason": "A link without an id gets a new number each time it opens, and a replay draws text row by row, opening a link again wherever other text or the other screen comes between its text. So text that one opening spread out resumes as more than one link to the same target. Each piece opens it, but engaging, pressing or lifting the link takes one piece at a time, and VoiceOver lists each piece.",
     "thrush": [

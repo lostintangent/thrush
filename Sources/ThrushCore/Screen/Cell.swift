@@ -409,16 +409,15 @@ extension Terminal {
             return UInt64(next - first)
         }
 
+        /// A combining mark joins the character before `column`. Over a blank it's dropped, since there's no
+        /// character to join. A mark meets a blank only after a wide character is dropped because it doesn't fit
+        /// at the last column with autowrap off.
         mutating func appendCombining(_ scalar: Unicode.Scalar, before column: Int) {
             let previous = column - 1
             let base = stored(at: previous).glyph == StoredCell.continuation ? max(0, previous - 1) : previous
-            extend(to: base + 1)
-            if cells[base].scalar == 0 {
-                cells[base].glyph = scalar.value
-            } else {
-                let first = cells[base].scalar
-                clusters[base, default: String(Unicode.Scalar(first)!)].unicodeScalars.append(scalar)
-            }
+            let first = stored(at: base).scalar
+            guard first != 0 else { return }
+            clusters[base, default: String(Unicode.Scalar(first)!)].unicodeScalars.append(scalar)
         }
 
         mutating func erase(_ range: Range<Int>, style: Style) {
