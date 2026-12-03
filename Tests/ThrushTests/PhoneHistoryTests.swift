@@ -389,8 +389,24 @@ private final class PointTap: UITapGestureRecognizer {
     override func location(in view: UIView?) -> CGPoint { point }
 }
 
-/// A tap on a link opens it and leaves the keyboard and selection alone, a tap beside it raises the
-/// keyboard, and a program that tracks taps still gets them.
+/// A hover or a touch at one point, in one state, as UIKit hands it to the history's actions.
+private final class PointGesture: UIHoverGestureRecognizer {
+    let point: CGPoint
+    let phase: UIGestureRecognizer.State
+    init(_ point: CGPoint, _ phase: UIGestureRecognizer.State) {
+        self.point = point
+        self.phase = phase
+        super.init(target: nil, action: nil)
+    }
+    override var state: UIGestureRecognizer.State {
+        get { phase }
+        set {}
+    }
+    override func location(in view: UIView?) -> CGPoint { point }
+}
+
+/// A tap on a link opens it and leaves the keyboard and selection alone, a finger on one keeps it pressed
+/// wherever a pointer hovers, a tap beside it raises the keyboard, and a program that tracks taps still gets them.
 @MainActor
 @Test func phoneTapsOpenLinksOnlyOnTheirOwnCells() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
@@ -418,6 +434,19 @@ private final class PointTap: UITapGestureRecognizer {
     #expect(!view.hasInputFocus && view.selection != nil && sent.isEmpty)
     tap(row: 0, column: 3)
     #expect(opened.count == 1 && view.hasInputFocus && view.selection == nil)
+
+    func gesture(_ action: Selector, _ state: UIGestureRecognizer.State, row: Int, column: Int) {
+        let cell = view.cellRect(row: row, column: column)
+        history.perform(action, with: PointGesture(CGPoint(x: cell.midX, y: cell.midY), state))
+    }
+    let touched = #selector(PhoneHistoryScrollView.touchedLink(_:)), hovered = #selector(PhoneHistoryScrollView.hovered(_:))
+    gesture(touched, .began, row: 0, column: 5)
+    gesture(hovered, .changed, row: 1, column: 5)
+    #expect(view.engagedLink?.mark == .pressed)
+    gesture(hovered, .ended, row: 1, column: 5)
+    #expect(view.engagedLink?.mark == .pressed)
+    gesture(touched, .ended, row: 0, column: 5)
+    #expect(view.engagedLink == nil && opened.count == 1)
 
     _ = terminal.write("\u{1B}[?1000;1006h".utf8)
     view.display(terminal)

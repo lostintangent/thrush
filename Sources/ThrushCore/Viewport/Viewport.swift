@@ -44,8 +44,9 @@ package struct Viewport {
     private var unpassed = 0
     /// The selected cells, in absolute rows so the selection stays on its text.
     package var selection: Selection?
-    /// The link the drawing shows engaged. Input sets it while the link modifier is held over a link or one is pressed.
-    package var engagedLink: EngagedLink?
+    /// The link the drawing shows engaged: the one under the pointer while the link modifier is held, the one a press
+    /// holds down, or the one a menu holds, which only the menu's close lets go.
+    package internal(set) var engagedLink: EngagedLink?
     /// What each row draws, which keeps the rows a renderer already has.
     package var rows = RowBuilder()
     /// Whether the platform opens a link. A found URL has no program's link to copy, so one the platform won't
@@ -182,12 +183,16 @@ package struct Viewport {
         restore(place, at: row, holdingPlace: holds, from: old)
     }
 
-    /// The lift that showing `next` would leave, through ``display(_:)``, or ``replace(_:keepingPreviousShell:)`` if
-    /// `replacing`. A host animating the lift holds content that would lower it until the animation ends.
-    package func liftAfter(_ next: Terminal.Snapshot, replacing: Bool = false, keepingPreviousShell: Bool = false) -> Int {
+    /// Shows `next` through ``display(_:)``, or ``replace(_:keepingPreviousShell:)`` if `replacing`, unless it would
+    /// lower the lift, and returns whether it did. A host animating the lift holds content that would lower it until
+    /// the animation ends.
+    package mutating func showIfLiftHolds(_ next: Terminal.Snapshot, replacing: Bool = false,
+                                          keepingPreviousShell: Bool = false) -> Bool {
         var after = self
         if replacing { after.replace(next, keepingPreviousShell: keepingPreviousShell) } else { after.display(next) }
-        return after.lift
+        guard after.lift >= lift else { return false }
+        self = after
+        return true
     }
 
     package mutating func replace(_ next: Terminal.Snapshot, keepingPreviousShell: Bool = false) {
@@ -195,7 +200,10 @@ package struct Viewport {
         rows.reset()
         finder.reset()
         forgetPointer()
+        // It numbers its links afresh too, so a link held or engaged here could name a different one there.
+        menuLink = nil
         endPress()
+        engagedLink = nil
         if keepingPreviousShell {
             // The previous shell's rows keep their positions in history, including identical prompts.
             display(next)

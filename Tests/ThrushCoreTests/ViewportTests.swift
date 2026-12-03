@@ -901,10 +901,14 @@ private extension Viewport {
     _ = viewport.drag(at(0, 2))
     #expect(viewport.engagedLink == .init(number: a, pressed: true))
     viewport.holdLink(a, lifted: true)
-    // The menu keeps its link through the finger's moves and lift, and output under a pointer elsewhere.
+    // The menu keeps its link through the finger's moves and lift, output under a pointer elsewhere and the input
+    // a detach cancels.
     _ = viewport.drag(at(0, 15))
     viewport.endPress()
     viewport.engageLink(at: at(0, 7), linkModifier: true)
+    #expect(viewport.engagedLink == .init(number: a, pressed: true, lifted: true))
+    viewport.forgetPointer()
+    viewport.engageLink(at: nil, linkModifier: false)
     #expect(viewport.engagedLink == .init(number: a, pressed: true, lifted: true))
 
     // A finger presses the other link while the menu closes, and only that menu's close lets go of its link.
@@ -943,13 +947,40 @@ private extension Viewport {
     #expect(!pressed && viewport.engagedLink == nil)
 }
 
-@Test func theLiftAfterNewContentIsTheLiftShowingItWouldLeave() {
+@Test func aReplayLetsGoOfTheLinksOfTheTerminalItReplaces() throws {
+    func linking(to uri: String) -> Terminal {
+        var terminal = Terminal(size: .init(columns: 20, rows: 3))
+        _ = terminal.write("\u{1b}]8;;\(uri)\u{7}docs\u{1b}]8;;\u{7}\r\none\r\ntwo\r\nthree\r\n$ ".utf8)
+        return terminal
+    }
+    let old = linking(to: "https://old.example"), next = linking(to: "https://new.example")
+    var viewport = mac(old)
+    viewport.scroll(by: -viewport.historyCount * viewport.rowHeight)
+    var hit = viewport.link(at: at(0, 1))
+    let held = try #require(hit)
+
+    // The replay keeps the reader's place, and numbers its own links from the start, so the same number is
+    // another link there.
+    for keepingPreviousShell in [false, true] {
+        viewport.holdLink(held.number, lifted: true)
+        viewport.replace(next.snapshot(), keepingPreviousShell: keepingPreviousShell)
+        hit = viewport.link(at: at(0, 1))
+        #expect(viewport.top == 0 && hit?.number == held.number && hit?.link.uri == "https://new.example")
+        #expect(viewport.engagedLink == nil)
+        viewport.engageLink(at: nil, linkModifier: false)
+        #expect(viewport.engagedLink == nil)
+    }
+}
+
+@Test func contentThatWouldLowerTheLiftShowsOnlyWhenAsked() {
     var terminal = shell()
     var viewport = phone(terminal)
+    _ = terminal.write("ls".utf8)
+    var shown = viewport.showIfLiftHolds(terminal.snapshot())
+    #expect(shown && viewport.lift == keyboard && viewport.shown.last == "$ ls")
     _ = terminal.write("\u{1b}[?1049h".utf8)
-    #expect(viewport.liftAfter(terminal.snapshot()) == 0)
-    #expect(viewport.liftAfter(agent().snapshot(), replacing: true) == 0)
-    #expect(viewport.lift == keyboard && viewport.shown.last == "$ ")
+    shown = viewport.showIfLiftHolds(terminal.snapshot()) || viewport.showIfLiftHolds(agent().snapshot(), replacing: true)
+    #expect(!shown && viewport.lift == keyboard && viewport.shown.last == "$ ls")
     viewport.display(terminal.snapshot())
     #expect(viewport.lift == 0)
 }
