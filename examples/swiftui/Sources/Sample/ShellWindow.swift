@@ -8,31 +8,44 @@ import Thrush
     static let server = UserDefaults.standard.string(forKey: "server").flatMap(URL.init(string:))
         ?? URL(string: "http://127.0.0.1:9138")!
 
-    @Published private(set) var session = WindowModel.newSession()
+    @Published private(set) var session: TerminalSession?
+    private var id: String?
 
-    func newShell() { session = Self.newSession() }
-
-    private static func newSession() -> TerminalSession { TerminalSession(server: server, id: UUID().uuidString) }
+    /// Opens the shell with this ID, unless the window already shows it.
+    func open(_ id: String) {
+        guard id != self.id else { return }
+        self.id = id
+        session = TerminalSession(server: Self.server, id: id)
+    }
 }
 
 struct ShellWindow: View {
+    // The window comes back to its shell when the app relaunches with its windows restored.
+    @SceneStorage("shell") private var shellID = ""
     @StateObject private var model = WindowModel()
 
     var body: some View {
         NavigationStack {
-            TerminalView(model.session)
-                .navigationTitle(model.session.title.isEmpty ? "Terminal" : model.session.title)
-                .toolbar {
-                    // The spacer keeps the Mac toolbar while the shell runs, so New Shell doesn't take a row from the grid.
-                    ToolbarSpacer(.flexible)
-                    if model.session.state == .closed {
-                        ToolbarItem { Button("New Shell", action: model.newShell) }
+            if let session = model.session {
+                TerminalView(session)
+                    .navigationTitle(session.title.isEmpty ? "Terminal" : session.title)
+                    .toolbar {
+                        // The spacer keeps the Mac toolbar while the shell runs, so New Shell doesn't take a row from the grid.
+                        ToolbarSpacer(.flexible)
+                        if session.state == .closed {
+                            ToolbarItem { Button("New Shell") { shellID = UUID().uuidString } }
+                        }
                     }
-                }
-                #if os(iOS)
-                // The terminal fills the screen until the shell ends and the bar offers New Shell.
-                .toolbarVisibility(model.session.state == .closed ? .visible : .hidden, for: .navigationBar)
-                #endif
+                    #if os(iOS)
+                    // The terminal fills the screen until the shell ends and the bar offers New Shell.
+                    .toolbarVisibility(session.state == .closed ? .visible : .hidden, for: .navigationBar)
+                    #endif
+            }
+        }
+        .onChange(of: shellID, initial: true) {
+            let id = shellID.isEmpty ? UUID().uuidString : shellID
+            shellID = id
+            model.open(id)
         }
     }
 }

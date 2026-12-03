@@ -185,7 +185,7 @@ xcrun simctl install booted .build/sample/simulator/Thrush.app
 xcrun simctl launch booted app.thrush.sample
 ```
 
-Launch either app with `-server http://host:port` to use another server.
+Launch either app with `-server http://host:port` to use another server. Each window keeps its shell's ID when the system restores it, so it reattaches to the shell if the app is back within the 30 seconds the bundled server keeps a dropped shell. Windows come back after Quit and Keep Windows (⌥⌘Q) on Mac and after iOS ends the app in the background. A plain Quit, or swiping the app away on iPhone, opens a new shell.
 
 ## Benchmarks
 
