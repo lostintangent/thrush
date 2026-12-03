@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the end-to-end runners' retries for a stalled or crashed host with stubs, so no simulator is needed. These
 paths almost never run on a hosted Mac, and each one must still fail a Thrush failure the first time. It also checks
-how the iPhone runners ask the app for its animations when XCTest waits on them."""
+the evidence the runners keep when XCTest waits on the app: its running animations and XCTest's spindump."""
 import importlib.util
 import json
 import os
@@ -19,6 +19,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import harness
 from iphone import interactions, simulator
+import text_blink
 
 PNG = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + struct.pack(">II", 400, 800)
 
@@ -237,6 +238,60 @@ sys.exit(0 if verdict == "pass" else 1)
 
     def test_a_second_crash_fails(self):
         self.assertEqual(self.rerun("crash", "crash")[:2], (1, 2))
+
+
+class ReduceMotion(Run):
+    def set(self, *steps):
+        """Turns Reduce Motion on through a simulator whose requests hang, fail or answer, in the order given."""
+        plan, self.sent = list(steps), []
+
+        def sim(*args, timeout=90, check=True):
+            self.sent.append(args[2])
+            step = plan.pop(0)
+            if step == "hang":
+                raise subprocess.TimeoutExpired(["xcrun", "simctl", *args], timeout)
+            if step == "fail":
+                raise RuntimeError("simctl spawn failed (1)")
+        text_blink.set_reduce_motion(mock.Mock(device="phone"), sim, True)
+
+    def test_a_hung_request_waits_for_the_host_and_runs_once_more(self):
+        self.set("ok", "hang", "ok", "ok")
+        self.assertEqual(self.sent, ["defaults", "notifyutil", "defaults", "notifyutil"])
+        retry, = harness.retries
+        self.assertRegex(retry, r"^Reduce Motion on at \d\d:\d\d:\d\d UTC \(the host answered after 0 s\): "
+                                r"simctl spawn notifyutil hung for 90 s$")
+
+    def test_a_second_hang_fails(self):
+        with self.assertRaises(subprocess.TimeoutExpired):
+            self.set("hang", "ok", "hang")
+        self.assertEqual(len(harness.retries), 1)
+
+    def test_a_request_that_fails_fails_at_once(self):
+        with self.assertRaises(RuntimeError):
+            self.set("fail")
+        self.assertEqual(harness.retries, [])
+
+
+class Spindump(Run):
+    def test_each_spindump_xctest_takes_is_kept_beside_the_tests_recording(self):
+        """XCTest's attachments from a links run whose launches never loaded accessibility."""
+        work = self.out / "work"
+        attached = [("Spindump_0_A.txt", "dump"), ("Screen Recording at 03.53.07 PM.mp4", "video"),
+                    ("Spindump_0_B.txt", "second dump")]
+
+        def export(command, log, timeout):
+            exported = Path(command[command.index("--output-path") + 1])
+            exported.mkdir(parents=True)
+            for index, (_, text) in enumerate(attached):
+                (exported / f"{index}.txt").write_text(text)
+            (exported / "manifest.json").write_text(json.dumps([{"testIdentifier": "PhoneLinkTests/testDarkLinks()",
+                "attachments": [dict(suggestedHumanReadableName=name, exportedFileName=f"{index}.txt", timestamp=0)
+                                for index, (name, _) in enumerate(attached)]}]))
+        self.patch(harness, "run_logged", export)
+        harness.export_attachments(self.out / "links.xcresult", self.out, work, ())
+        self.assertEqual((self.out / "testDarkLinks-spindump.txt").read_text(), "dump")
+        self.assertEqual((self.out / "testDarkLinks-spindump-2.txt").read_text(), "second dump")
+        self.assertEqual((self.out / "testDarkLinks-failure.mp4").read_text(), "video")
 
 
 class StuckAnimation(Run):

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import random
 import shutil
+import subprocess
 import time
 
 import harness
@@ -155,9 +156,23 @@ def check_bursts(bursts, out):
 
 
 def set_reduce_motion(phone, sim, enabled):
-    sim("spawn", phone.device, "defaults", "write", "com.apple.Accessibility", "ReduceMotionEnabled",
-        "-bool", "true" if enabled else "false")
-    sim("spawn", phone.device, "notifyutil", "-p", "com.apple.accessibility.reduce.motion.status", check=False)
+    """Turns Reduce Motion on or off and tells the phone it changed. Both are requests to the simulator before the app
+    has anything to do, so a request a stalled Mac leaves hanging waits for the Mac and runs once more, and the time
+    it hung doesn't count against the run's waits. A second hang fails."""
+    for attempt in (1, 2):
+        started, began = time.time(), time.monotonic()
+        try:
+            sim("spawn", phone.device, "defaults", "write", "com.apple.Accessibility", "ReduceMotionEnabled",
+                "-bool", "true" if enabled else "false")
+            sim("spawn", phone.device, "notifyutil", "-p", "com.apple.accessibility.reduce.motion.status", check=False)
+            return
+        except subprocess.TimeoutExpired as error:
+            if attempt == 2:
+                raise
+            harness.stalled += time.monotonic() - began
+            harness.retry_after_host(f"Reduce Motion {'on' if enabled else 'off'} at "
+                                     f"{time.strftime('%H:%M:%S', time.gmtime(started))} UTC",
+                                     f"simctl spawn {error.cmd[4]} hung for {error.timeout:g} s")
 
 
 def pause_for_phase():

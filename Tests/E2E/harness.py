@@ -418,10 +418,16 @@ def export_attachments(result, out, work, clips):
     for test in json.loads((exported / "manifest.json").read_text()):
         for attachment in test["attachments"]:
             match = re.search(r"thrush-e2e__([a-z0-9-]+)__", attachment["suggestedHumanReadableName"])
+            test_name = re.sub(r"\W", "", test.get("testIdentifier", "test").split("/")[-1])
             # XCTest keeps its own recording of the screen through a test that failed.
             if attachment["suggestedHumanReadableName"].startswith("Screen Recording"):
-                test_name = re.sub(r"\W", "", test.get("testIdentifier", "test").split("/")[-1])
                 shutil.copyfile(exported / Path(attachment["exportedFileName"]).name, out / f"{test_name}-failure.mp4")
+            # And a spindump of the app when it stops answering, such as a launch that never loads accessibility,
+            # which shows whether its main thread was busy in Thrush or waiting on the system.
+            if attachment["suggestedHumanReadableName"].startswith("Spindump"):
+                spindumps = len(list(out.glob(f"{test_name}-spindump*.txt")))
+                shutil.copyfile(exported / Path(attachment["exportedFileName"]).name,
+                                out / f"{test_name}-spindump{f'-{spindumps + 1}' if spindumps else ''}.txt")
             if not match:
                 continue
             name, path = match[1], exported / Path(attachment["exportedFileName"]).name
