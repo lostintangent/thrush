@@ -127,7 +127,7 @@ func layout(handle: Int32, width: Int32, height: Int32, inset: Int32, scale: Dou
                                   ? nil : (underlinePosition, underlineThickness),
                               boxStroke: boxStroke.isNaN ? nil : boxStroke)
     let index = Int(handle)
-    var view = views[index] ?? View()
+    let view = views[index] ?? View()
     view.metrics = metrics
     view.width = Int(width)
     view.height = Int(height)
@@ -195,8 +195,8 @@ func draw(handle: Int32, focused: Bool, time: Double, blinksCursor: Bool, reduce
 @_expose(wasm, "thrush_next_draw")
 func nextDraw(handle: Int32, time: Double) -> Double {
     guard let view = views[Int(handle)] else { return .nan }
-    let next = [view.rows.nextDraw(after: time), view.gate.deadline].compactMap { $0 }.min()
-    return next.map { max(0, $0 - time) } ?? .nan
+    let next = min(view.rows.nextDraw(after: time) ?? .infinity, view.gate.deadline ?? .infinity)
+    return next.isFinite ? max(0, next - time) : .nan
 }
 
 /// Shows a blinking cursor and starts its cycle again at `time`, as a keystroke does. Returns 1 when the cursor was
@@ -265,7 +265,7 @@ func scrollToLatest(handle: Int32) {
 
 /// The viewport onto a terminal's lines, and what its rows draw with the metrics and theme a browser gives.
 /// It takes the rows the position shows as the Mac view does, until the viewport draws them itself.
-private struct View {
+private final class View {
     var viewport = Viewport()
     var rows = RowBuilder()
     /// Starts active, since the browser asks for a drawing only while the page shows.
@@ -277,7 +277,7 @@ private struct View {
     private var generation: UInt64?
 
     /// Takes the terminal's latest snapshot at `time`, unless synchronized output holds it.
-    mutating func display(_ snapshot: Terminal.Snapshot, at time: Double) {
+    func display(_ snapshot: Terminal.Snapshot, at time: Double) {
         var shown: SynchronizedOutputGate.Output?
         if snapshot.generation != generation {
             generation = snapshot.generation
@@ -289,7 +289,7 @@ private struct View {
     }
 
     /// Shows another terminal's content, dropping whatever the gate held and every row built for the last.
-    mutating func replace(_ snapshot: Terminal.Snapshot) {
+    func replace(_ snapshot: Terminal.Snapshot) {
         generation = snapshot.generation
         gate.reset()
         rows.reset()
@@ -311,7 +311,7 @@ private struct View {
     /// count, then each fill as 0, its x and y ranges and its alpha as a float, and each stroke as 1 and its
     /// step count, then each step as 0 to move or 1 to draw a line to x and y, or 2 for an arc's x1, y1, x2, y2
     /// and radius, all floats.
-    mutating func draw(focused: Bool, at time: Double, blinksCursor: Bool, reducesMotion: Bool) -> [UInt32] {
+    func draw(focused: Bool, at time: Double, blinksCursor: Bool, reducesMotion: Bool) -> [UInt32] {
         guard let source = viewport.source, let metrics else { return [] }
         let (offset, part) = (viewport.offset, viewport.part)
         var snapshot = source

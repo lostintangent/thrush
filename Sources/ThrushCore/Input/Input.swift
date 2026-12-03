@@ -185,7 +185,8 @@ extension Terminal {
                 var bytes: [UInt8] = modifiers.isEmpty
                     ? [0x1b, 0x5b, digit, final]
                     : [0x1b, 0x5b, digit, 0x3b, modifier, final]
-                if number >= 10 { bytes.insert(contentsOf: String(number / 10).utf8, at: 2) }
+                // Key numbers stay under 100, so the tens place is one digit.
+                if number >= 10 { bytes.insert(UInt8(ascii: "0") + number / 10, at: 2) }
                 return bytes
             }
 
