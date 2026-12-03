@@ -2,7 +2,7 @@
 // both default themes, and every frame must differ from the Mac's on under 0.5% of its pixels, or on less than
 // the allowance a difference outside Thrush gives it. The Mac's frames come from
 // `THRUSH_BROWSER_REFERENCES=<directory> swift test --filter writesTheBrowserViewsReferences`, and the page draws
-// with out/thrush.wasm and the Mac's font. Images of the frames that differ, or of every frame with --all, go to
+// with out/package/thrush.wasm and the Mac's font. Images of the frames that differ, or of every frame with --all, go to
 // .build/browser/<browser>.
 // Usage: bun test/browser/run.ts <Mac references> [--all] [chromium | webkit | firefox ...]
 
@@ -44,7 +44,7 @@ const server = Bun.serve({
     development: false,
     routes: {
         "/": page,
-        "/thrush.wasm": new Response(Bun.file(new URL("../../out/thrush.wasm", import.meta.url))),
+        "/thrush.wasm": new Response(Bun.file(new URL("../../out/package/thrush.wasm", import.meta.url))),
         "/captures": Response.json(captures),
         "/font.css": new Response(Bun.file(join(references, "font.css"))),
         "/fonts/*": (request) =>

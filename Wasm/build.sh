@@ -20,11 +20,12 @@ fi
 rm -rf out
 mkdir -p out/package
 wasm-opt -Oz --strip-debug --strip-producers --enable-bulk-memory --enable-sign-ext --enable-mutable-globals \
-    --enable-nontrapping-float-to-int --enable-simd .build/wasm/release/ThrushWasm.wasm -o out/thrush.wasm
+    --enable-nontrapping-float-to-int --enable-simd .build/wasm/release/ThrushWasm.wasm -o out/package/thrush.wasm
 
-# The Terminal class carries the module as base64, so it starts without reading a file or awaiting a fetch.
+# The package ships the module twice. Browsers compile thrush.wasm while it downloads. The Terminal class carries
+# it as base64, so it starts without awaiting a fetch, and a server compiled with Bun reads no file to start it.
 printf '// ThrushCore built for WebAssembly, written by Wasm/build.sh.\nexport default "%s";\n' \
-    "$(base64 < out/thrush.wasm | tr -d '\n')" > out/package/module.js
+    "$(base64 < out/package/thrush.wasm | tr -d '\n')" > out/package/module.js
 bun install --frozen-lockfile --silent
 # Writing declarations type-checks the sources too.
 bun build src/index.ts --outdir out/package --target browser --format esm --external '*/module.js' --dts
@@ -35,4 +36,5 @@ VERSION=$version bun -e 'const manifest = await Bun.file("package.json").json();
 delete manifest.devDependencies;
 await Bun.write("out/package/package.json", JSON.stringify({ ...manifest, version: process.env.VERSION }, null, 4) + "\n");'
 tar -czf out/thrush-wasm.tgz -C out package
-printf 'thrush %s: module %d bytes, package %d bytes\n' "$version" "$(wc -c < out/thrush.wasm)" "$(wc -c < out/thrush-wasm.tgz)"
+printf 'thrush %s: module %d bytes, package %d bytes\n' "$version" "$(wc -c < out/package/thrush.wasm)" \
+    "$(wc -c < out/thrush-wasm.tgz)"

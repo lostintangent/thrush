@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // Checks that ThrushCore behaves and draws the same in WebAssembly as natively. NativeReplay links the
-// module's exports and makes the same calls this check makes on out/thrush.wasm, through every program
+// module's exports and makes the same calls this check makes on out/package/thrush.wasm, through every program
 // capture in the reference fixtures. After every step both must leave the same reply, replay, layout and
 // drawing, byte for byte. Each capture's drawings end with a staged scroll up through its history, then
 // back to the latest in the light theme, unfocused.
@@ -29,7 +29,7 @@ const wasi = {
         return 0;
     },
 };
-const module = readFileSync(new URL("../out/thrush.wasm", import.meta.url));
+const module = readFileSync(new URL("../out/package/thrush.wasm", import.meta.url));
 thrush = (await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi })).instance.exports;
 
 let offset = 0;
