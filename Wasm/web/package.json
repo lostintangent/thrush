@@ -1,0 +1,13 @@
+{
+    "name": "thrush-web-spike",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "bun build src/main.ts --outdir dist --target browser",
+        "capture": "bun capture.ts"
+    },
+    "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "playwright-core": "1.63.0"
+    }
+}

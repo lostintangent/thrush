@@ -33,6 +33,7 @@ let package = Package(
         ),
         .executableTarget(name: "ThrushIntegration", dependencies: ["Thrush", "ThrushFixtures"],
                           path: "Tests/Integration/Client"),
+        .executableTarget(name: "WebFrame", dependencies: ["Thrush", "ThrushCore"], path: "Wasm/web/frame"),
         .testTarget(name: "ThrushCoreTests", dependencies: ["ThrushCore", "ThrushFixtures"]),
     ],
     swiftLanguageModes: [.v6]
