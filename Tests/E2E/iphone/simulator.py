@@ -273,31 +273,24 @@ def has_matching_installation(device, app):
 
 
 def install_and_locate_app(device, app):
-    for attempt in (1, 2):
-        print(f"Installing on {device} (attempt {attempt})", flush=True)
-        try:
-            sim("install", device, str(app), timeout=180)
-            break
-        except subprocess.TimeoutExpired:
-            # The host client may time out while MobileInstallation finishes its work.
-            if has_matching_installation(device, app):
-                print("Verified the installed bundle after the client timed out", flush=True)
-                break
-            if attempt == 2:
-                raise
-    for attempt in (1, 2):
-        print(f"Locating {APP_ID} data on {device} (attempt {attempt})", flush=True)
-        try:
-            result = sim("get_app_container", device, APP_ID, "data", timeout=90)
-            data = Path(result.stdout.strip())
-            if not data.is_absolute() or not data.is_dir():
-                raise RuntimeError(f"Missing Simulator data container for {APP_ID} on {device}: {data}")
-            documents = data / "Documents"
-            documents.mkdir(exist_ok=True)
-            return documents
-        except subprocess.TimeoutExpired:
-            if attempt == 2:
-                raise
+    # A new phone's first install waits while installd checks every system bundle in the runtime, which has taken
+    # over five minutes on a hosted Mac. A second request would only wait on the same check, so the one install
+    # gets a long limit, and the test's own time limit catches a hang.
+    print(f"Installing on {device}", flush=True)
+    try:
+        sim("install", device, str(app), timeout=600)
+    except subprocess.TimeoutExpired:
+        # The host client may time out while MobileInstallation finishes its work.
+        if not has_matching_installation(device, app):
+            raise
+        print("Verified the installed bundle after the client timed out", flush=True)
+    print(f"Locating {APP_ID} data on {device}", flush=True)
+    data = Path(sim("get_app_container", device, APP_ID, "data", timeout=300).stdout.strip())
+    if not data.is_absolute() or not data.is_dir():
+        raise RuntimeError(f"Missing Simulator data container for {APP_ID} on {device}: {data}")
+    documents = data / "Documents"
+    documents.mkdir(exist_ok=True)
+    return documents
 
 
 class Phone:
