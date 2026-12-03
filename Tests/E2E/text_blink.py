@@ -10,8 +10,9 @@ import time
 import harness
 from harness import Capture, require
 
-# Jittered screenshots sample every phase of the 1.2 s cycle instead of aliasing with it.
-BLINKING_FRAMES, STEADY_FRAMES = 30, 8
+BLINKING_FRAMES, STEADY_FRAMES = 40, 8
+# TextBlink.period: blinking text is shown, fades out, stays hidden and fades back in every 1.2 s.
+BLINK_PERIOD = 1.2
 # The styles test in Tests/E2E/peers/mock-server.ts: one row per style, then a prompt.
 PLAIN, BLINK, CONCEALED, BLINK_INVERSE, BLINK_UNDERLINE, BLINK_GREEN, PROMPT = 1, 14, 15, 16, 17, 18, 19
 BLINKING = (BLINK, BLINK_INVERSE, BLINK_UNDERLINE, BLINK_GREEN)
@@ -159,14 +160,20 @@ def set_reduce_motion(phone, sim, enabled):
     sim("spawn", phone.device, "notifyutil", "-p", "com.apple.accessibility.reduce.motion.status", check=False)
 
 
+def pause_for_phase():
+    """Waits a random part of the blink's period. However long each screenshot takes, a wait spread evenly over
+    one period leaves the next frame at an even, independent phase of the blink, so a burst can't alias with it."""
+    time.sleep(random.uniform(0, BLINK_PERIOD))
+
+
 def burst(phone, folder, count):
     folder.mkdir(parents=True)
     frames = []
     for index in range(count):
         path = folder / f"{index:02}.png"
+        pause_for_phase()
         phone.screenshot(path)
         frames.append(path)
-        time.sleep(random.uniform(0.03, 0.29))
     return frames
 
 

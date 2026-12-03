@@ -5,7 +5,6 @@ Motion preference."""
 import argparse
 import os
 from pathlib import Path
-import random
 import subprocess
 import sys
 import tempfile
@@ -33,9 +32,9 @@ def burst(pid, folder, appearance, count):
     frames = []
     for index in range(count):
         path = folder / f"{index:02}.png"
+        text_blink.pause_for_phase()
         capture(pid, path)
         frames.append(path)
-        time.sleep(random.uniform(0.03, 0.29))
     return frames
 
 
