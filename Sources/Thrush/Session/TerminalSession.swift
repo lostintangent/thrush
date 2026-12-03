@@ -32,15 +32,46 @@ import UIKit
 
     package let actor: SessionActor
 
-    /// Creates a session that asks the app for a socket on each attachment.
+    /// Creates a session on a shell from a server that speaks the
+    /// [Thrush terminal protocol](https://github.com/lostintangent/thrush/blob/main/docs/protocol.md).
     ///
-    /// The factory receives the measured terminal size. Return a fresh, suspended
-    /// task from the app's URLSession with the same ID on every attachment.
-    public convenience init(makeSocket: @escaping @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask) {
-        self.init(sleepForRetry: { try await Task.sleep(for: $0) }, makeSocket: makeSocket)
+    /// Each attachment opens a WebSocket at the server's `socket` path with the shell's ID and the
+    /// measured grid. An http or https server is reached over ws or wss, and the server URL's own path
+    /// and query stay. Pass the same ID to come back to the same shell, after a relaunch too. Configure
+    /// `urlSession` for the server's cookies, headers, proxy and certificate trust.
+    ///
+    /// The server URL needs a host and an http, https, ws or wss scheme, since no other URL can
+    /// connect, and any other URL traps. Check a server URL a person enters before passing it.
+    public convenience init(server: URL, id: String, urlSession: URLSession = .shared) {
+        precondition(Self.socketURL(server: server, id: id, size: Terminal.Size(columns: 80, rows: 24)) != nil,
+                     "A terminal server's URL needs a host and an http, https, ws or wss scheme, not \(server)")
+        self.init(makeSocket: { size in
+            urlSession.webSocketTask(with: TerminalSession.socketURL(server: server, id: id, size: size)!)
+        })
     }
 
-    convenience init(sleepForRetry: @escaping @Sendable (Duration) async throws -> Void,
+    /// Where a shell's socket opens on a protocol server, or nil when the server's URL can't reach one.
+    /// The ID escapes every character but the unreserved ones, so a server reads it intact
+    /// whether it decodes a `+` in a query as a plus or as a space.
+    nonisolated package static func socketURL(server: URL, id: String, size: Terminal.Size) -> URL? {
+        let schemes = ["http": "ws", "ws": "ws", "https": "wss", "wss": "wss"]
+        let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        guard var socket = URLComponents(url: server, resolvingAgainstBaseURL: true), socket.host != nil,
+              let scheme = socket.scheme.flatMap({ schemes[$0.lowercased()] }),
+              let id = id.addingPercentEncoding(withAllowedCharacters: unreserved) else { return nil }
+        socket.scheme = scheme
+        socket.fragment = nil
+        var path = socket.percentEncodedPath
+        while path.hasSuffix("/") { path.removeLast() }
+        socket.percentEncodedPath = path + "/socket"
+        var query = "service=terminal&id=\(id)&cols=\(size.columns)&rows=\(size.rows)"
+        if let server = socket.percentEncodedQuery, !server.isEmpty { query = server + "&" + query }
+        socket.percentEncodedQuery = query
+        return socket.url
+    }
+
+    /// Opens a socket the app's code supplies on each attachment, for tests that script the server.
+    convenience init(sleepForRetry: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
                      makeSocket: @escaping @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask) {
         self.init { observer in SessionActor(observer: observer, sleepForRetry: sleepForRetry, makeSocket: makeSocket) }
     }

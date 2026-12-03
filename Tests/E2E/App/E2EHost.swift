@@ -116,10 +116,10 @@ final class E2EHost: ObservableObject {
         // Captures and frame counts need the cursor to hold still. The app benchmark blinks it on purpose.
         view.prefersNonBlinkingCursor = true
         if let endpoint = options.endpoint {
-            // The sample reads its endpoint from user defaults, as `-endpoint URL` on its command line would set it.
+            // The sample reads its server from user defaults, as `-server URL` on its command line would set it.
             let defaults = UserDefaults.standard
             var arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
-            arguments["endpoint"] = endpoint.absoluteString
+            arguments["server"] = endpoint.absoluteString
             defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
         }
         do {

@@ -42,7 +42,7 @@ const server = Bun.serve({
             const minimumGrid = attachmentCount === 1;
             assert.equal(items.get("cols"), String(minimumGrid ? 2 : fixture.columns));
             assert.equal(items.get("rows"), String(minimumGrid ? 2 : fixture.rows));
-            assert.equal(items.get("id"), "thrush + session");
+            assert.equal(items.get("id"), "thrush + session/1 & 100%");
             assert(attachmentCount < 2, "Unexpected extra attachment");
             if (minimumGrid) assert.equal(fixturesAccepted, 1);
             if (!server.upgrade(request, { data: { minimumGrid, received: 0, complete: false } })) {

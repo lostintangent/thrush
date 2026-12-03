@@ -4,7 +4,9 @@ A shell occupies a pseudoterminal on the server. The WebSocket transport carries
 
 ## Attach
 
-Open a WebSocket at `/socket?service=terminal&id=ID&cols=C&rows=R`. Percent-encode the ID as a query value. The size is in character cells, with at least two columns and one row. In a hosted service, scope IDs to the authenticated user. A UUID works well for a new session.
+Open a WebSocket at `/socket?service=terminal&id=ID&cols=C&rows=R`, under the server's base path. Percent-encode every character of the ID except letters, digits, `-`, `.`, `_` and `~`, so a server reads it the same way whether it decodes `+` as a plus or as a space. The size is in character cells, with at least two columns and one row. In a hosted service, scope IDs to the authenticated user. A UUID works well for a new session.
+
+`TerminalSession(server:id:urlSession:)` opens this socket from the server's URL. An http or https server is reached over ws or wss, and the server URL's own path and query come before `/socket` and the attach query.
 
 | Sender | Message | Receiver action |
 | --- | --- | --- |

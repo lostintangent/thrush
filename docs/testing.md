@@ -56,14 +56,14 @@ swift run -c release ThrushServer --port 3129 --data-dir "$(mktemp -d)" --shell 
 
 ## End-to-end tests
 
-ThrushE2E is the internal app that tests Thrush in the [sample app](../README.md#try-the-sample-app)'s own window. It compiles the sample's `ShellWindow.swift` and `ShellTab.swift` by path, hands its `TerminalView` a package-scoped probe and adds the recorded screens, captures and benchmarks around it. Nothing it adds is public API.
+ThrushE2E is the internal app that tests Thrush in the [sample app](../README.md#try-the-sample-app)'s own window. It compiles the sample's `ShellWindow.swift` by path, hands its `TerminalView` a package-scoped probe and adds the recorded screens, captures and benchmarks around it. Nothing it adds is public API.
 
 ```sh
 scripts/build-app.sh e2e mac
 scripts/build-app.sh e2e simulator
 ```
 
-The Mac app is `.build/e2e/mac/Thrush.app`. The iPhone app at `.build/e2e/simulator/Thrush.app` installs as `app.thrush.e2e`. Pass `--endpoint` with the http or ws base URL of a server, and the app hands it to the sample as its `endpoint` default.
+The Mac app is `.build/e2e/mac/Thrush.app`. The iPhone app at `.build/e2e/simulator/Thrush.app` installs as `app.thrush.e2e`. Pass `--endpoint` with the http or ws base URL of a server, and the app hands it to the sample as its `server` default.
 
 `scripts/test-e2e.sh mac|iphone|live TEST` runs one test on your Mac and keeps its captures, checks and logs in `.build/e2e/results/PLATFORM-TEST`. Options after the test go to its runner. The [E2E workflow](../.github/workflows/e2e.yml) runs the same command on a disposable hosted runner and uploads that folder as an artifact. Each test has a limit of about twice its slowest passing run, so a test that hangs fails in its own step, and its job still uploads the folder and shuts down any phone the test left running. A failing test ends its output with the first failure, including the first assertion or compiler error from the log it read, and the folder to look in.
 

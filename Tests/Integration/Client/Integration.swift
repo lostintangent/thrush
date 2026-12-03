@@ -57,8 +57,8 @@ struct Integration {
 
         let fixture = try Recording.load(named: "first-bytes")
         let size = Terminal.Size(columns: fixture.columns, rows: fixture.rows)
-        // A plus and a space round-trip distinctly through the real server's URLSearchParams.
-        let id = "thrush + session"
+        // Characters a query reserves round-trip through the real server's URLSearchParams.
+        let id = "thrush + session/1 & 100%"
         let session = SessionActor(size: size, makeSocket: terminalSocket(at: endpoint, id: id))
         try await expectEqual(session.nextEvent(), .ready(resumed: false), "The first event")
         var last: Terminal.Snapshot?

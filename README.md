@@ -35,9 +35,7 @@ Create a `TerminalSession` and show it in a `TerminalView`. Keep the session in 
 ```swift
 import Thrush
 
-let session = TerminalSession { size in
-    api.terminalSocket(id: id, size: size)
-}
+let session = TerminalSession(server: URL(string: "https://example.com")!, id: shellID)
 
 TerminalView(session)
 ```
@@ -62,17 +60,17 @@ For your own colors, edit a copy of `TerminalTheme.dark` or `.light` and pass it
 SwiftUI observes `session.title` and `session.state` directly. The state is `.connected`, `.disconnected` or `.closed`. A closed session keeps its last screen and history readable, and passing a new `TerminalSession` to the same view starts over. [Session lifecycle](docs/design/lifecycle.md)
 
 ```swift
-TerminalView(model.tab.session)
+TerminalView(session)
     .toolbar {
-        if model.tab.session.state == .closed {
-            Button("New Shell", action: model.newShell)
+        if session.state == .closed {
+            Button("New Shell", action: newShell)
         }
     }
 ```
 
 ### Connect over WebSocket
 
-The socket factory receives the grid's size each time the session attaches. Return a fresh, suspended `URLSessionWebSocketTask` from your app's `URLSession`, with the same ID each time, so a reconnect comes back to the same shell. Your server speaks the [Thrush terminal protocol](docs/protocol.md). [The sample's socket factory](examples/swiftui/Sources/Sample/ShellTab.swift)
+The session opens a WebSocket at the server's `socket` path each time it attaches, and your server speaks the [Thrush terminal protocol](docs/protocol.md). Give each shell a stable ID, such as a UUID the app saves, so a reconnect or a relaunch comes back to the same shell. Pass your own `urlSession:` for the server's cookies, headers, proxy or certificate trust. [The sample's window](examples/swiftui/Sources/Sample/ShellWindow.swift)
 
 ### Bring your own transport
 
@@ -187,7 +185,7 @@ xcrun simctl install booted .build/sample/simulator/Thrush.app
 xcrun simctl launch booted app.thrush.sample
 ```
 
-Launch either app with `-endpoint ws://host:port` to use another server.
+Launch either app with `-server http://host:port` to use another server.
 
 ## Benchmarks
 

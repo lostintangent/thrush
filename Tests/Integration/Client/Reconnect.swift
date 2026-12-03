@@ -59,15 +59,9 @@ struct Reconnect {
             let attempt = attempts.withLock { $0 += 1; return $0 }
             // The sixth retry returns a socket. This visits the cap twice.
             if (2...6).contains(attempt) { throw URLError(.notConnectedToInternet) }
-            guard var url = URLComponents(url: endpoint.appending(path: "socket"), resolvingAgainstBaseURL: false) else {
+            guard let address = TerminalSession.socketURL(server: endpoint, id: "thrush lifecycle", size: size) else {
                 throw Failure("Invalid reconnect endpoint")
             }
-            url.scheme = "ws"
-            url.queryItems = [
-                .init(name: "service", value: "terminal"), .init(name: "id", value: "thrush lifecycle"),
-                .init(name: "cols", value: String(size.columns)), .init(name: "rows", value: String(size.rows)),
-            ]
-            guard let address = url.url else { throw Failure("Invalid reconnect socket URL") }
             let task = urlSession.webSocketTask(with: address)
             latest.withLock { $0 = task }
             return task

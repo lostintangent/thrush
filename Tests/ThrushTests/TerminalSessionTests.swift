@@ -166,6 +166,30 @@ import ThrushCore
     #expect(made.withLock { $0.map(\.maximumMessageSize) } == [64 << 20, 128 << 20])
 }
 
+@Test func aServerURLAndShellIDOpenTheProtocolSocket() throws {
+    let size = Terminal.Size(columns: 45, rows: 30)
+    func socket(_ server: String, id: String = "shell") -> String? {
+        TerminalSession.socketURL(server: URL(string: server)!, id: id, size: size)?.absoluteString
+    }
+    let attach = "service=terminal&id=shell&cols=45&rows=30"
+    #expect(socket("http://127.0.0.1:9138") == "ws://127.0.0.1:9138/socket?" + attach)
+    #expect(socket("ws://127.0.0.1:9138/") == "ws://127.0.0.1:9138/socket?" + attach)
+    #expect(socket("https://example.test/deploy%20root/") == "wss://example.test/deploy%20root/socket?" + attach)
+    #expect(socket("WSS://example.test/a/b?token=x%2By#top") == "wss://example.test/a/b/socket?token=x%2By&" + attach)
+    #expect(socket("ftp://example.test") == nil)
+    #expect(socket("http:/socket") == nil)
+
+    for id in ["a+b c", "a/b&c=d", "100%", "café ☕️", "A-z.0_9~"] {
+        let url = try #require(TerminalSession.socketURL(server: URL(string: "http://example.test")!, id: id, size: size))
+        let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        // ThrushServer reads query items, which keep a plus.
+        #expect(query.queryItems?.filter { $0.name == "id" }.map(\.value) == [id])
+        // A JavaScript server's URLSearchParams reads a plus as a space before it decodes escapes.
+        let escaped = query.percentEncodedQueryItems?.first { $0.name == "id" }?.value
+        #expect(escaped?.replacingOccurrences(of: "+", with: " ").removingPercentEncoding == id)
+    }
+}
+
 /// Hears each binary frame once the session has applied it.
 private struct AppliedFrames: WebSocketFrameTrace {
     let body: @Sendable (Data) -> Void

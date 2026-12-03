@@ -76,7 +76,7 @@ private struct ResettableShellWindow: View {
 
     var body: some View {
         NavigationStack {
-            TerminalView(shell.tab.session)
+            TerminalView(shell.session)
                 .navigationTitle("Terminal")
                 .toolbar(removing: .title)
         }
@@ -84,17 +84,17 @@ private struct ResettableShellWindow: View {
 }
 
 @MainActor final class ResettableShell: ObservableObject {
-    @Published private(set) var tab = ResettableShell.makeTab()
+    @Published private(set) var session = ResettableShell.newSession()
 
     /// Starts a new shell in the window and returns the one it replaced, which is still connected.
     func reset() -> TerminalSession {
-        let previous = tab.session
-        tab = Self.makeTab()
+        let previous = session
+        session = Self.newSession()
         return previous
     }
 
-    private static func makeTab() -> ShellTab {
-        ShellTab(id: UUID().uuidString, api: ServerAPI(session: .shared))
+    private static func newSession() -> TerminalSession {
+        TerminalSession(server: WindowModel.server, id: UUID().uuidString)
     }
 }
 #endif
