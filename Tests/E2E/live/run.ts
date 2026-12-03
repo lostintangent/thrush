@@ -255,7 +255,12 @@ export class LiveRun {
             if (this.failure) throw this.failure;
             if (test()) return;
             const left = deadline - performance.now();
-            if (left <= 0) throw Error("Timed out waiting for " + description + " at " + this.state.name);
+            if (left <= 0) {
+                // Say whether the program went quiet or the relay held its output, since frames keep arriving after a failure.
+                const quiet = this.lastOutputAt ? ((performance.now() - this.lastOutputAt) / 1000).toFixed(1) + " s after the terminal's last output"
+                    : "before any terminal output";
+                throw Error(`Timed out waiting for ${description} at ${this.state.name}, ${quiet}, with ${this.queuedBytes} bytes queued`);
+            }
             const frame = forward ? this.frames.shift() : undefined;
             if (frame) { await this.forward(frame); continue; }
             await new Promise<void>(resolve => {
