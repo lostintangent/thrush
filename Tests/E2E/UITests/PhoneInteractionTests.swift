@@ -443,8 +443,35 @@ final class PhoneInteractionTests: XCTestCase {
         if landscape {
             app.launchArguments.append("--capture-landscape")
         }
-        app.launch()
+        launchApp()
         launched = (test, .now)
+    }
+
+    /// The simulator can fail to start or stop the app before any of Thrush runs. A launch it fails that way gets one
+    /// more try, which this logs on a line the runner names in checks.json. Any other launch failure fails the test.
+    private static let simulatorLaunchFailures = ["does not have a process ID", "Failed to terminate"]
+    private var launchFailure: String?
+    private var retryingLaunch = false
+
+    override func record(_ issue: XCTIssue) {
+        // A launch the simulator fails can record more issues on its way out, which belong to the same failure.
+        if retryingLaunch, launchFailure != nil
+            || Self.simulatorLaunchFailures.contains(where: issue.compactDescription.contains) {
+            launchFailure = launchFailure ?? issue.compactDescription
+            return
+        }
+        super.record(issue)
+    }
+
+    private func launchApp() {
+        launchFailure = nil
+        retryingLaunch = true
+        app.launch()
+        retryingLaunch = false
+        if let launchFailure {
+            print("Retrying after the simulator failed: launch: \(launchFailure)")
+            app.launch()
+        }
     }
 
     private func waitForOrientation(landscape: Bool) throws {

@@ -236,13 +236,48 @@ def first_line(error):
     return next(iter(str(error).splitlines()), "")
 
 
+# A simulator fails some requests before any of Thrush runs, such as installing or launching the app. Each such
+# failure gets one more try, and the runner names it on a line that begins with this, in its log and in checks.json.
+RETRY = "Retrying after the simulator failed: "
+retries = []
+checks = None
+
+
 def report_failures(out):
     """Ends the traceback of any error this run doesn't catch with its first line and the folder of captures and logs,
-    so the last lines of a hosted job say what failed and where to look."""
+    so the last lines of a hosted job say what failed and where to look. Retries go in the folder's checks.json."""
+    global checks
+    checks = out / "checks.json"
+
     def report(kind, error, trace):
         sys.__excepthook__(kind, error, trace)
         print(f"\nFirst failure: {kind.__name__}: {first_line(error)}\nCaptures and logs: {out}", file=sys.stderr)
     sys.excepthook = report
+
+
+def retried(what, error):
+    """Names a request the simulator failed, which the caller is about to try once more."""
+    retries.append(f"{what}: {first_line(error)}")
+    print(f"{RETRY}{retries[-1]}", flush=True)
+    if checks:
+        save_checks()
+
+
+def retried_in(log):
+    """Names the retries a UI test runner made, which it logs on lines that begin with RETRY."""
+    if log.is_file():
+        for line in log.read_text(errors="replace").splitlines():
+            if line.startswith(RETRY):
+                retries.append(line.removeprefix(RETRY))
+                print(line, flush=True)
+        if checks:
+            save_checks()
+
+
+def save_checks(**fields):
+    """Writes checks.json with the run's retries and any other fields, keeping the fields it already has."""
+    saved = json.loads(checks.read_text()) if checks.is_file() else {}
+    save(checks, dict(saved, **fields, retries=retries))
 
 
 def build_test_runner(work, out, source, *, mac=False):

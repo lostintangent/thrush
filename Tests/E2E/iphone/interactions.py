@@ -81,6 +81,7 @@ def run_gestures(phone, device, plan, result, out, attempt, observe):
                          "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                          "-resultBundlePath", result], out / "ui-gestures.log", 720, observe)
     finally:
+        harness.retried_in(out / "ui-gestures.log")
         attempt("finalize gesture recording", recording.close)
     return video_start, passed
 
@@ -311,7 +312,7 @@ def main():
                 attempt("interaction screenshots", check_images, out)
                 attempt("keyboard grid", check_keyboard_grid, out)
                 attempt("UIKit tests", run_logged, ["scripts/test-ios.sh", device], out / "uikit-tests.log", 720)
-            harness.save(out / "checks.json", {"failures": failures})
+            harness.save_checks(failures=failures)
             if failures:
                 raise harness.failed(failures)
     if options.swipes_only:

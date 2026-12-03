@@ -118,6 +118,14 @@ jobs:
         if: always() && (startsWith(matrix.command, 'iphone') || startsWith(matrix.command, 'live simulator'))
         timeout-minutes: 5
         run: xcrun simctl shutdown all
+      - name: Name the simulator's retries
+        if: always()
+        run: |
+          retries=$(cat .build/e2e/results/*/checks.json 2>/dev/null | jq -r '.retries[]?')
+          if [[ -n "$retries" ]]; then
+            { echo "### Retries after the simulator failed"; sed 's/^/- /' <<< "$retries"; } >> "$GITHUB_STEP_SUMMARY"
+            while read -r retry; do echo "::warning title=Simulator retry::$retry"; done <<< "$retries"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

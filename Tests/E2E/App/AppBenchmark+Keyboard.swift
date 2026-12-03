@@ -184,10 +184,11 @@ extension AppBenchmark.Keyboard {
             throw Failure("The terminal's input isn't first responder with its key row before the hardware keyboard connects.")
         }
         try Data("on\n".utf8).write(to: request, options: .atomic)
-        let deadline = CACurrentMediaTime() + 60
+        // The script gives the simulator two tries of 30 s each.
+        let deadline = CACurrentMediaTime() + 90
         while FileManager.default.fileExists(atPath: request.path) {
             guard CACurrentMediaTime() < deadline else {
-                throw Failure("The benchmark script didn't connect a hardware keyboard within 60 s.")
+                throw Failure("The benchmark script didn't connect a hardware keyboard within 90 s.")
             }
             try await Task.sleep(for: .milliseconds(50))
         }

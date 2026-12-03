@@ -24,7 +24,7 @@ import XCTest
         // Each appearance starts with Safari closed, so the system launches it for the link either way.
         safari.terminate()
         app.launchArguments = ["--endpoint", endpoint, "--test", "links", "--hide-keyboard", "--capture-state"]
-        app.launch()
+        launchApp()
         let guide = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'Security guide'")).firstMatch
         XCTAssertTrue(guide.waitForExistence(timeout: 15), app.debugDescription)
         let keyboard = app.keyboards.firstMatch
@@ -203,6 +203,33 @@ import XCTest
 
     private func finishClip(_ name: String, since start: TimeInterval) throws {
         save(try JSONEncoder().encode([start, Date.now.timeIntervalSince1970]), name: name, type: "public.json")
+    }
+
+    /// The simulator can fail to start or stop the app before any of Thrush runs. A launch it fails that way gets one
+    /// more try, which this logs on a line the runner names in checks.json. Any other launch failure fails the test.
+    private static let simulatorLaunchFailures = ["does not have a process ID", "Failed to terminate"]
+    private var launchFailure: String?
+    private var retryingLaunch = false
+
+    override func record(_ issue: XCTIssue) {
+        // A launch the simulator fails can record more issues on its way out, which belong to the same failure.
+        if retryingLaunch, launchFailure != nil
+            || Self.simulatorLaunchFailures.contains(where: issue.compactDescription.contains) {
+            launchFailure = launchFailure ?? issue.compactDescription
+            return
+        }
+        super.record(issue)
+    }
+
+    private func launchApp() {
+        launchFailure = nil
+        retryingLaunch = true
+        app.launch()
+        retryingLaunch = false
+        if let launchFailure {
+            print("Retrying after the simulator failed: launch: \(launchFailure)")
+            app.launch()
+        }
     }
 
     private func save(_ data: Data, name: String, type: String) {

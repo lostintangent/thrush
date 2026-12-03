@@ -28,6 +28,8 @@ let makeSet = unsafeBitCast(context.method(for: setSelector), to: DeviceSet.self
 guard let devices = makeSet(context, setSelector, &error)?.value(forKey: "devicesByUDID") as? [UUID: NSObject],
       let device = devices[udid] else { fail("CoreSimulator has no device \(udid).") }
 
+// CoreSimulator has hung here on a loaded hosted Mac. Giving up after 30 s leaves the caller time to try again.
+DispatchQueue.global().asyncAfter(deadline: .now() + 30) { fail("CoreSimulator didn't answer within 30 s.") }
 // Type 40 is the keyboard Simulator connects.
 typealias Keyboard = @convention(c) (NSObject, Selector, Bool, UInt32, UnsafeMutablePointer<NSError?>) -> Bool
 let keyboardSelector = NSSelectorFromString("setHardwareKeyboardEnabled:keyboardType:error:")

@@ -491,9 +491,10 @@ private final class LifecycleObserver: NSObject {
         try Data().write(to: marker, options: .atomic)
         defer { try? FileManager.default.removeItem(at: marker) }
         #endif
-        let deadline = CACurrentMediaTime() + 70
+        // On iPhone the script gives the simulator two tries to bring Settings forward and the app back.
+        let deadline = CACurrentMediaTime() + 150
         while observation == nil && entryError == nil {
-            guard CACurrentMediaTime() < deadline else { throw Failure("The app did not go to the background and return within 70 s.") }
+            guard CACurrentMediaTime() < deadline else { throw Failure("The app did not go to the background and return within 150 s.") }
             try await Task.sleep(for: .milliseconds(20))
         }
         if let entryError { throw entryError }

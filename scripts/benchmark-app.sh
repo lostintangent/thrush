@@ -9,7 +9,21 @@ platform=${1:-}
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 mkdir -p "${2:-.build/benchmarks}"
 out=$(cd "${2:-.build/benchmarks}" && pwd)
-rm -f "$out/app.json"
+rm -f "$out/app.json" "$out/checks.json"
+# The simulator fails some requests before any of Thrush runs. Each gets one more try, named here and in checks.json.
+retries=()
+retried() {
+    echo "Retrying after the simulator failed: $1"
+    retries+=("$1")
+    jq -n '{retries: $ARGS.positional}' --args "${retries[@]}" > "$out/checks.json"
+}
+simulator() {
+    local failure
+    if ! failure=$("$@" 2>&1); then
+        retried "$(basename "$1") ${2:-}: $(head -1 <<< "$failure")"
+        "$@"
+    fi
+}
 scripts/build-app.sh e2e "$platform"
 app="$PWD/.build/e2e/$platform/Thrush.app"
 
@@ -44,8 +58,9 @@ print(harness.build_test_runner(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.a
     xcrun simctl bootstatus "$device" -b >/dev/null
     # A new phone counts its hardware keyboard as connected while iOS shows the software keyboard, and connecting
     # it again changes nothing. Disconnecting it now makes the later connect a real change.
-    "$work/hardware-keyboard" "$device" off
-    xcrun simctl install "$device" "$app"
+    simulator "$work/hardware-keyboard" "$device" off
+    # An install that fails rather than hangs failed in the simulator, since a bundle at fault fails twice.
+    simulator xcrun simctl install "$device" "$app"
 fi
 
 THRUSH_HOST=127.0.0.1 THRUSH_PORT=0 bun Tests/E2E/peers/mock-server.ts >"$out/mock-server.log" 2>&1 &
@@ -60,12 +75,18 @@ until [[ -n "$endpoint" ]]; do
     endpoint=$(sed -n 's|^Thrush mock server listening at \(http://127\.0\.0\.1:[0-9]*\)$|\1|p' "$out/mock-server.log")
 done
 
-# Waits for a file the app writes, and stops at the first failure it or the typing runner reports.
+# Waits for a file the app writes, and stops at the first failure it or the typing runner reports. With a third
+# argument, running out of time returns 1 instead.
 wait_for() {
     local deadline=$((SECONDS + $2))
     until [[ -f "$1" ]]; do
         if [[ -f "$failure" ]]; then cat "$failure" >&2; exit 1; fi
-        kill -0 "$launched" 2>/dev/null || { echo "The app exited before writing $(basename "$1"). See $out/app.log." >&2; exit 1; }
+        if ! kill -0 "$launched" 2>/dev/null; then
+            # The Mac's crash reports say whether the app crashed or the system ended it.
+            find "$HOME/Library/Logs/DiagnosticReports" -name 'ThrushE2E*' -newer "$out/mock-server.log" -exec cp {} "$out" \; 2>/dev/null || true
+            echo "The app exited before writing $(basename "$1"). See $out/app.log." >&2
+            exit 1
+        fi
         if [[ -n "$runner" ]] && ! kill -0 "$runner" 2>/dev/null; then
             if ! wait "$runner"; then
                 runner=
@@ -75,7 +96,11 @@ wait_for() {
             fi
             runner=
         fi
-        (( SECONDS < deadline )) || { echo "The app didn't write $(basename "$1") within $2 s." >&2; exit 1; }
+        if (( SECONDS >= deadline )); then
+            [[ -z "${3:-}" ]] || return 1
+            echo "The app didn't write $(basename "$1") within $2 s." >&2
+            exit 1
+        fi
         sleep 0.25
     done
 }
@@ -99,10 +124,14 @@ else
     # The app backgrounds itself on the Mac. Here Settings comes forward, and once the app has
     # recorded its frame count in the background, it returns.
     wait_for "$report.background-ready" 150
-    xcrun simctl launch "$device" com.apple.Preferences >/dev/null
-    wait_for "$report.background-entered" 70
+    simulator xcrun simctl launch "$device" com.apple.Preferences
+    if ! wait_for "$report.background-entered" 30 soft; then
+        retried "Settings didn't send the app to the background within 30 s"
+        simulator xcrun simctl launch "$device" com.apple.Preferences
+        wait_for "$report.background-entered" 60
+    fi
     sleep 2
-    xcrun simctl launch "$device" "$identifier" >/dev/null
+    simulator xcrun simctl launch "$device" "$identifier"
     # The app asks for each key beside its report once it reaches typing. The runner taps them on the software
     # keyboard. A booted simulator starts without a hardware keyboard, which would hide it.
     wait_for "$report.key" 90
@@ -113,7 +142,7 @@ else
     # Starting the runner can take minutes on a hosted Mac. Once the software keyboard has moved, the app asks
     # for a hardware keyboard beside its report, and the request's removal says it's connected.
     wait_for "$report.hardware-keyboard" 720
-    "$work/hardware-keyboard" "$device" on
+    simulator "$work/hardware-keyboard" "$device" on
     rm "$report.hardware-keyboard"
     wait_for "$report" 300
     cp "$report" "$out/app.json"

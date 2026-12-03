@@ -12,6 +12,8 @@ Run the Mac benchmark from a logged-in, unlocked graphical session, since a lock
 
 The report records the commit and worktree state from packaging, the device model, OS, toolchain, load average, core count, thermal and power state, the grid and the display interval measured in the same window. Frames without a presentation time are counted and left out of the percentiles. A simulator measures a shared Mac's graphics stack, and its SDK reports no presentation time, so iPhone latency needs a physical device. A hosted Mac runner's virtual display reports none either, so hosted runs check the drawing and typing rules, and presentation latency comes from a Mac with its own display. One run shows headroom rather than a timing baseline. Use five quiet passes to estimate variance before setting a timing gate.
 
+On iPhone the script gives the simulator a second try to install the app, connect the hardware keyboard or bring Settings forward and the app back, and names each retry in `checks.json`. If the app exits instead, the script keeps the Mac's crash reports for it beside the report.
+
 ## Drawing
 
 The first update draws every row with indexed cyan, default text, single-column digits, a CJK ideograph and a color emoji. Its prefix `A翼🐦Z` must take six cells. Ten rounds follow. Each moves the cursor, replaces text on one row, scrolls a line into the bottom of the viewport and repaints the full grid, all with the same glyphs and styles. The report keeps the SHA-256 of these bytes.
