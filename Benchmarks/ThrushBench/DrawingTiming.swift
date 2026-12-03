@@ -19,7 +19,7 @@ struct DrawingTiming: Encodable {
         let snapshot = styledScreen(grid).snapshot()
         let metrics = GridMetrics(scale: 2, pointSize: 13, lineHeight: 1.3, padding: (x: 6, y: 4), advance: 7.83,
                                   ascent: 12.4, xHeight: 6.8, ascender: 9.6)
-        let width = Int(metrics.x(grid.columns)) + 6, height = Int(metrics.y(grid.rows)) + 4
+        let (width, height) = metrics.canvas(for: grid.size)
         func draw(_ builder: inout RowBuilder) -> Drawing {
             builder.draw(snapshot, width: width, height: height, metrics: metrics, theme: .dark)
         }
@@ -29,6 +29,10 @@ struct DrawingTiming: Encodable {
         guard first.rowsBuilt == grid.rows, first.rows.count == grid.rows, draw(&builder).rowsBuilt == 0 else {
             throw BenchmarkError("A styled \(grid) screen must build every row once and then none.")
         }
+        // Every row ends in a box character, so a canvas that cut the last column would leave it out.
+        let right = metrics.x(grid.columns)
+        guard first.rows.allSatisfy({ $0.quads?.contains { $0.material == Material.glyph && $0.x + $0.width == right } == true })
+        else { throw BenchmarkError("The styled \(grid) drawing must reach its last column on every row.") }
 
         let warmups = 3, measured = 25
         var cold: [UInt64] = [], warm: [UInt64] = []
@@ -57,7 +61,8 @@ struct DrawingTiming: Encodable {
     }
 
     /// Source code, listings and links in every style a program sets: 16, 256 and direct colors, bold and
-    /// italic faces, each underline, inverse and faint text, wide glyphs, emoji and box drawing.
+    /// italic faces, each underline, inverse and faint text, wide glyphs, emoji and box drawing, with a rule down
+    /// the last column.
     private static func styledScreen(_ grid: BenchmarkGrid) -> Terminal {
         let styles = ["1;34", "32", "38;5;208", "38;2;180;120;255;48;2;30;30;40", "4;33", "4:3;58:5:196", "7", "2;3",
                       "9;31", "53;36", "1;3;35", "4:4", "44;97", "4:2;91", "4:5;38;5;45", "0"]
@@ -73,6 +78,7 @@ struct DrawingTiming: Encodable {
                 let pick = row * 7 + index * 3
                 output += "\u{1b}[0;\(styles[pick % styles.count])m\(words[pick % words.count])\u{1b}[0m "
             }
+            output += "\u{1b}[\(row + 1);\(grid.columns)H\u{1b}[1;34m│\u{1b}[0m"
         }
         _ = terminal.write(Array(output.utf8))
         return terminal

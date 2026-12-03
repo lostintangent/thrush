@@ -88,7 +88,8 @@ package struct RowBuilder {
     }
 
     /// Starts over, as when a renderer's atlas does: the next drawing builds every row, numbers glyphs from 0
-    /// and carries the color table.
+    /// and carries the color table. A renderer that draws another terminal calls it too, because row generations
+    /// count within one terminal, so another's rows could match ones built here.
     package mutating func reset() {
         built.removeAll()
         keys.removeAll()

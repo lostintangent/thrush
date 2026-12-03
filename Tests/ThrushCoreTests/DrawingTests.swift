@@ -7,9 +7,26 @@ private let escape = "\u{1b}["
 
 private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: GridMetrics = metrics,
                   theme: TerminalTheme = .dark, selection: Selection? = nil) -> Drawing {
-    let size = terminal.snapshot().size
-    return builder.draw(terminal.snapshot(), width: Int(metrics.x(size.columns)) + 6,
-                        height: Int(metrics.y(size.rows)) + 4, metrics: metrics, theme: theme, selection: selection)
+    let canvas = metrics.canvas(for: terminal.snapshot().size)
+    return builder.draw(terminal.snapshot(), width: canvas.width, height: canvas.height, metrics: metrics, theme: theme,
+                        selection: selection)
+}
+
+@Test func theCanvasAGridNeedsFitsThatGridAndNoMore() {
+    for advance in [7.2, 7.8, 7.83, 8.4] {
+        for scale in [1.0, 2.0, 3.0] {
+            let metrics = GridMetrics(scale: scale, pointSize: 13, lineHeight: 1.3, padding: (x: 6, y: 4),
+                                      advance: advance, ascent: 12, xHeight: 6, ascender: 9.5)
+            for columns in 2...240 {
+                let size = Terminal.Size(columns: columns, rows: columns % 70 + 1)
+                let canvas = metrics.canvas(for: size)
+                #expect(metrics.size(width: canvas.width, height: canvas.height) == size)
+                let less = metrics.size(width: canvas.width - 1, height: canvas.height - 1)
+                #expect(less.columns == columns - 1 || columns == 2)
+                #expect(less.rows == size.rows - 1 || size.rows == 1)
+            }
+        }
+    }
 }
 
 @Test func aRowSendsItsQuadsOnceAndAMovingCursorOrANewThemeBuildsNoRow() {
@@ -38,6 +55,8 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     #expect(drawing.rowsBuilt == 1 && Set(drawing.rows.map(\.id)).count == 1)
     #expect(drawing.rows.map { $0.quads != nil } == [true, false, false])
     #expect(drawing.rows.map(\.top) == [metrics.y(0), metrics.y(1), metrics.y(2)])
+    // The selection's last fill ends at the grid's right edge, so the canvas holds every column.
+    #expect(drawing.rows[0].quads?.last.map { $0.x + $0.width } == metrics.x(4))
 }
 
 @Test func glyphNumbersNameTheirKeysUntilTheBuilderStartsOver() {

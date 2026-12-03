@@ -62,7 +62,10 @@ final class MetalRenderer {
                 blinkOpacity: Float = 1, blinkHidesCursor: Bool = false) throws -> Prepared {
         guard let target = pass.colorAttachments[0].texture else { throw RendererFailure.missingRenderTarget }
         let viewport = CGSize(width: target.width, height: target.height)
-        if atlas == nil { atlas = try GlyphAtlas(device: device, metrics: metrics) }
+        if atlas?.metrics != metrics {
+            discardResources()
+            atlas = try GlyphAtlas(device: device, metrics: metrics)
+        }
         guard let atlas, let buffer = queue.makeCommandBuffer() else { throw RendererFailure.allocation }
         let initialUploads = atlas.uploadCount
         let initialPage = atlas.pageGeneration

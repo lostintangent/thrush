@@ -103,4 +103,9 @@ package struct GridMetrics: Equatable {
         let columns = Int(((width + 0.5) / advancePixels).rounded(.up)) - 1
         return Terminal.Size(columns: max(2, columns), rows: max(1, Int(height) / rowHeightPixels))
     }
+
+    /// The smallest canvas, in pixels, where `size` is the grid that fits.
+    package func canvas(for size: Terminal.Size) -> (width: Int, height: Int) {
+        (Int(x(size.columns)) + Int(paddingX), Int(y(size.rows)) + Int(paddingY))
+    }
 }

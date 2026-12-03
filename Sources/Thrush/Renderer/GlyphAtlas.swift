@@ -28,7 +28,7 @@ final class GlyphAtlas {
     }
 
     private let device: any MTLDevice
-    private let metrics: GridMetrics
+    let metrics: GridMetrics
     private let fonts: [CTFont]
     private let dimension: Int
     private var page: any MTLTexture

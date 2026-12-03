@@ -57,8 +57,8 @@ private struct OffscreenTerminal {
         view = TerminalMetalView(frame: .zero, device: device)
     }
 
-    func draw(_ snapshot: Terminal.Snapshot, theme: TerminalTheme, width: Int = Probe.canvasWidth, part: Int = 0,
-              selection: Selection? = nil, links: [RowLinks] = [], showsCursor: Bool = true,
+    func draw(_ snapshot: Terminal.Snapshot, theme: TerminalTheme, metrics: GridMetrics = .init(scale: 2),
+              width: Int = Probe.canvasWidth, part: Int = 0, selection: Selection? = nil, links: [RowLinks] = [], showsCursor: Bool = true,
               focused: Bool = true, blinkOpacity: Float = 1, blinkHidesCursor: Bool = false) throws -> Pixels {
         view.theme = theme
         let height = Probe.canvasHeight
@@ -73,7 +73,7 @@ private struct OffscreenTerminal {
         attachment.loadAction = .clear
         attachment.storeAction = .store
         attachment.clearColor = view.clearColor
-        let frame = try renderer.encode(snapshot: snapshot, metrics: .init(scale: 2), theme: view.resolvedTheme,
+        let frame = try renderer.encode(snapshot: snapshot, metrics: metrics, theme: view.resolvedTheme,
                                         pass: pass, part: part, selection: selection, links: links,
                                         showsCursor: showsCursor, focused: focused, blinkOpacity: blinkOpacity,
                                         blinkHidesCursor: blinkHidesCursor)
@@ -113,6 +113,22 @@ func wideningADrawableRevealsTheRestOfACachedRow() async throws {
     let wide = try host.draw(snapshot, theme: .dark)
     #expect(wide.colors(in: 7..<8).contains(0xe3eaf0))
     #expect(try host.draw(snapshot, theme: .dark).rowsPrepared == 0)
+}
+
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func newMetricsRasterizeEveryGlyphAgain() async throws {
+    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    _ = terminal.write((escape + "?25lAb─" + escape + "1mAb").utf8)
+    let snapshot = terminal.snapshot()
+    let host = try await OffscreenTerminal()
+    let sharper = GridMetrics(scale: 3)
+    let first = try host.draw(snapshot, theme: .dark)
+    // Without discarding its resources first, as a view does when its font or scale changes.
+    let changed = try host.draw(snapshot, theme: .dark, metrics: sharper)
+    let fresh = try await OffscreenTerminal().draw(snapshot, theme: .dark, metrics: sharper)
+    #expect(first.uploads == 5 && changed.uploads == 5)
+    #expect(changed.bytes == fresh.bytes)
 }
 
 @MainActor
