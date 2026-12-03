@@ -3,7 +3,9 @@
 
 The thrush package runs each comparison workload through its Terminal.write under Node (V8) and
 Bun (JavaScriptCore), beside @xterm/headless in the same two runtimes and native ThrushCore. Rounds
-interleave the cores in a shuffled order. Native ThrushCore's screen must match @xterm/headless
+interleave the cores in a shuffled order. Each run warms up for 30 passes, not run.py's 3, because V8 and
+JavaScriptCore still run part of the module in their baseline tiers after 3, and a web client's terminal
+lives long enough to reach their optimizing ones. Native ThrushCore's screen must match @xterm/headless
 under Node, as in run.py, and each WebAssembly run must end on native ThrushCore's replay, byte for byte.
 
 Usage: python3 Benchmarks/comparison/wasm.py --package DIR --native ROOT [--rounds 5] [--profile]
@@ -36,6 +38,8 @@ import workloads  # noqa: E402
 
 HERE = run.HERE
 STARTUPS = 15
+WARMUPS = 30
+PASSES = 5
 
 
 def commands(package, native, profile):
@@ -140,7 +144,7 @@ def main():
                 names = list(cores)
                 order.shuffle(names)
                 for core in names:
-                    result = run.run_core(cores[core], workload["path"], grid, run.WARMUPS, run.PASSES)
+                    result = run.run_core(cores[core], workload["path"], grid, WARMUPS, PASSES)
                     samples.setdefault(key, {}).setdefault(core, []).append(result["passes"])
                     if "state" in result:
                         states.setdefault(key, {})[core] = result["state"]
@@ -191,7 +195,7 @@ def main():
         "schemaVersion": 1,
         "recordedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "environment": before, "environmentAfter": run.environment(),
-        "method": {"rounds": options.rounds, "warmupsPerRun": run.WARMUPS, "passesPerRun": run.PASSES,
+        "method": {"rounds": options.rounds, "warmupsPerRun": WARMUPS, "passesPerRun": PASSES,
                    "chunkBytes": run.CHUNK, "historyRows": run.HISTORY},
         "package": str(package), "native": str(native), "runtimes": runtimes,
         "sizes": sizes(package), "startup": started, "results": results,
