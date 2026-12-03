@@ -71,7 +71,7 @@ Rows move inside the grid's rectangle and are clipped at its padding, so the pad
 
 ### Verbs
 
-- **Scroll.** The only thing the person does. A scroll moves the position within the content. It lasts from the first movement of a finger, trackpad or wheel to the end of its glide or animation, and a touch during a glide joins it. A wheel event without phases, a page key and a VoiceOver page are each a whole scroll that begins, moves and ends at once, so it settles by the same half-row rule. Every scroll ends: when its gesture ends or is cancelled, and when the view leaves its window, the app goes to the background, the view switches sessions, a turn begins or the program switches screens or resets the terminal. Typing and Latest are scrolls to the latest.
+- **Scroll.** The only thing the person does. A scroll moves the position within the content. It lasts from the first movement of a finger, trackpad or wheel to the end of its glide or animation, and a touch during a glide joins it. A wheel event without phases, a page key and a VoiceOver page are each a whole scroll that begins, moves and ends at once, so it settles by the same half-row rule. Every scroll ends: when its gesture ends or is cancelled, and when the view leaves its window or the window closes, the app goes to the background, the view switches sessions, a turn begins or the program switches screens or resets the terminal. Typing and Latest are scrolls to the latest.
 - **Pass.** The one decision a scroll makes: does it move the view or go to the program? While the program takes scrolling, a scroll that begins at the latest goes to the program as rows, because the whole screen already shows there, with the keyboard up or down. A program takes scrolling when it draws the alternate screen or reports the mouse and the session takes input. Shift keeps a scroll on the position, through history too, and so does a scroll that begins in history. A scroll picks one or the other when it begins and keeps it to its end, so a glide never spills from the view into the program. When the program stops taking scrolling, the rest of a pass goes nowhere.
 
 ### The rule
@@ -148,7 +148,7 @@ The cost is a redraw each time the keyboard rises or hides, which a shared sessi
 | Rotation, a resize, the safe area, the text size | The canvas or the text size changes the grid that fits. The view sends a resize, and the rule runs with the wait's latest. |
 | The server's answer | The content changes to the new grid, and the rule runs. At the latest nothing moves, because the wait already put the old grid there. |
 | Switching to another session | Any scroll ends, and the content changes to a session that starts at the latest. |
-| A cancelled gesture, the view leaving its window, the app going to the background, a turn beginning | The scroll ends. |
+| A cancelled gesture, the view leaving its window or the window closing, the app going to the background, a turn beginning | The scroll ends. |
 | The program stopping taking scrolling during a pass | The rest of the pass goes nowhere, and the scroll ends with its gesture. |
 
 ## 4. Code

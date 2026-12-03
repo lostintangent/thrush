@@ -184,6 +184,12 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private var lastViewport = CGSize.zero
     #if os(iOS)
     private var canvasLayout: (height: CGFloat, inset: CGFloat)?
+    #else
+    /// The view's window once it closes, until it shows again.
+    private weak var closedWindow: NSWindow?
+    private var windowVisibility: NSKeyValueObservation?
+    /// Called when the view's window closes or shows again.
+    var onWindowOpenChange: (() -> Void)?
     #endif
 
     #if os(macOS)
@@ -191,8 +197,16 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     package override func layout() { super.layout(); updateGeometry() }
     /// Recalculates cell geometry when the window's backing scale changes.
     package override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); updateGeometry() }
+    package override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: window)
+    }
     /// Updates rendering and grid geometry when the view moves into or out of a window.
-    package override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); updateAttachment() }
+    package override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        observeWindow()
+        updateAttachment()
+    }
     /// Resolves the terminal theme when AppKit changes the effective appearance.
     package override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); resolveTheme() }
     #else
@@ -549,7 +563,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     func presentFinal(_ next: Terminal.Snapshot) async {
         forgetSynchronizedOutput()
         accept(next, receivedAt: nil, holdsForLift: false)
-        guard window != nil, device != nil else { return }
+        guard isInOpenWindow, device != nil else { return }
         finishFinalFrame()
         await withCheckedContinuation { continuation in
             finalFrameWaiter = continuation
@@ -743,11 +757,46 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     package var onFrameCompleted: (@MainActor (FrameMeasurement) -> Void)?
     package private(set) var submissionCount = 0
 
+    /// Whether the view is in a window that's open. On the Mac a window that closes counts as no window, even when the
+    /// app keeps it to show again as a SwiftUI `Window` scene does, and showing it again counts as moving into a new
+    /// one. Minimizing or hiding a window keeps it open.
+    var isInOpenWindow: Bool {
+        #if os(macOS)
+        window != nil && window !== closedWindow
+        #else
+        window != nil
+        #endif
+    }
+
+    #if os(macOS)
+    private func observeWindow() {
+        windowVisibility = nil
+        guard let window else { return }
+        if window.isVisible { closedWindow = nil }
+        NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose),
+                                               name: NSWindow.willCloseNotification, object: window)
+        windowVisibility = window.observe(\.isVisible) { [weak self] window, _ in
+            MainActor.assumeIsolated { if window.isVisible { self?.windowOpenChanged(closed: nil) } }
+        }
+    }
+
+    @objc private func windowWillClose() { windowOpenChanged(closed: window) }
+
+    private func windowOpenChanged(closed: NSWindow?) {
+        guard closedWindow !== closed else { return }
+        closedWindow = closed
+        updateAttachment()
+        onWindowOpenChange?()
+    }
+    #endif
+
     private func updateAttachment() {
-        if window == nil {
+        if !isInOpenWindow {
             finishFinalFrame()
             #if os(iOS)
             releaseLiftHold(force: true)
+            #else
+            macInput.leaveWindow()
             #endif
             viewport.rows.stopBlinking()
             framePacer.stop()
@@ -756,7 +805,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         } else {
             framePacer.reattach()
         }
-        show(synchronizedOutput.setActive(active && window != nil, at: CACurrentMediaTime()))
+        show(synchronizedOutput.setActive(active && isInOpenWindow, at: CACurrentMediaTime()))
         updateGeometry()
         updateCursorSpinner()
         invalidateFrame()
@@ -768,7 +817,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         guard active != visible else { return }
         active = visible
         updateCursorSpinner()
-        show(synchronizedOutput.setActive(visible && window != nil, at: CACurrentMediaTime()))
+        show(synchronizedOutput.setActive(visible && isInOpenWindow, at: CACurrentMediaTime()))
         if visible {
             invalidateFrame()
         } else {
@@ -807,7 +856,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// Output taken by the frame being drawn needs no other.
     private func invalidateOutput() {
         dirty = true
-        guard active, window != nil, !takingOutput else { return }
+        guard active, isInOpenWindow, !takingOutput else { return }
         framePacer.outputChanged()
     }
 
@@ -815,7 +864,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// can present it in the Core Animation transaction that moved the view.
     func invalidateFrame() {
         dirty = true
-        guard active, inFlight < 3, window != nil else { return }
+        guard active, inFlight < 3, isInOpenWindow else { return }
         #if os(macOS)
         framePacer.frameChanged()
         #else
@@ -848,7 +897,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     /// Shows a blinking cursor and starts its blink again, as a keystroke does.
     func restartCursorBlink() {
-        guard active, window != nil else { return }
+        guard active, isInOpenWindow else { return }
         let now = framePacer.frameTime
         if viewport.rows.restartCursorBlink(at: now) {
             invalidateFrame()
@@ -863,7 +912,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     /// Submits the pending terminal frame when the pacer or MetalKit asks the view to draw.
     package func draw(in view: MTKView) {
-        guard active, dirty, inFlight < 3, window != nil else { return }
+        guard active, dirty, inFlight < 3, isInOpenWindow else { return }
         // A frame's cost runs from when the pacer scheduled it until its GPU work ends.
         let due = framePacer.due ?? CACurrentMediaTime()
         // The frame takes waiting output before it measures anything, so a held grid that the

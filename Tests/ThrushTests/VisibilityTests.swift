@@ -79,6 +79,47 @@ import ThrushCore
     #expect(attachments() == removed)
 }
 
+/// A closed window counts as gone even when the app keeps it to show again, as a SwiftUI `Window` scene does. Showing
+/// it again attaches the shell, whether it comes to the front without the keyboard or opens behind another window.
+@MainActor @Test func aClosedWindowDetachesUntilItShowsAgain() async throws {
+    let opened = Mutex(0)
+    let session = TerminalSession { _ in
+        opened.withLock { $0 += 1 }
+        throw URLError(.cannotConnectToHost)
+    }
+    func attachments() -> Int { opened.withLock { $0 } }
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
+                          styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: TerminalView(session))
+    window.orderFront(nil)
+    defer { window.close() }
+    func waitFor(_ predicate: () async -> Bool) async throws {
+        let until = ContinuousClock.now.advanced(by: .seconds(5))
+        while !(await predicate()) {
+            try #require(ContinuousClock.now < until, "The view did not finish its visibility transition.")
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+    func closeAndCount() async throws -> Int {
+        window.close()
+        try await waitFor { await session.actor.state == .idle }
+        let closed = attachments()
+        try await Task.sleep(for: .milliseconds(350))
+        #expect(attachments() == closed)
+        return closed
+    }
+
+    try await waitFor { attachments() > 0 }
+    var closed = try await closeAndCount()
+    window.orderFront(nil)
+    try await waitFor { attachments() > closed }
+    #expect(!window.isKeyWindow)
+    closed = try await closeAndCount()
+    window.order(.below, relativeTo: 0)
+    try await waitFor { attachments() > closed }
+}
+
 @MainActor @Test func probePreparesEachSessionBeforeTheViewAttachesIt() async throws {
     let log = Mutex<[String]>([])
     func session(_ name: String) -> TerminalSession {

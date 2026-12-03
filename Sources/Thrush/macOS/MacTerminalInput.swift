@@ -453,12 +453,10 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         updateLink(at: nil, flags: event.modifierFlags)
     }
 
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if window == nil {
-            watchModifiers(false)
-            stopResting()
-        }
+    /// The terminal left its window, or the window closed, so no event ends what the pointer or a scroll started.
+    func leaveWindow() {
+        watchModifiers(false)
+        stopResting()
     }
 
     /// A resize can clamp the clip view, and one that returns before the next layout leaves the viewport as it was,
@@ -666,9 +664,12 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         rest(at: target) { [weak metalView] in metalView?.updateViewport { $0.scrollToLatest() } }
     }
 
-    // The scroll view can post after the terminal leaves its window, when a glide's timer ends it.
+    /// The scroll view can post after the terminal leaves its window or the window closes, when a glide's timer ends
+    /// it. By then the terminal may be gone, so its own window comes first.
+    private var isInOpenWindow: Bool { window != nil && metalView.isInOpenWindow }
+
     @objc private func liveScrollBegan() {
-        guard window != nil else { return }
+        guard isInOpenWindow else { return }
         stopResting()
         metalView.updateViewport { $0.beginScroll(toward: 0, programTakesScrolling: false) }
     }
@@ -676,7 +677,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// A live scroll that ends within half a row of the latest carries on there, then ends at the latest as Latest
     /// does, so output during the glide is in view.
     @objc private func liveScrollEnded() {
-        guard window != nil else { return }
+        guard isInOpenWindow else { return }
         let target = metalView.viewport.resting(at: metalView.viewport.position)
         guard target != metalView.viewport.position, !metalView.reducesMotion else {
             metalView.updateViewport { $0.scroll(to: target) }
@@ -699,7 +700,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         // bounds in a window that isn't on screen.
         let timer = Timer(timeInterval: duration, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.window != nil, self.metalView.viewport.isScrolling else { return }
+                guard let self, self.isInOpenWindow, self.metalView.viewport.isScrolling else { return }
                 self.restingTimer = nil
                 self.history.contentView.setBoundsOrigin(origin)
                 self.history.reflectScrolledClipView(self.history.contentView)

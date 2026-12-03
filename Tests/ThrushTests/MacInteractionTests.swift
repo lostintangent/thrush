@@ -473,6 +473,29 @@ func appKitTouchOnTheTrackpadPresentsOneFrame() async throws {
     NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: history)
 }
 
+/// Closing a window ends the scroll in it, even when the app keeps the window to show again as a SwiftUI `Window`
+/// scene does. AppKit sends no live scroll's end once the window closes, so output after it shows again stays at
+/// the latest.
+@MainActor
+@Test func appKitClosingTheWindowEndsItsScroll() throws {
+    let host = try MacInputFixture()
+    host.window.isReleasedWhenClosed = false
+    host.window.orderFront(nil)
+    defer { host.window.close() }
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
+    host.view.display(terminal)
+    let history = try #require(host.input.subviews.first { $0 is NSScrollView })
+    NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: history)
+    try #require(host.view.viewport.isScrolling && host.view.viewport.isAtLatest)
+    host.window.close()
+    #expect(!host.view.viewport.isScrolling)
+    host.window.orderFront(nil)
+    _ = terminal.write((1...30).map { "\r\nMore \($0)" }.joined().utf8)
+    host.view.display(terminal)
+    #expect(host.view.viewport.isAtLatest && !host.view.viewport.isScrolling)
+}
+
 /// A live scroll that ends within half a row of the latest glides there, and output during the glide doesn't leave
 /// it short of the new latest.
 @MainActor

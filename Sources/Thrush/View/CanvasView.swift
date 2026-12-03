@@ -15,9 +15,7 @@ typealias PlatformView = UIView
 @MainActor final class CanvasView: PlatformView {
     let metalView: TerminalMetalView
     var onVisibility: (() -> Void)?
-    #if os(macOS)
-    private weak var closingWindow: NSWindow?
-    #else
+    #if os(iOS)
     // Clips the terminal at the padding, inside the safe area at the sides and top, so rows that a scroll or the
     // lift moves past the padding are cut there.
     private let clip = UIView()
@@ -113,14 +111,20 @@ typealias PlatformView = UIView
         history.placeLatest(above: keyboardLayoutGuide)
         #endif
         metalView.onBackgroundChange = { [weak self] in self?.updateBacking() }
+        #if os(macOS)
+        metalView.onWindowOpenChange = { [weak self] in
+            self?.onVisibility?()
+            self?.updateBar()
+        }
+        #endif
 
         let center = NotificationCenter.default
         #if os(macOS)
         let notifications = [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification,
                              NSApplication.didHideNotification, NSApplication.didUnhideNotification,
                              NSWindow.didChangeOcclusionStateNotification, NSWindow.didMiniaturizeNotification,
-                             NSWindow.didDeminiaturizeNotification, NSWindow.willCloseNotification,
-                             NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification]
+                             NSWindow.didDeminiaturizeNotification, NSWindow.didBecomeKeyNotification,
+                             NSWindow.didResignKeyNotification]
         #else
         let notifications = [UIScene.didActivateNotification, UIScene.willDeactivateNotification,
                              UIScene.willEnterForegroundNotification, UIScene.didEnterBackgroundNotification,
@@ -136,8 +140,7 @@ typealias PlatformView = UIView
 
     var isShellPresented: Bool {
         #if os(macOS)
-        guard let window else { return false }
-        return window !== closingWindow && !isHiddenOrHasHiddenAncestor
+        return metalView.isInOpenWindow && !isHiddenOrHasHiddenAncestor
         #else
         guard let window else { return false }
         let state = sceneState ?? window.windowScene?.activationState
@@ -175,7 +178,6 @@ typealias PlatformView = UIView
     #if os(macOS)
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        closingWindow = nil
         onVisibility?()
         updateBar()
     }
@@ -275,11 +277,7 @@ typealias PlatformView = UIView
 
     @objc private func lifecycleChanged(_ notification: Notification) {
         #if os(macOS)
-        if let affected = notification.object as? NSWindow {
-            guard affected === window else { return }
-            if notification.name == NSWindow.willCloseNotification { closingWindow = affected }
-            if notification.name == NSWindow.didBecomeKeyNotification { closingWindow = nil }
-        }
+        if let affected = notification.object as? NSWindow, affected !== window { return }
         onVisibility?()
         #else
         guard let scene = notification.object as? UIScene, scene === window?.windowScene else { return }
