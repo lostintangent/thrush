@@ -423,6 +423,30 @@ private struct MacInputFixture {
     NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: history)
 }
 
+/// A live scroll that ends within half a row of the latest glides there, and output during the glide doesn't leave
+/// it short of the new latest.
+@MainActor
+@Test func appKitLiveScrollThatSnapsToLatestStaysThroughOutput() throws {
+    let host = try MacInputFixture()
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
+    host.view.display(terminal)
+    host.view.reducesMotion = false
+    let history = try #require(host.input.subviews.first { $0 is NSScrollView } as? NSScrollView)
+    let scale = try #require(host.view.metrics?.scale)
+    let viewport = host.view.viewport
+    NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: history)
+    history.contentView.setBoundsOrigin(NSPoint(x: 0, y: CGFloat(viewport.latest - viewport.rowHeight / 4) / scale))
+    NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: history)
+    try #require(host.view.viewport.isScrolling)
+    _ = terminal.write((1...3).map { "\r\nMore \($0)" }.joined().utf8)
+    host.view.display(terminal)
+    waitUntil { !host.view.viewport.isScrolling }
+    let latest = try #require(host.input.subviews.compactMap { $0 as? MacLatestControl }.first)
+    #expect(host.view.viewport.isAtLatest && latest.isHidden)
+    #expect(Int((history.contentView.bounds.minY * scale).rounded()) == host.view.viewport.position)
+}
+
 /// The window shrinks under a shell with its cursor on the bottom row, and no answer comes. The Mac draws the old
 /// grid from its top, so a click and a link on the top row still reach row 0.
 @MainActor

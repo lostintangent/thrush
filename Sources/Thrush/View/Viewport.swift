@@ -224,7 +224,7 @@ package struct Viewport {
         settle(holdingPlace: !isAtLatest)
     }
 
-    /// Typing and the Latest button: ends any scroll, then goes to the latest.
+    /// Typing, the Latest button and a scroll that rests at the latest: ends any scroll, then goes to the latest.
     mutating func scrollToLatest() {
         (isScrolling, passes) = (false, false)
         settle(holdingPlace: false)

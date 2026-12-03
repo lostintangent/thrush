@@ -690,7 +690,8 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         metalView.updateViewport { $0.beginScroll(toward: 0, programTakesScrolling: false) }
     }
 
-    /// A live scroll that ends within half a row of the latest carries on there before it ends.
+    /// A live scroll that ends within half a row of the latest carries on there, then ends at the latest as Latest
+    /// does, so output during the glide is in view.
     @objc private func liveScrollEnded() {
         guard window != nil else { return }
         let target = metalView.viewport.resting(at: metalView.viewport.position)
@@ -698,7 +699,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             metalView.updateViewport { $0.scroll(to: target) }
             return endScroll()
         }
-        rest(at: target) { [weak self] in self?.endScroll() }
+        rest(at: target) { [weak metalView] in metalView?.updateViewport { $0.scrollToLatest() } }
     }
 
     /// Animates the clip view to `target`, whose changes move the position, then finishes. The animation belongs
