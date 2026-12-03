@@ -2,8 +2,9 @@
 # Checks the browser view in Chromium and WebKit, which stands in for Safari. The Mac view draws every program capture
 # at each checkpoint in both default themes. Then each browser draws the same frames with Wasm/out/package/thrush.wasm,
 # which Wasm/build.ts writes, and every frame must match the Mac's. A few frames drawn with Menlo must match across the
-# two browsers, and the package's TerminalView must pass its checks in each. Name browsers to run only those, and pass
-# --all to keep an image of every frame. Images of the frames that differ go to .build/browser/<browser>.
+# two browsers. In each, the package's TerminalView must pass its checks, and its TerminalSession must resume and hand
+# over a real shell that a TerminalHost keeps. Name browsers to run only those, and pass --all to keep an image of every
+# frame. Images of the frames that differ go to .build/browser/<browser>.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 references="$PWD/.build/browser/mac"

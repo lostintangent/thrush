@@ -16,14 +16,16 @@ if (!/Swift version 6\.4\.2 /.test(await $`${swift} --version 2>&1`.nothrow().te
 }
 
 // Two modules compile the same exports. thrush.wasm has the view's, and the module thrush/core carries has replay.
-// session.wasm has the protocol's session state, which each TerminalSession drives in its own instance. simd128 lets
-// LLVM vectorize the core's loops, such as writing a run of ASCII into a row and moving cells when the screen scrolls,
-// which speeds the core up by as much as 1.6×. It needs Safari 16.4 or later. Without incremental LLVM codegen, the
-// compiler zeroes the hash of each object file it keeps in a .swift_modhash section, and wasm-opt drops the zeroes.
+// Two more hold the protocol's two ends, each driven in its own instance: session.wasm for a TerminalSession and the
+// host module thrush/core carries for a TerminalHost. simd128 lets LLVM vectorize the core's loops, such as writing a
+// run of ASCII into a row and moving cells when the screen scrolls, which speeds the core up by as much as 1.6×. It
+// needs Safari 16.4 or later. Without incremental LLVM codegen, the compiler zeroes the hash of each object file it
+// keeps in a .swift_modhash section, and wasm-opt drops the zeroes.
 const products = {
     ThrushWasmView: "out/package/thrush.wasm",
     ThrushWasmCore: "out/core.wasm",
     ThrushWasmSession: "out/package/session.wasm",
+    ThrushWasmHost: "out/host.wasm",
 };
 for (const product of Object.keys(products)) {
     await $`${swift} build -c release --product ${product} --swift-sdk swift-6.4.2-RELEASE_wasm-embedded ${sdks} \
@@ -39,24 +41,29 @@ for (const [product, output] of Object.entries(products)) {
         ${features.map((feature) => `--enable-${feature}`)} .build/wasm/release/${product}.wasm -o ${output}`;
 }
 
-// thrush's views compile thrush.wasm while it downloads. thrush/core's Terminal class carries its module as base64,
-// so it starts without awaiting a fetch, and a server compiled with Bun reads no file to start it.
-const core = Buffer.from(await Bun.file("out/core.wasm").bytes()).toString("base64");
+// thrush's views compile thrush.wasm while it downloads. thrush/core carries its two modules as base64, so each
+// starts without awaiting a fetch, and a server compiled with Bun reads no file to start them.
+const base64 = async (path: string) => Buffer.from(await Bun.file(path).bytes()).toString("base64");
 await Bun.write(
     "out/package/module.js",
-    `// ThrushCore built for WebAssembly, written by Wasm/build.ts.\nexport default "${core}";\n`,
+    `// ThrushCore and the protocol's HostState built for WebAssembly, written by Wasm/build.ts.\n` +
+        `export const core = "${await base64("out/core.wasm")}";\nexport const host = "${await base64("out/host.wasm")}";\n`,
 );
 await $`${process.execPath} install --frozen-lockfile --silent`;
-// Writing declarations type-checks the sources too, and they keep the doc comments minifying drops.
-await Bun.build({
-    entrypoints: ["src/index.ts", "src/core.ts"],
-    outdir: "out/package",
-    target: "browser",
-    format: "esm",
-    external: ["*/module.js"],
-    minify: true,
-    dts: true,
-});
+// Each entry point builds on its own, so neither carries code only the other uses. Writing declarations type-checks
+// the sources too, and they keep the doc comments minifying drops.
+for (const entrypoint of ["src/index.ts", "src/core.ts"]) {
+    await Bun.build({
+        entrypoints: [entrypoint],
+        root: "src",
+        outdir: "out/package",
+        target: "browser",
+        format: "esm",
+        external: ["*/module.js"],
+        minify: true,
+        dts: true,
+    });
+}
 await Bun.write("out/package/LICENSE", Bun.file("../LICENSE"));
 const manifest = await Bun.file("package.json").json();
 delete manifest.devDependencies;
@@ -67,6 +74,7 @@ const size = (path: string) => Bun.file(path).size;
 console.log(
     `thrush ${version}: view module ${size("out/package/thrush.wasm")} bytes,`,
     `core module ${size("out/core.wasm")} bytes, session module ${size("out/package/session.wasm")} bytes,`,
+    `host module ${size("out/host.wasm")} bytes,`,
     `package ${size("out/thrush-wasm.tgz")} bytes`,
 );
 

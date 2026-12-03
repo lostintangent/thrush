@@ -61,4 +61,6 @@ swift run ThrushServer --port 0 --shell /bin/bash --data-dir ./shell-run
 
 The bundled server clamps grids to 2–2,048 columns and 1–2,048 rows and accepts IDs up to 128 UTF-8 bytes. It keeps up to 16 shells. A new ID at that limit ends the detached shell that has gone longest without a socket or output, or closes the new socket with 1008 when every shell has one. Each incoming input message is bounded to 1 MiB. A serialized replay can be up to 64 MiB. Thrush raises each socket's `maximumMessageSize` to that limit unless the app's task already allows more. A replay exceeding the transfer limit ends the attachment with WebSocket code 1009.
 
+A JavaScript server can serve the protocol with `TerminalHost` from the `thrush` package. It runs the bundled server's state machine with the same defaults, a 30-second window and 16 shells, clamps grids the same way and ends a replay over 64 MiB with 1009. It closes a request without an ID or a grid with 1008, and the app's WebSocket server bounds IDs and message sizes. [Keep terminals on a JavaScript server](../README.md#keep-terminals-on-a-javascript-server)
+
 See [running the sample app](../README.md#try-the-sample-app), [the real shell tests](testing.md#real-shells) and [the live workflows](testing.md#live-workflows).

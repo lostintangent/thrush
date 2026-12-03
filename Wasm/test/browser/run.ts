@@ -3,8 +3,9 @@
 // its pixels. The Mac's frames come from `THRUSH_BROWSER_REFERENCES=<directory> swift test --filter
 // writesTheBrowserViewsReferences`, and the page draws with out/package/thrush.wasm and the Mac's font. Then it
 // draws a few captures with Menlo, the font apps bring most often, and the second browser's frames must differ from
-// the first's on under 0.5% too. Last, view.ts checks the package's TerminalView as a page uses it. Images of the
-// frames that differ, or of every frame with --all, go to .build/browser/<browser>.
+// the first's on under 0.5% too. Last, view.ts checks the package's TerminalView as a page uses it, and session.ts its
+// TerminalSession against a TerminalHost with a real shell. Images of the frames that differ, or of every frame with
+// --all, go to .build/browser/<browser>.
 // Usage: bun test/browser/run.ts <Mac references> [--all] [chromium | webkit ...]
 
 import { readdirSync, readFileSync, rmSync } from "node:fs";
@@ -12,6 +13,7 @@ import { join, relative } from "node:path";
 import { type BrowserType, chromium, webkit } from "playwright-core";
 import page from "./index.html";
 import type { Comparison, Frame } from "./page.ts";
+import { checkSession, stopShells, upgrade, websocket } from "./session.ts";
 import { checkView } from "./view.ts";
 
 const share = 0.005;
@@ -74,7 +76,9 @@ const server = Bun.serve({
                 return new Response();
             },
         },
+        "/socket": upgrade,
     },
+    websocket,
 });
 
 let failed = false;
@@ -110,12 +114,13 @@ for (const name of browsers) {
         );
     }
     drawn.push(name);
-    const failures = await checkView(browser, server.url);
-    console.log(`${version}'s view: ${failures.length ? failures.length : "no"} checks failed`);
+    const failures = [...(await checkView(browser, server.url)), ...(await checkSession(browser, server.url))];
+    console.log(`${version}'s view and session: ${failures.length ? failures.length : "no"} checks failed`);
     for (const failure of failures) console.log(`  ${failure}`);
     failed ||= failures.length > 0;
     await browser.close();
 }
+await stopShells();
 server.stop();
 process.exit(failed ? 1 : 0);
 

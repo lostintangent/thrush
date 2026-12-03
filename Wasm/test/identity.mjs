@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import base64 from "../out/package/module.js";
+import { core as base64 } from "../out/package/module.js";
 
 // Checks that ThrushCore behaves and draws the same in WebAssembly as natively. NativeReplay links both modules'
 // exports and makes the same calls this check makes on thrush.wasm, the view's module, and on the module

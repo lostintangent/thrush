@@ -1,5 +1,5 @@
 import type { TerminalView, TerminalViewOptions } from "thrush";
-import { Terminal } from "thrush/core";
+import { Terminal, TerminalHost } from "thrush/core";
 
 // Checks the installed package as Bun, Node and a Bun-compiled binary run it, and as TypeScript
 // reads its declarations.
@@ -56,6 +56,104 @@ for (const [columns, rows] of [
     fails(() => next.resize(columns, rows), RangeError, `Resizing to ${columns} by ${rows}`);
 }
 fails(() => next.write("text" as unknown as Uint8Array), TypeError, "Writing a string");
+
+// A host starts a shell for a socket, sends its output, and catches a socket that comes back up with a replay.
+const decode = (data: string | Uint8Array | undefined) =>
+    typeof data === "string" ? data : new TextDecoder().decode(data);
+const ready = (resumed: boolean) => `{"type":"ready","resumed":${resumed}}`;
+const settle = (milliseconds = 0) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+const socket = () => ({
+    sent: [] as (string | Uint8Array)[],
+    closed: 0,
+    bufferedAmount: 0,
+    send(data: string | Uint8Array) {
+        this.sent.push(data);
+    },
+    close(code: number) {
+        this.closed = code;
+    },
+});
+const programs: {
+    output(bytes: Uint8Array): void;
+    exit(): void;
+    written: string[];
+    sizes: string[];
+    killed: boolean;
+}[] = [];
+const host = new TerminalHost({
+    spawn({ columns, rows }, shell) {
+        const program = { ...shell, written: [] as string[], sizes: [`${columns}x${rows}`], killed: false };
+        programs.push(program);
+        return {
+            write: (bytes) => program.written.push(decode(bytes)),
+            resize: ({ columns, rows }) => program.sizes.push(`${columns}x${rows}`),
+            kill: async () => void (program.killed = true),
+        };
+    },
+});
+const url = (id: string, exit = "") => `/socket?service=terminal&id=${id}&cols=40&rows=10${exit}`;
+const check = (what: string, actual: unknown, expected: unknown) => {
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${what}: ${JSON.stringify(actual)}`);
+};
+
+const first = socket();
+const attachment = host.attach(first, url("one"));
+const [shell] = programs;
+shell!.output(text("hi"));
+// A socket may reuse its buffer once the call returns, as some do.
+const typed = text("ls\r");
+attachment.message(typed);
+typed.fill(0);
+await settle();
+check(
+    "A new shell",
+    [shell!.sizes, first.sent.map(decode), shell!.written],
+    [["40x10"], [ready(false), "hi"], ["ls\r"]],
+);
+// Output no socket hears gets the terminal's reply.
+attachment.close();
+shell!.output(text("\x1b[6n"));
+await settle();
+check("A detached shell's reply", shell!.written, ["ls\r", "\x1b[1;3R"]);
+const second = socket();
+const resumed = host.attach(second, url("one"));
+resumed.message('{"type":"resize","cols":50,"rows":12}');
+await settle();
+const [readied, replay, answer] = second.sent;
+same(new Terminal(40, 10).write(replay as Uint8Array), undefined, "A replay gets no reply");
+check(
+    "A resumed shell",
+    [readied, decode(replay).includes("hi"), answer, shell!.sizes],
+    [ready(true), true, '{"type":"resize","cols":50,"rows":12}', ["40x10", "40x10", "50x12"]],
+);
+const third = socket();
+host.attach(third, url("one")).message("{");
+check("A takeover and a malformed message", [second.closed, third.closed], [4000, 1002]);
+const fourth = socket();
+host.attach(fourth, "/socket?cols=40&rows=10");
+check("A request without an ID", fourth.closed, 1008);
+const fifth = socket();
+host.attach(fifth, url("one", "&exit=1"));
+await settle();
+check("Ending a shell", [shell!.killed, fifth.sent, fifth.closed], [true, [], 1000]);
+
+// A socket that queues too much misses output, and catches up with a replay once it sends what it queued.
+const slow = socket();
+host.attach(slow, url("two"));
+slow.bufferedAmount = 2 ** 21;
+programs[1]!.output(text("x".repeat(2 ** 20)));
+programs[1]!.output(text("missed"));
+check("A socket that falls behind", slow.sent.length, 2);
+slow.bufferedAmount = 0;
+await settle(150);
+check("A socket that catches up", [slow.sent[2], decode(slow.sent[3]).includes("missed")], [ready(true), true]);
+programs[1]!.exit();
+check("A shell that exits", [slow.sent[4], slow.closed], ['{"type":"exit"}', 1000]);
+
+const last = socket();
+host.attach(last, url("three"));
+await host.dispose();
+check("Disposing the host", [last.closed, programs[2]!.killed], [1001, true]);
 console.log(`thrush works in ${navigator.userAgent}`);
 
 /** What a page does with thrush, whose module needs a page, so this only type-checks it. */

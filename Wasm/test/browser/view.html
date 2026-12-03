@@ -20,11 +20,12 @@
                 width: 800px;
             }
         </style>
-        <!-- The page loads thrush as the package ships it. view.ts makes the views. -->
+        <!-- The page loads thrush as the package ships it. view.ts and session.ts make the views and sessions. -->
         <script type="module">
-            import { TerminalView } from "/package/index.js";
+            import { TerminalSession, TerminalView } from "/package/index.js";
             window.views = {};
             window.TerminalView = TerminalView;
+            window.TerminalSession = TerminalSession;
         </script>
     </head>
     <body>

@@ -20,7 +20,7 @@ It's written in Swift with no dependencies: its own emulator, a Metal renderer a
 - **Correct:** Recorded Bash, Vim and Codex sessions, and a case for each control sequence it handles, must match an independent reference emulator on every push.
 - **Fast:** The emulator outruns the other emulator cores it's [measured against](Benchmarks/comparison.md) on most workloads, and the view draws nothing while idle.
 - **Any shell:** Connect with the built-in WebSocket transport, or bring your own for SSH or a local PTY.
-- **The same emulator on your server:** JavaScript servers get Thrush's emulator as a WebAssembly package, so a client that attaches later sees the screen it missed.
+- **The same emulator on your server:** A JavaScript server keeps each shell for Thrush's sessions with a WebAssembly build of the same emulator, so a client that attaches later sees the screen it missed.
 
 ## Add a terminal to an app
 
@@ -103,11 +103,60 @@ Return `nil` from `read()` after the last output, and make `close()` release the
 
 ## Keep terminals on a JavaScript server
 
-A server keeps a terminal for each shell, so a client that attaches later sees the screen it missed. For Bun and Node 22 and later, each release attaches Thrush's emulator as `thrush-wasm.tgz`, a package named `thrush` with types and no dependencies, and `thrush/core` holds the terminal a server keeps. Its replay redraws the screen on any VT client, such as Thrush or xterm.js. Install it from a release's own URL, since your lockfile records the tarball's hash. Its modules use WebAssembly SIMD, so a browser that loads one needs Safari 16.4 or Chrome 91 or later.
+A server keeps a terminal for each shell, so a client that attaches later sees the screen it missed. For Bun and Node 22 and later, each release attaches Thrush's emulator as `thrush-wasm.tgz`, a package named `thrush` with types and no dependencies, and `thrush/core` holds what a server keeps. Install it from a release's own URL, since your lockfile records the tarball's hash. Its modules use WebAssembly SIMD, so a browser that loads one needs Safari 16.4 or Chrome 91 or later.
 
 ```sh
 bun add https://github.com/lostintangent/thrush/releases/download/v0.8.0/thrush-wasm.tgz
 ```
+
+A `TerminalHost` serves `TerminalSession`s, native or in a browser, over [the terminal protocol](docs/protocol.md), with the same rules as the `ThrushServer` the sample connects to. It starts each shell with your `spawn`, resumes a client that drops, gives a shell to the client that asked for it last, and ends a shell no client shows once it's written nothing for the orphan window, 30 seconds by default. Past its limit of 16 shells, a new one ends the shell idle longest. While a client falls behind, it skips the shell's output and catches up with a replay.
+
+```ts
+import { TerminalHost } from "thrush/core";
+
+const host = new TerminalHost({
+    // Start each shell in a PTY, here Bun's. node-pty works too, with `encoding: null` for its output's bytes.
+    spawn({ columns, rows }, shell) {
+        const child = Bun.spawn([process.env.SHELL ?? "/bin/bash", "-l"], {
+            env: { ...process.env, TERM: "xterm-256color" },
+            terminal: { cols: columns, rows, data: (_, bytes) => shell.output(bytes) },
+        });
+        child.exited.then(() => shell.exit());
+        return {
+            write: (bytes) => child.terminal!.write(bytes),
+            resize: ({ columns, rows }) => child.terminal!.resize(columns, rows),
+            // A hang-up, since an interactive shell ignores SIGTERM.
+            kill: () => {
+                child.kill("SIGHUP");
+                return child.exited;
+            },
+        };
+    },
+});
+
+Bun.serve({
+    routes: {
+        // A session opens its socket at /socket. Check who may reach the shell before you upgrade.
+        "/socket": (request, server) =>
+            server.upgrade(request, { data: { url: request.url } }) ? undefined : new Response(null, { status: 400 }),
+    },
+    websocket: {
+        data: {} as { url: string; attachment?: ReturnType<TerminalHost["attach"]> },
+        open(socket) {
+            socket.data.attachment = host.attach(socket, socket.data.url);
+        },
+        message: (socket, data) => socket.data.attachment?.message(data),
+        close: (socket) => socket.data.attachment?.close(),
+    },
+});
+
+// At shutdown, end every shell and close every socket.
+await host.dispose();
+```
+
+`attach` takes a socket from Bun, Deno or `ws` and the URL of the request that opened it, and its attachment takes each message the socket receives, text as a string. Pass `orphanWindow` in milliseconds and `limit` to change the defaults.
+
+For a protocol of your own, keep a `Terminal` for each shell. Its replay redraws the screen on any VT client, such as Thrush or xterm.js.
 
 ```ts
 import { Terminal } from "thrush/core";

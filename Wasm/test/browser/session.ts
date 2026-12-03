@@ -1,0 +1,186 @@
+// Checks the package's TerminalSession in a page against its TerminalHost, which keeps a real bash, as a page and a
+// server use them. A session whose socket drops resumes, and another page takes its shell over. In each, a key pressed
+// before the replay arrives waits for it, so the modes the replay restores, here Vim's application cursor keys,
+// decide its bytes. test/package.ts checks the rest of the host, and the protocol's state tests check every branch.
+
+import type { Server, ServerWebSocket } from "bun";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Browser, Page } from "playwright-core";
+import { TerminalHost } from "../../out/package/core.js";
+import type { TerminalSession, TerminalSessionStatus } from "../../src/index.ts";
+
+declare global {
+    interface Window {
+        TerminalSession: typeof TerminalSession;
+        session: TerminalSession;
+    }
+}
+
+type Data = { url: string; id: string; attachment?: ReturnType<TerminalHost["attach"]> };
+
+/** Each shell's input and output so far, and whether it has ended, by ID. */
+const shells = new Map<string, { input: string; output: string; ended: boolean }>();
+/** The socket each shell's page opened last, by ID. */
+const sockets = new Map<string, ServerWebSocket<Data>>();
+/** What the host sends while the checks hold it, in order. */
+let held: (() => void)[] | undefined;
+const home = mkdtempSync(join(tmpdir(), "thrush-session-"));
+
+const host = new TerminalHost({
+    spawn({ columns, rows }, shell) {
+        const record = { input: "", output: "", ended: false };
+        shells.set(shell.id, record);
+        const [output, input] = [new TextDecoder(), new TextDecoder()];
+        const child = Bun.spawn(["/bin/bash", "--noprofile", "--norc"], {
+            cwd: home,
+            env: { PATH: "/usr/bin:/bin", HOME: home, TERM: "xterm-256color", BASH_SILENCE_DEPRECATION_WARNING: "1" },
+            terminal: {
+                cols: columns,
+                rows,
+                data(_, bytes) {
+                    record.output += output.decode(bytes, { stream: true });
+                    shell.output(bytes);
+                },
+            },
+        });
+        child.exited.then(() => {
+            record.ended = true;
+            shell.exit();
+        });
+        return {
+            write(bytes) {
+                record.input += input.decode(bytes, { stream: true });
+                child.terminal!.write(bytes);
+            },
+            resize: ({ columns, rows }) => child.terminal!.resize(columns, rows),
+            kill: () => {
+                // A hang-up, since an interactive Bash ignores the default SIGTERM. Bash passes it on to its jobs.
+                child.kill("SIGHUP");
+                return child.exited;
+            },
+        };
+    },
+});
+
+/** Opens the protocol's socket for a session's request. */
+export function upgrade(request: Request, server: Server<Data>) {
+    const id = new URL(request.url).searchParams.get("id") ?? "";
+    return server.upgrade(request, { data: { url: request.url, id } })
+        ? undefined
+        : new Response(null, { status: 400 });
+}
+
+export const websocket = {
+    data: {} as Data,
+    open(ws: ServerWebSocket<Data>) {
+        sockets.set(ws.data.id, ws);
+        const send = (data: string | Uint8Array) => {
+            if (!held) return void ws.send(data);
+            const copy = typeof data === "string" ? data : new Uint8Array(data);
+            held.push(() => ws.send(copy));
+        };
+        ws.data.attachment = host.attach(
+            { send, close: (code) => ws.close(code), getBufferedAmount: () => ws.getBufferedAmount() },
+            ws.data.url,
+        );
+    },
+    message(ws: ServerWebSocket<Data>, message: string | Uint8Array) {
+        ws.data.attachment?.message(message);
+    },
+    close(ws: ServerWebSocket<Data>) {
+        ws.data.attachment?.close();
+    },
+};
+
+/** Ends every shell, once every browser's checks are done. */
+export async function stopShells() {
+    await host.dispose();
+    rmSync(home, { recursive: true, force: true });
+}
+
+/** Runs the checks in pages of `browser` that `server` serves, and returns those that failed. */
+export async function checkSession(browser: Browser, server: URL): Promise<string[]> {
+    const failures: string[] = [];
+    const expect = (what: string, actual: unknown, expected: unknown) => {
+        const [found, wanted] = [JSON.stringify(actual), JSON.stringify(expected)];
+        if (found !== wanted) failures.push(`${what}: ${found}, not ${wanted}`);
+    };
+    const id = `vim-${browser.browserType().name()}`;
+    const shell = () => shells.get(id) ?? { input: "", output: "", ended: false };
+    const until = async (what: string, condition: () => boolean) => {
+        for (let wait = 0; !condition(); wait += 50) {
+            if (wait > 10_000) throw new Error(`${what} didn't happen`);
+            await Bun.sleep(50);
+        }
+    };
+    const status = (tab: Page, status: TerminalSessionStatus) =>
+        tab.waitForFunction((status) => window.session.status === status, status, { timeout: 10_000 });
+    const tabs: Page[] = [];
+    /** Opens a page with a session on the shell, and focuses its view. */
+    const open = async () => {
+        const tab = await browser.newPage();
+        tabs.push(tab);
+        await tab.goto(new URL("/view", server).href);
+        await tab.waitForFunction(() => window.TerminalSession);
+        await tab.evaluate((id) => {
+            window.session = new window.TerminalSession({ server: "/", id });
+            const view = new window.TerminalView({ session: window.session, blinksCursor: false });
+            view.mount(document.getElementById("first")!);
+        }, id);
+        await tab.click("#first");
+        return tab;
+    };
+    /**
+     * Holds what the host sends to the next socket a page opens for the shell, presses Up in that page, then lets the
+     * host's ready and replay go, and returns the page and what the shell got.
+     */
+    const pressBeforeReplay = async (connect: () => Promise<Page>) => {
+        const last = sockets.get(id);
+        held = [];
+        try {
+            const tab = await connect();
+            await until("A new socket", () => sockets.get(id) !== last);
+            const before = shell().input.length;
+            await tab.keyboard.press("ArrowUp");
+            held.splice(0).forEach((send) => send());
+            held = undefined;
+            await status(tab, "connected");
+            await until("Up reaching the shell", () => shell().input.length > before);
+            return [tab, shell().input.slice(before)] as const;
+        } finally {
+            held?.forEach((send) => send());
+            held = undefined;
+        }
+    };
+
+    try {
+        const first = await open();
+        await status(first, "connected");
+        await first.keyboard.type("vim -u NONE -i NONE -N");
+        await first.keyboard.press("Enter");
+        await until("Vim's application cursor keys", () => shell().output.includes("\x1b[?1h"));
+        const [, resumed] = await pressBeforeReplay(async () => {
+            sockets.get(id)!.terminate();
+            return first;
+        });
+        expect("Up while a dropped socket resumes", resumed.includes("\x1bOA"), true);
+
+        // The second page's terminal is blank until the replay, so it would send Up in the normal cursor mode.
+        const [second, taken] = await pressBeforeReplay(open);
+        expect(
+            "Up before the replay of a shell another page had",
+            [taken.includes("\x1bOA"), taken.includes("\x1b[A")],
+            [true, false],
+        );
+        expect("the page that had it", await first.evaluate(() => window.session.status), "disconnected");
+        await second.evaluate(() => window.session.close());
+        await until("The shell ending", () => shell().ended);
+    } catch (error) {
+        failures.push(error instanceof Error ? error.message : String(error));
+    } finally {
+        for (const tab of tabs) await tab.close();
+    }
+    return failures;
+}

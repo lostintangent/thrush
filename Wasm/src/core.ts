@@ -1,5 +1,7 @@
-import { type CoreExports, checkSize, input, output, start } from "./wasm.ts";
-import module from "./module.js";
+import { type CoreExports, checkSize, compile, input, output, start } from "./wasm.ts";
+import { core as module } from "./module.js";
+
+export { TerminalHost, type TerminalHostOptions } from "./host.ts";
 
 let instance: CoreExports | undefined;
 const terminals = new FinalizationRegistry((handle: number) => instance!.thrush_dispose(handle));
@@ -66,10 +68,6 @@ export class Terminal {
 
 /** Starts the module the first time a terminal needs it, synchronously from the bytes it carries. */
 function core(): CoreExports {
-    if (instance) return instance;
-    const text = atob(module);
-    const bytes = new Uint8Array(text.length);
-    for (let index = 0; index < text.length; index++) bytes[index] = text.charCodeAt(index);
-    instance = start<CoreExports>(new WebAssembly.Module(bytes));
+    instance ??= start<CoreExports>(compile(module));
     return instance;
 }
