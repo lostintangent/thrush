@@ -1,20 +1,24 @@
 # Comparison with other emulator cores
 
-ThrushCore has to outrun the fastest emulator cores we can measure, doing the same work on the same machine. This benchmark feeds identical bytes to ThrushCore, libghostty-vt and @xterm/headless, checks that they finish with the same screen, and reports throughput and allocations. A separate [profile](#profile) shows where ThrushCore spends its time.
+ThrushCore has to outrun the fastest emulator cores we can measure, doing the same work on the same machine. This benchmark feeds identical bytes to ThrushCore, libghostty-vt and @xterm/headless, checks that they finish with the same screen, and reports throughput and allocations. ThrushCore built for WebAssembly runs the same workloads beside xterm in V8 and JavaScriptCore, the engines in Node and Bun. A separate [profile](#profile) shows where ThrushCore spends its time.
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-python3 Benchmarks/comparison/run.py
+Wasm/build.sh
+python3 Benchmarks/comparison/run.py --wasm Wasm/out/package
 ```
 
-The runner needs Node and Bun. It installs the [pinned reference](../Tests/Fixtures/reference/README.md), which supplies @xterm/headless. The first run downloads Zig and the libghostty-vt source release, checks both against pinned SHA-256 digests and builds the library into `.build/comparison/tools`. After that, a full run takes about a minute on the reference machine. Pass `--workloads ascii,vim --rounds 1` for a quick check.
+The runner needs Node and Bun, and uses the first Node on the PATH. It installs the [pinned reference](../Tests/Fixtures/reference/README.md), which supplies @xterm/headless. The first run downloads Zig and the libghostty-vt source release, checks both against pinned SHA-256 digests and builds the library into `.build/comparison/tools`. After that, a full run takes about 4 minutes on the reference machine. Pass `--workloads ascii,vim --rounds 1` for a quick check.
+
+`--wasm` takes the unpacked `thrush` package that [Wasm/build.sh](../Wasm/build.sh) writes, which needs the swift.org toolchain the script names. Build it from the source you measure. Without `--wasm`, the runner times the native cores and xterm alone.
 
 ## Where Thrush stands
 
-- **Thrush led libghostty-vt in 15 of 18 conditions.** It led at both grids on the shell recording by 1.09–1.90×, Vim by 1.38–1.90×, Codex by 1.10–1.28×, dense ASCII by 1.16–1.34×, SGR by 1.41–1.51×, cursor addressing by 1.26–1.97× and scrolling by 1.09–1.49×. At 240 × 60 it also led on wide text by 1.07×.
-- **Thrush trails on the scroll region.** It ran at 0.72× of libghostty-vt at 80 × 24 and 0.92× at 240 × 60. On wide text at 80 × 24 the two were even at 1.01×. [Where Thrush loses time](#where-thrush-loses-time)
-- **Thrush ran faster than both @xterm/headless runtimes in every condition**, by 2.97–19.61×.
-- **Screen checks.** Thrush and xterm under Bun matched the Node reference in all 18 conditions, and libghostty-vt in 16. [Screens](#screens)
+- **Thrush led libghostty-vt in 16 of 18 conditions.** It led at both grids on the shell recording by 1.11–1.89×, Vim by 1.41–1.90×, Codex by 1.13–1.30×, dense ASCII by 1.16–1.26×, SGR by 1.39–1.48×, cursor addressing by 1.27–1.97× and scrolling by 1.13–1.48×. On wide text it led by 1.02× at 80 × 24 and 1.08× at 240 × 60.
+- **Thrush trails on the scroll region.** It ran at 0.74× of libghostty-vt at 80 × 24 and 0.96× at 240 × 60. [Where Thrush loses time](#where-thrush-loses-time)
+- **Thrush ran faster than both @xterm/headless runtimes in every condition**, by 2.82–19.77×.
+- **Built for WebAssembly, ThrushCore ran faster than xterm in the same runtime in every condition**, by 2.15–22.07× under Node and 2.83–16.52× under Bun. That's 65–82% of native ThrushCore's speed under Node and 68–89% under Bun. [WebAssembly](#webassembly)
+- **Screen checks.** Thrush and xterm under Bun matched the Node reference in all 18 conditions, and libghostty-vt in 16. Under both runtimes, the WebAssembly core ended on native ThrushCore's replay, byte for byte, in all 18. [Screens](#screens)
 - **Allocations.** Thrush recorded 21 to 7,786 allocations per workload and libghostty-vt recorded 0 to 1,154. [Allocations](#allocations)
 
 ## Identical work
@@ -31,15 +35,18 @@ Every core receives the same bytes at the same grid size with a 1,000-row histor
 
 - **ThrushCore** at the recorded revision, built with `swift build -c release`. `ThrushBench --workload` feeds it a `Span` of each chunk.
 - **libghostty-vt 1.0.2**, built from its source release with Zig 0.17.1 and `-Doptimize=ReleaseFast`, then linked statically into `Benchmarks/comparison/ghostty.c`. The runner feeds bytes with `ghostty_terminal_vt_write` and reads the final screen through `ghostty_terminal_grid_ref`. It lifts the default scrollback byte cap so history is limited by rows alone, like the other cores.
-- **@xterm/headless 6.0.0** with @xterm/addon-unicode11 0.9.0 and Unicode 11 widths active, the [pinned reference](../Tests/Fixtures/reference/README.md). `Benchmarks/comparison/xterm.mjs` runs it under Node 22.18.0 and Bun 1.4.6, and each condition counts the faster runtime. It feeds bytes through `writeSync` on the terminal's core. The public `write` queues the same bytes and parses them in 12 ms slices between timers, so the synchronous call measures parsing and screen updates in the calling process.
+- **@xterm/headless 6.0.0** with @xterm/addon-unicode11 0.9.0 and Unicode 11 widths active, the [pinned reference](../Tests/Fixtures/reference/README.md). `Benchmarks/comparison/xterm.mjs` runs it under Node 24.11.1 and Bun 1.4.6, and each condition counts the faster runtime. It feeds bytes through `writeSync` on the terminal's core. The public `write` queues the same bytes and parses them in 12 ms slices between timers, so the synchronous call measures parsing and screen updates in the calling process.
+- **ThrushCore built for WebAssembly**, when the runner is given `--wasm`. [Wasm/build.sh](../Wasm/build.sh) builds the `thrush` package from the measured source with Embedded Swift and WebAssembly SIMD. `Benchmarks/comparison/wasm.mjs` runs it under the same Node and Bun as xterm and feeds each chunk to `Terminal.write`, which copies it into the module's memory and parses it there.
 
 ### Timing
 
-Each of 5 rounds runs every core once per workload and grid, in a freshly shuffled order, so load on a shared machine falls on all of them alike. Each run is a new process with 3 warmup passes and 3 measured passes. Rates come from the median wall time of the 15 measured passes. The ratio columns divide Thrush's throughput by the other core's, so a ratio below 1 means Thrush was slower. Each ratio pairs the cores within a round, which shared that round's load, and reports the median of those paired ratios with their range in parentheses. The JSON also records each round's median wall time.
+Each of 5 rounds runs every core once per workload and grid, in a freshly shuffled order, so load on a shared machine falls on all of them alike. Each run is a new process with 30 warmup passes and 3 measured passes. V8 and JavaScriptCore take 10 to 20 passes on Vim and Codex to bring the WebAssembly module up to their optimizing compilers, and after only 3 warmup passes it ran at 52–98% of its steady speed. Every core gets the same 30, which costs the native cores almost nothing. Rates come from the median wall time of the 15 measured passes. The ratio columns divide Thrush's throughput by the other core's, so a ratio below 1 means Thrush was slower. Each ratio pairs the cores within a round, which shared that round's load, and reports the median of those paired ratios with their range in parentheses. The JSON also records each round's median wall time.
 
 ### Screen checks
 
 At the end of each run every core reports its visible rows, cursor, active screen and history depth. The runner compares them with xterm under Node, after trimming trailing spaces and clamping a cursor that is waiting to wrap to the last column. libghostty-vt's history depth is recorded but not compared, as [Identical work](#identical-work) explains. The conformance suite checks cell attributes.
+
+The `thrush` package doesn't read its screen out, so ThrushBench and the WebAssembly runs each report the SHA-256 of their final replay instead, the bytes that redraw the whole terminal. The runner checks each WebAssembly run's against native ThrushCore's. A matching replay covers every cell, attribute, mode and history row.
 
 ### Allocations
 
@@ -67,28 +74,57 @@ Each workload is about 1 MiB, generated deterministically by `Benchmarks/compari
 
 ## Results
 
-Recorded December 2, 2026 at 07:49 UTC on an Apple M1 Max with 10 cores, macOS 27.2.1 and Apple Swift version 6.4.2. The one-minute load average was 17 at the start and 27 at the end. Within each round the cores ran back to back. The ranges show how their relative rates varied. Two more runs of the same source within 10 minutes of this one moved each ratio to libghostty-vt by at most 0.06. The scroll region at 240 × 60 ran at 0.98× and 0.96× in those runs. [Measured source d4529d2](https://github.com/lostintangent/thrush/commit/d4529d2df9ee98830968098249d5ce5dc6c8ac88)
+Recorded December 3, 2026 at 07:24 UTC on an Apple M1 Max with 10 cores, macOS 27.2.1 and Apple Swift version 6.4.2. The one-minute load average was 7 at the start and 6 at the end. Within each round the cores ran back to back. The ranges show how their relative rates varied. Two more runs of the same source within 10 minutes of this one moved each ratio to libghostty-vt by at most 0.10, each ratio to xterm by at most 9% and native ThrushCore's ratio to the WebAssembly module by at most 0.08. The scroll region at 240 × 60 ran at 0.97× and 0.99× in those runs. [Measured source 8af0875](https://github.com/lostintangent/thrush/commit/8af0875f978db66933e5ff596221e96c9f81860c)
 
 | Workload | Grid | Thrush MiB/s | libghostty-vt MiB/s | xterm MiB/s | Thrush ÷ libghostty-vt | Thrush ÷ xterm |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| shell | 80 × 24 | 337 | 300 | 56 (Node) | 1.09× (1.07–1.46) | 5.99× (5.90–6.06) |
-| shell | 240 × 60 | 332 | 173 | 51 (Node) | 1.90× (1.83–1.95) | 6.50× (6.24–6.53) |
-| vim | 80 × 24 | 487 | 351 | 59 (Bun) | 1.38× (1.36–1.40) | 8.01× (7.70–8.73) |
-| vim | 240 × 60 | 432 | 235 | 35 (Bun) | 1.90× (1.83–1.90) | 12.32× (11.74–12.94) |
-| codex | 80 × 24 | 295 | 270 | 63 (Bun) | 1.10× (1.08–1.15) | 4.60× (4.48–4.83) |
-| codex | 240 × 60 | 296 | 227 | 50 (Bun) | 1.28× (1.28–1.37) | 5.10× (4.77–6.08) |
-| ascii | 80 × 24 | 1243 | 1062 | 85 (Node) | 1.16× (1.12–1.19) | 14.43× (13.58–15.15) |
-| ascii | 240 × 60 | 1502 | 1143 | 117 (Bun) | 1.34× (1.26–1.38) | 12.72× (12.45–13.01) |
-| sgr | 80 × 24 | 216 | 154 | 72 (Node) | 1.41× (1.36–1.42) | 2.99× (2.95–3.05) |
-| sgr | 240 × 60 | 210 | 141 | 71 (Node) | 1.51× (1.49–1.52) | 2.97× (2.87–3.00) |
-| wide | 80 × 24 | 353 | 351 | 81 (Node) | 1.01× (0.99–1.04) | 4.36× (4.28–4.46) |
-| wide | 240 × 60 | 372 | 344 | 89 (Bun) | 1.07× (1.06–1.11) | 4.24× (4.11–4.52) |
-| cursor | 80 × 24 | 217 | 175 | 46 (Bun) | 1.26× (1.20–1.33) | 4.64× (4.50–4.85) |
-| cursor | 240 × 60 | 208 | 105 | 11 (Bun) | 1.97× (1.95–2.02) | 19.61× (18.98–19.70) |
-| scroll | 80 × 24 | 458 | 417 | 61 (Bun) | 1.09× (1.08–1.16) | 7.49× (7.21–7.55) |
-| scroll | 240 × 60 | 456 | 304 | 53 (Bun) | 1.49× (1.47–1.80) | 8.53× (8.46–8.91) |
-| region | 80 × 24 | 339 | 467 | 43 (Bun) | 0.72× (0.63–0.74) | 7.84× (7.00–7.85) |
-| region | 240 × 60 | 322 | 348 | 31 (Bun) | 0.92× (0.88–0.96) | 10.31× (9.73–10.82) |
+| shell | 80 × 24 | 343 | 306 | 61 (Node) | 1.11× (1.11–1.14) | 5.60× (5.51–5.70) |
+| shell | 240 × 60 | 341 | 181 | 52 (Node) | 1.89× (1.76–1.96) | 6.43× (6.25–6.87) |
+| vim | 80 × 24 | 497 | 354 | 62 (Node) | 1.41× (1.34–1.41) | 7.95× (7.39–8.07) |
+| vim | 240 × 60 | 451 | 236 | 35 (Bun) | 1.90× (1.84–1.99) | 12.60× (12.41–12.77) |
+| codex | 80 × 24 | 304 | 273 | 68 (Node) | 1.13× (1.09–1.14) | 4.42× (4.35–4.60) |
+| codex | 240 × 60 | 301 | 232 | 51 (Bun) | 1.30× (1.25–1.33) | 5.90× (5.71–6.15) |
+| ascii | 80 × 24 | 1234 | 1062 | 92 (Node) | 1.16× (1.14–1.26) | 13.47× (13.38–13.88) |
+| ascii | 240 × 60 | 1480 | 1178 | 121 (Bun) | 1.26× (1.23–1.36) | 12.59× (11.24–13.27) |
+| sgr | 80 × 24 | 218 | 157 | 78 (Node) | 1.39× (1.36–1.45) | 2.82× (2.76–2.85) |
+| sgr | 240 × 60 | 215 | 145 | 75 (Node) | 1.48× (1.42–1.53) | 2.85× (2.76–2.89) |
+| wide | 80 × 24 | 358 | 348 | 87 (Node) | 1.02× (1.01–1.07) | 4.10× (3.99–4.18) |
+| wide | 240 × 60 | 377 | 348 | 93 (Bun) | 1.08× (1.05–1.09) | 4.07× (3.53–4.16) |
+| cursor | 80 × 24 | 223 | 175 | 47 (Bun) | 1.27× (1.26–1.28) | 4.73× (4.67–5.03) |
+| cursor | 240 × 60 | 208 | 106 | 11 (Bun) | 1.97× (1.93–2.04) | 19.77× (19.25–20.06) |
+| scroll | 80 × 24 | 477 | 410 | 66 (Node) | 1.13× (1.11–1.18) | 7.25× (6.88–7.39) |
+| scroll | 240 × 60 | 469 | 309 | 56 (Bun) | 1.48× (1.44–1.63) | 8.43× (8.17–8.67) |
+| region | 80 × 24 | 341 | 461 | 43 (Bun) | 0.74× (0.70–0.85) | 7.92× (7.43–8.02) |
+| region | 240 × 60 | 343 | 346 | 33 (Bun) | 0.96× (0.91–1.01) | 10.29× (9.80–10.36) |
+
+## WebAssembly
+
+The same run timed ThrushCore built for WebAssembly from the measured source, a 323,248-byte module, in V8 under Node 24.11.1 and in JavaScriptCore under Bun 1.4.6. Node ÷ xterm and Bun ÷ xterm divide the module's throughput by xterm's in the same runtime, since a JavaScript server runs in one. Native ÷ Node and Native ÷ Bun divide native ThrushCore's throughput by the module's, which shows what running as WebAssembly costs.
+
+| Workload | Grid | Node MiB/s | Bun MiB/s | Node ÷ xterm | Bun ÷ xterm | Native ÷ Node | Native ÷ Bun |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| shell | 80 × 24 | 222 | 239 | 3.65× (3.36–3.68) | 5.36× (5.25–5.57) | 1.55× (1.53–1.64) | 1.44× (1.43–1.46) |
+| shell | 240 × 60 | 220 | 231 | 4.19× (4.04–4.46) | 5.37× (5.18–5.55) | 1.54× (1.46–1.59) | 1.47× (1.36–1.57) |
+| vim | 80 × 24 | 369 | 423 | 5.67× (5.60–6.23) | 7.12× (6.98–7.41) | 1.37× (1.19–1.43) | 1.16× (1.10–1.18) |
+| vim | 240 × 60 | 361 | 399 | 11.69× (11.30–12.18) | 11.18× (10.87–11.40) | 1.24× (1.19–1.29) | 1.13× (1.10–1.16) |
+| codex | 80 × 24 | 232 | 262 | 3.37× (3.19–3.43) | 3.94× (3.75–4.14) | 1.32× (1.29–1.37) | 1.17× (1.12–1.20) |
+| codex | 240 × 60 | 228 | 258 | 5.12× (5.03–5.36) | 5.01× (4.88–5.33) | 1.32× (1.27–1.34) | 1.15× (1.14–1.21) |
+| ascii | 80 × 24 | 833 | 863 | 9.10× (9.03–9.27) | 12.16× (11.78–12.26) | 1.48× (1.46–1.50) | 1.42× (1.41–1.47) |
+| ascii | 240 × 60 | 1017 | 1047 | 9.83× (9.54–10.48) | 8.81× (7.90–9.32) | 1.48× (1.42–1.51) | 1.42× (1.42–1.44) |
+| sgr | 80 × 24 | 170 | 166 | 2.15× (2.08–2.21) | 2.85× (2.80–2.88) | 1.30× (1.28–1.33) | 1.33× (1.29–1.36) |
+| sgr | 240 × 60 | 172 | 170 | 2.28× (2.21–2.34) | 2.93× (2.73–3.01) | 1.25× (1.22–1.26) | 1.27× (1.21–1.28) |
+| wide | 80 × 24 | 261 | 249 | 2.98× (2.91–3.07) | 3.21× (3.07–3.30) | 1.37× (1.36–1.38) | 1.43× (1.38–1.49) |
+| wide | 240 × 60 | 275 | 262 | 3.00× (2.98–3.05) | 2.83× (2.57–2.90) | 1.37× (1.30–1.38) | 1.43× (1.37–1.45) |
+| cursor | 80 × 24 | 181 | 187 | 4.19× (3.98–4.26) | 3.99× (3.97–4.18) | 1.21× (1.20–1.27) | 1.19× (1.17–1.20) |
+| cursor | 240 × 60 | 167 | 175 | 22.07× (21.72–22.27) | 16.52× (16.16–16.87) | 1.26× (1.20–1.28) | 1.19× (1.19–1.21) |
+| scroll | 80 × 24 | 312 | 336 | 4.82× (4.65–4.99) | 5.59× (4.98–5.65) | 1.46× (1.45–1.59) | 1.42× (1.34–1.44) |
+| scroll | 240 × 60 | 323 | 332 | 5.99× (5.94–6.08) | 5.93× (5.87–6.09) | 1.43× (1.40–1.46) | 1.38× (1.38–1.48) |
+| region | 80 × 24 | 280 | 284 | 7.42× (7.12–7.88) | 6.60× (6.22–6.69) | 1.22× (1.17–1.27) | 1.20× (1.19–1.20) |
+| region | 240 × 60 | 281 | 286 | 10.35× (9.41–10.99) | 8.61× (8.41–8.75) | 1.22× (1.15–1.25) | 1.20× (1.13–1.22) |
+
+- **The module beat xterm in every condition in both runtimes.** Its smallest lead was 2.15× on per-cell SGR under Node and 2.83× on wide text under Bun. Its largest was on cursor addressing at 240 × 60, at 22.07× and 16.52×.
+- **It ran at 65–89% of native speed.** Under Node it lost the least on cursor addressing and the scroll region, at 1.21–1.26×, and under Bun on Vim and Codex, at 1.13–1.17×. In both runtimes it lost the most on text-heavy output, the shell recording, dense ASCII, wide text and scrolling, at 1.37–1.55×.
+- **JavaScriptCore ran it 5–15% faster than V8 on the recorded workloads.** On the synthetic ones the two runtimes were within 8% of each other.
 
 ## Screens
 
@@ -144,12 +180,12 @@ A row allocates its cells once, on its first write. A line feed, an erase or a r
 
 ## Where Thrush loses time
 
-At 80 × 24 Thrush trails libghostty-vt on the scroll region and is even with it on wide text. The profile and the code trace each gap to one cost. The [performance plan](../docs/plan.md#keeping-the-core-fast-and-simple) says which of them are worth closing.
+At 80 × 24 Thrush trails libghostty-vt on the scroll region and is nearly even with it on wide text. The profile and the code trace each gap to one cost. The [performance plan](../docs/plan.md#keeping-the-core-fast-and-simple) says which of them are worth closing.
 
 | Workload | Thrush ÷ libghostty-vt | Where Thrush loses time |
 | --- | ---: | --- |
-| wide | 1.01× | Decoding wide text |
-| region | 0.72× | Rotating row values |
+| wide | 1.02× | Decoding wide text |
+| region | 0.74× | Rotating row values |
 
-- **Decoding wide text.** Thrush decodes a run before printing it, as libghostty-vt does, and retires about 10% more instructions per pass on wide text. `TextScanner.decodeText` takes 56% of samples and the screen's print of a run 24%. The two cores are even here, within the spread between rounds, and Thrush leads on wide text at 240 × 60.
+- **Decoding wide text.** Thrush decodes a run before printing it, as libghostty-vt does, and retires about 10% more instructions per pass on wide text. `TextScanner.decodeText` takes 56% of samples and the screen's print of a run 24%. The two cores are within 2% here, and Thrush leads on wide text at 240 × 60 by 1.08×.
 - **Rotating row values.** Scrolling a region rotates the 64-byte `Row` values between its margins, and the memory move, `Array.rotate` and `Buffer.rotate` take 40% of samples on the scroll region. Thrush retires about 45% more instructions per pass there. libghostty-vt moves 8-byte row offsets instead.
