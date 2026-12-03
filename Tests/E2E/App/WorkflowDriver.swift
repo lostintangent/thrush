@@ -475,8 +475,9 @@ final class WorkflowDriver {
                                      snapshot: accepted, layout: layout, copied: entry.copiedText, closed: closed)
         try save(marker, as: base + ".json")
         let ack = output.appending(path: base + ".done")
-        // The runner tries for 160 s, plus one more try at a screenshot the Mac hung on.
-        let deadline = ContinuousClock.now.advanced(by: .seconds(240))
+        // Longer than the runner's longest capture, CHECKPOINT_LIMIT in Tests/E2E/iphone/simulator.py, which includes
+        // waiting for a stalled Mac and one more try at a screenshot it hung on. The runner decides a capture failed.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(780))
         while !FileManager.default.fileExists(atPath: ack.path) {
             guard ContinuousClock.now < deadline else { throw Failure("No native screenshot for " + name) }
             try await Task.sleep(for: .milliseconds(20))

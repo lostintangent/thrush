@@ -212,10 +212,12 @@ def collect_capture(marker, output, platform, target, *, require_keyboard=False)
                 if platform == "mac":
                     harness.capture(int(target), raw)
                 else:
-                    stalled = harness.stalled
+                    retries = len(harness.retries)
                     # One hung screenshot is taken again, and a second hang in the same checkpoint fails.
-                    simulator.screenshot(target, raw, timeout=75, retry=retry)
-                    retry = retry and harness.stalled == stalled
+                    try:
+                        simulator.screenshot(target, raw, timeout=simulator.SHOT_LIMIT, retry=retry)
+                    finally:
+                        retry = retry and len(harness.retries) == retries
                 with raw.open("rb") as stream:
                     header = stream.read(24)
                 if header[:8] != b"\x89PNG\r\n\x1a\n":

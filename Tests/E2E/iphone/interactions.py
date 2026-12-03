@@ -297,7 +297,7 @@ def main():
         peer = scroll.shell(work, out) if options.swipes_only else harness.mock_server(out)
         with peer as endpoint, simulator.disposable_phone(out) as device:
             phone = simulator.Phone(device, endpoint, app, out, work)
-            failures = {}
+            failures = harness.Failures()
             def attempt(name, action, *args):
                 print(f"Running {name}", flush=True)
                 try:

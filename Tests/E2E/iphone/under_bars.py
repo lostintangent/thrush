@@ -102,7 +102,7 @@ def compare(first, second, appearance, scale):
 
 def capture(phone, options, sim):
     phone.warm_keyboard(None)
-    failures = {}
+    failures = harness.Failures()
     for appearance in ("dark", "light"):
         for orientation, keyboard in LAYOUTS:
             layout = f"under-bars-{appearance}-{orientation}{'-keyboard' if keyboard == 'visible' else ''}"

@@ -236,10 +236,17 @@ extension AppBenchmark {
             let maximum = Int((fading * min(1 / interval, 60)).rounded(.up)) + 2 * Int(cycles.rounded(.up)) + 1
             let rows = blinkFrames.map(\.rowsPrepared).reduce(0, +)
             let uploads = blinkFrames.map(\.glyphUploads).reduce(0, +)
-            // More frames than the fades allow is a renderer bug anywhere. Fewer can be a slow machine's late wakes.
+            // More frames than the fades allow is a renderer bug anywhere, and so is a fade that draws no frame.
+            // Fewer than 10 a second above that can be a slow machine's late wakes.
             guard blinking.submissions <= maximum else {
                 throw Failure(String(format: "Blinking text submitted %d frames in %.3f s, over the %d its fades allow.",
                                      blinking.submissions, blinking.seconds, maximum))
+            }
+            // A fade cut by the window's start or end may draw nothing inside it.
+            let everyFade = max(Int(2 * cycles) - 1, 1)
+            guard blinking.submissions >= everyFade else {
+                throw Failure(String(format: "Blinking text submitted %d frames in %.3f s, fewer than one for each of its %d fades.",
+                                     blinking.submissions, blinking.seconds, everyFade))
             }
             try budget(blinking.submissions >= minimum,
                        String(format: "Blinking text submitted %d frames in %.3f s, under the %d its fades take.",
@@ -283,9 +290,11 @@ extension AppBenchmark {
                 throw Failure(String(format: "The blinking cursor submitted %d frames in %.3f s, over the %d its switches allow.",
                                      blinking.submissions, blinking.seconds, maximum))
             }
-            try budget(blinking.submissions >= minimum,
-                       String(format: "The blinking cursor submitted %d frames in %.3f s, under the %d its switches take.",
-                              blinking.submissions, blinking.seconds, minimum))
+            // The minimum is already one frame for each switch, less one the window can cut, so it gates everywhere.
+            guard blinking.submissions >= minimum else {
+                throw Failure(String(format: "The blinking cursor submitted %d frames in %.3f s, under the %d its switches take.",
+                                     blinking.submissions, blinking.seconds, minimum))
+            }
             guard rows == 0, uploads == 0, bytes == 0 else {
                 throw Failure("The blinking cursor prepared \(rows) rows, uploaded \(uploads) glyphs and allocated \(bytes) bytes. "
                               + "Its switches only show or skip the cursor's draw.")

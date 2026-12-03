@@ -77,32 +77,33 @@ run_test() {
         "${run[@]}" --output "$out" "$@"
     fi
 }
-started=$(mktemp)
-trap 'rm -f "$started"' EXIT
 status=0
 run_test "$@" || status=$?
 
 # SimLaunchHost, the Mac process that runs every booted phone, can crash when the Mac unmounts a runtime disk
-# image under it (Apple's 191574717). A failed phone test whose run left a SimLaunchHost crash report runs once
-# more on a fresh phone. The first attempt and the report stay in first-attempt, and checks.json names the retry.
-if (( status )) && [[ $platform == iphone || "$platform $test" == "live simulator" ]]; then
-    reports=()
-    while IFS= read -r report; do reports+=("$report"); done < <(find "$HOME/Library/Logs/DiagnosticReports" \
-        /Library/Logs/DiagnosticReports -name 'SimLaunchHost*.ips' -newer "$started" 2>/dev/null | sort)
-    if (( ${#reports[@]} )); then
-        first="$out.first-attempt"
-        rm -rf "$first"
-        mv "$out" "$first"
-        mkdir -p "$first/crash-reports"
-        cp "${reports[@]}" "$first/crash-reports/"
-        retry="the Mac's simulator host crashed under the phone, so the test ran again on a fresh phone. See first-attempt/crash-reports/$(basename "${reports[0]}")."
-        echo "Retrying after the simulator failed: $retry"
-        status=0
-        run_test "$@" || status=$?
-        mv "$first" "$out/first-attempt"
-        [[ -f "$out/checks.json" ]] || echo '{}' > "$out/checks.json"
-        jq --arg retry "$retry" '.retries = [$retry] + (.retries // [])' "$out/checks.json" > "$out/checks.json.new"
-        mv "$out/checks.json.new" "$out/checks.json"
-    fi
+# image under it (Apple's 191574717). When a phone test's runner finds that the crash shut its phone down before
+# any of its failures, it says so in checks.json, and the test runs once more on a fresh phone after the Mac
+# answers again. The first attempt stays in first-attempt, and checks.json names the retry and the first attempt's
+# failures.
+if (( status )) && [[ -f "$out/checks.json" ]] && [[ "$(jq -r '.hostCrash.isTheFailure // false' "$out/checks.json")" == true ]]; then
+    first="$out.first-attempt"
+    rm -rf "$first"
+    mv "$out" "$first"
+    waited=$(python3 -B -c 'import sys; sys.path.insert(0, "Tests/E2E"); import harness
+try:
+    print(round(harness.await_host()))
+except harness.HostSilent as error:
+    sys.exit(str(error))')
+    retry="$(jq -r .hostCrash.report "$first/checks.json") So the test ran again on a fresh phone (the host answered after $waited s). The first attempt is in first-attempt."
+    echo "Retrying after the simulator failed: $retry"
+    status=0
+    run_test "$@" || status=$?
+    mv "$first" "$out/first-attempt"
+    [[ -f "$out/checks.json" ]] || echo '{}' > "$out/checks.json"
+    jq --arg retry "$retry" --slurpfile first "$out/first-attempt/checks.json" '
+        .retries = [$retry] + [$first[0].retries[]? | "first attempt: " + .] + (.retries // [])
+        | .firstAttempt = ($first[0] | {firstFailure, failures} | with_entries(select(.value != null)))' \
+        "$out/checks.json" > "$out/checks.json.new"
+    mv "$out/checks.json.new" "$out/checks.json"
 fi
 exit $status

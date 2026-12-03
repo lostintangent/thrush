@@ -2,6 +2,7 @@
 """Capture a named test, or run the complete iPhone rendering test on a disposable simulator."""
 import argparse
 import contextlib
+from datetime import datetime, timezone
 import filecmp
 import json
 import os
@@ -52,6 +53,13 @@ def sim(*args, **kwargs):
 SCREEN = "--display=primary"
 
 
+# The longest one checkpoint's capture can take: 160 s of tries the host doesn't stall, then a hung screenshot,
+# its log, the wait for the host, and the retried screenshot hanging with its log. The app and the live controller
+# wait longer than this for a checkpoint's screenshot, so only the runner decides that a capture failed.
+SHOT_LIMIT, LOG_LIMIT = 75, 60
+CHECKPOINT_LIMIT = 160 + 2 * (SHOT_LIMIT + LOG_LIMIT) + harness.HOST_LIMIT + 5
+
+
 class Hung(subprocess.TimeoutExpired):
     """A screenshot that hung and isn't taken again."""
 
@@ -69,7 +77,7 @@ def screenshot(device, path, timeout=90, check=True, evidence=None, retry=True):
             kept = (evidence or Path(path).parent) / time.strftime("screenshot-host-%H%M%S.log", time.localtime(started))
             print(f"simctl io screenshot hung for {timeout} s. Keeping the Mac's log of it in {kept.name}.",
                   file=sys.stderr, flush=True)
-            keep_log(kept, "log", "show", "--debug", start=started - 5, end=time.time(), predicate=(
+            keep_log(kept, "log", "show", "--debug", start=started - 5, end=time.time(), timeout=LOG_LIMIT, predicate=(
                 'process IN {"simctl", "SimRenderServer", "SimMetalHost"}'
                 ' OR (process BEGINSWITH "com.apple.CoreSimulator" AND NOT eventMessage CONTAINS "listener=true")'
                 ' OR (process == "kernel" AND (eventMessage CONTAINS[c] "memorystatus" OR eventMessage CONTAINS[c] "jetsam"))'))
@@ -80,12 +88,12 @@ def screenshot(device, path, timeout=90, check=True, evidence=None, retry=True):
                             f"simctl io screenshot hung for {timeout:g} s; see {kept.name}")
 
 
-def keep_log(path, *command, start, end, predicate):
+def keep_log(path, *command, start, end, predicate, timeout=180):
     """Keep the last 2 MB of what a `log show` command finds between two moments."""
     stamp = lambda moment: time.strftime("%Y-%m-%d %H:%M:%S%z", time.localtime(moment))
     try:
         logs = run(*command, "--start", stamp(start), "--end", stamp(end), "--style", "compact", "--info",
-                   "--predicate", predicate, timeout=180, check=False)
+                   "--predicate", predicate, timeout=timeout, check=False)
         path.write_text((logs.stdout + logs.stderr)[-2_000_000:])
     except subprocess.TimeoutExpired as error:
         path.write_text(f"{error}\n")
@@ -139,14 +147,20 @@ def keep_shutdown_logs(device, out, since):
 
 
 def simulator_host_crash(out):
-    """Describes a kept crash of SimLaunchHost, the Mac process that runs every booted phone's launchd."""
+    """Describes the first kept crash of SimLaunchHost, the Mac process that runs every booted phone's launchd,
+    and returns it with when it crashed."""
     report = min((out / "crash-reports").glob("SimLaunchHost*.ips"), default=None)
     if report is None:
-        return None
+        return None, None
+    text = report.read_text(errors="replace")
+    try:
+        crashed = datetime.strptime(json.loads(text.partition("\n")[2])["captureTime"], "%Y-%m-%d %H:%M:%S.%f %z")
+    except (ValueError, KeyError):
+        crashed = datetime.fromtimestamp(report.stat().st_mtime, timezone.utc)
     # SimLaunchHost crashes on this queue when a runtime's disk image is unmounted under the phones using it.
-    unmounting = "DiskUnmountMonitor" in report.read_text(errors="replace")
+    unmounting = "DiskUnmountMonitor" in text
     return (f"The Mac's simulator host crashed{' while a runtime disk image was unmounting' if unmounting else ''}"
-            f" under the phone. See crash-reports/{report.name}.")
+            f" and shut down the phone. See crash-reports/{report.name}."), crashed.timestamp()
 
 
 def keep_crash_reports(out, since):
@@ -242,16 +256,24 @@ def disposable_phone(out):
             (out / "simulator-inventory.log").write_text(inventory.stdout + inventory.stderr)
         except (OSError, subprocess.SubprocessError) as error:
             (out / "simulator-inventory.log").write_text(str(error) + "\n")
+        failed_at = time.time()
         if booted_at and isinstance(failure, Exception):
+            down = False
             try:
                 if device_state(device) != "Booted":
+                    down = True
                     keep_shutdown_logs(device, out, booted_at)
                 else:
                     # The app, or the Mac process that runs the phone, can crash while the phone stays booted.
                     keep_crash_reports(out, booted_at)
             except Exception as error:
                 print(f"Could not keep the simulator's shutdown logs: {error}", file=sys.stderr, flush=True)
-            if crash := simulator_host_crash(out):
+            crash, crashed = simulator_host_crash(out)
+            if crash and down:
+                # The crash is the failure only if every failure came after it. A failure before it is Thrush's.
+                if harness.checks:
+                    harness.save_checks(hostCrash=dict(report=crash, crashedAt=crashed,
+                                                       isTheFailure=min(harness.failure_times, default=failed_at) >= crashed))
                 raise RuntimeError(crash) from failure
         raise
     finally:
@@ -441,8 +463,11 @@ class Phone:
                 return state["keyboardHeight"] < 90
             return True
 
+        # A hung screenshot is taken once more in each checkpoint, however many times its wait tries.
+        hang_retry = True
+
         def capture():
-            nonlocal last_error, observed, since
+            nonlocal last_error, observed, since, hang_retry
             state = self.state()
             if not matches(state):
                 observed = None
@@ -463,8 +488,12 @@ class Phone:
                 return state
             for attempt in (1, 2):
                 candidate.unlink(missing_ok=True)
+                retries = len(harness.retries)
                 try:
-                    self.screenshot(candidate, timeout=75)
+                    try:
+                        self.screenshot(candidate, timeout=SHOT_LIMIT, retry=hang_retry)
+                    finally:
+                        hang_retry = hang_retry and len(harness.retries) == retries
                     break
                 except RuntimeError as error:
                     print(f"{name} screenshot attempt {attempt}: {error}", file=sys.stderr, flush=True)
@@ -507,7 +536,7 @@ class Phone:
         return record_screen(self.device, self.out / (name + ".mov"))
 
     def suite(self):
-        failures = {}
+        failures = harness.Failures()
 
         def attempt(label, action, *arguments):
             try:

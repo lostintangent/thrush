@@ -109,7 +109,10 @@ wait_for() {
                     mv "$out/runner.log" "$out/runner-attempt-1.log"
                     # The same wait for the host as the other runners' retries, which this wait leaves out.
                     waited=$(python3 -B -c 'import sys; sys.path.insert(0, "Tests/E2E"); import harness
-print(round(harness.await_host()))')
+try:
+    print(round(harness.await_host()))
+except harness.HostSilent as error:
+    sys.exit(str(error))')
                     deadline=$((deadline + waited))
                     retried "xcodebuild couldn't find the booted phone (the host answered after $waited s); see runner-attempt-1.log"
                     start_runner
@@ -149,10 +152,11 @@ else
     # The app backgrounds itself on the Mac. Here Settings comes forward, and once the app has
     # recorded its frame count in the background, it returns.
     wait_for "$report.background-ready" 150
-    simulator xcrun simctl launch "$device" com.apple.Preferences
-    if ! wait_for "$report.background-entered" 30 soft; then
-        retried "Settings didn't send the app to the background within 30 s"
-        simulator xcrun simctl launch "$device" com.apple.Preferences
+    # Bringing Settings forward gets one more try in all, whether its launch failed or it didn't take the app's place.
+    if ! { xcrun simctl launch "$device" com.apple.Preferences >"$out/settings.log" 2>&1 &&
+           wait_for "$report.background-entered" 30 soft; }; then
+        retried "Settings didn't come forward and send the app to the background within 30 s"
+        xcrun simctl launch "$device" com.apple.Preferences
         wait_for "$report.background-entered" 60
     fi
     sleep 2

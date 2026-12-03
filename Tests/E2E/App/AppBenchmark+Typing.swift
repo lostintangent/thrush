@@ -43,8 +43,9 @@ extension AppBenchmark {
                 writes.latest = nil
                 let submissions = view.submissionCount
                 #if os(iOS)
-                // The runner takes a while to start, so the first key can wait for it.
-                let keyAt = try await taps.tap(key, within: keys.isEmpty ? 600 : 60)
+                // The runner takes a while to start, so the first key can wait for it, and for one more start after
+                // the Mac stalled, which waits up to 300 s for it to answer (HOST_LIMIT in Tests/E2E/harness.py).
+                let keyAt = try await taps.tap(key, within: keys.isEmpty ? 900 : 60)
                 #else
                 let keyAt = CACurrentMediaTime()
                 try probe.commit(key)

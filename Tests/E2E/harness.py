@@ -37,6 +37,17 @@ if let window = windows.first(where: {
 # Seconds the Mac spent hung in a simulator request that was then tried again. That time is the host's, not
 # Thrush's, so a wait doesn't count it against its deadline.
 stalled = 0.0
+# When each of the run's failures was recorded, so a crash of the Mac's simulator host can be told apart from a
+# failure that came before it.
+failure_times = []
+
+
+class Failures(dict):
+    """A runner's failed steps by name, noting when each was recorded."""
+
+    def __setitem__(self, name, error):
+        failure_times.append(time.time())
+        super().__setitem__(name, error)
 
 
 def clock():
@@ -264,6 +275,10 @@ def report_failures(out):
     def report(kind, error, trace):
         sys.__excepthook__(kind, error, trace)
         print(f"\nFirst failure: {kind.__name__}: {first_line(error)}\nCaptures and logs: {out}", file=sys.stderr)
+        try:
+            save_checks(firstFailure=f"{kind.__name__}: {first_line(error)}")
+        except (OSError, ValueError):
+            pass
     sys.excepthook = report
 
 
@@ -275,19 +290,32 @@ def retried(what, error):
         save_checks()
 
 
-def await_host(limit=300):
+# How long a retry waits for a stalled Mac to answer again.
+HOST_LIMIT = 300
+
+
+class HostSilent(Exception):
+    """The Mac didn't answer a simulator request for minutes, so trying again would test nothing."""
+
+
+def await_host(limit=HOST_LIMIT):
     """Waits until the Mac answers a cheap simulator request within 5 s, for up to `limit` seconds, and returns how
     long that took. A hosted Mac can stall for minutes, and a request tried again during the stall tests nothing.
-    The wait is the host's time, so the run's waits leave it out."""
+    The wait is the host's time, so the run's waits leave it out. A Mac still silent at the limit fails the run."""
     global stalled
     began = time.monotonic()
-    while time.monotonic() - began < limit:
+    while True:
         try:
-            subprocess.run(["xcrun", "simctl", "list", "devices", "-j"], stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL, timeout=5)
-            break
+            if subprocess.run(["xcrun", "simctl", "list", "devices", "-j"], stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=5).returncode == 0:
+                break
+            time.sleep(1)
         except subprocess.TimeoutExpired:
             pass
+        if time.monotonic() - began >= limit:
+            stalled += time.monotonic() - began
+            raise HostSilent(f"The Mac didn't answer a simulator request within 5 s for {limit} s, so the run "
+                             "stopped rather than try again on a host that isn't running it.")
     waited = time.monotonic() - began
     stalled += waited
     return waited

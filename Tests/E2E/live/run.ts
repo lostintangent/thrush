@@ -319,9 +319,9 @@ export class LiveRun {
         if (closed) this.state.closed = true;
         if (previousShellRows) this.state.previousShellRows = previousShellRows;
         this.pendingReference = referenceDocument(this.reference, this.fixture, event, this.previousScreen);
-        // Native framebuffer capture can retry for 160 seconds, plus one more try at a screenshot the Mac hung on,
-        // before the view acknowledges.
-        await this.until(() => this.accepted, "acknowledgement of " + event.name, 250_000, false);
+        // The view acknowledges once the runner has its screenshot, which takes at most CHECKPOINT_LIMIT in
+        // Tests/E2E/iphone/simulator.py, including a wait for a stalled Mac. The runner decides a capture failed.
+        await this.until(() => this.accepted, "acknowledgement of " + event.name, 790_000, false);
     }
     projection(index: number) { return index === this.state.eventIndex ? this.pendingReference : undefined; }
     ack(body: Record<string, unknown>) {

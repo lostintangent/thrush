@@ -95,7 +95,7 @@ def check(image, state, appearance, toolbar, checker):
 
 
 def capture(phone, options, checker):
-    failures = {}
+    failures = harness.Failures()
     for appearance in ("dark", "light"):
         for toolbar in (False, True):
             prefix = f"colors-{'toolbar-' if toolbar else ''}{appearance}"
