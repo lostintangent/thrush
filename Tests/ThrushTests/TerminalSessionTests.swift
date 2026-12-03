@@ -229,10 +229,10 @@ private struct AppliedFrames: WebSocketFrameTrace {
 
     // Focus returns while the network is down, and a key tries again at once and waits for the resumed
     // shell. Focus leaves again as the replay's reply goes out, after the key typed while focused.
+    peer.resumeNextAttachment = true
     peer.drop()
     #expect(try await session.actor.nextEvent() == .reconnecting)
     await session.actor.setFocused(true)
-    peer.resumeNextAttachment = true
     try await session.actor.send(.text("x"))
     #expect(try await session.actor.nextEvent() == .ready(resumed: true))
     focusDuringReply.withLock { $0 = false }
