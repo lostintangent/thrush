@@ -231,3 +231,39 @@ import UIKit
     changed.0.post(name: changed.1, object: nil)
     #expect(view.reducesMotion == system)
 }
+
+#if os(macOS)
+/// SwiftUI reopens a `Window` scene in the same window it closed, with the view still in it. A scroll and a blink
+/// each draw there as they did before the window closed.
+@MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func aReopenedWindowDrawsScrollsAndBlinks() async throws {
+    _ = NSApplication.shared
+    let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 480, height: 240))
+    let window = NSWindow(contentRect: view.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = view
+    window.orderFront(nil)
+    defer { window.close() }
+    view.layoutSubtreeIfNeeded()
+    let grid = try #require(view.gridSize)
+    var terminal = Terminal(size: grid)
+    for i in 0..<grid.rows * 3 { _ = terminal.write("row \(i)\r\n".utf8) }
+    view.display(terminal)
+    view.blinksCursor = true
+    func waitForFrame(_ change: Comment) async throws {
+        let drawn = view.submissionCount
+        let deadline = ContinuousClock.now + .seconds(2)
+        while view.submissionCount == drawn {
+            try #require(ContinuousClock.now < deadline, "\(change) drew no frame")
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+    try await waitForFrame("The first output")
+
+    window.close()
+    window.orderFront(nil)
+    try await waitForFrame("The blink")
+    view.updateViewport { _ = $0.scroll(by: -3 * $0.rowHeight) }
+    try await waitForFrame("The scroll")
+}
+#endif

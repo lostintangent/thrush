@@ -782,6 +782,8 @@ func blinkingCursorHidesInItsOwnDrawWithoutRebuildingRows() async throws {
 @Test func outputDrawsOncePerRefreshAfterItsWritesPause() {
     var schedule = FramePacer.Schedule()
     let interval = 1.0 / 60
+    // Before the link reports a refresh, a frame draws at once.
+    #expect(schedule.drawTime(for: schedule.refresh(after: 50, past: nil), output: 50) == 50)
     schedule.observe(target: 100, duration: interval)
     schedule.observe(target: 100 + interval, duration: interval)
     let next = 100 + 2 * interval, margin = schedule.margin, deadline = next - margin
@@ -807,7 +809,7 @@ func blinkingCursorHidesInItsOwnDrawWithoutRebuildingRows() async throws {
         schedule.observe(target: 5 + Double(beat) * interval, duration: interval * 1.01)
     }
     #expect(abs(schedule.interval - interval) < 1e-9)
-    #expect(abs((schedule.refresh(after: 5 + 51 * interval, past: nil) ?? 0) - (5 + 52 * interval)) < 1e-9)
+    #expect(abs(schedule.refresh(after: 5 + 51 * interval, past: nil) - (5 + 52 * interval)) < 1e-9)
     // A new rate starts over.
     schedule.observe(target: 5 + 51 * interval + 1.0 / 60, duration: 1.0 / 60)
     #expect(abs(schedule.interval - 1.0 / 60) < 1e-9)
