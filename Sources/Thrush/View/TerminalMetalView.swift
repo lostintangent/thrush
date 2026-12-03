@@ -457,8 +457,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #else
         if let last = snapshot, last.generation == next.generation { return }
         #endif
+        let tracking = viewport.source?.modes.mouseTracking
         guard applyToViewport(next, receivedAt: receivedAt, holdsForLift: holdsForLift) else { return }
-        if snapshot?.modes.mouseTracking != next.modes.mouseTracking { forgetPointer() }
+        if tracking != next.modes.mouseTracking { forgetPointer() }
         updateDisplayedFrame(receivedAt: receivedAt)
     }
 
