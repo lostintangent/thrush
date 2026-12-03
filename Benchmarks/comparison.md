@@ -144,7 +144,7 @@ A page that shows a terminal imports `thrush`, which loads the view's module, `t
 | **xterm.js with its addons** | **620,661** | **161,064** | **129,614** |
 
 - **A page loads 12% less for Thrush than for xterm.js with its addons**, 141,722 bytes gzipped against 161,064, and 114,172 against 129,614 with Brotli. The view's module holds the whole core and what the view asks of it, from parsing to the glyphs a frame draws, the viewport over history and the bytes a key sends. Its JavaScript draws them with WebGL2 and turns a page's events into input.
-- **The build fails a page that gzips to more than 160,000 bytes**, the budget [R9](../docs/plan.md#requirements-and-acceptance) sets at what xterm.js's files gzip to. `gzip -9` makes them 160,441 and Bun's gzip 161,064. That leaves 18,278 bytes for `thrush/react`'s component, which the check will count, and for what the view adds.
+- **The build fails a page that gzips to more than 160,000 bytes**, the budget [R9](../docs/plan.md#requirements-and-acceptance) sets at what xterm.js's files gzip to. `gzip -9` makes them 160,441 and Bun's gzip 161,064. That leaves 18,278 bytes for what the view adds.
 
 | Module | Size | gzip | Brotli | Code | Data |
 | --- | ---: | ---: | ---: | ---: | ---: |

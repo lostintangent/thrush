@@ -58,13 +58,13 @@ Thrush serves Mac and iPhone apps, and the iPad isn't a target. The platform fol
 - Work on `main` in small commits. Stage only the paths you own, because teammates share this working tree.
 - Before committing, run the build, the unit tests and the tests below for what you changed.
 - Benchmark reports stay out of the repository. Runs write them under `.build/benchmarks`, and the [benchmark pages](Benchmarks/README.md) keep the summary numbers with the commit they measured.
-- A change to what the iPhone view draws or how it lays out doesn't land until the iPhone rendering test passes on its branch, unless the lead agrees a failure is already on `main`. Pushes skip that test, so run it with `gh workflow run e2e.yml --ref <branch> -f test="iphone rendering"`.
+- Dogfood a change to what a view draws, how it lays out or how it takes input before you ask for review. Run it where people will: the sample app on the Mac, the iPhone Simulator in both orientations with the keyboard up and down, or Chrome and Safari for the browser view. Do what a person would with it, such as typing, scrolling, selecting, turning the phone or opening a link, in a shell, Vim or Codex. Attach screenshots or a short recording, and say what you tried and what you couldn't check. A fix also adds the core or view unit test that would have caught its bug.
 - Commit messages use the imperative mood and end with the Copilot trailers.
 - Release notes tell a short story of what people using a Thrush app will notice: one opening sentence, the key new features, then the fixes, each in a line or two. Leave out installation, which the README covers, and testing, implementation details and anything not yet checked.
 
 ## Testing
 
-Every check belongs to one of five layers: unit tests, integration tests, end-to-end tests, benchmarks and dogfooding. [Testing Thrush](docs/testing.md) covers what each one catches and how to run it.
+Put logic in ThrushCore wherever it can live, and prove it there with unit tests, conformance and ThrushBench. Each renderer's pixels are proved offscreen and its speed by headless frame benchmarks. Each client, Mac, iPhone and the browser, keeps a few end-to-end smoke tests of its happy paths, and the agent who makes a change dogfoods it. A test earns its place by catching what none of those would, so don't add one that repeats another's proof. [Testing Thrush](docs/testing.md) covers what each check catches and how to run it.
 
 Run from the repository root. Use the full Xcode toolchain for the Swift Testing macros. This setting applies to the current shell.
 
@@ -81,7 +81,7 @@ Then run what covers your change. CI runs the unit and integration tests and Thr
 | ThrushCore, or a recording the comparison plays | `scripts/sync-conformance.sh` and `swift run -c release ThrushBench`, and `python3 Benchmarks/comparison/run.py` before and after |
 | The session, the WebSocket transport or `ThrushServer` | `scripts/test-integration.sh`, or name its `websocket`, `workflows` or `pty` part |
 | The public API or the sample | `scripts/test-integration.sh sample` |
-| The views, the renderer or input | `scripts/test-ios.sh`, and `scripts/test-e2e.sh mac` or `iphone` with the tests that show it |
+| The views, the renderer or input | `scripts/test-ios.sh`, then dogfood it as [shipping a change](#shipping-a-change) describes |
 | The WebAssembly package | `scripts/test-wasm.sh` |
 | The browser view, or the renderer it matches | `scripts/test-wasm.sh`, then `scripts/test-browsers.sh` |
 
