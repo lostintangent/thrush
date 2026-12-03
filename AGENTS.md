@@ -83,6 +83,7 @@ Then run what covers your change. CI runs the unit and integration tests and Thr
 | The public API or the sample | `scripts/test-integration.sh sample` |
 | The views, the renderer or input | `scripts/test-ios.sh`, and `scripts/test-e2e.sh mac` or `iphone` with the tests that show it |
 | The WebAssembly package | `scripts/test-wasm.sh` |
+| The browser view, or the renderer it matches | `scripts/test-wasm.sh`, then `scripts/test-browsers.sh` |
 
 `scripts/sync-conformance.sh --write` regenerates the conformance cases after the reference or a recording changes. See [the shell and Vim fixture reference](Tests/Fixtures/reference/shell-and-vim/README.md).
 

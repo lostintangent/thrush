@@ -72,6 +72,7 @@ func outputBuffer() -> UnsafeMutablePointer<UInt8> {
 /// - 2, 3: the canvas width and height the terminal's grid takes
 /// - 4, 5, 6: the row height, the baseline and a light box-drawing line's width, in pixels
 /// - 7, 8, 9: the advance, a line's thickness and how far a curly underline swings, as floats
+/// - 10: the grid's left edge, where curly and dotted underlines start their pattern, as a float
 @_expose(wasm, "thrush_layout")
 func layout(handle: Int32, width: Int32, height: Int32, inset: Int32, scale: Double, pointSize: Double,
             lineHeight: Double, paddingX: Double, paddingY: Double, advance: Double, ascent: Double,
@@ -98,6 +99,7 @@ func layout(handle: Int32, width: Int32, height: Int32, inset: Int32, scale: Dou
         UInt32(fits.columns), UInt32(fits.rows), UInt32(canvas.width), UInt32(canvas.height),
         UInt32(metrics.rowHeightPixels), UInt32(metrics.baselinePixels), UInt32(metrics.boxStrokePixels),
         Float(metrics.advancePixels).bitPattern, decorations.thickness.bitPattern, decorations.curl.bitPattern,
+        metrics.x(0).bitPattern,
     ])
 }
 

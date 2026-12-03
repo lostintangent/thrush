@@ -1,3 +1,4 @@
+import Accelerate
 import MetalKit
 import SwiftUI
 import Testing
@@ -58,11 +59,11 @@ private struct OffscreenTerminal {
     }
 
     func draw(_ snapshot: Terminal.Snapshot?, theme: TerminalTheme, metrics: GridMetrics = .init(scale: 2),
-              width: Int = Probe.canvasWidth, part: Int = 0, selection: Selection? = nil, links: [RowLinks] = [], showsCursor: Bool = true,
+              width: Int = Probe.canvasWidth, height: Int = Probe.canvasHeight, part: Int = 0, selection: Selection? = nil,
+              links: [RowLinks] = [], showsCursor: Bool = true,
               focused: Bool = true, at time: Double = 0, blinksCursor: Bool = false,
-              reducesMotion: Bool = false) throws -> Pixels {
+              reducesMotion: Bool = false, background: Terminal.RGB? = nil) throws -> Pixels {
         view.theme = theme
-        let height = Probe.canvasHeight
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width,
                                                                  height: height, mipmapped: false)
         descriptor.storageMode = .private
@@ -73,7 +74,9 @@ private struct OffscreenTerminal {
         attachment.texture = target
         attachment.loadAction = .clear
         attachment.storeAction = .store
-        attachment.clearColor = view.clearColor
+        attachment.clearColor = background.map {
+            MTLClearColor(red: Double($0.red) / 255, green: Double($0.green) / 255, blue: Double($0.blue) / 255, alpha: 1)
+        } ?? view.clearColor
         let frame = try renderer.encode(snapshot: snapshot, metrics: metrics, theme: view.resolvedTheme,
                                         pass: pass, part: part, selection: selection, links: links,
                                         showsCursor: showsCursor, focused: focused, time: time,
@@ -833,3 +836,86 @@ func simultaneousViewsShareTheDevicePipeline() async throws {
     #expect(a.startedAt == warmed.startedAt)
     #expect(a.compileSeconds > 0)
 }
+
+#if os(macOS)
+/// A program capture from Tests/Fixtures/reference, with the events the browser view's comparison plays.
+private struct Capture: Decodable {
+    struct Event: Decodable {
+        struct Size: Decodable { let columns, rows: Int }
+        let bytes: String?
+        let resize: Size?
+        let checkpoint: Bool?
+    }
+    let columns, rows: Int
+    let events: [Event]?
+}
+
+private let browserReferences = ProcessInfo.processInfo.environment["THRUSH_BROWSER_REFERENCES"]
+
+/// Draws every program capture at each checkpoint as the Mac view does, in both default themes, for
+/// Wasm/test/browser to compare the browser view with. Each frame is a binary PPM compressed with raw DEFLATE,
+/// at the capture's path, then its event's index and theme, such as `workflows/git/12-dark.ppm.z`. `font.css`
+/// gives a browser without the system's monospaced font its four styles from their files, at the weight and
+/// variations Core Text draws them with.
+@MainActor
+@Test(.enabled(if: browserReferences != nil, "Set THRUSH_BROWSER_REFERENCES to a directory to write them"))
+func writesTheBrowserViewsReferences() async throws {
+    let fixtures = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../Fixtures/reference")
+    let output = URL(filePath: try #require(browserReferences))
+    let metrics = GridMetrics(scale: 2)
+    let faces = try [CTFontSymbolicTraits(), .traitBold, .traitItalic, [.traitBold, .traitItalic]].map { traits in
+        let font = try #require(CTFontCreateCopyWithSymbolicTraits(metrics.font, 0, nil, traits, traits))
+        // The system font doesn't say where its files are, and these are the ones in /System/Library/Fonts.
+        let file = traits.contains(.traitItalic) ? "SFNSMonoItalic.ttf" : "SFNSMono.ttf"
+        let axes = (CTFontCopyVariation(font) as? [NSNumber: NSNumber] ?? [:]).map { axis, value in
+            (tag: String(decoding: withUnsafeBytes(of: axis.uint32Value.bigEndian) { Array($0) }, as: UTF8.self),
+             value: value.doubleValue)
+        }.sorted { $0.tag < $1.tag }
+        return """
+            @font-face { font-family: "SF Mono"; src: url("/fonts/\(file)"); \
+            font-weight: \(axes.first { $0.tag == "wght" }?.value ?? 400); \
+            font-style: \(traits.contains(.traitItalic) ? "italic" : "normal"); \
+            font-variation-settings: \(axes.map { "\"\($0.tag)\" \($0.value)" }.joined(separator: ", ")); }
+
+            """
+    }
+    try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+    try faces.joined().write(to: output.appending(path: "font.css"), atomically: true, encoding: .utf8)
+    let paths = try FileManager.default.subpathsOfDirectory(atPath: fixtures.path).filter { $0.hasSuffix(".capture.json") }
+    for path in paths {
+        let capture = try JSONDecoder().decode(Capture.self, from: Data(contentsOf: fixtures.appending(path: path)))
+        guard let events = capture.events else { continue }
+        let directory = output.appending(path: String(path.dropLast(".capture.json".count)))
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // A renderer keeps the rows it drew for one terminal.
+        let host = try await OffscreenTerminal()
+        var terminal = Terminal(size: .init(columns: capture.columns, rows: capture.rows))
+        for (index, event) in events.enumerated() {
+            if let size = event.resize { terminal.resize(to: .init(columns: size.columns, rows: size.rows)) }
+            if let bytes = event.bytes { _ = terminal.write(try #require(Data(base64Encoded: bytes))) }
+            guard event.checkpoint == true else { continue }
+            let snapshot = terminal.snapshot()
+            let canvas = metrics.canvas(for: terminal.size)
+            for (name, theme) in [("dark", TerminalTheme.dark), ("light", .light)] {
+                // The view clears with the background a program sets, once it takes the snapshot in a window.
+                let background = snapshot.programColors.resolve(.background, palette: theme.palette, cursor: theme.cursor)
+                let pixels = try host.draw(snapshot, theme: theme, width: canvas.width, height: canvas.height,
+                                           background: background)
+                var bgra = pixels.bytes
+                var rgb = [UInt8](repeating: 0, count: canvas.width * canvas.height * 3)
+                let (height, width) = (vImagePixelCount(canvas.height), vImagePixelCount(canvas.width))
+                bgra.withUnsafeMutableBytes { bgra in
+                    rgb.withUnsafeMutableBytes { rgb in
+                        var source = vImage_Buffer(data: bgra.baseAddress, height: height, width: width, rowBytes: canvas.width * 4)
+                        var destination = vImage_Buffer(data: rgb.baseAddress, height: height, width: width,
+                                                        rowBytes: canvas.width * 3)
+                        _ = vImageConvert_BGRA8888toRGB888(&source, &destination, vImage_Flags(kvImageNoFlags))
+                    }
+                }
+                let ppm = Data("P6\n\(canvas.width) \(canvas.height)\n255\n".utf8) + rgb
+                try (ppm as NSData).compressed(using: .zlib).write(to: directory.appending(path: "\(index)-\(name).ppm.z"))
+            }
+        }
+    }
+}
+#endif

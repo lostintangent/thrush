@@ -50,6 +50,10 @@ ThrushCore decides what each row draws, so every renderer draws the same picture
 
 The renderer keeps one Metal buffer for each row id. Moving the cursor, fading blinking text or switching the cursor's blink builds no row. The cursor's few quads travel with its draw call rather than in a buffer, and its blink only skips that call, so those frames allocate no buffer either. When the atlas fills a page and starts a new one, the renderer starts the builder over, so the next frame numbers its glyphs and builds its rows again.
 
+## In the browser
+
+The browser view draws the same drawing with WebGL2. Its renderer keeps a buffer for each row id while the core keeps the row, and its shader does what the Metal one does, so a browser shows the frame a Mac shows for the same screen. It measures its font in a canvas the way Core Text measures the Mac's and hands those numbers to the core, which lays out the grid. Safari reaches the Mac's monospaced system font as `ui-monospace`. Bold text takes the font's semibold, at 571 on its weight axis, because that's the face Core Text's bold trait picks. The atlas draws each glyph where Core Text draws it on a 2× display, centered in its tile and rounded down to the half pixel, with plain coverage and no smoothing, as the Mac's atlas holds it. [Testing Thrush](testing.md#integration-tests) shows how every frame is compared with the Mac's.
+
 ## Box-drawing characters
 
 Box-drawing characters are the lines and corners from U+2500 to U+257F and the block elements from U+2580 to U+259F, the partial blocks, shades and quadrants. Programs build boxes, rules, bars, bands and sparklines from them. A font draws each one inside its own glyph, which can stop short of the cell's edge or of the row's height, so a run of them shows seams. ThrushCore's `BoxDrawing` turns each into fills and strokes in the pixels of the cell it fills instead, and the renderer rasterizes those into its atlas. The atlas keeps one tile for each character, cell width and row height, because snapping makes neighboring columns differ by a pixel.

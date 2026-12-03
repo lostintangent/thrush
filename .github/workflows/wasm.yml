@@ -1,23 +1,30 @@
 name: WebAssembly package
 
 # Builds the thrush package whenever the core or the package changes, and checks it against native
-# ThrushCore and under Bun and Node. A published release gets the package as thrush-wasm.tgz.
+# ThrushCore and under Bun and Node. Then Chromium, WebKit and Firefox draw every program capture with the
+# browser view, which must match the Mac view. A published release gets the package as thrush-wasm.tgz.
 on:
   push:
     branches: [main]
     paths:
       - Sources/ThrushCore/**
+      - Sources/Thrush/Renderer/**
+      - Tests/ThrushTests/RendererTests.swift
       - Wasm/**
       - Tests/Fixtures/reference/**
       - scripts/test-wasm.sh
+      - scripts/test-browsers.sh
       - .bun-version
       - .github/workflows/wasm.yml
   pull_request:
     paths:
       - Sources/ThrushCore/**
+      - Sources/Thrush/Renderer/**
+      - Tests/ThrushTests/RendererTests.swift
       - Wasm/**
       - Tests/Fixtures/reference/**
       - scripts/test-wasm.sh
+      - scripts/test-browsers.sh
       - .bun-version
       - .github/workflows/wasm.yml
   release:
@@ -67,12 +74,47 @@ jobs:
         run: |
           if [ -n "$TAG" ]; then export VERSION="${TAG#v}"; fi
           scripts/test-wasm.sh
-      - name: Save the package
+      - name: Save the package and its module
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: thrush-wasm-${{ github.run_id }}-${{ github.run_attempt }}
-          path: Wasm/out/thrush-wasm.tgz
+          path: |
+            Wasm/out/thrush-wasm.tgz
+            Wasm/out/thrush.wasm
           if-no-files-found: error
+
+  browsers:
+    name: Browser view
+    needs: package
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: thrush-wasm-${{ github.run_id }}-${{ github.run_attempt }}
+          path: Wasm/out
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Install Bun
+        run: npm install --global "bun@$(cat .bun-version)"
+      - name: Compare the browser view with the Mac view in Chromium, WebKit and Firefox
+        run: scripts/test-browsers.sh
+      - name: Save the frames that differ
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-frames-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .build/browser/chromium
+            .build/browser/webkit
+            .build/browser/firefox
+          if-no-files-found: ignore
 
   release:
     if: github.event_name == 'release'

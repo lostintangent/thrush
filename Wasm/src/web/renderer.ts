@@ -1,0 +1,301 @@
+// Draws a terminal's view with WebGL2, as Sources/Thrush/Renderer draws it with Metal. The core lays out every
+// row as quads, and this uploads them as they come, keeps a row's buffer while the core keeps the row, and draws
+// each row at its top with the same shader.
+
+import { type Core, words } from "../core.ts";
+import { GlyphAtlas } from "./atlas.ts";
+import { css, type Font, measure } from "./font.ts";
+
+/** A view's layout, in device pixels, from thrush_layout. */
+export interface Layout {
+    /** The grid that fits the canvas. */
+    columns: number;
+    rows: number;
+    /** The canvas the terminal's grid takes. */
+    width: number;
+    height: number;
+}
+
+const vertexShader = `#version 300 es
+layout(location = 0) in vec4 rect;
+layout(location = 1) in uvec4 paint;  // color token, material (solid, glyph, curl, dots), effects, glyph
+uniform vec4 viewport;  // drawable size, row top, blink opacity
+uniform vec4 line;  // stroke, curl, advance, the grid's left edge
+uniform highp sampler2D palette;
+uniform highp usampler2D tiles;
+out vec2 uv;
+out vec4 ink;
+flat out uint material;
+void main() {
+    vec2 unit = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+    vec2 pixel = rect.xy + rect.zw * unit + vec2(0, viewport.z);
+    gl_Position = vec4(pixel / viewport.xy * vec2(2, -2) + vec2(-1, 1), 0, 1);
+    material = paint.y;
+    if (material == 1u) {
+        // A glyph samples its tile one texel for each pixel, and a color tile draws as the atlas holds it.
+        uvec4 tile = texelFetch(tiles, ivec2(paint.w & 1023u, paint.w >> 10), 0);
+        uv = vec2(tile.xy) + rect.zw * unit;
+        if (tile.z != 0u) material = 4u;
+    } else {
+        // A curl or dots reads each pixel's offset from the grid's left edge and from its band's center.
+        uv = vec2(rect.x - line.w, -rect.w / 2.0) + rect.zw * unit;
+    }
+    uint c = paint.x;
+    ink = (c & 0x80000000u) != 0u ? vec4((c >> 16) & 255u, (c >> 8) & 255u, c & 255u, 255u) / 255.0
+                                  : texelFetch(palette, ivec2(c, 0), 0);
+    if ((paint.z & 1u) != 0u) ink.a *= 0.70;
+    if ((paint.z & 2u) != 0u) ink.a *= viewport.w;
+    if ((paint.z & 4u) != 0u) ink.a *= 0.5;
+    if ((paint.z & 8u) != 0u) ink.a *= 0.16;
+}`;
+
+const fragmentShader = `#version 300 es
+precision highp float;
+in vec2 uv;
+in vec4 ink;
+flat in uint material;
+uniform sampler2D atlas;
+uniform vec4 line;
+out vec4 color;
+// How much of a pixel a curly or dotted underline covers. One wave spans each cell's advance, and dots are
+// squares a stroke wide and a stroke apart.
+float decoration(vec2 p) {
+    float stroke = line.x, curl = line.y, advance = line.z;
+    if (material == 2u) {
+        float k = 6.283185307179586 / advance;
+        float slope = curl * k * cos(k * p.x);
+        return clamp(stroke / 2.0 + 0.5 - abs(p.y - curl * sin(k * p.x)) * inversesqrt(1.0 + slope * slope), 0.0, 1.0);
+    }
+    float center = (floor(p.x / (2.0 * stroke)) * 2.0 + 0.5) * stroke;
+    return clamp(stroke / 2.0 + 0.5 - max(abs(p.x - center), abs(p.y)), 0.0, 1.0);
+}
+void main() {
+    if (material == 0u) {
+        color = vec4(ink.rgb * ink.a, ink.a);
+    } else if (material == 2u || material == 3u) {
+        float coverage = decoration(uv) * ink.a;
+        color = vec4(ink.rgb * coverage, coverage);
+    } else {
+        vec4 glyph = texelFetch(atlas, ivec2(uv), 0);
+        float coverage = glyph.a * ink.a;
+        color = material == 4u ? glyph * ink.a : vec4(ink.rgb * coverage, coverage);
+    }
+}`;
+
+/** A row's quads on the GPU, in the core's layout: a rect as four floats, then four words of paint. */
+interface Row {
+    vertices: WebGLVertexArrayObject;
+    buffer: WebGLBuffer;
+    count: number;
+}
+
+const quadWords = 8;
+const keptRow = 0xffffffff;
+
+/** Draws one terminal's view into a canvas. */
+export class Renderer {
+    private readonly gl: WebGL2RenderingContext;
+    private readonly program: WebGLProgram;
+    private readonly uniforms: Record<"viewport" | "line", WebGLUniformLocation | null>;
+    private readonly atlas: GlyphAtlas;
+    private readonly palette: WebGLTexture;
+    private readonly cursor: Row;
+    private rows = new Map<number, Row>();
+    private spares: Row[] = [];
+    private readonly fontNumbers: number[];
+    private scale = 0;
+    private line = [0, 0, 0, 0];
+    private background = [0, 0, 0];
+    private style = { font: (_bold: boolean, _italic: boolean) => "", rowHeight: 0, baseline: 0, boxStroke: 0 };
+
+    /** The font must be loaded, because the renderer measures it once. */
+    constructor(
+        private readonly core: Core,
+        private readonly handle: number,
+        readonly canvas: HTMLCanvasElement,
+        private readonly font: Font,
+    ) {
+        const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
+        if (!gl) throw new Error("WebGL2 is unavailable");
+        this.gl = gl;
+        this.program = link(gl);
+        this.uniforms = {
+            viewport: gl.getUniformLocation(this.program, "viewport"),
+            line: gl.getUniformLocation(this.program, "line"),
+        };
+        gl.useProgram(this.program);
+        for (const [name, unit] of [
+            ["atlas", 0],
+            ["palette", 1],
+            ["tiles", 2],
+        ] as const) {
+            gl.uniform1i(gl.getUniformLocation(this.program, name), unit);
+        }
+        this.atlas = new GlyphAtlas(gl);
+        this.palette = gl.createTexture()!;
+        gl.bindTexture(gl.TEXTURE_2D, this.palette);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 262, 1);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        this.cursor = this.makeRow();
+        this.fontNumbers = measure(font);
+    }
+
+    /**
+     * Lays the view out on a canvas `width` × `height` device pixels, at `scale` device pixels for each CSS pixel,
+     * whose bottom `inset` pixels something covers.
+     */
+    layout(width: number, height: number, scale: number, inset = 0): Layout {
+        const { core, handle } = this;
+        const count = core.thrush_layout(handle, width, height, inset, scale, ...(this.fontNumbers as Measured));
+        const record = words(core, count);
+        const floats = new Float32Array(record.buffer, record.byteOffset, count);
+        if (scale !== this.scale) {
+            // Every tile was drawn at the old scale, so the atlas and the core's rows start over.
+            this.scale = scale;
+            this.atlas.clear();
+            core.thrush_reset_rows(handle);
+        }
+        this.style = {
+            font: (bold, italic) => css(this.font, scale, bold, italic),
+            rowHeight: record[4]!,
+            baseline: record[5]!,
+            boxStroke: record[6]!,
+        };
+        this.line = [floats[8]!, floats[9]!, floats[7]!, floats[10]!];
+        return { columns: record[0]!, rows: record[1]!, width: record[2]!, height: record[3]! };
+    }
+
+    /** Takes the terminal's latest output and draws it. Unless `focused`, a block cursor outlines its cell. */
+    draw(focused = true): void {
+        const { core, gl, atlas } = this;
+        const fresh = atlas.empty;
+        const count = core.thrush_draw(this.handle, focused ? 1 : 0);
+        if (count === 0) return;
+        // The drawing stays in the module's memory until the next call into it, and its quads go to the GPU from
+        // there.
+        const drawing = words(core, count);
+        const floats = new Float32Array(drawing.buffer, drawing.byteOffset, count);
+        const [flags, clipTop, clipBottom, firstGlyph, glyphCount, rowCount] = drawing;
+        const cursorTop = floats[6]!,
+            cursorCount = drawing[7]!;
+        let at = 10;
+        if (flags! & 1) {
+            const table = new Uint8Array(262 * 4);
+            for (let index = 0; index < 262; index++) {
+                const color = drawing[at + index]!;
+                table.set([color >>> 16, (color >>> 8) & 255, color & 255, 255], index * 4);
+            }
+            this.background = [table[257 * 4]!, table[257 * 4 + 1]!, table[257 * 4 + 2]!];
+            gl.bindTexture(gl.TEXTURE_2D, this.palette);
+            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 262, 1, gl.RGBA, gl.UNSIGNED_BYTE, table);
+            at += 262;
+        }
+        const next = new Map<number, Row>();
+        const visible: [Row, number][] = [];
+        for (let index = 0; index < rowCount!; index++) {
+            const id = drawing[at]!,
+                top = floats[at + 1]!,
+                quads = drawing[at + 2]!;
+            at += 3;
+            let row = next.get(id) ?? this.rows.get(id);
+            if (quads !== keptRow) {
+                row ??= this.spares.pop() ?? this.makeRow();
+                this.upload(row, drawing, at, quads);
+                at += quads * quadWords;
+            }
+            if (!row) continue;
+            this.rows.delete(id);
+            next.set(id, row);
+            visible.push([row, top]);
+        }
+        this.spares.push(...this.rows.values());
+        this.rows = next;
+        if (cursorCount) this.upload(this.cursor, drawing, at, cursorCount);
+        at += cursorCount * quadWords;
+        for (let number = firstGlyph!; number < firstGlyph! + glyphCount!; number++) {
+            at = atlas.add(number, drawing, at, this.style);
+            if (at < 0) {
+                // The page is full. The core numbers glyphs from 0 again and builds every row, and if a page
+                // that just started over can't hold one drawing's glyphs, a larger one starts in its place.
+                atlas.clear(fresh);
+                core.thrush_reset_rows(this.handle);
+                return this.draw(focused);
+            }
+        }
+        atlas.commit(firstGlyph!, firstGlyph! + glyphCount!);
+
+        const { width, height } = this.canvas;
+        gl.viewport(0, 0, width, height);
+        gl.disable(gl.SCISSOR_TEST);
+        const [red, green, blue] = this.background;
+        gl.clearColor(red! / 255, green! / 255, blue! / 255, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        if (clipBottom! > clipTop!) {
+            // GL counts the scissor's rows up from the bottom.
+            gl.enable(gl.SCISSOR_TEST);
+            gl.scissor(0, height - clipBottom!, width, clipBottom! - clipTop!);
+        }
+        gl.useProgram(this.program);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, atlas.page);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this.palette);
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, atlas.tiles);
+        gl.uniform4fv(this.uniforms.line, this.line);
+        const drawRow = (row: Row, top: number) => {
+            gl.uniform4f(this.uniforms.viewport, width, height, top, 1);
+            gl.bindVertexArray(row.vertices);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, row.count);
+        };
+        for (const [row, top] of visible) if (row.count) drawRow(row, top);
+        if (flags! & 2 && cursorCount) drawRow(this.cursor, cursorTop);
+        gl.bindVertexArray(null);
+    }
+
+    private makeRow(): Row {
+        const gl = this.gl;
+        const vertices = gl.createVertexArray()!,
+            buffer = gl.createBuffer()!;
+        gl.bindVertexArray(vertices);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 4, gl.FLOAT, false, quadWords * 4, 0);
+        gl.vertexAttribDivisor(0, 1);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribIPointer(1, 4, gl.UNSIGNED_INT, quadWords * 4, 16);
+        gl.vertexAttribDivisor(1, 1);
+        gl.bindVertexArray(null);
+        return { vertices, buffer, count: 0 };
+    }
+
+    private upload(row: Row, drawing: Uint32Array, start: number, count: number) {
+        const gl = this.gl;
+        row.count = count;
+        if (!count) return;
+        gl.bindBuffer(gl.ARRAY_BUFFER, row.buffer);
+        gl.bufferData(gl.ARRAY_BUFFER, drawing, gl.STATIC_DRAW, start, count * quadWords);
+    }
+}
+
+type Measured = [number, number, number, number, number, number, number, number, number, number, number];
+
+function link(gl: WebGL2RenderingContext): WebGLProgram {
+    const program = gl.createProgram();
+    for (const [type, source] of [
+        [gl.VERTEX_SHADER, vertexShader],
+        [gl.FRAGMENT_SHADER, fragmentShader],
+    ] as const) {
+        const shader = gl.createShader(type)!;
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) ?? "");
+        gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "");
+    return program;
+}
