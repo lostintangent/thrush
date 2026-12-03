@@ -172,14 +172,21 @@ class StuckWaits:
         if GAVE_UP not in step:
             return
         if asked["dump"]:
-            # XCTest counts only the animations UIKit starts.
-            animations = [animation for animation in json.loads(asked["dump"].read_text())["animations"]
-                          if animation["uikit"]]
-            longest = [f"{animation['views'].split(' > ')[-1] or animation['layer']} "
-                       f"{animation['keyPath'] or animation['key']} for {float(animation['age']):.0f} s"
-                       for animation in animations[:3]]
-            seen = ("UIKit's longest running animations were " + ", ".join(longest) if longest
-                    else "UIKit had no animations running")
+            def longest(animations):
+                return ", ".join(f"{animation['views'].split(' > ')[-1] or animation['layer']} "
+                                 f"{animation.get('keyPath') or animation['key']} for {float(animation['age']):.0f} s"
+                                 for animation in animations[:3])
+            # XCTest counts only the animations UIKit starts. With none of those in the app's windows, the one it
+            # waits on is on a layer outside them, and the others say what was on screen.
+            animations = json.loads(asked["dump"].read_text())["animations"]
+            uikit = [animation for animation in animations if animation["uikit"]]
+            if uikit:
+                seen = "UIKit's longest running animations were " + longest(uikit)
+            elif animations:
+                seen = ("no animation UIKit started was in the app's windows, and the longest running others were "
+                        + longest(animations))
+            else:
+                seen = "the app's windows had no animations running"
             seen += f"; see {asked['dump'].name}"
         else:
             seen = "the app didn't answer, so its main thread was busy"

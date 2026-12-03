@@ -284,6 +284,16 @@ class StuckAnimation(Run):
         self.assertIn("UIKit's longest running animations were _UIContextMenuView opacity for 41 s;", named)
         self.assertIn(self.asked[0].name, named)
 
+    def test_a_wait_on_an_animation_outside_the_windows_names_what_was_on_screen(self):
+        self.watch(*self.STALL, quiet=interactions.STUCK_WAIT)
+        dump = self.asked[0]
+        report = json.loads(dump.read_text())
+        dump.write_text(json.dumps(dict(report, animations=report["animations"][:1])))
+        self.logs(self.GAVE_UP)
+        named, = self.named()
+        self.assertIn("no animation UIKit started was in the app's windows, and the longest running others were "
+                      "Thrush opacity for 300 s;", named)
+
     def test_a_wait_that_ends_on_its_own_keeps_the_answer_and_names_nothing(self):
         self.watch(*self.STALL, quiet=interactions.STUCK_WAIT)
         self.logs("    t =    45.00s Waiting 5.0s for Any (First Match) to exist")
