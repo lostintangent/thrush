@@ -71,7 +71,7 @@ out="$PWD/.build/e2e/results/$platform-$test"
 rm -rf "$out"
 mkdir -p "$out"
 if [[ $test == benchmark ]]; then
-    "${run[@]}" "$out"
+    "${run[@]}" "$out" "$@"
 else
     "${run[@]}" --output "$out" "$@"
 fi

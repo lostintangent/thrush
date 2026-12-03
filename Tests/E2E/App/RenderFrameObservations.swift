@@ -48,12 +48,15 @@ final class RenderFrameObservations {
 
     func frame(for operation: String, generation: UInt64, after start: Double, receivedAt receipt: Double? = nil,
                initialSubmissions: Int) async throws -> FrameMeasurement {
-        let deadline = start + 15
+        let deadline = start + AppBenchmark.hangLimit(15)
         while true {
             if let frame = completions.first(where: {
                 $0.generation == generation && $0.submittedAt >= start && (receipt == nil || $0.receivedAt == receipt)
             }) {
                 guard frame.gpuCompleted else { throw Failure("GPU command failed for \(operation), generation \(generation).") }
+                try AppBenchmark.budget(frame.submittedAt - start <= 15, String(
+                    format: "The frame for %@, generation %llu, came %.1f s after its bytes, past 15 s.",
+                    operation, generation, frame.submittedAt - start))
                 // Pace a visible window to its actual presentations. An unresponsive display
                 // pays one grace interval; later positive timestamps re-enable pacing.
                 let grace = CACurrentMediaTime() + 0.25

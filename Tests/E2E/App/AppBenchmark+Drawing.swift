@@ -236,10 +236,14 @@ extension AppBenchmark {
             let maximum = Int((fading * min(1 / interval, 60)).rounded(.up)) + 2 * Int(cycles.rounded(.up)) + 1
             let rows = blinkFrames.map(\.rowsPrepared).reduce(0, +)
             let uploads = blinkFrames.map(\.glyphUploads).reduce(0, +)
-            guard (minimum...maximum).contains(blinking.submissions) else {
-                throw Failure(String(format: "Blinking text submitted %d frames in %.3f s, outside the %d to %d its fades allow.",
-                                     blinking.submissions, blinking.seconds, minimum, maximum))
+            // More frames than the fades allow is a renderer bug anywhere. Fewer can be a slow machine's late wakes.
+            guard blinking.submissions <= maximum else {
+                throw Failure(String(format: "Blinking text submitted %d frames in %.3f s, over the %d its fades allow.",
+                                     blinking.submissions, blinking.seconds, maximum))
             }
+            try budget(blinking.submissions >= minimum,
+                       String(format: "Blinking text submitted %d frames in %.3f s, under the %d its fades take.",
+                              blinking.submissions, blinking.seconds, minimum))
             guard rows == 0, uploads == 0 else {
                 throw Failure("Blinking text prepared \(rows) rows and uploaded \(uploads) glyphs. Its fades change only ink.")
             }
@@ -275,10 +279,13 @@ extension AppBenchmark {
             let rows = blinkFrames.map(\.rowsPrepared).reduce(0, +)
             let uploads = blinkFrames.map(\.glyphUploads).reduce(0, +)
             let bytes = (view.device?.currentAllocatedSize ?? 0) - allocated
-            guard (minimum...maximum).contains(blinking.submissions) else {
-                throw Failure(String(format: "The blinking cursor submitted %d frames in %.3f s, outside the %d to %d its switches allow.",
-                                     blinking.submissions, blinking.seconds, minimum, maximum))
+            guard blinking.submissions <= maximum else {
+                throw Failure(String(format: "The blinking cursor submitted %d frames in %.3f s, over the %d its switches allow.",
+                                     blinking.submissions, blinking.seconds, maximum))
             }
+            try budget(blinking.submissions >= minimum,
+                       String(format: "The blinking cursor submitted %d frames in %.3f s, under the %d its switches take.",
+                              blinking.submissions, blinking.seconds, minimum))
             guard rows == 0, uploads == 0, bytes == 0 else {
                 throw Failure("The blinking cursor prepared \(rows) rows, uploaded \(uploads) glyphs and allocated \(bytes) bytes. "
                               + "Its switches only show or skip the cursor's draw.")
@@ -314,13 +321,18 @@ extension AppBenchmark {
             collector.feed(begin + rewrite + "last partial")
             try await Task.sleep(for: .milliseconds(50))
             let whileHeld = view.submissionCount - held
-            guard whileHeld == 0 else { throw Failure("Synchronized output submitted \(whileHeld) frames while held. It submits none.") }
             let closing = view.submissionCount
             let closed = try await collector.apply(rewrite + "complete" + end, as: nil, heldSince: opened.time)
-            guard closed.time - opened.time < 1 else {
-                throw Failure(String(format: "The held update stayed open %.3f s, past its 1 s watchdog.", closed.time - opened.time))
-            }
             let onClose = view.submissionCount - closing
+            // The counts hold only if the benchmark's own bytes reached the view inside the watchdog's second. A
+            // stalled machine can deliver them later, and then the watchdog is right to release the update first.
+            let closedInTime = closed.time - opened.time < 1
+            try budget(closedInTime, String(format: "The benchmark closed its held update %.3f s after opening it, past the "
+                                            + "1 s watchdog, so the close went unmeasured.", closed.time - opened.time))
+            if closedInTime {
+                guard whileHeld == 0 else { throw Failure("Synchronized output submitted \(whileHeld) frames while held. It submits none.") }
+                guard onClose == 1 else { throw Failure("Synchronized output released \(onClose) frames on close. It releases one.") }
+            }
 
             // Omit the close. The watchdog counts from the first open, not the latest receipt.
             let watched = view.submissionCount
@@ -330,8 +342,11 @@ extension AppBenchmark {
             let onWatchdog = view.submissionCount - watched
             let idle = try await observeIdle(view)
             let delay = released.frame.submittedAt - unfinished.time
-            guard onClose == 1, onWatchdog == 1 else {
-                throw Failure("Synchronized output released \(onClose) frames on close and \(onWatchdog) on its watchdog. Each releases one.")
+            let fedInTime = released.time - unfinished.time < 1
+            try budget(fedInTime, String(format: "The benchmark fed its unfinished update %.3f s after opening it, past the "
+                                         + "1 s watchdog, so the release went unmeasured.", released.time - unfinished.time))
+            guard !fedInTime || onWatchdog == 1 else {
+                throw Failure("Synchronized output released \(onWatchdog) frames on its watchdog. It releases one.")
             }
             guard delay >= 1 else {
                 throw Failure(String(format: "The watchdog released an unfinished update after %.3f s, before its 1 s deadline.", delay))

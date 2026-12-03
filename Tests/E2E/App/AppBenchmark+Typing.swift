@@ -102,7 +102,8 @@ extension AppBenchmark {
                 return Layout(frame: frame, keyboard: keyboard, grid: view.gridSize, screen: view.snapshot?.size,
                               generation: view.snapshot?.generation, ready: ready)
             }
-            let deadline = CACurrentMediaTime() + 30
+            let start = CACurrentMediaTime()
+            let deadline = start + hangLimit(30)
             var last = layout()
             var unchangedSince = CACurrentMediaTime()
             var checks = 0
@@ -117,13 +118,15 @@ extension AppBenchmark {
                 } else {
                     // A stalled main thread can't stand in for watching the layout hold still.
                     checks += 1
-                    if checks >= 10, now - unchangedSince >= 0.3 { return }
+                    if checks >= 10, now - unchangedSince >= 0.3 {
+                        return try budget(now - start <= 30, String(format: "The layout settled %.1f s after focusing the terminal, past 30 s.", now - start))
+                    }
                 }
                 guard now < deadline else {
                     func describe(_ size: Terminal.Size?) -> String { size.map { "\($0.columns)×\($0.rows)" } ?? "none" }
                     let cursor = view.cursorCellFrameInWindow.map { "\($0.maxY)" } ?? "hidden"
                     let edge = next.keyboard.map { "keyboard top \($0.minY), cursor bottom \(cursor)" } ?? "no keyboard"
-                    throw Failure("The layout didn't settle within 30 s of focusing the terminal: \(edge), "
+                    throw Failure("The layout didn't settle within \(Int(hangLimit(30))) s of focusing the terminal: \(edge), "
                                   + "grid \(describe(next.grid)), screen \(describe(next.screen)).")
                 }
             }
@@ -136,11 +139,13 @@ extension AppBenchmark {
                 // A write that began before the key belongs to the previous one.
                 if let sentAt = writes.latest, sentAt >= keyAt, let shown = view.snapshot,
                    probe.accessibleText.trimmingCharacters(in: .newlines).hasSuffix(typed) {
+                    let seconds = CACurrentMediaTime() - keyAt
+                    try budget(seconds <= 10, String(format: "Key %@ echoed after %.1f s, past 10 s.", String(typed.suffix(1)), seconds))
                     return shown.generation
                 }
-                guard CACurrentMediaTime() < keyAt + 10 else {
+                guard CACurrentMediaTime() < keyAt + hangLimit(10) else {
                     let sent = writes.latest.map { $0 >= keyAt } ?? false
-                    throw Failure("Key \(typed.suffix(1)) \(sent ? "never echoed" : "never left the socket") within 10 s. "
+                    throw Failure("Key \(typed.suffix(1)) \(sent ? "never echoed" : "never left the socket") within \(Int(hangLimit(10))) s. "
                                   + "The screen ends with \(String(probe.accessibleText.suffix(40)).debugDescription).")
                 }
                 try await Task.sleep(for: .milliseconds(2))

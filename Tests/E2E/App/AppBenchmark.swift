@@ -15,7 +15,7 @@ import UIKit
 /// connected.
 /// Counts that break a renderer promise fail the run, and so does a row that leaves the key row's path or a
 /// keyboard motion that doesn't send one resize before the key row starts moving.
-/// Timings are only reported.
+/// Timings are only reported, apart from the few rules a slow machine can miss, which `budget` checks.
 @MainActor
 enum AppBenchmark {
     struct Report: Encodable {
@@ -26,12 +26,33 @@ enum AppBenchmark {
         let drawing: Drawing
         let typing: Typing
         let keyboard: Keyboard?
+        /// The timings that missed their budgets under `--record-timing`.
+        let missedBudgets: [String]
     }
 
-    static func run(in host: E2EHost, size: Terminal.Size, reportURL: URL) async throws {
+    /// Whether a missed budget is recorded rather than failing the run. A hosted runner's three cores measure the
+    /// runner more than Thrush, so the release run passes `--record-timing`, and a Mac or a phone gates on them.
+    private(set) static var recordsTiming = false
+    private(set) static var missedBudgets: [String] = []
+
+    /// Fails the run when a timing misses its budget, or records it under `--record-timing`.
+    static func budget(_ met: Bool, _ miss: @autoclosure () -> String) throws {
+        guard !met else { return }
+        guard recordsTiming else { throw Failure(miss()) }
+        missedBudgets.append(miss())
+        FileHandle.standardOutput.write(Data(("Missed a budget: " + miss() + "\n").utf8))
+    }
+
+    /// How long a wait with this budget runs before it counts as a hang. Under `--record-timing` a wait can run past
+    /// its budget, which it records, up to two minutes.
+    static func hangLimit(_ budget: Double) -> Double { recordsTiming ? max(budget, 120) : budget }
+
+    static func run(in host: E2EHost, size: Terminal.Size, reportURL: URL, recordsTiming: Bool) async throws {
         #if DEBUG
         throw Failure("Build the end-to-end test app in Release to benchmark it.")
         #else
+        self.recordsTiming = recordsTiming
+        missedBudgets = []
         let environment = try Environment()
         let frames = RenderFrameObservations(view: host.view)
         defer { frames.stop() }
@@ -46,7 +67,7 @@ enum AppBenchmark {
         let keyboard: Keyboard? = nil
         #endif
         let report = Report(recordedAt: Date(), environment: environment, columns: size.columns, rows: size.rows,
-                            drawing: drawing, typing: typing, keyboard: keyboard)
+                            drawing: drawing, typing: typing, keyboard: keyboard, missedBudgets: missedBudgets)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
@@ -214,6 +235,7 @@ extension AppBenchmark.Report {
                 })
             lines += keyboard.retries
         }
+        lines += missedBudgets.map { "Missed a budget: " + $0 }
         return lines.joined(separator: "\n")
     }
 

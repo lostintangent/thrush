@@ -40,6 +40,8 @@ struct E2EOptions {
     let keyboard: Bool
     /// Where the app benchmark writes its report.
     let benchmarkURL: URL?
+    /// The app benchmark records a timing it misses rather than failing the run, as on a hosted runner.
+    let recordsTiming: Bool
     let runsWorkflowDriver: Bool
     let showsToolbar: Bool
     /// The toolbar window adds the `.ignoresSafeArea()` apps wrote before the view extended under bars itself.
@@ -77,6 +79,7 @@ struct E2EOptions {
         } else {
             benchmarkURL = nil
         }
+        recordsTiming = arguments.contains("--record-timing")
         keyboard = arguments.contains("--keyboard") || (!arguments.contains("--hide-keyboard") && benchmarkURL == nil)
     }
 
@@ -283,7 +286,7 @@ final class E2EHost: ObservableObject {
             var success = true
             do {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try await AppBenchmark.run(in: self, size: size, reportURL: url)
+                try await AppBenchmark.run(in: self, size: size, reportURL: url, recordsTiming: options.recordsTiming)
             } catch {
                 success = false
                 let message = "Thrush app benchmark failed: \(error)\n"

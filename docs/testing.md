@@ -158,7 +158,7 @@ Dispatch the E2E workflow with no input to run every release test, each on its o
 - On Mac, `spinners`, `text-blink`, `program-colors`, `appearance-reports`, `links`, `voiceover` and `benchmark`.
 - The live workflows on both platforms.
 
-The simulator fails some requests before any of Thrush runs. When it fails to install the app, to launch it ("does not have a process ID" or "Failed to terminate"), to connect the hardware keyboard or to send the app to the background, the runner tries once more inside the step. The job summary, a warning on the run and the test's `checks.json` name every retry. Any other failure, including a Thrush check that fails on a loaded runner, fails the job the first time. A job that failed because a `simctl` call hung past its limit or the Mac's simulator host crashed gets one rerun.
+The simulator fails some requests before any of Thrush runs. When it fails to install the app, to launch it ("does not have a process ID" or "Failed to terminate"), to connect the hardware keyboard or to send the app to the background, the runner tries once more inside the step. The job summary, a warning on the run and the test's `checks.json` name every retry. Any other failure, including a Thrush check that fails on a loaded runner, fails the job the first time. The benchmarks run with `--record-timing`, which records a timing a hosted runner misses instead of failing, and the job summary opens with a table of every timing that missed its local budget. So a red release run means a Thrush bug, and one green run is enough. The exceptions are a `simctl` call that hung past its limit and a crash of the Mac's simulator host, which the job's failure names, and those get one rerun.
 
 ```sh
 gh workflow run e2e.yml

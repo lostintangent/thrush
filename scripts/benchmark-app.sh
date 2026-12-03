@@ -1,14 +1,25 @@
 #!/bin/bash
 # Benchmark drawing and typing in the packaged end-to-end test app, on this Mac or on a fresh iPhone simulator.
 # The app prints its measured values and writes app.json to the output directory, .build/benchmarks by default.
+# --record-timing records a timing that misses its budget instead of failing, as the hosted release run does.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-usage="Usage: scripts/benchmark-app.sh mac|simulator [OUTPUT_DIR]"
+usage="Usage: scripts/benchmark-app.sh mac|simulator [OUTPUT_DIR] [--record-timing]"
 platform=${1:-}
 [[ "$platform" == mac || "$platform" == simulator ]] || { echo "$usage" >&2; exit 2; }
+shift
+directory=.build/benchmarks
+timing=()
+for argument in "$@"; do
+    case "$argument" in
+        --record-timing) timing=(--record-timing) ;;
+        -*) echo "$usage" >&2; exit 2 ;;
+        *) directory=$argument ;;
+    esac
+done
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-mkdir -p "${2:-.build/benchmarks}"
-out=$(cd "${2:-.build/benchmarks}" && pwd)
+mkdir -p "$directory"
+out=$(cd "$directory" && pwd)
 rm -f "$out/app.json" "$out/checks.json"
 # The simulator fails some requests before any of Thrush runs. Each gets one more try, named here and in checks.json.
 retries=()
@@ -105,7 +116,7 @@ wait_for() {
     done
 }
 
-options=(--endpoint "$endpoint" --test prompt)
+options=(--endpoint "$endpoint" --test prompt ${timing[@]+"${timing[@]}"})
 if [[ "$platform" == mac ]]; then
     report="$out/app.json"
     failure="$out/app-error.txt"

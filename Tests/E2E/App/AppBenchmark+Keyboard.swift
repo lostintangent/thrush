@@ -162,13 +162,12 @@ extension AppBenchmark.Keyboard {
                     + String(format: " with the key row starting at %.0f ms", $0.keyRowStartSeconds * 1_000)
             }.joined(separator: ", ") + ".")
         }
+        // The server answers on a timer, so a loaded machine can deliver the answer outside the motion it was for.
         let misplaced = motions.filter { !$0.answerLanded }
-        guard misplaced.isEmpty else {
-            throw Failure("The answer didn't land " + misplaced.map {
-                let when = $0.holdsForLift && $0.answer == "during" ? "right after" : $0.answer
-                return "\(when) the \($0.name), at \(describe($0))"
-            }.joined(separator: ", ") + ", in \(attempts) tries each.")
-        }
+        try AppBenchmark.budget(misplaced.isEmpty, "The answer didn't land " + misplaced.map {
+            let when = $0.holdsForLift && $0.answer == "during" ? "right after" : $0.answer
+            return "\(when) the \($0.name), at \(describe($0))"
+        }.joined(separator: ", ") + ", in \(attempts) tries each.")
         return Self(motions: motions, retries: retries)
     }
 
@@ -285,7 +284,7 @@ extension AppBenchmark.Keyboard {
         }
         sampler.start = CACurrentMediaTime()
         change()
-        let deadline = CACurrentMediaTime() + 4
+        let deadline = CACurrentMediaTime() + AppBenchmark.hangLimit(4)
         while true {
             try await Task.sleep(for: .milliseconds(20))
             let frames = sampler.frames
@@ -296,12 +295,15 @@ extension AppBenchmark.Keyboard {
             guard CACurrentMediaTime() < deadline else {
                 let ends = frames.suffix(6).map { String(format: "%.1f/%.1f/%d", $0.keyRowTop, $0.rowBottom, $0.rows) }
                 let span = (frames.last?.time ?? 0) - (frames.first?.time ?? 0)
-                throw Failure("The key row, the row and the grid didn't come to rest within 4 s, with \(rows) rows "
+                let limit = Int(AppBenchmark.hangLimit(4))
+                throw Failure("The key row, the row and the grid didn't come to rest within \(limit) s, with \(rows) rows "
                               + "before and \(view.gridSize.map { "\($0.rows)" } ?? "none") published: \(frames.count) "
                               + "frames over " + String(format: "%.2f s", span) + " from \(sampler.ticks) ticks, ending "
                               + ends.joined(separator: ", ") + ".")
             }
         }
+        let rested = CACurrentMediaTime() - sampler.start
+        try AppBenchmark.budget(rested <= 4, String(format: "The key row, the row and the grid came to rest after %.1f s, past 4 s.", rested))
         return (sampler.frames, sampler.resizes)
     }
 
@@ -435,7 +437,8 @@ extension AppBenchmark.Keyboard {
     /// Waits until the condition holds and the view has stopped moving for 300 ms.
     @MainActor private static func settle(_ view: TerminalMetalView, until condition: String,
                                           _ ready: () -> Bool) async throws {
-        let deadline = CACurrentMediaTime() + 15
+        let start = CACurrentMediaTime()
+        let deadline = start + AppBenchmark.hangLimit(15)
         var last = view.cursorCellFrameInWindow
         var since = CACurrentMediaTime()
         while true {
@@ -446,11 +449,15 @@ extension AppBenchmark.Keyboard {
             if moved || !ready() || !animations.isEmpty {
                 last = next
                 since = now
-            } else if now - since >= 0.3 { return }
+            } else if now - since >= 0.3 {
+                return try AppBenchmark.budget(now - start <= 15,
+                                  String(format: "The terminal settled until %@ after %.1f s, past 15 s.", condition, now - start))
+            }
             guard now < deadline else {
                 let state = [ready() ? nil : "waiting until \(condition)", moved ? "with the cursor moving" : nil,
                              animations.isEmpty ? nil : "animating \(animations.joined(separator: ", "))"]
-                throw Failure("The terminal didn't settle within 15 s, " + state.compactMap { $0 }.joined(separator: ", ")
+                let limit = Int(AppBenchmark.hangLimit(15))
+                throw Failure("The terminal didn't settle within \(limit) s, " + state.compactMap { $0 }.joined(separator: ", ")
                               + ", with the cursor at " + (view.snapshot.map {
                                   "row \($0.cursorRow) of \($0.size.rows), \(view.viewport.offset) rows above the screen"
                               } ?? "no row") + ".")

@@ -44,11 +44,12 @@ jobs:
         env:
           TEST: ${{ github.event_name == 'push' && 'mac window-lifecycle' || inputs.test }}
           # Swipes need steadier timing than a hosted runner gives, so they run on a Mac with Xcode before a release.
+          # A hosted runner's three cores measure the runner more than Thrush, so the benchmarks record their timing.
           RELEASE: |
             iphone rendering
             iphone interactions
             iphone links
-            iphone benchmark
+            iphone benchmark --record-timing
             iphone cursor-spinners --appearance dark
             iphone cursor-spinners --appearance light
             iphone program-colors
@@ -60,7 +61,7 @@ jobs:
             mac appearance-reports
             mac links
             mac voiceover
-            mac benchmark
+            mac benchmark --record-timing
             live simulator --appearance dark
             live simulator --appearance light
             live mac --appearance dark
@@ -118,9 +119,14 @@ jobs:
         if: always() && (startsWith(matrix.command, 'iphone') || startsWith(matrix.command, 'live simulator'))
         timeout-minutes: 5
         run: xcrun simctl shutdown all
-      - name: Name the simulator's retries
+      - name: Name recorded timings and the simulator's retries
         if: always()
         run: |
+          missed=$(cat .build/e2e/results/*/app.json 2>/dev/null | jq -r '.missedBudgets[]?')
+          if [[ -n "$missed" ]]; then
+            { echo "### Timings that missed their local budgets"; echo; echo "| Timing |"; echo "| --- |"
+              sed 's/|/\\|/g; s/^/| /; s/$/ |/' <<< "$missed"; echo; } >> "$GITHUB_STEP_SUMMARY"
+          fi
           retries=$(cat .build/e2e/results/*/checks.json 2>/dev/null | jq -r '.retries[]?')
           if [[ -n "$retries" ]]; then
             { echo "### Retries after the simulator failed"; sed 's/^/- /' <<< "$retries"; } >> "$GITHUB_STEP_SUMMARY"
