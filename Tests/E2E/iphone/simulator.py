@@ -135,7 +135,7 @@ def simulator_host_crash(out):
     # SimLaunchHost crashes on this queue when a runtime's disk image is unmounted under the phones using it.
     unmounting = "DiskUnmountMonitor" in report.read_text(errors="replace")
     return (f"The Mac's simulator host crashed{' while a runtime disk image was unmounting' if unmounting else ''}"
-            f" and shut down the phone. See crash-reports/{report.name}.")
+            f" under the phone. See crash-reports/{report.name}.")
 
 
 def keep_crash_reports(out, since):
@@ -235,6 +235,9 @@ def disposable_phone(out):
             try:
                 if device_state(device) != "Booted":
                     keep_shutdown_logs(device, out, booted_at)
+                else:
+                    # The app, or the Mac process that runs the phone, can crash while the phone stays booted.
+                    keep_crash_reports(out, booted_at)
             except Exception as error:
                 print(f"Could not keep the simulator's shutdown logs: {error}", file=sys.stderr, flush=True)
             if crash := simulator_host_crash(out):

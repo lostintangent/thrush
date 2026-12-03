@@ -68,10 +68,41 @@ case "$platform $test" in
 esac
 
 out="$PWD/.build/e2e/results/$platform-$test"
-rm -rf "$out"
-mkdir -p "$out"
-if [[ $test == benchmark ]]; then
-    "${run[@]}" "$out" "$@"
-else
-    "${run[@]}" --output "$out" "$@"
+run_test() {
+    rm -rf "$out"
+    mkdir -p "$out"
+    if [[ $test == benchmark ]]; then
+        "${run[@]}" "$out" "$@"
+    else
+        "${run[@]}" --output "$out" "$@"
+    fi
+}
+started=$(mktemp)
+trap 'rm -f "$started"' EXIT
+status=0
+run_test "$@" || status=$?
+
+# SimLaunchHost, the Mac process that runs every booted phone, can crash when the Mac unmounts a runtime disk
+# image under it (Apple's 191574717). A failed phone test whose run left a SimLaunchHost crash report runs once
+# more on a fresh phone. The first attempt and the report stay in first-attempt, and checks.json names the retry.
+if (( status )) && [[ $platform == iphone || "$platform $test" == "live simulator" ]]; then
+    reports=()
+    while IFS= read -r report; do reports+=("$report"); done < <(find "$HOME/Library/Logs/DiagnosticReports" \
+        /Library/Logs/DiagnosticReports -name 'SimLaunchHost*.ips' -newer "$started" 2>/dev/null | sort)
+    if (( ${#reports[@]} )); then
+        first="$out.first-attempt"
+        rm -rf "$first"
+        mv "$out" "$first"
+        mkdir -p "$first/crash-reports"
+        cp "${reports[@]}" "$first/crash-reports/"
+        retry="the Mac's simulator host crashed under the phone, so the test ran again on a fresh phone. See first-attempt/crash-reports/$(basename "${reports[0]}")."
+        echo "Retrying after the simulator failed: $retry"
+        status=0
+        run_test "$@" || status=$?
+        mv "$first" "$out/first-attempt"
+        [[ -f "$out/checks.json" ]] || echo '{}' > "$out/checks.json"
+        jq --arg retry "$retry" '.retries = [$retry] + (.retries // [])' "$out/checks.json" > "$out/checks.json.new"
+        mv "$out/checks.json.new" "$out/checks.json"
+    fi
 fi
+exit $status

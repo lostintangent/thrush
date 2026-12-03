@@ -68,11 +68,12 @@ jobs:
             live mac --appearance dark
             live mac --appearance light
           # Each test's limit in minutes, about twice its slowest passing run, so a hung test fails in its own step
-          # and its job still uploads the evidence and shuts the phone down. A test not listed here gets 40.
+          # and its job still uploads the evidence and shuts the phone down, while a phone test that runs again after
+          # the simulator host crashed still fits. A test not listed here gets 40.
           MINUTES: >-
-            {"iphone interactions": 40, "iphone links": 40, "iphone text-blink": 40, "iphone benchmark": 40,
-            "iphone rendering": 30, "iphone program-colors": 30, "iphone under-bars": 30, "live simulator": 30,
-            "iphone cursor-spinners": 25, "mac voiceover": 20, "mac window-lifecycle": 15, "mac program-colors": 15,
+            {"iphone interactions": 50, "iphone links": 40, "iphone text-blink": 40, "iphone benchmark": 40,
+            "live simulator": 35, "iphone rendering": 30, "iphone program-colors": 30, "iphone under-bars": 30,
+            "iphone cursor-spinners": 30, "mac voiceover": 20, "mac window-lifecycle": 15, "mac program-colors": 15,
             "mac spinners": 10, "mac text-blink": 10, "mac appearance-reports": 10, "mac links": 10,
             "mac benchmark": 10, "live mac": 10}
           # The longest tests, which ask for runners before the rest, so a release with five runners ends soon after
@@ -93,7 +94,7 @@ jobs:
     if: needs.plan.outputs.first != '[]'
     name: ${{ matrix.name }}
     runs-on: xcode-27
-    timeout-minutes: 50
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -107,6 +108,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The hosted Mac registers its watchOS and tvOS 27.0 runtimes twice, from disk images. Minutes into a job it
+      # tears the copies down, and SimLaunchHost, which runs every booted phone, can crash unloading them (Apple's
+      # 191574717). Deleting the copies first lets that teardown finish before a phone boots. iOS runtimes stay.
+      - name: Remove the simulator runtimes registered twice
+        if: startsWith(matrix.command, 'iphone') || startsWith(matrix.command, 'live simulator')
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          twice() {
+            xcrun simctl runtime list -j | jq -r '[to_entries[] | .value + {id: .key}] | group_by(.build)
+              | map(select(length > 1))[][] | select(.platformIdentifier | endswith("iphonesimulator") | not) | .id'
+          }
+          for id in $(twice); do xcrun simctl runtime delete "$id" || true; done
+          for _ in $(seq 60); do
+            if [[ -z "$(twice)" ]] && ! mount | grep -q " on /Library/Developer/CoreSimulator/Volumes/"; then exit 0; fi
+            sleep 3
+          done
+          echo "::warning title=Simulator runtimes::The runtimes registered twice were still being torn down after three minutes."
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
@@ -161,7 +180,7 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.tests != '[]' }}
     name: ${{ matrix.name }}
     runs-on: xcode-27
-    timeout-minutes: 50
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
