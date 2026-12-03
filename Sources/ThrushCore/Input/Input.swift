@@ -214,7 +214,8 @@ extension Terminal {
             let chord = encodeCharacter(character, modifiers: modifiers.subtracting(.alt))
             return chord.isEmpty ? [] : [0x1b] + chord
         }
-        guard let ascii = character.asciiValue else { return [] }
+        guard let scalar = Self.scalar(of: character), scalar.isASCII else { return [] }
+        let ascii = UInt8(scalar.value)
         if modifiers == .control {
             switch ascii {
             case 0x41...0x5a: return [ascii - 0x40]
@@ -226,27 +227,33 @@ extension Terminal {
             default: return []
             }
         }
-        switch character {
-        case "@": return [0]
-        case "_": return [0x1f]
+        switch ascii {
+        case UInt8(ascii: "@"): return [0]
+        case UInt8(ascii: "_"): return [0x1f]
         default: return []
         }
     }
 
     /// The kitty protocol names a character key by its unshifted code. With alternate keys, a chord that
-    /// holds Shift adds the shifted key, and those chords are reported even without disambiguation.
+    /// holds Shift adds the shifted key, and those chords are reported even without disambiguation. Only the
+    /// platform knows its keyboard's layout, so the encoder lowers and shifts only ASCII letters and reports
+    /// any other character as the platform gives it.
     private func keyReport(_ character: Character, modifiers: Input.Modifiers) -> [UInt8]? {
-        func scalar(_ text: String) -> UInt32? {
-            text.unicodeScalars.count == 1 ? text.unicodeScalars.first?.value : nil
-        }
         let flags = keyboard.top
-        guard !flags.isEmpty, let code = scalar(character.lowercased()) else { return nil }
-        var shifted: UInt32?
-        if flags.contains(.alternateKeys), modifiers.contains(.shift),
-           let upper = scalar(character.uppercased()), upper != code {
-            shifted = upper
-        }
+        guard !flags.isEmpty, let scalar = Self.scalar(of: character) else { return nil }
+        let isCapital = (0x41...0x5a).contains(scalar.value)
+        let code = isCapital ? scalar.value | 0x20 : scalar.value
+        let isLetter = (0x61...0x7a).contains(code)
+        let shifted: UInt32? = isLetter && flags.contains(.alternateKeys) && modifiers.contains(.shift)
+            ? code - 0x20 : nil
         guard flags.contains(.disambiguate) || shifted != nil else { return nil }
         return Self.keyReport(code, shifted: shifted, modifiers: modifiers)
+    }
+
+    /// The character's one scalar, read without the Unicode tables that comparing or changing the case of
+    /// characters needs, which the WebAssembly module leaves out.
+    private static func scalar(of character: Character) -> Unicode.Scalar? {
+        let scalars = character.unicodeScalars
+        return scalars.count == 1 ? scalars.first : nil
     }
 }
