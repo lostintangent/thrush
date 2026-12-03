@@ -47,19 +47,22 @@ final class MetalRenderer {
         let glyphUploads: Int
         /// Whether the frame drew any blinking ink.
         let blinks: Bool
-        /// Whether the frame drew the cursor, counting one its blink hides.
+        /// Whether the frame drew the cursor.
         let drewCursor: Bool
+        /// When the picture next changes on its own, as `Drawing.nextDraw` says.
+        let nextDraw: Double?
     }
 
-    /// Encode one frame. Every row, with its cursor, selection and links, sits `part` pixels above its place,
-    /// and the frame draws each row that crosses the canvas less its padding. Blinking ink takes `blinkOpacity`,
-    /// so a blink reuses every cached row. `links` holds each row's found addresses and engaged link, which its
-    /// cells' styles don't carry. Unless `focused`, a block cursor outlines its cell and leaves the glyph's colors.
-    /// The cursor has its own draw, which `blinkHidesCursor` skips, so its blink reuses every row too.
+    /// Encode one frame, which shows at `time` on the media clock. Every row, with its cursor, selection and links,
+    /// sits `part` pixels above its place, and the frame draws each row that crosses the canvas less its padding.
+    /// `links` holds each row's found addresses and engaged link, which its cells' styles don't carry. Unless
+    /// `focused`, a block cursor outlines its cell and leaves the glyph's colors. `RowBuilder.draw` says how
+    /// `blinksCursor` and `reducesMotion` pace the blinks. Blinking ink takes the drawing's opacity and the cursor
+    /// has its own draw, so neither blink builds a row again.
     func encode(snapshot: Terminal.Snapshot?, metrics: GridMetrics, theme: TerminalTheme,
                 pass: MTLRenderPassDescriptor, part: Int = 0, selection: Selection? = nil,
                 links: [RowLinks] = [], showsCursor: Bool = true, focused: Bool = true,
-                blinkOpacity: Float = 1, blinkHidesCursor: Bool = false) throws -> Prepared {
+                time: Double = 0, blinksCursor: Bool = false, reducesMotion: Bool = false) throws -> Prepared {
         guard let target = pass.colorAttachments[0].texture else { throw RendererFailure.missingRenderTarget }
         let viewport = CGSize(width: target.width, height: target.height)
         if atlas?.metrics != metrics {
@@ -71,7 +74,8 @@ final class MetalRenderer {
         let initialPage = atlas.pageGeneration
         let drawing = snapshot.map {
             rows.draw($0, width: target.width, height: target.height, metrics: metrics, theme: theme, part: part,
-                      selection: selection, links: links, showsCursor: showsCursor, focused: focused)
+                      selection: selection, links: links, showsCursor: showsCursor, focused: focused, at: time,
+                      blinksCursor: blinksCursor, reducesMotion: reducesMotion)
         }
         var visible: [(top: Float, geometry: RowGeometry)] = []
         var cursor: RowGeometry?
@@ -123,6 +127,7 @@ final class MetalRenderer {
         let decorations = metrics.decorations
         var line = SIMD4(decorations.thickness, decorations.curl, Float(metrics.advancePixels), 0)
         enc.setFragmentBytes(&line, length: MemoryLayout.size(ofValue: line), index: 0)
+        let blinkOpacity = drawing?.blinkOpacity ?? 1
         func draw(_ batches: [RowGeometry.Batch], top: Float) {
             var params = SIMD4(Float(viewport.width), Float(viewport.height), top, blinkOpacity)
             enc.setVertexBytes(&params, length: MemoryLayout.size(ofValue: params), index: 1)
@@ -138,13 +143,23 @@ final class MetalRenderer {
         }
         // A cell is at most nine quads, well under the 4 KB `setVertexBytes` takes, so the cursor's quads go
         // with its draw and moving it allocates nothing.
-        if let cursor, let top = drawing?.cursor?.top, !blinkHidesCursor, !cursor.quads.isEmpty {
+        if let cursor, let top = drawing?.cursor?.top, !cursor.quads.isEmpty {
             cursor.quads.withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 0) }
             draw(cursor.batches, top: top)
         }
         enc.endEncoding()
         return Prepared(buffer: buffer, rowsPrepared: drawing?.rowsBuilt ?? 0,
                         glyphUploads: atlas.uploadCount - initialUploads, blinks: drawing?.blinks ?? false,
-                        drewCursor: drawing?.cursor != nil)
+                        drewCursor: drawing?.cursor != nil, nextDraw: drawing?.nextDraw)
     }
+
+    /// Shows a blinking cursor and starts its blink again at `time`, as a keystroke does. It returns whether the
+    /// cursor was hidden.
+    func restartCursorBlink(at time: Double) -> Bool { rows.restartCursorBlink(at: time) }
+
+    /// Stops the cursor's blink, so it shows when the view next draws.
+    func stopCursorBlink() { rows.stopCursorBlink() }
+
+    /// When the picture next changes on its own after `time`, as `RowBuilder.nextDraw(after:)` says.
+    func nextDraw(after time: Double) -> Double? { rows.nextDraw(after: time) }
 }

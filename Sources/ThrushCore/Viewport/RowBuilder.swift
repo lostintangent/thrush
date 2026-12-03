@@ -82,6 +82,9 @@ package struct RowBuilder {
     private var metrics: GridMetrics?
     private var size: Terminal.Size?
     private var isAlternate = false
+    private var cursorBlink = CursorBlink()
+    /// Whether the latest drawing's blinking text fades.
+    private var fades = false
 
     package init() {}
 
@@ -104,9 +107,14 @@ package struct RowBuilder {
     /// The drawing of `snapshot` on a canvas `width` × `height` pixels, with every row, its cursor, selection and
     /// links `part` pixels above its place. `links` holds each row's found addresses and engaged link, which its
     /// cells' styles don't carry. Unless `focused`, a block cursor outlines its cell and leaves the glyph's colors.
+    ///
+    /// The drawing shows at `time`, in seconds on the clock the view draws by, which sets blinking text's opacity
+    /// unless the view `reducesMotion`. With `blinksCursor`, a focused cursor blinks unless the program chose a
+    /// steady one.
     package mutating func draw(_ snapshot: Terminal.Snapshot, width: Int, height: Int, metrics: GridMetrics,
                                theme: TerminalTheme, part: Int = 0, selection: Selection? = nil,
-                               links: [RowLinks] = [], showsCursor: Bool = true, focused: Bool = true) -> Drawing {
+                               links: [RowLinks] = [], showsCursor: Bool = true, focused: Bool = true,
+                               at time: Double = 0, blinksCursor: Bool = false, reducesMotion: Bool = false) -> Drawing {
         if self.metrics != metrics {
             reset()
             self.metrics = metrics
@@ -161,43 +169,64 @@ package struct RowBuilder {
             drawing.rowsBuilt += 1
         }
         built = next
-        if showsCursor, snapshot.cursorVisible, drawn.contains(snapshot.cursorRow) {
+        // A pending wrap puts the logical cursor just beyond the right margin.
+        var x = min(snapshot.cursorColumn, columns - 1)
+        let drawsCursor = showsCursor && snapshot.cursorVisible && drawn.contains(snapshot.cursorRow)
+            && x >= 0 && x < count
+        let blinking = drawsCursor && blinksCursor && focused && snapshot.cursorBlink != false
+        // The cursor has its own quads, so its blink builds no row.
+        let hidden = cursorBlink.hides(blinking ? SIMD2(snapshot.cursorColumn, snapshot.cursorRow) : nil, at: time)
+        if drawsCursor, !hidden {
             let row = snapshot.rows[snapshot.cursorRow]
-            // A pending wrap puts the logical cursor just beyond the right margin.
-            var x = min(snapshot.cursorColumn, columns - 1)
-            if x >= 0, x < count {
-                if x > 0, row[x].width == 0, row[x - 1].width == 2 { x -= 1 }
-                var quads = Quads(metrics: metrics)
-                let span = x..<(x + max(1, row[x].width))
-                let left = metrics.x(x)
-                let right = metrics.x(min(count, span.upperBound))
-                let thickness = max(1, Float((2 * metrics.scale).rounded()))
-                let height = Float(metrics.rowHeightPixels)
-                let selected = selection?.columns(in: snapshot.cursorRow, width: count)?.overlaps(span) == true
-                let paint = selected ? Paint.selectionInk : Paint.cursor
-                switch snapshot.cursorShape {
-                case .block where !focused:
-                    let edge = max(1, Float(metrics.scale.rounded()))
-                    quads.fill(x: left, y: 0, width: right - left, height: edge, paint: paint)
-                    quads.fill(x: left, y: height - edge, width: right - left, height: edge, paint: paint)
-                    quads.fill(x: left, y: edge, width: edge, height: height - 2 * edge, paint: paint)
-                    quads.fill(x: right - edge, y: edge, width: edge, height: height - 2 * edge, paint: paint)
-                case .block:
-                    let marks = links.indices.contains(snapshot.cursorRow) ? links[snapshot.cursorRow] : RowLinks()
-                    let cell = row.stored(at: x)
-                    add(cell, of: row, column: x, available: count - x, underCursor: true, selected: selected,
-                        link: mark(row.style(of: cell), column: x, in: marks), to: &quads)
-                case .bar:
-                    quads.fill(x: left, y: 0, width: min(thickness, right - left), height: height, paint: paint)
-                case .underline:
-                    quads.fill(x: left, y: height - thickness, width: right - left, height: thickness, paint: paint)
-                }
-                drawing.cursor = (top: metrics.y(snapshot.cursorRow) - Float(part), quads: quads.list)
+            if x > 0, row[x].width == 0, row[x - 1].width == 2 { x -= 1 }
+            var quads = Quads(metrics: metrics)
+            let span = x..<(x + max(1, row[x].width))
+            let left = metrics.x(x)
+            let right = metrics.x(min(count, span.upperBound))
+            let thickness = max(1, Float((2 * metrics.scale).rounded()))
+            let height = Float(metrics.rowHeightPixels)
+            let selected = selection?.columns(in: snapshot.cursorRow, width: count)?.overlaps(span) == true
+            let paint = selected ? Paint.selectionInk : Paint.cursor
+            switch snapshot.cursorShape {
+            case .block where !focused:
+                let edge = max(1, Float(metrics.scale.rounded()))
+                quads.fill(x: left, y: 0, width: right - left, height: edge, paint: paint)
+                quads.fill(x: left, y: height - edge, width: right - left, height: edge, paint: paint)
+                quads.fill(x: left, y: edge, width: edge, height: height - 2 * edge, paint: paint)
+                quads.fill(x: right - edge, y: edge, width: edge, height: height - 2 * edge, paint: paint)
+            case .block:
+                let marks = links.indices.contains(snapshot.cursorRow) ? links[snapshot.cursorRow] : RowLinks()
+                let cell = row.stored(at: x)
+                add(cell, of: row, column: x, available: count - x, underCursor: true, selected: selected,
+                    link: mark(row.style(of: cell), column: x, in: marks), to: &quads)
+            case .bar:
+                quads.fill(x: left, y: 0, width: min(thickness, right - left), height: height, paint: paint)
+            case .underline:
+                quads.fill(x: left, y: height - thickness, width: right - left, height: thickness, paint: paint)
             }
+            drawing.cursor = (top: metrics.y(snapshot.cursorRow) - Float(part), quads: quads.list)
         }
         drawing.glyphs = firstGlyph..<UInt32(keys.count)
+        fades = drawing.blinks && !reducesMotion
+        if fades { drawing.blinkOpacity = TextBlink.opacity(at: time) }
+        drawing.nextDraw = nextDraw(after: time)
         return drawing
     }
+
+    /// When the picture next changes on its own after `time`: at once during a fade of the latest drawing's
+    /// blinking text, otherwise at its next fade or the cursor's next switch. It's nil when nothing blinks.
+    package func nextDraw(after time: Double) -> Double? {
+        let fade = fades ? TextBlink.nextFade(from: time) : nil
+        guard let cursor = cursorBlink.next(after: time) else { return fade }
+        return min(fade ?? cursor, cursor)
+    }
+
+    /// Shows a blinking cursor and starts its cycle again at `time`, as a keystroke does. It returns whether the
+    /// cursor was hidden, so the view draws again at once.
+    package mutating func restartCursorBlink(at time: Double) -> Bool { cursorBlink.restart(at: time) }
+
+    /// Stops the cursor's blink, so the next drawing starts it shown, as when a hidden view shows again.
+    package mutating func stopCursorBlink() { cursorBlink.stop() }
 
     /// A cell's quads: its background, its glyph, then the lines drawn with its text.
     private mutating func add(_ cell: Terminal.StoredCell, of row: Terminal.Row, column: Int, available: Int,

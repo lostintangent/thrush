@@ -51,7 +51,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     package var reducesMotion = false {
         didSet {
             guard oldValue != reducesMotion else { return }
-            textBlink.stop()
             updateCursorSpinner()
             if showsBlinkingText { invalidateFrame() }
         }
@@ -444,13 +443,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     }
     /// When the first bytes the next frame draws arrived, like an ``Output``'s receipt. A submission clears it.
     private(set) var received: Double?
-    private lazy var synchronizedOutput: SynchronizedOutputGate = {
-        let gate = SynchronizedOutputGate { [weak self] snapshot, receivedAt in
-            self?.accept(snapshot, receivedAt: receivedAt)
-        }
-        gate.setActive(active && window != nil)
-        return gate
-    }()
+    /// Starts inactive, since only a view in a window shows output.
+    private var synchronizedOutput = SynchronizedOutputGate(active: false)
     private var finalFrameRevision: UInt64 = 0
     private var finalFrameWaiter: CheckedContinuation<Void, Never>?
 
@@ -460,7 +454,18 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     }
 
     package func display(_ next: Terminal.Snapshot, receivedAt: CFTimeInterval? = nil) {
-        synchronizedOutput.submit(next, receivedAt: receivedAt, synchronizedOutputID: next.synchronizedOutputID)
+        show(synchronizedOutput.submit(next, receivedAt: receivedAt, at: CACurrentMediaTime()))
+    }
+
+    /// Shows what synchronized output released, and has the pacer wake at the deadline of what it holds.
+    private func show(_ released: SynchronizedOutputGate.Output?) {
+        framePacer.deadline = synchronizedOutput.deadline
+        if let released { accept(released.snapshot, receivedAt: released.receivedAt) }
+    }
+
+    private func forgetSynchronizedOutput() {
+        synchronizedOutput.reset()
+        framePacer.deadline = nil
     }
 
     private func accept(_ next: Terminal.Snapshot, receivedAt: CFTimeInterval?, holdsForLift: Bool = true) {
@@ -477,7 +482,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// Install a replay, retained screen, or new shell without disturbing its native responder.
     package func replaceDisplayedSnapshot(_ next: Terminal.Snapshot, receivedAt: CFTimeInterval?,
                                           keepingPreviousShell: Bool = false) {
-        synchronizedOutput.reset()
+        forgetSynchronizedOutput()
         replace(next, receivedAt: receivedAt, keepingPreviousShell: keepingPreviousShell)
     }
 
@@ -549,7 +554,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// Flush synchronized output and publish the final drawable before dismissing input.
     /// Simulator provides the GPU completion callback in place of a drawable presentation handler.
     func presentFinal(_ next: Terminal.Snapshot) async {
-        synchronizedOutput.reset()
+        forgetSynchronizedOutput()
         accept(next, receivedAt: nil, holdsForLift: false)
         guard window != nil, device != nil else { return }
         finishFinalFrame()
@@ -568,7 +573,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// Clears the displayed screen, selection, scroll position and pending input before displaying a different terminal.
     package func reset() {
         finishFinalFrame()
-        synchronizedOutput.reset()
+        forgetSynchronizedOutput()
         #if os(macOS)
         macInput.invalidateAccessibleText()
         #else
@@ -729,16 +734,13 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private var firstContentStart = CACurrentMediaTime()
     private var firstCompilation: Double?
     private var hasSubmittedContent = false
-    private lazy var textBlink: TextBlink = TextBlink(redraw: { [weak self] in self?.invalidateFrame() },
-                                                      fading: { [weak self] in self?.framePacer.isFading = $0 })
-    private lazy var framePacer: FramePacer = FramePacer(view: self, drawOutput: { [weak self] in self?.draw() },
-                                                         fadeTick: { [weak self] in self?.textBlink.tick(target: $0) })
+    private lazy var framePacer = FramePacer(
+        view: self, drawOutput: { [weak self] in self?.draw() }, redraw: { [weak self] in self?.invalidateFrame() },
+        release: { [weak self] time in
+            guard let self else { return }
+            show(synchronizedOutput.release(at: time))
+        })
     private var showsBlinkingText = false
-    lazy var cursorBlink = CursorBlink(redraw: { [weak self] in self?.invalidateFrame() })
-    /// Whether the cursor blinks: while it takes typing, unless the app, the program or the person holds it steady.
-    var cursorBlinks: Bool { blinksCursor && !prefersNonBlinkingCursor && drawsFocused && snapshot?.cursorBlink != false }
-    /// The column and row where the latest frame drew a blinking cursor, so moving it shows it solid again.
-    private var blinkingCursorAt: SIMD2<Int>?
     var beforeOutputDraw: (() -> Void)?
     private var takingOutput = false
     package var onFrame: ((FrameMeasurement) -> Void)?
@@ -754,15 +756,14 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             #if os(iOS)
             releaseLiftHold(force: true)
             #endif
-            textBlink.stop()
-            cursorBlink.stop()
+            renderer?.stopCursorBlink()
             framePacer.stop()
             // No end event reaches a view outside a window.
             if viewport.isScrolling { updateViewport { $0.endScroll() } }
         } else {
             framePacer.reattach()
         }
-        synchronizedOutput.setActive(active && window != nil)
+        show(synchronizedOutput.setActive(active && window != nil, at: CACurrentMediaTime()))
         updateGeometry()
         updateCursorSpinner()
         invalidateFrame()
@@ -774,15 +775,14 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         guard active != visible else { return }
         active = visible
         updateCursorSpinner()
-        synchronizedOutput.setActive(visible && window != nil)
+        show(synchronizedOutput.setActive(visible && window != nil, at: CACurrentMediaTime()))
         if visible {
             invalidateFrame()
         } else {
             #if os(iOS)
             releaseLiftHold(force: true)
             #endif
-            textBlink.stop()
-            cursorBlink.stop()
+            renderer?.stopCursorBlink()
             framePacer.stop()
             releaseDrawables()
         }
@@ -826,6 +826,18 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #else
         setNeedsDisplay()
         #endif
+    }
+
+    /// Shows a blinking cursor and starts its blink again, as a keystroke does.
+    func restartCursorBlink() {
+        guard active, window != nil, let renderer else { return }
+        let now = framePacer.frameTime
+        if renderer.restartCursorBlink(at: now) {
+            invalidateFrame()
+        } else if !framePacer.changing {
+            // The next switch comes later, and a wake for the old one would draw an unchanged frame.
+            framePacer.nextDraw = renderer.nextDraw(after: now)
+        }
     }
 
     /// Schedules a new frame when MetalKit changes the drawable size.
@@ -872,17 +884,14 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
               let pass = currentRenderPassDescriptor, let drawable = currentDrawable else { return }
         let started = CACurrentMediaTime()
         let (drawn, drawnSelection) = drawnContent
-        let cursorBlinks = self.cursorBlinks
-        let cursor = snapshot.map { SIMD2($0.cursorColumn, $0.cursorRow) }
-        let moved = blinkingCursorAt != nil && blinkingCursorAt != cursor
         do {
             let frame = try renderer.encode(snapshot: drawn, metrics: metrics, theme: resolvedTheme,
                                             pass: pass, part: drawnPart, selection: drawnSelection,
                                             links: drawn.map(drawnLinks) ?? [],
                                             showsCursor: acceptsTerminalInput && cursorSpinner == nil,
-                                            focused: drawsFocused,
-                                            blinkOpacity: reducesMotion ? 1 : textBlink.opacity,
-                                            blinkHidesCursor: cursorBlinks && cursorBlink.hides(moved: moved))
+                                            focused: drawsFocused, time: framePacer.frameTime,
+                                            blinksCursor: blinksCursor && !prefersNonBlinkingCursor,
+                                            reducesMotion: reducesMotion)
             let submitted = CACurrentMediaTime()
             let first = snapshot != nil && !hasSubmittedContent
             if first { hasSubmittedContent = true }
@@ -912,7 +921,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                 }
             }
             dirty = false
-            framePacer.drew()
+            framePacer.drew(next: frame.nextDraw)
             received = nil
             inFlight += 1
             submissionCount += 1
@@ -946,10 +955,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                 frame.buffer.commit()
             }
             showsBlinkingText = frame.blinks
-            textBlink.frameDrawn(blinking: frame.blinks && !reducesMotion)
-            let blinking = cursorBlinks && frame.drewCursor
-            blinkingCursorAt = blinking ? cursor : nil
-            cursorBlink.frameDrawn(blinking: blinking)
         } catch {
             renderer.discardResources()
             NSLog("Thrush Metal frame failed: %@", String(describing: error))

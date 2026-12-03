@@ -6,10 +6,12 @@ private let metrics = GridMetrics(scale: 2, pointSize: 13, lineHeight: 1.3, padd
 private let escape = "\u{1b}["
 
 private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: GridMetrics = metrics,
-                  theme: TerminalTheme = .dark, selection: Selection? = nil) -> Drawing {
+                  theme: TerminalTheme = .dark, selection: Selection? = nil, focused: Bool = true, at time: Double = 0,
+                  blinksCursor: Bool = false, reducesMotion: Bool = false) -> Drawing {
     let canvas = metrics.canvas(for: terminal.snapshot().size)
     return builder.draw(terminal.snapshot(), width: canvas.width, height: canvas.height, metrics: metrics, theme: theme,
-                        selection: selection)
+                        selection: selection, focused: focused, at: time, blinksCursor: blinksCursor,
+                        reducesMotion: reducesMotion)
 }
 
 @Test func theCanvasAGridNeedsFitsThatGridAndNoMore() {
@@ -110,4 +112,120 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
         return
     }
     #expect(box.shapes("╳", width: 9, height: 17).count == 1 && steps.count == 4)
+}
+
+@Test func blinkingTextHoldsSteadyBetweenTwoContinuousFades() {
+    // Sample two cycles at one millisecond, starting at an arbitrary media time.
+    let start = 86_400.123, step = 0.001
+    let samples = (0..<Int(2 * TextBlink.period / step)).map { start + Double($0) * step }
+    var previous = TextBlink.opacity(at: start - step)
+    var fading = 0, shown = 0, hidden = 0
+    for time in samples {
+        let opacity = TextBlink.opacity(at: time)
+        // No visible step between frames, even across a cycle boundary.
+        #expect(abs(opacity - previous) < 0.01, "Jump at \(time)")
+        previous = opacity
+        let next = TextBlink.nextFade(from: time)
+        if next == time {
+            fading += 1
+            continue
+        }
+        // Between fades the frame holds, so the view can sleep until `next`.
+        #expect(opacity == 0 || opacity == 1)
+        #expect(TextBlink.opacity(at: (time + next) / 2) == opacity && TextBlink.opacity(at: next - 1e-6) == opacity)
+        if opacity == 1 { shown += 1 } else { hidden += 1 }
+    }
+    #expect(abs(fading - 800) <= 2 && abs(shown - 1000) <= 2 && abs(hidden - 600) <= 2)
+}
+
+@Test func blinkingTextDrawsHiddenAnywhereInItsHiddenWindowHoweverItGotThere() {
+    var terminal = Terminal(size: .init(columns: 4, rows: 1))
+    _ = terminal.write((escape + "5mH").utf8)
+    let hiddenFrom = TextBlink.shown + TextBlink.fadeOut, hiddenUntil = TextBlink.period - TextBlink.fadeIn
+    var jumping = RowBuilder()
+    for cycle in stride(from: 0, to: 2_000, by: 37) {
+        let start = 86_400 + Double(cycle) * TextBlink.period
+        for offset in [0.001, 0.1, 0.2, 0.299] {
+            let time = start + hiddenFrom + offset
+            var fresh = RowBuilder()
+            let drawing = draw(&fresh, terminal, at: time)
+            #expect(drawing.blinks && drawing.blinkOpacity == 0, "At \(time)")
+            // It sleeps until the fade in.
+            #expect(abs(drawing.nextDraw! - (start + hiddenUntil)) < 1e-6, "At \(time)")
+            // A view that last drew mid-fade, and missed every frame since, still draws it hidden.
+            let fading = draw(&jumping, terminal, at: start + TextBlink.shown + TextBlink.fadeOut / 2)
+            #expect(fading.blinkOpacity > 0 && fading.blinkOpacity < 1 && fading.nextDraw == start + TextBlink.shown + TextBlink.fadeOut / 2)
+            #expect(draw(&jumping, terminal, at: time).blinkOpacity == 0, "At \(time)")
+        }
+    }
+    var steady = RowBuilder()
+    let held = draw(&steady, terminal, at: 86_400 + hiddenFrom + 0.1, reducesMotion: true)
+    #expect(held.blinks && held.blinkOpacity == 1 && held.nextDraw == nil)
+}
+
+@Test func aFocusedCursorBlinksEachHalfSecondAndShowsWhenItMovesOrAKeyGoesToTheProgram() {
+    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    var builder = RowBuilder()
+    func frame(at time: Double) -> Drawing { draw(&builder, terminal, at: time, blinksCursor: true) }
+    let start = 1_000.25, interval = CursorBlink.interval
+    let first = frame(at: start)
+    #expect(first.cursor != nil && first.nextDraw == start + interval)
+    // Between switches the frame holds.
+    #expect(frame(at: start + 0.3).cursor != nil)
+    for time in [start + interval, start + 0.9] {
+        let hidden = frame(at: time)
+        // The blink builds no row.
+        #expect(hidden.cursor == nil && hidden.rowsBuilt == 0 && hidden.nextDraw == start + 2 * interval)
+    }
+    #expect(frame(at: start + 2 * interval).cursor != nil)
+
+    // A keystroke while the cursor hides shows it at once and starts its cycle again.
+    let keystroke = start + 1.6
+    let showed = builder.restartCursorBlink(at: keystroke)
+    #expect(showed)
+    #expect(builder.nextDraw(after: keystroke) == keystroke + interval)
+    #expect(frame(at: keystroke + 0.01).cursor != nil && frame(at: keystroke + interval).cursor == nil)
+    // One while it shows moves the next switch later.
+    let again = keystroke + 1.2
+    let showedAgain = builder.restartCursorBlink(at: again)
+    #expect(!showedAgain)
+    #expect(builder.nextDraw(after: again) == again + interval)
+
+    // Moving the cursor shows it and starts its cycle where it moved.
+    let moved = again + 0.6
+    #expect(frame(at: moved - 0.1).cursor == nil)
+    _ = terminal.write("x".utf8)
+    let after = frame(at: moved)
+    #expect(after.cursor != nil && after.nextDraw == moved + interval)
+
+    // A view that hides stops the blink, so it starts shown when it draws again.
+    builder.stopCursorBlink()
+    let restarted = builder.restartCursorBlink(at: moved)
+    #expect(builder.nextDraw(after: moved) == nil && !restarted)
+    #expect(frame(at: moved + interval).cursor != nil)
+}
+
+@Test func onlyAFocusedCursorThatTheProgramLeftBlinkingBlinks() {
+    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    func blinks(focused: Bool = true, blinksCursor: Bool = true) -> Bool {
+        var builder = RowBuilder()
+        let first = draw(&builder, terminal, focused: focused, at: 0, blinksCursor: blinksCursor)
+        let later = draw(&builder, terminal, focused: focused, at: CursorBlink.interval, blinksCursor: blinksCursor)
+        #expect(first.cursor != nil)
+        #expect((first.nextDraw != nil) == (later.cursor == nil))
+        return later.cursor == nil
+    }
+    #expect(blinks() && !blinks(blinksCursor: false))
+    // An unfocused view outlines the cursor and holds it steady.
+    #expect(!blinks(focused: false))
+    // Only a steady DECSCUSR style holds it, and turning off DECSET 12 leaves the view's choice.
+    for (bytes, expected) in [("?12l", true), ("2 q", false), ("1 q", true), ("4 q", false), ("6 q", false), ("0 q", true)] {
+        _ = terminal.write((escape + bytes).utf8)
+        #expect(blinks() == expected, "\(bytes)")
+    }
+    // A cursor the program hides doesn't blink either.
+    _ = terminal.write((escape + "?25l").utf8)
+    var builder = RowBuilder()
+    _ = draw(&builder, terminal, at: 0, blinksCursor: true)
+    #expect(builder.nextDraw(after: 0) == nil)
 }

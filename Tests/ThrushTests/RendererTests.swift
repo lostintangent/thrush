@@ -59,7 +59,8 @@ private struct OffscreenTerminal {
 
     func draw(_ snapshot: Terminal.Snapshot, theme: TerminalTheme, metrics: GridMetrics = .init(scale: 2),
               width: Int = Probe.canvasWidth, part: Int = 0, selection: Selection? = nil, links: [RowLinks] = [], showsCursor: Bool = true,
-              focused: Bool = true, blinkOpacity: Float = 1, blinkHidesCursor: Bool = false) throws -> Pixels {
+              focused: Bool = true, at time: Double = 0, blinksCursor: Bool = false,
+              reducesMotion: Bool = false) throws -> Pixels {
         view.theme = theme
         let height = Probe.canvasHeight
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width,
@@ -75,8 +76,8 @@ private struct OffscreenTerminal {
         attachment.clearColor = view.clearColor
         let frame = try renderer.encode(snapshot: snapshot, metrics: metrics, theme: view.resolvedTheme,
                                         pass: pass, part: part, selection: selection, links: links,
-                                        showsCursor: showsCursor, focused: focused, blinkOpacity: blinkOpacity,
-                                        blinkHidesCursor: blinkHidesCursor)
+                                        showsCursor: showsCursor, focused: focused, time: time,
+                                        blinksCursor: blinksCursor, reducesMotion: reducesMotion)
 
         let size = width * height * 4
         let memory = try #require(device.makeBuffer(length: size, options: .storageModeShared))
@@ -700,14 +701,16 @@ func blinkingInkFadesOverSteadyCellsWithoutRebuildingRows() async throws {
     #expect(shown.colors(in: 0..<1).contains(0xe3eaf0))
     #expect(shown[underline.x, underline.y] == 0xe3eaf0)
 
-    let hidden = try host.draw(snapshot, theme: .dark, blinkOpacity: 0)
+    // Midway through the hidden part of its cycle.
+    let hidden = try host.draw(snapshot, theme: .dark, at: 0.85)
     #expect(hidden.rowsPrepared == 0 && hidden.uploads == 0)
     #expect(hidden.colors(in: 0..<1) == [0xe28282])
     #expect(hidden.colors(in: 1..<2) == shown.colors(in: 1..<2))
     // The cursor keeps the cell being edited legible.
     #expect(hidden.colors(in: 2..<3) == shown.colors(in: 2..<3))
 
-    let half = try host.draw(snapshot, theme: .dark, blinkOpacity: 0.5)
+    // Midway through its fade out.
+    let half = try host.draw(snapshot, theme: .dark, at: 0.6)
     let blend = half[underline.x, underline.y]
     let channels = [blend >> 16, blend >> 8 & 255, blend & 255].map(Int.init)
     #expect(zip(channels, [226, 182, 185]).allSatisfy { abs($0 - $1) <= 1 }, "Measured \(channels)")
@@ -734,104 +737,18 @@ func blinkingCursorHidesInItsOwnDrawWithoutRebuildingRows() async throws {
     _ = terminal.write(("HH" + escape + "1;1H").utf8)
     let snapshot = terminal.snapshot()
     let bare = try host.draw(snapshot, theme: .dark, showsCursor: false)
-    let shown = try host.draw(snapshot, theme: .dark)
+    let shown = try host.draw(snapshot, theme: .dark, at: 0, blinksCursor: true)
     #expect(shown.drewCursor && shown.colors(in: 0..<1).contains(0xfd9a01))
 
-    // A hidden cursor still counts as drawn, so the view keeps pacing its blink.
-    let hidden = try host.draw(snapshot, theme: .dark, blinkHidesCursor: true)
-    #expect(hidden.drewCursor && hidden.rowsPrepared == 0 && hidden.uploads == 0)
+    let hidden = try host.draw(snapshot, theme: .dark, at: CursorBlink.interval, blinksCursor: true)
+    #expect(!hidden.drewCursor && hidden.rowsPrepared == 0 && hidden.uploads == 0)
     #expect(hidden.colors(in: 0..<2) == bare.colors(in: 0..<2))
-    let outline = try host.draw(snapshot, theme: .dark, focused: false, blinkHidesCursor: true)
-    #expect(outline.colors(in: 0..<1) == bare.colors(in: 0..<1))
+    // An unfocused view holds its outline steady.
+    let outline = try host.draw(snapshot, theme: .dark, focused: false, at: CursorBlink.interval, blinksCursor: true)
+    #expect(outline.drewCursor && outline.colors(in: 0..<1).contains(0xfd9a01))
 
     _ = terminal.write((escape + "?25l").utf8)
     #expect(try !host.draw(terminal.snapshot(), theme: .dark).drewCursor)
-}
-
-@MainActor @Test func cursorBlinkSwitchesEachHalfSecondAndShowsOnAKeystroke() async throws {
-    final class Frames {
-        weak var pacer: CursorBlink?
-        var hidden: [Bool] = [], times: [Double] = []
-    }
-    let frames = Frames()
-    let pacer = CursorBlink {
-        frames.hidden.append(frames.pacer!.hides(moved: false))
-        frames.times.append(CACurrentMediaTime())
-        // A keystroke lands as the third switch hides the cursor.
-        if frames.hidden.count == 3 { frames.pacer!.restart() }
-    }
-    frames.pacer = pacer
-    let start = CACurrentMediaTime()
-    pacer.frameDrawn(blinking: true)
-    #expect(!pacer.hides(moved: false))
-    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-    while frames.hidden.count < 5 {
-        try #require(ContinuousClock.now < deadline, "The cursor drew \(frames.hidden) by the deadline.")
-        try await Task.sleep(for: .milliseconds(5))
-    }
-    // A move shows the cursor too.
-    #expect(!pacer.hides(moved: true))
-    pacer.stop()
-    let stopped = frames.hidden.count
-
-    // One frame for each switch, none early. The keystroke shows the cursor at once, and the next switch waits
-    // a whole half second.
-    #expect(frames.hidden.prefix(5) == [true, false, true, false, true])
-    for (switches, time) in frames.times.prefix(3).enumerated() {
-        #expect(time - start >= Double(switches + 1) * CursorBlink.interval, "Switch \(switches + 1) drew at \(time - start) s")
-    }
-    #expect(frames.times[4] - frames.times[3] >= CursorBlink.interval)
-
-    try await Task.sleep(for: .seconds(CursorBlink.interval + 0.1))
-    #expect(frames.hidden.count == stopped && !pacer.isRunning)
-}
-
-@MainActor @Test func cursorBlinksWhileItTakesTypingUntilSomethingHoldsItSteady() {
-    let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 370))
-    let window = mountTestView(view)
-    defer { withExtendedLifetime(window) {} }
-    var terminal = Terminal(size: .init(columns: 40, rows: 10))
-    view.display(terminal)
-    // A bare view holds its cursor steady. TerminalView turns the blink on.
-    #expect(!view.cursorBlinks)
-    view.blinksCursor = true
-    view.prefersNonBlinkingCursor = false
-    #expect(view.cursorBlinks)
-    // Only a steady DECSCUSR style holds it, and turning off DECSET 12 leaves the app's choice.
-    for (bytes, blinks) in [("?12l", true), ("2 q", false), ("1 q", true), ("4 q", false), ("6 q", false), ("0 q", true)] {
-        _ = terminal.write((escape + bytes).utf8)
-        view.display(terminal)
-        #expect(view.cursorBlinks == blinks, "\(bytes)")
-    }
-    view.prefersNonBlinkingCursor = true
-    #expect(!view.cursorBlinks)
-    view.prefersNonBlinkingCursor = false
-    view.drawsFocused = false
-    #expect(!view.cursorBlinks)
-}
-
-@Test func blinkingTextHoldsSteadyBetweenTwoContinuousFades() {
-    // Sample two cycles at one millisecond, starting at an arbitrary media time.
-    let start = 86_400.123, step = 0.001
-    let samples = (0..<Int(2 * TextBlink.period / step)).map { start + Double($0) * step }
-    var previous = TextBlink.opacity(at: start - step)
-    var fading = 0, shown = 0, hidden = 0
-    for time in samples {
-        let opacity = TextBlink.opacity(at: time)
-        // No visible step between frames, even across a cycle boundary.
-        #expect(abs(opacity - previous) < 0.01, "Jump at \(time)")
-        previous = opacity
-        let next = TextBlink.nextFade(from: time)
-        if next == time {
-            fading += 1
-            continue
-        }
-        // Between fades the frame holds, so the view can sleep until `next`.
-        #expect(opacity == 0 || opacity == 1)
-        #expect(TextBlink.opacity(at: (time + next) / 2) == opacity && TextBlink.opacity(at: next - 1e-6) == opacity)
-        if opacity == 1 { shown += 1 } else { hidden += 1 }
-    }
-    #expect(abs(fading - 800) <= 2 && abs(shown - 1000) <= 2 && abs(hidden - 600) <= 2)
 }
 
 @Test func outputDrawsOncePerRefreshAfterItsWritesPause() {

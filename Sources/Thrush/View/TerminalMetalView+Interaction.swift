@@ -42,7 +42,7 @@ extension TerminalMetalView {
         guard acceptsTerminalInput else { return }
         updateViewport { $0.scrollToLatest() }
         selection = nil
-        cursorBlink.restart()
+        restartCursorBlink()
         onInput?(input)
     }
 

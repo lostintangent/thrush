@@ -11,7 +11,8 @@ package struct Drawing {
 
     /// The rows that draw anything, top to bottom.
     package var rows: [Row] = []
-    /// The cursor's quads and its row's top. They draw on their own, so a moving or blinking cursor builds no row.
+    /// The cursor's quads and its row's top, while it shows. They draw on their own, so a moving or blinking cursor
+    /// builds no row.
     package var cursor: (top: Float, quads: [Quad])?
     /// The color table, when it changed since the last drawing: 256 indexed colors, then the foreground,
     /// background, cursor, cursor ink, selection and selection ink, as `Paint` numbers them.
@@ -23,6 +24,12 @@ package struct Drawing {
     package var clip: Range<Int>
     /// Whether any row shows blinking ink.
     package var blinks = false
+    /// The opacity blinking ink takes, from 1 while it shows to 0 while it's hidden.
+    package var blinkOpacity: Float = 1
+    /// When the picture next changes on its own, at the next fade of blinking text or switch of the cursor's blink,
+    /// on the clock the drawing's time came from. A time no later than the drawing's own means it changes at every
+    /// refresh, as during a fade. It's nil when nothing blinks.
+    package var nextDraw: Double?
     /// How many rows this drawing built rather than took from earlier ones.
     package var rowsBuilt = 0
 }

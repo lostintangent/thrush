@@ -131,14 +131,12 @@ import UIKit
     let canvas = try #require(metalView.superview?.superview as? CanvasView)
     canvas.sceneLifecycleChanged(UIScene.didActivateNotification)
     try await waitFor("the live shell") { metalView.acceptsTerminalInput }
-    #expect(metalView.blinksCursor && !metalView.drawsFocused && !metalView.cursorBlinks)
+    #expect(metalView.blinksCursor && !metalView.drawsFocused)
 
     try #require(metalView.focusInput())
     try await waitFor("the focused cursor") { metalView.drawsFocused }
-    #expect(metalView.cursorBlinks)
     _ = metalView.phoneInput.resignFirstResponder()
     try await waitFor("the hollow cursor") { !metalView.drawsFocused }
-    #expect(!metalView.cursorBlinks)
     try await session.close()
 }
 #endif
