@@ -84,15 +84,21 @@ The table gives p50 and p95 over 25 passes after three warmups, and the fewest i
 
 ## Dragging a selection
 
-A drag asks the viewport for the word under the pointer at every move and draws whenever the selection changes. The runner double-clicks the first word of the 200 × 60 build log above and drags by word to its last cell, through every eighth column of every row, 1,501 moves in all. Each pass must select the first word, then the whole log, and a move's drawing must rebuild no more than the row the selection's head left and the one it reached. The table gives p50 and p95 for one move with its drawing, over every move of 10 passes after two warmups. These come from the commit that added the drag, on the Mac above with a one-minute load near 7, so the times are rough.
+A drag moves the selection's head to what's under the pointer or finger at every move and draws whenever the selection changes. Both gestures cross the 200 × 60 build log above through every eighth column of every row, 1,501 moves each way, and the table gives p50 and p95 for one move with its drawing, over every move of 10 passes after two warmups.
 
-| Grid | Moves | Drawn | Most rows built | Move p50 (µs) | Move p95 (µs) |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 200 × 60 | 1,501 | 757 | 2 | 51.542 | 59.250 |
+- **Double click** selects the log's first word and drags by word to its last cell, asking the viewport for the word under the pointer at every move. Each pass must select the first word, then the whole log, and a move's drawing must rebuild no more than the row the selection's head left and the one it reached.
+- **Long press** holds the first word with history full and drags by cell to the last cell, while the program prints a line each time the finger reaches another row. Each line drops history's oldest row, so the press moves up with its word. Then the selection's end handle drags back to the first cell. The press must keep its word through all 59 lines, and a move must rebuild no more than the three rows a head crosses when output moves it up before the finger reaches the next row.
+
+The double click's times come from the commit that added it, on the Mac above with a one-minute load near 7, and the long press's from the commit that added it, with a one-minute load near 700, so the times are rough.
+
+| Gesture | Grid | Moves | Drawn | Most rows built | Move p50 (µs) | Move p95 (µs) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Double click | 200 × 60 | 1,501 | 757 | 2 | 51.542 | 59.250 |
+| Long press | 200 × 60 | 3,002 | 3,000 | 3 | 28.500 | 48.083 |
 
 ## Run the benchmark
 
-From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag by word doesn't select the whole log or rebuilds rows its selection didn't change.
+From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection didn't change.
 
 To record a result, build the Release executable once and collect five consecutive runs.
 

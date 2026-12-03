@@ -95,9 +95,11 @@ struct DrawingTiming: Encodable {
     }
 
     /// A build log whose lines each wrap once and name the runs, pull requests and docs they come from as plain
-    /// URLs, one of them across the wrap. Returns the terminal and how many URLs it printed.
-    static func linkedLog(_ grid: BenchmarkGrid) -> (Terminal, urls: Int) {
+    /// URLs, one of them across the wrap. With `fullHistory`, blank lines fill history first. Returns the terminal and
+    /// how many URLs it printed.
+    static func linkedLog(_ grid: BenchmarkGrid, fullHistory: Bool = false) -> (Terminal, urls: Int) {
         var terminal = Terminal(size: grid.size)
+        if fullHistory { _ = terminal.write(Array(String(repeating: "\r\n", count: 1_000 + grid.rows).utf8)) }
         var output = "", urls = 0
         for line in 0..<(grid.rows / 2) {
             let words = [

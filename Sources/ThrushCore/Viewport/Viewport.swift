@@ -67,6 +67,8 @@ package struct Viewport {
     var lastReport: Terminal.Input.Pointer?
     /// The left button's press the reader keeps, from press to release.
     var press: Press?
+    /// The link a menu holds, and whether the menu lifted its cells.
+    var menuLink: (number: UInt32, lifted: Bool)?
 
     package init(lifts: Bool = false, opens: @escaping (Terminal.Link) -> Bool = { _ in true }) {
         self.lifts = lifts
@@ -178,6 +180,14 @@ package struct Viewport {
             if discarded > 0 { shiftPress(by: -discarded) }
         }
         restore(place, at: row, holdingPlace: holds, from: old)
+    }
+
+    /// The lift that showing `next` would leave, through ``display(_:)``, or ``replace(_:keepingPreviousShell:)`` if
+    /// `replacing`. A host animating the lift holds content that would lower it until the animation ends.
+    package func liftAfter(_ next: Terminal.Snapshot, replacing: Bool = false, keepingPreviousShell: Bool = false) -> Int {
+        var after = self
+        if replacing { after.replace(next, keepingPreviousShell: keepingPreviousShell) } else { after.display(next) }
+        return after.lift
     }
 
     package mutating func replace(_ next: Terminal.Snapshot, keepingPreviousShell: Bool = false) {
@@ -307,10 +317,12 @@ package struct Viewport {
     }
 
     /// The other screen, or a reset one, replaces the content and your place with it, so any scroll ends and the view
-    /// goes to the latest from its top. The selection, the press and the engaged link were in the content.
+    /// goes to the latest from its top. The selection, the press, the engaged link and the link a menu holds were in
+    /// the content.
     private mutating func switchScreen(to next: Terminal.Snapshot) {
         source = next
         selection = nil
+        menuLink = nil
         endPress()
         engagedLink = nil
         unpassed = 0

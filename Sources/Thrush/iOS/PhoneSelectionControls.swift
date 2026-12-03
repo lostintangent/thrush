@@ -48,43 +48,35 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
 
     func update() {
         guard active else { return }
-        guard let selection = metalView.selection, let snapshot = metalView.snapshot else {
+        guard let selection = metalView.selection else {
             active = false
             visibleButtons.forEach { $0.isHidden = true }
             dismissMenu()
             return
         }
-        var first = (selection.anchorRow, selection.anchorColumn)
-        var last = (selection.headRow, selection.headColumn)
-        if last < first { swap(&first, &last) }
+        let edges = metalView.viewport.selectionEdges()
         // Rows clip at the canvas's padding, and so do the handles that mark them.
         let clipTop = metalView.superview.map { scrollView.convert($0.bounds, from: $0).minY } ?? -.infinity
         for (index, target) in visibleButtons.enumerated() {
-            let (row, col) = index == 0 ? first : last
-            guard snapshot.rows.indices.contains(row), (0..<snapshot.size.columns).contains(col) else {
+            guard let pixels = index == 0 ? edges.start : edges.end else {
                 target.isHidden = true
                 continue
             }
-            let line = snapshot.rows[row]
-            var column = col
-            if column > 0, line[column - 1].width == 2 { column -= 1 }
-            let boundary = index == 0 ? column : min(snapshot.size.columns, column + max(1, line[column].width))
             // The handles sit in the scroll view, which the terminal's lift doesn't move, and mark cells in the terminal.
-            let cells = metalView.cellRect(row: row, column: min(boundary, snapshot.size.columns - 1))
-            let cell = scrollView.convert(cells, from: metalView)
-            guard cell.midY >= clipTop else {
+            let scale = metalView.metrics?.scale ?? 1
+            let edge = scrollView.convert(CGRect(x: pixels.x / scale, y: pixels.top / scale, width: 0,
+                                                 height: (pixels.bottom - pixels.top) / scale), from: metalView)
+            guard edge.midY >= clipTop else {
                 target.isHidden = true
                 continue
             }
-            let x = boundary == snapshot.size.columns ? cell.maxX : cell.minX
-            let edge = CGRect(x: x, y: cell.minY, width: 0, height: cell.height)
             let handle = handles[index]
             let frame = handle.preferredFrame(for: edge)
             let hit = CGRect(x: frame.midX - 22, y: frame.midY - 22, width: 44, height: 44)
             target.isHidden = false
             target.frame = hit
             handle.frame = frame.offsetBy(dx: -hit.minX, dy: -hit.minY)
-            target.edge = CGPoint(x: x, y: cell.midY)
+            target.edge = CGPoint(x: edge.minX, y: edge.midY)
         }
         if menuVisible {
             menu.updateVisibleMenuPosition(animated: false)
@@ -102,17 +94,9 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
             movingStart = target === visibleButtons.first
             dragOffset = CGPoint(x: target.edge.x - point.x, y: target.edge.y - point.y)
         case .changed, .ended:
-            var edge = CGPoint(x: point.x + dragOffset.x, y: point.y + dragOffset.y)
-            // The trailing handle is an insertion boundary immediately after the last cell.
-            if !movingStart { edge.x -= 0.5 }
-            guard let selection = metalView.selection, let cell = metalView.cell(at: scrollView.convert(edge, to: metalView)) else { break }
-            var low = (selection.anchorRow, selection.anchorColumn)
-            var high = (selection.headRow, selection.headColumn)
-            if high < low { swap(&low, &high) }
-            let fixed = movingStart ? high : low
-            movingStart = cell == fixed ? movingStart : cell < fixed
-            metalView.selection = .init(anchorRow: fixed.0, anchorColumn: fixed.1,
-                                       headRow: cell.row, headColumn: cell.column)
+            let edge = CGPoint(x: point.x + dragOffset.x, y: point.y + dragOffset.y)
+            let pixel = metalView.pixel(scrollView.convert(edge, to: metalView))
+            movingStart = metalView.updateViewport { [movingStart] in $0.moveSelectionEnd(movingStart: movingStart, to: pixel) }
         default: break
         }
         if gesture.state == .ended { showMenu() }
@@ -146,14 +130,11 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
     }
 
     private var selectedRect: CGRect? {
-        guard let selection = metalView.selection, let snapshot = metalView.snapshot else { return nil }
-        var rect = CGRect.null
-        for row in snapshot.rows.indices {
-            guard let columns = selection.columns(in: row, width: snapshot.size.columns) else { continue }
-            rect = rect.union(metalView.cellRect(row: row, column: columns.lowerBound))
-                .union(metalView.cellRect(row: row, column: columns.upperBound - 1))
-        }
-        return rect.isNull ? nil : scrollView.convert(rect, from: metalView).intersection(scrollView.bounds)
+        guard let bounds = metalView.viewport.selectedBounds() else { return nil }
+        let scale = metalView.metrics?.scale ?? 1
+        let rect = CGRect(x: bounds.left / scale, y: bounds.top / scale, width: (bounds.right - bounds.left) / scale,
+                          height: (bounds.bottom - bounds.top) / scale)
+        return scrollView.convert(rect, from: metalView).intersection(scrollView.bounds)
     }
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {
@@ -169,8 +150,9 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
             })
             actions.append(UIAction(title: "Select Line", image: UIImage(systemName: "text.line.first.and.arrowtriangle.forward"),
                                     attributes: .keepsMenuPresented) { [weak self] _ in
-                guard let self, let selection = metalView.selection else { return }
-                metalView.selectLine(row: selection.headRow)
+                self?.metalView.updateViewport { viewport in
+                    if let selection = viewport.selection { viewport.selectLine(throughAbsoluteRow: selection.headRow) }
+                }
             })
         }
         if metalView.acceptsTerminalInput && UIPasteboard.general.hasStrings {

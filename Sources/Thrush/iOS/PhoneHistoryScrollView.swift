@@ -21,7 +21,6 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     private var syncing = false
     private var lastTheme: TerminalTheme?
     private var reducedTransparency: Bool?
-    private var pressAnchor: Selection?
     /// Whether a displaced terminal's last trackpad or mouse press ended as a click, which reclaims its session once
     /// no second click follows.
     private var displacedPointerClick = false
@@ -46,11 +45,8 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     private var panStart: CGFloat = 0
     private weak var pressGesture: UILongPressGestureRecognizer?
     private weak var mouseGesture: TerminalPointerGesture?
-    /// The link under a finger since it touched down, which stays pressed while the finger stays on it.
-    private var touchedLink: UInt32?
-    /// The link whose menu is up. A tapped link stays pressed until its menu starts to close, and a link a long
-    /// press lifts into its context menu stays out of the grid until the menu has closed.
-    private var menuLink: UInt32?
+    /// Whether a finger pressed the link it touched down on, which stays pressed while the finger stays on it.
+    private var fingerPressesLink = false
     /// The copy of a link lifted into its menu, which returns to the link's cells as the menu closes.
     private var liftedLink: (number: UInt32, preview: UITargetedPreview)?
     /// The link the Links rotor last moved to. A rotor result holds its element weakly.
@@ -61,7 +57,6 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         let anchor = LinkMenuAnchor()
         anchor.showsMenuAsPrimaryAction = true
         anchor.isAccessibilityElement = false
-        anchor.menuWillClose = { [weak self] in self?.releaseMenuLink() }
         insertSubview(anchor, belowSubview: scroll)
         return anchor
     }()
@@ -319,9 +314,9 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     /// A pan begins a scroll in the direction of its first travel, or joins the glide it stopped. A program
     /// scrolls where the pan began, as a wheel would there.
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
-        if touchedLink != nil {
-            touchedLink = nil
-            metalView.engagedLink = nil
+        if fingerPressesLink {
+            fingerPressesLink = false
+            metalView.updateViewport { $0.endPress() }
         }
         let pan = scrollView.panGestureRecognizer
         let flags = pan.modifierFlags
@@ -445,9 +440,8 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
 
     @objc func tapped(_ gesture: UITapGestureRecognizer) {
         let point = gesture.location(in: metalView)
-        let cell = metalView.cell(at: point)
-        if let cell, !metalView.isPointerReporting, let range = metalView.selection, let width = metalView.snapshot?.size.columns,
-           range.columns(in: cell.row, width: width)?.contains(cell.column) == true {
+        let pixel = metalView.pixel(point)
+        if !metalView.isPointerReporting, metalView.viewport.isSelected(at: pixel) {
             selectionControls.beginSelection()
             selectionControls.showMenu()
             return
@@ -456,41 +450,30 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         if !metalView.isPointerReporting, let hit = metalView.link(at: point) { return activate(hit, at: point) }
         if gesture.modifierFlags.intersection([.shift, .alternate, .command, .control]).isEmpty,
            metalView.tapDisplacedGrid() { return }
-        guard cell != nil else { return }
+        guard metalView.cell(at: point) != nil else { return }
         selectionControls.dismissMenu()
         metalView.selection = nil
         _ = metalView.focusInput()
         guard metalView.isPointerReporting else { return }
-        let pixel = metalView.pixel(point)
         metalView.pointer { $0.press(.left, clicks: 1, modifiers: [], linkModifier: false, at: pixel) }
         metalView.pointer { $0.release(.left, modifiers: [], linkModifier: false, at: pixel) }
     }
 
+    /// A long press selects the word under the finger, and a drag extends it by cell either side of the word.
     @objc private func longPressed(_ gesture: UILongPressGestureRecognizer) {
-        let point = gesture.location(in: metalView)
+        let pixel = metalView.pixel(gesture.location(in: metalView))
         switch gesture.state {
         case .began:
-            guard let cell = metalView.cell(at: point) else { return }
+            guard metalView.updateViewport({ $0.pressWord(at: pixel) }) else { return }
             selectionControls.beginSelection()
-            metalView.selectWord(row: cell.row, column: cell.column)
-            pressAnchor = metalView.selection
             UISelectionFeedbackGenerator(view: self).selectionChanged()
         case .changed:
-            guard let range = pressAnchor, let cell = metalView.cell(at: point) else { return }
-            let start = (range.anchorRow, range.anchorColumn)
-            let end = (range.headRow, range.headColumn)
-            if cell < start {
-                metalView.selection = .init(anchorRow: end.0, anchorColumn: end.1, headRow: cell.row, headColumn: cell.column)
-            } else if cell > end {
-                metalView.selection = .init(anchorRow: start.0, anchorColumn: start.1, headRow: cell.row, headColumn: cell.column)
-            } else {
-                metalView.selection = range
-            }
+            metalView.pointer { $0.drag(.left, modifiers: [], at: pixel) }
         case .ended:
-            pressAnchor = nil
+            metalView.updateViewport { $0.endPress() }
             selectionControls.showMenu()
         case .cancelled, .failed:
-            pressAnchor = nil
+            metalView.updateViewport { $0.endPress() }
         default: break
         }
     }
@@ -512,9 +495,8 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
             case .report:
                 _ = metalView.focusInput()
             case .menu:
-                if metalView.selection == nil, let cell = metalView.cell(at: point) {
+                if metalView.selection == nil, metalView.updateViewport({ $0.selectWord(at: pixel) }) {
                     selectionControls.beginSelection()
-                    metalView.selectWord(row: cell.row, column: cell.column)
                 }
                 selectionControls.showMenu()
             case .select:
@@ -558,7 +540,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         let flags = gesture.modifierFlags
         let hovering = gesture.state == .began || gesture.state == .changed
         // A click that holds a link down keeps it as the hover ends.
-        if touchedLink == nil, menuLink == nil, hovering || metalView.engagedLink?.pressed != true {
+        if hovering || metalView.engagedLink?.pressed != true {
             metalView.updateViewport {
                 $0.engageLink(at: hovering ? pixel : nil, linkModifier: flags.contains(.command))
             }
@@ -606,23 +588,21 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         anchor.opensUp = rect.minY - bounds.minY > bounds.maxY - rect.maxY
         anchor.frame = rect.offsetBy(dx: 0, dy: anchor.opensUp ? -rect.height : rect.height)
         anchor.menu = menu(for: hit.link, at: rect)
+        anchor.menuWillClose = { [weak self] in self?.releaseMenuLink(hit.number) }
         // The link stays pressed under its menu, as it was under the finger.
-        menuLink = hit.number
-        metalView.engagedLink = .init(number: hit.number, pressed: true)
+        metalView.updateViewport { $0.holdLink(hit.number) }
         // UIKit places the menu from the anchor's frame as of the last commit, so it opens a turn later,
         // if the terminal is still on screen. A menu that doesn't open lets the link go.
         DispatchQueue.main.async { [weak self] in
             if anchor.window != nil { anchor.performPrimaryAction() }
-            if !anchor.isMenuUp { self?.releaseMenuLink() }
+            if !anchor.isMenuUp { self?.releaseMenuLink(hit.number) }
         }
     }
 
-    /// Lets go of the link whose menu has closed, unless a finger has come down on it since.
-    private func releaseMenuLink() {
-        guard menuLink != nil else { return }
-        menuLink = nil
-        liftedLink = nil
-        if touchedLink == nil { metalView.engagedLink = nil }
+    /// Lets go of a link whose menu has closed, unless another menu has opened since.
+    private func releaseMenuLink(_ number: UInt32) {
+        if liftedLink?.number == number { liftedLink = nil }
+        metalView.updateViewport { $0.releaseLink(number) }
     }
 
     private func menu(for link: Terminal.Link, at rect: CGRect) -> UIMenu {
@@ -657,21 +637,19 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     /// A finger on a link presses it until the finger lifts, slides off or starts a scroll. While a program
     /// tracks taps, the tap is the program's and only a long press reaches the link.
     @objc private func touchedLink(_ gesture: UIGestureRecognizer) {
-        let point = gesture.location(in: metalView)
+        let pixel = metalView.pixel(gesture.location(in: metalView))
         switch gesture.state {
         case .began:
-            guard !metalView.isPointerReporting, !scroll.isDecelerating, let hit = metalView.link(at: point) else { return }
-            touchedLink = hit.number
-            metalView.engagedLink = .init(number: hit.number, pressed: true)
+            guard !scroll.isDecelerating else { return }
+            fingerPressesLink = metalView.updateViewport { $0.pressLink(at: pixel) }
         case .changed:
-            guard let number = touchedLink, menuLink == nil else { return }
-            metalView.engagedLink = metalView.link(at: point)?.number == number ? .init(number: number, pressed: true) : nil
+            if fingerPressesLink { metalView.pointer { $0.drag(.left, modifiers: [], at: pixel) } }
         default:
             // A touch that stopped a glide or an animation without dragging ends the scroll there.
             if metalView.viewport.isScrolling, !scroll.isDragging, !scroll.isDecelerating { endScroll() }
-            guard touchedLink != nil else { return }
-            touchedLink = nil
-            if menuLink == nil { metalView.engagedLink = nil }
+            guard fingerPressesLink else { return }
+            fingerPressesLink = false
+            metalView.updateViewport { $0.endPress() }
         }
     }
 
@@ -692,13 +670,13 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration,
                                 animator: (any UIContextMenuInteractionAnimating)?) {
         guard let number = (configuration.identifier as? NSNumber)?.uint32Value else { return }
-        menuLink = number
-        metalView.engagedLink = .init(number: number, pressed: true, lifted: true)
+        metalView.updateViewport { $0.holdLink(number, lifted: true) }
     }
 
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration,
                                 animator: (any UIContextMenuInteractionAnimating)?) {
-        if let animator { animator.addCompletion { [weak self] in self?.releaseMenuLink() } } else { releaseMenuLink() }
+        guard let number = (configuration.identifier as? NSNumber)?.uint32Value else { return }
+        if let animator { animator.addCompletion { [weak self] in self?.releaseMenuLink(number) } } else { releaseMenuLink(number) }
     }
 
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration,

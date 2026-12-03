@@ -510,17 +510,11 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                 holdFrame(next, receivedAt: receivedAt, replaces: replaces, keepingPreviousShell: keepingPreviousShell)
                 return false
             }
-            if viewport.lift > 0 {
-                var nextViewport = viewport
-                if replaces { nextViewport.replace(next, keepingPreviousShell: keepingPreviousShell) }
-                else { nextViewport.display(next) }
-                if nextViewport.lift < viewport.lift {
-                    holdFrame(next, receivedAt: receivedAt, replaces: replaces, keepingPreviousShell: keepingPreviousShell)
-                    armLiftHoldBackstop()
-                    return false
-                }
-                viewport = nextViewport
-                return true
+            if viewport.lift > 0,
+               viewport.liftAfter(next, replacing: replaces, keepingPreviousShell: keepingPreviousShell) < viewport.lift {
+                holdFrame(next, receivedAt: receivedAt, replaces: replaces, keepingPreviousShell: keepingPreviousShell)
+                armLiftHoldBackstop()
+                return false
             }
         } else if waitingFrame != nil {
             holdFrame(next, receivedAt: receivedAt, replaces: replaces, keepingPreviousShell: keepingPreviousShell)
