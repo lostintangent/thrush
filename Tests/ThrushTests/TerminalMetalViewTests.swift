@@ -217,7 +217,17 @@ import UIKit
 
 /// The view holds blinking text steady while the system reduces motion. It reads the setting as it starts and again
 /// each time the system says it changed, and the core draws from that answer.
-@MainActor @Test func reduceMotionFollowsTheSystemsSetting() {
+@Test func reduceMotionFollowsTheSystemsSetting() async {
+    #if os(macOS)
+    // The notification reaches every view in the process and resets any that another test holds in motion, so on the
+    // Mac, which can run an exit test, it's posted in a process of its own.
+    await #expect(processExitsWith: .success) { await viewFollowsTheSystemsReduceMotion() }
+    #else
+    await viewFollowsTheSystemsReduceMotion()
+    #endif
+}
+
+@MainActor private func viewFollowsTheSystemsReduceMotion() {
     #if os(macOS)
     let system = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     let changed = (NSWorkspace.shared.notificationCenter, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)
