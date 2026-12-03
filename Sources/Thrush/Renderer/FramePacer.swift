@@ -49,6 +49,8 @@ final class FramePacer {
     private var target = 0.0
     /// The refresh that the waiting change draws for.
     private var pending: Double?
+    /// When the first change the waiting frame shows arrived.
+    private var firstChange = 0.0
     /// The refresh the latest frame was drawn for. The compositor shows each frame for at least
     /// one refresh, so a second frame for the same refresh would show a refresh late.
     private var drawn: Double?
@@ -85,9 +87,11 @@ final class FramePacer {
     private func changed() {
         awaitingTick = true
         updateLink()
-        let refresh = pending ?? schedule.refresh(after: CACurrentMediaTime(), past: drawn)
+        let now = CACurrentMediaTime()
+        if pending == nil { firstChange = now }
+        let refresh = pending ?? schedule.refresh(after: now, past: drawn)
         pending = refresh
-        arm(schedule.drawTime(for: refresh, output: lastOutput))
+        arm(schedule.drawTime(for: refresh, change: firstChange, output: lastOutput))
     }
 
     /// Follows a submitted frame, which includes all waiting output, and whose drawing changes next at `next`.
@@ -187,7 +191,7 @@ final class FramePacer {
 
     private func fire() {
         guard let pending else { return }
-        let time = schedule.drawTime(for: pending, output: lastOutput)
+        let time = schedule.drawTime(for: pending, change: firstChange, output: lastOutput)
         // Output arrived after the timer fired and before this ran, so wait for it to pause.
         if time > CACurrentMediaTime() + 0.0001 { return arm(time) }
         due = time
@@ -205,14 +209,14 @@ final class FramePacer {
         retrying = false
         if let pending {
             let now = CACurrentMediaTime()
-            if schedule.drawTime(for: pending, output: lastOutput) <= now {
+            if schedule.drawTime(for: pending, change: firstChange, output: lastOutput) <= now {
                 // The main thread was busy past the draw time, so the frame draws now.
                 fire()
             } else {
                 // A paused link predicted the refresh. Place it on the display's actual cadence.
                 let refresh = schedule.refresh(after: now, past: drawn)
                 self.pending = refresh
-                arm(schedule.drawTime(for: refresh, output: lastOutput))
+                arm(schedule.drawTime(for: refresh, change: firstChange, output: lastOutput))
             }
         } else if changing || retry {
             // A fade draws at every tick, unless a waiting frame draws this refresh with it.
@@ -299,11 +303,12 @@ extension FramePacer {
             return refresh + max(0, ((earliest - refresh) / interval).rounded(.down) + 1) * interval
         }
 
-        /// When the frame for `refresh` draws, given the latest output arrived at `output`: once
-        /// output pauses, but not before the previous refresh's deadline and not after its own.
-        func drawTime(for refresh: Double, output: Double) -> Double {
+        /// When the frame for `refresh` draws, given its first change arrived at `change` and the latest output at
+        /// `output`: once output pauses, but not before the change or the previous refresh's deadline, and not after
+        /// its own. The frame's cost counts from here, so it never includes time before the change.
+        func drawTime(for refresh: Double, change: Double, output: Double) -> Double {
             let deadline = refresh - margin
-            return min(max(deadline - interval, output + Self.quiet), deadline)
+            return min(max(deadline - interval, change, output + Self.quiet), deadline)
         }
 
         /// Follows a frame's cost. A frame slower than a refresh couldn't make one at any margin.
