@@ -117,6 +117,12 @@
    "DECSET 9"
   ]
  },
+ "OSC 8": {
+  "reason": "No recorded program puts spaces around OSC 8's params, so Thrush reads them as sent, and a spaced id names no link.",
+  "cases": [
+   "OSC 8 · with spaced parameters"
+  ]
+ },
  "SCS national": {
   "reason": "No recorded program designates a national character set, and UTF-8 prints every letter those sets replace, so Thrush prints them as ASCII.",
   "cases": [

@@ -49,10 +49,7 @@ package struct Viewport {
     package internal(set) var engagedLink: EngagedLink?
     /// What each row draws, which keeps the rows a renderer already has.
     package var rows = RowBuilder()
-    /// Whether the platform opens a link. A found URL has no program's link to copy, so one the platform won't
-    /// open isn't a link at all.
-    let opens: (Terminal.Link) -> Bool
-    var finder: LinkFinder
+    var finder = LinkFinder()
     /// The rows last taken from the content, while the position sits above the screen.
     var taken: (offset: Int, below: Int, rows: Terminal.Snapshot)?
     /// The URLs last found in the shown rows.
@@ -71,11 +68,7 @@ package struct Viewport {
     /// The link a menu holds, and whether the menu lifted its cells.
     var menuLink: (number: UInt32, lifted: Bool)?
 
-    package init(lifts: Bool = false, opens: @escaping (Terminal.Link) -> Bool = { _ in true }) {
-        self.lifts = lifts
-        self.opens = opens
-        finder = LinkFinder(opens: opens)
-    }
+    package init(lifts: Bool = false) { self.lifts = lifts }
 
     package var historyCount: Int { source?.history.count ?? 0 }
     private var screenTop: Int { historyCount * rowHeight }
@@ -127,7 +120,7 @@ package struct Viewport {
     /// Another terminal replaces the content. The canvas and the inset stay. Row generations count within one
     /// terminal, so the next drawing builds every row and the links are read again.
     package mutating func reset() {
-        var next = Viewport(lifts: lifts, opens: opens)
+        var next = Viewport(lifts: lifts)
         (next.height, next.metrics, next.rowHeight, next.padding, next.inset) = (height, metrics, rowHeight, padding, inset)
         next.programListens = programListens
         (next.rows, next.finder) = (rows, finder)

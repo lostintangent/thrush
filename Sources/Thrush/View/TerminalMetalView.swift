@@ -323,18 +323,15 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         }
     }
     #if os(iOS)
-    package private(set) var viewport = Viewport(lifts: true, opens: { $0.openableURL != nil })
+    package private(set) var viewport = Viewport(lifts: true)
     /// The terminal's move that waits for the frame drawing the rows it belongs to.
     private var pendingLift: CGFloat?
     #else
-    package private(set) var viewport = Viewport(opens: { $0.openableURL != nil })
+    package private(set) var viewport = Viewport()
     #endif
     /// The rows the drawing shows. Drawing and hit testing both take them with the viewport's part, so the cells
     /// under a touch are the ones drawn there.
     package var snapshot: Terminal.Snapshot? { viewport.shown }
-    /// The URLs found in the shown rows' text that Foundation would open.
-    var foundLinks: [LinkFinder.Found] { viewport.foundLinks }
-
     /// The link whose text is under `point`. Unlike ``cell(at:)``, the point must be inside a cell of
     /// the link, so the space beside a link and the margins around the grid aren't part of it.
     func link(at point: CGPoint) -> (number: UInt32, link: Terminal.Link)? { viewport.link(at: pixel(point)) }
@@ -343,6 +340,15 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     func link(row: Int, column: Int) -> (number: UInt32, link: Terminal.Link)? {
         viewport.link(in: .init(row: viewport.top + row, column: column))
     }
+
+    /// The runs of linked text on the canvas, as ``Viewport/linkRuns(of:)`` gives them.
+    func linkRuns(of number: UInt32? = nil) -> [LinkRun] { viewport.linkRuns(of: number) }
+
+    /// Each link on the canvas once, as ``Viewport/visibleLinks()`` gives them.
+    func visibleLinks() -> [(number: UInt32, link: Terminal.Link, runs: [LinkRun])] { viewport.visibleLinks() }
+
+    /// The text a link shows across `runs`, as VoiceOver speaks it.
+    func linkText(_ runs: [LinkRun]) -> String { viewport.linkText(runs) }
 
     /// Changes the viewport, then shows where the change leaves the position, the selection and the engaged link.
     /// The platforms also follow a scroll's start and end.

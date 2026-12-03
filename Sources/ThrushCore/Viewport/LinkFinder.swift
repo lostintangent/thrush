@@ -11,8 +11,8 @@
 /// that fills its row without wrapping on, as when a pager or a split pane breaks a long line itself,
 /// or one that runs into a border, an ellipsis or another symbol.
 ///
-/// It keeps only the URLs whose ``Terminal/Link/destination`` is a web page, so a URL whose host a browser
-/// could read as another isn't found.
+/// A found URL is a link only when its ``Terminal/Link/destination`` is a web page. It has no program's link to
+/// copy, so a URL in a form that only copies, such as one with a user or a Unicode host, isn't found.
 package struct LinkFinder {
     /// A URL in the viewport, with its runs on the rows in view.
     package struct Found {
@@ -39,10 +39,7 @@ package struct LinkFinder {
     /// until its rows change or it leaves the viewport.
     private var lines: [Line: [Found]] = [:]
 
-    /// Whether the platform opens a link.
-    private let opens: (Terminal.Link) -> Bool
-
-    package init(opens: @escaping (Terminal.Link) -> Bool = { _ in true }) { self.opens = opens }
+    package init() {}
 
     /// Reads every line again, as for another terminal, whose rows' revisions count on their own. Numbers carry
     /// on, so a link held by its number never names one found later.
@@ -114,7 +111,7 @@ package struct LinkFinder {
                 }
             }
             let link = Terminal.Link(id: nil, uri: uri)
-            guard uri.utf8.count <= Terminal.Links.uriLimit, case .web = link.destination, opens(link) else { continue }
+            guard uri.utf8.count <= Terminal.Links.uriLimit, case .web = link.destination else { continue }
             matches.append(Found(number: next, link: link, runs: runs))
             next = next == .max ? Self.first : next + 1
         }

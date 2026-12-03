@@ -1,5 +1,5 @@
-/// What the viewport hands a renderer: the rows it shows, the URLs found in them, and the drawing `RowBuilder`
-/// makes of those rows with the selection, the links and the part.
+/// What the viewport hands a renderer and the reading surfaces: the rows it shows, the links in them with their runs on
+/// the canvas, and the drawing `RowBuilder` makes of those rows with the selection, the links and the part.
 extension Viewport {
     /// A link the reader is about to open: under the pointer with the link modifier held, or pressed.
     package struct EngagedLink: Equatable {
@@ -36,8 +36,7 @@ extension Viewport {
         return min(offset, max(0, reach - source.size.rows))
     }
 
-    /// The URLs found in the shown rows' plain text that the platform opens, read the first time something asks
-    /// after the rows change.
+    /// The URLs found in the shown rows' plain text, read the first time something asks after the rows change.
     package var foundLinks: [LinkFinder.Found] {
         mutating get {
             guard let source, let count = shown?.rows.count else { return [] }
@@ -46,6 +45,61 @@ extension Viewport {
             found = (top, count, links)
             return links
         }
+    }
+
+    /// The runs of linked text on the canvas, top to bottom and left to right, or only the runs of `number`, in rows
+    /// from ``top``. A link a program wraps or redraws across rows with one id has one number, so it has a run on each
+    /// row, and so does a URL found across soft-wrapped rows.
+    package mutating func linkRuns(of number: UInt32? = nil) -> [LinkRun] {
+        let first = firstRowOnCanvas
+        var runs: [LinkRun] = []
+        if number.map(LinkFinder.isFound) != true, let shown {
+            runs = programLinkRuns(in: shown, of: number).filter { $0.row >= first }
+        }
+        if number.map(LinkFinder.isFound) != false {
+            let found = foundLinks.filter { number == nil || $0.number == number }.flatMap { $0.runs }
+                .filter { $0.row >= first }
+            guard !runs.isEmpty else { return found }
+            runs = (runs + found).sorted { ($0.row, $0.columns.lowerBound) < ($1.row, $1.columns.lowerBound) }
+        }
+        return runs
+    }
+
+    /// Each link on the canvas once, in reading order of its first run, with all of its runs.
+    package mutating func visibleLinks() -> [(number: UInt32, link: Terminal.Link, runs: [LinkRun])] {
+        var links: [(number: UInt32, link: Terminal.Link, runs: [LinkRun])] = []
+        var index: [UInt32: Int] = [:]
+        for run in linkRuns() {
+            if let at = index[run.number] {
+                links[at].runs.append(run)
+            } else if let link = link(in: Cell(row: top + run.row, column: run.columns.lowerBound))?.link {
+                index[run.number] = links.count
+                links.append((run.number, link, [run]))
+            }
+        }
+        return links
+    }
+
+    /// The text a link shows across `runs`, as VoiceOver speaks it, with a space where it goes on in another row
+    /// rather than wrapping onto it.
+    package mutating func linkText(_ runs: [LinkRun]) -> String {
+        guard let shown else { return "" }
+        var text = ""
+        for (index, run) in runs.enumerated() {
+            let row = shown.rows[run.row]
+            if index > 0 {
+                let previous = runs[index - 1]
+                let wraps = row.isWrapped && run.row == previous.row + 1 && run.columns.lowerBound == 0
+                if !wraps { text.append(" ") }
+            }
+            var column = run.columns.lowerBound
+            while column < run.columns.upperBound {
+                let cell = row[column]
+                text.append(cell.text(spoken: true))
+                column += max(1, cell.width)
+            }
+        }
+        return text
     }
 
     /// The drawing of the shown rows on a canvas `width` × `height` pixels at the metrics of the last layout, with
@@ -92,18 +146,29 @@ extension Viewport {
         }
         guard let engaged = engagedLink else { return links }
         if !LinkFinder.isFound(engaged.number) {
-            for (y, row) in drawn.rows.enumerated() {
-                let end = row.trimmedLength
-                var x = 0
-                while x < end {
-                    var next = x + 1
-                    while next < end, row[next].style.link == row[x].style.link { next += 1 }
-                    if row[x].style.link == engaged.number { links[y].engaged.append(x..<next) }
-                    x = next
-                }
-            }
+            for run in programLinkRuns(in: drawn, of: engaged.number) { links[run.row].engaged.append(run.columns) }
         }
         for y in links.indices where !links[y].engaged.isEmpty { links[y].engagedMark = engaged.mark }
         return links
+    }
+
+    /// The runs of the program's links in `rows`, or only those of `number`: each stretch of cells whose styles name
+    /// one link the snapshot holds.
+    private func programLinkRuns(in rows: Terminal.Snapshot, of number: UInt32?) -> [LinkRun] {
+        var runs: [LinkRun] = []
+        for (y, row) in rows.rows.enumerated() {
+            let end = row.trimmedLength
+            var x = 0
+            while x < end {
+                let style = row[x].style
+                var next = x + 1
+                while next < end, row[next].style.link == style.link { next += 1 }
+                if style.link != 0, number == nil || number == style.link, rows.link(for: style) != nil {
+                    runs.append(LinkRun(number: style.link, row: y, columns: x..<next))
+                }
+                x = next
+            }
+        }
+        return runs
     }
 }

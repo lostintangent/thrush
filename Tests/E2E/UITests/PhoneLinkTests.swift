@@ -9,7 +9,7 @@ import XCTest
     private let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
     private var endpoint = ""
     private static let wrappedPath = "Sources/Thrush/View/TerminalMetalView+Links.swift"
-    private static let fileDestination = "file://devbox/home/robin/thrush/Sources/Thrush/View/TerminalMetalView+Links.swift"
+    private static let filePath = "/home/robin/thrush/\(wrappedPath)"
     private static let page = "https://github.com/lostintangent/thrush/blob/main/\(wrappedPath)?plain=1#L176"
     private static let guideURL = "https://code.claude.com/docs/en/security"
 
@@ -111,8 +111,8 @@ import XCTest
         point(x: link.minX + row * 0.75, y: link.maxY - row / 2).tap()
         let copyPath = item("Copy Path")
         XCTAssertTrue(copyPath.waitForExistence(timeout: 5), app.debugDescription)
-        let title = item(Self.fileDestination)
-        XCTAssertTrue(title.exists, "The menu's title should be the link's destination.")
+        let title = item(Self.filePath)
+        XCTAssertTrue(title.exists, "The menu's title should be the link's path.")
         XCTAssertFalse(item("Open Link").exists, "Thrush never opens a file link.")
         XCTAssertFalse(app.keyboards.firstMatch.exists, "A tap on a link shouldn't raise the keyboard.")
         // The menu grows into place, so its frame is read once it has held still for half a second.

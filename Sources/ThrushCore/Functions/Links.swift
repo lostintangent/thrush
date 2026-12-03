@@ -35,7 +35,7 @@ extension Terminal {
         static func command(_ payload: String) -> Command? {
             let payload = payload.unicodeScalars
             guard let separator = payload.firstIndex(of: ";") else { return nil }
-            let parameters = payload[..<separator].trimmingWhitespace
+            let parameters = payload[..<separator]
             let uri = payload[payload.index(after: separator)...]
             if uri.isEmpty { return parameters.isEmpty ? .close : nil }
             let id = parameters.split(separator: ":", omittingEmptySubsequences: false)
@@ -134,21 +134,5 @@ extension Terminal {
 
             func contains(_ number: UInt32) -> Bool { words[Int(number / 64)] & 1 << (number % 64) != 0 }
         }
-    }
-}
-
-extension Substring.UnicodeScalarView {
-    /// Trims what the reference trims: Unicode white space and the byte order mark, but not NEL.
-    fileprivate var trimmingWhitespace: Self {
-        func isSpace(_ scalar: Unicode.Scalar) -> Bool {
-            switch scalar {
-            case "\t"..."\r", " ", "\u{a0}", "\u{1680}", "\u{2000}"..."\u{200a}", "\u{2028}", "\u{2029}", "\u{202f}",
-                 "\u{205f}", "\u{3000}", "\u{feff}": true
-            default: false
-            }
-        }
-        let start = firstIndex { !isSpace($0) } ?? endIndex
-        let end = self[start...].lastIndex { !isSpace($0) }.map(index(after:)) ?? start
-        return self[start..<end]
     }
 }

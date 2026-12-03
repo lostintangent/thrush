@@ -489,14 +489,14 @@ private final class PointGesture: UIHoverGestureRecognizer {
     #expect(search(.previous, from: nil)?.accessibilityLabel == "run.log")
     #expect(search(.previous, from: log)?.accessibilityLabel == "the long docs")
     #expect(docs.accessibilityLabel == "the long docs" && docs.accessibilityHint == "https://example.com/docs")
-    #expect(docs.accessibilityTraits == .link && log.accessibilityHint == "file://devbox/tmp/run.log")
+    #expect(docs.accessibilityTraits == .link && log.accessibilityHint == "/tmp/run.log")
     #expect(docs.accessibilityFrameInContainerSpace == view.cellRect(row: 1, column: 0).union(view.cellRect(row: 0, column: 11)))
     #expect(docs.accessibilityActivate() && opened == [URL(string: "https://example.com/docs")!])
 
     #expect(log.accessibilityActivate() && opened.count == 1)
     #expect(view.engagedLink?.mark == .pressed)
     let anchor = try #require(history.subviews.compactMap { $0 as? UIButton }.first { $0.showsMenuAsPrimaryAction })
-    #expect(anchor.menu?.title == "file://devbox/tmp/run.log")
+    #expect(anchor.menu?.title == "/tmp/run.log")
     #expect(anchor.menu?.children.map(\.title) == ["Copy Path"])
     // With more room below the link, its menu opens down from just past its row.
     let link = view.cellRect(row: 2, column: 0).union(view.cellRect(row: 2, column: 6))

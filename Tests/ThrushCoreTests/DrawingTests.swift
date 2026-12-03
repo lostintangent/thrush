@@ -286,11 +286,11 @@ private func expected(_ rows: Terminal.Snapshot, selection: Selection? = nil, li
                                  selection: selection, links: links))
 }
 
-@Test func aViewportDrawsTheURLsThePlatformOpensAndTheLinkTheReaderEngages() {
+@Test func aViewportDrawsTheWebURLsItFindsAndTheLinkTheReaderEngages() {
     var terminal = Terminal(size: .init(columns: 32, rows: 2))
-    _ = terminal.write("see https://a.io/x https://c.io\r\n\u{1b}]8;;https://b.io\u{7}docs\u{1b}]8;;\u{7}".utf8)
+    _ = terminal.write("see https://a.io/x https://0x7f\r\n\u{1b}]8;;https://b.io\u{7}docs\u{1b}]8;;\u{7}".utf8)
     let snapshot = terminal.snapshot()
-    var viewport = Viewport(opens: { $0.uri != "https://c.io" })
+    var viewport = Viewport()
     let canvas = metrics.canvas(for: snapshot.size)
     viewport.layout(height: canvas.height, metrics: metrics, inset: 0)
     viewport.display(snapshot)

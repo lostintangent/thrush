@@ -10,7 +10,7 @@ import XCTest
     private static let guide = "Security guide"
     private static let destination = "https://code.claude.com/docs/en/security"
     private static let file = "Sources/Thrush/View/TerminalMetalView+Links.swift"
-    private static let host = "file://devbox/home/robin/thrush/"
+    private static let path = "/home/robin/thrush/\(file)"
     private static let page = "https://github.com/lostintangent/thrush/blob/main/\(file)?plain=1#L176"
     private var app: XCUIApplication!
     private var endpoint = ""
@@ -95,19 +95,18 @@ import XCTest
         save(XCUIScreen.main.screenshot(), "menu", appearance)
         app.typeKey(.escape, modifierFlags: [])
 
-        // Thrush never opens a file link. A ⌘-click shows its menu, titled with where it goes.
+        // Thrush never opens a file link. A ⌘-click shows its menu, titled with its path.
         let file = link(Self.file)
         XCTAssertTrue(file.exists, app.debugDescription)
         XCUIElement.perform(withKeyModifiers: .command) { file.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).click() }
         let copyPath = app.menuItems["Copy Path"]
         XCTAssertTrue(copyPath.waitForExistence(timeout: 5), app.debugDescription)
         let fileMenu = menu(with: "Copy Path")
-        XCTAssertTrue(item(Self.host + Self.file, in: fileMenu).exists,
-                      "The menu's title should be the link's destination.")
+        XCTAssertTrue(item(Self.path, in: fileMenu).exists, "The menu's title should be the link's path.")
         XCTAssertFalse(fileMenu.menuItems["Open Link"].exists, "Thrush never opens a file link.")
         save(XCUIScreen.main.screenshot(), "file-menu", appearance)
         copyPath.click()
-        XCTAssertEqual(NSPasteboard.general.string(forType: .string), "/home/robin/thrush/" + Self.file)
+        XCTAssertEqual(NSPasteboard.general.string(forType: .string), Self.path)
         XCTAssertFalse(browser.wait(for: .runningForeground, timeout: 1))
 
         // gh's address is plain text that opens the same way. It wraps, and its second row is the same link.

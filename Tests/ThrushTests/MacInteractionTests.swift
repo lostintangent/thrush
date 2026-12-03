@@ -636,7 +636,7 @@ private struct MacInputFixture {
 
     func tip(_ column: Int) -> String { host.input.view(host.input, stringForToolTip: 0, point: point(column), userData: nil) }
     #expect(tip(5) == "https://example.com/docs\n⌘-click to open")
-    #expect(tip(16) == "file://devbox/tmp/a%20b")
+    #expect(tip(16) == "/tmp/a b")
     #expect(tip(2) == "")
 
     let rotor = try #require(host.input.accessibilityCustomRotors().first)
