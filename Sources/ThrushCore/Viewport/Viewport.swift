@@ -35,6 +35,12 @@ package struct Viewport {
     /// Whether the drawing rests on the rows at rest and the terminal view lifts from them to the position, as on
     /// iPhone. On Mac the drawing starts at the position.
     package let lifts: Bool
+    /// The canvas's height when a turn began, which the drawing keeps until the turn ends.
+    private var heldHeight: Int?
+    /// The rows the drawing adds above and below the held grid while a turn holds it, so the rows the new canvas
+    /// shows past the held grid are drawn before the program answers. There are as many above as below, so a host
+    /// that centers the drawing on the held grid keeps it in place. They only grow while the hold lasts.
+    package private(set) var rowsAround = 0
     package private(set) var isScrolling = false
     /// Whether the scroll in progress goes to the program. A scroll picks when it begins.
     package private(set) var passes = false
@@ -78,8 +84,7 @@ package struct Viewport {
     /// screen's top, so the answer moves nothing. Before the canvas is laid out, the screen fits.
     package var latest: Int {
         guard let source, height > 0 else { return screenTop }
-        let rows = max(1, (height - inset - 2 * padding) / rowHeight)
-        return screenTop + source.rowsIntoHistory(resizingTo: rows) * rowHeight
+        return screenTop + source.rowsIntoHistory(resizingTo: rows(fitting: height - inset)) * rowHeight
     }
 
     package var isAtLatest: Bool { abs(position - latest) <= rowHeight / 2 }
@@ -89,8 +94,7 @@ package struct Viewport {
     /// Rows of history that fit with the screen in the canvas. The drawing rests on them with the screen.
     private var rowsAtRest: Int {
         guard lifts, let source, height > 0 else { return 0 }
-        let canvasRows = max(1, (height - 2 * padding) / rowHeight)
-        return max(0, min(source.history.count, canvasRows - source.size.rows))
+        return max(0, min(source.history.count, rows(fitting: height) - source.size.rows))
     }
     // Out of line, so the scrolls and layouts that read it share one copy.
     private var restTop: Int { @inline(never) get { screenTop - rowsAtRest * rowHeight } }
@@ -108,6 +112,8 @@ package struct Viewport {
     package var top: Int { historyCount - offset }
     /// How many rows the drawing takes from its first: each that crosses the canvas less its padding.
     var reach: Int { GridMetrics.rows(part: part, clip: max(0, height - 2 * padding), rowHeight: rowHeight).upperBound }
+    /// The whole rows that fit a canvas `height` pixels tall less its padding.
+    private func rows(fitting height: Int) -> Int { max(1, (height - 2 * padding) / rowHeight) }
 
     /// Where a scroll can move the position: the content down to the latest, or while the program takes
     /// scrolling the latest alone, where the whole screen shows.
@@ -123,7 +129,7 @@ package struct Viewport {
     package mutating func reset() {
         var next = Viewport(lifts: lifts)
         (next.height, next.metrics, next.rowHeight, next.padding, next.inset) = (height, metrics, rowHeight, padding, inset)
-        next.programListens = programListens
+        (next.programListens, next.heldHeight, next.rowsAround) = (programListens, heldHeight, rowsAround)
         (next.rows, next.finder) = (rows, finder)
         next.rows.reset()
         next.finder.reset()
@@ -141,6 +147,15 @@ package struct Viewport {
         (rowHeight, padding) = (metrics.rowHeightPixels, Int(metrics.y(0)))
         settle(holdingPlace: holds)
     }
+
+    /// A turn holds the drawing at the canvas's height while the canvas takes its new size, until the turn ends.
+    /// The wait already places the held grid where the new grid will put its rows.
+    package mutating func beginHold() {
+        guard heldHeight == nil else { return }
+        heldHeight = height
+    }
+
+    package mutating func endHold() { (heldHeight, rowsAround) = (nil, 0) }
 
     /// The content changes.
     package mutating func display(_ next: Terminal.Snapshot) {
@@ -251,6 +266,7 @@ package struct Viewport {
     package mutating func scroll(to target: Int) {
         guard isScrolling, !passes else { return }
         position = clamp(target, to: range(programTakesScrolling: staysOnScreen))
+        holdRowsAround()
     }
 
     /// A whole scroll: it begins, moves and ends. Returns the rows it passes to the program.
@@ -316,6 +332,15 @@ package struct Viewport {
     /// The rule: your place holds within the content, and otherwise the view goes to the latest.
     private mutating func settle(holdingPlace: Bool) {
         position = holdingPlace ? clamp(position, to: range(programTakesScrolling: false)) : latest
+        holdRowsAround()
+    }
+
+    /// While a turn holds the drawing, the rows the canvas shows below the held grid, raised by the lift, draw around
+    /// it.
+    private mutating func holdRowsAround() {
+        guard let heldHeight else { return }
+        let lifted = (lift + rowHeight - 1) / rowHeight
+        rowsAround = max(rowsAround, rows(fitting: height) + lifted - rows(fitting: heldHeight))
     }
 
     /// The other screen, or a reset one, replaces the content and your place with it, so any scroll ends and the view

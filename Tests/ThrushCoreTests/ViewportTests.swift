@@ -183,9 +183,10 @@ private extension Viewport {
     /// The keyboard rises, hides or changes height over the same canvas.
     mutating func cover(_ inset: Int) { layout(height: height, metrics: metrics!, inset: inset) }
 
-    /// The program answers the resize: the terminal takes the grid that fits above the inset, and the view shows it.
-    mutating func answer(_ terminal: inout Terminal) {
-        terminal.resize(to: .init(columns: terminal.size.columns, rows: max(1, (height - inset) / rowHeight)))
+    /// The program answers the resize: the terminal takes the grid that fits above the inset, with `columns` when a
+    /// turn changes them, and the view shows it.
+    mutating func answer(_ terminal: inout Terminal, columns: Int? = nil) {
+        terminal.resize(to: .init(columns: columns ?? terminal.size.columns, rows: max(1, (height - inset) / rowHeight)))
         display(terminal.snapshot())
     }
 
@@ -402,6 +403,79 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     let shown = viewport.shown
     viewport.answer(&terminal)
     #expect(viewport.isAtLatest && viewport.shown == shown)
+}
+
+@Test func aTurnDrawsTheRowsItsNewCanvasShowsPastTheHeldGridUntilItEnds() {
+    // A phone turns from landscape's 20 rows to portrait's 40 with the prompt on the bottom row.
+    var terminal = shell(rows: 20)
+    var viewport = phone(terminal, inset: 0)
+    viewport.beginHold()
+    viewport.layout(height: 400, metrics: cells, inset: 0)
+    // The wait pulls 20 rows of history above the held grid's top, and the 20 the canvas shows past its bottom draw
+    // around it.
+    #expect(viewport.isAtLatest && viewport.lift == 0 && viewport.rowsAround == 20)
+    // They only grow while the turn lasts, so a canvas that swings back keeps them.
+    viewport.layout(height: 200, metrics: cells, inset: 0)
+    #expect(viewport.rowsAround == 20)
+    viewport.endHold()
+    #expect(viewport.rowsAround == 0)
+    viewport.layout(height: 400, metrics: cells, inset: 0)
+    #expect(viewport.rowsAround == 0, "Without a turn the drawing fits the canvas")
+
+    // A shorter grid's wait lifts the held grid by the rows it sends to history, so the held grid fills the canvas.
+    terminal = shell(rows: 40)
+    viewport = phone(terminal, inset: 0)
+    viewport.beginHold()
+    viewport.layout(height: 200, metrics: cells, inset: 0)
+    #expect(viewport.lift == 200 && viewport.rowsAround == 0)
+
+    // With the keyboard up after the turn, output during it adds history the rows at rest rest on, which raises the
+    // lift and the rows the canvas shows past the held grid.
+    terminal = shell(rows: 20, lines: 19)
+    viewport = phone(terminal, inset: 0)
+    viewport.beginHold()
+    viewport.layout(height: 400, metrics: cells, inset: 150)
+    #expect(viewport.historyCount == 0 && viewport.lift == 0 && viewport.rowsAround == 20)
+    for i in 0..<10 { _ = terminal.write("\r\nmore \(i)".utf8) }
+    viewport.display(terminal.snapshot())
+    #expect(viewport.historyCount == 10 && viewport.lift == 50 && viewport.rowsAround == 25)
+}
+
+@Test func aGrowingTurnHoldsThePromptWhereTheTallerGridPullsIt() {
+    var previousShell = shell(rows: 20)
+    previousShell.startNewShell(at: previousShell.size)
+    _ = previousShell.write(((0..<22).map { "fresh \($0)" } + ["new$ "]).joined(separator: "\r\n").utf8)
+    // A little history all comes back, plenty of it fills the taller grid, and a new shell pulls back only its own.
+    for (name, from) in [("19 lines", shell(rows: 20, lines: 19)), ("60 lines", shell(rows: 20)),
+                         ("a new shell", previousShell)] {
+        var terminal = from
+        var viewport = Viewport(lifts: true)
+        viewport.layout(height: 200, metrics: cells, inset: 0)
+        viewport.replace(terminal.snapshot(), keepingPreviousShell: true)
+        viewport.beginHold()
+        viewport.layout(height: 400, metrics: cells, inset: 0)
+        let shown = viewport.shown
+        #expect(viewport.isAtLatest && shown.contains(terminal.snapshot().rows[19].text), "\(name)")
+        viewport.answer(&terminal, columns: 30)
+        viewport.endHold()
+        #expect(viewport.isAtLatest && viewport.shown == shown, "\(name)")
+    }
+}
+
+@Test func aShrinkingTurnKeepsTheCursorsRowAtTheCanvasBottomAndAKeyboardUpTurnAboveTheKeyboard() {
+    // Portrait's 40 rows turn to landscape's 20 with the keyboard down, and landscape's 12 above its keyboard turn to
+    // portrait's 25 above a taller one.
+    for (rows, before, after) in [(40, (400, 0), (200, 0)), (12, (200, 80), (400, 150))] {
+        var terminal = shell(rows: rows)
+        var viewport = phone(terminal, inset: before.1, height: before.0)
+        viewport.beginHold()
+        viewport.layout(height: after.0, metrics: cells, inset: after.1)
+        let shown = viewport.shown
+        #expect(viewport.isAtLatest && shown.last == "$ ", "\(rows) rows")
+        viewport.answer(&terminal, columns: 30)
+        viewport.endHold()
+        #expect(viewport.isAtLatest && viewport.shown == shown, "\(rows) rows")
+    }
 }
 
 @Test func aKeyboardTallerThanTheCanvasLeavesTheCursorsRowInView() {
@@ -792,6 +866,29 @@ private extension Viewport {
     #expect(viewport.wheel(3, modifiers: .shift, at: at(2, 3)).isEmpty)
     viewport.programListens = false
     #expect(viewport.wheel(3, modifiers: [], at: at(2, 3)).isEmpty)
+}
+
+@Test func aPageScrollsHistoryAndReadsItsFirstLineOrGoesToAProgramThatTakesScrolling() {
+    var viewport = phone(shell(), inset: 0, height: 210)
+    #expect(viewport.scrollPage(by: 1, programTakesScrolling: viewport.programTakesScrolling).isEmpty)
+    #expect(viewport.isAtLatest && viewport.firstLineOnCanvas() == "row 40")
+    // A page is the screen's rows less one, so the line at the edge stays in view.
+    #expect(viewport.scrollPage(by: -1, programTakesScrolling: viewport.programTakesScrolling).isEmpty)
+    #expect(viewport.shown.first == "row 20" && viewport.firstLineOnCanvas() == "row 20")
+    viewport.scrollPage(by: 1)
+    #expect(viewport.isAtLatest)
+
+    // A full-screen program gets each row of the page as a wheel step at the middle of its screen, and the
+    // view stays put.
+    for mouse in [false, true] {
+        var terminal = agent(rows: 6, mouse: mouse)
+        if mouse { _ = terminal.write("\u{1b}[?1006h".utf8) }
+        var page = phone(terminal, inset: 0)
+        let steps = page.scrollPage(by: 1, programTakesScrolling: page.programTakesScrolling)
+        let sent = steps.map { String(decoding: terminal.encode(.pointer($0)), as: UTF8.self) }
+        #expect(sent == Array(repeating: mouse ? "\u{1b}[<65;11;4M" : "\u{1b}[B", count: 5))
+        #expect(page.isAtLatest && page.position == 0)
+    }
 }
 
 @Test func shiftPageScrollsHistoryEvenWhileTheProgramIsntListeningAndInputReturnsToTheLatest() {

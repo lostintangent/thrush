@@ -307,10 +307,12 @@ private func pictured(_ drawing: Drawing?) -> [String] {
     drawing?.rows.map { "\($0.top) \($0.quads ?? [])" } ?? []
 }
 
-/// What a fresh `RowBuilder` draws for `rows` with the selection and links given by hand.
-private func expected(_ rows: Terminal.Snapshot, selection: Selection? = nil, links: [RowLinks]) -> [String] {
+/// What a fresh `RowBuilder` draws for `rows` on the canvas for `size`, or for their own grid, with the selection and
+/// links given by hand.
+private func expected(_ rows: Terminal.Snapshot, on size: Terminal.Size? = nil, selection: Selection? = nil,
+                      links: [RowLinks]) -> [String] {
     var builder = RowBuilder()
-    let canvas = metrics.canvas(for: rows.size)
+    let canvas = metrics.canvas(for: size ?? rows.size)
     return pictured(builder.draw(rows, width: canvas.width, height: canvas.height, metrics: metrics, theme: .dark,
                                  selection: selection, links: links))
 }
@@ -347,16 +349,25 @@ private func expected(_ rows: Terminal.Snapshot, selection: Selection? = nil, li
     viewport.layout(height: metrics.canvas(for: terminal.size).height, metrics: metrics, inset: 0)
     viewport.display(terminal.snapshot())
     viewport.scroll(by: -2 * viewport.rowHeight)
+    // A turn holds the 2-row drawing while the canvas grows by a row, which draws around the held rows.
+    viewport.beginHold()
+    viewport.layout(height: metrics.canvas(for: .init(columns: 16, rows: 3)).height, metrics: metrics, inset: 0)
     let source = try #require(viewport.source)
-    #expect(viewport.top == 2 && viewport.shown?.rows.count == 2)
+    #expect(viewport.top == 2 && viewport.shown?.rows.count == 3 && viewport.rowsAround == 1)
     viewport.selection = source.line(through: 2)
     viewport.engagedLink = .init(number: viewport.foundLinks[0].number, pressed: false)
 
-    // A row above and below the shown ones, so the held rows start at row 1 of the content.
-    let held = source.viewport(rowsFromBottom: viewport.offset, above: 1, below: 1)
-    let canvas = metrics.canvas(for: held.size)
-    let drawing = viewport.draw(width: canvas.width, height: canvas.height, theme: .dark, around: 1)
-    #expect(pictured(drawing) == expected(held, selection: source.line(through: 2).shifted(by: -1),
+    // A row above and below the shown ones, so the held rows start at row 1 of the content, on a canvas the held
+    // grid's 2 rows and the 2 around them fill.
+    let held = source.viewport(rowsFromBottom: viewport.offset, above: 1, below: 2)
+    let size = Terminal.Size(columns: 16, rows: 4)
+    let canvas = metrics.canvas(for: size)
+    let drawing = viewport.draw(width: canvas.width, height: canvas.height, theme: .dark)
+    #expect(pictured(drawing) == expected(held, on: size, selection: source.line(through: 2).shifted(by: -1),
                                           links: [RowLinks(found: [0..<14]), RowLinks(),
-                                                  RowLinks(found: [0..<14], engaged: [0..<14]), RowLinks()]))
+                                                  RowLinks(found: [0..<14], engaged: [0..<14]), RowLinks(),
+                                                  RowLinks()]))
+    #expect(pictured(drawing).count == 4)
+    viewport.endHold()
+    #expect(viewport.rowsAround == 0)
 }

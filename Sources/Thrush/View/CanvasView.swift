@@ -248,18 +248,6 @@ typealias PlatformView = UIView
         let guide = keyboardLayoutGuide.layoutFrame
         let inset = max(0, bounds.maxY - guide.maxY + metalView.phoneInput.keyboardHeight(fromGuide: guide.height))
         metalView.layoutViewport(height: viewportSize.height, inset: inset)
-        alignHeldGrid()
-    }
-
-    // While a turn holds the grid, the wait already places the held rows where the new grid will put them. The held
-    // drawing grows by the rows the new canvas shows below them, so they're drawn before the program answers and
-    // the prompt doesn't jump.
-    private func alignHeldGrid() {
-        guard !holdConstraints.isEmpty, let metrics = metalView.metrics else { return }
-        let canvasRows = metrics.size(in: viewportSize).rows
-        let heldRows = metrics.size(in: metalView.bounds.size).rows
-        let lifted = (metalView.viewport.lift + metrics.rowHeightPixels - 1) / metrics.rowHeightPixels
-        metalView.heldRowsAround = max(metalView.heldRowsAround, canvasRows + lifted - heldRows)
     }
 
     // During willDeactivate / willEnterForeground the scene can still report the old state.

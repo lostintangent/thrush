@@ -103,20 +103,21 @@ extension Viewport {
     }
 
     /// The drawing of the shown rows on a canvas `width` × `height` pixels at the metrics of the last layout, with
-    /// the selection, the found and engaged links and the part, as `RowBuilder.draw` describes. On iPhone, `around`
-    /// more rows draw above and below them while a turn's taller canvas brings those rows into view. With no content
-    /// or before a layout there's no drawing and nothing blinks, so the next terminal starts its blinks over.
-    package mutating func draw(width: Int, height: Int, theme: TerminalTheme, around: Int = 0,
+    /// the selection, the found and engaged links and the part, as `RowBuilder.draw` describes. While a turn holds
+    /// the drawing, ``rowsAround`` more rows draw above and below them. With no content or before a layout there's
+    /// no drawing and nothing blinks, so the next terminal starts its blinks over.
+    package mutating func draw(width: Int, height: Int, theme: TerminalTheme,
                                showsCursor: Bool = true, focused: Bool = true, at time: Double = 0,
                                blinksCursor: Bool = false, reducesMotion: Bool = false) -> Drawing? {
         guard let source, let shown, let metrics else {
             rows.stopBlinking()
             return nil
         }
-        let drawn = around > 0
-            ? source.viewport(rowsFromBottom: offset, above: around, below: around + shown.rows.count - shown.size.rows)
+        let drawn = rowsAround > 0
+            ? source.viewport(rowsFromBottom: offset, above: rowsAround,
+                              below: rowsAround + shown.rows.count - shown.size.rows)
             : shown
-        let first = top - around
+        let first = top - rowsAround
         let links = links(in: drawn, from: first)
         return rows.draw(drawn, width: width, height: height, metrics: metrics, theme: theme, part: part,
                          selection: selection?.shifted(by: -first), links: links, showsCursor: showsCursor,

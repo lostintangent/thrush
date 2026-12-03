@@ -24,10 +24,6 @@ extension TerminalMetalView {
         viewport.source?.text(in: selection.shifted(by: viewport.top), spoken: spoken) ?? ""
     }
 
-    func line(row: Int) -> Selection? { viewport.source?.line(through: viewport.top + row).shifted(by: -viewport.top) }
-
-    func spokenLineText(row: Int) -> String { line(row: row).map { text(in: $0, spoken: true) } ?? "" }
-
     func selectLine(row: Int) { updateViewport { $0.selectLine(throughAbsoluteRow: $0.top + row) } }
 
     func selectWord(row: Int, column: Int) {
@@ -43,7 +39,8 @@ extension TerminalMetalView {
             #else
             historyScrollView.endScroll()
             #endif
-            return updateViewport { $0.scrollPage(by: pages) }
+            updateViewport { $0.scrollPage(by: pages) }
+            return
         }
         guard acceptsTerminalInput else { return }
         updateViewport { $0.prepareForInput() }

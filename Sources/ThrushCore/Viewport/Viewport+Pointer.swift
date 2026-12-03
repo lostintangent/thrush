@@ -241,7 +241,12 @@ extension Viewport {
     /// doesn't track the pointer. Shift keeps the scroll from the program.
     package func wheel(_ rows: Int, modifiers: Terminal.Input.Modifiers,
                        at point: (x: Double, y: Double)) -> [Terminal.Input.Pointer] {
-        guard programTakesScrolling, !modifiers.contains(.shift), rows != 0, let cell = cell(at: point) else { return [] }
+        guard let cell = cell(at: point) else { return [] }
+        return wheel(rows, modifiers: modifiers, at: cell)
+    }
+
+    private func wheel(_ rows: Int, modifiers: Terminal.Input.Modifiers, at cell: Cell) -> [Terminal.Input.Pointer] {
+        guard programTakesScrolling, !modifiers.contains(.shift), rows != 0 else { return [] }
         let step = Terminal.Input.Pointer(.press, button: rows < 0 ? .wheelUp : .wheelDown,
                                           row: max(0, cell.row - historyCount), column: cell.column, modifiers: modifiers)
         return Array(repeating: step, count: min(64, abs(rows)))
@@ -258,10 +263,14 @@ extension Viewport {
     }
 
     /// A page is the screen's rows less one, so the line at the edge stays in view. It's a whole scroll of its own,
-    /// so it ends any scroll in progress first.
-    package mutating func scrollPage(by pages: Int) {
+    /// so it ends any scroll in progress first. A program that takes scrolling gets the page from the screen as the
+    /// wheel steps this returns, at the screen's middle, as VoiceOver's page passes it.
+    @discardableResult
+    package mutating func scrollPage(by pages: Int, programTakesScrolling: Bool = false) -> [Terminal.Input.Pointer] {
         endScroll()
-        scroll(by: pages * max(1, (source?.size.rows ?? 1) - 1) * rowHeight)
+        guard let size = source?.size else { return [] }
+        let rows = scroll(by: pages * max(1, size.rows - 1) * rowHeight, programTakesScrolling: programTakesScrolling)
+        return wheel(rows, modifiers: [], at: Cell(row: historyCount + size.rows / 2, column: size.columns / 2))
     }
 
     /// Input goes to the program from the latest, and lets go of the selection.

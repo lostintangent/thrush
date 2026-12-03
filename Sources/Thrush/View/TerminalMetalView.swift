@@ -376,6 +376,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #if os(iOS)
         // A lifted link's cells come back in the transaction that takes its copy away.
         if engages, engaged?.lifted == true { nextFramePresentsWithTransaction = true }
+        if holdsGridGeometry { sizeHeldDrawable() }
         #endif
         guard shown != (viewport.offset, viewport.part, viewport.lift, viewport.isScrolling, viewport.height,
                         viewport.position) else {
@@ -551,6 +552,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private func updateDisplayedFrame(receivedAt: CFTimeInterval?) {
         showProgramColors()
         #if os(iOS)
+        if holdsGridGeometry { sizeHeldDrawable() }
         showLift(withRows: true)
         #endif
         refreshInteraction()
@@ -606,31 +608,33 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         didSet {
             guard oldValue != holdsGridGeometry else { return }
             if holdsGridGeometry {
+                viewport.beginHold()
                 clearLiftHold(keepingFrame: true)
                 return
             }
             let waiting = waitingFrame
             clearLiftHold()
             heldGrid = nil
-            heldRowsAround = 0
+            viewport.endHold()
+            sizeHeldDrawable()
             // The new bounds and the first frame drawn for them commit together.
             nextFramePresentsWithTransaction = true
             updateGeometry()
             if let waiting { show(waiting) }
         }
     }
-    /// Rows drawn above and below the held grid while a taller viewport brings them into view,
-    /// so they're already there before the program answers the resize. The drawable stays
-    /// centered on the held rows and keeps its leading edge as a turn widens the view.
-    var heldRowsAround = 0 {
-        didSet {
-            guard oldValue != heldRowsAround, let metrics else { return }
-            contentMode = heldRowsAround > 0 ? .left : .topLeft
-            let size = CGSize(width: lastViewport.width,
-                              height: lastViewport.height + CGFloat(2 * heldRowsAround * metrics.rowHeightPixels))
-            if drawableSize != size { drawableSize = size }
-            invalidateFrame()
-        }
+    /// The drawable takes the rows the viewport draws around the held grid, and stays centered on the held rows and
+    /// keeps its leading edge as a turn widens the view.
+    private func sizeHeldDrawable() {
+        guard let metrics else { return }
+        let around = viewport.rowsAround
+        let mode: UIView.ContentMode = around > 0 ? .left : .topLeft
+        if contentMode != mode { contentMode = mode }
+        let size = CGSize(width: lastViewport.width,
+                          height: lastViewport.height + CGFloat(2 * around * metrics.rowHeightPixels))
+        guard drawableSize != size else { return }
+        drawableSize = size
+        invalidateFrame()
     }
     /// Called when a frame at the grid the hold waits for arrives. It waits until the hold ends.
     var onHeldGridReady: (() -> Void)?
@@ -957,12 +961,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         let started = CACurrentMediaTime()
         // The viewport lists rows and glyphs by what the renderer kept, so it starts over when the renderer did.
         if renderer.startedOver { viewport.rows.reset() }
-        #if os(iOS)
-        let around = heldRowsAround
-        #else
-        let around = 0
-        #endif
-        let drawing = viewport.draw(width: target.width, height: target.height, theme: resolvedTheme, around: around,
+        let drawing = viewport.draw(width: target.width, height: target.height, theme: resolvedTheme,
                                     showsCursor: acceptsTerminalInput && cursorSpinner == nil,
                                     focused: drawsFocused, at: framePacer.frameTime,
                                     blinksCursor: blinksCursor && !prefersNonBlinkingCursor, reducesMotion: reducesMotion)

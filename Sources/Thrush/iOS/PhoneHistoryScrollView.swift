@@ -208,7 +208,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         reading.invalidate()
         if let page = pageSentToProgram, metalView.snapshot?.generation != page.generation {
             pageSentToProgram = nil
-            if CACurrentMediaTime() < page.deadline { readPage(firstLine) }
+            if CACurrentMediaTime() < page.deadline { readPage(metalView.viewport.firstLineOnCanvas()) }
         }
     }
 
@@ -757,33 +757,25 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         set { super.accessibilityElements = newValue }
     }
 
-    /// A page is a whole scroll, toward older lines for VoiceOver's up. A program that takes scrolling gets it at
-    /// the screen's edge, and VoiceOver reads the page once the program redraws.
+    /// A page, toward older lines for VoiceOver's up, as `Viewport.scrollPage(by:programTakesScrolling:)` decides it.
+    /// A program that takes scrolling gets it at the screen's edge, and VoiceOver reads the page once the program
+    /// redraws.
     override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
-        guard direction == .up || direction == .down, let size = metalView.snapshot?.size, let metrics = metalView.metrics else {
-            return false
-        }
-        let page = max(1, size.rows - 1) * metrics.rowHeightPixels
+        guard direction == .up || direction == .down else { return false }
+        endScroll()
         let before = metalView.viewport.position
-        let takes = metalView.programTakesScrolling
-        let rows = metalView.updateViewport { $0.scroll(by: direction == .up ? -page : page, programTakesScrolling: takes) }
-        if rows != 0 {
-            let middle = metalView.cellRect(row: metalView.viewport.offset + size.rows / 2, column: size.columns / 2)
-            metalView.wheel(rows, at: CGPoint(x: middle.midX, y: middle.midY))
+        let steps = metalView.updateViewport {
+            $0.scrollPage(by: direction == .up ? -1 : 1, programTakesScrolling: $0.programTakesScrolling)
+        }
+        if !steps.isEmpty {
+            for step in steps { metalView.onInput?(.pointer(step)) }
             pageSentToProgram = (metalView.snapshot?.generation ?? 0, CACurrentMediaTime() + 2)
             return true
         }
         guard metalView.viewport.position != before else { return false }
         synchronize()
-        readPage(metalView.viewport.isAtLatest ? "Latest output" : firstLine)
+        readPage(metalView.viewport.isAtLatest ? "Latest output" : metalView.viewport.firstLineOnCanvas())
         return true
-    }
-
-    /// The first line the canvas shows.
-    private var firstLine: String? {
-        guard let rows = metalView.snapshot?.rows else { return nil }
-        let shown = metalView.viewport.firstRowOnCanvas
-        return rows.indices.dropFirst(shown).first { !rows[$0].text.isEmpty }.map { metalView.spokenLineText(row: $0) }
     }
 
     private func readPage(_ text: String?) {

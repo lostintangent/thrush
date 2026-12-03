@@ -160,4 +160,10 @@ package struct AccessibleText {
 extension Viewport {
     /// The rows on the canvas as a screen reader reads them.
     package func accessibleText() -> AccessibleText { AccessibleText(source, rows: rowsOnCanvas) }
+
+    /// The first line on the canvas with text, as VoiceOver reads its lines, which a page announces.
+    package func firstLineOnCanvas() -> String? {
+        let text = accessibleText()
+        return text.lines.first { !$0.range.isEmpty }.map { text.text(in: $0.range) }
+    }
 }
