@@ -188,7 +188,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// The view's window once it closes, until it shows again.
     private weak var closedWindow: NSWindow?
     private var windowVisibility: NSKeyValueObservation?
-    /// Called when the view's window closes or shows again.
+    /// Called when the view's window closes, or shows or hides while open.
     var onWindowOpenChange: (() -> Void)?
     #endif
 
@@ -776,7 +776,17 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose),
                                                name: NSWindow.willCloseNotification, object: window)
         windowVisibility = window.observe(\.isVisible) { [weak self] window, _ in
-            MainActor.assumeIsolated { if window.isVisible { self?.windowOpenChanged(closed: nil) } }
+            MainActor.assumeIsolated { self?.windowVisibilityChanged(window) }
+        }
+    }
+
+    private func windowVisibilityChanged(_ window: NSWindow) {
+        if window.isVisible, closedWindow != nil {
+            windowOpenChanged(closed: nil)
+        } else if isInOpenWindow {
+            // An open window that hides and shows again, as SwiftUI's does while it reopens one, may report no
+            // change of occlusion, so whether the view draws is checked again here.
+            onWindowOpenChange?()
         }
     }
 

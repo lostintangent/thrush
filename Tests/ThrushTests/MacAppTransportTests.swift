@@ -201,4 +201,34 @@ import Testing
     }
     try await session.close()
 }
+
+/// A window that stays uncovered, as a window the window server hasn't yet reported covered does.
+@MainActor private final class UncoveredWindow: NSWindow {
+    override var occlusionState: OcclusionState { .visible }
+}
+
+@MainActor @Test func aWindowHiddenAndShownAgainDrawsAgain() async throws {
+    _ = NSApplication.shared
+    let session = TerminalSession(openTransport: { _ in ControlledTransport() })
+    let hostingView = NSHostingView(rootView: TerminalView(session))
+    hostingView.sizingOptions = []
+    let window = UncoveredWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
+                                 styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = hostingView
+    window.orderFront(nil)
+    defer { window.close() }
+    hostingView.layoutSubtreeIfNeeded()
+    try await waitForView("the mounted view") { metalView(in: hostingView) != nil }
+    let view = try #require(metalView(in: hostingView))
+    try await waitForView("the live shell") { view.acceptsTerminalInput }
+    #expect(view.active)
+
+    // SwiftUI hides a window and shows it again as it reopens it, and its occlusion needn't change in between.
+    window.orderOut(nil)
+    #expect(!view.active)
+    window.orderFront(nil)
+    #expect(view.active)
+    try await session.close()
+}
 #endif
