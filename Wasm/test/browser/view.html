@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>Thrush view</title>
+        <style>
+            body {
+                margin: 0;
+            }
+            div {
+                width: 640px;
+                height: 400px;
+            }
+            #second,
+            #fresh {
+                width: 800px;
+            }
+        </style>
+        <!-- The page loads thrush/web as the package ships it. view.ts makes the views. -->
+        <script type="module">
+            import { TerminalView } from "/package/web.js";
+            window.views = {};
+            window.TerminalView = TerminalView;
+        </script>
+    </head>
+    <body>
+        <div id="first"></div>
+        <div id="second"></div>
+        <div id="fresh"></div>
+        <input id="other" />
+    </body>
+</html>
