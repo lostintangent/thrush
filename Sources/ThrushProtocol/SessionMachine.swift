@@ -56,8 +56,9 @@ package struct SessionMachine: Sendable {
     package enum Action: Equatable, Sendable {
         /// Opens a socket at `size` for attachment `attachment`.
         case connect(attachment: Int, Terminal.Size)
-        /// Opens a socket that asks the server to end the shell without starting one.
-        case exitShell(attachment: Int)
+        /// Opens a socket that asks the server to end the shell without starting one. It carries a size too, so a
+        /// server that predates the request attaches as usual and the exit control ends the shell.
+        case exitShell(attachment: Int, Terminal.Size)
         /// Closes the current socket.
         case disconnect
         /// Sends the input.
@@ -217,7 +218,7 @@ package struct SessionMachine: Sendable {
                 attachment += 1
                 socket = true
                 opened = false
-                perform(.exitShell(attachment: attachment))
+                perform(.exitShell(attachment: attachment, requested))
                 enter(.closing, perform)
             case .connecting, .resuming, .live:
                 discardHeld(perform)

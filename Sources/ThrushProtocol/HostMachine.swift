@@ -175,19 +175,21 @@ package struct HostMachine<ID: Equatable & Sendable>: Sendable {
         perform(.replay(a, shells[i].id))
     }
 
-    /// Forgets a shell, killing it unless its program already ended. A socket still attached hears exit when
-    /// `announce`, caught up first so it shows the final screen, and then closes.
+    /// Forgets a shell. A socket still attached hears exit when `announce`, caught up first so it shows the final
+    /// screen, and then closes. The shell is killed last, unless its program already ended, so its terminal is there
+    /// for the replay.
     private mutating func end(_ i: Int, kill: Bool, announce: Bool, _ perform: (Action) -> Void) {
         let shell = shells.remove(at: i)
-        if kill { perform(.kill(shell.id)) }
-        guard let a = shell.attachment else { return }
-        if announce {
-            if shell.behind {
-                perform(.ready(a, resumed: true))
-                perform(.replay(a, shell.id))
+        if let a = shell.attachment {
+            if announce {
+                if shell.behind {
+                    perform(.ready(a, resumed: true))
+                    perform(.replay(a, shell.id))
+                }
+                perform(.sendExit(a))
             }
-            perform(.sendExit(a))
+            perform(.close(a, code: 1000))
         }
-        perform(.close(a, code: 1000))
+        if kill { perform(.kill(shell.id)) }
     }
 }

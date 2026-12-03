@@ -99,14 +99,17 @@ struct HostMachineTests {
     @Test func endsTheShellAClientExits() {
         var host = Host()
         _ = host(.attach(1, "a", size(80, 24)))
-        #expect(host(.exit(1)) == [.kill("a"), .close(1, code: 1000)])
+        #expect(host(.exit(1)) == [.close(1, code: 1000), .kill("a")])
         #expect(host(.exit(1)) == [])
     }
 
     @Test func endsAShellWithoutStartingOne() {
         var host = Host()
         _ = host(.attach(1, "a", size(80, 24)))
-        #expect(host(.end(2, "a")) == [.kill("a"), .sendExit(1), .close(1, code: 1000), .close(2, code: 1000)])
+        _ = host(.output("a", queued: HostMachine<String>.backlog))
+        #expect(host(.end(2, "a")) == [
+            .ready(1, resumed: true), .replay(1, "a"), .sendExit(1), .close(1, code: 1000), .kill("a"), .close(2, code: 1000),
+        ])
         #expect(host(.end(3, "a")) == [.close(3, code: 1000)])
     }
 

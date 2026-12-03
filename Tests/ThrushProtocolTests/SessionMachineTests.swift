@@ -112,7 +112,7 @@ struct SessionMachineTests {
 
     @Test func closeEndsTheShellFromEveryState() {
         var idle = Session()
-        #expect(idle(.close) == [.exitShell(attachment: 1), .state(.closing)])
+        #expect(idle(.close) == [.exitShell(attachment: 1, size(80, 24)), .state(.closing)])
         #expect(idle(.input(count: 1, typed: true)) == [.drop])
         #expect(idle(.opened(attachment: 1)) == [.sendExit, .disconnect, .state(.closed)])
 
@@ -133,12 +133,12 @@ struct SessionMachineTests {
 
         var waiting = Session.live()
         _ = waiting(.dropped(attachment: 1, code: 1006))
-        #expect(waiting(.close) == [.exitShell(attachment: 3), .state(.closing)])
+        #expect(waiting(.close) == [.exitShell(attachment: 3, size(80, 24)), .state(.closing)])
         #expect(waiting(.malformed(attachment: 3)) == [.disconnect, .state(.closed)])
 
         var displaced = Session.live()
         _ = displaced(.dropped(attachment: 1, code: 4000))
-        #expect(displaced(.close) == [.exitShell(attachment: 3), .state(.closing)])
+        #expect(displaced(.close) == [.exitShell(attachment: 3, size(80, 24)), .state(.closing)])
     }
 
     @Test func keepsTheFinalScreenAfterExit() {
