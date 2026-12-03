@@ -375,8 +375,12 @@ def main():
             # The simulator streams every log message live, and UIKit logs five render-factory
             # errors per key each time it lays out a keyboard. Turning that category off keeps
             # the gate from adding about 1,250 synchronous log sends to every keyboard turn.
-            attempt("quiet keyboard render log", simulator.sim, "spawn", device, "log", "config", "--subsystem",
-                    "com.apple.UIKit", "--category", "UIKBRenderingLog", "--mode", "level:off")
+            # That only saves time, so a stalled simulator that doesn't answer leaves the log on.
+            try:
+                simulator.sim("spawn", device, "log", "config", "--subsystem", "com.apple.UIKit",
+                              "--category", "UIKBRenderingLog", "--mode", "level:off", timeout=30)
+            except (RuntimeError, subprocess.TimeoutExpired) as error:
+                print(f"Left UIKit's keyboard render log on: {harness.first_line(error)}", file=sys.stderr, flush=True)
             attempt("pinned status bar", phone.pin_status_bar)
             attempt("keyboard warm-up", phone.warm_keyboard, "dark", "prompt")
             if options.links_only:
