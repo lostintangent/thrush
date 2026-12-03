@@ -213,6 +213,12 @@ import ThrushCore
             }
             let starting = !active
             active = true
+            if starting, hasScreen {
+                // A view that shows its screen again holds keys until its session answers, as it does while it
+                // reconnects, so keys typed as a window reopens arrive. A key in a displaced view takes the shell
+                // back, and a closed shell takes no keys.
+                if phase == .displaced { becomeDisplaced() } else if phase != .closed { becomeConnecting() }
+            }
             // The session records focus before it opens, so its first DECSET 1004 reply is current.
             updateFocus()
             if starting, let measured = metalView?.gridSize { resize(measured) }

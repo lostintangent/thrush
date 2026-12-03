@@ -183,3 +183,21 @@ import UIKit
     #expect(line() === original)
 }
 #endif
+
+#if os(macOS)
+// A window that closes hides its spinner, even when the app keeps the window to show again.
+@MainActor @Test func cursorSpinnerHidesWhileItsWindowIsClosed() throws {
+    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
+    let window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = view
+    window.orderFront(nil)
+    defer { window.close() }
+    view.setWaiting("Reconnecting")
+    #expect(view.cursorSpinnerFrameInWindow != nil)
+    window.close()
+    #expect(view.cursorSpinnerFrameInWindow == nil)
+    window.orderFront(nil)
+    #expect(view.cursorSpinnerFrameInWindow != nil)
+}
+#endif

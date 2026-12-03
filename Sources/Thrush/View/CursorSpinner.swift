@@ -141,7 +141,7 @@ extension TerminalMetalView {
         guard let spinner = cursorSpinner else { return }
         let cell = visibleCursorCell
         let side = min(16, cell.width, cell.height)
-        guard side > 0, bounds.contains(cell), active, window != nil else {
+        guard side > 0, bounds.contains(cell), active, isInOpenWindow else {
             spinner.setAnimating(false)
             spinner.isHidden = true
             return

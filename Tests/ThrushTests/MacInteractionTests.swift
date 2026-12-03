@@ -496,6 +496,30 @@ func appKitTouchOnTheTrackpadPresentsOneFrame() async throws {
     #expect(host.view.viewport.isAtLatest && !host.view.viewport.isScrolling)
 }
 
+/// A closed window's clip view can still move, as when AppKit lays out a window the app keeps to show again. The
+/// terminal keeps its place, so one at the latest is still there, and its next scroll starts there, when the window
+/// shows again.
+@MainActor
+@Test func appKitAClosedWindowKeepsTheTerminalAtTheLatest() throws {
+    let host = try MacInputFixture()
+    host.window.isReleasedWhenClosed = false
+    host.window.orderFront(nil)
+    defer { host.window.close() }
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
+    host.view.display(terminal)
+    let history = try #require(host.input.subviews.first { $0 is NSScrollView } as? NSScrollView)
+    try #require(host.view.viewport.isAtLatest && host.view.viewport.position > 0)
+    host.window.close()
+    history.contentView.scroll(to: .zero)
+    #expect(host.view.viewport.isAtLatest)
+    host.window.orderFront(nil)
+    let scale = host.view.metrics?.scale ?? 1
+    let row = CGFloat(host.view.viewport.rowHeight) / scale
+    history.contentView.scroll(to: NSPoint(x: 0, y: history.contentView.bounds.minY - row))
+    #expect(host.view.viewport.position == host.view.viewport.latest - host.view.viewport.rowHeight)
+}
+
 /// A live scroll that ends within half a row of the latest glides there, and output during the glide doesn't leave
 /// it short of the new latest.
 @MainActor

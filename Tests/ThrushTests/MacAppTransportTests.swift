@@ -170,4 +170,35 @@ import Testing
     try await waitForView("the settled grid on screen") { view.snapshot?.size == settled }
     try await session.close()
 }
+
+// A window the app keeps to show again holds keys from the moment it shows until its shell answers, so typing as it
+// reopens reaches the shell.
+@MainActor @Test func keysTypedAsAClosedWindowReopensReachTheShell() async throws {
+    _ = NSApplication.shared
+    let transport = ControlledTransport()
+    let session = TerminalSession(openTransport: { _ in transport })
+    let hostingView = NSHostingView(rootView: TerminalView(session))
+    hostingView.sizingOptions = []
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
+                          styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = hostingView
+    window.orderFront(nil)
+    defer { window.close() }
+    hostingView.layoutSubtreeIfNeeded()
+    try await waitForView("the mounted view") { metalView(in: hostingView) != nil }
+    let view = try #require(metalView(in: hostingView))
+    try await waitForView("the live shell") { view.acceptsTerminalInput }
+
+    window.close()
+    #expect(!view.acceptsTerminalInput)
+    window.orderFront(nil)
+    view.sendInput(.text("typed"))
+    let deadline = ContinuousClock.now + .seconds(5)
+    while await !transport.writes.contains(Data("typed".utf8)) {
+        try #require(ContinuousClock.now < deadline, "Timed out waiting for the keys typed as the window reopened")
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    try await session.close()
+}
 #endif

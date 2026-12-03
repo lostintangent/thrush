@@ -804,6 +804,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             if viewport.isScrolling { updateViewport { $0.endScroll() } }
         } else {
             framePacer.reattach()
+            #if os(macOS)
+            // AppKit can move the clip view while the window is closed, so it goes back to where the terminal is.
+            macInput.refresh()
+            #endif
         }
         show(synchronizedOutput.setActive(active && isInOpenWindow, at: CACurrentMediaTime()))
         updateGeometry()
@@ -878,7 +882,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// replaces it before it shows. A scroll's first motion would then show a refresh late. This frame takes that
     /// late pickup instead, so the motion that follows shows on time.
     func wakeCompositor() {
-        guard active, inFlight < 3, window != nil else { return }
+        guard active, inFlight < 3, isInOpenWindow else { return }
         framePacer.wakeCompositor()
     }
     #endif

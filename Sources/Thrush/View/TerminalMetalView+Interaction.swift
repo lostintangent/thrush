@@ -132,7 +132,7 @@ extension TerminalMetalView {
 
     /// Queue speech without redirecting accessibility focus away from the viewport.
     func announce(_ text: String) {
-        guard window != nil else { return }
+        guard isInOpenWindow else { return }
         #if os(macOS)
         NSAccessibility.post(element: self, notification: .announcementRequested,
                              userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.low.rawValue])

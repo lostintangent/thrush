@@ -81,7 +81,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             accessibleLinks = nil
             previousGeneration = metalView.snapshot?.generation
             previousOffset = metalView.viewport.offset
-            if window != nil, NSWorkspace.shared.isVoiceOverEnabled {
+            if isInOpenWindow, NSWorkspace.shared.isVoiceOverEnabled {
                 NSAccessibility.post(element: self, notification: .valueChanged)
             }
         }
@@ -456,6 +456,9 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// The terminal left its window, or the window closed, so no event ends what the pointer or a scroll started.
     func leaveWindow() {
         watchModifiers(false)
+        updateLink(at: nil, flags: [])
+        heldBegan = nil
+        gesturePassed = false
         stopResting()
     }
 
@@ -748,7 +751,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
 
     @objc private func historyDidScroll() {
-        guard !syncingHistory, window != nil else { return }
+        guard !syncingHistory, isInOpenWindow else { return }
         let y = Int((history.contentView.bounds.minY * (metalView.metrics?.scale ?? 1)).rounded())
         if metalView.viewport.isScrolling {
             metalView.updateViewport { $0.scroll(to: y) }
