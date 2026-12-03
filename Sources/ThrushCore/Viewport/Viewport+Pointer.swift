@@ -23,13 +23,22 @@ extension Viewport {
         /// The cell a drag extends from, in absolute rows.
         var anchor: Cell
         let clicks: Int
-        /// The selection the press made, which a drag by word or line keeps whole.
+        /// The word or line the press selected, which a drag keeps whole as it extends either way from it.
         var initial: Selection?
         /// The link the press holds down, which opens if the button comes up over it.
         let link: UInt32?
         /// One click with no modifiers, which may end as a click.
         let plain: Bool
         var moved = false
+        /// Whether the pointer is over the press's link.
+        var onLink = true
+
+        /// The press's link as the drawing shows it: pressed while the pointer is over it. Off it, a press with the link
+        /// modifier leaves it up but engaged, as the modifier shows it, and a finger's leaves nothing.
+        var engaged: EngagedLink? {
+            guard let link else { return nil }
+            return onLink ? .init(number: link, pressed: true) : plain ? nil : .init(number: link, pressed: false)
+        }
     }
 
     /// Whether the program hears the pointer: it listens and tracks the pointer, and the screen shows.
@@ -89,7 +98,7 @@ extension Viewport {
         if button == .left { endPress() }
         if button == .left, linkModifier, let hit = link(at: point) {
             press = Press(anchor: cell, clicks: clicks, link: hit.number, plain: false)
-            engagedLink = .init(number: hit.number, pressed: true)
+            engage(press?.engaged)
             return .none
         }
         if reportsPointer, !modifiers.contains(.shift) || captured.contains(button) {
@@ -99,7 +108,7 @@ extension Viewport {
         guard button == .left else { return button == .right ? .menu : .none }
         if modifiers.contains(.shift), let extended = selection {
             selection = Selection(anchor: extended.anchor, head: cell)
-            press = Press(anchor: extended.anchor, clicks: 1, initial: selection, link: nil, plain: false)
+            press = Press(anchor: extended.anchor, clicks: 1, link: nil, plain: false)
             return .select
         }
         switch clicks {
@@ -113,22 +122,30 @@ extension Viewport {
     }
 
     /// The pointer moves with a button down. A press on a link stays pressed while the pointer is over it. A left
-    /// press extends the selection by character, word or line, as many times as it was clicked.
+    /// press extends the selection by character, word or line, as many times as it was clicked. A press that selected
+    /// a word or line keeps it whole, and extends from its far end to the cell, word or line under the pointer.
     package mutating func drag(_ button: Terminal.Input.Pointer.Button, modifiers: Terminal.Input.Modifiers,
                                at point: (x: Double, y: Double)) -> PointerOutcome {
         if button == .left, var press {
             press.moved = true
-            self.press = press
             if let number = press.link {
-                engagedLink = .init(number: number, pressed: link(at: point)?.number == number)
+                press.onLink = link(at: point)?.number == number
+                self.press = press
+                engage(press.engaged)
                 return .none
             }
+            self.press = press
             guard let source, let cell = cell(at: point) else { return .none }
             let before = selection
-            if press.clicks > 1, let initial = press.initial {
-                let extent = press.clicks == 2 ? source.word(row: cell.row, column: cell.column) : source.line(through: cell.row)
-                selection = cell < press.anchor ? Selection(anchor: initial.head, head: extent.anchor)
-                    : Selection(anchor: initial.anchor, head: extent.head)
+            if let initial = press.initial {
+                let extent = switch press.clicks {
+                case ...1: Selection(anchor: cell, head: cell)
+                case 2: source.word(row: cell.row, column: cell.column)
+                default: source.line(through: cell.row)
+                }
+                let first = min(initial.anchor, initial.head), last = max(initial.anchor, initial.head)
+                selection = cell < first ? Selection(anchor: last, head: extent.anchor)
+                    : cell > last ? Selection(anchor: first, head: extent.head) : initial
             } else {
                 selection = Selection(anchor: press.anchor, head: cell)
             }
@@ -148,7 +165,7 @@ extension Viewport {
             self.press = nil
             if let number = press.link {
                 let hit = cancelled ? nil : link(at: point)
-                engagedLink = linkModifier ? hit.map { .init(number: $0.number, pressed: false) } : nil
+                engage(linkModifier ? hit.map { .init(number: $0.number, pressed: false) } : nil)
                 guard let hit, hit.number == number, press.clicks <= 1 else { return .none }
                 return .open(number: number, link: hit.link)
             }
@@ -174,13 +191,47 @@ extension Viewport {
     /// pressed while the pointer is over it. The program never hears of it.
     package mutating func engageLink(at point: (x: Double, y: Double)?, linkModifier: Bool) {
         // Only a press or the modifier asks what's under the pointer, so output under a resting pointer doesn't.
-        if let number = press?.link {
-            engagedLink = .init(number: number, pressed: point.flatMap { link(at: $0) }?.number == number)
+        if var press, let number = press.link {
+            press.onLink = point.flatMap { link(at: $0) }?.number == number
+            self.press = press
+            engage(press.engaged)
         } else if linkModifier, let hit = point.flatMap({ link(at: $0) }) {
-            engagedLink = .init(number: hit.number, pressed: false)
+            engage(.init(number: hit.number, pressed: false))
         } else {
-            engagedLink = nil
+            engage(nil)
         }
+    }
+
+    // MARK: Touches and menus
+
+    /// A finger comes down on the link under a point and presses it, as the left button would with the link modifier.
+    /// Its drags keep the link pressed while the finger is over it, and ``endPress()`` lets go as it lifts. A program
+    /// that tracks the pointer takes the finger. Returns whether the finger is on a link.
+    package mutating func pressLink(at point: (x: Double, y: Double)) -> Bool {
+        guard !reportsPointer, let cell = cell(at: point), let hit = link(at: point) else { return false }
+        press = Press(anchor: cell, clicks: 1, link: hit.number, plain: true)
+        engage(press?.engaged)
+        return true
+    }
+
+    /// A menu opens over a link, which stays engaged and pressed until the menu closes, with its cells lifted into the
+    /// menu if `lifted`. One menu shows at a time, and while it does the press and the pointer leave the link alone.
+    package mutating func holdLink(_ number: UInt32, lifted: Bool = false) {
+        menuLink = (number, lifted)
+        engage(nil)
+    }
+
+    /// The menu over a link closes, and the press shows its link again. A menu that closes after another opened has
+    /// nothing to let go.
+    package mutating func releaseLink(_ number: UInt32) {
+        guard menuLink?.number == number else { return }
+        menuLink = nil
+        engage(press?.engaged)
+    }
+
+    /// Engages a link, unless a menu holds one.
+    private mutating func engage(_ link: EngagedLink?) {
+        engagedLink = menuLink.map { .init(number: $0.number, pressed: true, lifted: $0.lifted) } ?? link
     }
 
     /// Rows of scrolling for the program at a point, toward newer lines when positive, as ``pass(_:)`` measures them.
@@ -226,8 +277,9 @@ extension Viewport {
 
     /// Drops the reader's press in progress, and the link it holds down.
     package mutating func endPress() {
-        if press?.link != nil { engagedLink = nil }
+        let link = press?.link
         press = nil
+        if link != nil { engage(nil) }
     }
 
     /// History drops its oldest rows, so the press's cells move up with their text, and a press whose text is gone ends.

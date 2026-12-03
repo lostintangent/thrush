@@ -587,7 +587,10 @@ private extension Viewport {
     #expect(selectedText(viewport) == "beta gamma\ndelta")
     _ = viewport.drag(at(1, 8), modifiers: .shift)
     #expect(selectedText(viewport) == "beta gamma\ndelta eps")
-    _ = viewport.release(at(1, 8), modifiers: .shift)
+    // The extension has no word to keep whole, so a drag back shrinks it.
+    _ = viewport.drag(at(0, 8), modifiers: .shift)
+    #expect(selectedText(viewport) == "bet")
+    _ = viewport.release(at(0, 8), modifiers: .shift)
     _ = viewport.press(2, at(0, 0), modifiers: .shift)
     #expect(selectedText(viewport) == "alpha b")
 
@@ -595,6 +598,15 @@ private extension Viewport {
     #expect(viewport.selection == nil)
     _ = viewport.press(1, at(1, 4), modifiers: .shift)
     #expect(viewport.selection == nil)
+}
+
+@Test func aSecondaryPressThatSelectsAWordForItsMenuLeavesNoPressToDrag() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 2))
+    _ = terminal.write("alpha beta gamma".utf8)
+    var viewport = mac(terminal)
+    #expect(named(viewport.press(1, at(0, 7), button: .right)) == "menu")
+    viewport.selectWord(at: at(0, 7))
+    #expect(named(viewport.drag(at(0, 13))) == "none" && selectedText(viewport) == "beta")
 }
 
 @Test func aDragStaysOnItsTextAsOutputMovesItAndEndsWhenHistoryDropsIt() {
@@ -786,4 +798,158 @@ private extension Viewport {
     viewport.selection = viewport.source?.line(through: viewport.top)
     viewport.prepareForInput()
     #expect(viewport.isAtLatest && viewport.selection == nil)
+}
+
+// MARK: Long presses, handles and holds
+
+@Test func aLongPressKeepsItsWordAndExtendsByCellEitherWayWhileOutputScrolls() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write("one\r\nalpha beta gamma\r\ndelta\r\n".utf8)
+    var viewport = mac(terminal)
+    let pressed = viewport.pressWord(at: at(1, 7))
+    #expect(pressed && selectedText(viewport) == "beta")
+    // Output scrolls the word up a row under the finger, and the drag still extends from it.
+    _ = terminal.write("epsilon\r\n".utf8)
+    viewport.display(terminal.snapshot())
+    let outcome = viewport.drag(.left, modifiers: [], at: at(0, 12))
+    #expect(named(outcome) == "select" && selectedText(viewport) == "beta ga")
+    _ = viewport.drag(.left, modifiers: [], at: at(0, 2))
+    #expect(selectedText(viewport) == "pha beta")
+    _ = viewport.drag(.left, modifiers: [], at: at(0, 8))
+    #expect(selectedText(viewport) == "beta")
+    _ = viewport.drag(.left, modifiers: [], at: at(1, 2))
+    #expect(selectedText(viewport) == "beta gamma\ndel")
+    viewport.endPress()
+    let after = viewport.drag(.left, modifiers: [], at: at(2, 2))
+    #expect(named(after) == "none" && selectedText(viewport) == "beta gamma\ndel")
+}
+
+@Test func aHandleMovesItsEndUntilItCrossesTheOtherAndThenMovesTheOther() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 2))
+    _ = terminal.write("alpha beta gamma\r\ndelta epsilon zeta".utf8)
+    var viewport = mac(terminal)
+    viewport.selectWord(at: at(0, 7))
+    // The end's handle sits on the boundary after the word, and dragged straight down it keeps its column.
+    let end = viewport.selectionEdges().end!
+    var start = viewport.moveSelectionEnd(movingStart: false, to: (end.x, end.top + 15))
+    #expect(!start && selectedText(viewport) == "beta gamma\ndelta epsi")
+    start = viewport.moveSelectionEnd(movingStart: false, to: at(0, 12))
+    #expect(!start && selectedText(viewport) == "beta ga")
+    start = viewport.moveSelectionEnd(movingStart: false, to: at(0, 2))
+    #expect(start && selectedText(viewport) == "pha b")
+    start = viewport.moveSelectionEnd(movingStart: true, to: at(0, 4))
+    #expect(start && selectedText(viewport) == "a b")
+    start = viewport.moveSelectionEnd(movingStart: true, to: at(0, 6))
+    #expect(start && selectedText(viewport) == "b")
+    start = viewport.moveSelectionEnd(movingStart: true, to: at(0, 9))
+    #expect(!start && selectedText(viewport) == "beta")
+    #expect(viewport.isSelected(at: at(0, 6)) && viewport.isSelected(at: at(0, 9)))
+    #expect(!viewport.isSelected(at: at(0, 5)) && !viewport.isSelected(at: at(0, 10)))
+    viewport.selectLine(throughAbsoluteRow: viewport.top + 1)
+    #expect(selectedText(viewport) == "delta epsilon zeta")
+}
+
+@Test func theSelectionsEdgesTakeWideGlyphsWholeAndOnlyShowOnTheCanvas() {
+    var terminal = Terminal(size: .init(columns: 6, rows: 3))
+    _ = terminal.write("h0\r\nh1\r\ny\r\nab翼cd\r\nz".utf8)
+    var viewport = mac(terminal)
+    #expect(viewport.top == 2)
+    viewport.selection = Selection(anchorRow: 3, anchorColumn: 3, headRow: 3, headColumn: 3)
+    var edges = viewport.selectionEdges()
+    #expect(edges.start! == (20, 10, 20) && edges.end! == (40, 10, 20))
+    #expect(viewport.selectedBounds()! == (20, 10, 40, 20))
+
+    // A start above the drawn rows has no edge, and the bounds cover only the rows drawn.
+    viewport.selection = Selection(anchorRow: 4, anchorColumn: 0, headRow: 0, headColumn: 1)
+    edges = viewport.selectionEdges()
+    #expect(edges.start == nil && edges.end! == (10, 20, 30))
+    #expect(viewport.selectedBounds()! == (0, 0, 60, 30))
+
+    // A row and a half into history, the first row shows only its lower half, and the end's row isn't drawn.
+    viewport.scroll(by: -15)
+    #expect(viewport.top == 0 && viewport.part == 5)
+    edges = viewport.selectionEdges()
+    #expect(edges.start! == (10, -5, 5) && edges.end == nil)
+    #expect(viewport.selectedBounds()! == (0, -5, 60, 35))
+
+    // Over the keyboard, the lift raises the rows above the screen past the canvas's top, so they show nothing.
+    var phone = phone(shell())
+    #expect(phone.firstRowOnCanvas == 19 && phone.top + 19 == phone.historyCount)
+    phone.selection = Selection(anchorRow: 30, anchorColumn: 0, headRow: 41, headColumn: 2)
+    edges = phone.selectionEdges()
+    #expect(edges.start == nil && edges.end! == (30, 200, 210))
+    #expect(phone.selectedBounds()! == (0, 190, 200, 210))
+    phone.selection = Selection(anchorRow: 25, anchorColumn: 0, headRow: 30, headColumn: 3)
+    edges = phone.selectionEdges()
+    #expect(edges.start == nil && edges.end == nil && phone.selectedBounds() == nil)
+}
+
+@Test func aFingerPressesALinkAndAMenuHoldsItsLinkUntilThatMenuCloses() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 3))
+    let files = "\u{1b}]8;;file:///a.txt\u{7}a.txt\u{1b}]8;;\u{7} \u{1b}]8;;file:///b.txt\u{7}b.txt\u{1b}]8;;\u{7}"
+    _ = terminal.write(files.utf8)
+    var viewport = mac(terminal)
+    let a = viewport.source!.rows[0][0].style.link, b = viewport.source!.rows[0][6].style.link
+    var pressed = viewport.pressLink(at: at(0, 15))
+    #expect(!pressed && viewport.engagedLink == nil)
+
+    // A finger presses a link while it's on it, and its menu opens before it lifts.
+    pressed = viewport.pressLink(at: at(0, 1))
+    #expect(pressed && viewport.engagedLink == .init(number: a, pressed: true))
+    _ = viewport.drag(at(0, 15))
+    #expect(viewport.engagedLink == nil)
+    _ = viewport.drag(at(0, 2))
+    #expect(viewport.engagedLink == .init(number: a, pressed: true))
+    viewport.holdLink(a, lifted: true)
+    // The menu keeps its link through the finger's moves and lift, and output under a pointer elsewhere.
+    _ = viewport.drag(at(0, 15))
+    viewport.endPress()
+    viewport.engageLink(at: at(0, 7), linkModifier: true)
+    #expect(viewport.engagedLink == .init(number: a, pressed: true, lifted: true))
+
+    // A finger presses the other link while the menu closes, and only that menu's close lets go of its link.
+    pressed = viewport.pressLink(at: at(0, 7))
+    viewport.releaseLink(b)
+    #expect(pressed && viewport.engagedLink == .init(number: a, pressed: true, lifted: true))
+    viewport.releaseLink(a)
+    #expect(viewport.engagedLink == .init(number: b, pressed: true))
+    viewport.endPress()
+    #expect(viewport.engagedLink == nil)
+
+    // A menu that opens before the last one closes takes its place, so the late close is a no-op.
+    viewport.holdLink(a)
+    viewport.holdLink(b)
+    viewport.releaseLink(a)
+    #expect(viewport.engagedLink == .init(number: b, pressed: true))
+    viewport.releaseLink(b)
+    viewport.engageLink(at: at(0, 7), linkModifier: true)
+    #expect(viewport.engagedLink == .init(number: b, pressed: false))
+
+    // A reset takes the menu's link, and its close comes too late to let go of a finger's press on the new screen.
+    viewport.holdLink(a, lifted: true)
+    _ = terminal.write("\u{1b}c\(files)".utf8)
+    viewport.display(terminal.snapshot())
+    #expect(viewport.engagedLink == nil)
+    pressed = viewport.pressLink(at: at(0, 1))
+    let engaged = viewport.engagedLink
+    viewport.releaseLink(a)
+    #expect(pressed && engaged?.pressed == true && engaged?.lifted == false && viewport.engagedLink == engaged)
+    viewport.endPress()
+
+    // A program that tracks the pointer takes the finger.
+    _ = terminal.write("\u{1b}[?1000h".utf8)
+    viewport.display(terminal.snapshot())
+    pressed = viewport.pressLink(at: at(0, 1))
+    #expect(!pressed && viewport.engagedLink == nil)
+}
+
+@Test func theLiftAfterNewContentIsTheLiftShowingItWouldLeave() {
+    var terminal = shell()
+    var viewport = phone(terminal)
+    _ = terminal.write("\u{1b}[?1049h".utf8)
+    #expect(viewport.liftAfter(terminal.snapshot()) == 0)
+    #expect(viewport.liftAfter(agent().snapshot(), replacing: true) == 0)
+    #expect(viewport.lift == keyboard && viewport.shown.last == "$ ")
+    viewport.display(terminal.snapshot())
+    #expect(viewport.lift == 0)
 }

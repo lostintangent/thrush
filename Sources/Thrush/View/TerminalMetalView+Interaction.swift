@@ -28,7 +28,7 @@ extension TerminalMetalView {
 
     func spokenLineText(row: Int) -> String { line(row: row).map { text(in: $0, spoken: true) } ?? "" }
 
-    func selectLine(row: Int) { selection = line(row: row) }
+    func selectLine(row: Int) { updateViewport { $0.selectLine(throughAbsoluteRow: $0.top + row) } }
 
     func selectWord(row: Int, column: Int) {
         selection = viewport.source?.word(row: viewport.top + row, column: column).shifted(by: -viewport.top)

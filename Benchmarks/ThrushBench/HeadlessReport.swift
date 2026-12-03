@@ -33,7 +33,7 @@ struct HeadlessReport: Encodable {
     let shellTransitions: ShellTransitions
     let replays: [ReplayTiming]
     let drawings: [DrawingTiming]
-    let drag: DragTiming
+    let drags: [DragTiming]
 
     init(environment: Environment) throws {
         self.environment = environment
@@ -60,7 +60,7 @@ struct HeadlessReport: Encodable {
         shellTransitions = try ShellTransitions.measure()
         replays = try ReplayTiming.measure()
         drawings = try DrawingTiming.measure()
-        drag = try DragTiming.measure()
+        drags = try DragTiming.measure()
     }
 
     func printTable() {
@@ -120,10 +120,12 @@ struct HeadlessReport: Encodable {
                   + String(format: "%14.3f %13.3f", Double(drawing.warm.p50Nanoseconds) / 1e3,
                            Double(drawing.warm.p95Nanoseconds) / 1e3))
         }
-        print("\nDrag by word        Grid       Moves   Drawn   Most rows built   Move p50 µs   Move p95 µs")
-        print(columns("Linked log", drag.grid)
-              + String(format: "%9d %7d %17d %13.3f %13.3f", drag.moves, drag.drawn, drag.mostRowsBuilt,
-                       Double(drag.move.p50Nanoseconds) / 1e3, Double(drag.move.p95Nanoseconds) / 1e3))
+        print("\nDrag on linked log  Grid       Moves   Drawn   Most rows built   Move p50 µs   Move p95 µs")
+        for drag in drags {
+            print(columns(drag.gesture, drag.grid)
+                  + String(format: "%9d %7d %17d %13.3f %13.3f", drag.moves, drag.drawn, drag.mostRowsBuilt,
+                           Double(drag.move.p50Nanoseconds) / 1e3, Double(drag.move.p95Nanoseconds) / 1e3))
+        }
     }
 
     private func columns(_ name: String, _ grid: BenchmarkGrid) -> String {

@@ -5,7 +5,7 @@ extension Viewport {
     package struct EngagedLink: Equatable {
         /// The link's number in the snapshot, which every cell of the link carries in its style.
         package let number: UInt32
-        /// Whether a finger or a click holds the link down.
+        /// Whether a press or a menu holds the link down.
         package let pressed: Bool
         /// Whether a copy of the link is lifted into its menu, which leaves the link's cells empty.
         package var lifted: Bool

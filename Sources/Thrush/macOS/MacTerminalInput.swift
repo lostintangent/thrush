@@ -394,9 +394,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         }
         switch outcome {
         case .open(let number, let link):
-            // The link stays pressed under its menu.
-            metalView.engagedLink = .init(number: number, pressed: true)
-            activate(link, at: point)
+            activate((number, link), at: point)
             updateLink(at: visibleRect.contains(point) ? point : nil, flags: event.modifierFlags)
         case .click:
             // A second click selects a word and cancels this single click.
@@ -557,12 +555,15 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
 
     /// A web link opens. Any other link shows its menu below the link at the pointer, titled with where it goes.
-    private func activate(_ link: Terminal.Link, at point: CGPoint) {
-        guard !metalView.openWebLink(link), let rect = metalView.linkRect(at: point) else { return }
+    private func activate(_ hit: (number: UInt32, link: Terminal.Link), at point: CGPoint) {
+        guard !metalView.openWebLink(hit.link), let rect = metalView.linkRect(at: point) else { return }
         let menu = NSMenu()
-        menu.addItem(.sectionHeader(title: link.displayedDestination))
-        addItems(for: link, to: menu)
+        menu.addItem(.sectionHeader(title: hit.link.displayedDestination))
+        addItems(for: hit.link, to: menu)
+        // The link stays pressed under its menu, through output that moves it.
+        metalView.updateViewport { $0.holdLink(hit.number) }
         menu.popUp(positioning: nil, at: CGPoint(x: point.x, y: rect.maxY), in: self)
+        metalView.updateViewport { $0.releaseLink(hit.number) }
     }
 
     private func addItems(for link: Terminal.Link, to menu: NSMenu) {
@@ -793,7 +794,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     fileprivate func activate(_ link: Terminal.Link, runs: [LinkRun]) -> Bool {
         guard let run = runs.first else { return false }
         let rect = metalView.rect(of: run)
-        activate(link, at: CGPoint(x: rect.minX, y: rect.midY))
+        activate((run.number, link), at: CGPoint(x: rect.minX, y: rect.midY))
         return true
     }
 
