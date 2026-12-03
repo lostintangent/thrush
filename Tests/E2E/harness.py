@@ -275,6 +275,30 @@ def retried(what, error):
         save_checks()
 
 
+def await_host(limit=300):
+    """Waits until the Mac answers a cheap simulator request within 5 s, for up to `limit` seconds, and returns how
+    long that took. A hosted Mac can stall for minutes, and a request tried again during the stall tests nothing.
+    The wait is the host's time, so the run's waits leave it out."""
+    global stalled
+    began = time.monotonic()
+    while time.monotonic() - began < limit:
+        try:
+            subprocess.run(["xcrun", "simctl", "list", "devices", "-j"], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=5)
+            break
+        except subprocess.TimeoutExpired:
+            pass
+    waited = time.monotonic() - began
+    stalled += waited
+    return waited
+
+
+def retry_after_host(what, error):
+    """Waits for the host to answer, then names the retry the caller is about to make with how long that took."""
+    waited = await_host()
+    retried(f"{what} (the host answered after {waited:.0f} s)", error)
+
+
 def retried_in(log):
     """Names the retries a UI test runner made, which it logs on lines that begin with RETRY."""
     if log.is_file():

@@ -74,7 +74,7 @@ def run_runner(plan, device, result, log, observe):
             raise
         log.rename(log.with_name(log.stem + "-attempt-1.log"))
         shutil.rmtree(result, ignore_errors=True)
-        harness.retried("xcodebuild couldn't find the booted phone", error)
+        harness.retry_after_host("xcodebuild couldn't find the booted phone", error)
         return run_logged(command, log, 720, observe)
 
 

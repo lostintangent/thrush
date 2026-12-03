@@ -523,7 +523,7 @@ def main():
                 if may_reach_again and lost_controller(output):
                     may_reach_again = False
                     first = output.rename(out / f"{name}-attempt-1")
-                    harness.retried(f"live {name}", f"the app's request to its controller timed out; see {first.name}")
+                    harness.retry_after_host(f"live {name}", f"the app's request to its controller timed out; see {first.name}")
                     run_workflow(*workflow_args)
                     continue
                 if not may_reboot or not stopped_before_attach(output, device):

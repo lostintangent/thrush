@@ -76,7 +76,7 @@ def screenshot(device, path, timeout=90, check=True, evidence=None, retry=True):
             if attempt == 2 or not retry:
                 raise Hung(error.cmd, error.timeout) from error
             harness.stalled += time.monotonic() - began
-            harness.retried(f"screenshot {Path(path).name} at {time.strftime('%H:%M:%S', time.gmtime(started))} UTC",
+            harness.retry_after_host(f"screenshot {Path(path).name} at {time.strftime('%H:%M:%S', time.gmtime(started))} UTC",
                             f"simctl io screenshot hung for {timeout:g} s; see {kept.name}")
 
 

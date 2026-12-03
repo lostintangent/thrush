@@ -107,7 +107,11 @@ wait_for() {
                 if [[ -z "$runner_retried" ]] && grep -q "$device_missing" "$out/runner.log"; then
                     runner_retried=1
                     mv "$out/runner.log" "$out/runner-attempt-1.log"
-                    retried "xcodebuild couldn't find the booted phone; see runner-attempt-1.log"
+                    # The same wait for the host as the other runners' retries, which this wait leaves out.
+                    waited=$(python3 -B -c 'import sys; sys.path.insert(0, "Tests/E2E"); import harness
+print(round(harness.await_host()))')
+                    deadline=$((deadline + waited))
+                    retried "xcodebuild couldn't find the booted phone (the host answered after $waited s); see runner-attempt-1.log"
                     start_runner
                     continue
                 fi
