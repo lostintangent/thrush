@@ -41,13 +41,16 @@ final class MacLatestControl: NSView {
     }
 
     /// The glass takes the theme's appearance, as the title bar takes the canvas's. AppKit draws no glass for a
-    /// button that draws itself, so the opaque backing is the borderless button's layer.
-    @objc private func updateMaterial() {
+    /// button that draws itself, so the opaque backing is the borderless button's layer, with the selection's
+    /// colors while pressed.
+    @objc fileprivate func updateMaterial() {
         let opaque = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        let (fill, ink) = button.isHighlighted ? (theme.selection, theme.selectionInk)
+            : (theme.opaqueBacking, theme.palette.foreground)
         button.appearance = NSAppearance(named: theme.palette.background.isDark ? .darkAqua : .aqua)
         button.isBordered = !opaque
-        button.contentTintColor = opaque ? NSColor(terminal: theme.palette.foreground) : nil
-        button.layer?.backgroundColor = opaque ? NSColor(terminal: theme.opaqueBacking).cgColor : nil
+        button.contentTintColor = opaque ? NSColor(terminal: ink) : nil
+        button.layer?.backgroundColor = opaque ? NSColor(terminal: fill).cgColor : nil
         button.layer?.borderColor = NSColor(terminal: theme.palette.ansi[8]).cgColor
         button.layer?.borderWidth = opaque ? 1 : 0
     }
@@ -68,6 +71,15 @@ final class MacLatestControl: NSView {
 }
 
 private final class LatestButton: NSButton {
+    override class var cellClass: AnyClass? { get { LatestCell.self } set {} }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+/// AppKit's tracking and the margins' both press the button through its cell.
+private final class LatestCell: NSButtonCell {
+    override func highlight(_ flag: Bool, withFrame frame: NSRect, in view: NSView) {
+        super.highlight(flag, withFrame: frame, in: view)
+        if !isBordered { (view.superview as? MacLatestControl)?.updateMaterial() }
+    }
 }
 #endif

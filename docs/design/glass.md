@@ -20,7 +20,7 @@
 
 The difference is most useful on **Latest**. Color from the history can pass through a small transient control, and the arrow still tells you where it leads. The key row floats between the last rows and the keyboard, so glass lets it sit lightly over either. Its value comes from presenting the keys as one row of related actions. Apple's regular material adapts when foreground labels sit over changing content. [Apple’s material guidance](https://developer.apple.com/design/human-interface-guidelines/materials)
 
-**Reduce Transparency.** Fill the key row’s capsule and the Latest button with the opaque backing, `#1D2934` in Dark and `#E8EEF1` in Light. Pair those with `#E3EAF0` and `#233442` labels respectively, for 12.19:1 and 10.92:1 contrast. The opaque Latest outline uses `#8697A4` in Dark or `#586D7B` in Light. When the material changes in place, preserve the hit area, label, armed fill and scroll position. The native title bar should respect the system setting. For a custom history underlay, replace its material with the same opaque backing.
+**Reduce Transparency.** Fill the key row’s capsule and the Latest button with the opaque backing, `#1D2934` in Dark and `#E8EEF1` in Light. Pair those with `#E3EAF0` and `#233442` labels respectively, for 12.19:1 and 10.92:1 contrast. The opaque Latest outline uses `#8697A4` in Dark or `#586D7B` in Light. Pressed on Mac, it takes the selection fill and ink. When the material changes in place, preserve the hit area, label, armed fill and scroll position. The native title bar should respect the system setting. For a custom history underlay, replace its material with the same opaque backing.
 
 ## Checking a running app
 
