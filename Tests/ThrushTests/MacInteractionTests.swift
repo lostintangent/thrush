@@ -505,6 +505,29 @@ private struct MacInputFixture {
     #expect(paged >= 13 && host.view.viewport.offset == paged && !host.view.viewport.isScrolling)
 }
 
+/// While a shorter grid waits for its answer, the Mac keeps the screen's top rows in view, so a scroll that stays
+/// between them and the latest moves no row. It still shows Latest, and typing back at the latest hides it.
+@MainActor
+@Test func appKitShorterGridsWaitShowsLatestForAScrollWithinIt() throws {
+    let host = try MacInputFixture()
+    fit(host.view, rows: 6)
+    var terminal = Terminal(size: .init(columns: 20, rows: 6))
+    _ = terminal.write("one\r\n\n\n\n\n$ ".utf8)
+    host.view.display(terminal)
+    host.view.onInput = { _ = terminal.encode($0) }
+    fit(host.view, rows: 3)
+    let viewport = host.view.viewport
+    try #require(viewport.latest >= 2 * viewport.rowHeight && viewport.isAtLatest && viewport.offset == 0)
+    let history = try #require(host.input.subviews.first { $0 is NSScrollView } as? NSScrollView)
+    let latest = try #require(host.input.subviews.compactMap { $0 as? MacLatestControl }.first)
+    let scale = try #require(host.view.metrics?.scale)
+    history.contentView.setBoundsOrigin(NSPoint(x: 0, y: CGFloat(viewport.latest - viewport.rowHeight) / scale))
+    #expect(!host.view.viewport.isAtLatest && host.view.viewport.offset == 0 && !latest.isHidden)
+    try host.key(0, characters: "a")
+    #expect(host.view.viewport.isAtLatest && latest.isHidden)
+    #expect(Int((history.contentView.bounds.minY * scale).rounded()) == host.view.viewport.position)
+}
+
 /// A ⌘-click opens a web link without reaching a program that tracks the mouse or touching the selection.
 @MainActor
 @Test func appKitCommandClickOpensWebLinksAndOnlyThem() throws {

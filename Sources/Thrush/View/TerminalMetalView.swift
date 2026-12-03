@@ -357,9 +357,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// start and end.
     @discardableResult
     func updateViewport<Result>(_ update: (inout Viewport) -> Result) -> Result {
-        let shown = (viewport.offset, viewport.part, viewport.lift, viewport.isScrolling, viewport.height)
+        let shown = (viewport.offset, viewport.part, viewport.lift, viewport.isScrolling, viewport.height, viewport.position)
         let result = update(&viewport)
-        guard shown != (viewport.offset, viewport.part, viewport.lift, viewport.isScrolling, viewport.height) else { return result }
+        guard shown != (viewport.offset, viewport.part, viewport.lift, viewport.isScrolling, viewport.height,
+                        viewport.position) else { return result }
         let rowsChanged = shown.0 != viewport.offset || shown.1 != viewport.part
         // Away from the screen's top, a new canvas height crosses other rows below the offset.
         let redraws = rowsChanged || viewport.offset > 0 && shown.4 != viewport.height
