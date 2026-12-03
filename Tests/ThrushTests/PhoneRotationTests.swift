@@ -5,6 +5,18 @@ import ThrushCore
 @testable import Thrush
 import UIKit
 
+private extension CanvasView {
+    /// Stands in for a keyboard `height` points tall over the canvas's bottom, by moving the keyboard guide.
+    func showKeyboard(height: CGFloat) {
+        constraints.first { $0.identifier == "keyboard" }?.isActive = false
+        let top = keyboardLayoutGuide.topAnchor.constraint(equalTo: bottomAnchor, constant: -height)
+        top.identifier = "keyboard"
+        top.isActive = true
+        setNeedsLayout()
+        window?.layoutIfNeeded()
+    }
+}
+
 /// UIKit supplies the geometry between the canvas's safe top and its bottom. A keyboard covers its bottom only when
 /// a test shows one.
 @MainActor private struct RotationHost {
@@ -38,15 +50,7 @@ import UIKit
         metalView.convert(metalView.cellRect(row: row, column: column), to: window)
     }
 
-    /// Stands in for a keyboard `height` points tall over the canvas's bottom, by moving the keyboard guide.
-    func showKeyboard(height: CGFloat) {
-        canvas.constraints.first { $0.identifier == "keyboard" }?.isActive = false
-        let top = canvas.keyboardLayoutGuide.topAnchor.constraint(equalTo: canvas.bottomAnchor, constant: -height)
-        top.identifier = "keyboard"
-        top.isActive = true
-        canvas.setNeedsLayout()
-        window.layoutIfNeeded()
-    }
+    func showKeyboard(height: CGFloat) { canvas.showKeyboard(height: height) }
 
     /// The top of the keyboard guide in the window.
     var keyRowTop: CGFloat {
@@ -822,14 +826,29 @@ import UIKit
         window.layoutIfNeeded()
     }
 
-    /// Begins a turn to `size` and lays out the destination, as UIKit does before the turn's animation.
-    func beginTurn(to size: CGSize, transform: CGAffineTransform = .identity) -> TurnCoordinator {
+    /// Begins a turn to `size` and lays out the destination, as UIKit does before the turn's animation. A host that
+    /// animates its own layout leaves the canvas at `canvasSize` for now.
+    func beginTurn(to size: CGSize, transform: CGAffineTransform = .identity,
+                   canvas canvasSize: CGSize? = nil) -> TurnCoordinator {
         let coordinator = TurnCoordinator(targetTransform: transform)
         controller.viewWillTransition(to: size, with: coordinator)
         window.frame.size = size
+        layOutCanvas(canvasSize ?? size)
+        return coordinator
+    }
+
+    /// Lays the canvas out at `size`, as a host's animation does on each of its frames.
+    func layOutCanvas(_ size: CGSize) {
         controller.view.frame.size = size
         window.layoutIfNeeded()
-        return coordinator
+    }
+
+    /// Waits until the hold ends, which it can do on its own after the turn's duration or frameWait.
+    func waitForTheHoldToEnd() async throws {
+        let deadline = ContinuousClock.now + PhoneCanvasController.frameWait * 3
+        while metalView.holdsGridGeometry, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
     }
 }
 
@@ -872,6 +891,91 @@ import UIKit
         #expect(metalView.snapshot?.generation == shell.snapshot().generation)
         #expect(published == [grid])
     }
+}
+
+/// A turn's completion can come seconds late while the keyboard's process is busy, so the turn ends once its
+/// duration has passed. By then the new grid has gone out and its frame shows, rather than the old grid clipped
+/// or narrow in the new canvas. The completion that comes later changes nothing.
+@MainActor @Test func turnEndsAfterItsDurationWhenItsCompletionIsLate() async throws {
+    let portrait = CGSize(width: 466, height: 678), landscape = CGSize(width: 678, height: 466)
+    for (from, to) in [(landscape, portrait), (portrait, landscape)] {
+        for keyboard in [CGFloat(0), 200] {
+            let host = TurningWindow(size: from)
+            let metalView = host.metalView
+            host.canvas.showKeyboard(height: keyboard)
+            var shell = Terminal(size: try #require(metalView.gridSize))
+            metalView.display(shell)
+            var published: [Terminal.Size] = []
+            metalView.onGridSizeChange = { grid in
+                published.append(grid)
+                shell.resize(to: grid)
+                metalView.display(shell)
+            }
+
+            let coordinator = host.beginTurn(to: to, transform: CGAffineTransform(rotationAngle: .pi / 2))
+            coordinator.runAnimation()
+            #expect(metalView.holdsGridGeometry)
+            try await host.waitForTheHoldToEnd()
+            let columns = try #require(TurningWindow(size: to).metalView.gridSize).columns
+            #expect(published.count == 1 && published.first?.columns == columns,
+                    "Turning to \(to) with a \(keyboard) pt keyboard published \(published)")
+            #expect(!metalView.holdsGridGeometry && metalView.bounds.size == host.canvas.viewportSize,
+                    "Turning to \(to) with a \(keyboard) pt keyboard shows \(metalView.bounds.size) in \(host.canvas.viewportSize)")
+
+            coordinator.runCompletion()
+            #expect(published.count == 1 && !metalView.holdsGridGeometry)
+        }
+    }
+}
+
+/// A host can animate its own layout through a turn, frame by frame, so its canvas passes through sizes between
+/// the two orientations and can still be between them when the turn ends. A canvas that filled its window waits to
+/// fill it again, so the program gets one resize, with the columns it lands at.
+@MainActor @Test func turnWaitsForAHostsAnimationToLandTheCanvas() throws {
+    let portrait = CGSize(width: 466, height: 678), landscape = CGSize(width: 678, height: 466)
+    for keyboard in [CGFloat(0), 200] {
+        let host = TurningWindow(size: landscape)
+        let metalView = host.metalView
+        host.canvas.showKeyboard(height: keyboard)
+        metalView.display(Terminal(size: try #require(metalView.gridSize)))
+        var published: [Terminal.Size] = []
+        metalView.onGridSizeChange = { published.append($0) }
+
+        let coordinator = host.beginTurn(to: portrait, transform: CGAffineTransform(rotationAngle: -.pi / 2),
+                                         canvas: landscape)
+        coordinator.runAnimation()
+        host.layOutCanvas(CGSize(width: 616, height: 510))
+        host.layOutCanvas(CGSize(width: 544, height: 560))
+        coordinator.runCompletion()
+        #expect(published.isEmpty && metalView.holdsGridGeometry,
+                "With a \(keyboard) pt keyboard, the canvas between orientations published \(published)")
+
+        host.layOutCanvas(portrait)
+        let columns = try #require(TurningWindow(size: portrait).metalView.gridSize).columns
+        #expect(published.count == 1 && published.first?.columns == columns,
+                "With a \(keyboard) pt keyboard, the landed canvas published \(published)")
+    }
+}
+
+/// A host can lay its canvas out short of the window after a turn, as beside a sidebar. The turn stops waiting
+/// for the canvas to fill its window frameWait after its completion, and publishes the grid the canvas has.
+@MainActor @Test func turnStopsWaitingForTheCanvasToFillItsWindow() async throws {
+    let portrait = CGSize(width: 466, height: 678), landscape = CGSize(width: 678, height: 466)
+    let host = TurningWindow(size: portrait)
+    let metalView = host.metalView
+    metalView.display(Terminal(size: try #require(metalView.gridSize)))
+    var published: [Terminal.Size] = []
+    metalView.onGridSizeChange = { published.append($0) }
+
+    let beside = CGSize(width: 400, height: landscape.height)
+    let coordinator = host.beginTurn(to: landscape, transform: CGAffineTransform(rotationAngle: .pi / 2), canvas: beside)
+    coordinator.runAnimation()
+    coordinator.runCompletion()
+    #expect(published.isEmpty)
+    try await host.waitForTheHoldToEnd()
+    let columns = try #require(TurningWindow(size: beside).metalView.gridSize).columns
+    #expect(published.count == 1 && published.first?.columns == columns, "Published \(published)")
+    #expect(!metalView.holdsGridGeometry && metalView.bounds.size == host.canvas.viewportSize)
 }
 
 /// A replay that answers the turn's resize waits with the frames after it, rather than drawing the new grid in
