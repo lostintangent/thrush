@@ -113,6 +113,8 @@ func focus(handle: Int32, focused: Bool) -> Int32 {
     terminals[Int(handle)]!.setFocused(focused).map { encode(handle, $0) } ?? 0
 }
 
+// Out of line, so the exports that send input share one copy.
+@inline(never)
 private func encode(_ handle: Int32, _ action: Terminal.Input) -> Int32 {
     output.store(terminals[Int(handle)]!.encode(action))
 }

@@ -95,7 +95,9 @@ extension Terminal {
         /// A presenter can coalesce these snapshots and release the most recent one on reset or timeout.
         package var synchronizedOutputID: UInt64? { modes.synchronizedOutputID }
 
-        /// Zero is the oldest retained row. The first live row follows the active history.
+        /// Zero is the oldest retained row. The first live row follows the active history. Out of line, so the
+        /// finder, hit testing and `Lines` share one copy.
+        @inline(never)
         package func row(atAbsoluteIndex index: Int) -> Row {
             index < history.count ? history[index] : rows[index - history.count]
         }

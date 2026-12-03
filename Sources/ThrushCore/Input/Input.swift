@@ -143,6 +143,8 @@ extension Terminal {
     }
 
     /// A kitty key report, `CSI code u`, with the shifted key after a colon and the modifiers after a semicolon.
+    /// Out of line, so the keys that report share one copy.
+    @inline(never)
     static func keyReport(_ code: UInt32, shifted: UInt32? = nil, modifiers: Input.Modifiers) -> [UInt8] {
         var report = "\u{1b}[\(code)"
         if let shifted { report += ":\(shifted)" }

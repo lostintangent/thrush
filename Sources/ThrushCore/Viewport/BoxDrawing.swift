@@ -81,6 +81,8 @@ package struct BoxDrawing {
         "   h", "h   ", " h  ", "  h ", " h l", "l h ", " l h", "h l ",  // ╸╹╺╻╼╽╾╿
     ]
 
+    // Out of line, so each box glyph the view rasterizes shares one copy.
+    @inline(never)
     private static func arms(_ code: Int) -> Arms {
         let weights = table[code - 0x2500].unicodeScalars.map { letter -> Weight in
             switch letter {

@@ -92,7 +92,8 @@ package struct Viewport {
         let canvasRows = max(1, (height - 2 * padding) / rowHeight)
         return max(0, min(source.history.count, canvasRows - source.size.rows))
     }
-    private var restTop: Int { screenTop - rowsAtRest * rowHeight }
+    // Out of line, so the scrolls and layouts that read it share one copy.
+    private var restTop: Int { @inline(never) get { screenTop - rowsAtRest * rowHeight } }
     /// How far the position sits below the top of the rows at rest. The terminal view rises by it, so a view that
     /// doesn't lift has none.
     package var lift: Int { lifts ? max(0, position - restTop) : 0 }
