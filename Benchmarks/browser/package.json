@@ -1,0 +1,15 @@
+{
+    "name": "thrush-browser-benchmark",
+    "private": true,
+    "description": "Times Thrush's browser view beside xterm.js with its WebGL addon, at the versions Toy Box's web client pins.",
+    "type": "module",
+    "dependencies": {
+        "@xterm/addon-unicode11": "0.10.0-beta.333",
+        "@xterm/addon-webgl": "0.20.0-beta.332",
+        "@xterm/xterm": "6.1.0-beta.339"
+    },
+    "devDependencies": {
+        "@types/bun": "1.4.5",
+        "playwright-core": "1.63.0"
+    }
+}

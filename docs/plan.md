@@ -76,7 +76,7 @@ The shell recording checks Bash Readline editing in the middle of a command. Sta
 
 ## Performance
 
-One command, `swift run -c release ThrushBench`, prints a results table and emits machine-readable JSON. Each new operation brings its benchmark and correctness checkpoint in the same change. The headless runner feeds fixtures directly. `scripts/benchmark-app.sh` draws and types in the packaged end-to-end test app. Reports use a fixed 80 × 24 grid and also record the phone’s portrait and landscape sizes, and each report includes its exact grid.
+One command, `swift run -c release ThrushBench`, prints a results table and emits machine-readable JSON. Each new operation brings its benchmark and correctness checkpoint in the same change. The headless runner feeds fixtures directly. `scripts/benchmark-app.sh` draws and types in the packaged end-to-end test app. `scripts/benchmark-browsers.sh` times the browser view beside xterm.js in Chromium and WebKit. Reports use a fixed 80 × 24 grid and also record the phone’s portrait and landscape sizes, and each report includes its exact grid.
 
 | Exercise | Measurement | Target on each reference device |
 | --- | --- | --- |
