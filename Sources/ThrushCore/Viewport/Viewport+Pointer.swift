@@ -75,7 +75,9 @@ extension Viewport {
         return link(in: cell)
     }
 
-    /// The link in a shown cell: the program's link its style names, or a URL found in the shown rows.
+    /// The link in a shown cell: the program's link its style names, or a URL found in the shown rows. Out of line, so
+    /// the lookups that walk a link's cells share one copy.
+    @inline(never)
     package mutating func link(in cell: Cell) -> (number: UInt32, link: Terminal.Link)? {
         guard let source, (0..<source.size.columns).contains(cell.column) else { return nil }
         let row = cell.row - top

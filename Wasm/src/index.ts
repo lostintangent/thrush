@@ -14,6 +14,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const dark = matchMedia("(prefers-color-scheme: dark)");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const hovers = matchMedia("(hover: hover)");
 // Safari says when a scroll ends from 26.2.
 const scrollsEnd = "onscrollend" in HTMLElement.prototype;
 // Option types characters on Apple's platforms, where Alt sends Escape elsewhere.
@@ -87,6 +88,7 @@ export class TerminalView {
     readonly #extent = document.createElement("div");
     readonly #canvas = document.createElement("canvas");
     readonly #textarea = document.createElement("textarea");
+    readonly #anchor = document.createElement("a");
     readonly #observer = new ResizeObserver((entries) => this.#resized(entries.at(-1)!));
     readonly #listening = new AbortController();
     #renderer: Renderer;
@@ -111,6 +113,8 @@ export class TerminalView {
     #controlClick = false;
     /** Whether the program took the last press, and with it the menu. */
     #reported = false;
+    /** Whether the last release opens the link under it. */
+    #opens = false;
     #frame = 0;
     #timer: ReturnType<typeof setTimeout> | undefined;
     #ending: ReturnType<typeof setTimeout> | undefined;
@@ -130,7 +134,13 @@ export class TerminalView {
             size: options.fontSize ?? macFont.size,
         };
         const signal = this.#listening.signal;
-        const [element, scroller, canvas, textarea] = [this.#element, this.#scroller, this.#canvas, this.#textarea];
+        const [element, scroller, canvas, textarea, anchor] = [
+            this.#element,
+            this.#scroller,
+            this.#canvas,
+            this.#textarea,
+            this.#anchor,
+        ];
         element.style.cssText = "position: relative; width: 100%; height: 100%; overflow: hidden; cursor: text";
         // The page's own scroller moves the view through history, and the canvas stays at its top. Its scroll bar
         // keeps its room while there's no history, so the grid doesn't change as history starts.
@@ -148,7 +158,14 @@ export class TerminalView {
             `font: ${css(this.#font, 1)}`;
         for (const name of ["autocapitalize", "autocomplete", "autocorrect"]) textarea.setAttribute(name, "off");
         textarea.spellcheck = false;
-        scroller.append(canvas, this.#extent);
+        // A web or app link under a mouse is a link of the page's too, so the browser shows where it goes and offers
+        // its menu. It lies in the scroller, which a wheel over it scrolls, and shows the view's pointer.
+        anchor.target = "_blank";
+        anchor.rel = "noreferrer";
+        anchor.tabIndex = -1;
+        anchor.hidden = true;
+        anchor.style.cssText = "position: absolute; cursor: inherit";
+        scroller.append(canvas, this.#extent, anchor);
         element.append(scroller, textarea);
         this.#renderer = new Renderer(core, this.#handle, canvas, this.#font);
         this.#applyTheme(options.theme);
@@ -211,6 +228,9 @@ export class TerminalView {
         }
         window.addEventListener("blur", () => this.#over && this.#pointer(4, new KeyboardEvent("keyup")), { signal });
         element.addEventListener("contextmenu", (event) => this.#menu(event), { signal });
+        // A click opens the link only where the core's rule does, and a middle click unless the program takes it.
+        anchor.addEventListener("click", (event) => this.#opens || event.preventDefault(), { signal });
+        anchor.addEventListener("auxclick", (event) => this.#reported && event.preventDefault(), { signal });
         element.addEventListener("wheel", (event) => this.#wheel(event), { signal });
         // The scroller takes focus from a press on its scroll bar, and passes it on, so keys still reach the program.
         scroller.addEventListener("focus", () => textarea.focus({ preventScroll: true }), { signal });
@@ -453,6 +473,10 @@ export class TerminalView {
             if (this.#extent.style.height !== height) this.#extent.style.height = height;
             this.#follow(place.position);
             this.#placeTextarea();
+            if (this.#over) {
+                const { x, y } = this.#point(this.#over);
+                this.#cover(x, y);
+            }
         }
         this.#schedule(time);
     }
@@ -630,8 +654,8 @@ export class TerminalView {
 
     /**
      * Hands the core what the mouse does, as thrush_pointer takes it, with the point and modifiers of `event`, or of
-     * the resting pointer for a key's. Draws what it changed, shows the pointing hand while a link is engaged, and sends
-     * any report to the program.
+     * the resting pointer for a key's. Draws what it changed, shows the pointing hand while a link is engaged, sends
+     * any report to the program and covers the link under the pointer.
      */
     #pointer(type: number, event: MouseEvent | KeyboardEvent, button = 0): number {
         const at = event instanceof MouseEvent ? event : this.#over;
@@ -651,8 +675,29 @@ export class TerminalView {
         if (result & 8) this.#requestFrame();
         const cursor = result & 16 ? "pointer" : "text";
         if (this.#element.style.cursor !== cursor) this.#element.style.cursor = cursor;
+        this.#opens = (result & 7) === 4;
         this.#send(result >> 5);
+        this.#cover(x, y);
         return result;
+    }
+
+    /** Covers the web or app link under a mouse at `x`, `y` with the anchor, or hides the anchor off one. */
+    #cover(x: number, y: number) {
+        const anchor = this.#anchor,
+            count = hovers.matches ? core.thrush_link(this.#handle, x, y) : 0;
+        anchor.hidden = !count;
+        if (!count) return;
+        const box = words(core, 4),
+            [left = 0, top = 0, width = 0, height = 0] = new Float32Array(box.buffer, box.byteOffset, 4),
+            href = decoder.decode(output(core, 16 + count).subarray(16)),
+            scale = this.#pixels.scale;
+        if (anchor.getAttribute("href") !== href) anchor.href = href;
+        Object.assign(anchor.style, {
+            left: `${left / scale}px`,
+            top: `${this.#top + top / scale}px`,
+            width: `${width / scale}px`,
+            height: `${height / scale}px`,
+        });
     }
 
     /** Where a mouse event is on the canvas, in device pixels. */
@@ -663,8 +708,9 @@ export class TerminalView {
     }
 
     /**
-     * The browser's menu, unless the program took the press. It edits the textarea under the pointer, which holds the
-     * selected text, so its Copy copies the selection.
+     * The browser's menu, unless the program took the press. The textarea holds the selected text, which also takes
+     * back the page's selection from where a right-click moved it. Over a link the menu is the link's, and elsewhere
+     * the textarea moves under the pointer so the menu edits it and its Copy copies the selection.
      */
     #menu(event: MouseEvent) {
         if (this.#reported) return event.preventDefault();
@@ -672,6 +718,7 @@ export class TerminalView {
             box = this.#canvas.getBoundingClientRect();
         textarea.value = this.#selectedText();
         textarea.select();
+        if (event.target === this.#anchor) return;
         textarea.style.transform = `translate(${event.clientX - box.left - 0.5}px, ${event.clientY - box.top - 0.5}px)`;
     }
 

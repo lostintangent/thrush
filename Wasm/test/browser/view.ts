@@ -18,6 +18,8 @@ declare global {
         copied: string;
         /** What each menu's Copy would copy, or null where the view cancelled the menu. */
         menus: (string | null)[];
+        /** What each click on the page's link would open, or "" where the view cancelled it. */
+        opens: string[];
         /** How many times the page has drawn text on a canvas. */
         filled: number;
         /** Whether the view cancelled the last key. */
@@ -302,15 +304,22 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
             await tab.keyboard.press("Meta+c");
             return tab.evaluate(() => window.copied);
         };
-        // The browser builds its menu from what's under the pointer once the menu's event is done.
+        // The browser builds its menu from what's under the pointer once the menu's event is done. Over a link it's the
+        // link's menu, whose Copy copies the link's address.
         await tab.evaluate(() => {
             window.menus = [];
             document.addEventListener("contextmenu", (event) => {
                 const textarea = document.querySelector("#second textarea") as HTMLTextAreaElement;
                 const { value, selectionStart, selectionEnd } = textarea;
-                const under = document.elementFromPoint(event.clientX, event.clientY) === textarea;
+                const under = document.elementFromPoint(event.clientX, event.clientY);
                 window.menus.push(
-                    event.defaultPrevented ? null : under ? value.slice(selectionStart, selectionEnd) : "",
+                    event.defaultPrevented
+                        ? null
+                        : under === textarea
+                          ? value.slice(selectionStart, selectionEnd)
+                          : under instanceof HTMLAnchorElement
+                            ? under.href
+                            : "",
                 );
             });
         });
@@ -333,6 +342,61 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         const engaged = await pointer();
         await tab.keyboard.up("Meta");
         expect("holding ⌘ over a link, then letting go", [engaged, await pointer()], ["pointer", "text"]);
+
+        // A web link under the mouse is a link of the page's over its cells, so the browser shows where it goes and
+        // offers its menu, and it follows output under the pointer. A click opens it only with ⌘, once, on release
+        // over it, and a middle click opens it too.
+        const [link, changed] = ["https://example.com/a", "https://example.com/b"];
+        /** The address of the page's link at each point, or "" where there's none. */
+        const links = (...points: (readonly [number, number])[]) =>
+            tab.evaluate(
+                (points) =>
+                    points.map(([x, y]) => {
+                        const under = document.elementFromPoint(x, y);
+                        return under instanceof HTMLAnchorElement ? under.href : "";
+                    }),
+                points,
+            );
+        const around = [at(1.25, 4.25), at(1.75, 24.75), at(1.5, 3.5), at(1.5, 25.5), at(0.75, 10.5), at(2.25, 10.5)];
+        expect("a link under the mouse", await links(...around), [link, link, "", "", "", ""]);
+        await tab.mouse.move(...at(0.5, 2.5));
+        expect("the mouse off a link", await links(at(1.5, 10.5)), [""]);
+        await tab.mouse.move(...at(1.5, 10.5));
+        await write(`\x1b7\x1b[2;5H${changed}\x1b8`);
+        await settled();
+        expect("output changing the link under the mouse", await links(at(1.5, 10.5)), [changed]);
+        await tab.evaluate(() => {
+            window.opens = [];
+            for (const type of ["click", "auxclick"] as const) {
+                document.addEventListener(type, (event) => {
+                    if (!(event.target instanceof HTMLAnchorElement) || event.button === 2) return;
+                    window.opens.push(event.defaultPrevented ? "" : event.target.href);
+                    event.preventDefault();
+                });
+            }
+        });
+        const opens = () => tab.evaluate(() => window.opens.splice(0));
+        await tab.mouse.click(...at(1.5, 10.5));
+        await tab.keyboard.down("Meta");
+        await tab.mouse.click(...at(1.5, 10.5));
+        await tab.mouse.dblclick(...at(1.5, 10.5));
+        await tab.mouse.down();
+        await tab.mouse.move(...at(0.5, 2.5), { steps: 4 });
+        await tab.mouse.up();
+        await tab.keyboard.up("Meta");
+        await tab.mouse.click(...at(1.5, 10.5), { button: "middle" });
+        expect(
+            "clicking a link, then ⌘-clicking, double-clicking and dragging off it, then middle-clicking",
+            await opens(),
+            ["", changed, changed, "", changed],
+        );
+        await tab.mouse.click(...at(1.5, 10.5), { button: "right" });
+        await tab.keyboard.type("x");
+        expect(
+            "the menu over a link, then typing",
+            [await tab.evaluate(() => window.menus.splice(0)), await sent()],
+            [[changed], "x"],
+        );
 
         // A wheel scrolls history without the program.
         const ended = tab.evaluate(
@@ -361,6 +425,12 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         await tab.mouse.wheel(0, -100);
         await settled();
         expect("a wheel under mode 1000", [await steps("\x1b[<64;3;1M"), await above()], [true, 0]);
+        await tab.mouse.click(...at(1.5, 10.5), { button: "middle" });
+        expect(
+            "middle-clicking a link under mode 1000",
+            [await sent(), await opens()],
+            ["\x1b[<1;11;2M\x1b[<1;11;2m", [""]],
+        );
         await write("\x1b[?1000l\x1b[?1006l");
 
         // A composition shows at the cursor as it's composed, and goes to the program once it's done.

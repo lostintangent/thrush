@@ -196,6 +196,33 @@ func wheel(handle: Int32, distance: Int32, modifiers: Int32, x: Double, y: Doubl
     } ?? -1
 }
 
+/// The web or app link under a point, which the view covers with a link of the page's own. Leaves the left, top, width
+/// and height of the link's run there in the output buffer, as floats in device pixels from the canvas's top-left
+/// corner, then its URI as UTF-8, and returns the URI's length. Returns 0 off such a link.
+@_expose(wasm, "thrush_link")
+func link(handle: Int32, x: Double, y: Double) -> Int32 {
+    withViewport(handle) { viewport in
+        guard let metrics = viewport.metrics, let cell = viewport.cell(at: (x, y)),
+              let hit = viewport.link(at: (x, y)) else { return 0 }
+        switch hit.link.destination {
+        case .web, .app: break
+        case .file, .inert: return 0
+        }
+        // The run is the stretch of the row around the cell that holds the same link.
+        var lower = cell.column, upper = cell.column + 1
+        while lower > 0, viewport.link(in: .init(row: cell.row, column: lower - 1))?.number == hit.number { lower -= 1 }
+        while viewport.link(in: .init(row: cell.row, column: upper))?.number == hit.number { upper += 1 }
+        let left = metrics.x(lower), top = metrics.y(cell.row - viewport.top) - Float(viewport.part)
+        let uri = Array(hit.link.uri.utf8)
+        var words = [left.bitPattern, top.bitPattern, (metrics.x(upper) - left).bitPattern,
+                     Float(viewport.rowHeight).bitPattern]
+        words += repeatElement(0, count: (uri.count + 3) / 4)
+        for (index, byte) in uri.enumerated() { words[4 + index / 4] |= UInt32(byte) << (index % 4 * 8) }
+        _ = output.store(words: words)
+        return Int32(uri.count)
+    } ?? 0
+}
+
 /// Leaves the selected text in the output buffer as UTF-8, and returns its length, which is 0 with no selection.
 @_expose(wasm, "thrush_selected_text")
 func selectedText(handle: Int32) -> Int32 {
