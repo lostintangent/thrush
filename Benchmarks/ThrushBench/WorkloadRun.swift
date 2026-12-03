@@ -1,10 +1,13 @@
+import CryptoKit
 import Darwin
 import Foundation
 import ThrushCore
 
-/// Feeds one comparison workload to ThrushCore and prints pass times and the final screen as one JSON line.
+/// Feeds one comparison workload to ThrushCore and prints pass times, the final screen and its replay's SHA-256
+/// as one JSON line.
 ///
 /// `Benchmarks/comparison/run.py` runs the same workload through each measured core and compares the results.
+/// ThrushCore built for WebAssembly has to end on the same replay, byte for byte.
 /// When the allocation counter library is inserted, each pass also reports how many allocations it made.
 struct WorkloadRun: Encodable {
     struct Pass: Encodable {
@@ -21,6 +24,7 @@ struct WorkloadRun: Encodable {
 
     let passes: [Pass]
     let state: State
+    let replay: String
 
     static let usage = "ThrushBench --workload PATH COLUMNS ROWS CHUNK WARMUPS PASSES HISTORY"
 
@@ -59,7 +63,8 @@ struct WorkloadRun: Encodable {
         let snapshot = terminal.snapshot()
         let state = State(cursor: [snapshot.cursorRow, snapshot.cursorColumn], history: snapshot.history.count,
                           alternate: snapshot.isAlternate, rows: snapshot.rows.map(\.text))
-        let json = try JSONEncoder().encode(WorkloadRun(passes: measured, state: state))
+        let replay = SHA256.hash(data: Data(terminal.replay())).map { String(format: "%02x", $0) }.joined()
+        let json = try JSONEncoder().encode(WorkloadRun(passes: measured, state: state, replay: replay))
         FileHandle.standardOutput.write(json + Data([0x0A]))
     }
 

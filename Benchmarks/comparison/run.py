@@ -6,7 +6,11 @@ the cores in a shuffled order so load on a shared machine lands on all of them a
 reports its final screen, and the report lists every core whose visible text, cursor, active
 screen or history differs from @xterm/headless under Node.
 
-Usage: python3 Benchmarks/comparison/run.py [--rounds 5]
+With --wasm, ThrushCore built for WebAssembly runs the same workloads under Node and Bun beside
+xterm, through the thrush package that Wasm/build.sh writes. It has to end on native ThrushCore's
+replay, byte for byte.
+
+Usage: python3 Benchmarks/comparison/run.py [--rounds 5] [--wasm Wasm/out/package]
 """
 
 import argparse
@@ -34,9 +38,12 @@ HERE = Path(__file__).resolve().parent
 HISTORY = 1000
 GRIDS = [(80, 24), (240, 60)]
 CHUNK = 4096
-WARMUPS = 3
+# V8 and JavaScriptCore take 10 to 20 passes to tier a WebAssembly module up to their optimizing compilers,
+# and every core gets the same warmup.
+WARMUPS = 30
 PASSES = 3
 CORES = ["thrush", "ghostty", "xterm-node", "xterm-bun"]
+WASM_CORES = ["wasm-node", "wasm-bun"]
 REFERENCE = ROOT / "Tests" / "Fixtures" / "reference"
 
 ZIG = ("0.17.1", "zig-aarch64-macos-0.17.1.tar.xz",
@@ -108,7 +115,7 @@ def find_node():
     raise SystemExit("Node.js is required, and only Bun's node shim was found on PATH")
 
 
-def build(tools):
+def build(tools, wasm):
     out = ROOT / ".build" / "comparison"
     out.mkdir(parents=True, exist_ok=True)
     log("Building ThrushBench in Release")
@@ -129,6 +136,11 @@ def build(tools):
         "xterm-node": [node, *xterm],
         "xterm-bun": [bun, *xterm],
     }
+    if wasm:
+        if not (wasm / "index.js").exists():
+            raise SystemExit(f"{wasm} isn't an unpacked thrush package. Wasm/build.sh writes one to Wasm/out/package.")
+        commands["wasm-node"] = [node, str(HERE / "wasm.mjs"), str(wasm)]
+        commands["wasm-bun"] = [bun, str(HERE / "wasm.mjs"), str(wasm)]
     return commands, out
 
 
@@ -190,24 +202,27 @@ def environment():
 
 def measure(commands, inputs, rounds):
     """Runs every core once per workload and grid in each round, in a freshly shuffled order."""
-    samples, states, runtimes = {}, {}, {}
+    samples, states, replays, runtimes = {}, {}, {}, {}
     order = random.Random(1)
     for round_index in range(rounds):
         started = time.monotonic()
         for workload in inputs:
             for grid in GRIDS:
                 key = (workload["name"], grid)
-                cores = CORES[:]
+                cores = [core for core in CORES + WASM_CORES if core in commands]
                 order.shuffle(cores)
                 for core in cores:
                     result = run_core(commands[core], workload["path"], grid, WARMUPS, PASSES)
                     samples.setdefault(key, {}).setdefault(core, []).append(result["passes"])
-                    states.setdefault(key, {})[core] = result["state"]
+                    if "state" in result:
+                        states.setdefault(key, {})[core] = result["state"]
+                    if "replay" in result:
+                        replays.setdefault(key, {})[core] = result["replay"]
                     if "runtime" in result:
                         runtimes[core] = result["runtime"]
         log(f"Round {round_index + 1}/{rounds} took {time.monotonic() - started:.0f} s, "
             f"load {os.getloadavg()[0]:.0f}")
-    return samples, states, runtimes
+    return samples, states, replays, runtimes
 
 
 def count_allocations(commands, inputs, library):
@@ -220,7 +235,7 @@ def count_allocations(commands, inputs, library):
     return counts
 
 
-def summarize(inputs, samples, states, allocations):
+def summarize(inputs, samples, states, replays, allocations):
     results = []
     for workload in inputs:
         for grid in GRIDS:
@@ -232,23 +247,32 @@ def summarize(inputs, samples, states, allocations):
                 rounds[core] = [statistics.median(sample["wall"] for sample in passes) for passes in runs]
                 cores[core] = {"medianWallNanoseconds": round(median),
                                "roundMedianWallNanoseconds": [round(value) for value in rounds[core]],
-                               "samples": len(wall), "mibPerSecond": workload["bytes"] / (1 << 20) / (median / 1e9),
-                               "history": states[key][core]["history"]}
+                               "samples": len(wall), "mibPerSecond": workload["bytes"] / (1 << 20) / (median / 1e9)}
+                if core in states[key]:
+                    cores[core]["history"] = states[key][core]["history"]
                 if (*key, core) in allocations:
                     cores[core]["allocations"] = allocations[(*key, core)]
             xterm = min(("xterm-node", "xterm-bun"), key=lambda core: cores[core]["medianWallNanoseconds"])
 
-            def speedup(core):
+            def speedup(slow, fast="thrush"):
                 # Each round runs the cores back to back, so pairing within a round cancels that round's load.
-                paired = [other / mine for other, mine in zip(rounds[core], rounds["thrush"])]
+                paired = [other / mine for other, mine in zip(rounds[slow], rounds[fast])]
                 return {"median": statistics.median(paired), "roundRange": [min(paired), max(paired)]}
 
-            results.append({
+            result = {
                 "workload": workload["name"], "columns": grid[0], "rows": grid[1],
                 "cores": cores, "fastestXterm": xterm,
                 "speedup": {"ghostty": speedup("ghostty"), "xterm": speedup(xterm)},
                 "differences": compare(states[key], grid[0]),
-            })
+            }
+            if "wasm-node" in cores:
+                result["wasm"] = {runtime: {"overXterm": speedup(f"xterm-{runtime}", f"wasm-{runtime}"),
+                                            "nativeOver": speedup(f"wasm-{runtime}")} for runtime in ("node", "bun")}
+                for core in WASM_CORES:
+                    if replays[key][core] != replays[key]["thrush"]:
+                        result["differences"][core] = [{"field": "replay", "expected": replays[key]["thrush"],
+                                                        "actual": replays[key][core]}]
+            results.append(result)
     return results
 
 
@@ -263,6 +287,16 @@ def table(results):
                      f"| {cores['thrush']['mibPerSecond']:.0f} | {cores['ghostty']['mibPerSecond']:.0f} "
                      f"| {cores[result['fastestXterm']]['mibPerSecond']:.0f} ({xterm}) "
                      f"| {result['speedup']['ghostty']['median']:.2f}× | {result['speedup']['xterm']['median']:.2f}× | {screens} |")
+    if "wasm" in results[0]:
+        lines += ["", "| Workload | Grid | Wasm Node MiB/s | Wasm Bun MiB/s | vs xterm Node | vs xterm Bun "
+                      "| Native vs Wasm Node | Native vs Wasm Bun |",
+                  "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
+        for result in results:
+            cores, wasm = result["cores"], result["wasm"]
+            lines.append(f"| {result['workload']} | {result['columns']}×{result['rows']} "
+                         f"| {cores['wasm-node']['mibPerSecond']:.0f} | {cores['wasm-bun']['mibPerSecond']:.0f} "
+                         f"| {wasm['node']['overXterm']['median']:.2f}× | {wasm['bun']['overXterm']['median']:.2f}× "
+                         f"| {wasm['node']['nativeOver']['median']:.2f}× | {wasm['bun']['nativeOver']['median']:.2f}× |")
     return "\n".join(lines)
 
 
@@ -270,21 +304,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--rounds", type=int, default=5)
     parser.add_argument("--workloads", help="comma-separated subset of workloads")
+    parser.add_argument("--wasm", type=Path, help="an unpacked thrush package, such as Wasm/out/package")
     parser.add_argument("--output", type=Path, default=ROOT / ".build" / "benchmarks" / "comparison.json")
     options = parser.parse_args()
 
     tools = ROOT / ".build" / "comparison" / "tools"
     tools.mkdir(parents=True, exist_ok=True)
-    commands, out = build(tools)
+    wasm = options.wasm.resolve() if options.wasm else None
+    commands, out = build(tools, wasm)
     inputs = workloads.write(out / "workloads")
     if options.workloads:
         selected = options.workloads.split(",")
         inputs = [workload for workload in inputs if workload["name"] in selected]
     before = environment()
-    samples, states, runtimes = measure(commands, inputs, options.rounds)
+    samples, states, replays, runtimes = measure(commands, inputs, options.rounds)
     log("Counting allocations")
     allocations = count_allocations(commands, inputs, out / "allocations.dylib")
-    results = summarize(inputs, samples, states, allocations)
+    results = summarize(inputs, samples, states, replays, allocations)
     report = {
         "schemaVersion": 1,
         "recordedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -300,7 +336,9 @@ def main():
                         "sources": GHOSTTY[2]},
             "xterm": {"packages": {name: version for name, version in json.loads(
                           (REFERENCE / "package.json").read_text())["dependencies"].items() if name != "@xterm/xterm"},
-                      "runtimes": runtimes, "unicode": "11"},
+                      "runtimes": {core: runtimes[core] for core in CORES if core in runtimes}, "unicode": "11"},
+            **({"wasm": {"package": str(wasm), "build": "Wasm/build.sh",
+                         "runtimes": {core: runtimes[core] for core in WASM_CORES}}} if wasm else {}),
         },
         "workloads": [{key: value for key, value in workload.items() if key != "path"} for workload in inputs],
         "results": results,
