@@ -23,11 +23,11 @@ ThrushCore holds the parser, terminal, screen, input and replay, and the viewpor
   - [`Screen/`](Sources/ThrushCore/Screen) holds the cells, rows, cursor, margins, history and both buffers, and resizes them.
   - [`Input/`](Sources/ThrushCore/Input) turns a key, paste or click into the bytes a program expects, from the modes its output set.
   - [`Replay.swift`](Sources/ThrushCore/Replay.swift) turns a terminal into the bytes that redraw it exactly.
-  - [`Viewport/`](Sources/ThrushCore/Viewport) decides what a person reads: which rows show over history, the selection and its text, and the URLs found in plain text. It reads the emulator only through a snapshot. [Scrolling](docs/design/scrolling.md) explains the viewport.
+  - [`Viewport/`](Sources/ThrushCore/Viewport) decides what a person reads: which rows show over history, the selection and its text, the URLs found in plain text, the theme's colors and where the grid falls in a canvas's pixels. It reads the emulator only through a snapshot. [Scrolling](docs/design/scrolling.md) explains the viewport.
 - [`Sources/Thrush`](Sources/Thrush) is the library an app imports.
   - [`Session/`](Sources/Thrush/Session) attaches a terminal to a program through the app's transport or a WebSocket, and resumes it when a WebSocket reattaches. [The protocol](docs/protocol.md) and [the session lifecycle](docs/design/lifecycle.md) explain it.
-  - [`Renderer/`](Sources/Thrush/Renderer) draws the rows the view shows with Metal, from metrics, glyphs and box drawing to frame pacing and measurement, synchronized output and blinking. [Rendering](docs/rendering.md) explains it.
-  - [`View/`](Sources/Thrush/View) holds `TerminalView`, its theme and canvas, and the Metal view, which shows the terminal through the core's viewport.
+  - [`Renderer/`](Sources/Thrush/Renderer) draws the rows the view shows with Metal, from measuring the font, glyphs and box drawing to frame pacing and measurement, synchronized output and blinking. [Rendering](docs/rendering.md) explains it.
+  - [`View/`](Sources/Thrush/View) holds `TerminalView`, its canvas and the Metal view, which shows the terminal through the core's viewport.
   - [`macOS/`](Sources/Thrush/macOS) and [`iOS/`](Sources/Thrush/iOS) adapt each platform. Their native views turn keys, text, gestures and scrolls into the terminal's input and the viewport's scrolls, and give VoiceOver its text. [Thrush on Mac and iPhone](docs/design/README.md) shows them.
 - [`Sources/ThrushServer`](Sources/ThrushServer) runs each shell in a pseudoterminal and serves it over [the protocol](docs/protocol.md).
 - [`Wasm`](Wasm) packages ThrushCore for JavaScript servers, and [`examples/swiftui`](examples/swiftui) is the sample app.

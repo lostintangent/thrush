@@ -67,7 +67,7 @@ final class MetalRenderer {
         // Rows keep color tokens, so a theme or program color change rebuilds only this table.
         let colors = Colors(theme: theme, program: snapshot?.programColors ?? .init())
         if tableColors != colors {
-            let table = Paint.table(theme, colors.program)
+            let table = Paint.table(theme, colors.program).map(\.vector)
             colorTable = table.withUnsafeBytes { bytes in
                 device.makeBuffer(bytes: bytes.baseAddress!, length: bytes.count, options: .storageModeShared)
             }
@@ -88,7 +88,7 @@ final class MetalRenderer {
             priorBase = snapshot.isAlternate
             var next: [RowKey: RowGeometry] = [:]
             let columns = snapshot.size.columns
-            let area = metrics.size(in: CGSize(width: viewport.width / metrics.scale, height: viewport.height / metrics.scale))
+            let area = metrics.size(width: target.width, height: target.height)
             let count = min(columns, area.columns)
             let drawn = metrics.rows(part: part, height: target.height).clamped(to: snapshot.rows.indices)
             func mark(_ cell: Terminal.Cell, column: Int, in marks: RowLinks) -> LinkMark {

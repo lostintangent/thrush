@@ -1,0 +1,102 @@
+/// Where the grid's columns, rows and the lines drawn with text fall in a canvas's device pixels. A renderer
+/// measures its font in points, and these rules turn the numbers into whole-pixel edges, so every renderer
+/// lays the grid out the same way.
+package struct GridMetrics {
+    package let scale: Double
+    package let pointSize: Double
+    package let advancePixels: Double
+    package let baselinePixels: Int
+    package let rowHeightPixels: Int
+    package let decorations: Decorations
+    private let paddingX: Double
+    private let paddingY: Double
+
+    /// The font's numbers are in points: a digit's advance, the ascent, the x-height and the top of `l`.
+    /// The underline's position below the baseline and its thickness are optional, because a browser can't
+    /// measure them. Each row is `lineHeight` times the point size tall.
+    package init(scale: Double, pointSize size: Double, lineHeight: Double, padding: (x: Double, y: Double),
+                 advance: Double, ascent: Double, xHeight: Double, ascender: Double,
+                 underline: (position: Double, thickness: Double)? = nil) {
+        precondition(scale.isFinite && scale > 0)
+        precondition(size.isFinite && size > 0)
+        self.scale = scale
+        pointSize = size
+        advancePixels = advance * scale
+        rowHeightPixels = max(1, Int((size * lineHeight * scale).rounded()))
+        baselinePixels = Int((ascent.rounded(.up) * scale).rounded())
+        // Without measured numbers, the underline takes the system monospaced font's, in ems.
+        let underline = underline ?? (position: size * -25 / 256, thickness: size * 25 / 512)
+        decorations = Decorations(underline: underline, xHeight: xHeight, ascender: ascender, scale: scale,
+                                  baseline: Double(baselinePixels), row: Double(rowHeightPixels))
+        paddingX = (padding.x * scale).rounded()
+        paddingY = (padding.y * scale).rounded()
+    }
+
+    /// Lines drawn with text, in whole pixels from the row's top. Underlines take the font's own position
+    /// and thickness. A double underline's two thinner lines bound a band below the underline's top, and a
+    /// curly one waves across that same band, so every underline stays inside its row.
+    package struct Decorations: Equatable {
+        package let thickness: Float
+        package let underline: Float
+        package let band: Float
+        package let doubleThickness: Float
+        package let strikethrough: Float
+        package let overline: Float
+
+        init(underline font: (position: Double, thickness: Double), xHeight: Double, ascender: Double,
+             scale: Double, baseline: Double, row: Double) {
+            let fontThickness = font.thickness * scale
+            let thickness = max(1, fontThickness.rounded(.up))
+            let thin = max(1, (thickness / 2).rounded())
+            let band = max(2 * thin + 1, (thickness + 2 * fontThickness).rounded())
+            let center = baseline - font.position * scale
+            self.thickness = Float(thickness)
+            underline = Float(min((center - thickness / 2).rounded(), row - band))
+            self.band = Float(band)
+            doubleThickness = Float(thin)
+            strikethrough = Float((baseline - xHeight * scale / 2 - thickness / 2).rounded())
+            // An overline clears the ascenders by the underline's own gap below the baseline, so it reads
+            // with its own row rather than as an underline of the row above.
+            let top = ascender * scale
+            let gap = Double(underline) - baseline
+            overline = Float(max(0, (baseline - top - gap - thickness).rounded()))
+        }
+
+        /// How far a curly underline's center swings above and below the middle of its band.
+        package var curl: Float { (band - thickness) / 2 }
+    }
+
+    package func x(_ column: Int) -> Float {
+        Float(paddingX + (Double(column) * advancePixels).rounded())
+    }
+
+    package func y(_ row: Int) -> Float {
+        Float(paddingY) + Float(row * rowHeightPixels)
+    }
+
+    /// The pixel rows between the top and bottom padding of a canvas `height` pixels tall. Rows clip
+    /// here, so the padding looks the same wherever the rows sit.
+    package func clip(height: Int) -> Range<Int> {
+        Int(paddingY)..<max(Int(paddingY), height - Int(paddingY))
+    }
+
+    /// The rows that cross the clip while each sits `part` pixels above its place, including one partly
+    /// in the strip under the last whole one.
+    package func rows(part: Int, height: Int) -> Range<Int> {
+        let clip = clip(height: height).count
+        guard clip > 0 else { return 0..<0 }
+        let first = max(0, part / rowHeightPixels)
+        let last = (clip + part + rowHeightPixels - 1) / rowHeightPixels
+        return first..<max(first, last)
+    }
+
+    /// The grid that fits a canvas `width` by `height` pixels above the `inset` that covers its bottom.
+    package func size(width: Int, height: Int, inset: Int = 0) -> Terminal.Size {
+        let width = max(0, Double(width) - 2 * paddingX)
+        let height = max(0, Double(height) - Double(inset) - 2 * paddingY)
+        // Count the same rounded edges the renderer uses. A subpixel remainder can
+        // still fit the next edge when the cumulative advance rounds down.
+        let columns = Int(((width + 0.5) / advancePixels).rounded(.up)) - 1
+        return Terminal.Size(columns: max(2, columns), rows: max(1, Int(height) / rowHeightPixels))
+    }
+}

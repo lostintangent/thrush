@@ -32,6 +32,19 @@ import ThrushCore
     }
 }
 
+// A browser can't measure a font's underline, so a grid without those numbers takes the system font's.
+@Test func underlinesWithoutMeasuredNumbersMatchTheSystemFont() {
+    for size: CGFloat in [11, 13, 15.5, 21] {
+        let font = GridMetrics.font(ofSize: size)
+        func metrics(underline: (position: Double, thickness: Double)?) -> GridMetrics {
+            GridMetrics(scale: 2, pointSize: size, lineHeight: 1.3, padding: (0, 0), advance: size * 0.6,
+                        ascent: size, xHeight: size / 2, ascender: size * 0.75, underline: underline)
+        }
+        let measured = metrics(underline: (Double(CTFontGetUnderlinePosition(font)), Double(CTFontGetUnderlineThickness(font))))
+        #expect(metrics(underline: nil).decorations == measured.decorations)
+    }
+}
+
 private func read(_ tile: GlyphTile, after uploads: GlyphAtlas, device: any MTLDevice) throws -> [UInt8] {
     let queue = try #require(device.makeCommandQueue())
     let command = try #require(queue.makeCommandBuffer())

@@ -61,12 +61,13 @@ final class GlyphAtlas {
         self.dimension = dimension
         self.device = device
         self.metrics = metrics
-        boxDrawing = BoxDrawing(font: metrics.font, scale: metrics.scale)
+        let font = metrics.font
+        boxDrawing = BoxDrawing(font: font, scale: metrics.scale)
         self.page = try Self.makePage(device: device, dimension: dimension)
         // Attributed strings may include combining marks in a different fallback face.
         // Shape with the Core Text cascade for each variant.
         fonts = [[], [.traitBold], [.traitItalic], [.traitBold, .traitItalic]].map { traits in
-            CTFontCreateCopyWithSymbolicTraits(metrics.font, 0, nil, traits, traits) ?? metrics.font
+            CTFontCreateCopyWithSymbolicTraits(font, 0, nil, traits, traits) ?? font
         }
     }
 

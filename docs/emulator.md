@@ -82,6 +82,8 @@ A person reads the terminal through a viewport, and [Viewport/](../Sources/Thrus
 - `Selection` is two cells counted from the oldest row in history, so it stays on its text as history grows and drops its oldest rows. The snapshot reads the text under it, and the word or line a double or triple click selects.
 - `LinkFinder` finds the `http` and `https` URLs a program prints as plain text, so they open like the links programs send with OSC 8. The platform's own URL parser has the last word on which ones open.
 - [Snapshot+Lines.swift](../Sources/ThrushCore/Viewport/Snapshot+Lines.swift) says which rows make up a logical line across soft wraps, which all three read.
+- `TerminalTheme` holds an app's colors, and `Paint` resolves them with the program's into one table: the 256 indexed colors, then the foreground, background, cursor, cursor ink, selection and selection ink. Cells hold positions in that table, so a theme change recolors every row without rebuilding one. Contrast follows WCAG, from a table of linear sRGB values because the standard library has no `pow`.
+- `GridMetrics` turns the numbers a renderer measures from its font into whole-pixel column edges, rows, a baseline and the lines drawn with text, and says which grid fits a canvas.
 
 The viewport reads the emulator only through a `Terminal.Snapshot`, and nothing in the emulator reads the viewport. Someone reading ThrushCore from bytes to cells never meets it. Its lengths are device pixels the platform measures, and the platform's renderer draws the rows it shows.
 
