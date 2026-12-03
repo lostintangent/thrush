@@ -1,10 +1,13 @@
 import ThrushCore
 
-// The JavaScript class reaches each terminal by its handle and passes bytes through linear memory.
-// It copies a chunk into the input buffer, and reads its reply or a replay from the output buffer.
-// Each buffer stays put until the next call that names it, which may move it to grow.
+// The JavaScript classes reach each terminal by its handle and pass bytes through linear memory.
+// A call copies a chunk or a theme into the input buffer, and reads a reply, a replay, a layout or a
+// drawing from the output buffer. Each buffer stays put until the next call that names it, which may
+// move it to grow. NativeReplay links this file too, so the identity check runs these same calls natively.
 
 nonisolated(unsafe) private var terminals: [Terminal?] = []
+/// What a browser's view keeps beside each terminal it shows.
+nonisolated(unsafe) private var views: [View?] = []
 nonisolated(unsafe) private var input = Bytes()
 nonisolated(unsafe) private var output = Bytes()
 
@@ -17,12 +20,14 @@ func newTerminal(columns: Int32, rows: Int32) -> Int32 {
         return Int32(free)
     }
     terminals.append(terminal)
+    views.append(nil)
     return Int32(terminals.count - 1)
 }
 
 @_expose(wasm, "thrush_dispose")
 func dispose(handle: Int32) {
     terminals[Int(handle)] = nil
+    views[Int(handle)] = nil
 }
 
 /// The input buffer, with room for at least `count` bytes.
@@ -56,6 +61,234 @@ func outputBuffer() -> UnsafeMutablePointer<UInt8> {
     output.base
 }
 
+// MARK: Drawing
+
+// `thrush_layout` gives a terminal its view, and until then the calls below do nothing.
+
+/// Lays out a view of the terminal on a canvas `width` × `height` device pixels, whose bottom `inset` pixels
+/// something covers, with the font numbers `GridMetrics` takes. A number the browser can't measure is NaN.
+/// Leaves the layout in the output buffer as words, and returns their count:
+/// - 0, 1: the columns and rows of the grid that fits
+/// - 2, 3: the canvas width and height the terminal's grid takes
+/// - 4, 5, 6: the row height, the baseline and a light box-drawing line's width, in pixels
+/// - 7, 8, 9: the advance, a line's thickness and how far a curly underline swings, as floats
+@_expose(wasm, "thrush_layout")
+func layout(handle: Int32, width: Int32, height: Int32, inset: Int32, scale: Double, pointSize: Double,
+            lineHeight: Double, paddingX: Double, paddingY: Double, advance: Double, ascent: Double,
+            xHeight: Double, ascender: Double, underlinePosition: Double, underlineThickness: Double,
+            boxStroke: Double) -> Int32 {
+    let metrics = GridMetrics(scale: scale, pointSize: pointSize, lineHeight: lineHeight,
+                              padding: (paddingX, paddingY), advance: advance, ascent: ascent, xHeight: xHeight,
+                              ascender: ascender,
+                              underline: underlinePosition.isNaN || underlineThickness.isNaN
+                                  ? nil : (underlinePosition, underlineThickness),
+                              boxStroke: boxStroke.isNaN ? nil : boxStroke)
+    let index = Int(handle)
+    var view = views[index] ?? View(metrics: metrics)
+    view.metrics = metrics
+    view.width = Int(width)
+    view.height = Int(height)
+    view.viewport.layout(height: Int(height), rowHeight: metrics.rowHeightPixels, padding: Int(metrics.y(0)),
+                         inset: Int(inset))
+    views[index] = view
+    let fits = metrics.size(width: Int(width), height: Int(height), inset: Int(inset))
+    let canvas = metrics.canvas(for: terminals[index]!.size)
+    let decorations = metrics.decorations
+    return output.store(words: [
+        UInt32(fits.columns), UInt32(fits.rows), UInt32(canvas.width), UInt32(canvas.height),
+        UInt32(metrics.rowHeightPixels), UInt32(metrics.baselinePixels), UInt32(metrics.boxStrokePixels),
+        Float(metrics.advancePixels).bitPattern, decorations.thickness.bitPattern, decorations.curl.bitPattern,
+    ])
+}
+
+/// Sets the theme a view draws with from the first 22 words of the input buffer, each `0xrrggbb`: the
+/// foreground, the background, the 16 ANSI colors, the cursor, the cursor's ink, the selection and its ink.
+@_expose(wasm, "thrush_theme")
+func theme(handle: Int32) {
+    let colors = (0..<22).map { index in
+        let word = UnsafeRawPointer(input.base).loadUnaligned(fromByteOffset: index * 4, as: UInt32.self)
+        return Terminal.RGB(red: UInt8(truncatingIfNeeded: word >> 16), green: UInt8(truncatingIfNeeded: word >> 8),
+                            blue: UInt8(truncatingIfNeeded: word))
+    }
+    views[Int(handle)]?.theme = TerminalTheme(
+        palette: .init(foreground: colors[0], background: colors[1], ansi: Array(colors[2..<18])),
+        cursor: colors[18], cursorInk: colors[19], selection: colors[20], selectionInk: colors[21]
+    )
+}
+
+/// Leaves the built-in dark or light theme in the output buffer as the 22 words `thrush_theme` takes, and
+/// returns their count.
+@_expose(wasm, "thrush_default_theme")
+func defaultTheme(dark: Bool) -> Int32 {
+    let theme = dark ? TerminalTheme.dark : TerminalTheme.light
+    let colors = [theme.palette.foreground, theme.palette.background] + theme.palette.ansi
+        + [theme.cursor, theme.cursorInk, theme.selection, theme.selectionInk]
+    return output.store(words: colors.map { UInt32($0.red) << 16 | UInt32($0.green) << 8 | UInt32($0.blue) })
+}
+
+/// Takes the terminal's latest output into the view and draws it. Leaves the drawing in the output buffer as
+/// words, as `View.draw` lays them out, and returns their count. Unless `focused`, a block cursor outlines
+/// its cell.
+@_expose(wasm, "thrush_draw")
+func draw(handle: Int32, focused: Bool) -> Int32 {
+    let index = Int(handle)
+    guard views[index] != nil else { return 0 }
+    views[index]!.display(terminals[index]!.snapshot())
+    return output.store(words: views[index]!.draw(focused: focused))
+}
+
+/// Builds every row again in the next drawing and numbers its glyphs from 0, for a renderer whose atlas
+/// starts over.
+@_expose(wasm, "thrush_reset_rows")
+func resetRows(handle: Int32) {
+    views[Int(handle)]?.rows.reset()
+}
+
+// MARK: Scrolling
+
+// These are the viewport's staged scroll, which docs/design/scrolling.md describes, in device pixels.
+// Each drawing reports the position and the latest beside its rows.
+
+/// Begins a scroll toward `distance`, or joins the one in progress. Returns 1 when it goes to the program.
+@_expose(wasm, "thrush_begin_scroll")
+func beginScroll(handle: Int32, distance: Int32) -> Int32 {
+    let index = Int(handle)
+    let takes = views[index]?.viewport.source?.programTakesScrolling ?? false
+    views[index]?.viewport.beginScroll(toward: Int(distance), programTakesScrolling: takes)
+    return views[index]?.viewport.passes == true ? 1 : 0
+}
+
+@_expose(wasm, "thrush_scroll_to")
+func scroll(handle: Int32, to target: Int32) {
+    views[Int(handle)]?.viewport.scroll(to: Int(target))
+}
+
+/// Whole rows of a passing scroll's travel for the program, toward newer lines when positive.
+@_expose(wasm, "thrush_pass")
+func pass(handle: Int32, distance: Int32) -> Int32 {
+    Int32(views[Int(handle)]?.viewport.pass(Int(distance)) ?? 0)
+}
+
+/// Where a scroll that stops at `target` settles.
+@_expose(wasm, "thrush_resting")
+func resting(handle: Int32, at target: Int32) -> Int32 {
+    Int32(views[Int(handle)]?.viewport.resting(at: Int(target)) ?? 0)
+}
+
+@_expose(wasm, "thrush_end_scroll")
+func endScroll(handle: Int32) {
+    views[Int(handle)]?.viewport.endScroll()
+}
+
+@_expose(wasm, "thrush_scroll_to_latest")
+func scrollToLatest(handle: Int32) {
+    views[Int(handle)]?.viewport.scrollToLatest()
+}
+
+/// The viewport onto a terminal's lines, and what its rows draw with the metrics and theme a browser gives.
+/// It takes the rows the position shows as the Mac view does, until the viewport draws them itself.
+private struct View {
+    var viewport = Viewport()
+    var rows = RowBuilder()
+    var metrics: GridMetrics
+    var theme = TerminalTheme.dark
+    var width = 0
+    var height = 0
+    private var generation: UInt64?
+
+    init(metrics: GridMetrics) {
+        self.metrics = metrics
+    }
+
+    mutating func display(_ snapshot: Terminal.Snapshot) {
+        guard snapshot.generation != generation else { return }
+        generation = snapshot.generation
+        viewport.display(snapshot)
+    }
+
+    /// The drawing at the viewport's position, packed into words for JavaScript. Floats are their bit patterns,
+    /// and text is UTF-8, padded with zeros to a whole word.
+    ///
+    /// It starts with 10 words: flags, where 1 means the color table follows, 2 that the cursor draws and 4
+    /// that a row blinks, then the clip's top and bottom, the first new glyph number and how many there are,
+    /// how many rows follow, the cursor's top as a float and its quad count, the position and the latest.
+    /// Then come the color table's 262 `0xrrggbb` words, each row's id, top as a float, quad count and quads,
+    /// the cursor's quads and each new glyph's key. A quad is `Quad`'s 8 fields in order. A kept row's quad
+    /// count is `0xffffffff`, and it draws the quads it last had. A key starts with its kind, 0 for text and 1
+    /// for a box-drawing character, with 256 for bold and 512 for italic, then its tile's width. Text follows
+    /// with its columns, its byte count and its bytes. A box-drawing character follows with its shapes' word
+    /// count, then each fill as 0, its x and y ranges and its alpha as a float, and each stroke as 1 and its
+    /// step count, then each step as 0 to move or 1 to draw a line to x and y, or 2 for an arc's x1, y1, x2, y2
+    /// and radius, all floats.
+    mutating func draw(focused: Bool) -> [UInt32] {
+        guard let source = viewport.source else { return [] }
+        let (offset, part) = (viewport.offset, viewport.part)
+        var snapshot = source
+        if offset > 0 {
+            // Rows above the screen push its last rows down, so the drawing takes as many more as cross the canvas.
+            let reach = metrics.rows(part: part, height: height).upperBound
+            snapshot = source.viewport(rowsFromBottom: offset, below: min(offset, max(0, reach - source.size.rows)))
+        }
+        let drawing = rows.draw(snapshot, width: width, height: height, metrics: metrics, theme: theme, part: part,
+                                selection: viewport.selection?.shifted(by: -viewport.top), focused: focused)
+        var words: [UInt32] = []
+        words.reserveCapacity(16 + drawing.rows.count * 3)
+        let flags = (drawing.colors == nil ? 0 : 1) | (drawing.cursor == nil ? 0 : 2) | (drawing.blinks ? 4 : 0)
+        words += [UInt32(flags), UInt32(drawing.clip.lowerBound), UInt32(drawing.clip.upperBound),
+                  drawing.glyphs.lowerBound, UInt32(drawing.glyphs.count), UInt32(drawing.rows.count),
+                  (drawing.cursor?.top ?? 0).bitPattern, UInt32(drawing.cursor?.quads.count ?? 0),
+                  UInt32(viewport.position), UInt32(viewport.latest)]
+        for color in drawing.colors ?? [] {
+            words.append(UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue))
+        }
+        func append(_ quads: [Quad]) {
+            for quad in quads {
+                words += [quad.x.bitPattern, quad.y.bitPattern, quad.width.bitPattern, quad.height.bitPattern,
+                          quad.paint, quad.material, quad.effects, quad.glyph]
+            }
+        }
+        for row in drawing.rows {
+            words += [row.id, row.top.bitPattern, row.quads.map { UInt32($0.count) } ?? .max]
+            append(row.quads ?? [])
+        }
+        append(drawing.cursor?.quads ?? [])
+        let box = BoxDrawing(light: metrics.boxStrokePixels)
+        for number in drawing.glyphs {
+            let key = rows.key(number)
+            switch key {
+            case .text(let text, let columns, let bold, let italic):
+                let bytes = Array(text.utf8), start = words.count + 4
+                words += [(bold ? 256 : 0) | (italic ? 512 : 0), UInt32(key.width(in: metrics)), UInt32(columns),
+                          UInt32(bytes.count)]
+                words += repeatElement(0, count: (bytes.count + 3) / 4)
+                for (index, byte) in bytes.enumerated() { words[start + index / 4] |= UInt32(byte) << (index % 4 * 8) }
+            case .box(let character, let width):
+                words += [1, UInt32(width), 0]
+                let count = words.count - 1
+                for shape in box.shapes(character, width: width, height: metrics.rowHeightPixels) {
+                    switch shape {
+                    case .fill(let x, let y, let alpha):
+                        words += [0, UInt32(x.lowerBound), UInt32(x.upperBound), UInt32(y.lowerBound),
+                                  UInt32(y.upperBound), Float(alpha).bitPattern]
+                    case .stroke(let steps):
+                        words += [1, UInt32(steps.count)]
+                        for step in steps {
+                            switch step {
+                            case .move(let x, let y): words += [0, Float(x).bitPattern, Float(y).bitPattern]
+                            case .line(let x, let y): words += [1, Float(x).bitPattern, Float(y).bitPattern]
+                            case .arc(let x1, let y1, let x2, let y2, let radius):
+                                words += [2] + [x1, y1, x2, y2, radius].map { Float($0).bitPattern }
+                            }
+                        }
+                    }
+                }
+                words[count] = UInt32(words.count - count - 1)
+            }
+        }
+        return words
+    }
+}
+
 private struct Bytes {
     private(set) var base = UnsafeMutablePointer<UInt8>.allocate(capacity: 1 << 16)
     private var capacity = 1 << 16
@@ -73,5 +306,12 @@ private struct Bytes {
         let base = reserve(bytes.count)
         bytes.withUnsafeBufferPointer { if let start = $0.baseAddress { base.update(from: start, count: $0.count) } }
         return Int32(bytes.count)
+    }
+
+    /// Stores `words` in the machine's byte order, which is little-endian in WebAssembly, and returns the count.
+    mutating func store(words: [UInt32]) -> Int32 {
+        let base = UnsafeMutableRawPointer(reserve(words.count * 4))
+        words.withUnsafeBytes { if let start = $0.baseAddress { base.copyMemory(from: start, byteCount: $0.count) } }
+        return Int32(words.count)
     }
 }

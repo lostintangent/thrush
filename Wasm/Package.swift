@@ -18,7 +18,8 @@ let package = Package(
                 .linkedLibrary("swiftUnicodeDataTables"),
             ]
         ),
-        // The same operations run natively, so the check can compare both builds' replays byte for byte.
+        // It links the module's Exports.swift and makes the same calls natively, so the check can compare
+        // both builds' replies, replays and drawings byte for byte.
         .executableTarget(name: "NativeReplay", dependencies: ["ThrushCore"]),
     ]
 )
