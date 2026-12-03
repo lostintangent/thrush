@@ -1,8 +1,8 @@
 // Checks the package's TerminalView in a page as an app uses it. The view fits its element, sends the program what a
 // person types, pastes and focuses, follows the theme, keeps focus as it moves to another element, and starts over
 // when it's reset. Its history scrolls, and a reader keeps their place through output and a reset with a replay. A
-// person selects and copies with the mouse, unless the program takes it, and composes text at the cursor. The bytes
-// each check expects come from the xterm and kitty keyboard protocols.
+// person selects with the mouse, unless the program takes it, copies and pastes with each platform's keys, and
+// composes text at the cursor. The bytes each check expects come from the xterm and kitty keyboard protocols.
 
 import type { Browser, Page } from "playwright-core";
 import type { Terminal } from "../../src/core.ts";
@@ -22,6 +22,8 @@ declare global {
         menus: (string | null)[];
         /** How many times the page has drawn text on a canvas. */
         filled: number;
+        /** Whether the view cancelled the last key. */
+        cancelled: boolean;
     }
 }
 
@@ -505,6 +507,62 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         });
         expect("drawing screens of new ideographs as the page fills", drawn, Array(drawn.length).fill(glyphs));
         await filling.close();
+
+        // Off Apple, Control-Shift-C and Control-Insert copy and keep the selection, and Control-Shift-V and
+        // Shift-Insert leave the paste to the browser. Chromium pastes on Shift-Insert even on a Mac, and the check sets
+        // that paste aside. Control-C and Control-V go to the program, selection or not.
+        const windows = await browser.newPage({ deviceScaleFactor: 2 });
+        await windows.addInitScript(() =>
+            Object.defineProperty(Navigator.prototype, "platform", { get: () => "Win32" }),
+        );
+        await load(windows);
+        const corner = await windows.evaluate(async () => {
+            const decoder = new TextDecoder();
+            const sent: string[] = [];
+            const view = new window.TerminalView({
+                onInput: (bytes) => sent.push(decoder.decode(bytes)),
+                blinksCursor: false,
+            });
+            window.views.main = { view, sent, fits: [] };
+            view.mount(document.getElementById("first")!);
+            view.write(new TextEncoder().encode("hello world\x1b[H\x1b[?2004h"));
+            window.copied = "";
+            document.addEventListener("copy", (event) => (window.copied = event.clipboardData!.getData("text/plain")));
+            document.addEventListener("keydown", (event) => (window.cancelled = event.defaultPrevented));
+            await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+            const { left, top } = document.querySelector("#first textarea")!.getBoundingClientRect();
+            return [left + 4, top + 4] as const;
+        });
+        /** What pressing `key` sends, besides the browser's own paste, and copies, and whether the view cancels it. */
+        const press = async (key: string) => {
+            await windows.keyboard.press(key);
+            return windows.evaluate(() => {
+                const sent = window.views.main!.sent.splice(0).join("");
+                const pressed = [sent.replace("\x1b[200~hello world\x1b[201~", ""), window.copied, window.cancelled];
+                window.copied = "";
+                return pressed;
+            });
+        };
+        await windows.mouse.click(...corner, { clickCount: 3 });
+        const clipboard = [
+            "Control+Shift+C",
+            "Control+Insert",
+            "Control+Shift+V",
+            "Shift+Insert",
+            "Control+c",
+            "Control+v",
+        ];
+        const pressed = [];
+        for (const key of clipboard) pressed.push(await press(key));
+        expect("copying and pasting off Apple", pressed, [
+            ["", "hello world", true],
+            ["", "hello world", true],
+            ["", "", false],
+            ["", "", false],
+            ["\x03", "", true],
+            ["\x16", "", true],
+        ]);
+        await windows.close();
 
         if (browser.browserType().name() === "chromium") {
             // Chromium draws at 2× whatever scale a page emulates, and a view fits the grid it fits at 2×.

@@ -498,7 +498,17 @@ export class TerminalView {
         // The menu leaves the selected text in the textarea, which a key that types would add to.
         if (this.#textarea.value) this.#textarea.value = "";
         if (event.keyCode === 229 || event.metaKey) return;
-        const { key, altKey, ctrlKey } = event;
+        const { key, keyCode, altKey, ctrlKey, shiftKey } = event;
+        // Off Apple, Control-Shift-C and Control-Insert copy, and Control-Shift-V and Shift-Insert paste, as in other
+        // terminals there. Only the browser reads the clipboard, so it pastes. A key code names the letter on any layout.
+        if (!apple && !altKey) {
+            if (ctrlKey && keyCode === (shiftKey ? 67 : 45)) {
+                event.preventDefault();
+                document.execCommand("copy");
+                return;
+            }
+            if (shiftKey && keyCode === (ctrlKey ? 86 : 45)) return;
+        }
         const named = keys.indexOf(key);
         let count: number;
         if (named >= 0) {

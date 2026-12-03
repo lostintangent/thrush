@@ -137,7 +137,7 @@ terminal.dispose();
 
 ## Show a terminal in a web page
 
-The same package draws a terminal in a browser with WebGL2. A `TerminalView` from `thrush` fills the element it's mounted in, and its module fetches `thrush.wasm` from beside it, so serve the package's files together. Without a theme, it follows the system's light and dark appearance. It draws with the system's monospaced font unless you pass `fontFamily`, since Thrush ships no font.
+The same package draws a terminal in a browser with WebGL2. A `TerminalView` from `thrush` fills the element it's mounted in, and its module fetches `thrush.wasm` from beside it, so serve the package's files together. Without a theme, it follows the system's light and dark appearance. It draws with the system's monospaced font unless you pass `fontFamily`, since Thrush ships no font. On Apple's systems ⌘C and ⌘V copy and paste. Elsewhere Control-Shift-C and Control-Shift-V do, as in other terminals there, so Control-C and Control-V reach the program.
 
 ```ts
 import { TerminalView } from "thrush";
