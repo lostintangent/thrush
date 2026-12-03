@@ -31,6 +31,7 @@ package struct SessionMachine: Sendable {
         case show(reclaim: Bool)
         /// No view shows the session any longer.
         case hide
+        /// The socket opened, which a driver reports before anything the server sends on it.
         case opened(attachment: Int)
         case ready(attachment: Int, resumed: Bool)
         /// A binary message, which the driver keeps until an action says what to do with it.
@@ -77,8 +78,8 @@ package struct SessionMachine: Sendable {
         case startNewShell(Terminal.Size)
         /// Readies the terminal at `size` for the replay the next binary message holds.
         case prepareReplay(Terminal.Size)
-        /// Writes the binary message to the terminal, and its reply to the socket when `reply`.
-        case write(reply: Bool)
+        /// Writes the binary message to the terminal, and its reply to the socket.
+        case write
         /// Resizes the terminal, at this point in the output.
         case resizeTerminal(Terminal.Size)
         /// Sends the resize control.
@@ -95,8 +96,6 @@ package struct SessionMachine: Sendable {
 
     package private(set) var state = State.idle
     private var attachment = 0
-    /// Whether the machine holds a socket, open or opening.
-    private var socket = false
     private var opened = false
     /// The grid the view wants.
     private var requested = Terminal.Size(columns: 80, rows: 24)
@@ -104,13 +103,14 @@ package struct SessionMachine: Sendable {
     private var sent = Terminal.Size(columns: 80, rows: 24)
     /// The grid the terminal has, which changes only where the server's output says so.
     private var applied = Terminal.Size(columns: 80, rows: 24)
-    /// A replay the server announced, after a resumed ready on a new socket or on a live one that fell behind.
-    private var replay = Replay.none
+    /// Whether the server is catching a live socket up after it fell behind, so the next binary message is a replay.
+    private var catchingUp = false
     private var hasSeenReady = false
     private var held = (count: 0, bytes: 0)
     private var retryDelay = 250
 
-    private enum Replay { case none, resumed, live }
+    /// Whether the machine holds a socket, open or opening.
+    private var socket: Bool { state == .connecting || state == .resuming || state == .live || state == .closing }
 
     package init() {}
 
@@ -133,7 +133,6 @@ package struct SessionMachine: Sendable {
                 hasSeenReady = true
                 retryDelay = 250
                 if resumed {
-                    replay = .resumed
                     enter(.resuming, perform)
                 } else {
                     if replaced {
@@ -145,58 +144,52 @@ package struct SessionMachine: Sendable {
                     applied = sent
                     activate(perform)
                 }
-            case .live where resumed && replay == .none:
+            case .live where resumed && !catchingUp:
                 // The server is catching this socket up after it fell behind.
-                replay = .live
-            case .closing: break
+                catchingUp = true
             default: park(.idle, perform)
             }
         case .binary(let a):
             guard a == attachment else { return }
-            guard state == .resuming || state == .live || state == .closing else { return park(.idle, perform) }
-            switch replay {
-            case .resumed:
+            switch state {
+            case .resuming:
                 applied = sent
                 perform(.prepareReplay(sent))
-            case .live: perform(.prepareReplay(applied))
-            case .none: break
+                perform(.write)
+                activate(perform)
+            case .live:
+                let caughtUp = catchingUp
+                catchingUp = false
+                if caughtUp { perform(.prepareReplay(applied)) }
+                perform(.write)
+                if caughtUp { resizeIfNeeded(perform) }
+            default: park(.idle, perform)
             }
-            let caughtUp = replay == .live
-            replay = .none
-            perform(.write(reply: state != .closing))
-            if state == .resuming { activate(perform) } else if caughtUp && state == .live { resizeIfNeeded(perform) }
         case .answer(let a, let size):
             guard a == attachment else { return }
-            guard state == .live || state == .closing else { return park(.idle, perform) }
+            guard state == .live else { return park(.idle, perform) }
             applied = size.clamped
             perform(.resizeTerminal(applied))
         case .exit(let a):
             if a == attachment { park(.closed, perform) }
         case .dropped(let a, let code):
             guard a == attachment else { return }
-            socket = false
-            switch state {
-            case .closing: park(.closed, perform)
-            case .connecting, .resuming, .live:
-                // Nothing the dropped socket says afterward counts.
-                attachment += 1
-                opened = false
-                replay = .none
-                // 4000 means another client took the shell.
-                if code == 4000 {
-                    discardHeld(perform)
-                    retryDelay = 250
-                    enter(.displaced, perform)
-                } else {
-                    perform(.wait(milliseconds: retryDelay, attachment: attachment))
-                    retryDelay = min(retryDelay * 2, 4_000)
-                    enter(.waiting, perform)
-                }
-            default: break
+            // Nothing the dropped socket says afterward counts.
+            attachment += 1
+            opened = false
+            if state == .closing { return enter(.closed, perform) }
+            // 4000 means another client took the shell.
+            if code == 4000 {
+                discardHeld(perform)
+                retryDelay = 250
+                enter(.displaced, perform)
+            } else {
+                perform(.wait(milliseconds: retryDelay, attachment: attachment))
+                retryDelay = min(retryDelay * 2, 4_000)
+                enter(.waiting, perform)
             }
         case .malformed(let a):
-            guard a == attachment, state != .closed else { return }
-            park(state == .closing ? .closed : .idle, perform)
+            if a == attachment { park(.idle, perform) }
         case .retry(let a):
             if a == attachment && state == .waiting { connect(perform) }
         case .input(let count, let typed):
@@ -209,14 +202,13 @@ package struct SessionMachine: Sendable {
             if state == .displaced || state == .waiting { connect(perform) }
         case .fit(let size):
             requested = size.clamped
-            if state == .live && replay == .none { resizeIfNeeded(perform) }
+            if state == .live && !catchingUp { resizeIfNeeded(perform) }
         case .close:
             switch state {
             case .closing, .closed: return
             case .idle, .waiting, .displaced:
                 discardHeld(perform)
                 attachment += 1
-                socket = true
                 opened = false
                 perform(.exitShell(attachment: attachment, requested))
                 enter(.closing, perform)
@@ -229,9 +221,8 @@ package struct SessionMachine: Sendable {
 
     private mutating func connect(_ perform: (Action) -> Void) {
         attachment += 1
-        socket = true
         opened = false
-        replay = .none
+        catchingUp = false
         sent = requested
         perform(.connect(attachment: attachment, sent))
         enter(.connecting, perform)
@@ -267,9 +258,7 @@ package struct SessionMachine: Sendable {
         if socket { perform(.disconnect) }
         discardHeld(perform)
         attachment += 1
-        socket = false
         opened = false
-        replay = .none
         retryDelay = 250
         enter(next, perform)
     }

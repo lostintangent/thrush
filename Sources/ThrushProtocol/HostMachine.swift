@@ -124,7 +124,6 @@ package struct HostMachine<ID: Equatable & Sendable>: Sendable {
         case .detach(let a):
             guard let i = owner(a) else { return }
             shells[i].attachment = nil
-            shells[i].behind = false
             shells[i].stirred = false
             shells[i].idleSince = clock
             shells[i].timer += 1

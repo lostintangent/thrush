@@ -44,6 +44,15 @@ struct SessionMachineTests {
         #expect(session(.fit(size(100, 30))) == [])
         #expect(session(.answer(attachment: 1, size(100, 30))) == [.resizeTerminal(size(100, 30))])
         #expect(session(.fit(size(5000, 40))) == [.sendResize(size(2048, 40))])
+        #expect(session(.answer(attachment: 1, size(5000, 40))) == [.resizeTerminal(size(2048, 40))])
+    }
+
+    @Test func asksForASizeThatChangedWithoutASocketInTheNextURL() {
+        var session = Session.live()
+        _ = session(.dropped(attachment: 1, code: 1006))
+        #expect(session(.fit(size(90, 30))) == [])
+        #expect(session(.retry(attachment: 2)) == [.connect(attachment: 3, size(90, 30)), .state(.connecting)])
+        #expect(session(.ready(attachment: 3, resumed: false)) == [.startNewShell(size(90, 30)), .report, .state(.live)])
     }
 
     @Test func retriesWithBackoffAndResumesAtTheSizeItAskedFor() {
@@ -55,9 +64,21 @@ struct SessionMachineTests {
         #expect(session(.fit(size(90, 30))) == [])
         #expect(session(.ready(attachment: 5, resumed: true)) == [.state(.resuming)])
         #expect(session(.binary(attachment: 5))
-            == [.prepareReplay(size(80, 24)), .write(reply: true), .sendResize(size(90, 30)), .report, .state(.live)])
+            == [.prepareReplay(size(80, 24)), .write, .sendResize(size(90, 30)), .report, .state(.live)])
         // A ready starts the backoff over.
         #expect(session(.dropped(attachment: 5, code: 1006)) == [.wait(milliseconds: 250, attachment: 6), .state(.waiting)])
+    }
+
+    @Test func waitsNoLongerThanFourSecondsToRetry() {
+        var session = Session.live()
+        var waits: [Int] = []
+        for attachment in stride(from: 1, through: 11, by: 2) {
+            for action in session(.dropped(attachment: attachment, code: 1006)) {
+                if case .wait(let milliseconds, _) = action { waits.append(milliseconds) }
+            }
+            _ = session(.retry(attachment: attachment + 1))
+        }
+        #expect(waits == [250, 500, 1_000, 2_000, 4_000, 4_000])
     }
 
     @Test func typingWhileWaitingConnectsAtOnce() {
@@ -67,15 +88,15 @@ struct SessionMachineTests {
         #expect(session(.retry(attachment: 2)) == [])
         _ = session(.ready(attachment: 3, resumed: true))
         #expect(session(.binary(attachment: 3))
-            == [.prepareReplay(size(80, 24)), .write(reply: true), .report, .release, .state(.live)])
+            == [.prepareReplay(size(80, 24)), .write, .report, .release, .state(.live)])
     }
 
     @Test func catchesUpALiveSocketAtTheSizeItHas() {
         var session = Session.live()
         #expect(session(.ready(attachment: 1, resumed: true)) == [])
         #expect(session(.fit(size(90, 30))) == [])
-        #expect(session(.binary(attachment: 1)) == [.prepareReplay(size(80, 24)), .write(reply: true), .sendResize(size(90, 30))])
-        #expect(session(.binary(attachment: 1)) == [.write(reply: true)])
+        #expect(session(.binary(attachment: 1)) == [.prepareReplay(size(80, 24)), .write, .sendResize(size(90, 30))])
+        #expect(session(.binary(attachment: 1)) == [.write])
     }
 
     @Test func staysDisplacedUntilAPersonReclaims() {
@@ -89,6 +110,8 @@ struct SessionMachineTests {
         var typing = Session.live()
         _ = typing(.dropped(attachment: 1, code: 4000))
         #expect(typing(.input(count: 1, typed: true)) == [.hold, .connect(attachment: 3, size(80, 24)), .state(.connecting)])
+        // Keys held for a shell another client takes are dropped with it.
+        #expect(typing(.dropped(attachment: 3, code: 4000)) == [.discard, .state(.displaced)])
     }
 
     @Test func startsANewShellWhenTheServerReplacedOne() {
@@ -108,6 +131,15 @@ struct SessionMachineTests {
         _ = large(.show(reclaim: false))
         #expect(large(.input(count: 65_536, typed: true)) == [.hold])
         #expect(large(.input(count: 1, typed: true)) == [.drop])
+    }
+
+    @Test func dropsHeldInputWhenHidden() {
+        var session = Session()
+        _ = session(.show(reclaim: false))
+        _ = session(.input(count: 1, typed: true))
+        #expect(session(.hide) == [.disconnect, .discard, .state(.idle)])
+        _ = session(.show(reclaim: false))
+        #expect(session(.ready(attachment: 3, resumed: false)) == [.reset(size(80, 24)), .report, .state(.live)])
     }
 
     @Test func closeEndsTheShellFromEveryState() {
@@ -134,7 +166,6 @@ struct SessionMachineTests {
         var waiting = Session.live()
         _ = waiting(.dropped(attachment: 1, code: 1006))
         #expect(waiting(.close) == [.exitShell(attachment: 3, size(80, 24)), .state(.closing)])
-        #expect(waiting(.malformed(attachment: 3)) == [.disconnect, .state(.closed)])
 
         var displaced = Session.live()
         _ = displaced(.dropped(attachment: 1, code: 4000))

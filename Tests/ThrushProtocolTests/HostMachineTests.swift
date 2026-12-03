@@ -69,6 +69,12 @@ struct HostMachineTests {
         _ = host(.detach(1))
         #expect(host(.attach(2, "a", size(80, 24))) == [.resize("a", size(80, 24)), .ready(2, resumed: true), .replay(2, "a")])
         #expect(host(.expire("a", timer: 1)) == [])
+        // Output from an earlier absence doesn't stretch the next one.
+        _ = host(.detach(2))
+        _ = host(.output("a", queued: 0))
+        _ = host(.attach(3, "a", size(80, 24)))
+        #expect(host(.detach(3)) == [.schedule("a", timer: 5, milliseconds: 30_000)])
+        #expect(host(.expire("a", timer: 5)) == [.kill("a")])
     }
 
     @Test func makesRoomByEndingTheIdlestDetachedShell() {
@@ -81,6 +87,13 @@ struct HostMachineTests {
         // Output counts as activity, so "b" has been idle longer than "a", which wrote after "b" detached.
         _ = host(.output("a", queued: 0))
         #expect(host(.attach(3, "c", size(80, 24))) == [.kill("b"), .spawn("c", size(80, 24)), .ready(3, resumed: false)])
+
+        var later = Host(limit: 2)
+        _ = later(.attach(1, "a", size(80, 24)))
+        _ = later(.attach(2, "b", size(80, 24)))
+        _ = later(.detach(2))
+        _ = later(.detach(1))
+        #expect(later(.attach(3, "c", size(80, 24))) == [.kill("b"), .spawn("c", size(80, 24)), .ready(3, resumed: false)])
     }
 
     @Test func showsTheFinalScreenBeforeExit() {
