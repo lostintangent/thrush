@@ -79,29 +79,21 @@ import ThrushCore
     #expect(sent == [Array("\u{1b}[<35;4;3M".utf8), Array("\u{1b}[<0;5;2M".utf8)])
 }
 
-@Test func linksGoWhereTheirURIsSayWhateverTheirTextShows() throws {
-    func link(_ uri: String) -> Terminal.Link? {
-        var terminal = Terminal(size: .init(columns: 4, rows: 1))
-        _ = terminal.write("\u{1b}]8;;\(uri)\u{1b}\\x".utf8)
-        let snapshot = terminal.snapshot()
-        return snapshot.link(for: snapshot.rows[0][0].style)
+/// ThrushCore decides where a link goes, and Foundation opens only what it reads the same way.
+@Test func foundationOpensOnlyTheLinksItReadsAsTheCoreDoes() {
+    func url(_ uri: String) -> URL? { Terminal.Link(id: nil, uri: uri).openableURL }
+    #expect(url("https://münchen.de/x")?.host(percentEncoded: false) == "xn--mnchen-3ya.de")
+    #expect(url("https://münchen.de/x")?.absoluteString == "https://xn--mnchen-3ya.de/x")
+    #expect(url("http://[::1]:3000/a")?.port == 3000)
+    #expect(url("ssh://devbox") == URL(string: "ssh://devbox"))
+    #expect(url("mailto:bird@example.com") == URL(string: "mailto:bird@example.com"))
+    let file = Terminal.Link(id: nil, uri: "file://devbox/tmp/a%20b")
+    #expect(file.openableURL == nil && file.copyTitle == "Copy Path")
+    // Foundation can't make a URL of the first, and reads the others as hosts the core didn't.
+    let misread = ["https://good.com／evil.com", "https://evil.com．good.com", "https://ｇｏｏｇｌｅ.com", "javascript:alert(1)"]
+    for uri in misread {
+        #expect(url(uri) == nil, "\(uri)")
     }
-    let docs = try #require(URL(string: "https://example.com/docs"))
-    #expect(link("https://example.com/docs")?.destination == .web(docs))
-    #expect(link("ssh://devbox")?.openableURL == URL(string: "ssh://devbox"))
-    #expect(link("mailto:bird@example.com")?.destination == .app(try #require(URL(string: "mailto:bird@example.com"))))
-    let file = try #require(link("file://devbox/tmp/a%20b"))
-    #expect(file.destination == .file(path: "/tmp/a b"))
-    #expect(file.openableURL == nil && file.copiedText == "/tmp/a b" && file.copyTitle == "Copy Path")
-    for uri in ["http:///nowhere", "JavaScript:alert(1)", "data:text/html,hi", "example.com/docs", "file://devbox"] {
-        #expect(link(uri)?.destination == .inert, "\(uri)")
-    }
-    #expect(link("https://example.com/\u{202E}gpj.exe")?.displayedDestination == "https://example.com/%E2%80%AEgpj.exe")
-    #expect(link("file://devbox/home/robin/thrush/Sources/Thrush/View/TerminalMetalView%2BLinks.swift")?.displayedDestination
-        == "file://devbox/home/robin/thrush/Sources/Thrush/View/TerminalMetalView+Links.swift")
-    #expect(link("https://paypal.com%2F@evil.com/a%20b%7e%25%3f")?.displayedDestination == "https://paypal.com%2F@evil.com/a%20b~%25%3f")
-    let long = try #require(link("https://example.com/" + String(repeating: "a", count: 300) + "/end")?.displayedDestination)
-    #expect(long.count == 160 && long.hasPrefix("https://example.com/aaa") && long.hasSuffix("aaa/end"))
 }
 
 @MainActor @Test func linksHitOnlyTheirOwnCellsAndReadAsOneLinkAcrossRows() throws {
@@ -165,20 +157,21 @@ import ThrushCore
     #expect(view.link(row: 1, column: 14)?.number == wrapped.number && view.link(row: 1, column: 15) == nil)
     #expect(view.linkRuns(of: wrapped.number) == wrapped.runs)
     #expect(view.linkRuns().map(\.row) == [0, 1, 2, 2, 3, 5, 6, 6, 8, 8, 9])
-    #expect(links[1].link.destination == .web(try #require(URL(string: "https://x.y/z"))))
+    #expect(links[1].link.destination == .web)
 }
 
 @MainActor @Test func aURLAProgramMayHaveCutShortIsNotFound() throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 360, height: 300))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
-    var terminal = Terminal(size: .init(columns: 20, rows: 8))
+    var terminal = Terminal(size: .init(columns: 20, rows: 10))
     _ = terminal.write("https://a.example/xy\r\nz\r\n".utf8)
     _ = terminal.write("https://b.ex/c│more\r\nhttps://c.ex/d… ok\r\nhttps://d.ex/e|ok\r\n".utf8)
-    _ = terminal.write("“https://e.ex/f” ok\r\nhttps://f.ex/é ok".utf8)
+    _ = terminal.write("“https://e.ex/f” ok\r\nhttps://f.ex/é ok\r\n⟨https://g.ex/h⟩ ok\r\n".utf8)
+    _ = terminal.write("https://h.ex/i\u{1FB00} ok\r\nhttps://0x7f.1/ ok".utf8)
     view.display(terminal)
 
-    #expect(view.visibleLinks().map(\.link.uri) == ["https://e.ex/f", "https://f.ex/é"])
+    #expect(view.visibleLinks().map(\.link.uri) == ["https://e.ex/f", "https://f.ex/é", "https://g.ex/h"])
 }
 
 @MainActor @Test func aURLReadsOnPastTheCellAWideCharacterLeftWhenItWrappedEarly() throws {

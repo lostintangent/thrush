@@ -10,7 +10,8 @@
 /// that fills its row without wrapping on, as when a pager or a split pane breaks a long line itself,
 /// or one that runs into a border, an ellipsis or another symbol.
 ///
-/// The platform's own URL parser has the last word, so the view keeps only the URLs it reads as web pages.
+/// It keeps only the URLs whose ``Terminal/Link/destination`` is a web page, so a URL whose host a browser
+/// could read as another isn't found.
 package struct LinkFinder {
     /// A URL in the viewport, with its runs on the rows in view.
     package struct Found {
@@ -100,7 +101,7 @@ package struct LinkFinder {
             let cells = places[range].map { rows[$0.row][$0.column] }
             guard !cells.contains(where: { $0.style.link != 0 }) else { continue }
             let link = Terminal.Link(id: nil, uri: cells.map { $0.text }.joined())
-            guard link.uri.utf8.count <= Terminal.Links.uriLimit else { continue }
+            guard link.uri.utf8.count <= Terminal.Links.uriLimit, case .web = link.destination else { continue }
             var runs: [(row: Int, columns: Range<Int>)] = []
             for place in places[range] {
                 if let last = runs.last, last.row == place.row {
@@ -142,7 +143,7 @@ package struct LinkFinder {
     private static func endsURL(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar {
         case "\"", "<", ">", "{", "}", "|", "\\", "^", "`": true
-        default: scalar.isASCII ? scalar.value <= 0x20 : !scalar.properties.isAlphabetic
+        default: scalar.isASCII ? scalar.value <= 0x20 : kind(scalar) != .letter
         }
     }
 
@@ -151,8 +152,47 @@ package struct LinkFinder {
     /// or punctuation.
     private static func cuts(_ scalar: Unicode.Scalar) -> Bool {
         if scalar == "|" || scalar == "…" { return true }
-        if scalar.isASCII || scalar.properties.isWhitespace { return false }
-        return !Character(scalar).isPunctuation
+        return !scalar.isASCII && kind(scalar) == .symbol
+    }
+
+    private enum Kind {
+        case letter, space, punctuation, symbol
+    }
+
+    /// What a character past ASCII is to a URL. The core spells out the blocks of symbols and punctuation
+    /// that text sets beside a URL, rather than link Unicode's tables, and reads every other character as a
+    /// letter. Space is Unicode's White_Space, and punctuation its punctuation categories.
+    private static func kind(_ scalar: Unicode.Scalar) -> Kind {
+        if scalar.isWhiteSpace { return .space }
+        switch scalar.value {
+        // The punctuation among the symbol blocks below.
+        case 0xA1, 0xA7, 0xAB, 0xB6, 0xB7, 0xBB, 0xBF, 0x2010...0x2027, 0x2030...0x2043, 0x2045...0x2051,
+             0x2053...0x205E, 0x207D, 0x207E, 0x208D, 0x208E, 0x2308...0x230B, 0x2329, 0x232A, 0x2768...0x2775,
+             0x27C5, 0x27C6, 0x27E6...0x27EF, 0x2983...0x2998, 0x29D8...0x29DB, 0x29FC, 0x29FD, 0x2E00...0x2E4F,
+             0x2E52...0x2E5D, 0x3001...0x3003, 0x3008...0x3011, 0x3014...0x301F, 0x3030, 0x303D, 0x30FB, 0xFE10...0xFE19,
+             0xFE30...0xFE52, 0xFE54...0xFE61, 0xFE63, 0xFE68, 0xFE6A, 0xFE6B, 0xFF01...0xFF03, 0xFF05...0xFF0A,
+             0xFF0C...0xFF0F, 0xFF1A, 0xFF1B, 0xFF1F, 0xFF20, 0xFF3B...0xFF3D, 0xFF3F, 0xFF5B, 0xFF5D,
+             0xFF5F...0xFF65,
+             // The punctuation of Greek, Armenian, Hebrew, Arabic, Devanagari, Thai, Myanmar, Ethiopic, Khmer
+             // and Mongolian sentences.
+             0x37E, 0x387, 0x55A...0x55F, 0x589, 0x58A, 0x5BE, 0x5C0, 0x5C3, 0x5C6, 0x5F3, 0x5F4, 0x609, 0x60A,
+             0x60C, 0x60D, 0x61B, 0x61D...0x61F, 0x66A...0x66D, 0x6D4, 0x964, 0x965, 0x970, 0xE4F, 0xE5A, 0xE5B,
+             0x104A...0x104F, 0x1360...0x1368, 0x17D4...0x17D6, 0x17D8...0x17DA, 0x1800...0x180A:
+            return .punctuation
+        // Latin-1's letters among its symbols, and the iteration marks and numerals among CJK punctuation.
+        case 0xAA, 0xB5, 0xBA, 0x3005...0x3007, 0x3021...0x3029, 0x3031...0x3035, 0x3038...0x303C:
+            return .letter
+        // Latin-1's symbols and C1 controls, ×, ÷, the symbol blocks from General Punctuation through
+        // Miscellaneous Symbols and Arrows, CJK symbols and radicals, the private use areas that icon fonts
+        // draw in, small and fullwidth forms, the byte order mark, specials such as U+FFFD, and the emoji and
+        // symbol planes, legacy computing's block elements among them.
+        case 0x80...0xBF, 0xD7, 0xF7, 0x2000...0x2BFF, 0x2E00...0x2FFF, 0x3000...0x303F, 0xE000...0xF8FF,
+             0xFE10...0xFE6F, 0xFEFF, 0xFF01...0xFF20, 0xFF3B...0xFF40, 0xFF5B...0xFF65, 0xFFE0...0xFFFF,
+             0x1F000...0x1FBFF, 0xF0000...0x10FFFF:
+            return .symbol
+        default:
+            return .letter
+        }
     }
 
     /// Whether a URL's last character belongs to the text around it: punctuation that ends a sentence

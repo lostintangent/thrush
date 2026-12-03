@@ -162,3 +162,69 @@ private func expectSameLinks(_ before: Terminal.Snapshot, _ after: Terminal.Snap
         }
     }
 }
+
+private func link(_ uri: String) -> Terminal.Link { Terminal.Link(id: nil, uri: uri) }
+
+@Test func linksGoWhereTheirURIsSayWhateverTheirTextShows() {
+    for uri in ["https://example.com/docs", "HTTP://Example.COM", "https://user:pw@example.com:8080/a?b#c",
+                "https://münchen.de/x", "http://[::1]:3000/", "https://[::ffff:1.2.3.4]", "https://ex_ample.com",
+                "https://127.0.0.1/", "https://example.com./"] {
+        #expect(link(uri).destination == .web, "\(uri)")
+    }
+    for uri in ["ssh://devbox", "mailto:bird@example.com", "localhost:3000", "vscode://file/a.swift"] {
+        #expect(link(uri).destination == .app, "\(uri)")
+    }
+    #expect(link("file://devbox/tmp/a%20b").destination == .file(path: "/tmp/a b"))
+    #expect(link("file:///tmp/%C3%A9?x#y").destination == .file(path: "/tmp/é"))
+    #expect(link("file://devbox/tmp/a%20b").copiedText == "/tmp/a b")
+    #expect(link("https://example.com/").copiedText == "https://example.com/")
+    for uri in ["http:///nowhere", "https://", "JavaScript:alert(1)", "data:text/html,hi", "example.com/docs", ":x",
+                "file://devbox", "file:///tmp/%0Arm", "file:///tmp/%FF", "file:///tmp/%7F",
+                // Browsers read these as other hosts or other text than Foundation does.
+                "https://evil.com\\@good.com/", "java\tscript:alert(1)", "https://go\nod.com/", " https://good.com",
+                "https://good.com\u{202E}", "https://evil.com/\u{202E}gpj.exe", "https://go od.com",
+                "https://%65vil.com", "https://0x7f.1", "https://127.1",
+                "https://1.2.3.4.5", "https://01.2.3.4", "https://1.2.3.256", "https://example.123",
+                "https://a.b!c.com", "https://[::1%25en0]", "https://[::1", "https://[]", "https://x.com:99999",
+                "https://x.com:8a"] {
+        #expect(link(uri).destination == .inert, "\(uri)")
+    }
+}
+
+@Test func linksShowWhereTheyGoInVisibleASCII() {
+    #expect(link("https://example.com/\u{202E}gpj.exe").displayedDestination == "https://example.com/%E2%80%AEgpj.exe")
+    #expect(link("https://münchen.de/a b").displayedDestination == "https://m%C3%BCnchen.de/a%20b")
+    #expect(link("file://devbox/home/robin/Sources/Thrush/TerminalMetalView%2BLinks.swift").displayedDestination
+        == "file://devbox/home/robin/Sources/Thrush/TerminalMetalView+Links.swift")
+    #expect(link("https://paypal.com%2F@evil.com/a%20b%7e%25%3f%").displayedDestination
+        == "https://paypal.com%2F@evil.com/a%20b~%25%3f%25")
+    let long = link("https://example.com/" + String(repeating: "a", count: 300) + "/end").displayedDestination
+    #expect(long.count == 160 && long.hasPrefix("https://example.com/aaa") && long.hasSuffix("aaa/end"))
+}
+
+/// A platform parser may write a Unicode name as punycode, an IPv6 address without brackets and either in
+/// lowercase, but it opens only the scheme and host the core read, label for label.
+@Test func aPlatformParserMustReadTheSchemeAndHostTheCoreRead() {
+    #expect(link("https://münchen.de/x").agrees(scheme: "https", host: "xn--mnchen-3ya.de"))
+    #expect(link("https://MÜNCHEN.de/x").agrees(scheme: "https", host: "xn--mnchen-3ya.de"))
+    #expect(link("https://Example.COM").agrees(scheme: "HTTPS", host: "example.com"))
+    #expect(link("http://[::1]:3000").agrees(scheme: "http", host: "::1"))
+    #expect(link("http://[::FFFF:1.2.3.4]").agrees(scheme: "http", host: "[::ffff:1.2.3.4]"))
+    #expect(link("mailto:bird@example.com").agrees(scheme: "mailto", host: nil))
+    #expect(link("localhost:3000").agrees(scheme: "localhost", host: ""))
+    #expect(link("https://good.com%2F@evil.com").agrees(scheme: "https", host: "evil.com"))
+
+    #expect(!link("https://example.com").agrees(scheme: "http", host: "example.com"))
+    #expect(!link("https://example.com").agrees(scheme: nil, host: "example.com"))
+    #expect(!link("https://example.com").agrees(scheme: "https", host: "example.org"))
+    #expect(!link("https://example.com").agrees(scheme: "https", host: nil))
+    #expect(!link("http://[::1]").agrees(scheme: "http", host: "::2"))
+    #expect(!link("javascript:alert(1)").agrees(scheme: "javascript", host: nil))
+    // Characters a parser maps to a dot, a slash or ASCII can't move a link to another host.
+    #expect(!link("https://good.com／evil.com").agrees(scheme: "https", host: "good.com"))
+    #expect(!link("https://evil.com．good.com").agrees(scheme: "https", host: "evil.com.good.com"))
+    #expect(!link("https://a.b。c").agrees(scheme: "https", host: "a.b.c"))
+    #expect(!link("https://ｇｏｏｇｌｅ.com").agrees(scheme: "https", host: "google.com"))
+    #expect(!link("https://１２７.0.0.1").agrees(scheme: "https", host: "127.0.0.1"))
+    #expect(link("https://ехаmple.com/").agrees(scheme: "https", host: "xn--mple-43d3a6i.com"))
+}

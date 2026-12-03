@@ -2,70 +2,24 @@ import Foundation
 import ThrushCore
 
 extension Terminal.Link {
-    /// Where a link goes, decided from its URI alone, since its text can say anything.
-    enum Destination: Equatable {
-        /// An `http` or `https` page, which a click or tap opens.
-        case web(URL)
-        /// Any other scheme, such as `mailto`, `ssh` or an app's own. It can launch an app, so a click
-        /// or tap shows the link's menu first.
-        case app(URL)
-        /// A path on the machine the program ran on, which is often not this device. The system would
-        /// resolve the path here whatever the host, so Thrush offers it to copy and never opens it.
-        case file(path: String)
-        /// A `javascript` or `data` URI, or one that doesn't parse, which Thrush only copies.
-        case inert
-    }
-
-    var destination: Destination {
-        guard let url = URL(string: uri), let scheme = url.scheme?.lowercased() else { return .inert }
-        switch scheme {
-        case "http", "https":
-            return url.host()?.isEmpty == false ? .web(url) : .inert
-        case "file":
-            let path = url.path(percentEncoded: false)
-            return path.isEmpty ? .inert : .file(path: path)
-        case "javascript", "data":
-            return .inert
-        default:
-            return .app(url)
-        }
-    }
-
-    /// The URL that Open Link opens, or `nil` when Thrush won't open the link.
+    /// The URL that Open Link opens, or `nil` when Thrush won't open the link. ThrushCore decides where a
+    /// link goes, and Foundation has the last word: a link it can't make a URL of, or whose scheme or host it
+    /// reads differently, only copies.
     var openableURL: URL? {
         switch destination {
-        case .web(let url), .app(let url): url
-        case .file, .inert: nil
+        case .web, .app:
+            guard let url = URL(string: uri), agrees(scheme: url.scheme, host: url.host(percentEncoded: false)) else {
+                return nil
+            }
+            return url
+        case .file, .inert:
+            return nil
         }
-    }
-
-    /// What Copy Link puts on the pasteboard, or for a file link, what Copy Path does.
-    var copiedText: String {
-        if case .file(let path) = destination { return path }
-        return uri
     }
 
     var copyTitle: String {
         if case .file = destination { return "Copy Path" }
         return "Copy Link"
-    }
-
-    /// The destination as menus, tooltips and VoiceOver show it. A parsed URI shows percent escapes for
-    /// anything outside ASCII, so direction overrides and lookalike letters can't disguise it, and for the
-    /// delimiters that shape it, so `https://paypal.com%2F@evil.com` can't read as paypal.com. Escapes for
-    /// the other visible ASCII characters read as what they stand for, so a path reads as the file it names.
-    /// A long one keeps its start and end.
-    var displayedDestination: String {
-        let text = URL(string: uri)?.absoluteString.replacing(/%[0-9A-Fa-f]{2}/) { escape in
-            let byte = UInt8(escape.output.dropFirst(), radix: 16)!
-            let character = Character(Unicode.Scalar(byte))
-            return (0x21...0x7E).contains(byte) && !"%:/?#[]@".contains(character) ? String(character) : String(escape.output)
-        } ?? String(String.UnicodeScalarView(uri.unicodeScalars.filter {
-            $0.properties.generalCategory != .format && $0.properties.generalCategory != .control
-        }))
-        let limit = 160
-        guard text.count > limit else { return text }
-        return "\(text.prefix(limit * 2 / 3))…\(text.suffix(limit / 3))"
     }
 }
 
@@ -103,16 +57,9 @@ extension TerminalMetalView {
     var foundLinks: [LinkFinder.Found] {
         if let found { return found }
         guard let source = viewport.source, let snapshot else { return [] }
-        let links = webLinks(in: source, top: viewport.top, count: snapshot.rows.count)
+        let links = finder.find(in: source, top: viewport.top, count: snapshot.rows.count)
         found = links
         return links
-    }
-
-    /// The URLs the finder reads in `count` rows from `top` that this platform's URL parser opens as web pages.
-    private func webLinks(in source: Terminal.Snapshot, top: Int, count: Int) -> [LinkFinder.Found] {
-        finder.find(in: source, top: top, count: count).filter {
-            if case .web = $0.link.destination { true } else { false }
-        }
     }
 
     /// What each row of `drawn` shows of the links its cells' styles don't name: the addresses found in
@@ -125,7 +72,7 @@ extension TerminalMetalView {
             // The held rows read on from the same lines, so the viewport's links keep their numbers.
             let top = viewport.top - heldRowsAround
             let first = max(0, top)
-            found = webLinks(in: source, top: first, count: drawn.rows.count - (first - top)).map { link in
+            found = finder.find(in: source, top: first, count: drawn.rows.count - (first - top)).map { link in
                 LinkFinder.Found(number: link.number, link: link.link, runs: link.runs.map {
                     LinkRun(number: $0.number, row: $0.row + first - top, columns: $0.columns)
                 })
@@ -241,7 +188,7 @@ extension TerminalMetalView {
     /// Opens a web link through ``openURL`` and returns true. Other destinations return false, so the
     /// caller shows the link's menu first.
     func openWebLink(_ link: Terminal.Link) -> Bool {
-        guard case .web(let url) = link.destination else { return false }
+        guard case .web = link.destination, let url = link.openableURL else { return false }
         openURL(url)
         return true
     }

@@ -101,8 +101,20 @@ extension Terminal.Snapshot {
     }
 
     private static func wordGroup(_ text: String) -> Int {
-        guard let c = text.first, !c.isWhitespace else { return 0 }
-        return "()[]{}'\"\u{60},;:".contains(c) ? Int(c.unicodeScalars.first!.value) + 2 : 1
+        guard let first = text.unicodeScalars.first, !first.isWhiteSpace else { return 0 }
+        let bytes = text.utf8
+        return bytes.count == 1 && "()[]{}'\"\u{60},;:".utf8.contains(bytes.first!) ? Int(bytes.first!) + 2 : 1
+    }
+}
+
+extension Unicode.Scalar {
+    /// Unicode's White_Space property, spelled out so the core links none of Unicode's tables. Selection and
+    /// LinkFinder read it.
+    var isWhiteSpace: Bool {
+        switch value {
+        case 0x09...0x0D, 0x20, 0x85, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000: true
+        default: false
+        }
     }
 }
 

@@ -648,8 +648,9 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
 
     private func menu(for link: Terminal.Link, at rect: CGRect) -> UIMenu {
         var actions: [UIMenuElement] = []
-        if let url = link.openableURL {
-            let symbol = link.destination == .web(url) ? "safari" : "arrow.up.forward.app"
+        let url = link.openableURL
+        if let url {
+            let symbol = link.destination == .web ? "safari" : "arrow.up.forward.app"
             actions.append(UIAction(title: "Open Link", image: UIImage(systemName: symbol)) { [weak self] _ in
                 self?.metalView.openURL(url)
             })
@@ -657,7 +658,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         actions.append(UIAction(title: link.copyTitle, image: UIImage(systemName: "doc.on.doc")) { _ in
             UIPasteboard.general.string = link.copiedText
         })
-        if case .web(let url) = link.destination {
+        if let url, link.destination == .web {
             actions.append(UIAction(title: "Share…", image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
                 self?.share(url, from: rect)
             })
