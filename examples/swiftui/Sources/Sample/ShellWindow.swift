@@ -12,7 +12,7 @@ import Thrush
     }
 
     private static func makeTab() -> ShellTab {
-        ShellTab(sessionID: UUID().uuidString, api: ServerAPI(session: .shared))
+        ShellTab(id: UUID().uuidString, api: ServerAPI(session: .shared))
     }
 }
 

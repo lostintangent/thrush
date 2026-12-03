@@ -138,7 +138,7 @@ const lifecycle = ["spinner-opening", "spinner-reconnecting", "shell-closed"] as
 type Test = "shell" | "editor" | "log" | "vim" | "prompt" | "glyphs" | "styles" | "colors" | "links" | typeof lifecycle[number];
 type Appearance = "light" | "dark";
 type Session = {
-    test: Test; sessionId: string; cols: number; rows: number; input: string; appearance?: Appearance;
+    test: Test; id: string; cols: number; rows: number; input: string; appearance?: Appearance;
     index: number; acknowledged: boolean; agent?: boolean;
     // How long the server takes to answer a resize, as a slow host's would.
     answerDelay?: number;
@@ -299,15 +299,15 @@ const server = Bun.serve({
             return new Response(null, { status: 204 });
         }
         if (url.pathname === "/opened" && request.method === "GET") return Response.json(opened);
-        const cols = Number(query.get("cols")), rows = Number(query.get("rows")), sessionId = query.get("sessionId");
+        const cols = Number(query.get("cols")), rows = Number(query.get("rows")), id = query.get("id");
         // Each test is its endpoint's path, so its terminal attaches at /<test>/socket.
         const path = /^(?:\/([a-z-]+))?\/socket$/.exec(url.pathname);
-        if (!path || query.get("service") !== "terminal" || !sessionId ||
+        if (!path || query.get("service") !== "terminal" || !id ||
             !Number.isSafeInteger(cols) || !Number.isSafeInteger(rows) || cols < 2 || rows < 1)
             return new Response("Expected a terminal attachment", { status: 400 });
         const candidate = path[1] as Test;
         const test = tests.has(candidate) ? candidate : "shell";
-        const data: Session = { test, sessionId, cols, rows, input: "", index: 0, acknowledged: false };
+        const data: Session = { test, id, cols, rows, input: "", index: 0, acknowledged: false };
         if (!server.upgrade(request, { data })) return new Response("Expected a WebSocket upgrade", { status: 426 });
     },
     websocket: {
@@ -316,8 +316,8 @@ const server = Bun.serve({
             const state = socket.data;
             recordGrid("attach", state);
             sockets.add(socket);
-            state.index = (attachments.get(state.sessionId) ?? 0) + 1;
-            attachments.set(state.sessionId, state.index);
+            state.index = (attachments.get(state.id) ?? 0) + 1;
+            attachments.set(state.id, state.index);
             // An opening shell waits for POST /release-opening, and a lost one never comes back.
             if (state.test === "spinner-opening" || (state.test === "spinner-reconnecting" && state.index > 1)) return;
             if (state.test === "shell-closed") toolbar.opened++;

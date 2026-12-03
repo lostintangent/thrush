@@ -6,10 +6,10 @@ extension Integration {
     /// Exercise the same socket and parser as the native hosts against an input-gated recorded PTY.
     static func runWorkflow(named name: String, at endpoint: URL) async throws {
         let fixture = try Recording.load(named: name)
-        let sessionID = fixture.events.compactMap(\.lifecycle).first?.sessionId ?? "r5-" + name
+        let id = fixture.events.compactMap(\.lifecycle).first?.id ?? "r5-" + name
         var size = Terminal.Size(columns: fixture.columns, rows: fixture.rows)
         var palette = Terminal.Palette.default
-        let socket = terminalSocket(at: endpoint, sessionID: sessionID)
+        let socket = terminalSocket(at: endpoint, id: id)
         var session = SessionActor(size: size, palette: palette, makeSocket: socket)
         try await expectEqual(session.nextEvent(), .ready(resumed: false), "The first event for \(name)")
         var expectedOutput = SessionActor.Event.output

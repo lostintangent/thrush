@@ -35,7 +35,7 @@ The Lead reviews the evidence for each requirement.
 
 ## The ontology
 
-An app imports `Thrush`, keeps one observable `TerminalSession` per tab and presents it with `TerminalView`. Both factories receive the measured `Terminal.Size`. A WebSocket factory captures the session ID and returns a fresh, suspended task on each attachment. An app-supplied transport factory opens a local or remote shell. An app can customize `TerminalTheme` with `Terminal.Palette` and `Terminal.RGB`, and hide the iPhone key row. The session owns the terminal model and drives I/O until the app closes it or the shell ends.
+An app imports `Thrush`, keeps one observable `TerminalSession` per tab and presents it with `TerminalView`. Both factories receive the measured `Terminal.Size`. A WebSocket factory captures the session's ID and returns a fresh, suspended task on each attachment. An app-supplied transport factory opens a local or remote shell. An app can customize `TerminalTheme` with `Terminal.Palette` and `Terminal.RGB`, and hide the iPhone key row. The session owns the terminal model and drives I/O until the app closes it or the shell ends.
 
 | Type | Responsibility | Operations |
 | --- | --- | --- |

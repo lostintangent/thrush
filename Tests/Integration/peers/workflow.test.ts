@@ -5,7 +5,7 @@ function client(base: URL, columns: number, rows: number) {
     const url = new URL("/socket", base);
     url.protocol = "ws:";
     url.search = new URLSearchParams({
-        service: "terminal", sessionId: "fixture session", cols: String(columns), rows: String(rows),
+        service: "terminal", id: "fixture session", cols: String(columns), rows: String(rows),
     }).toString();
     const socket = new WebSocket(url);
     socket.binaryType = "arraybuffer";
@@ -48,7 +48,7 @@ test("shell keeps output frames intact when stdin spans multiple recorded key ev
             }
         }
         socket.send(JSON.stringify({ type: "exit" }));
-        expect(await completed).toEqual({ sessionId: "fixture session", attachments: 1 });
+        expect(await completed).toEqual({ id: "fixture session", attachments: 1 });
     } finally {
         socket.close();
         await server.stop(true);

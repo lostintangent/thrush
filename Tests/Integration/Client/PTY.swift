@@ -70,9 +70,9 @@ extension Integration {
             throw Failure("Run scripts/test-integration.sh pty")
         }
         if scenario == "resize" { return try await runResize(at: endpoint, token: token, directory: directory) }
-        let capture = WireCapture(), sessionID = UUID().uuidString
+        let capture = WireCapture(), id = UUID().uuidString
         let size = Terminal.Size(columns: 80, rows: 24)
-        let socket = terminalSocket(at: endpoint, sessionID: sessionID)
+        let socket = terminalSocket(at: endpoint, id: id)
         let live = SessionActor(size: size, makeSocket: socket)
         await live.trace(with: AppliedFrames(body: capture.receive))
         try await expectEqual(capture.next(live), .ready(resumed: false), "The first event")
@@ -131,7 +131,7 @@ extension Integration {
     /// Rotates a program that paints only when asked, leaving its latest frame unread at each resize.
     /// The live screen takes each grid where the server answers, so it always equals a fresh replay.
     private static func runResize(at endpoint: URL, token: String, directory: URL) async throws {
-        let socket = terminalSocket(at: endpoint, sessionID: UUID().uuidString)
+        let socket = terminalSocket(at: endpoint, id: UUID().uuidString)
         var live = SessionActor(size: .init(columns: 80, rows: 24), makeSocket: socket)
         func pump(fileID: String = #fileID, line: Int = #line, until done: () async -> Bool) async throws {
             while !(await done()) {

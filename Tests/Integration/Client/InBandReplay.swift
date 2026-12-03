@@ -13,7 +13,7 @@ struct InBandReplay {
         let defaults = Terminal.Palette.default
         let palette = Terminal.Palette(foreground: defaults.background, background: defaults.foreground, ansi: defaults.ansi)
         let observed = Mutex<[Data]>([])
-        let socket = terminalSocket(at: endpoint, sessionID: "thrush lifecycle")
+        let socket = terminalSocket(at: endpoint, id: "thrush lifecycle")
         let session = SessionActor(size: size, palette: palette, makeSocket: socket)
         await session.trace(with: AppliedFrames { bytes in observed.withLock { $0.append(bytes) } })
         try await expectEqual(session.nextEvent(), .ready(resumed: false), "The first event")

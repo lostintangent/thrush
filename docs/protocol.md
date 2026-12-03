@@ -1,10 +1,10 @@
 # Terminal protocol
 
-A shell occupies a pseudoterminal on the server. The WebSocket transport carries bytes between the session and the shell. The app chooses the server, configures WebSocket authentication and names each session with a stable session ID. Every control below is a complete UTF-8 JSON text message. Each binary message carries raw terminal bytes.
+A shell occupies a pseudoterminal on the server. The WebSocket transport carries bytes between the session and the shell. The app chooses the server, configures WebSocket authentication and gives each session a stable ID. Every control below is a complete UTF-8 JSON text message. Each binary message carries raw terminal bytes.
 
 ## Attach
 
-Open a WebSocket at `/socket?service=terminal&sessionId=ID&cols=C&rows=R`. Percent-encode the session ID as a query value. The size is in character cells, with at least two columns and one row. In a hosted service, scope session IDs to the authenticated user. A UUID works well for a new session.
+Open a WebSocket at `/socket?service=terminal&id=ID&cols=C&rows=R`. Percent-encode the ID as a query value. The size is in character cells, with at least two columns and one row. In a hosted service, scope IDs to the authenticated user. A UUID works well for a new session.
 
 | Sender | Message | Receiver action |
 | --- | --- | --- |
@@ -53,6 +53,6 @@ The default shell is `/bin/zsh`. It starts in a new working directory with a pri
 swift run ThrushServer --port 0 --shell /bin/bash --data-dir ./shell-run
 ```
 
-The bundled server accepts grids from 2–512 columns and 1–256 rows, up to 16 concurrent shells and session IDs up to 128 UTF-8 bytes. Each incoming input message is bounded to 1 MiB. A serialized replay can be up to 64 MiB. Thrush raises each socket's `maximumMessageSize` to that limit unless the app's task already allows more. A replay exceeding the transfer limit ends the attachment with WebSocket code 1009.
+The bundled server accepts grids from 2–512 columns and 1–256 rows, up to 16 concurrent shells and IDs up to 128 UTF-8 bytes. Each incoming input message is bounded to 1 MiB. A serialized replay can be up to 64 MiB. Thrush raises each socket's `maximumMessageSize` to that limit unless the app's task already allows more. A replay exceeding the transfer limit ends the attachment with WebSocket code 1009.
 
 See [running the sample app](../README.md#try-the-sample-app), [the real shell tests](testing.md#real-shells) and [the live workflows](testing.md#live-workflows).

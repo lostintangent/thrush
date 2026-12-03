@@ -33,7 +33,7 @@ assert.equal(recording.name, 'vim-edit');
 const serialized = values.replay ? await readFile(values.replay) : recordedReplay(JSON.parse(await readFile(destination)));
 const server = terminal(recording.columns, recording.rows);
 let client = terminal(recording.columns, recording.rows);
-const sessionId = 'r5-vim';
+const id = 'r5-vim';
 const gap = 250_000;
 const events = [];
 let replay;
@@ -97,10 +97,10 @@ for (const original of recording.events) {
   assert.deepEqual(position(before), {row:0, column:9});
   assertSameVimScreen(server, before);
   events.push({...event,name:'Vim before detach'});
-  events.push({name:'Vim detached',offsetMicroseconds:event.offsetMicroseconds,lifecycle:{type:'detach',sessionId}});
+  events.push({name:'Vim detached',offsetMicroseconds:event.offsetMicroseconds,lifecycle:{type:'detach',id}});
   const resumedAt = event.offsetMicroseconds + gap;
   events.push({name:'Vim resumed ready',offsetMicroseconds:resumedAt,
-    lifecycle:{type:'ready',resumed:true,sessionId},checkpoint:true});
+    lifecycle:{type:'ready',resumed:true,id},checkpoint:true});
   client = terminal(server.cols,server.rows);
   assert.equal(client.buffer.active.type,'normal');
   assert(visible(client).every(text => text === ''));
@@ -120,7 +120,7 @@ assertDefaultShellPrompt(client);
 assertSameVimScreen(client, server);
 const savedText = 'note: 界 e\u0301first line\nsecond line\n';
 const result = {...recording,name:'vim-resume',
-  overlay:{sourceCapture:relative(directory,sourcePath),sourceCaptureSHA256:sha(source),sessionId,
+  overlay:{sourceCapture:relative(directory,sourcePath),sourceCaptureSHA256:sha(source),id,
     scriptedDetachMicroseconds:gap,serializedBytes:replay.length,serializedSHA256:sha(replay),
     cursor,
     savedFile:{name:'scratch.txt',text:savedText,sha256:sha(Buffer.from(savedText)),

@@ -37,12 +37,12 @@ const server = Bun.serve({
             const url = new URL(request.url);
             assert.equal(url.pathname, "/socket");
             const items = url.searchParams;
-            assert.deepEqual([...items.keys()].sort(), ["cols", "rows", "service", "sessionId"]);
+            assert.deepEqual([...items.keys()].sort(), ["cols", "id", "rows", "service"]);
             assert.equal(items.get("service"), "terminal");
             const minimumGrid = attachmentCount === 1;
             assert.equal(items.get("cols"), String(minimumGrid ? 2 : fixture.columns));
             assert.equal(items.get("rows"), String(minimumGrid ? 2 : fixture.rows));
-            assert.equal(items.get("sessionId"), "thrush + session");
+            assert.equal(items.get("id"), "thrush + session");
             assert(attachmentCount < 2, "Unexpected extra attachment");
             if (minimumGrid) assert.equal(fixturesAccepted, 1);
             if (!server.upgrade(request, { data: { minimumGrid, received: 0, complete: false } })) {

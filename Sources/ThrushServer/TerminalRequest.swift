@@ -32,7 +32,7 @@ struct TerminalRequest {
             guard let value = item.value, query[item.name] == nil else { return nil }
             query[item.name] = value
         }
-        guard query["service"] == "terminal", let id = query["sessionId"], !id.isEmpty, id.utf8.count <= 128,
+        guard query["service"] == "terminal", let id = query["id"], !id.isEmpty, id.utf8.count <= 128,
               let columns = Int(query["cols"] ?? ""), let rows = Int(query["rows"] ?? ""),
               Self.valid(columns: columns, rows: rows) else { return nil }
         self.id = id

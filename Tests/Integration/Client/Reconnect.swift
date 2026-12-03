@@ -64,7 +64,7 @@ struct Reconnect {
             }
             url.scheme = "ws"
             url.queryItems = [
-                .init(name: "service", value: "terminal"), .init(name: "sessionId", value: "thrush lifecycle"),
+                .init(name: "service", value: "terminal"), .init(name: "id", value: "thrush lifecycle"),
                 .init(name: "cols", value: String(size.columns)), .init(name: "rows", value: String(size.rows)),
             ]
             guard let address = url.url else { throw Failure("Invalid reconnect socket URL") }

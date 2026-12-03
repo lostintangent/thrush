@@ -35,7 +35,7 @@ import UIKit
     /// Creates a session that asks the app for a socket on each attachment.
     ///
     /// The factory receives the measured terminal size. Return a fresh, suspended
-    /// task from the app's URLSession with the same session ID on every attachment.
+    /// task from the app's URLSession with the same ID on every attachment.
     public convenience init(makeSocket: @escaping @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask) {
         self.init(sleepForRetry: { try await Task.sleep(for: $0) }, makeSocket: makeSocket)
     }

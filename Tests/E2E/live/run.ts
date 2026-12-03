@@ -25,8 +25,8 @@ const same = (a: Grid, b: Grid) => a.columns === b.columns && a.rows === b.rows;
 const replies = /^(?:\x1b\[(?:[?>]?[\d;$]*[cRy]|\?\d*u|[IO])|\x1b\](?:4;\d+|10|11);rgb:[\da-f/]+(?:\x07|\x1b\\))+$/i;
 
 export class LiveRun {
-    // The view that attached last, so a second owner can displace it.
-    sessionID = "";
+    // The ID the last view attached with, so a second owner can displace it.
+    id = "";
     readonly ready: boolean[] = [];
     readonly sgrBackgrounds = new Map<string, number>();
     readonly osc11Replies = new Set<string>();
