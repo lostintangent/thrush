@@ -1,10 +1,6 @@
-import { type Core, input, output, start } from "./core.ts";
+import { type Core, checkSize, input, output, start } from "./core.ts";
 import module from "./module.js";
 
-// Every terminal is a handle into one instance of ThrushCore's WebAssembly module, which shares its 4 GiB of
-// memory among them. At the largest size, a screen and history styled cell by cell hold about 150 MiB, and
-// their replay briefly needs about 550 MiB more.
-const largest = 2048;
 let instance: Core | undefined;
 const terminals = new FinalizationRegistry((handle: number) => instance!.thrush_dispose(handle));
 
@@ -65,15 +61,6 @@ export class Terminal {
     #live(): number {
         if (this.#handle < 0) throw new Error("This terminal was disposed.");
         return this.#handle;
-    }
-}
-
-function checkSize(columns: number, rows: number) {
-    const fits = (count: number) => Number.isInteger(count) && count >= 1 && count <= largest;
-    if (!fits(columns) || !fits(rows)) {
-        throw new RangeError(
-            `A terminal is 1 to ${largest} columns by 1 to ${largest} rows, not ${columns} by ${rows}.`,
-        );
     }
 }
 

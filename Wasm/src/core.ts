@@ -1,6 +1,6 @@
 // ThrushCore's WebAssembly module, whose exports Wasm/Sources/ThrushWasm/Exports.swift documents. Bytes cross
-// through its memory: a call copies a chunk or a theme into its input buffer, and reads a reply, a replay, a
-// layout or a drawing from its output buffer.
+// through its memory: a call copies a chunk, a key, text or a theme into its input buffer, and reads a reply,
+// input for the program, a replay, a layout or a drawing from its output buffer.
 
 /** The module's exports. A handle names a terminal, and a count is bytes or 32-bit words. */
 export interface Core {
@@ -31,10 +31,17 @@ export interface Core {
         underlineThickness: number,
         boxStroke: number,
     ): number;
-    thrush_theme(handle: number): void;
+    thrush_theme(handle: number): number;
     thrush_default_theme(dark: number): number;
-    thrush_draw(handle: number, focused: number): number;
+    thrush_draw(handle: number, focused: number, time: number, blinksCursor: number, reducesMotion: number): number;
+    thrush_next_draw(handle: number, time: number): number;
+    thrush_restart_cursor_blink(handle: number, time: number): number;
+    thrush_reset(handle: number): void;
     thrush_reset_rows(handle: number): void;
+    thrush_key(handle: number, key: number, modifiers: number): number;
+    thrush_character_key(handle: number, scalar: number, modifiers: number): number;
+    thrush_text(handle: number, count: number, paste: number): number;
+    thrush_focus(handle: number, focused: number): number;
 }
 
 /** Starts an instance of the module. */
@@ -49,6 +56,21 @@ export function start(module: WebAssembly.Module): Core {
     const core = new WebAssembly.Instance(module, { wasi_snapshot_preview1: wasi }).exports as unknown as Core;
     core._initialize();
     return core;
+}
+
+// Every terminal is a handle into one instance of the module, which shares its 4 GiB of memory among them. At
+// the largest size, a screen and history styled cell by cell hold about 150 MiB, and their replay briefly needs
+// about 550 MiB more.
+const largest = 2048;
+
+/** Throws unless a terminal can be `columns` by `rows`. */
+export function checkSize(columns: number, rows: number) {
+    const fits = (count: number) => Number.isInteger(count) && count >= 1 && count <= largest;
+    if (!fits(columns) || !fits(rows)) {
+        throw new RangeError(
+            `A terminal is 1 to ${largest} columns by 1 to ${largest} rows, not ${columns} by ${rows}.`,
+        );
+    }
 }
 
 /** Copies `bytes` into the input buffer. */

@@ -1,4 +1,5 @@
 import { Terminal } from "thrush";
+import type { TerminalView, TerminalViewOptions } from "thrush/web";
 
 // Checks the installed package as Bun, Node and a Bun-compiled binary run it, and as TypeScript
 // reads its declarations.
@@ -56,3 +57,9 @@ for (const [columns, rows] of [
 }
 fails(() => next.write("text" as unknown as Uint8Array), TypeError, "Writing a string");
 console.log(`thrush works in ${navigator.userAgent}`);
+
+/** What a page does with thrush/web, whose module needs a page, so this only type-checks it. */
+export function mount(view: TerminalView, element: HTMLElement): TerminalViewOptions["onFit"] {
+    view.mount(element);
+    return (columns, rows) => view.resize(columns, rows);
+}

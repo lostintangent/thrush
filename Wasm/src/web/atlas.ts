@@ -40,6 +40,11 @@ export class GlyphAtlas {
         this.clear();
     }
 
+    /** Removes the canvas glyphs are drawn in from the document. */
+    dispose() {
+        this.context.canvas.remove();
+    }
+
     /** Whether nothing has been drawn on the page since it was cleared. */
     get empty(): boolean {
         return this.entries.size === 0;

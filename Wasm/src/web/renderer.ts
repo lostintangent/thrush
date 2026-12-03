@@ -102,13 +102,13 @@ export class Renderer {
     private readonly cursor: Row;
     private rows = new Map<number, Row>();
     private spares: Row[] = [];
-    private readonly fontNumbers: number[];
+    private fontNumbers: number[];
     private scale = 0;
     private line = [0, 0, 0, 0];
     private background = [0, 0, 0];
     private style = { font: (_bold: boolean, _italic: boolean) => "", rowHeight: 0, baseline: 0, boxStroke: 0 };
 
-    /** The font must be loaded, because the renderer measures it once. */
+    /** The renderer measures the font as it is now, and again when `remeasure` says its faces have loaded. */
     constructor(
         private readonly core: Core,
         private readonly handle: number,
@@ -143,6 +143,13 @@ export class Renderer {
         this.fontNumbers = measure(font);
     }
 
+    /** Measures the font again once its faces have loaded, and starts the atlas over. Lay the view out after it. */
+    remeasure(): void {
+        this.fontNumbers = measure(this.font);
+        this.atlas.clear();
+        this.core.thrush_reset_rows(this.handle);
+    }
+
     /**
      * Lays the view out on a canvas `width` × `height` device pixels, at `scale` device pixels for each CSS pixel,
      * whose bottom `inset` pixels something covers.
@@ -168,11 +175,16 @@ export class Renderer {
         return { columns: record[0]!, rows: record[1]!, width: record[2]!, height: record[3]! };
     }
 
-    /** Takes the terminal's latest output and draws it. Unless `focused`, a block cursor outlines its cell. */
-    draw(focused = true): void {
+    /**
+     * Takes the terminal's latest output and draws it at `time`, in seconds on the clock the page draws by. Unless
+     * `focused`, a block cursor outlines its cell. With `blinksCursor`, a focused cursor blinks unless the program
+     * chose a steady one, and unless the page `reducesMotion`, blinking text fades.
+     */
+    draw(focused = true, time = 0, blinksCursor = false, reducesMotion = false): void {
         const { core, gl, atlas } = this;
+        if (gl.isContextLost()) return;
         const fresh = atlas.empty;
-        const count = core.thrush_draw(this.handle, focused ? 1 : 0);
+        const count = core.thrush_draw(this.handle, focused ? 1 : 0, time, blinksCursor ? 1 : 0, reducesMotion ? 1 : 0);
         if (count === 0) return;
         // The drawing stays in the module's memory until the next call into it, and its quads go to the GPU from
         // there.
@@ -180,8 +192,9 @@ export class Renderer {
         const floats = new Float32Array(drawing.buffer, drawing.byteOffset, count);
         const [flags, clipTop, clipBottom, firstGlyph, glyphCount, rowCount] = drawing;
         const cursorTop = floats[6]!,
-            cursorCount = drawing[7]!;
-        let at = 10;
+            cursorCount = drawing[7]!,
+            opacity = floats[10]!;
+        let at = 11;
         if (flags! & 1) {
             const table = new Uint8Array(262 * 4);
             for (let index = 0; index < 262; index++) {
@@ -222,7 +235,7 @@ export class Renderer {
                 // that just started over can't hold one drawing's glyphs, a larger one starts in its place.
                 atlas.clear(fresh);
                 core.thrush_reset_rows(this.handle);
-                return this.draw(focused);
+                return this.draw(focused, time, blinksCursor, reducesMotion);
             }
         }
         atlas.commit(firstGlyph!, firstGlyph! + glyphCount!);
@@ -247,13 +260,18 @@ export class Renderer {
         gl.bindTexture(gl.TEXTURE_2D, atlas.tiles);
         gl.uniform4fv(this.uniforms.line, this.line);
         const drawRow = (row: Row, top: number) => {
-            gl.uniform4f(this.uniforms.viewport, width, height, top, 1);
+            gl.uniform4f(this.uniforms.viewport, width, height, top, opacity);
             gl.bindVertexArray(row.vertices);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, row.count);
         };
         for (const [row, top] of visible) if (row.count) drawRow(row, top);
         if (flags! & 2 && cursorCount) drawRow(this.cursor, cursorTop);
         gl.bindVertexArray(null);
+    }
+
+    /** Removes the atlas's canvas from the document. The renderer draws nothing afterward. */
+    dispose() {
+        this.atlas.dispose();
     }
 
     private makeRow(): Row {

@@ -1,8 +1,8 @@
 import ThrushCore
 
-// The JavaScript classes reach each terminal by its handle and pass bytes through linear memory.
-// A call copies a chunk or a theme into the input buffer, and reads a reply, a replay, a layout or a
-// drawing from the output buffer. Each buffer stays put until the next call that names it, which may
+// The JavaScript classes reach each terminal by its handle and pass bytes through linear memory. A call copies
+// a chunk, a key, text or a theme into the input buffer, and reads a reply, input for the program, a replay, a
+// layout or a drawing from the output buffer. Each buffer stays put until the next call that names it, which may
 // move it to grow. NativeReplay links this file too, so the identity check runs these same calls natively.
 
 nonisolated(unsafe) private var terminals: [Terminal?] = []
@@ -61,6 +61,48 @@ func outputBuffer() -> UnsafeMutablePointer<UInt8> {
     output.base
 }
 
+// MARK: Input
+
+// Each encodes what a person does under the modes the program set, leaves the bytes for the program in the output
+// buffer and returns their length.
+
+/// Encodes a key that types no character, with `modifiers` adding Shift 1, Alt 2 and Control 4. `key` counts Up,
+/// Down, Right, Left, Home, End, Page Up, Page Down, Delete, Enter, Escape, Backspace, Tab and Insert from 0, then
+/// F1 to F12.
+@_expose(wasm, "thrush_key")
+func key(handle: Int32, key: Int32, modifiers: Int32) -> Int32 {
+    let keys: [Terminal.Input.Key] = [.up, .down, .right, .left, .home, .end, .pageUp, .pageDown, .delete, .enter,
+                                      .escape, .backspace, .tab, .insert]
+    let index = Int(key)
+    return encode(handle, .key(index < keys.count ? keys[index] : .function(index - keys.count + 1),
+                               modifiers: .init(rawValue: UInt8(truncatingIfNeeded: modifiers))))
+}
+
+/// Encodes a chord on the key that types `scalar`, such as Control-C, with `modifiers` as `thrush_key` takes them.
+@_expose(wasm, "thrush_character_key")
+func characterKey(handle: Int32, scalar: Int32, modifiers: Int32) -> Int32 {
+    guard let scalar = Unicode.Scalar(UInt32(bitPattern: scalar)) else { return 0 }
+    return encode(handle, .key(.character(Character(scalar)),
+                               modifiers: .init(rawValue: UInt8(truncatingIfNeeded: modifiers))))
+}
+
+/// Encodes the first `count` bytes of the input buffer as typed text, or as a paste.
+@_expose(wasm, "thrush_text")
+func text(handle: Int32, count: Int32, paste: Bool) -> Int32 {
+    let text = String(decoding: UnsafeBufferPointer(start: input.base, count: Int(count)), as: UTF8.self)
+    return encode(handle, paste ? .paste(text) : .text(text))
+}
+
+/// Records whether the view has keyboard focus, and encodes the report a program asked for with mode 1004.
+@_expose(wasm, "thrush_focus")
+func focus(handle: Int32, focused: Bool) -> Int32 {
+    terminals[Int(handle)]!.setFocused(focused).map { encode(handle, $0) } ?? 0
+}
+
+private func encode(_ handle: Int32, _ action: Terminal.Input) -> Int32 {
+    output.store(terminals[Int(handle)]!.encode(action))
+}
+
 // MARK: Drawing
 
 // `thrush_layout` gives a terminal its view, and until then the calls below do nothing.
@@ -85,7 +127,7 @@ func layout(handle: Int32, width: Int32, height: Int32, inset: Int32, scale: Dou
                                   ? nil : (underlinePosition, underlineThickness),
                               boxStroke: boxStroke.isNaN ? nil : boxStroke)
     let index = Int(handle)
-    var view = views[index] ?? View(metrics: metrics)
+    var view = views[index] ?? View()
     view.metrics = metrics
     view.width = Int(width)
     view.height = Int(height)
@@ -103,19 +145,25 @@ func layout(handle: Int32, width: Int32, height: Int32, inset: Int32, scale: Dou
     ])
 }
 
-/// Sets the theme a view draws with from the first 22 words of the input buffer, each `0xrrggbb`: the
-/// foreground, the background, the 16 ANSI colors, the cursor, the cursor's ink, the selection and its ink.
+/// Sets the app's theme from the first 22 words of the input buffer, each `0xrrggbb`: the foreground, the
+/// background, the 16 ANSI colors, the cursor, the cursor's ink, the selection and its ink. Its background decides
+/// whether the theme is dark or light. Leaves the report a program asked for with mode 2031 in the output buffer
+/// when that changes, and returns its length.
 @_expose(wasm, "thrush_theme")
-func theme(handle: Int32) {
+func theme(handle: Int32) -> Int32 {
     let colors = (0..<22).map { index in
         let word = UnsafeRawPointer(input.base).loadUnaligned(fromByteOffset: index * 4, as: UInt32.self)
         return Terminal.RGB(red: UInt8(truncatingIfNeeded: word >> 16), green: UInt8(truncatingIfNeeded: word >> 8),
                             blue: UInt8(truncatingIfNeeded: word))
     }
-    views[Int(handle)]?.theme = TerminalTheme(
+    let theme = TerminalTheme(
         palette: .init(foreground: colors[0], background: colors[1], ansi: Array(colors[2..<18])),
         cursor: colors[18], cursorInk: colors[19], selection: colors[20], selectionInk: colors[21]
     )
+    let index = Int(handle)
+    if views[index] == nil { views[index] = View() }
+    views[index]!.theme = theme
+    return terminals[index]!.setPalette(theme.palette, cursor: theme.cursor).map { encode(handle, $0) } ?? 0
 }
 
 /// Leaves the built-in dark or light theme in the output buffer as the 22 words `thrush_theme` takes, and
@@ -128,15 +176,43 @@ func defaultTheme(dark: Bool) -> Int32 {
     return output.store(words: colors.map { UInt32($0.red) << 16 | UInt32($0.green) << 8 | UInt32($0.blue) })
 }
 
-/// Takes the terminal's latest output into the view and draws it. Leaves the drawing in the output buffer as
-/// words, as `View.draw` lays them out, and returns their count. Unless `focused`, a block cursor outlines
-/// its cell.
+/// Takes the terminal's latest output into the view and draws it at `time`, in seconds on the clock the browser
+/// draws by. Leaves the drawing in the output buffer as words, as `View.draw` lays them out, and returns their count,
+/// which is 0 until the view has something to show. Unless `focused`, a block cursor outlines its cell. With
+/// `blinksCursor`, a focused cursor blinks unless the program chose a steady one, and unless the view
+/// `reducesMotion`, blinking text fades.
 @_expose(wasm, "thrush_draw")
-func draw(handle: Int32, focused: Bool) -> Int32 {
+func draw(handle: Int32, focused: Bool, time: Double, blinksCursor: Bool, reducesMotion: Bool) -> Int32 {
     let index = Int(handle)
-    guard views[index] != nil else { return 0 }
-    views[index]!.display(terminals[index]!.snapshot())
-    return output.store(words: views[index]!.draw(focused: focused))
+    guard views[index]?.metrics != nil else { return 0 }
+    views[index]!.display(terminals[index]!.snapshot(), at: time)
+    return output.store(words: views[index]!.draw(focused: focused, at: time, blinksCursor: blinksCursor,
+                                                   reducesMotion: reducesMotion))
+}
+
+/// How many seconds after `time` the view next changes on its own, as blinking or held synchronized output makes
+/// it, or NaN when nothing waits.
+@_expose(wasm, "thrush_next_draw")
+func nextDraw(handle: Int32, time: Double) -> Double {
+    guard let view = views[Int(handle)] else { return .nan }
+    let next = [view.rows.nextDraw(after: time), view.gate.deadline].compactMap { $0 }.min()
+    return next.map { max(0, $0 - time) } ?? .nan
+}
+
+/// Shows a blinking cursor and starts its cycle again at `time`, as a keystroke does. Returns 1 when the cursor was
+/// hidden, so the view draws again at once.
+@_expose(wasm, "thrush_restart_cursor_blink")
+func restartCursorBlink(handle: Int32, time: Double) -> Int32 {
+    views[Int(handle)]?.rows.restartCursorBlink(at: time) == true ? 1 : 0
+}
+
+/// Starts over with a blank terminal for a replay or a new shell, which keeps the app's theme, its focus and the
+/// view's layout.
+@_expose(wasm, "thrush_reset")
+func reset(handle: Int32) {
+    let index = Int(handle)
+    terminals[index]!.prepareForReplay(at: terminals[index]!.size)
+    views[index]?.replace(terminals[index]!.snapshot())
 }
 
 /// Builds every row again in the next drawing and numbers its glyphs from 0, for a renderer whose atlas
@@ -192,28 +268,41 @@ func scrollToLatest(handle: Int32) {
 private struct View {
     var viewport = Viewport()
     var rows = RowBuilder()
-    var metrics: GridMetrics
+    /// Starts active, since the browser asks for a drawing only while the page shows.
+    var gate = SynchronizedOutputGate()
+    var metrics: GridMetrics?
     var theme = TerminalTheme.dark
     var width = 0
     var height = 0
     private var generation: UInt64?
 
-    init(metrics: GridMetrics) {
-        self.metrics = metrics
+    /// Takes the terminal's latest snapshot at `time`, unless synchronized output holds it.
+    mutating func display(_ snapshot: Terminal.Snapshot, at time: Double) {
+        var shown: SynchronizedOutputGate.Output?
+        if snapshot.generation != generation {
+            generation = snapshot.generation
+            shown = gate.submit(snapshot, receivedAt: nil, at: time)
+        } else {
+            shown = gate.release(at: time)
+        }
+        if let shown { viewport.display(shown.snapshot) }
     }
 
-    mutating func display(_ snapshot: Terminal.Snapshot) {
-        guard snapshot.generation != generation else { return }
+    /// Shows another terminal's content, dropping whatever the gate held and every row built for the last.
+    mutating func replace(_ snapshot: Terminal.Snapshot) {
         generation = snapshot.generation
-        viewport.display(snapshot)
+        gate.reset()
+        rows.reset()
+        viewport.replace(snapshot)
     }
 
     /// The drawing at the viewport's position, packed into words for JavaScript. Floats are their bit patterns,
     /// and text is UTF-8, padded with zeros to a whole word.
     ///
-    /// It starts with 10 words: flags, where 1 means the color table follows, 2 that the cursor draws and 4
+    /// It starts with 11 words: flags, where 1 means the color table follows, 2 that the cursor draws and 4
     /// that a row blinks, then the clip's top and bottom, the first new glyph number and how many there are,
-    /// how many rows follow, the cursor's top as a float and its quad count, the position and the latest.
+    /// how many rows follow, the cursor's top as a float and its quad count, the position, the latest and the
+    /// opacity blinking text draws at, as a float.
     /// Then come the color table's 262 `0xrrggbb` words, each row's id, top as a float, quad count and quads,
     /// the cursor's quads and each new glyph's key. A quad is `Quad`'s 8 fields in order. A kept row's quad
     /// count is `0xffffffff`, and it draws the quads it last had. A key starts with its kind, 0 for text and 1
@@ -222,8 +311,8 @@ private struct View {
     /// count, then each fill as 0, its x and y ranges and its alpha as a float, and each stroke as 1 and its
     /// step count, then each step as 0 to move or 1 to draw a line to x and y, or 2 for an arc's x1, y1, x2, y2
     /// and radius, all floats.
-    mutating func draw(focused: Bool) -> [UInt32] {
-        guard let source = viewport.source else { return [] }
+    mutating func draw(focused: Bool, at time: Double, blinksCursor: Bool, reducesMotion: Bool) -> [UInt32] {
+        guard let source = viewport.source, let metrics else { return [] }
         let (offset, part) = (viewport.offset, viewport.part)
         var snapshot = source
         if offset > 0 {
@@ -232,14 +321,15 @@ private struct View {
             snapshot = source.viewport(rowsFromBottom: offset, below: min(offset, max(0, reach - source.size.rows)))
         }
         let drawing = rows.draw(snapshot, width: width, height: height, metrics: metrics, theme: theme, part: part,
-                                selection: viewport.selection?.shifted(by: -viewport.top), focused: focused)
+                                selection: viewport.selection?.shifted(by: -viewport.top), focused: focused,
+                                at: time, blinksCursor: blinksCursor, reducesMotion: reducesMotion)
         var words: [UInt32] = []
         words.reserveCapacity(16 + drawing.rows.count * 3)
         let flags = (drawing.colors == nil ? 0 : 1) | (drawing.cursor == nil ? 0 : 2) | (drawing.blinks ? 4 : 0)
         words += [UInt32(flags), UInt32(drawing.clip.lowerBound), UInt32(drawing.clip.upperBound),
                   drawing.glyphs.lowerBound, UInt32(drawing.glyphs.count), UInt32(drawing.rows.count),
                   (drawing.cursor?.top ?? 0).bitPattern, UInt32(drawing.cursor?.quads.count ?? 0),
-                  UInt32(viewport.position), UInt32(viewport.latest)]
+                  UInt32(viewport.position), UInt32(viewport.latest), drawing.blinkOpacity.bitPattern]
         for color in drawing.colors ?? [] {
             words.append(UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue))
         }

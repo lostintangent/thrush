@@ -135,6 +135,34 @@ client.send(terminal.replay());
 terminal.dispose();
 ```
 
+## Show a terminal in a web page
+
+The same package draws a terminal in a browser with WebGL2. A `TerminalView` from `thrush/web` fills the element it's mounted in, and its module fetches `thrush.wasm` from beside it, so serve the package's files together. Without a theme, it follows the system's light and dark appearance. It draws with the system's monospaced font unless you pass `fontFamily`, since Thrush ships no font.
+
+```ts
+import { TerminalView } from "thrush/web";
+
+const view = new TerminalView({
+    // Send what a person types and pastes, and the terminal's replies to the shell's queries, to the shell.
+    onInput: (bytes) => shell.write(bytes),
+    // Ask the shell's server to resize its PTY to the grid that fits the view. Without onFit, the view
+    // resizes itself.
+    onFit: (columns, rows) => shell.resize(columns, rows),
+});
+view.mount(document.getElementById("terminal")!);
+shell.onOutput = (bytes) => view.write(bytes);
+// Resize the view when the server answers, in order with the output the shell draws for the new grid.
+shell.onResize = (columns, rows) => view.resize(columns, rows);
+
+// A replay redraws a terminal on a blank one, so reset the view before writing it. It keeps its theme and focus.
+view.reset();
+view.write(replay);
+
+// Move the view to another element without losing its terminal, and free it when you're done.
+view.mount(document.getElementById("sidebar")!);
+view.dispose();
+```
+
 ## Try the sample app
 
 The sample in `examples/swiftui` is one SwiftUI app for Mac and iPhone that depends only on `Thrush`. From the repository root, start the local server, which opens a real shell when the app connects.

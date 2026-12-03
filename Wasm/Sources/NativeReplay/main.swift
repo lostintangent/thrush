@@ -40,19 +40,41 @@ func layout(_ terminal: Int32, _ width: UInt32, _ height: UInt32) -> [UInt32] {
 func setTheme(_ terminal: Int32, dark: Bool) {
     let count = defaultTheme(dark: dark)
     inputBuffer(count: count * 4).update(from: outputBuffer(), count: Int(count) * 4)
-    theme(handle: terminal)
+    record(theme(handle: terminal))
 }
+
+func store(_ text: String) -> Int32 {
+    let bytes = Array(text.utf8)
+    inputBuffer(count: Int32(bytes.count)).update(from: bytes, count: bytes.count)
+    return Int32(bytes.count)
+}
+
+// The clock the view draws by advances a tenth of a second with each drawing, so blinks and held synchronized
+// output change between them.
+nonisolated(unsafe) var clock = 0.0
+@discardableResult
+func draw(_ terminal: Int32, focused: Bool = true) -> [UInt32] {
+    clock += 0.1
+    return record(draw(handle: terminal, focused: focused, time: clock, blinksCursor: true, reducesMotion: false),
+                  words: true)
+}
+
+/// Keys that type no character, as `thrush_key` counts them, and the characters of chords, each with its
+/// modifiers, then text typed and pasted, under the modes each capture leaves.
+let keys: [(Int32, Int32)] = [(0, 0), (3, 1), (9, 0), (10, 0), (11, 4), (12, 1), (18, 0), (25, 6), (4, 2), (7, 0)]
+let characterKeys: [(Int32, Int32)] = [(0x63, 4), (0x43, 5), (0x78, 2), (0xe9, 2), (0x1f426, 4), (0x61, 0)]
+let texts: [(String, Bool)] = [("hello", false), ("é🐦", false), ("one\ntwo\r\n", true)]
 
 for path in CommandLine.arguments.dropFirst() {
     let capture = try JSONDecoder().decode(Capture.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
     let terminal = newTerminal(columns: capture.columns, rows: capture.rows)
     // A terminal has no view to draw until its first layout.
-    record(draw(handle: terminal, focused: true), words: true)
+    draw(terminal)
     // The canvas fits the terminal's grid, as the browser's view fits the grid to its canvas.
     var canvas = layout(terminal, 0, 0)
     canvas = layout(terminal, canvas[2], canvas[3])
     setTheme(terminal, dark: true)
-    var drawing = record(draw(handle: terminal, focused: true), words: true)
+    var drawing = draw(terminal)
     for event in capture.events {
         if let size = event.resize {
             // The first layout finds the new grid's canvas, and the second lays the view out on it.
@@ -66,7 +88,7 @@ for path in CommandLine.arguments.dropFirst() {
             record(write(handle: terminal, count: Int32(chunk.count)))
         }
         record(replay(handle: terminal))
-        drawing = record(draw(handle: terminal, focused: true), words: true)
+        drawing = draw(terminal)
     }
     // Scrolls up through history to its top in steps that land between rows, then goes back to the latest.
     let latest = Int32(drawing[9])
@@ -76,13 +98,22 @@ for path in CommandLine.arguments.dropFirst() {
     while target > 0 {
         target = max(0, target - step)
         scroll(handle: terminal, to: target)
-        record(draw(handle: terminal, focused: true), words: true)
+        draw(terminal)
     }
     endScroll(handle: terminal)
-    record(draw(handle: terminal, focused: true), words: true)
+    draw(terminal)
     scrollToLatest(handle: terminal)
+    for (number, modifiers) in keys { record(key(handle: terminal, key: number, modifiers: modifiers)) }
+    for (scalar, modifiers) in characterKeys {
+        record(characterKey(handle: terminal, scalar: scalar, modifiers: modifiers))
+    }
+    for (string, paste) in texts { record(text(handle: terminal, count: store(string), paste: paste)) }
+    record(focus(handle: terminal, focused: false))
     setTheme(terminal, dark: false)
-    record(draw(handle: terminal, focused: false), words: true)
+    draw(terminal, focused: false)
+    record(focus(handle: terminal, focused: true))
+    reset(handle: terminal)
+    draw(terminal)
     dispose(handle: terminal)
 }
 FileHandle.standardOutput.write(Data(printed))
