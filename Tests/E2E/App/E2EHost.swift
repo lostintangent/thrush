@@ -256,7 +256,7 @@ final class E2EHost: ObservableObject {
     }
 
     private func markSessionUsable(_ session: TerminalSession) {
-        guard session.state != .closed, !hasUsableSession else { return }
+        guard session.status != .closed, !hasUsableSession else { return }
         hasUsableSession = true
         onFirstUsable?()
         onFirstUsable = nil

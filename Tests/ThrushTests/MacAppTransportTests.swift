@@ -75,7 +75,7 @@ import Testing
         return rows.prefix(2).map(\.text) == ["first", "second"]
     }
     #expect(opens.withLock { $0 } == [measured])
-    #expect(session.state != .closed)
+    #expect(session.status != .closed)
     try await session.close()
     #expect(await transport.closes == 1)
 }

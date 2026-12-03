@@ -76,7 +76,7 @@ struct Lifecycle {
         try await checkpoint("ready")
         try await expectEqual(first.nextEvent(), .replaced, "The event after orphan expiry")
         try await expectEqual(first.state, .connected, "The state after replacement")
-        guard await tab.state != .closed else { throw Failure("The open tab closed instead of adopting the replacement shell") }
+        guard await tab.status != .closed else { throw Failure("The open tab closed instead of adopting the replacement shell") }
         let previousShell = ["history", "one", "two", "shell$"]
         let fresh = await first.snapshot()
         try expectEqual(fresh.size, size, "The grid after replacement")
@@ -94,7 +94,7 @@ struct Lifecycle {
         try expectEqual(repaired.rows.map(\.text), ["new$ N", "", ""], "Rows after the new shell's replay")
         try await closeWithPendingRead(first)
         try await checkpoint("closed")
-        guard await tab.state == .closed else { throw Failure("Explicit close did not close the tab's session") }
+        guard await tab.status == .closed else { throw Failure("Explicit close did not close the tab's session") }
         try await expectClosed(first)
 
         // The previous socket's displacement must leave the host-owned session usable.

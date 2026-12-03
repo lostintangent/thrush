@@ -56,11 +56,11 @@ import ThrushCore
         #expect(await session.actor.terminal.cursorColor == theme.cursor)
     }
 
-    #expect(session.title.isEmpty && session.state == .disconnected)
+    #expect(session.title.isEmpty && session.status == .disconnected)
     try await session.actor.sendResize(to: .init(columns: 77, rows: 21))
     try await attach(resumed: false)
     try await output("ordinary output")
-    #expect(titleChanges.count == 0 && session.state == .connected)
+    #expect(titleChanges.count == 0 && session.status == .connected)
     try await output("\u{1b}]2;Shell title\u{7}")
     #expect(session.title == "Shell title" && titleChanges.count == 1)
 
@@ -88,17 +88,17 @@ import ThrushCore
     try peer.send("\u{1b}]2;\u{7}restored output", opcode: .binary)
     #expect(try await session.actor.nextEvent() == .replay)
     #expect(await session.actor.terminal.cursorColor == theme.cursor)
-    #expect(session.title.isEmpty && titleChanges.count == 3 && session.state == .connected)
+    #expect(session.title.isEmpty && titleChanges.count == 3 && session.status == .connected)
 
     try await output("\u{1b}]2;Finished\u{7}")
     try peer.send(#"{"type":"exit"}"#, opcode: .text)
     #expect(try await session.actor.nextEvent() == .closed)
-    #expect(session.title == "Finished" && session.state == .closed)
-    let stateChanges = ChangeCount()
-    stateChanges.observe { _ = session.state }
+    #expect(session.title == "Finished" && session.status == .closed)
+    let statusChanges = ChangeCount()
+    statusChanges.observe { _ = session.status }
     #expect(await session.actor.show(userInitiated: true) == false)
-    #expect(session.state == .closed && session.title == "Finished")
-    #expect(stateChanges.count == 0)
+    #expect(session.status == .closed && session.title == "Finished")
+    #expect(statusChanges.count == 0)
 }
 
 @MainActor @Test func releasingSessionInterruptsQuietWebSocketReadAndPreservesTheShell() async throws {
@@ -368,19 +368,19 @@ private func control(_ json: String) -> NSDictionary? {
 
 /// The app sees whether the session can reach its shell as it connects, loses and regains the network,
 /// hides, loses the shell to another attachment, reclaims it and closes when the shell exits.
-@MainActor @Test func observingSessionStateThroughItsLifecycle() async throws {
+@MainActor @Test func observingSessionStatusThroughItsLifecycle() async throws {
     let peer = try ShellTestPeer()
     defer { peer.stop() }
     let url = try await endpoint(of: peer)
     let sockets = URLSession(configuration: .ephemeral)
     defer { sockets.invalidateAndCancel() }
     let session = TerminalSession { _ in sockets.webSocketTask(with: url) }
-    func expect(_ event: SessionActor.Event, then state: TerminalSession.State) async throws {
+    func expect(_ event: SessionActor.Event, then status: TerminalSession.Status) async throws {
         #expect(try await session.actor.nextEvent() == event)
-        try await waitFor("The app must see the session \(state) after \(event).") { session.state == state }
+        try await waitFor("The app must see the session \(status) after \(event).") { session.status == status }
     }
 
-    #expect(session.state == .disconnected)
+    #expect(session.status == .disconnected)
     try #require(await session.actor.show())
     try await expect(.ready(resumed: false), then: .connected)
     peer.drop()
@@ -388,7 +388,7 @@ private func control(_ json: String) -> NSDictionary? {
     try await expect(.replaced, then: .connected)
 
     await session.actor.hide()
-    try await waitFor("The app must see the hidden session disconnected.") { session.state == .disconnected }
+    try await waitFor("The app must see the hidden session disconnected.") { session.status == .disconnected }
     try #require(await session.actor.show())
     try await expect(.replaced, then: .connected)
 
@@ -400,7 +400,7 @@ private func control(_ json: String) -> NSDictionary? {
 
     try peer.send(#"{"type":"exit"}"#, opcode: .text)
     #expect(try await session.actor.nextEvent() == .closed)
-    #expect(session.state == .closed)
+    #expect(session.status == .closed)
 }
 
 /// Closing tells the server once, and every caller returns with the session closed.
@@ -414,7 +414,7 @@ private func control(_ json: String) -> NSDictionary? {
     try #require(await session.actor.show())
     try #require(try await session.actor.nextEvent() == .ready(resumed: false))
 
-    let closes = (0..<2).map { _ in Task { try await session.close(); return session.state } }
+    let closes = (0..<2).map { _ in Task { try await session.close(); return session.status } }
     for close in closes { #expect(try await close.value == .closed) }
     try await waitFor("The server must hear one exit.") { peer.receivedText == [#"{"type":"exit"}"#] }
     #expect(await session.actor.show(userInitiated: true) == false)

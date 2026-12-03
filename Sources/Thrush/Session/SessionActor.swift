@@ -57,7 +57,7 @@ package actor SessionActor {
     var lastWrite: Task<Void, Error>?
 
     package internal(set) var state: State {
-        didSet { if TerminalSession.State(state) != TerminalSession.State(oldValue) { publishState() } }
+        didSet { if TerminalSession.Status(state) != TerminalSession.Status(oldValue) { publishStatus() } }
     }
     var hasSeenReady = false
     /// When the first bytes that no update has carried yet arrived.
@@ -67,7 +67,7 @@ package actor SessionActor {
 
     private let observer: TerminalSession.MetadataObserver?
     private var reportedTitle = ""
-    private var reportedState = TerminalSession.State.disconnected
+    private var reportedStatus = TerminalSession.Status.disconnected
     private var metadataRevision: UInt64 = 0
 
     init(transport: any Transport, size: Terminal.Size?, palette: Terminal.Palette, state: State,
@@ -155,26 +155,26 @@ package actor SessionActor {
         terminal = next
     }
 
-    /// Tells the app the terminal's title, its state and any text the program copied. Once this returns
+    /// Tells the app the terminal's title, its status and any text the program copied. Once this returns
     /// for a closed session, the app has heard that it closed.
     func publishMetadata() async {
         guard let observer else { return }
         let title = terminal.title
-        let state = TerminalSession.State(self.state)
+        let status = TerminalSession.Status(state)
         let copiedText = terminal.copiedText.take()
-        guard title != reportedTitle || state != reportedState || copiedText != nil else { return }
+        guard title != reportedTitle || status != reportedStatus || copiedText != nil else { return }
         reportedTitle = title
         metadataRevision &+= 1
-        await observer.apply(title: title, state: state, copiedText: copiedText, revision: metadataRevision)
-        reportedState = state
+        await observer.apply(title: title, status: status, copiedText: copiedText, revision: metadataRevision)
+        reportedStatus = status
     }
 
-    /// Each change of state reaches the app at once, not with the session's next output.
-    private func publishState() {
+    /// Each change of status reaches the app at once, not with the session's next output.
+    private func publishStatus() {
         guard let observer else { return }
         metadataRevision &+= 1
-        let title = reportedTitle, state = TerminalSession.State(state), revision = metadataRevision
-        Task { @MainActor in observer.apply(title: title, state: state, copiedText: nil, revision: revision) }
+        let title = reportedTitle, status = TerminalSession.Status(state), revision = metadataRevision
+        Task { @MainActor in observer.apply(title: title, status: status, copiedText: nil, revision: revision) }
     }
 
     /// Keystrokes, terminal replies and resizes reach the transport in the order accepted.

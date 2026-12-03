@@ -253,7 +253,7 @@ final class MacWindowLifecycleProbe {
         // the window starts the view in this same turn, so the keys arrive before the session can attach.
         try await close()
         window.makeKeyAndOrderFront(nil)
-        let typedWhileAttaching = host.session?.state != .connected
+        let typedWhileAttaching = host.session?.status != .connected
         guard host.view.focusInput() else {
             throw Failure("The window that opened again took no typing until its session attached, so it dropped keys.")
         }

@@ -214,7 +214,7 @@ final class WorkflowDriver {
                 }
             case .newShell:
                 let until = ContinuousClock.now.advanced(by: .seconds(10))
-                while session.state != .closed {
+                while session.status != .closed {
                     guard ContinuousClock.now < until else { throw Failure("The previous session did not close") }
                     try await Task.sleep(for: .milliseconds(10))
                 }
@@ -348,7 +348,7 @@ final class WorkflowDriver {
                               view.superview === originalSuperview, view.window === originalWindow else {
                             throw Failure("The native terminal moved to another canvas or window")
                         }
-                        guard (session.state == .closed) == (state.closed == true) else {
+                        guard (session.status == .closed) == (state.closed == true) else {
                             throw Failure("The native session has an unexpected closed state")
                         }
                     }
@@ -363,7 +363,7 @@ final class WorkflowDriver {
                                  acceptedGeneration: accepted.generation, renderedGeneration: frame.generation,
                                  synchronized: snapshot.synchronizedOutputID != nil, hasPresentationTime: lastTimedSubmission == frame.submittedAt,
                                  copiedText: copied, sameNativeCanvas: lifecycle ? true : nil,
-                                 sessionClosed: lifecycle ? session.state == .closed : nil, previousShellRows: state.previousShellRows,
+                                 sessionClosed: lifecycle ? session.status == .closed : nil, previousShellRows: state.previousShellRows,
                                  keyboard: NativeWorkflowActions.keyboardIsUp(view))
                 } catch {
                     detail = "\(error) (session cursor row \(snapshot.cursorRow), displayed \(accepted?.cursorRow ?? -1), history offset \(view.viewport.offset))"
@@ -445,7 +445,7 @@ final class WorkflowDriver {
     /// at once when the scroll only lifts the terminal.
     private func capture(_ entry: Entry, closed: Bool, scrolledAt: Double? = nil) async throws {
         if closed {
-            guard session.state == .closed else { throw Failure("The session has not published that it closed") }
+            guard session.status == .closed else { throw Failure("The session has not published that it closed") }
             _ = try await newShellToolbarAction()
             try await NativeWorkflowActions.verifyKeyboardDown(view)
             guard view.cursorSpinnerFrameInWindow == nil else { throw Failure("The closed terminal still shows a connecting cursor") }

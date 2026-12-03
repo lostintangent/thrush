@@ -15,10 +15,10 @@ import UIKit
     /// The last title set by the shell. The initial title is empty.
     public private(set) var title = ""
     /// Whether the session can reach its shell, or has closed. A new session starts disconnected.
-    public private(set) var state = State.disconnected
+    public private(set) var status = Status.disconnected
 
     /// Whether the session can reach its shell.
-    public enum State: Sendable {
+    public enum Status: Sendable {
         /// The shell is out of reach for now. The session is connecting or reconnecting, its WebSocket
         /// detached while the view was hidden, another attachment took the shell, or ``close()`` is running.
         case disconnected
@@ -105,7 +105,7 @@ import UIKit
     /// unavailable or the request fails, the session closes locally and this method throws.
     /// The server releases any orphaned shell when its orphan window expires.
     ///
-    /// Either way, ``state`` is ``State/closed`` once this returns or throws.
+    /// Either way, ``status`` is ``Status/closed`` once this returns or throws.
     public func close() async throws { try await actor.closeShell() }
 
     /// A transport read can finish after the app releases the session.
@@ -113,13 +113,13 @@ import UIKit
         fileprivate weak var session: TerminalSession?
         private var latestRevision: UInt64 = 0
 
-        func apply(title: String, state: State, copiedText: String?, revision: UInt64) {
+        func apply(title: String, status: Status, copiedText: String?, revision: UInt64) {
             guard let session else { return }
             if let copiedText { Self.copyToPasteboard(copiedText) }
             guard revision > latestRevision else { return }
             latestRevision = revision
             if session.title != title { session.title = title }
-            if session.state != state { session.state = state }
+            if session.status != status { session.status = status }
         }
 
         /// A program copies with OSC 52, such as a yank in Neovim or tmux.
@@ -155,7 +155,7 @@ extension TerminalSession {
     }
 }
 
-extension TerminalSession.State {
+extension TerminalSession.Status {
     init(_ state: SessionActor.State) {
         switch state {
         case .connected: self = .connected

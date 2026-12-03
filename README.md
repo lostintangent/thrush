@@ -55,14 +55,14 @@ TerminalView(
 
 For your own colors, edit a copy of `TerminalTheme.dark` or `.light` and pass it as `theme:`.
 
-### Show the session's state
+### Show the session's status
 
-SwiftUI observes `session.title` and `session.state` directly. The state is `.connected`, `.disconnected` or `.closed`. A closed session keeps its last screen and history readable, and passing a new `TerminalSession` to the same view starts over. [Session lifecycle](docs/design/lifecycle.md)
+SwiftUI observes `session.title` and `session.status` directly. The status is `.connected`, `.disconnected` or `.closed`. A closed session keeps its last screen and history readable, and passing a new `TerminalSession` to the same view starts over. [Session lifecycle](docs/design/lifecycle.md)
 
 ```swift
 TerminalView(session)
     .toolbar {
-        if session.state == .closed {
+        if session.status == .closed {
             Button("New Shell", action: newShell)
         }
     }

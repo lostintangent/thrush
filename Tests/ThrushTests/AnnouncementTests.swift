@@ -108,7 +108,7 @@ import Testing
     try await waitFor("The view announces the replacement and returns to live input.") {
         announcements.last == "New shell" && label(in: view) == nil
     }
-    #expect(typedDuringReplacement && session.state != .closed)
+    #expect(typedDuringReplacement && session.status != .closed)
     #expect(view.viewport.isAtLatest && view.selectedText == "keep")
     let newPrompt = "replacement shell"
     try peer.send(newPrompt, opcode: .binary)

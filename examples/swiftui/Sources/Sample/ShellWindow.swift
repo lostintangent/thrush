@@ -32,13 +32,13 @@ struct ShellWindow: View {
                     .toolbar {
                         // The spacer keeps the Mac toolbar while the shell runs, so New Shell doesn't take a row from the grid.
                         ToolbarSpacer(.flexible)
-                        if session.state == .closed {
+                        if session.status == .closed {
                             ToolbarItem { Button("New Shell") { shellID = UUID().uuidString } }
                         }
                     }
                     #if os(iOS)
                     // The terminal fills the screen until the shell ends and the bar offers New Shell.
-                    .toolbarVisibility(session.state == .closed ? .visible : .hidden, for: .navigationBar)
+                    .toolbarVisibility(session.status == .closed ? .visible : .hidden, for: .navigationBar)
                     #endif
             }
         }

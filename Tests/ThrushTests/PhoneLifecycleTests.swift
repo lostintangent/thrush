@@ -100,7 +100,7 @@ import UIKit
     try await waitFor("the foreground replay") {
         await session.actor.state == .connected && metalView.snapshot?.rows.dropFirst().first?.text == output
     }
-    #expect(session.state != .closed && peer.opens == 2 && peer.closes == 1)
+    #expect(session.status != .closed && peer.opens == 2 && peer.closes == 1)
 }
 
 // With the keyboard down the terminal takes no typing, so its cursor draws hollow and holds steady.
