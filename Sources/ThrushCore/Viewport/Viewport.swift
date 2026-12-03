@@ -107,8 +107,9 @@ package struct Viewport {
     package mutating func reset() {
         var next = Viewport(lifts: lifts, opens: opens)
         (next.height, next.rowHeight, next.padding, next.inset) = (height, rowHeight, padding, inset)
-        next.rows = rows
+        (next.rows, next.finder) = (rows, finder)
         next.rows.reset()
+        next.finder.reset()
         self = next
     }
 
@@ -152,8 +153,9 @@ package struct Viewport {
     }
 
     package mutating func replace(_ next: Terminal.Snapshot, keepingPreviousShell: Bool = false) {
-        // The next terminal's row generations count on their own, so its rows could match ones built here.
+        // The next terminal's row generations count on their own, so its rows could match ones built or read here.
         rows.reset()
+        finder.reset()
         if keepingPreviousShell {
             // The previous shell's rows keep their positions in history, including identical prompts.
             display(next)

@@ -47,6 +47,10 @@ package struct LinkFinder {
 
     package init() {}
 
+    /// Reads every line again, as for another terminal, whose rows' revisions count on their own. Numbers carry
+    /// on, so a link held by its number never names one found later.
+    package mutating func reset() { lines.removeAll() }
+
     /// The URLs in the `count` rows from `top` in `transcript`, where row zero is the oldest in history.
     /// A URL that starts above the viewport or ends below it is read whole, as far as a URI can run.
     package mutating func find(in transcript: Terminal.Snapshot, top: Int, count: Int) -> [Found] {

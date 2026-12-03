@@ -133,6 +133,35 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     #expect(padding.selection == nil)
 }
 
+@Test func anotherTerminalsURLsAreFoundAfreshAndNumberedPastHeldOnes() throws {
+    func replayed(_ text: String) -> Terminal.Snapshot {
+        var original = Terminal(size: .init(columns: 32, rows: 2))
+        _ = original.write(text.utf8)
+        var resumed = Terminal(size: original.size)
+        _ = resumed.write(original.replay())
+        return resumed.snapshot()
+    }
+    let (old, plain, new) = (replayed("https://old.example.com/a"), replayed("completely harmless plain text"),
+                             replayed("https://new.example.com/b"))
+    // Each replay writes its first row once, so all three rows carry the same revision.
+    #expect(Set([old, plain, new].map { $0.rows[0].generation }).count == 1)
+    var viewport = Viewport()
+    viewport.display(old)
+    let held = try #require(viewport.foundLinks.first)
+    #expect(held.link.uri == "https://old.example.com/a")
+
+    viewport.replace(plain)
+    #expect(viewport.foundLinks.isEmpty)
+    viewport.replace(new)
+    let renewed = viewport.foundLinks
+    #expect(renewed.map(\.link.uri) == ["https://new.example.com/b"])
+    viewport.reset()
+    viewport.display(old)
+    // A link held by its number never names one found later.
+    let numbers = ([held] + renewed + viewport.foundLinks).map(\.number)
+    #expect(numbers.count == 3 && Set(numbers).count == 3)
+}
+
 // MARK: Scrolling
 
 /// A 40-row canvas of 10 px rows. The keyboard covers 19 of them, so a grid of 21 fits above it.
