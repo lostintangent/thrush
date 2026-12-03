@@ -727,8 +727,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private var firstContentStart = CACurrentMediaTime()
     private var firstCompilation: Double?
     private var hasSubmittedContent = false
-    private lazy var framePacer = FramePacer(
-        view: self, draw: { [weak self] in self?.draw() }, redraw: { [weak self] in self?.invalidateFrame() },
+    private(set) lazy var framePacer = FramePacer(
+        view: self, draw: { [weak self] in self?.draw() }, redraw: { [weak self] in self?.redraw() },
         release: { [weak self] time in
             guard let self else { return }
             show(synchronizedOutput.release(at: time))
@@ -823,6 +823,17 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #endif
     }
 
+    /// Draws the refresh the display link ticked for, as a fade's next step or a frame that couldn't draw. On the
+    /// Mac the tick draws it, which keeps the link at the fade's rate. On iPhone MetalKit's display pass does.
+    private func redraw() {
+        #if os(macOS)
+        dirty = true
+        draw()
+        #else
+        invalidateFrame()
+        #endif
+    }
+
     /// Shows a blinking cursor and starts its blink again, as a keystroke does.
     func restartCursorBlink() {
         guard active, window != nil else { return }
@@ -862,9 +873,12 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         }
         #endif
         prepareRenderer()
-        guard let renderer, let metrics, drawableSize.width > 0, drawableSize.height > 0,
-              let pass = currentRenderPassDescriptor, let target = pass.colorAttachments[0].texture,
-              let drawable = currentDrawable else { return }
+        guard let renderer, let metrics, drawableSize.width > 0, drawableSize.height > 0 else { return }
+        guard let pass = currentRenderPassDescriptor, let target = pass.colorAttachments[0].texture,
+              let drawable = currentDrawable else {
+            // Core Animation had no drawable to give. Nothing else may follow, so the pacer tries again.
+            return framePacer.retry()
+        }
         let started = CACurrentMediaTime()
         // The viewport lists rows and glyphs by what the renderer kept, so it starts over when the renderer did.
         if renderer.startedOver { viewport.rows.reset() }

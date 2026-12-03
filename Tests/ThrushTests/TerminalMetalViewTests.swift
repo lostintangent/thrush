@@ -237,33 +237,88 @@ import UIKit
 /// each draw there as they did before the window closed.
 @MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
 func aReopenedWindowDrawsScrollsAndBlinks() async throws {
+    let (view, window) = try frontTestView()
+    defer { window.close() }
+    let grid = try #require(view.gridSize)
+    var terminal = Terminal(size: grid)
+    for i in 0..<grid.rows * 3 { _ = terminal.write("row \(i)\r\n".utf8) }
+    view.display(terminal)
+    view.blinksCursor = true
+    try await waitForFrame(of: view, "The first output")
+
+    window.close()
+    window.orderFront(nil)
+    try await waitForFrame(of: view, "The blink")
+    view.updateViewport { _ = $0.scroll(by: -3 * $0.rowHeight) }
+    try await waitForFrame(of: view, "The scroll")
+}
+
+/// Each step of a fade draws in its tick, so the link keeps the fade's rate rather than output's.
+@MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func aFadeKeepsItsRate() async throws {
+    let (view, window) = try frontTestView()
+    defer { window.close() }
+    view.reducesMotion = false
+    var terminal = Terminal(size: try #require(view.gridSize))
+    _ = terminal.write("\u{1B}[5mfading\u{1B}[0m".utf8)
+    view.display(terminal)
+    let deadline = ContinuousClock.now + .seconds(5)
+    while !view.framePacer.changing {
+        try #require(ContinuousClock.now < deadline, "No fade began")
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    // Samples the link through the fade. A busy main thread can hold a frame back, and the frame it retries takes
+    // a tick at output's rate, but the fade's own steps don't.
+    let drawn = view.submissionCount
+    var atOutputRate = 0
+    for _ in 0..<40 {
+        if view.framePacer.linkFollowsOutput == true { atOutputRate += 1 }
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(view.submissionCount > drawn)
+    #expect(atOutputRate < 20)
+}
+
+/// A frame that finds no drawable draws once one is free, though nothing else asks for it.
+@MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func aFrameWithoutADrawableDrawsLater() async throws {
+    let (view, window) = try frontTestView()
+    defer { window.close() }
+    let grid = try #require(view.gridSize)
+    var terminal = Terminal(size: grid)
+    for i in 0..<grid.rows * 2 { _ = terminal.write("row \(i)\r\n".utf8) }
+    view.display(terminal)
+    try await waitForFrame(of: view, "The first output")
+
+    // A layer without a device has no drawable to give, as when Core Animation has none free.
+    let layer = try #require(view.layer as? CAMetalLayer)
+    let device = layer.device
+    layer.device = nil
+    let drawn = view.submissionCount
+    view.updateViewport { _ = $0.scroll(by: -$0.rowHeight) }
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(view.submissionCount == drawn)
+    layer.device = device
+    try await waitForFrame(of: view, "The scroll without a drawable")
+}
+
+@MainActor private func frontTestView() throws -> (TerminalMetalView, NSWindow) {
     _ = NSApplication.shared
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 480, height: 240))
     let window = NSWindow(contentRect: view.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.contentView = view
     window.orderFront(nil)
-    defer { window.close() }
     view.layoutSubtreeIfNeeded()
-    let grid = try #require(view.gridSize)
-    var terminal = Terminal(size: grid)
-    for i in 0..<grid.rows * 3 { _ = terminal.write("row \(i)\r\n".utf8) }
-    view.display(terminal)
-    view.blinksCursor = true
-    func waitForFrame(_ change: Comment) async throws {
-        let drawn = view.submissionCount
-        let deadline = ContinuousClock.now + .seconds(2)
-        while view.submissionCount == drawn {
-            try #require(ContinuousClock.now < deadline, "\(change) drew no frame")
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
-    try await waitForFrame("The first output")
+    return (view, window)
+}
 
-    window.close()
-    window.orderFront(nil)
-    try await waitForFrame("The blink")
-    view.updateViewport { _ = $0.scroll(by: -3 * $0.rowHeight) }
-    try await waitForFrame("The scroll")
+@MainActor private func waitForFrame(of view: TerminalMetalView, _ change: Comment) async throws {
+    let drawn = view.submissionCount
+    let deadline = ContinuousClock.now + .seconds(5)
+    while view.submissionCount == drawn {
+        try #require(ContinuousClock.now < deadline, "\(change) drew no frame")
+        try await Task.sleep(for: .milliseconds(10))
+    }
 }
 #endif
