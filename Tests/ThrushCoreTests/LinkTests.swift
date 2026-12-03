@@ -177,6 +177,103 @@ private func expectSameLinks(_ before: Terminal.Snapshot, _ after: Terminal.Snap
             "https://j.ex/cafe\u{301}/٣"])
 }
 
+private extension Viewport {
+    /// A viewport with no canvas, showing `terminal` at the latest.
+    init(showing terminal: Terminal) {
+        self.init()
+        display(terminal.snapshot())
+    }
+}
+
+@Test func aLinkReadsAsOneAcrossTheRowsItWrapsOrSharesAnIdOn() throws {
+    let docs = open("https://example.com/docs", id: "docs")
+    var viewport = Viewport(showing: terminal("go \(docs)Security guide\(close).\r\n"
+        + "\(open("https://a.example"))one\(close) \(open("https://a.example"))two\(close)\r\n\(docs)more\(close)",
+        columns: 10, rows: 4))
+    let runs = viewport.linkRuns()
+    let number = try #require(runs.first?.number)
+    #expect(runs.map(\.row) == [0, 1, 2, 2, 3])
+    #expect(runs.map(\.columns) == [3..<10, 0..<7, 0..<3, 4..<7, 0..<4])
+    #expect(viewport.linkRuns(of: number).map(\.row) == [0, 1, 3])
+    #expect(runs[2].number != runs[3].number)
+    #expect(viewport.linkText(viewport.linkRuns(of: number)) == "Security guide more")
+    #expect(viewport.link(in: .init(row: viewport.top + 1, column: 0))?.link.displayedDestination
+        == "https://example.com/docs")
+}
+
+@Test func plainURLsAreFoundAcrossSoftWrapsButNotLineBreaks() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 12))
+    _ = terminal.write("see https://example.com/a/long/path ok\r\n".utf8)
+    _ = terminal.write("(https://x.y/z). https://ab.c\r\nd\r\n".utf8)
+    _ = terminal.write(#"{"u":"https://x.y/q?a=1"} <https://x.y/w>"#.utf8)
+    _ = terminal.write("\r\n\(open("https://x.y/sent"))https://x.y/shown\(close) https://en.m/w/A_(b)\r\n".utf8)
+    _ = terminal.write("www.x.y ftp://x.y https:// http://".utf8)
+    var viewport = Viewport(showing: terminal)
+
+    let links = viewport.visibleLinks()
+    #expect(links.map(\.link.uri) == ["https://example.com/a/long/path", "https://x.y/z", "https://ab.c",
+                                      "https://x.y/q?a=1", "https://x.y/w", "https://x.y/sent", "https://en.m/w/A_(b)"])
+    #expect(links.map { LinkFinder.isFound($0.number) } == [true, true, true, true, true, false, true])
+    let wrapped = links[0]
+    #expect(wrapped.runs.map(\.row) == [0, 1] && wrapped.runs.map(\.columns) == [4..<20, 0..<15])
+    #expect(viewport.linkText(wrapped.runs) == "https://example.com/a/long/path")
+    #expect(viewport.link(in: .init(row: viewport.top + 1, column: 14))?.number == wrapped.number)
+    #expect(viewport.link(in: .init(row: viewport.top + 1, column: 15)) == nil)
+    #expect(viewport.linkRuns(of: wrapped.number) == wrapped.runs)
+    #expect(viewport.linkRuns().map(\.row) == [0, 1, 2, 2, 3, 5, 6, 6, 8, 8, 9])
+    #expect(links[1].link.destination == .web)
+}
+
+@Test func aURLAProgramMayHaveCutShortIsNotFound() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 10))
+    _ = terminal.write("https://a.example/xy\r\nz\r\n".utf8)
+    _ = terminal.write("https://b.ex/c│more\r\nhttps://c.ex/d… ok\r\nhttps://d.ex/e|ok\r\n".utf8)
+    _ = terminal.write("“https://e.ex/f” ok\r\nhttps://f.ex/é ok\r\n⟨https://g.ex/h⟩ ok\r\n".utf8)
+    _ = terminal.write("https://h.ex/i\u{1FB00} ok\r\nhttps://0x7f.1/ ok".utf8)
+    var viewport = Viewport(showing: terminal)
+    #expect(viewport.visibleLinks().map(\.link.uri) == ["https://e.ex/f", "https://f.ex/é", "https://g.ex/h"])
+}
+
+@Test func aFoundURLWithAUnicodeHostIsNotALink() {
+    var terminal = Terminal(size: .init(columns: 40, rows: 4))
+    _ = terminal.write("https://\u{FB01}le.com/ https://\u{17F}ite.com/\r\nhttps://\u{212A}elvin.com/ https://ok.com/\r\n".utf8)
+    _ = terminal.write("\(open("https://\u{FB01}le.com/"))sent\(close)".utf8)
+    var viewport = Viewport(showing: terminal)
+    // A program's link that only copies is still a link.
+    #expect(viewport.visibleLinks().map(\.link.uri) == ["https://ok.com/", "https://\u{FB01}le.com/"])
+}
+
+@Test func aURLReadsOnPastTheCellAWideCharacterLeftWhenItWrappedEarly() {
+    var viewport = Viewport(showing: terminal("https://x.y/abcdefg界/end ok", columns: 20, rows: 3))
+    let links = viewport.visibleLinks()
+    #expect(links.map(\.link.uri) == ["https://x.y/abcdefg界/end"])
+    #expect(links.first?.runs.map(\.columns) == [0..<19, 0..<6])
+}
+
+@Test func aFoundURLReadsWholeAcrossTheViewportsEdgeAndKeepsItsNumberWhileItsLineDoes() throws {
+    var terminal = Terminal(size: .init(columns: 10, rows: 3))
+    _ = terminal.write("https://a.example/xyz\r\n".utf8)
+    var viewport = Viewport(showing: terminal)
+    let first = viewport.link(in: .init(row: viewport.top, column: 0))
+    let number = try #require(first?.number)
+
+    _ = terminal.write("one\r\ntwo".utf8)
+    viewport.display(terminal.snapshot())
+    let top = viewport.link(in: .init(row: viewport.top, column: 0))
+    #expect(top?.number == number && top?.link.uri == "https://a.example/xyz")
+    #expect(viewport.linkRuns().map(\.columns) == [0..<1])
+
+    viewport.scroll(by: -2)
+    #expect(viewport.link(in: .init(row: viewport.top, column: 0))?.number == number)
+    #expect(viewport.linkRuns().map(\.row) == [0, 1, 2])
+
+    _ = terminal.write("\(esc)[2J\(esc)[Hhttps://b.example".utf8)
+    viewport.scrollToLatest()
+    viewport.display(terminal.snapshot())
+    let replaced = viewport.visibleLinks()
+    #expect(replaced.map(\.link.uri) == ["https://b.example"] && replaced.first?.number != number)
+}
+
 /// The finder's table of kinds holds Unicode's categories for every assigned character past ASCII.
 @Test func theFindersKindsAreUnicodesCategories() {
     var mismatches: [String] = []

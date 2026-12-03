@@ -325,6 +325,22 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     #expect(viewport.isAtLatest && viewport.shown.first == "row 40")
 }
 
+@Test func onMacAShorterGridsWaitKeepsTheScreensTopRowUnderThePointer() {
+    // The window shrinks under a shell with its cursor on the bottom row, and the latest moves past the screen's top
+    // while the old grid still shows from it.
+    var terminal = Terminal(size: .init(columns: 20, rows: 6))
+    _ = terminal.write("see \u{1b}]8;;https://b.io\u{7}the docs\u{1b}]8;;\u{7}\r\n\n\n\n\n$ ".utf8)
+    var viewport = Viewport()
+    viewport.layout(height: 60, metrics: cells, inset: 0)
+    viewport.display(terminal.snapshot())
+    viewport.layout(height: 30, metrics: cells, inset: 0)
+    #expect(viewport.isAtLatest && viewport.position == 30 && viewport.top == 0)
+    #expect(viewport.cell(at: at(0, 1)) == .init(row: 0, column: 1))
+    #expect(viewport.link(at: at(0, 5))?.link.uri == "https://b.io")
+    _ = viewport.press(3, at(0, 1))
+    #expect(selectedText(viewport) == "see the docs")
+}
+
 @Test func aClearedScreenRestsAtItsTopAndClearedHistoryTakesThePlaceWithIt() {
     var terminal = shell()
     var viewport = phone(terminal)
@@ -392,8 +408,10 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     var viewport = phone(terminal)
     viewport.scroll(by: -50)
     #expect(viewport.shown.first == "row 35" && !viewport.isAtLatest)
+    viewport.beginHold()
     viewport.layout(height: 200, metrics: cells, inset: 120)
     #expect(viewport.shown.first == "row 35" && !viewport.isAtLatest)
+    viewport.endHold()
     viewport.layout(height: 400, metrics: cells, inset: keyboard)
     #expect(viewport.shown.first == "row 35" && !viewport.isAtLatest)
 
@@ -463,9 +481,9 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
 }
 
 @Test func aShrinkingTurnKeepsTheCursorsRowAtTheCanvasBottomAndAKeyboardUpTurnAboveTheKeyboard() {
-    // Portrait's 40 rows turn to landscape's 20 with the keyboard down, and landscape's 12 above its keyboard turn to
-    // portrait's 25 above a taller one.
-    for (rows, before, after) in [(40, (400, 0), (200, 0)), (12, (200, 80), (400, 150))] {
+    // Portrait's 40 rows turn to landscape's 20 with the keyboard down, and with the keyboard up, landscape's 12 rows
+    // turn to portrait's 25 and back.
+    for (rows, before, after) in [(40, (400, 0), (200, 0)), (12, (200, 80), (400, 150)), (25, (400, 150), (200, 80))] {
         var terminal = shell(rows: rows)
         var viewport = phone(terminal, inset: before.1, height: before.0)
         viewport.beginHold()
@@ -627,6 +645,31 @@ private extension Viewport {
     #expect(viewport.cell(at: (19.9, 10)) == .init(row: 1, column: 0))
 }
 
+@Test func aPointFindsItsCellThroughThePartAndAtEverySnappedEdge() {
+    // A font's advance is fractional, so the columns' edges round to whole pixels either side of it.
+    let metrics = GridMetrics(scale: 2, pointSize: 6.5, lineHeight: 1.2, padding: (4, 3), advance: 3.65, ascent: 6,
+                              xHeight: 3.5, ascender: 5)
+    var terminal = Terminal(size: .init(columns: 30, rows: 8))
+    for i in 0..<16 { _ = terminal.write("row \(i)\r\n".utf8) }
+    var viewport = Viewport()
+    viewport.layout(height: 8 * metrics.rowHeightPixels + 12, metrics: metrics, inset: 0)
+    viewport.display(terminal.snapshot())
+    viewport.scroll(by: 7 - viewport.rowHeight)
+    #expect(viewport.part == 7)
+    let x = Double(metrics.x(3)) + 1, rowHeight = Double(viewport.rowHeight)
+    for row in 1..<8 {
+        let y = Double(metrics.y(row)) - 7
+        #expect(viewport.cell(at: (x, y + 0.01))?.row == viewport.top + row)
+        #expect(viewport.cell(at: (x, y + rowHeight - 0.01))?.row == viewport.top + row)
+        #expect(viewport.cell(at: (x, y - 0.01))?.row == viewport.top + row - 1)
+    }
+    let y = Double(metrics.y(1))
+    for column in 0..<30 {
+        #expect(viewport.cell(at: (Double(metrics.x(column)), y))?.column == column)
+        #expect(viewport.cell(at: (Double(metrics.x(column + 1)) - 0.01, y))?.column == column)
+    }
+}
+
 @Test func aDragFromADoubleOrTripleClickKeepsItsFirstWordOrLineWholeEitherWay() {
     var terminal = Terminal(size: .init(columns: 20, rows: 3))
     _ = terminal.write("alpha beta gamma\r\ndelta epsilon".utf8)
@@ -693,6 +736,14 @@ private extension Viewport {
     viewport.display(terminal.snapshot())
     _ = viewport.drag(at(2, 4))
     #expect(selectedText(viewport) == "row 2\nrow 3\nrow 4\nrow 5\nrow 6")
+
+    // A double click's word stays whole as output moves it.
+    _ = viewport.press(2, at(0, 0))
+    #expect(selectedText(viewport) == "row")
+    _ = terminal.write("row 7\r\n".utf8)
+    viewport.display(terminal.snapshot())
+    _ = viewport.drag(at(2, 4))
+    #expect(selectedText(viewport) == "row 4\nrow 5\nrow 6\nrow 7")
 
     // At the oldest line, history drops the pressed row's neighbor above, then the row itself.
     for i in 7..<Terminal.History.limit + 10 { _ = terminal.write("row \(i)\r\n".utf8) }
@@ -776,6 +827,14 @@ private extension Viewport {
     // Without the modifier, a press on a link selects.
     #expect(named(viewport.press(2, at(0, 1))) == "select")
     #expect(selectedText(viewport) == "docs")
+
+    // A program that tracks the pointer doesn't hear a press with the modifier on a link, and the selection stays.
+    _ = terminal.write("\u{1b}[?1000;1006h".utf8)
+    viewport.display(terminal.snapshot())
+    #expect(named(viewport.press(1, at(0, 1), linkModifier: true)) == "none")
+    #expect(named(viewport.release(at(0, 1), linkModifier: true)) == "open https://b.io")
+    #expect(selectedText(viewport) == "docs")
+    #expect(named(viewport.press(1, at(0, 6), linkModifier: true)) == "report")
 }
 
 @Test func aClickIsOnePlainPressAndReleaseThatDidntMoveOrGetCancelled() {
@@ -987,6 +1046,20 @@ private extension Viewport {
     #expect(edges.start == nil && edges.end == nil && phone.bounds(of: phone.selection!) == nil)
 }
 
+@Test func rowsTheLiftRaisesPastTheCanvasHaveNoLinksAndAPointAboveTakesTheFirstRowOnIt() {
+    var terminal = Terminal(size: .init(columns: 40, rows: 21))
+    let named = "\u{1b}]8;;https://x.io/named\u{7}named\u{1b}]8;;\u{7}"
+    for i in 0..<60 { _ = terminal.write("\(i) https://x.io/\(i) \(named)\r\n".utf8) }
+    _ = terminal.write("$ ".utf8)
+    var viewport = phone(terminal)
+    #expect(viewport.firstRowOnCanvas == 19)
+    #expect(viewport.link(in: Viewport.Cell(row: viewport.top + 5, column: 3)) != nil)
+    #expect(viewport.linkRuns().map(\.row).min() == 19)
+    #expect(viewport.visibleLinks().flatMap(\.runs).allSatisfy { $0.row >= 19 })
+    #expect(viewport.cell(at: at(5, 3)) == .init(row: viewport.top + 19, column: 3))
+    #expect(viewport.link(at: at(5, 3)) == nil)
+}
+
 @Test func aFingerPressesALinkAndAMenuHoldsItsLinkUntilThatMenuCloses() {
     var terminal = Terminal(size: .init(columns: 20, rows: 3))
     let files = "\u{1b}]8;;file:///a.txt\u{7}a.txt\u{1b}]8;;\u{7} \u{1b}]8;;file:///b.txt\u{7}b.txt\u{1b}]8;;\u{7}"
@@ -1116,6 +1189,18 @@ private extension Viewport {
     #expect(text.range(of: selection) == 1..<4)
     #expect(text.selection(in: 6..<6) == Selection(anchorRow: 1, anchorColumn: 0, headRow: 1, headColumn: 0))
     #expect(text.range(of: Selection(anchorRow: 2, anchorColumn: 4, headRow: 3, headColumn: 0)) == 13..<16)
+}
+
+@Test func concealedTextReadsAsBlanksButCopiesWhole() {
+    var terminal = Terminal(size: .init(columns: 12, rows: 1))
+    _ = terminal.write("pw \u{1b}[8ms🐦cret\u{1b}[28m!".utf8)
+    let viewport = mac(terminal), snapshot = terminal.snapshot()
+    let text = viewport.accessibleText()
+    #expect(text.text == "pw " + String(repeating: " ", count: 7) + "!")
+    let secret = Selection(anchorRow: 0, anchorColumn: 3, headRow: 0, headColumn: 9)
+    #expect(text.range(of: secret) == 3..<10)
+    #expect(snapshot.text(in: secret) == "s🐦cret")
+    #expect(snapshot.text(in: Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 11)) == "pw s🐦cret!")
 }
 
 @Test func accessibleTextStartsALineThatTheCanvasTopCutsOnItsFirstRow() {

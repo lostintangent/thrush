@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs the UIKit, Metal and recorded workflow tests on an iPhone simulator. Without a UDID, it uses the
+# Runs the UIKit and Metal tests on an iPhone simulator. Without a UDID, it uses the
 # iPhone Duo named "Thrush tests" on the newest iOS 27 runtime, and creates and boots it when needed.
 #   scripts/test-ios.sh [SIMULATOR-UDID]
 set -euo pipefail

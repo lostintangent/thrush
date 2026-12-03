@@ -23,7 +23,7 @@ Run everything from the repository root with the full Xcode toolchain, `export D
 - `ThrushProtocolTests` holds the protocol's decisions as tables. `SessionState`, which every client session runs, and `HostState`, which every server runs, each hear an event and answer with the actions they take. So attach, resume, takeover, reclaim, expiry, held input, retries, resize, catch-up, close and exit are each proved once, for native and browser sessions and both servers.
 - `ThrushTests` covers how the native session and its transports carry out those actions over real sockets and app transports, the Metal renderer and the AppKit view.
 
-`scripts/test-ios.sh` runs the UIKit, Metal and recorded workflow tests on an iOS 27.2 simulator, the one whose UDID you pass or an iPhone Duo named "Thrush tests" that it creates when needed. It builds the package sources, shader and recordings in an isolated test scheme and keeps the Xcode result under `.build/ios/$udid/Logs/Test`.
+`scripts/test-ios.sh` runs the UIKit and Metal tests on an iOS 27.2 simulator, the one whose UDID you pass or an iPhone Duo named "Thrush tests" that it creates when needed. It builds the package sources, shader and recordings in an isolated test scheme and keeps the Xcode result under `.build/ios/$udid/Logs/Test`.
 
 `scripts/sync-conformance.sh` checks that the conformance cases still match what the reference produces and that a terminal resumed from Thrush's replay, in ThrushCore and in the reference, shows what the live terminal shows. Then it runs the conformance tests. After a change to the reference or the recordings, `--write` regenerates them. It needs the reference installed once with `bun install --cwd Tests/Fixtures/reference --frozen-lockfile`.
 

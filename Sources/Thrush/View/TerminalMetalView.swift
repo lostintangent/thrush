@@ -351,11 +351,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// the link, so the space beside a link and the margins around the grid aren't part of it.
     func link(at point: CGPoint) -> (number: UInt32, link: Terminal.Link)? { viewport.link(at: pixel(point)) }
 
-    /// The link in a drawn cell.
-    func link(row: Int, column: Int) -> (number: UInt32, link: Terminal.Link)? {
-        viewport.link(in: .init(row: viewport.top + row, column: column))
-    }
-
     /// The runs of linked text on the canvas, as ``Viewport/linkRuns(of:)`` gives them.
     func linkRuns(of number: UInt32? = nil) -> [LinkRun] { viewport.linkRuns(of: number) }
 

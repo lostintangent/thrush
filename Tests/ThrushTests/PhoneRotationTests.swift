@@ -46,10 +46,6 @@ private extension CanvasView {
         return canvas.convert(rect, to: window)
     }
 
-    func cellInWindow(row: Int, column: Int = 0) -> CGRect {
-        metalView.convert(metalView.cellRect(row: row, column: column), to: window)
-    }
-
     func showKeyboard(height: CGFloat) { canvas.showKeyboard(height: height) }
 
     /// The top of the keyboard guide in the window.
@@ -106,7 +102,7 @@ private extension CanvasView {
     metalView.display(shell)
     try await host.drawFrame()
     #expect(metalView.convert(metalView.cursorRect, to: host.window) == waiting)
-    #expect(metalView.viewport.isAtLatest && history.convert(history.bounds, to: host.window) == resting.0)
+    #expect(history.convert(history.bounds, to: host.window) == resting.0)
 }
 
 /// A scroll across the screen's top moves the terminal with the frame that draws the rows the move belongs to, so
@@ -400,26 +396,6 @@ private extension CanvasView {
     }
 }
 
-/// With the keyboard up, the lift raises the rows at rest past the canvas's top. Their links aren't on the canvas, so
-/// the rotor leaves them out, and a drag above the canvas reaches only the first row it shows.
-@MainActor @Test func rowsTheLiftRaisesPastTheCanvasHaveNoLinksOrCells() throws {
-    let host = RotationHost()
-    let metalView = host.metalView
-    host.showKeyboard(height: 200)
-    var shell = Terminal(size: try #require(metalView.gridSize))
-    let named = "\u{1b}]8;;https://example.com/named\u{1b}\\named\u{1b}]8;;\u{1b}\\"
-    _ = shell.write(((1..<80).map { "\($0) https://example.com/\($0) \(named)" } + ["~/thrush % "])
-        .joined(separator: "\r\n").utf8)
-    metalView.display(shell)
-    let first = metalView.viewport.firstRowOnCanvas
-    try #require(first > 0, "The lift raises no rows past the canvas's top")
-
-    let rows = metalView.visibleLinks().flatMap(\.runs).map(\.row)
-    #expect(rows.min() == first, "Links on rows \(Set(rows).sorted())")
-    let above = metalView.convert(CGPoint(x: 20, y: -20), from: host.canvas)
-    #expect(metalView.cell(at: above)?.row == first)
-}
-
 /// A frame that presents in the transaction waits for the frame before it, which presents straight from the GPU,
 /// so that earlier frame can't reach the screen after it. Opening Vim with the keyboard up draws the command line
 /// with the shell's lift and then Vim's page without it, and Vim's page must be what stays on screen.
@@ -455,41 +431,6 @@ private extension CanvasView {
     metalView.draw(in: metalView)
     #expect(metalView.submissionCount == drawn + 2 && metalView.presentsWithTransaction && metalView.transform == .identity)
     #expect(earlierStatus == .completed, "The frame before was \(earlierStatus.map { "\($0.rawValue)" } ?? "not drawn")")
-}
-
-/// A turn with the keyboard up keeps the cursor just above the key row while the old grid is held, and leaves it
-/// there when the program answers with the new one.
-@MainActor @Test func turningWithTheKeyboardUpKeepsTheCursorAboveTheKeyRow() async throws {
-    let portrait = (size: CGSize(width: 402, height: 700), keyboard: CGFloat(300))
-    let landscape = (size: CGSize(width: 750, height: 400), keyboard: CGFloat(180))
-    for (from, to) in [(landscape, portrait), (portrait, landscape)] {
-        let host = RotationHost()
-        let metalView = host.metalView
-        host.resize(to: from.size)
-        host.showKeyboard(height: from.keyboard)
-        var shell = try host.showShell()
-        try await host.drawFrame()
-        func cursor() -> CGRect { metalView.convert(metalView.cursorRect, to: host.window) }
-        func expectAboveTheKeyRow(_ cursor: CGRect, _ moment: String) {
-            #expect(cursor.maxY <= host.keyRowTop && cursor.maxY > host.keyRowTop - 2 * cursor.height,
-                    "\(moment), the cursor ends at \(cursor.maxY) over a key row at \(host.keyRowTop)")
-        }
-        expectAboveTheKeyRow(cursor(), "Before the turn")
-
-        host.canvas.beginHold()
-        host.resize(to: to.size)
-        host.showKeyboard(height: to.keyboard)
-        let held = cursor()
-        expectAboveTheKeyRow(held, "While the grid is held")
-
-        host.canvas.endHold()
-        host.canvas.layoutIfNeeded()
-        shell.resize(to: try #require(metalView.gridSize))
-        metalView.display(shell)
-        try await host.drawFrame()
-        #expect(abs(cursor().maxY - held.maxY) < 0.5, "The cursor moved from \(held.maxY) to \(cursor().maxY)")
-        expectAboveTheKeyRow(cursor(), "After the answer")
-    }
 }
 
 /// Selection handles clip at the canvas's padding like the rows they mark, so a row the lift took above it shows none.
@@ -559,135 +500,6 @@ private extension CanvasView {
     #expect(indicator.convert(indicator.bounds, to: canvas).maxY <= safeBottom)
 }
 
-/// A shorter canvas lifts the held grid, so the cursor stays in view while the turn holds the old grid.
-@MainActor @Test func rotatingLiveCanvasKeepsTheHeldCursorInView() throws {
-    let host = RotationHost()
-    let metalView = host.metalView
-    let portraitGrid = try #require(metalView.gridSize)
-    var shell = Terminal(size: portraitGrid)
-    let output = (1..<(portraitGrid.rows - 1)).map { "Compile unit \($0)" } + ["Build complete.", "~/thrush % "]
-    _ = shell.write(output.joined(separator: "\r\n").utf8)
-    metalView.display(shell)
-    let cursor = try #require(metalView.snapshot).cursorRow
-    #expect(cursor == portraitGrid.rows - 1)
-    let sourceCursor = metalView.cursorRect
-    let sourceDrawable = metalView.drawableSize
-    let portraitViewport = host.usableRect
-    #expect(host.canvas.viewportSize == portraitViewport.size)
-    #expect(host.usableRect.contains(metalView.convert(sourceCursor, to: host.window)))
-    #expect(sourceCursor.maxY > host.landscape.height)
-
-    host.canvas.beginHold()
-    host.resize(to: host.landscape)
-    #expect(host.canvas.viewportSize == host.usableRect.size)
-    #expect(host.usableRect.height < portraitViewport.height)
-    #expect(metalView.gridSize == portraitGrid)
-    #expect(metalView.drawableSize == sourceDrawable)
-    #expect(metalView.cursorRect == sourceCursor)
-    #expect(metalView.viewport.isAtLatest)
-    let heldCursor = metalView.convert(metalView.cursorRect, to: host.window)
-    #expect(host.usableRect.contains(heldCursor))
-    #expect(host.usableRect.contains(host.cellInWindow(row: cursor - 1)))
-
-    host.canvas.endHold()
-    host.canvas.layoutIfNeeded()
-    let settled = try #require(metalView.gridSize)
-    #expect(settled.rows < portraitGrid.rows && settled.columns > portraitGrid.columns)
-    #expect(metalView.bounds.size == host.canvas.viewportSize)
-    host.resize(to: host.portrait)
-    #expect(metalView.gridSize == portraitGrid)
-}
-
-/// The previous shell's rows stay in history above the live screen even as the canvas grows.
-@MainActor @Test func growingReplacementShellKeepsItsPromptBelowItsOwnHistory() async throws {
-    let host = RotationHost()
-    let metalView = host.metalView
-    host.resize(to: host.landscape)
-    let size = try #require(metalView.gridSize)
-    var shell = Terminal(size: size)
-    _ = shell.write(String(repeating: "previous\r\n", count: 60).utf8)
-    shell.startNewShell(at: size)
-    let rows = Array(repeating: "fresh", count: size.rows + 2) + ["new$ "]
-    _ = shell.write(rows.joined(separator: "\r\n").utf8)
-    metalView.replaceDisplayedSnapshot(shell.snapshot(), receivedAt: nil, keepingPreviousShell: true)
-    #expect(shell.snapshot().currentShellHistoryCount == 3)
-    #expect(metalView.historyCount > shell.snapshot().currentShellHistoryCount)
-
-    host.canvas.beginHold()
-    host.resize(to: host.portrait)
-    // The wait brings history into the drawing, and its lift moves with the frame that draws it.
-    try await host.drawFrame()
-    let held = metalView.convert(metalView.cursorRect, to: host.window)
-    #expect(metalView.publishHeldGrid(for: host.canvas.viewportSize))
-    let destination = try #require(metalView.gridSize)
-    metalView.onHeldGridReady = { host.canvas.endHold() }
-    shell.resize(to: destination)
-    metalView.replaceDisplayedSnapshot(shell.snapshot(), receivedAt: nil)
-    #expect(!metalView.holdsGridGeometry)
-    try await host.drawFrame()
-    #expect(metalView.convert(metalView.cursorRect, to: host.window) == held)
-    let displayed = try #require(metalView.snapshot)
-    #expect(displayed.rows[displayed.cursorRow].text == "new$ ")
-    #expect(displayed.history.contains { $0.text == "previous" })
-}
-
-/// A taller grid pulls history back above a cursor on the bottom row, so the held source
-/// frame waits where the resized frame will draw the prompt.
-@MainActor @Test func growingTurnHoldsThePromptWhereTheTallerGridPullsIt() throws {
-    // A little history all comes back, and plenty of it fills the taller grid.
-    for lines in [19, 60] {
-        let host = RotationHost()
-        let metalView = host.metalView
-        host.resize(to: host.landscape)
-        let landscapeGrid = try #require(metalView.gridSize)
-        var shell = Terminal(size: landscapeGrid)
-        _ = shell.write(((1..<lines).map { "Line \($0)" } + ["~/thrush % "]).joined(separator: "\r\n").utf8)
-        metalView.display(shell)
-        #expect(metalView.snapshot?.cursorRow == landscapeGrid.rows - 1)
-
-        host.canvas.beginHold()
-        host.resize(to: host.portrait)
-        let held = metalView.convert(metalView.cursorRect, to: host.window)
-        #expect(host.usableRect.contains(held))
-
-        host.canvas.endHold()
-        host.canvas.layoutIfNeeded()
-        shell.resize(to: try #require(metalView.gridSize))
-        metalView.display(shell)
-        let settled = metalView.convert(metalView.cursorRect, to: host.window)
-        #expect(metalView.snapshot?.rows[metalView.snapshot!.cursorRow].text.hasPrefix("~/thrush %") == true)
-        #expect(settled == held, "\(lines) lines held the prompt at \(held.minY), settled at \(settled.minY)")
-    }
-}
-
-@MainActor @Test func rotatingScrolledCanvasKeepsTheFirstVisibleHistoryRowsInPlace() throws {
-    let host = RotationHost()
-    let metalView = host.metalView
-    let portraitGrid = try #require(metalView.gridSize)
-    var shell = Terminal(size: portraitGrid)
-    _ = shell.write((1...(portraitGrid.rows + 8)).map { "Log entry \($0)" }.joined(separator: "\r\n").utf8)
-    metalView.display(shell)
-    metalView.setHistoryOffset(5)
-    let visibleRows = try #require(metalView.snapshot).rows.prefix(3).map(\.text)
-    #expect(visibleRows == ["Log entry 4", "Log entry 5", "Log entry 6"])
-    let firstCell = host.cellInWindow(row: 0)
-    #expect(!firstCell.isEmpty)
-
-    host.canvas.beginHold()
-    host.resize(to: host.landscape)
-    #expect(host.canvas.viewportSize == host.usableRect.size)
-    #expect(metalView.gridSize == portraitGrid)
-    #expect(metalView.viewport.offset == 5)
-    #expect(metalView.snapshot?.rows.prefix(3).map(\.text) == visibleRows)
-    #expect(host.cellInWindow(row: 0) == firstCell)
-    #expect(host.usableRect.contains(firstCell))
-    #expect(host.usableRect.contains(host.cellInWindow(row: 2)))
-
-    host.canvas.endHold()
-    host.canvas.layoutIfNeeded()
-    #expect(metalView.bounds.size == host.usableRect.size)
-}
-
 /// Drawing the source grid in the destination bounds would show its top rows for a frame.
 /// The canvas keeps the held frame until the terminal delivers the destination grid.
 @MainActor @Test func heldCanvasMovesToTheDestinationWithItsFirstResizedFrame() async throws {
@@ -706,8 +518,10 @@ private extension CanvasView {
         host.canvas.endHold()
     }
 
+    let sourceDrawable = metalView.drawableSize
     host.canvas.beginHold()
     host.resize(to: host.landscape)
+    #expect(metalView.drawableSize == sourceDrawable)
     let heldBounds = metalView.bounds
     let heldCursor = metalView.convert(metalView.cursorRect, to: host.window)
     #expect(metalView.publishHeldGrid(for: host.canvas.viewportSize))

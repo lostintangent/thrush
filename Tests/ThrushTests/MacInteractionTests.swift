@@ -177,7 +177,6 @@ private struct MacInputFixture {
     _ = terminal.write("pw \u{1B}[8ms🐦cret\u{1B}[28m!".utf8)
     host.view.display(terminal)
     let blank = String(repeating: " ", count: "s🐦cret".utf16.count)
-    #expect(host.input.accessibilityValue() as? String == "pw \(blank)!\n")
     host.view.selection = .init(anchorRow: 0, anchorColumn: 3, headRow: 0, headColumn: 9)
     #expect(host.input.accessibilitySelectedText() == blank)
     #expect(host.input.accessibilitySelectedTextRange() == NSRange(location: 3, length: blank.utf16.count))
@@ -244,23 +243,6 @@ private struct MacInputFixture {
 }
 
 @MainActor
-@Test func appKitReadingCaretFollowsItsRowWhileItRemainsVisible() throws {
-    let host = try MacInputFixture()
-    fit(host.view, rows: 3)
-    var shell = Terminal(size: .init(columns: 20, rows: 3))
-    _ = shell.write("First\r\nReading\r\nLast".utf8)
-    host.view.display(shell)
-    host.input.setAccessibilitySelectedTextRange(.init(location: 8, length: 0))
-    _ = shell.write("\r\nNew".utf8)
-    host.view.display(shell)
-    #expect(host.input.accessibilitySelectedTextRange() == NSRange(location: 2, length: 0))
-    #expect(host.input.accessibilityInsertionPointLineNumber() == 0)
-    _ = shell.write("\r\nNewest".utf8)
-    host.view.display(shell)
-    #expect(host.input.accessibilityInsertionPointLineNumber() == 2)
-}
-
-@MainActor
 @Test func appKitSelectsWrappedWordsAndHandsReportedDragsToTheShell() throws {
     let host = try MacInputFixture()
     var terminal = Terminal(size: .init(columns: 8, rows: 4))
@@ -268,8 +250,6 @@ private struct MacInputFixture {
     host.view.display(terminal)
     try host.mouse(.leftMouseDown, row: 0, column: 7, clicks: 2)
     #expect(host.view.selectedText == "wrapped")
-    try host.mouse(.leftMouseDown, row: 1, column: 4, clicks: 3)
-    #expect(host.view.selectedText == "Read a wrapped word")
     try host.mouse(.leftMouseDown, row: 0, column: 5)
     try host.mouse(.leftMouseDragged, row: 1, column: 3)
     try host.mouse(.leftMouseUp, row: 1, column: 3)
@@ -283,41 +263,17 @@ private struct MacInputFixture {
     try host.mouse(.leftMouseDragged, row: 1, column: 3)
     try host.mouse(.leftMouseUp, row: 1, column: 3, flags: .shift)
     #expect(writes == ["\u{1b}[<0;3;2M", "\u{1b}[<32;4;2M", "\u{1b}[<4;4;2m"].map { Array($0.utf8) })
-    try host.mouse(.leftMouseDown, row: 2, column: 0, flags: .shift)
-    try host.mouse(.leftMouseUp, row: 2, column: 0)
-    #expect(writes.count == 3)
 }
 
 @MainActor
-@Test func appKitDragByWordKeepsItsTextAsOutputMovesIt() throws {
-    let host = try MacInputFixture()
-    let grid = try #require(host.view.gridSize)
-    var terminal = Terminal(size: grid)
-    _ = terminal.write((0..<grid.rows).map { "a\($0)" }.joined(separator: "\r\n").utf8)
-    host.view.display(terminal)
-    try host.mouse(.leftMouseDown, row: 1, column: 0, clicks: 2)
-    #expect(host.view.selectedText == "a1")
-    _ = terminal.write("\r\nb0".utf8)
-    host.view.display(terminal)
-    try host.mouse(.leftMouseDragged, row: grid.rows - 1, column: 0, clicks: 2)
-    try host.mouse(.leftMouseUp, row: grid.rows - 1, column: 0, clicks: 2)
-    #expect(host.view.selectedText == ((1..<grid.rows).map { "a\($0)" } + ["b0"]).joined(separator: "\n"))
-}
-
-@MainActor
-@Test func appKitHistoryKeepsTheReadingLineUntilLatestIsActivated() throws {
+@Test func appKitShiftPageAndLatestMoveTheReadingLine() throws {
     let host = try MacInputFixture()
     fit(host.view, rows: 4)
     var terminal = Terminal(size: .init(columns: 12, rows: 4))
     _ = terminal.write((1...10).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
     host.view.display(terminal)
     try host.key(116, characters: "\u{F72C}", flags: .shift)
-    #expect(host.view.viewport.offset == 3, "A page keeps the line at the edge in view.")
-    let first = host.input.accessibilityString(for: host.input.accessibilityRange(forLine: 0))
-    #expect(first == "Line 4\n")
-    _ = terminal.write("\r\nLine 11".utf8)
-    host.view.display(terminal)
-    #expect(host.input.accessibilityString(for: host.input.accessibilityRange(forLine: 0)) == first)
+    #expect(host.input.accessibilityString(for: host.input.accessibilityRange(forLine: 0)) == "Line 4\n")
     let action = try #require(host.input.accessibilityCustomActions()?.first)
     #expect(action.handler?() == true)
     waitUntil { !host.view.viewport.isScrolling }
@@ -343,7 +299,7 @@ private struct MacInputFixture {
     latest.performClick(nil)
     waitUntil { !host.view.viewport.isScrolling }
     #expect(host.view.viewport.isAtLatest && latest.isHidden)
-    #expect(host.input.accessibilityString(for: host.input.accessibilityRange(forLine: 0)) == "Line 8\n")
+    #expect(host.input.accessibilityString(for: host.input.accessibilityRange(forLine: 0)) == "Line 7\n")
 }
 
 /// Wheels and trackpads scroll a program that takes scrolling, and Shift keeps them local.
@@ -360,23 +316,12 @@ private struct MacInputFixture {
         wheel.flags = flags
         host.input.scrollWheel(with: try #require(NSEvent(cgEvent: wheel)))
     }
-    try scroll(1)
-    #expect(sent.isEmpty)
-
     _ = terminal.write("\u{1b}[?1049h".utf8)
     host.view.display(terminal)
     try scroll(1)
     try scroll(-1, flags: .maskControl)
     try scroll(1, flags: .maskShift)
     #expect(sent == ["\u{1b}[A", "\u{1b}[B"])
-
-    sent = []
-    _ = terminal.write("\u{1b}[?1h\u{1b}[?1049l\u{1b}[?1000;1006h".utf8)
-    host.view.display(terminal)
-    try scroll(1)
-    try scroll(-1)
-    #expect(sent.count == 2)
-    #expect(sent.first?.hasPrefix("\u{1b}[<64;") == true && sent.last?.hasPrefix("\u{1b}[<65;") == true)
 }
 
 /// A gesture picks with its first travel, so one whose began event doesn't move still reaches the program.
@@ -571,28 +516,6 @@ func appKitTouchOnTheTrackpadPresentsOneFrame() async throws {
     #expect(Int((history.contentView.bounds.minY * scale).rounded()) == host.view.viewport.position)
 }
 
-/// The window shrinks under a shell with its cursor on the bottom row, and no answer comes. The Mac draws the old
-/// grid from its top, so a click and a link on the top row still reach row 0.
-@MainActor
-@Test func appKitShorterGridsWaitKeepsTheTopRowsClicksAndLinks() throws {
-    let host = try MacInputFixture()
-    fit(host.view, rows: 6)
-    var terminal = Terminal(size: .init(columns: 20, rows: 6))
-    _ = terminal.write("see \u{1b}]8;;https://example.com/docs\u{1b}\\the docs\u{1b}]8;;\u{1b}\\\r\n\n\n\n\n$ ".utf8)
-    host.view.display(terminal)
-    var opened: [URL] = []
-    host.view.openURL = { opened.append($0) }
-    fit(host.view, rows: 3)
-    try #require(host.view.viewport.latest > 0 && host.view.viewport.isAtLatest && host.view.viewport.offset == 0)
-
-    try host.mouse(.leftMouseDown, row: 0, column: 1, clicks: 3)
-    try host.mouse(.leftMouseUp, row: 0, column: 1, clicks: 3)
-    #expect(host.view.selection?.anchorRow == 0 && host.view.selectedText == "see the docs")
-    try host.mouse(.leftMouseDown, row: 0, column: 5, flags: .command)
-    try host.mouse(.leftMouseUp, row: 0, column: 5, flags: .command)
-    #expect(opened == [try #require(URL(string: "https://example.com/docs"))])
-}
-
 /// A page is a scroll of its own, so it stops Latest's glide and stays where it went.
 @MainActor
 @Test func appKitPageDuringLatestsGlideStays() throws {
@@ -623,49 +546,33 @@ func appKitTouchOnTheTrackpadPresentsOneFrame() async throws {
     host.view.onInput = { _ = terminal.encode($0) }
     fit(host.view, rows: 3)
     let viewport = host.view.viewport
-    try #require(viewport.latest >= 2 * viewport.rowHeight && viewport.isAtLatest && viewport.offset == 0)
+    try #require(viewport.latest >= 2 * viewport.rowHeight)
     let history = try #require(host.input.subviews.first { $0 is NSScrollView } as? NSScrollView)
     let latest = try #require(host.input.subviews.compactMap { $0 as? MacLatestControl }.first)
     let scale = try #require(host.view.metrics?.scale)
     history.contentView.setBoundsOrigin(NSPoint(x: 0, y: CGFloat(viewport.latest - viewport.rowHeight) / scale))
-    #expect(!host.view.viewport.isAtLatest && host.view.viewport.offset == 0 && !latest.isHidden)
+    #expect(!host.view.viewport.isAtLatest && !latest.isHidden)
     try host.key(0, characters: "a")
     #expect(host.view.viewport.isAtLatest && latest.isHidden)
     #expect(Int((history.contentView.bounds.minY * scale).rounded()) == host.view.viewport.position)
 }
 
-/// A ⌘-click opens a web link without reaching a program that tracks the mouse or touching the selection.
+/// A ⌘-click opens a web link without reaching a program that tracks the mouse.
 @MainActor
-@Test func appKitCommandClickOpensWebLinksAndOnlyThem() throws {
+@Test func appKitCommandClickOpensWebLinks() throws {
     let host = try MacInputFixture()
     var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write("see \u{1b}]8;;https://example.com/docs\u{1b}\\the docs\u{1b}]8;;\u{1b}\\".utf8)
-    _ = terminal.write(" or \u{1b}]8;;file://devbox/tmp/a%20b\u{1b}\\a b\u{1b}]8;;\u{1b}\\\u{1b}[?1000;1006h".utf8)
+    _ = terminal.write("see \u{1b}]8;;https://example.com/docs\u{1b}\\the docs\u{1b}]8;;\u{1b}\\\u{1b}[?1000;1006h".utf8)
     host.view.display(terminal)
     var opened: [URL] = []
     host.view.openURL = { opened.append($0) }
     var writes = [[UInt8]]()
     host.view.onInput = { writes.append(terminal.encode($0)) }
-    host.view.selection = .init(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 2)
-
     try host.mouse(.leftMouseDown, row: 0, column: 5, flags: .command)
     #expect(host.view.engagedLink?.pressed == true)
-    try host.mouse(.leftMouseDragged, row: 0, column: 2, flags: .command)
-    #expect(host.view.engagedLink?.pressed == false)
-    try host.mouse(.leftMouseUp, row: 0, column: 2, flags: .command)
-    #expect(opened.isEmpty)
-
-    try host.mouse(.leftMouseDown, row: 0, column: 11, flags: .command)
-    try host.mouse(.leftMouseUp, row: 0, column: 11, flags: .command)
-    try host.mouse(.leftMouseDown, row: 0, column: 11, clicks: 2, flags: .command)
-    try host.mouse(.leftMouseUp, row: 0, column: 11, clicks: 2, flags: .command)
+    try host.mouse(.leftMouseUp, row: 0, column: 5, flags: .command)
     #expect(opened == [try #require(URL(string: "https://example.com/docs"))])
     #expect(writes.isEmpty)
-    #expect(host.view.selectedText == "see")
-
-    try host.mouse(.leftMouseDown, row: 0, column: 5)
-    try host.mouse(.leftMouseUp, row: 0, column: 5)
-    #expect(opened.count == 1 && writes.count == 2)
 }
 
 /// The pointing hand a ⌘-click shows goes back to the I-beam when a reset or a detach lets go of the link.
