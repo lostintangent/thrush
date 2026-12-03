@@ -75,6 +75,9 @@ package struct RowBuilder {
     private var nextRow: UInt32 = 0
     private var keys: [GlyphKey] = []
     private var numbers: [GlyphKey: UInt32] = [:]
+    /// The numbers of glyphs that are one scalar, keyed as `glyph` packs them, so most cells find their glyph
+    /// without building its text.
+    private var scalarNumbers: [UInt64: UInt32] = [:]
     private var colors: Colors?
     private var metrics: GridMetrics?
     private var size: Terminal.Size?
@@ -94,6 +97,7 @@ package struct RowBuilder {
         built.removeAll()
         keys.removeAll()
         numbers.removeAll()
+        scalarNumbers.removeAll()
         colors = nil
     }
 
@@ -123,8 +127,8 @@ package struct RowBuilder {
         let columns = snapshot.size.columns
         let count = min(columns, metrics.size(width: width, height: height).columns)
         let drawn = metrics.rows(part: part, height: height).clamped(to: snapshot.rows.indices)
-        func mark(_ cell: Terminal.Cell, column: Int, in marks: RowLinks) -> LinkMark {
-            marks.mark(at: column, inProgramLink: cell.style.link != 0 && snapshot.link(for: cell.style) != nil)
+        func mark(_ style: Terminal.Style, column: Int, in marks: RowLinks) -> LinkMark {
+            marks.mark(at: column, inProgramLink: style.link != 0 && snapshot.link(for: style) != nil)
         }
         var next: [Key: Built] = [:]
         for y in drawn {
@@ -140,12 +144,13 @@ package struct RowBuilder {
                 continue
             }
             var quads = Quads(metrics: metrics)
+            quads.list.reserveCapacity(count)
             var column = 0
             while column < count {
-                let cell = row[column]
+                let cell = row.stored(at: column)
                 let span = column..<(column + max(1, cell.width))
-                add(cell, column: column, available: count - column, selected: range?.overlaps(span) == true,
-                    link: mark(cell, column: column, in: marks), to: &quads)
+                add(cell, of: row, column: column, available: count - column, selected: range?.overlaps(span) == true,
+                    link: mark(row.style(of: cell), column: column, in: marks), to: &quads)
                 column = span.upperBound
             }
             let id = nextRow
@@ -179,8 +184,9 @@ package struct RowBuilder {
                     quads.fill(x: right - edge, y: edge, width: edge, height: height - 2 * edge, paint: paint)
                 case .block:
                     let marks = links.indices.contains(snapshot.cursorRow) ? links[snapshot.cursorRow] : RowLinks()
-                    add(row[x], column: x, available: count - x, underCursor: true, selected: selected,
-                        link: mark(row[x], column: x, in: marks), to: &quads)
+                    let cell = row.stored(at: x)
+                    add(cell, of: row, column: x, available: count - x, underCursor: true, selected: selected,
+                        link: mark(row.style(of: cell), column: x, in: marks), to: &quads)
                 case .bar:
                     quads.fill(x: left, y: 0, width: min(thickness, right - left), height: height, paint: paint)
                 case .underline:
@@ -194,14 +200,15 @@ package struct RowBuilder {
     }
 
     /// A cell's quads: its background, its glyph, then the lines drawn with its text.
-    private mutating func add(_ cell: Terminal.Cell, column: Int, available: Int, underCursor: Bool = false,
-                              selected: Bool = false, link: LinkMark = .none, to quads: inout Quads) {
+    private mutating func add(_ cell: Terminal.StoredCell, of row: Terminal.Row, column: Int, available: Int,
+                              underCursor: Bool = false, selected: Bool = false, link: LinkMark = .none,
+                              to quads: inout Quads) {
         let metrics = quads.metrics
         let x = metrics.x(column)
         let columns = min(max(1, cell.width), available)
         let width = metrics.x(column + columns) - x
         let height = Float(metrics.rowHeightPixels)
-        let style = cell.style
+        let style = row.style(of: cell)
         var ink = Paint.token(style.foreground, default: Paint.foreground)
         var paper = Paint.token(style.background, default: Paint.background)
         if style.inverse { swap(&ink, &paper) }
@@ -218,16 +225,11 @@ package struct RowBuilder {
         guard !style.invisible, link != .lifted else { return }
         // The cell being edited stays legible, so the cursor holds its glyph steady.
         let effects = (style.dim ? Effect.dim : 0) | (style.blink && !underCursor ? Effect.blink : 0)
-        if !cell.text.isEmpty, cell.text != " " {
-            let key: GlyphKey = if let character = BoxDrawing.character(cell.text) {
-                .box(character, width: Int(width))
-            } else {
-                .text(cell.text, columns: max(1, cell.width), bold: style.bold, italic: style.italic)
-            }
+        if let glyph = glyph(cell, of: row, column: column, width: Int(width), style: style) {
             // One tile pixel per device pixel, even when cumulative snapping leaves this cell a pixel narrower
             // than its tile.
-            quads.append(Quad(x: x, y: 0, width: min(width, Float(key.width(in: metrics))), height: height, paint: ink,
-                              material: Material.glyph, effects: effects, glyph: number(key)))
+            quads.append(Quad(x: x, y: 0, width: min(width, Float(keys[Int(glyph)].width(in: metrics))), height: height,
+                              paint: ink, material: Material.glyph, effects: effects, glyph: glyph))
         }
         let line = metrics.decorations
         switch engaged ? .single : style.underline {
@@ -252,6 +254,28 @@ package struct RowBuilder {
             quads.fill(x: x, y: line.strikethrough, width: width, height: line.thickness, paint: ink, effects: effects)
         }
         if style.overline { quads.fill(x: x, y: line.overline, width: width, height: line.thickness, paint: ink, effects: effects) }
+    }
+
+    /// The number of the glyph a cell `width` pixels wide shows, or nil when it shows none.
+    private mutating func glyph(_ cell: Terminal.StoredCell, of row: Terminal.Row, column: Int, width: Int,
+                                style: Terminal.Style) -> UInt32? {
+        let scalar = cell.scalar, columns = max(1, cell.width)
+        guard scalar != 0 else { return nil }
+        if !row.clusters.isEmpty, let text = row.clusters[column] {
+            return number(.text(text, columns: columns, bold: style.bold, italic: style.italic))
+        }
+        guard scalar != 0x20 else { return nil }
+        // The scalar takes the low 21 bits. Text adds its columns, bold and italic above them, and a box character
+        // its width in pixels from bit 32.
+        let box = BoxDrawing.scalars.contains(scalar)
+        let key = UInt64(scalar) | (box ? UInt64(width) << 32
+            : UInt64(columns) << 21 | (style.bold ? 1 << 23 : 0) | (style.italic ? 1 << 24 : 0))
+        if let number = scalarNumbers[key] { return number }
+        let character = Unicode.Scalar(scalar)!
+        let number = number(box ? .box(character, width: width)
+            : .text(String(character), columns: columns, bold: style.bold, italic: style.italic))
+        scalarNumbers[key] = number
+        return number
     }
 
     private mutating func number(_ key: GlyphKey) -> UInt32 {

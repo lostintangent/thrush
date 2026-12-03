@@ -85,6 +85,16 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     #expect(sharper.glyphs == 0..<4 && sharper.colors != nil && sharper.rowsBuilt == 1)
 }
 
+@Test func aClusterTakesOneGlyphForItsWholeText() {
+    var terminal = Terminal(size: .init(columns: 4, rows: 1))
+    _ = terminal.write("e\u{301} \u{301}e".utf8)
+    var builder = RowBuilder()
+    let drawing = draw(&builder, terminal)
+    #expect(drawing.glyphs.map(builder.key) == [.text("e\u{301}", columns: 1, bold: false, italic: false),
+                                                .text(" \u{301}", columns: 1, bold: false, italic: false),
+                                                .text("e", columns: 1, bold: false, italic: false)])
+}
+
 @Test func boxCharactersBecomeWholePixelFillsOrOneStrokeWhereTheirLinesCross() {
     let box = BoxDrawing(light: 2)
     for height in [16, 17, 33] {

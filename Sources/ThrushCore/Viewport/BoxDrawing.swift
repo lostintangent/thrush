@@ -31,14 +31,8 @@ package struct BoxDrawing {
         case arc(x1: Double, y1: Double, x2: Double, y2: Double, radius: Double)
     }
 
-    /// The box-drawing character a cell's text holds, if it holds just one. Each is three UTF-8 bytes starting with
-    /// E2, so other text leaves at its length or first byte.
-    package static func character(_ text: String) -> Unicode.Scalar? {
-        let bytes = text.utf8
-        guard bytes.count == 3, bytes.first == 0xE2, let scalar = text.unicodeScalars.first,
-              (0x2500...0x259F).contains(scalar.value) else { return nil }
-        return scalar
-    }
+    /// The scalars of the characters drawn here.
+    package static let scalars: ClosedRange<UInt32> = 0x2500...0x259F
 
     /// The shapes that draw `character` in a cell `width` × `height` pixels.
     package func shapes(_ character: Unicode.Scalar, width: Int, height: Int) -> [Shape] {
