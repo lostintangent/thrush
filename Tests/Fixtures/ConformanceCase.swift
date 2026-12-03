@@ -31,7 +31,7 @@ package struct ConformanceCase: Decodable, Sendable {
     /// The reference's checkpoints, in step order, ending with `end`.
     var expected: [Checkpoint]?
 
-    /// Replays the steps through ThrushCore and records the same checkpoints the reference recorded.
+    /// Runs the steps through ThrushCore and records the same checkpoints the reference recorded.
     /// A frame can draw after any step, so each step also draws the screen the way the renderer does.
     package func run() -> [Checkpoint] {
         var terminal = Terminal(size: Terminal.Size(columns: size[0], rows: size[1]), palette: thrushPalette)

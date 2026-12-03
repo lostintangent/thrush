@@ -30,7 +30,7 @@ bun Tests/Fixtures/reference/generate.mjs codex-session
 
 ## Record another live session
 
-Run the following only to collect a fresh provider response. It uses an authorized Codex login and a native CLI with the exact recorded version. The fresh response, read boundaries and timings can vary. The existing capture provides deterministic replay.
+Run the following only to collect a fresh provider response. It uses an authorized Codex login and a native CLI with the exact recorded version. The fresh response, read boundaries and timings can vary. The existing capture plays the same way every time.
 
 ```sh
 python3 Tests/Fixtures/reference/workflows/codex-capture.py --codex-bin /path/to/native/codex --output /tmp/codex-session.capture.json

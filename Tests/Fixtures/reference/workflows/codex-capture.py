@@ -51,7 +51,7 @@ def mark_split_paint(events, columns, rows):
     marked = False
     for event, state in zip(reads, states):
         if state["reply"] != event.get("reply", ""):
-            raise ValueError("The live terminal reply disagrees with the replay")
+            raise ValueError("The live terminal reply disagrees with the recording played through the reference")
         if marked or state["synchronizedOutput"] == pending:
             continue
         if event.get("checkpoint") and not event["name"].startswith("Synchronized Codex repaint "):

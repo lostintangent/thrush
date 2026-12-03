@@ -120,7 +120,7 @@ class Session:
 
     def input(self, name, data, kind=None, value=None, modifiers=()):
         """Records and sends keys. A `kind` such as text, key or paste records the action they encode, with
-        its value, for a recording a native client replays."""
+        its value, for a recording a native client plays."""
         data = data.encode() if isinstance(data, str) else data
         fields = dict(input=encoded(data))
         if kind:

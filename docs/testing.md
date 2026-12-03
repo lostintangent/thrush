@@ -19,7 +19,7 @@ Run everything from the repository root with the full Xcode toolchain, `export D
 `swift test` runs three targets on the Mac. The two core targets test the same emulator and differ in who writes the expected state. A person writes it in `ThrushCoreTests`, and the reference writes it in `ThrushConformanceTests`.
 
 - `ThrushCoreTests` writes bytes to the emulator and checks its screen, cursor, modes, history and replies by hand. It holds what the reference can't witness, such as Thrush's own keyboard, pasteboard and replay behavior and how often the screen changes. A recording must reach the same state at every checkpoint whether it arrives whole, byte by byte or in its recorded chunks.
-- `ThrushConformanceTests` replays every [conformance case](../Tests/Fixtures/reference/conformance/README.md), from each control function to real programs and seeded random streams, through ThrushCore and compares the complete state with the reference's, showing both grids side by side when they differ.
+- `ThrushConformanceTests` runs every [conformance case](../Tests/Fixtures/reference/conformance/README.md), from each control function to real programs and seeded random streams, through ThrushCore and compares the complete state with the reference's, showing both grids side by side when they differ.
 - `ThrushTests` covers the session and its transports, the Metal renderer and the AppKit view.
 
 `scripts/test-ios.sh` runs the UIKit, Metal and recorded workflow tests on an iOS 27.2 simulator, the one whose UDID you pass or an iPhone Duo named "Thrush tests" that it creates when needed. It builds the package sources, shader and recordings in an isolated test scheme and keeps the Xcode result under `.build/ios/$udid/Logs/Test`.

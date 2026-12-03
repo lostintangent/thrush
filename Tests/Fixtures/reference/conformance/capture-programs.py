@@ -3,7 +3,7 @@
 Each scenario drives one program the way a person would, in a fresh home directory with an
 xterm-256color terminal environment. The pinned reference reads every byte as it arrives and answers
 the program's queries, so a recording follows the replies a terminal would send. Recordings land in
-programs/<name>.capture.json, and harness.mjs replays them through the reference and ThrushCore.
+programs/<name>.capture.json, and harness.mjs plays them through the reference and ThrushCore.
 
     python3 Tests/Fixtures/reference/conformance/capture-programs.py [--only NAME ...]
 

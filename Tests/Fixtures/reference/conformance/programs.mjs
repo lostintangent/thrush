@@ -2,7 +2,7 @@
 //
 // Captures come from the recordings (shell, Vim, Codex, Clang) and from `programs/`, which
 // `capture-programs.py` records for pagers, editors, multiplexers and system monitors. Only output and
-// resizes matter here. Input events are the keys that produced the output and replay through the PTY echo.
+// resizes matter here. Input events are the keys that produced the output, which already carries their echo.
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 

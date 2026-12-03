@@ -1,4 +1,4 @@
-// ThrushCore's side of the harness: one long-lived ConformanceRunner process that replays cases.
+// ThrushCore's side of the harness: one long-lived ConformanceRunner process that runs cases.
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { withEnd } from './state.mjs';

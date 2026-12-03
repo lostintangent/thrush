@@ -219,7 +219,7 @@ async function editorFrames(columns: number, rows: number, appearance: Appearanc
     const resize = events.findIndex(event => event.resize?.columns === layout.columns && event.resize.rows === layout.rows);
     if (resize < 0) throw Error("Missing recorded editor resize to " + layout.columns + " × " + layout.rows);
     // At smaller grids, use the PTY's complete post-resize repaint in the alternate
-    // screen. Replaying the 80-column edit before it would wrap using the wrong geometry.
+    // screen. Playing the 80-column edit before it would wrap using the wrong geometry.
     return [encode(esc + "?1049h"), ...recording(layout.checkpoint, events.slice(resize + 1))];
 }
 

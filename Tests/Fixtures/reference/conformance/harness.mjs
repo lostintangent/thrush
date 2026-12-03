@@ -1,5 +1,5 @@
-// The conformance harness. It replays every case through the pinned reference emulator and writes the
-// cases the Swift tests replay through ThrushCore. Given a built ConformanceRunner, it also lists the
+// The conformance harness. It runs every case through the pinned reference emulator and writes the
+// cases the Swift tests run through ThrushCore. Given a built ConformanceRunner, it also lists the
 // cases Thrush doesn't match, as known gaps and reference defects, which the Swift tests then hold it to.
 //
 //   bun Tests/Fixtures/reference/conformance/harness.mjs --thrush .build/release/ConformanceRunner
@@ -40,7 +40,7 @@ for (const [corpus, cases] of Object.entries(corpora)) {
 const started = performance.now();
 const runs = Object.fromEntries(Object.entries(corpora).map(([corpus, cases]) =>
   [corpus, cases.map(testCase => ({ testCase, ...reference.run(testCase, { observe: true }) }))]));
-log(`Reference replayed ${count(runs)} cases in ${seconds(started)}`);
+log(`Reference ran ${count(runs)} cases in ${seconds(started)}`);
 
 // 2. Coverage: every handler the reference registers must be reached by some function case.
 const reached = new Set(runs.functions.flatMap(run => [...run.identities]));
@@ -67,7 +67,7 @@ if (options.thrush) {
       results[corpus].push({ ...run, ...result, failing: Boolean(result.crashed || result.differences.length) });
     }
   }
-  log(`Thrush replayed the same cases in ${seconds(started)}`);
+  log(`Thrush ran the same cases in ${seconds(started)}`);
 
   // A gap's reason is written by hand, and marks it as a choice rather than work still to do.
   const listedGaps = existsSync(files.gaps) ? JSON.parse(readFileSync(files.gaps, 'utf8')) : {};

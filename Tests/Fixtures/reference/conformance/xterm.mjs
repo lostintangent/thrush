@@ -1,4 +1,4 @@
-// The conformance view of the pinned reference: cases replay through it, and every checkpoint reads
+// The conformance view of the pinned reference: cases run through it, and every checkpoint reads
 // its state the same way. See ../reference.mjs for the reference itself.
 import { setFocus, terminal } from '../reference.mjs';
 import { withEnd } from './state.mjs';

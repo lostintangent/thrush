@@ -12,7 +12,7 @@ At startup, each recorded Vim issues two cursor reports and a secondary device-a
 
 ## Bash line edits and formatted output
 
-The `bash-display` [program case](../conformance/README.md) replays `bash-display.capture.json`. It was recorded on a 16 × 25 PTY with GNU Bash 5.3.9, `TERM=xterm-256color`, a fresh home and Readline’s Emacs bindings. On two fresh prompts the recorder types `abcdef` and presses Ctrl-B three times. Each Ctrl-B produces one backspace on the PTY. Bash then emits a delete-character sequence for Ctrl-D and an insert-character sequence followed by `X` for the typed insertion. Ctrl-C cancels each edited command.
+The `bash-display` [program case](../conformance/README.md) plays `bash-display.capture.json`. It was recorded on a 16 × 25 PTY with GNU Bash 5.3.9, `TERM=xterm-256color`, a fresh home and Readline’s Emacs bindings. On two fresh prompts the recorder types `abcdef` and presses Ctrl-B three times. Each Ctrl-B produces one backspace on the PTY. Bash then emits a delete-character sequence for Ctrl-D and an insert-character sequence followed by `X` for the typed insertion. Ctrl-C cancels each edited command.
 
 | Checkpoint | PTY output bytes | xterm visible row | Cursor (row, column), zero-based |
 | --- | --- | --- | --- |

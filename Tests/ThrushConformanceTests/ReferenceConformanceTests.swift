@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import ThrushFixtures
 
-// Each generated case replays through ThrushCore and must reach every checkpoint the reference emulator reached.
+// Each generated case runs through ThrushCore and must reach every checkpoint the reference emulator reached.
 // Regenerate the cases and lists with `scripts/sync-conformance.sh --write`.
 
 extension ConformanceCase: CustomTestStringConvertible {

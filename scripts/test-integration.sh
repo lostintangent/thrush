@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs the integration tests. The Swift client meets Bun peers for its first bytes and its connection
-# lifecycle, replays the recorded shell, Vim and Codex workflows, and drives the standalone server's real
+# lifecycle, plays the recorded shell, Vim and Codex workflows, and drives the standalone server's real
 # shells. The sample, a separate package that depends only on the public Thrush product, builds for Mac,
 # iPhone Simulator and iPhone. Name parts to run only those.
 #   scripts/test-integration.sh [websocket] [workflows] [pty] [sample]

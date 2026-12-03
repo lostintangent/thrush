@@ -12,7 +12,7 @@ bun install --cwd Tests/Fixtures/reference --frozen-lockfile
 
 Run `bun Tests/Fixtures/reference/generate-widths.mjs` to regenerate the core's Unicode 11 cell-width data. The generator queries the pinned provider for each code point and groups the observed zero- and double-width intervals. Thrush looks up these observations with its own Swift code.
 
-Every recorder runs its program through one PTY session in [capture.py](capture.py), which records each read, key and window change in order. As the program runs, [replies.mjs](replies.mjs) answers its queries the way the reference does, so the recording follows the replies a terminal sends. [generate.mjs](generate.mjs) replays each capture through the reference and writes its recording to `Tests/Fixtures/recordings`, with the expected screen at every checkpoint. With no arguments it rebuilds every recording, and names such as `vim-edit` or `phone/vim-resume` select some.
+Every recorder runs its program through one PTY session in [capture.py](capture.py), which records each read, key and window change in order. As the program runs, [replies.mjs](replies.mjs) answers its queries the way the reference does, so the recording follows the replies a terminal sends. [generate.mjs](generate.mjs) plays each capture through the reference and writes its recording to `Tests/Fixtures/recordings`, with the expected screen at every checkpoint. With no arguments it rebuilds every recording, and names such as `vim-edit` or `phone/vim-resume` select some.
 
 The numbered compiler log and the interactive Vim session retain their actual PTY bytes and resize events. [Shell and Vim recordings](shell-and-vim/README.md)
 
@@ -22,4 +22,4 @@ The three interactive workflow recordings include a soft-wrapped shell copy, an 
 
 ## Conformance
 
-The conformance harness replays every control function, these recordings, more real programs and seeded random streams through the reference and ThrushCore, and compares their complete state. [Conformance harness](conformance/README.md)
+The conformance harness runs every control function, these recordings, more real programs and seeded random streams through the reference and ThrushCore, and compares their complete state. [Conformance harness](conformance/README.md)

@@ -74,7 +74,7 @@ async function check() {
   let points = 0, failed = 0;
   for (const [index, testCase] of cases.entries()) {
     const result = results[index];
-    assert(!result.crashed, `ThrushCore crashed replaying ${testCase.program ?? testCase.name}: ${result.crashed}`);
+    assert(!result.crashed, `ThrushCore crashed running ${testCase.program ?? testCase.name}: ${result.crashed}`);
     points += result.points;
     for (const [side, groups] of Object.entries(result.divergent ?? {})) {
       for (const { 'after steps': steps, at, differences } of groups) {
