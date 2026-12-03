@@ -207,7 +207,7 @@ func draw(handle: Int32, focused: Bool, time: Double, blinksCursor: Bool, reduce
 @_expose(wasm, "thrush_next_draw")
 func nextDraw(handle: Int32, time: Double) -> Double {
     guard let view = views[Int(handle)] else { return .nan }
-    let next = min(view.rows.nextDraw(after: time) ?? .infinity, view.gate.deadline ?? .infinity)
+    let next = min(view.viewport.rows.nextDraw(after: time) ?? .infinity, view.gate.deadline ?? .infinity)
     return next.isFinite ? max(0, next - time) : .nan
 }
 
@@ -215,7 +215,7 @@ func nextDraw(handle: Int32, time: Double) -> Double {
 /// hidden, so the view draws again at once.
 @_expose(wasm, "thrush_restart_cursor_blink")
 func restartCursorBlink(handle: Int32, time: Double) -> Int32 {
-    views[Int(handle)]?.rows.restartCursorBlink(at: time) == true ? 1 : 0
+    views[Int(handle)]?.viewport.rows.restartCursorBlink(at: time) == true ? 1 : 0
 }
 
 /// Starts over with a blank terminal for a replay or a new shell, which keeps the app's theme, its focus and the
@@ -232,7 +232,7 @@ func reset(handle: Int32) {
 /// starts over.
 @_expose(wasm, "thrush_reset_rows")
 func resetRows(handle: Int32) {
-    views[Int(handle)]?.rows.reset()
+    views[Int(handle)]?.viewport.rows.reset()
 }
 
 // MARK: Scrolling
@@ -266,11 +266,9 @@ func scrollToLatest(handle: Int32) {
     views[Int(handle)]?.viewport.scrollToLatest()
 }
 
-/// The viewport onto a terminal's lines, and what its rows draw with the metrics and theme a browser gives.
-/// It takes the rows the position shows as the Mac view does, until the viewport draws them itself.
+/// The viewport onto a terminal's lines, which draws them with the metrics and theme a browser gives.
 private final class View {
     var viewport = Viewport()
-    var rows = RowBuilder()
     /// Starts active, since the browser asks for a drawing only while the page shows.
     var gate = SynchronizedOutputGate()
     var metrics: GridMetrics?
@@ -297,11 +295,10 @@ private final class View {
         if let shown { viewport.display(shown.snapshot) }
     }
 
-    /// Shows another terminal's content, dropping whatever the gate held and every row built for the last.
+    /// Shows another terminal's content, dropping whatever the gate held.
     func replace(_ snapshot: Terminal.Snapshot) {
         generation = snapshot.generation
         gate.reset()
-        rows.reset()
         viewport.replace(snapshot)
     }
 
@@ -321,17 +318,11 @@ private final class View {
     /// step count, then each step as 0 to move or 1 to draw a line to x and y, or 2 for an arc's x1, y1, x2, y2
     /// and radius, all floats.
     func draw(focused: Bool, at time: Double, blinksCursor: Bool, reducesMotion: Bool) -> [UInt32] {
-        guard let source = viewport.source, let metrics else { return [] }
-        let (offset, part) = (viewport.offset, viewport.part)
-        var snapshot = source
-        if offset > 0 {
-            // Rows above the screen push its last rows down, so the drawing takes as many more as cross the canvas.
-            let reach = metrics.rows(part: part, height: height).upperBound
-            snapshot = source.viewport(rowsFromBottom: offset, below: min(offset, max(0, reach - source.size.rows)))
-        }
-        let drawing = rows.draw(snapshot, width: width, height: height, metrics: metrics, theme: theme, part: part,
-                                selection: viewport.selection?.shifted(by: -viewport.top), focused: focused,
-                                at: time, blinksCursor: blinksCursor, reducesMotion: reducesMotion)
+        guard let metrics,
+              let drawing = viewport.draw(width: width, height: height, theme: theme,
+                                          focused: focused, at: time, blinksCursor: blinksCursor,
+                                          reducesMotion: reducesMotion)
+        else { return [] }
         var words: [UInt32] = []
         words.reserveCapacity(16 + drawing.rows.count * 3)
         let flags = (drawing.colors == nil ? 0 : 1) | (drawing.cursor == nil ? 0 : 2) | (drawing.blinks ? 4 : 0)
@@ -355,7 +346,7 @@ private final class View {
         append(drawing.cursor?.quads ?? [])
         let box = BoxDrawing(light: metrics.boxStrokePixels)
         for number in drawing.glyphs {
-            let key = rows.key(number)
+            let key = viewport.rows.key(number)
             switch key {
             case .text(let text, let columns, let bold, let italic):
                 let bytes = Array(text.utf8), start = words.count + 4
