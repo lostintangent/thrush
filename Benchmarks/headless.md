@@ -73,7 +73,7 @@ Before any timing, a fresh terminal resumes from each replay and must match the 
 
 ## Drawing a screen
 
-Every renderer draws the rows ThrushCore builds. [Rendering](../docs/rendering.md#row-buffers) explains them. The runner draws a 200 × 60 screen of source code, listings and links in every style a program sets, with wide characters, emoji and box drawing, at 2× scale. A cold drawing builds every row and numbers every glyph, as after a resize or a new font. A warm drawing finds nothing changed, as when the cursor blinks, so it only lists the rows the renderer kept. Each pass must build every row and then none, and every row must reach the last column.
+Every renderer draws the rows ThrushCore builds. [Rendering](../docs/rendering.md#row-buffers) explains them. The runner draws a 200 × 60 screen of source code, listings and links in every style a program sets, with wide characters, emoji and box drawing, at 2× scale. It also draws a 200 × 60 build log through a viewport, as every view draws, with 150 plain URLs to find, one of them across each line's soft wrap. A cold drawing builds every row and numbers every glyph, as after a resize or a new font, and for the log it first finds the URLs. A warm drawing finds nothing changed, as when the cursor blinks, so it only lists the rows the renderer kept. Each pass must build every row and then none, every row of the styled screen must reach the last column, and the log must find all its URLs.
 
 The table gives p50 and p95 over 25 passes after three warmups, and the fewest instructions a cold drawing retired. These come from `ce52dfd` on the Mac above with a one-minute load near 17, so the times are rough, and the instructions aren't. The revision before it took 0.885 ms and 12.7 million instructions for a cold drawing, when every cell built a string and every glyph hashed one.
 
@@ -83,7 +83,7 @@ The table gives p50 and p95 over 25 passes after three warmups, and the fewest i
 
 ## Run the benchmark
 
-From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or the styled screen's drawing doesn't build every row once and then none.
+From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL.
 
 To record a result, build the Release executable once and collect five consecutive runs.
 

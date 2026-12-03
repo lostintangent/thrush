@@ -87,10 +87,14 @@ package struct GridMetrics: Equatable {
     /// The rows that cross the clip while each sits `part` pixels above its place, including one partly
     /// in the strip under the last whole one.
     package func rows(part: Int, height: Int) -> Range<Int> {
-        let clip = clip(height: height).count
+        Self.rows(part: part, clip: clip(height: height).count, rowHeight: rowHeightPixels)
+    }
+
+    /// The rows that cross a clip `clip` pixels tall, as ``rows(part:height:)`` counts them.
+    package static func rows(part: Int, clip: Int, rowHeight: Int) -> Range<Int> {
         guard clip > 0 else { return 0..<0 }
-        let first = max(0, part / rowHeightPixels)
-        let last = (clip + part + rowHeightPixels - 1) / rowHeightPixels
+        let first = max(0, part / rowHeight)
+        let last = (clip + part + rowHeight - 1) / rowHeight
         return first..<max(first, last)
     }
 

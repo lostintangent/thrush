@@ -46,10 +46,12 @@ private struct Pixels {
 }
 
 @MainActor
-private struct OffscreenTerminal {
+private final class OffscreenTerminal {
     let device: any MTLDevice
     let renderer: MetalRenderer
     let view: TerminalMetalView
+    /// What the view's viewport keeps for its renderer.
+    var rows = RowBuilder()
 
     init() async throws {
         device = try #require(MTLCreateSystemDefaultDevice())
@@ -77,10 +79,15 @@ private struct OffscreenTerminal {
         attachment.clearColor = background.map {
             MTLClearColor(red: Double($0.red) / 255, green: Double($0.green) / 255, blue: Double($0.blue) / 255, alpha: 1)
         } ?? view.clearColor
-        let frame = try renderer.encode(snapshot: snapshot, metrics: metrics, theme: view.resolvedTheme,
-                                        pass: pass, part: part, selection: selection, links: links,
-                                        showsCursor: showsCursor, focused: focused, time: time,
-                                        blinksCursor: blinksCursor, reducesMotion: reducesMotion)
+        if renderer.startedOver { rows.reset() }
+        // Like the viewport, a frame with nothing to show stops the blinks.
+        if snapshot == nil { rows.stopBlinking() }
+        let drawing = snapshot.map {
+            rows.draw($0, width: width, height: height, metrics: metrics, theme: view.resolvedTheme, part: part,
+                      selection: selection, links: links, showsCursor: showsCursor, focused: focused, at: time,
+                      blinksCursor: blinksCursor, reducesMotion: reducesMotion)
+        }
+        let frame = try renderer.encode(drawing, keys: rows.key, metrics: metrics, pass: pass)
 
         let size = width * height * 4
         let memory = try #require(device.makeBuffer(length: size, options: .storageModeShared))

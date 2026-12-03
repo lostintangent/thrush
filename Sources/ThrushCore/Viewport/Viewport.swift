@@ -14,7 +14,9 @@ package struct Viewport {
         }
     }
 
-    package private(set) var source: Terminal.Snapshot?
+    package private(set) var source: Terminal.Snapshot? {
+        didSet { (taken, found) = (nil, nil) }
+    }
     /// The height at the canvas's bottom that something covers. The grid is the rows that fit above it.
     package private(set) var inset = 0
     /// Where the grid's top sits, from the content's top.
@@ -35,9 +37,22 @@ package struct Viewport {
     private var unpassed = 0
     /// The selected cells, in absolute rows so the selection stays on its text.
     package var selection: Selection?
+    /// The link the drawing shows engaged. Input sets it while the link modifier is held over a link or one is pressed.
+    package var engagedLink: EngagedLink?
+    /// What each row draws, which keeps the rows a renderer already has.
+    package var rows = RowBuilder()
+    /// Whether the platform opens a link. A found URL has no program's link to copy, so one the platform won't
+    /// open isn't a link at all.
+    let opens: (Terminal.Link) -> Bool
+    var finder = LinkFinder()
+    /// The rows last taken from the content, while the position sits above the screen.
+    var taken: (offset: Int, below: Int, rows: Terminal.Snapshot)?
+    /// The URLs last found in the shown rows.
+    var found: (top: Int, count: Int, links: [LinkFinder.Found])?
 
-    package init(lifts: Bool = false) {
+    package init(lifts: Bool = false, opens: @escaping (Terminal.Link) -> Bool = { _ in true }) {
         self.lifts = lifts
+        self.opens = opens
     }
 
     package var historyCount: Int { source?.history.count ?? 0 }
@@ -75,6 +90,8 @@ package struct Viewport {
     package var part: Int { position < restTop ? position % rowHeight : 0 }
     /// The first drawn row, in absolute rows.
     package var top: Int { historyCount - offset }
+    /// How many rows the drawing takes from its first: each that crosses the canvas less its padding.
+    var reach: Int { GridMetrics.rows(part: part, clip: max(0, height - 2 * padding), rowHeight: rowHeight).upperBound }
 
     /// Where a scroll can move the position: the content down to the latest, or while the program takes
     /// scrolling the latest alone, where the whole screen shows.
@@ -85,10 +102,13 @@ package struct Viewport {
 
     // MARK: Changes
 
-    /// Another terminal replaces the content. The canvas and the inset stay.
+    /// Another terminal replaces the content. The canvas and the inset stay. Row generations count within one
+    /// terminal, so the next drawing builds every row and the links are read again.
     package mutating func reset() {
-        var next = Viewport(lifts: lifts)
+        var next = Viewport(lifts: lifts, opens: opens)
         (next.height, next.rowHeight, next.padding, next.inset) = (height, rowHeight, padding, inset)
+        next.rows = rows
+        next.rows.reset()
         self = next
     }
 
@@ -132,6 +152,8 @@ package struct Viewport {
     }
 
     package mutating func replace(_ next: Terminal.Snapshot, keepingPreviousShell: Bool = false) {
+        // The next terminal's row generations count on their own, so its rows could match ones built here.
+        rows.reset()
         if keepingPreviousShell {
             // The previous shell's rows keep their positions in history, including identical prompts.
             display(next)

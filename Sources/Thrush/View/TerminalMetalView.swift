@@ -169,17 +169,16 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     var inputAvailability: InputAvailability = .live
     var lastPointer: Terminal.Input.Pointer?
     var capturedButtons: Set<Terminal.Input.Pointer.Button> = []
-    /// Reads plain text for URLs, keeping what it found in lines that haven't changed.
-    var finder = LinkFinder()
-    /// The links found in the displayed snapshot's text, read when something first asks for them.
-    var found: [LinkFinder.Found]?
     /// The link the renderer draws engaged. Input sets it while ⌘ is held over a link or one is pressed.
-    var engagedLink: EngagedLink? {
-        didSet {
-            guard engagedLink != oldValue else { return }
+    var engagedLink: Viewport.EngagedLink? {
+        get { viewport.engagedLink }
+        set {
+            let old = viewport.engagedLink
+            guard newValue != old else { return }
+            viewport.engagedLink = newValue
             #if os(iOS)
             // A lifted link's cells come back in the transaction that takes its copy away.
-            if oldValue?.lifted == true { nextFramePresentsWithTransaction = true }
+            if old?.lifted == true { nextFramePresentsWithTransaction = true }
             #endif
             invalidateFrame()
         }
@@ -341,16 +340,17 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         }
     }
     #if os(iOS)
-    package private(set) var viewport = Viewport(lifts: true)
+    package private(set) var viewport = Viewport(lifts: true, opens: { $0.openableURL != nil })
     /// The terminal's move that waits for the frame drawing the rows it belongs to.
     private var pendingLift: CGFloat?
     #else
-    package private(set) var viewport = Viewport()
+    package private(set) var viewport = Viewport(opens: { $0.openableURL != nil })
     #endif
-    /// The part the shown rows were taken with: how many pixels every row sits above its place in the grid, so
-    /// the view can rest between rows. Drawing and hit testing both take it, so the cells under a touch are the
-    /// ones drawn there.
-    private(set) var drawnPart = 0
+    /// The rows the drawing shows. Drawing and hit testing both take them with the viewport's part, so the cells
+    /// under a touch are the ones drawn there.
+    package var snapshot: Terminal.Snapshot? { viewport.shown }
+    /// The URLs found in the shown rows' text that Foundation would open.
+    var foundLinks: [LinkFinder.Found] { viewport.foundLinks }
 
     /// Changes the viewport, then shows where the change leaves the position. The platforms also follow a scroll's
     /// start and end.
@@ -363,7 +363,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         let rowsChanged = shown.0 != viewport.offset || shown.1 != viewport.part
         // Away from the screen's top, a new canvas height crosses other rows below the offset.
         let redraws = rowsChanged || viewport.offset > 0 && shown.4 != viewport.height
-        if redraws { showPosition() }
         #if os(iOS)
         showLift(withRows: rowsChanged)
         if !shown.3 && viewport.isScrolling { releaseLiftHold(force: true) }
@@ -371,20 +370,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         refreshInteraction()
         if redraws { invalidateFrame() }
         return result
-    }
-
-    /// Takes the rows the drawing shows from the content, and how far into the first one it starts. Rows above the
-    /// screen push its last rows down, so the drawing takes as many more as cross the canvas, down to the screen's
-    /// last. The canvas, not the terminal's bounds, which a turn holds at the old grid.
-    private func showPosition() {
-        let (offset, part) = (viewport.offset, viewport.part)
-        if let source = viewport.source, offset > 0, let metrics {
-            let reach = metrics.rows(part: part, height: viewport.height).upperBound
-            snapshot = source.viewport(rowsFromBottom: offset, below: min(offset, max(0, reach - source.size.rows)))
-        } else {
-            snapshot = viewport.source
-        }
-        drawnPart = part
     }
 
     #if os(iOS)
@@ -431,15 +416,13 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     // MARK: - Taking snapshots
 
-    package private(set) var snapshot: Terminal.Snapshot? {
-        didSet {
-            found = nil
-            let colors = snapshot?.programColors ?? .init()
-            guard colors != programColors else { return }
-            let background = color(.background)
-            programColors = colors
-            if color(.background) != background { backgroundChanged() }
-        }
+    /// Follows the colors the displayed program set over the theme.
+    private func showProgramColors() {
+        let colors = viewport.source?.programColors ?? .init()
+        guard colors != programColors else { return }
+        let background = color(.background)
+        programColors = colors
+        if color(.background) != background { backgroundChanged() }
     }
     /// When the first bytes the next frame draws arrived, like an ``Output``'s receipt. A submission clears it.
     private(set) var received: Double?
@@ -493,7 +476,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #if os(macOS)
         macInput.invalidateAccessibleText()
         #endif
-        renderer?.discardGeometry()
         forgetPointer()
         updateDisplayedFrame(receivedAt: receivedAt)
     }
@@ -542,7 +524,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     /// Shows the viewport's new content, keeping the receipt of the earliest output not yet drawn.
     private func updateDisplayedFrame(receivedAt: CFTimeInterval?) {
-        showPosition()
+        showProgramColors()
         #if os(iOS)
         showLift(withRows: true)
         #endif
@@ -580,15 +562,16 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         clearLiftHold()
         heldGrid = nil
         #endif
+        // Before the viewport forgets it, so a lifted link's cells come back in their transaction.
+        engagedLink = nil
         viewport.reset()
-        showPosition()
+        showProgramColors()
         #if os(iOS)
         showLift(withRows: true)
         #endif
         cancelPendingInput()
         refreshInteraction()
         received = nil
-        renderer?.discardGeometry()
         invalidateFrame()
     }
 
@@ -756,7 +739,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             #if os(iOS)
             releaseLiftHold(force: true)
             #endif
-            renderer?.stopBlinking()
+            viewport.rows.stopBlinking()
             framePacer.stop()
             // No end event reaches a view outside a window.
             if viewport.isScrolling { updateViewport { $0.endScroll() } }
@@ -782,7 +765,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             #if os(iOS)
             releaseLiftHold(force: true)
             #endif
-            renderer?.stopBlinking()
+            viewport.rows.stopBlinking()
             framePacer.stop()
             releaseDrawables()
         }
@@ -830,31 +813,18 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     /// Shows a blinking cursor and starts its blink again, as a keystroke does.
     func restartCursorBlink() {
-        guard active, window != nil, let renderer else { return }
+        guard active, window != nil else { return }
         let now = framePacer.frameTime
-        if renderer.restartCursorBlink(at: now) {
+        if viewport.rows.restartCursorBlink(at: now) {
             invalidateFrame()
         } else if !framePacer.changing {
             // The next switch comes later, and a wake for the old one would draw an unchanged frame.
-            framePacer.nextDraw = renderer.nextDraw(after: now)
+            framePacer.nextDraw = viewport.rows.nextDraw(after: now)
         }
     }
 
     /// Schedules a new frame when MetalKit changes the drawable size.
     package func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { invalidateFrame() }
-
-    /// The rows and selection the next frame draws, including any rows held around the grid.
-    var drawnContent: (Terminal.Snapshot?, Selection?) {
-        #if os(iOS)
-        let around = heldRowsAround
-        if around > 0, let source = viewport.source, let snapshot {
-            let below = snapshot.rows.count - snapshot.size.rows
-            return (source.viewport(rowsFromBottom: viewport.offset, above: around, below: around + below),
-                    selection?.shifted(by: around))
-        }
-        #endif
-        return (snapshot, selection)
-    }
 
     /// Submits the pending terminal frame when MetalKit asks the view to draw.
     package func draw(in view: MTKView) {
@@ -881,17 +851,22 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #endif
         prepareRenderer()
         guard let renderer, let metrics, drawableSize.width > 0, drawableSize.height > 0,
-              let pass = currentRenderPassDescriptor, let drawable = currentDrawable else { return }
+              let pass = currentRenderPassDescriptor, let target = pass.colorAttachments[0].texture,
+              let drawable = currentDrawable else { return }
         let started = CACurrentMediaTime()
-        let (drawn, drawnSelection) = drawnContent
+        // The viewport lists rows and glyphs by what the renderer kept, so it starts over when the renderer did.
+        if renderer.startedOver { viewport.rows.reset() }
+        #if os(iOS)
+        let around = heldRowsAround
+        #else
+        let around = 0
+        #endif
+        let drawing = viewport.draw(width: target.width, height: target.height, metrics: metrics, theme: resolvedTheme,
+                                    around: around, showsCursor: acceptsTerminalInput && cursorSpinner == nil,
+                                    focused: drawsFocused, at: framePacer.frameTime,
+                                    blinksCursor: blinksCursor && !prefersNonBlinkingCursor, reducesMotion: reducesMotion)
         do {
-            let frame = try renderer.encode(snapshot: drawn, metrics: metrics, theme: resolvedTheme,
-                                            pass: pass, part: drawnPart, selection: drawnSelection,
-                                            links: drawn.map(drawnLinks) ?? [],
-                                            showsCursor: acceptsTerminalInput && cursorSpinner == nil,
-                                            focused: drawsFocused, time: framePacer.frameTime,
-                                            blinksCursor: blinksCursor && !prefersNonBlinkingCursor,
-                                            reducesMotion: reducesMotion)
+            let frame = try renderer.encode(drawing, keys: viewport.rows.key, metrics: metrics, pass: pass)
             let submitted = CACurrentMediaTime()
             let first = snapshot != nil && !hasSubmittedContent
             if first { hasSubmittedContent = true }
@@ -938,7 +913,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             if let onFrameSubmitted {
                 // The screen's cells, below the rows the drawing shows above them.
                 let (size, top) = (snapshot?.size, viewport.offset)
-                let grid = CGRect(x: CGFloat(metrics.x(0)), y: CGFloat(metrics.y(top) - Float(drawnPart)),
+                let grid = CGRect(x: CGFloat(metrics.x(0)), y: CGFloat(metrics.y(top) - Float(viewport.part)),
                                   width: CGFloat(metrics.x(size?.columns ?? 0) - metrics.x(0)),
                                   height: CGFloat(metrics.y(top + (size?.rows ?? 0)) - metrics.y(top)))
                 onFrameSubmitted(submitted, size, grid)
