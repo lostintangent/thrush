@@ -134,7 +134,7 @@ extension Viewport {
             }
             return selection == before ? .none : .select
         }
-        guard captured.contains(button), let cell = cell(at: point) else { return .none }
+        guard captured.contains(button), reportsPointer, let cell = cell(at: point) else { return .none }
         return report(.move, button, at: cell, modifiers: modifiers)
     }
 

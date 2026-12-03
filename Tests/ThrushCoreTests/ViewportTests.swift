@@ -639,6 +639,29 @@ private extension Viewport {
     #expect(named(viewport.drag(at(1, 2))) == "none")
 }
 
+@Test func aResetEndsTheSelectionTheDragAndTheLinkItHeld() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    for i in 0..<10 { _ = terminal.write("row \(i)\r\n".utf8) }
+    var viewport = mac(terminal)
+    _ = viewport.press(1, at(0, 0))
+    _ = viewport.drag(at(1, 2))
+    _ = terminal.write("\u{1b}cone\r\ntwo\r\nthree\r\nfour".utf8)
+    viewport.display(terminal.snapshot())
+    #expect(viewport.selection == nil)
+    #expect(named(viewport.drag(at(1, 2))) == "none" && viewport.selection == nil)
+
+    // The new screen's first link takes the number of the link the press holds.
+    _ = terminal.write("\u{1b}c\u{1b}]8;;https://old.example\u{7}old\u{1b}]8;;\u{7}".utf8)
+    viewport.display(terminal.snapshot())
+    let number = viewport.source!.rows[0][0].style.link
+    _ = viewport.press(1, at(0, 1), linkModifier: true)
+    _ = terminal.write("\u{1b}c\u{1b}]8;;https://new.example\u{7}new\u{1b}]8;;\u{7}".utf8)
+    viewport.display(terminal.snapshot())
+    #expect(viewport.source!.rows[0][0].style.link == number)
+    #expect(viewport.engagedLink == nil)
+    #expect(named(viewport.release(at(0, 1), linkModifier: true)) == "none")
+}
+
 @Test func aLinkPressedWithTheLinkModifierOpensOnlyWhereItCameUpOnceAndUncancelled() {
     var terminal = Terminal(size: .init(columns: 20, rows: 2))
     _ = terminal.write("\u{1b}]8;;https://b.io\u{7}docs\u{1b}]8;;\u{7} more".utf8)
@@ -706,9 +729,12 @@ private extension Viewport {
     #expect(named(viewport.hover(modifiers: [], at: at(1, 6))) == "none")
     #expect(sent(viewport.release(at(1, 5), modifiers: .shift), to: terminal) == "\u{1b}[<4;6;2m")
 
-    // History isn't the program's.
+    // History isn't the program's, so a button it holds goes quiet there.
+    #expect(sent(viewport.press(1, at(2, 3)), to: terminal) == "\u{1b}[<0;4;3M")
     viewport.scroll(by: -10)
-    #expect(!viewport.reportsPointer && named(viewport.press(1, at(2, 3))) == "select")
+    #expect(!viewport.reportsPointer && named(viewport.drag(at(1, 5))) == "none")
+    #expect(named(viewport.release(at(1, 5))) == "none")
+    #expect(named(viewport.press(1, at(2, 3))) == "select")
     viewport.scrollToLatest()
     viewport.programListens = false
     #expect(named(viewport.press(1, at(2, 3))) == "select")

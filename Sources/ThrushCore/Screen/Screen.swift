@@ -88,6 +88,8 @@ extension Terminal {
         package let cursorShape: CursorShape
         package let isAlternate: Bool
         package let generation: UInt64
+        /// How many times RIS has started the screens over. Rows, links and their numbers after one are new.
+        package let resets: UInt64
         // Number `n` is `links[n - 1]`.
         let links: [Link?]
         /// A presenter can coalesce these snapshots and release the most recent one on reset or timeout.
@@ -273,6 +275,7 @@ extension Terminal {
         // wherever its row goes.
         private(set) var links = Links()
         private var revision: UInt64 = 0
+        private var resets: UInt64 = 0
 
         var row: Int { active.row }
         var column: Int { active.column }
@@ -323,6 +326,7 @@ extension Terminal {
             }
             var next = Self(size: size, generation: revision &+ 1)
             next.links = links
+            next.resets = resets
             next.active.prependPreviousShells(previousShells, fromColumns: normal.size.columns, revision: &next.revision)
             return next
         }
@@ -333,7 +337,7 @@ extension Terminal {
                      normalHistoryCount: normalWhileAlternate?.history.count ?? active.history.count,
                      cursorRow: row, cursorColumn: column, cursorVisible: modes.cursorVisible,
                      cursorBlink: modes.cursorBlinkOverride, cursorShape: modes.cursorShape,
-                     isAlternate: isAlternate, generation: generation, links: links.entries)
+                     isAlternate: isAlternate, generation: generation, resets: resets, links: links.entries)
         }
 
         /// Returns the number that styles store for `link`, or zero when the table has no room for it.
@@ -381,6 +385,7 @@ extension Terminal {
         /// RIS starts over on a blank normal screen without history. The fresh rows' generation is newer
         /// than any drawn before.
         mutating func reset() {
+            resets &+= 1
             revision &+= 1
             active = Buffer(size: size, generation: revision)
             normalWhileAlternate = nil

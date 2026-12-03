@@ -31,6 +31,8 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private var previousOffset: Int?
     private var accessibleLinks: [MacLinkElement]?
     private var modifierMonitor: Any?
+    /// Whether the pointing hand shows over an engaged link, until the engagement ends or the pointer leaves.
+    private var showingLinkCursor = false
     private var linkToolTips: (layout: LinkToolTipLayout, installed: TimeInterval)?
 
     init(metalView: TerminalMetalView) {
@@ -95,6 +97,8 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             if window?.firstResponder === self { inputContext?.invalidateCharacterCoordinates() }
         }
         syncHistory()
+        // Output, a reset or a detach can end the engagement between pointer events.
+        if metalView.engagedLink == nil { showLinkCursor(false) }
         // Output and scrolling move text under a pointer that holds still.
         if metalView.engagedLink != nil || modifierMonitor != nil {
             updateLink(at: pointerLocation, flags: NSEvent.modifierFlags)
@@ -501,12 +505,20 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     @discardableResult
     private func pointer(at point: CGPoint?,
                          _ event: (inout Viewport) -> Viewport.PointerOutcome) -> Viewport.PointerOutcome {
-        let engaged = metalView.engagedLink != nil
         let outcome = metalView.pointer(event)
-        if point != nil, engaged != (metalView.engagedLink != nil) {
-            (engaged ? NSCursor.iBeam : NSCursor.pointingHand).set()
+        if point != nil {
+            showLinkCursor(metalView.engagedLink != nil)
+        } else {
+            // Off the view, the cursor is another view's.
+            showingLinkCursor = false
         }
         return outcome
+    }
+
+    private func showLinkCursor(_ show: Bool) {
+        guard show != showingLinkCursor else { return }
+        showingLinkCursor = show
+        (show ? NSCursor.pointingHand : NSCursor.iBeam).set()
     }
 
     // MARK: - Links

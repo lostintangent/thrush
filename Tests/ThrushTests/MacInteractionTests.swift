@@ -580,6 +580,29 @@ private struct MacInputFixture {
     #expect(opened.count == 1 && writes.count == 2)
 }
 
+/// The pointing hand a ⌘-click shows goes back to the I-beam when a reset or a detach lets go of the link.
+@MainActor
+@Test func appKitPointerLetsGoOfTheHandWithTheLink() throws {
+    let host = try MacInputFixture()
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    let link = "see \u{1b}]8;;https://example.com/docs\u{1b}\\the docs\u{1b}]8;;\u{1b}\\"
+    _ = terminal.write(link.utf8)
+    host.view.display(terminal)
+    try host.mouse(.leftMouseDown, row: 0, column: 5, flags: .command)
+    #expect(NSCursor.current === NSCursor.pointingHand)
+    _ = terminal.write("\u{1b}c".utf8)
+    host.view.display(terminal)
+    #expect(host.view.engagedLink == nil && NSCursor.current === NSCursor.iBeam)
+    try host.mouse(.leftMouseUp, row: 0, column: 5, flags: .command)
+
+    _ = terminal.write(link.utf8)
+    host.view.display(terminal)
+    try host.mouse(.leftMouseDown, row: 0, column: 5, flags: .command)
+    #expect(NSCursor.current === NSCursor.pointingHand)
+    host.view.cancelPendingInput()
+    #expect(NSCursor.current === NSCursor.iBeam)
+}
+
 /// A link's menu, tooltip and rotor name where it goes, and a file link only copies its path.
 @MainActor
 @Test func appKitLinksExplainThemselvesInMenusTooltipsAndTheRotor() throws {

@@ -148,7 +148,10 @@ package struct Viewport {
     package mutating func display(_ next: Terminal.Snapshot) {
         // A program that changes how it tracks the pointer hears it afresh.
         if source?.modes.mouseTracking != next.modes.mouseTracking { forgetPointer() }
-        guard let old = source, old.isAlternate == next.isAlternate else { return switchScreen(to: next) }
+        // A reset starts both screens over, with new rows and links that can take old links' numbers.
+        guard let old = source, old.isAlternate == next.isAlternate, old.resets == next.resets else {
+            return switchScreen(to: next)
+        }
         let holds = holdsPlace
         let place = lineAtTop
         source = next
@@ -302,11 +305,13 @@ package struct Viewport {
         position = holdingPlace ? clamp(position, to: range(programTakesScrolling: false)) : latest
     }
 
-    /// The other screen replaces the content and your place with it, so any scroll ends and the view goes to the latest from its top.
+    /// The other screen, or a reset one, replaces the content and your place with it, so any scroll ends and the view
+    /// goes to the latest from its top. The selection, the press and the engaged link were in the content.
     private mutating func switchScreen(to next: Terminal.Snapshot) {
         source = next
         selection = nil
         endPress()
+        engagedLink = nil
         unpassed = 0
         position = screenTop
         scrollToLatest()
