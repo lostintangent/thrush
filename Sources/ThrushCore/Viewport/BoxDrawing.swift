@@ -1,7 +1,8 @@
-/// Box-drawing characters, the lines of U+2500–257F and the block elements of U+2580–259F, drawn from the cell's own
-/// pixels rather than the font. A font draws them inside its own line height and advance, so in a taller row or at a
-/// fractional advance its bars, bands and boxes break at every cell. Each one here fills its cell exactly, so it
-/// meets its neighbors on every side, and every line sits at the same thickness and center in every cell.
+/// Box-drawing characters, the lines of U+2500–257F and the block elements of U+2580–259F, and the braille patterns of
+/// U+2800–28FF, drawn from the cell's own pixels rather than the font. A font draws them inside its own line height and
+/// advance, so in a taller row or at a fractional advance its bars, bands, boxes and graphs break at every cell. Each
+/// one here fills its cell exactly, so it meets its neighbors on every side, and every line sits at the same thickness
+/// and center in every cell.
 ///
 /// Each character becomes shapes in the cell's pixels, with y running down from its top, and a renderer rasterizes
 /// them into its atlas in white, in order.
@@ -31,14 +32,18 @@ package struct BoxDrawing {
         case arc(x1: Double, y1: Double, x2: Double, y2: Double, radius: Double)
     }
 
-    /// The scalars of the characters drawn here.
-    package static let scalars: ClosedRange<UInt32> = 0x2500...0x259F
+    /// Whether `scalar` is a character drawn here. Nearly every character a row holds lies below both ranges, so
+    /// one comparison settles it.
+    package static func draws(_ scalar: UInt32) -> Bool {
+        scalar >= 0x2500 && (scalar <= 0x259F || (0x2800...0x28FF).contains(scalar))
+    }
 
     /// The shapes that draw `character` in a cell `width` × `height` pixels.
     package func shapes(_ character: Unicode.Scalar, width: Int, height: Int) -> [Shape] {
         let code = Int(character.value)
         var canvas = Canvas(width: width, height: height)
         switch code {
+        case 0x2800...0x28FF: braille(code, on: &canvas)
         case 0x2580...0x259F: block(code, on: &canvas)
         case 0x2504...0x250B, 0x254C...0x254F: dashes(code, on: &canvas)
         case 0x256D...0x2570: arc(Self.arms(code), on: &canvas)
@@ -200,6 +205,25 @@ package struct BoxDrawing {
             where quarters & bit != 0 {
                 canvas.fill(x: columns, y: rows)
             }
+        }
+    }
+
+    /// Each dot's column and row, from bit 0 of a braille pattern to bit 7. Dots 1 to 6 run down the left column and
+    /// then the right, and dots 7 and 8 sit below them.
+    private static let dots = [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (0, 3), (1, 3)]
+
+    /// Braille's dots on a 2 × 4 grid, which programs plot graphs with. Each dot is a whole-pixel square half as tall
+    /// as its quarter of the row, centered in that quarter and in its half of the cell, so the dots keep one spacing
+    /// from cell to cell and row to row. In a cell too narrow for that, the two columns still don't touch.
+    private func braille(_ code: Int, on canvas: inout Canvas) {
+        let size = max(1, min(Int((Double(canvas.height) / 8).rounded()), canvas.width / 2 - 1))
+        // Where the dot in the `index`th of `count` equal parts of `length` pixels starts.
+        func start(_ index: Int, of count: Int, in length: Int) -> Int {
+            Int((Double(length * (2 * index + 1)) / Double(2 * count) - Double(size) / 2).rounded())
+        }
+        for (bit, (column, row)) in Self.dots.enumerated() where code & (1 << bit) != 0 {
+            let x = start(column, of: 2, in: canvas.width), y = start(row, of: 4, in: canvas.height)
+            canvas.fill(x: x..<(x + size), y: y..<(y + size))
         }
     }
 

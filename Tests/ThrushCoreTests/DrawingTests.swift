@@ -114,6 +114,41 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     #expect(box.shapes("╳", width: 9, height: 17).count == 1 && steps.count == 4)
 }
 
+@Test func brailleDotsAreEvenlySpacedSquaresAcrossCellsAndRows() {
+    let box = BoxDrawing(light: 2)
+    func dots(_ character: Unicode.Scalar, width: Int, height: Int) -> [(x: Range<Int>, y: Range<Int>)] {
+        box.shapes(character, width: width, height: height).compactMap {
+            guard case .fill(let x, let y, 1) = $0 else { return nil }
+            return (x, y)
+        }
+    }
+    #expect(BoxDrawing.draws(0x2800) && BoxDrawing.draws(0x28FF) && !BoxDrawing.draws(0x27FF) && !BoxDrawing.draws(0x2900))
+    #expect(dots("\u{2800}", width: 16, height: 33).isEmpty)
+    // Dots 1, 4, 7 and 8 are the corners: upper left, upper right, lower left and lower right.
+    for (character, x, y) in [("\u{2801}", 2, 2), ("\u{2808}", 10, 2), ("\u{2840}", 2, 27), ("\u{2880}", 10, 27)]
+        as [(Unicode.Scalar, Int, Int)] {
+        let found = dots(character, width: 16, height: 33)
+        #expect(found.count == 1 && found.first?.x == x..<(x + 4) && found.first?.y == y..<(y + 4), "\(character)")
+    }
+    // A 2× Mac's cells are 15 or 16 pixels wide and 33 tall, and a 3× iPhone's 23 or 24 wide and 54 tall. Across a
+    // run of cells and rows, each dot is the same square and lies a whole step from the last, rounded either way.
+    for (widths, height, size) in [([16, 15, 16, 15], 33, 4), ([23, 24, 23, 24], 54, 7)] {
+        var columns: [Int] = [], left = 0
+        for width in widths {
+            let full = dots("⣿", width: width, height: height)
+            #expect(full.count == 8 && full.allSatisfy { $0.x.count == size && $0.y.count == size })
+            columns += Set(full.map(\.x.lowerBound)).sorted().map { left + $0 }
+            left += width
+        }
+        let rows = (0..<3).flatMap { row in Set(dots("⣿", width: widths[0], height: height).map(\.y.lowerBound)).sorted()
+            .map { row * height + $0 } }
+        for (starts, step) in [(columns, Double(left) / Double(columns.count)), (rows, Double(height) / 4)] {
+            let gaps = zip(starts, starts.dropFirst()).map { $1 - $0 }
+            #expect(gaps.allSatisfy { Double($0) == step.rounded(.down) || Double($0) == step.rounded(.up) }, "\(gaps)")
+        }
+    }
+}
+
 @Test func blinkingTextHoldsSteadyBetweenTwoContinuousFades() {
     // Sample two cycles at one millisecond, starting at an arbitrary media time.
     let start = 86_400.123, step = 0.001

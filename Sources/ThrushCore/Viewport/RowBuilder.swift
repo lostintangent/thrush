@@ -326,7 +326,7 @@ package struct RowBuilder {
         guard scalar != 0x20 else { return nil }
         // The scalar takes the low 21 bits. Text adds its columns, bold and italic above them, and a box character
         // its width in pixels from bit 32.
-        let box = BoxDrawing.scalars.contains(scalar)
+        let box = BoxDrawing.draws(scalar)
         let key = UInt64(scalar) | (box ? UInt64(width) << 32
             : UInt64(columns) << 21 | (style.bold ? 1 << 23 : 0) | (style.italic ? 1 << 24 : 0))
         if let number = scalarNumbers[key] { return number }

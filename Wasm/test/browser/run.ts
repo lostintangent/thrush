@@ -1,9 +1,8 @@
 // Compares the browser view with the Mac view. Each browser draws every program capture at each checkpoint in
-// both default themes, and every frame must differ from the Mac's on under 0.5% of its pixels, or on less than
-// the allowance a difference outside Thrush gives it. The Mac's frames come from
-// `THRUSH_BROWSER_REFERENCES=<directory> swift test --filter writesTheBrowserViewsReferences`, and the page draws
-// with out/package/thrush.wasm and the Mac's font. Images of the frames that differ, or of every frame with --all, go to
-// .build/browser/<browser>.
+// both default themes, and every frame must differ from the Mac's on under 0.5% of its pixels. The Mac's frames
+// come from `THRUSH_BROWSER_REFERENCES=<directory> swift test --filter writesTheBrowserViewsReferences`, and the
+// page draws with out/package/thrush.wasm and the Mac's font. Images of the frames that differ, or of every frame
+// with --all, go to .build/browser/<browser>.
 // Usage: bun test/browser/run.ts <Mac references> [--all] [chromium | webkit | firefox ...]
 
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -14,13 +13,6 @@ import page from "./index.html";
 import type { Frame } from "./page.ts";
 
 const share = 0.005;
-/** Frames that differ for a reason outside Thrush, and the share of their pixels that may differ instead. */
-const allowances: Record<string, number> = {
-    // Safari's monospaced system font falls back to a braille face whose dots sit 0.11 em left of the Mac's, in
-    // a page's text as well as a canvas.
-    "webkit conformance/programs/btop/151-dark": 0.01,
-    "webkit conformance/programs/btop/151-light": 0.01,
-};
 const [references, ...options] = process.argv.slice(2);
 if (!references) throw new Error("Usage: bun test/browser/run.ts <Mac references> [--all] [browser ...]");
 const types: Record<string, BrowserType> = { chromium, webkit, firefox };
@@ -90,9 +82,7 @@ for (const name of browsers) {
     const worst = frames.reduce((worst, frame) =>
         frame.differing / frame.pixels > worst.differing / worst.pixels ? frame : worst,
     );
-    const over = frames.filter(
-        (frame) => frame.differing >= frame.pixels * (allowances[`${name} ${frame.name}`] ?? share),
-    );
+    const over = frames.filter((frame) => frame.differing >= frame.pixels * share);
     console.log(
         `${name} ${version}: ${frames.length} frames, ${over.length} differ on more than they may, ` +
             `the most is ${((worst.differing / worst.pixels) * 100).toFixed(3)}% in ${worst.name}`,
