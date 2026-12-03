@@ -84,13 +84,16 @@ import ThrushCore
     func url(_ uri: String) -> URL? { Terminal.Link(id: nil, uri: uri).openableURL }
     #expect(url("https://münchen.de/x")?.host(percentEncoded: false) == "xn--mnchen-3ya.de")
     #expect(url("https://münchen.de/x")?.absoluteString == "https://xn--mnchen-3ya.de/x")
+    #expect(Terminal.Link(id: nil, uri: "https://münchen.de/x").displayedDestination == "https://xn--mnchen-3ya.de/x")
+    #expect(Terminal.Link(id: nil, uri: "https://a.com。b.com").displayedDestination == "https://a.com%E3%80%82b.com")
     #expect(url("http://[::1]:3000/a")?.port == 3000)
     #expect(url("ssh://devbox") == URL(string: "ssh://devbox"))
     #expect(url("mailto:bird@example.com") == URL(string: "mailto:bird@example.com"))
     let file = Terminal.Link(id: nil, uri: "file://devbox/tmp/a%20b")
     #expect(file.openableURL == nil && file.copyTitle == "Copy Path")
     // Foundation can't make a URL of the first, and reads the others as hosts the core didn't.
-    let misread = ["https://good.com／evil.com", "https://evil.com．good.com", "https://ｇｏｏｇｌｅ.com", "javascript:alert(1)"]
+    let misread = ["https://good.com／evil.com", "https://evil.com．good.com", "https://evil.com。good.com",
+                   "https://evil.com｡good.com", "https://ｇｏｏｇｌｅ.com", "javascript:alert(1)"]
     for uri in misread {
         #expect(url(uri) == nil, "\(uri)")
     }
@@ -172,6 +175,19 @@ import ThrushCore
     view.display(terminal)
 
     #expect(view.visibleLinks().map(\.link.uri) == ["https://e.ex/f", "https://f.ex/é", "https://g.ex/h"])
+}
+
+@MainActor @Test func aFoundURLFoundationReadsAsAnotherHostIsNotALink() throws {
+    let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 360, height: 200))
+    let window = mountTestView(view)
+    defer { withExtendedLifetime(window) {} }
+    var terminal = Terminal(size: .init(columns: 40, rows: 4))
+    _ = terminal.write("https://\u{FB01}le.com/ https://\u{17F}ite.com/\r\nhttps://\u{212A}elvin.com/ https://ok.com/\r\n".utf8)
+    _ = terminal.write("\u{1b}]8;;https://\u{FB01}le.com/\u{1b}\\sent\u{1b}]8;;\u{1b}\\".utf8)
+    view.display(terminal)
+
+    // A program's link that Foundation won't open still copies.
+    #expect(view.visibleLinks().map(\.link.uri) == ["https://ok.com/", "https://\u{FB01}le.com/"])
 }
 
 @MainActor @Test func aURLReadsOnPastTheCellAWideCharacterLeftWhenItWrappedEarly() throws {

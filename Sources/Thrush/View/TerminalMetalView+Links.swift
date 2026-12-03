@@ -17,6 +17,9 @@ extension Terminal.Link {
         }
     }
 
+    /// The destination as menus, tooltips and VoiceOver show it, naming the host Foundation would open.
+    var displayedDestination: String { displayedDestination(host: openableURL?.host(percentEncoded: false)) }
+
     var copyTitle: String {
         if case .file = destination { return "Copy Path" }
         return "Copy Link"
@@ -57,9 +60,15 @@ extension TerminalMetalView {
     var foundLinks: [LinkFinder.Found] {
         if let found { return found }
         guard let source = viewport.source, let snapshot else { return [] }
-        let links = finder.find(in: source, top: viewport.top, count: snapshot.rows.count)
+        let links = openableLinks(in: source, top: viewport.top, count: snapshot.rows.count)
         found = links
         return links
+    }
+
+    /// The URLs found in `count` rows of plain text from `top` that Foundation would open. A found URL has no
+    /// program's link to copy, so one Foundation rejects isn't a link at all.
+    private func openableLinks(in source: Terminal.Snapshot, top: Int, count: Int) -> [LinkFinder.Found] {
+        finder.find(in: source, top: top, count: count).filter { $0.link.openableURL != nil }
     }
 
     /// What each row of `drawn` shows of the links its cells' styles don't name: the addresses found in
@@ -72,7 +81,7 @@ extension TerminalMetalView {
             // The held rows read on from the same lines, so the viewport's links keep their numbers.
             let top = viewport.top - heldRowsAround
             let first = max(0, top)
-            found = finder.find(in: source, top: first, count: drawn.rows.count - (first - top)).map { link in
+            found = openableLinks(in: source, top: first, count: drawn.rows.count - (first - top)).map { link in
                 LinkFinder.Found(number: link.number, link: link.link, runs: link.runs.map {
                     LinkRun(number: $0.number, row: $0.row + first - top, columns: $0.columns)
                 })

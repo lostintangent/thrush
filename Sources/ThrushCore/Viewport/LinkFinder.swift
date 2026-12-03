@@ -1,10 +1,11 @@
 /// Finds the URLs programs print as plain text, so they open like the links programs send with OSC 8.
 ///
 /// A URL starts at `http://` or `https://` and runs to the next space, or to a character a URL can't
-/// hold unescaped, such as a quote or an angle bracket. It reads on across soft-wrapped rows but never
-/// past a line break. Punctuation that ends a sentence, and a closing bracket without its opener, end it
-/// too, so `(see https://x.y/z).` finds `https://x.y/z`. Text in a program's link is the program's, so a
-/// URL that touches one isn't found.
+/// hold unescaped, such as a quote or an angle bracket. Past ASCII, it runs through letters, marks and
+/// digits of any script and ends at anything else, such as `。`, `—` or an emoji. It reads on across
+/// soft-wrapped rows but never past a line break. Punctuation that ends a sentence, and a closing bracket
+/// without its opener, end it too, so `(see https://x.y/z).` finds `https://x.y/z`. Text in a program's
+/// link is the program's, so a URL that touches one isn't found.
 ///
 /// A link opens only where the program meant, so a URL a program may have cut short isn't found: one
 /// that fills its row without wrapping on, as when a pager or a split pane breaks a long line itself,
@@ -139,7 +140,7 @@ package struct LinkFinder {
     }
 
     /// Whether a URL can't hold `scalar` unescaped: a space, a character such as a quote or an angle
-    /// bracket that text around a URL uses to set it off, or past ASCII, anything but a letter.
+    /// bracket that text around a URL uses to set it off, or past ASCII, anything but a letter, mark or digit.
     private static func endsURL(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar {
         case "\"", "<", ">", "{", "}", "|", "\\", "^", "`": true
@@ -155,44 +156,28 @@ package struct LinkFinder {
         return !scalar.isASCII && kind(scalar) == .symbol
     }
 
-    private enum Kind {
-        case letter, space, punctuation, symbol
+    /// What a character past ASCII is to a URL.
+    enum Kind: UInt32 {
+        /// A letter, mark or digit of any script, which a URL reads on through.
+        case letter
+        /// Unicode's White_Space.
+        case space
+        /// Unicode's punctuation, which sets a URL off from the text around it.
+        case punctuation
+        /// Anything else, such as a symbol, an emoji, a format character or a private use character.
+        case symbol
     }
 
-    /// What a character past ASCII is to a URL. The core spells out the blocks of symbols and punctuation
-    /// that text sets beside a URL, rather than link Unicode's tables, and reads every other character as a
-    /// letter. Space is Unicode's White_Space, and punctuation its punctuation categories.
-    private static func kind(_ scalar: Unicode.Scalar) -> Kind {
-        if scalar.isWhiteSpace { return .space }
-        switch scalar.value {
-        // The punctuation among the symbol blocks below.
-        case 0xA1, 0xA7, 0xAB, 0xB6, 0xB7, 0xBB, 0xBF, 0x2010...0x2027, 0x2030...0x2043, 0x2045...0x2051,
-             0x2053...0x205E, 0x207D, 0x207E, 0x208D, 0x208E, 0x2308...0x230B, 0x2329, 0x232A, 0x2768...0x2775,
-             0x27C5, 0x27C6, 0x27E6...0x27EF, 0x2983...0x2998, 0x29D8...0x29DB, 0x29FC, 0x29FD, 0x2E00...0x2E4F,
-             0x2E52...0x2E5D, 0x3001...0x3003, 0x3008...0x3011, 0x3014...0x301F, 0x3030, 0x303D, 0x30FB, 0xFE10...0xFE19,
-             0xFE30...0xFE52, 0xFE54...0xFE61, 0xFE63, 0xFE68, 0xFE6A, 0xFE6B, 0xFF01...0xFF03, 0xFF05...0xFF0A,
-             0xFF0C...0xFF0F, 0xFF1A, 0xFF1B, 0xFF1F, 0xFF20, 0xFF3B...0xFF3D, 0xFF3F, 0xFF5B, 0xFF5D,
-             0xFF5F...0xFF65,
-             // The punctuation of Greek, Armenian, Hebrew, Arabic, Devanagari, Thai, Myanmar, Ethiopic, Khmer
-             // and Mongolian sentences.
-             0x37E, 0x387, 0x55A...0x55F, 0x589, 0x58A, 0x5BE, 0x5C0, 0x5C3, 0x5C6, 0x5F3, 0x5F4, 0x609, 0x60A,
-             0x60C, 0x60D, 0x61B, 0x61D...0x61F, 0x66A...0x66D, 0x6D4, 0x964, 0x965, 0x970, 0xE4F, 0xE5A, 0xE5B,
-             0x104A...0x104F, 0x1360...0x1368, 0x17D4...0x17D6, 0x17D8...0x17DA, 0x1800...0x180A:
-            return .punctuation
-        // Latin-1's letters among its symbols, and the iteration marks and numerals among CJK punctuation.
-        case 0xAA, 0xB5, 0xBA, 0x3005...0x3007, 0x3021...0x3029, 0x3031...0x3035, 0x3038...0x303C:
-            return .letter
-        // Latin-1's symbols and C1 controls, ×, ÷, the symbol blocks from General Punctuation through
-        // Miscellaneous Symbols and Arrows, CJK symbols and radicals, the private use areas that icon fonts
-        // draw in, small and fullwidth forms, the byte order mark, specials such as U+FFFD, and the emoji and
-        // symbol planes, legacy computing's block elements among them.
-        case 0x80...0xBF, 0xD7, 0xF7, 0x2000...0x2BFF, 0x2E00...0x2FFF, 0x3000...0x303F, 0xE000...0xF8FF,
-             0xFE10...0xFE6F, 0xFEFF, 0xFF01...0xFF20, 0xFF3B...0xFF40, 0xFF5B...0xFF65, 0xFFE0...0xFFFF,
-             0x1F000...0x1FBFF, 0xF0000...0x10FFFF:
-            return .symbol
-        default:
-            return .letter
+    /// What `scalar`, past ASCII, is to a URL, from Unicode's categories. The core keeps its own table of them
+    /// rather than link Unicode's, and an unassigned character reads as the run it sits in.
+    static func kind(_ scalar: Unicode.Scalar) -> Kind {
+        // The last run that starts at or before the scalar.
+        var (low, high) = (0, kindRuns.count)
+        while high - low > 1 {
+            let middle = (low + high) / 2
+            if kindRuns[middle] >> 2 <= scalar.value { low = middle } else { high = middle }
         }
+        return Kind(rawValue: kindRuns[low] & 3)!
     }
 
     /// Whether a URL's last character belongs to the text around it: punctuation that ends a sentence
