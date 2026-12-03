@@ -144,6 +144,21 @@ func newMetricsRasterizeEveryGlyphAgain() async throws {
 
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func aBlankFrameAtOtherMetricsStartsTheRowsOver() async throws {
+    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    _ = terminal.write((escape + "?25lAb─").utf8)
+    let snapshot = terminal.snapshot()
+    let host = try await OffscreenTerminal()
+    let first = try host.draw(snapshot, theme: .dark)
+    // The renderer drops its glyphs for the new metrics while the rows that draw nothing keep theirs.
+    _ = try host.draw(nil, theme: .dark, metrics: GridMetrics(scale: 3))
+    let again = try host.draw(snapshot, theme: .dark)
+    #expect(again.uploads == first.uploads)
+    #expect(again.bytes == first.bytes)
+}
+
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
 func rowsDrawPartWayUpAndClipAtThePadding() async throws {
     let host = try await OffscreenTerminal()
     // Five rows of different backgrounds, for a canvas where three whole rows fit.

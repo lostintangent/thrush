@@ -18,8 +18,8 @@ final class MetalRenderer {
     private var tiles: [GlyphTile] = []
     /// The buffer for each row id the last drawing listed.
     private var geometry: [UInt32: RowGeometry] = [:]
-    /// Whether the renderer dropped its tiles or row buffers since its last drawing. A drawing lists rows and glyphs
-    /// by what the renderer kept, so the viewport's rows start over before the next one.
+    /// Whether the renderer dropped its tiles or row buffers since it last kept a whole drawing. A drawing lists rows
+    /// and glyphs by what the renderer kept, so the viewport's rows start over before the next one.
     private(set) var startedOver = true
 
     init(device: any MTLDevice, pipeline: ShaderPipeline) throws {
@@ -67,14 +67,13 @@ final class MetalRenderer {
             atlas = try GlyphAtlas(device: device, metrics: metrics)
         }
         guard let atlas, let buffer = queue.makeCommandBuffer() else { throw RendererFailure.allocation }
-        startedOver = false
         let initialUploads = atlas.uploadCount
         let initialPage = atlas.pageGeneration
-        var visible: [(top: Float, geometry: RowGeometry)] = []
-        var cursor: RowGeometry?
-        if let drawing {
-            // The core has moved on to this drawing, so a renderer that can't follow it starts over.
-            do {
+        // A renderer that can't follow the drawing the core has moved on to starts over.
+        do {
+            var visible: [(top: Float, geometry: RowGeometry)] = []
+            var cursor: RowGeometry?
+            if let drawing {
                 if let colors = drawing.colors {
                     let table = colors.map(\.vector)
                     colorTable = table.withUnsafeBytes { bytes in
@@ -103,44 +102,52 @@ final class MetalRenderer {
                 if let quads = drawing.cursor?.quads {
                     cursor = RowGeometry(quads, tiles: tiles, metrics: metrics, solid: solid)
                 }
-            } catch {
+            } else {
+                // A blank frame lists no rows to keep.
                 discardGeometry()
-                throw error
             }
-        }
-        // Row buffers from a retired page survive through this command, then the next frame builds them again.
-        if initialPage != atlas.pageGeneration { discardGeometry() }
-        try atlas.encodeUploads(into: buffer)
-        guard let enc = buffer.makeRenderCommandEncoder(descriptor: pass) else { throw RendererFailure.missingEncoder }
-        enc.setRenderPipelineState(pipeline)
-        if let clip = drawing?.clip, !clip.isEmpty {
-            enc.setScissorRect(MTLScissorRect(x: 0, y: clip.lowerBound, width: target.width, height: clip.count))
-        }
-        enc.setVertexBuffer(colorTable, offset: 0, index: 2)
-        let decorations = metrics.decorations
-        var line = SIMD4(decorations.thickness, decorations.curl, Float(metrics.advancePixels), 0)
-        enc.setFragmentBytes(&line, length: MemoryLayout.size(ofValue: line), index: 0)
-        let blinkOpacity = drawing?.blinkOpacity ?? 1
-        func draw(_ batches: [RowGeometry.Batch], top: Float) {
-            var params = SIMD4(Float(viewport.width), Float(viewport.height), top, blinkOpacity)
-            enc.setVertexBytes(&params, length: MemoryLayout.size(ofValue: params), index: 1)
-            for batch in batches {
-                enc.setFragmentTexture(batch.texture, index: 0)
-                enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4,
-                                   instanceCount: batch.count, baseInstance: batch.first)
+            try atlas.encodeUploads(into: buffer)
+            guard let enc = buffer.makeRenderCommandEncoder(descriptor: pass) else { throw RendererFailure.missingEncoder }
+            enc.setRenderPipelineState(pipeline)
+            if let clip = drawing?.clip, !clip.isEmpty {
+                enc.setScissorRect(MTLScissorRect(x: 0, y: clip.lowerBound, width: target.width, height: clip.count))
             }
+            enc.setVertexBuffer(colorTable, offset: 0, index: 2)
+            let decorations = metrics.decorations
+            var line = SIMD4(decorations.thickness, decorations.curl, Float(metrics.advancePixels), 0)
+            enc.setFragmentBytes(&line, length: MemoryLayout.size(ofValue: line), index: 0)
+            let blinkOpacity = drawing?.blinkOpacity ?? 1
+            func draw(_ batches: [RowGeometry.Batch], top: Float) {
+                var params = SIMD4(Float(viewport.width), Float(viewport.height), top, blinkOpacity)
+                enc.setVertexBytes(&params, length: MemoryLayout.size(ofValue: params), index: 1)
+                for batch in batches {
+                    enc.setFragmentTexture(batch.texture, index: 0)
+                    enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4,
+                                       instanceCount: batch.count, baseInstance: batch.first)
+                }
+            }
+            for row in visible {
+                enc.setVertexBuffer(row.geometry.buffer, offset: 0, index: 0)
+                draw(row.geometry.batches, top: row.top)
+            }
+            // A cell is at most nine quads, well under the 4 KB `setVertexBytes` takes, so the cursor's quads go
+            // with its draw and moving it allocates nothing.
+            if let cursor, let top = drawing?.cursor?.top, !cursor.quads.isEmpty {
+                cursor.quads.withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 0) }
+                draw(cursor.batches, top: top)
+            }
+            enc.endEncoding()
+        } catch {
+            discardGeometry()
+            throw error
         }
-        for row in visible {
-            enc.setVertexBuffer(row.geometry.buffer, offset: 0, index: 0)
-            draw(row.geometry.batches, top: row.top)
+        if initialPage != atlas.pageGeneration {
+            // Row buffers from a retired page survive through this command, then the next frame builds them again.
+            discardGeometry()
+        } else if drawing != nil {
+            // The renderer keeps everything this drawing listed, so the next one can list only what changes.
+            startedOver = false
         }
-        // A cell is at most nine quads, well under the 4 KB `setVertexBytes` takes, so the cursor's quads go
-        // with its draw and moving it allocates nothing.
-        if let cursor, let top = drawing?.cursor?.top, !cursor.quads.isEmpty {
-            cursor.quads.withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 0) }
-            draw(cursor.batches, top: top)
-        }
-        enc.endEncoding()
         return Prepared(buffer: buffer, rowsPrepared: drawing?.rowsBuilt ?? 0,
                         glyphUploads: atlas.uploadCount - initialUploads, blinks: drawing?.blinks ?? false,
                         drewCursor: drawing?.cursor != nil, nextDraw: drawing?.nextDraw)
