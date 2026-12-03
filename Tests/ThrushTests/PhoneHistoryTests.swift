@@ -118,6 +118,65 @@ import UIKit
     #expect(latest.isHidden)
 }
 
+/// A flick past the bottom glides to the latest and ends there, so output during the glide doesn't leave it short,
+/// even when that output drops the oldest history and moves the glide's aim up with it. UIKit's glide can stop a
+/// little short of its aim, or coast past it as output moves the bottom on.
+@MainActor
+@Test(arguments: [40, 1_010], [-0.25, 0, 1])
+func phoneGlideToTheLatestStaysThroughOutput(lines: Int, rowsPastTheAim: CGFloat) throws {
+    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
+    let window = mountTestView(view)
+    defer { withExtendedLifetime(window) {} }
+    fit(view, rows: 4)
+    var terminal = Terminal(size: .init(columns: 12, rows: 4))
+    _ = terminal.write((1...lines).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
+    view.display(terminal)
+    let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
+    let scroll = try #require(history.subviews.compactMap { $0 as? UIScrollView }.first)
+    let latest = try #require(history.subviews.compactMap { $0 as? UIButton }.first)
+    // UIKit's pan and glide don't run in a test, so the test plays the scroll view's part.
+    history.scrollViewWillBeginDragging(scroll)
+    let row = view.cellRect(row: 0, column: 0).height
+    scroll.contentOffset.y -= 3 * row
+    var target = CGPoint(x: 0, y: scroll.contentSize.height)
+    history.scrollViewWillEndDragging(scroll, withVelocity: CGPoint(x: 0, y: 3), targetContentOffset: &target)
+    try #require(target.y == scroll.contentSize.height - scroll.bounds.height)
+    let before = scroll.contentOffset.y
+    _ = terminal.write("\r\nMore 1\r\nMore 2".utf8)
+    view.display(terminal)
+    // Output that drops the oldest history moves the native offset up, and the glide goes on the same distance.
+    scroll.contentOffset.y = target.y + scroll.contentOffset.y - before + rowsPastTheAim * row
+    try #require(!view.viewport.isAtLatest)
+    history.scrollViewDidEndDecelerating(scroll)
+    #expect(view.viewport.isAtLatest && latest.isHidden && !view.viewport.isScrolling)
+    #expect(view.snapshot?.rows.last?.text == "More 2")
+}
+
+/// A glide aimed at the latest that a touch or the system stops short ends where it stopped.
+@MainActor
+@Test func phoneGlideStoppedShortOfTheLatestStaysThere() throws {
+    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
+    let window = mountTestView(view)
+    defer { withExtendedLifetime(window) {} }
+    fit(view, rows: 4)
+    var terminal = Terminal(size: .init(columns: 12, rows: 4))
+    _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
+    view.display(terminal)
+    let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
+    let scroll = try #require(history.subviews.compactMap { $0 as? UIScrollView }.first)
+    let latest = try #require(history.subviews.compactMap { $0 as? UIButton }.first)
+    let row = view.cellRect(row: 0, column: 0).height
+    history.scrollViewWillBeginDragging(scroll)
+    scroll.contentOffset.y -= 20 * row
+    var target = CGPoint(x: 0, y: scroll.contentSize.height)
+    history.scrollViewWillEndDragging(scroll, withVelocity: CGPoint(x: 0, y: 3), targetContentOffset: &target)
+    try #require(target.y == scroll.contentSize.height - scroll.bounds.height)
+    scroll.contentOffset.y += 5 * row
+    let place = view.viewport.position
+    history.scrollViewDidEndDecelerating(scroll)
+    #expect(view.viewport.position == place && !latest.isHidden && !view.viewport.isScrolling)
+}
+
 /// A hardware keyboard's Shift-Page Up and Shift-Page Down page through history, as on Mac, and send nothing.
 @MainActor
 @Test func phoneShiftPageKeysPageHistory() throws {

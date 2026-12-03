@@ -37,6 +37,9 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     /// A native animation leads the position until it ends: Latest's, or the status bar tap's.
     private var animation: Animation?
     private enum Animation { case latest, top }
+    /// Where a glide aimed at the latest ends, with the history's evicted rows when it was aimed, since output that
+    /// drops the oldest history moves that place up.
+    private var glideToLatest: (position: Int, evictedRows: Int)?
     private var programCell: (row: Int, column: Int)?
     private var programModifiers: Terminal.Input.Modifiers = []
     private var pageSentToProgram: (generation: UInt64, deadline: CFTimeInterval)?
@@ -295,9 +298,11 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     /// Whether the native offset is moving on its own or under a finger.
     private var isMoving: Bool { scroll.isDragging || scroll.isDecelerating || animation != nil }
 
-    /// Sets the native offset outside a scroll, which also stops a glide or an animation.
+    /// Sets the native offset outside a scroll, which also stops a glide or an animation. UIKit ends a glide it
+    /// stops before this returns, so the glide's aim goes first.
     private func rest(at y: CGFloat) {
         animation = nil
+        glideToLatest = nil
         scroll.setContentOffset(CGPoint(x: 0, y: y), animated: false)
     }
 
@@ -308,6 +313,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
             scroll.panGestureRecognizer.isEnabled = false
             scroll.panGestureRecognizer.isEnabled = true
         }
+        glideToLatest = nil
         if isMoving { rest(at: scroll.contentOffset.y) }
         metalView.updateViewport { $0.endScroll() }
         synchronize()
@@ -326,6 +332,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         programModifiers = terminalModifiers(flags)
         panStart = scrollView.contentOffset.y
         animation = nil
+        glideToLatest = nil
         let travel = pan.translation(in: self).y != 0 ? pan.translation(in: self).y : pan.velocity(in: self).y
         // A finger moving down shows older lines, toward the content's top.
         metalView.updateViewport {
@@ -359,11 +366,13 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
                                    targetContentOffset: UnsafeMutablePointer<CGPoint>) {
         lastRelease = (Date.now.timeIntervalSince1970, scrollView.contentOffset.y - panStart, velocity.y * 1000)
+        glideToLatest = nil
         let viewport = metalView.viewport
         guard viewport.isScrolling, !viewport.passes else { return }
         let target = targetContentOffset.pointee.y, offset = scrollView.contentOffset.y
         let projected = endless ? viewport.position + pixels(target) - pixels(offset) : pixels(target)
         let rest = viewport.resting(at: projected)
+        if rest == viewport.latest { glideToLatest = (rest, viewport.source?.history.evictedRows ?? 0) }
         targetContentOffset.pointee.y = endless ? offset + points(rest - viewport.position) : points(rest)
     }
 
@@ -371,7 +380,19 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         if !decelerate { endScroll() }
     }
 
-    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { endScroll() }
+    /// A glide that gets within half a row of the latest it aimed at, or past it as output adds to the history, ends
+    /// at the latest, so output that arrived during it is in view. A glide that a touch or the system stopped short
+    /// ends where it stopped.
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        let viewport = metalView.viewport
+        guard let aim = glideToLatest, viewport.isScrolling else { return endScroll() }
+        let evicted = max(0, (viewport.source?.history.evictedRows ?? 0) - aim.evictedRows)
+        let place = aim.position - evicted * viewport.rowHeight
+        guard viewport.position >= place - viewport.rowHeight / 2 else { return endScroll() }
+        glideToLatest = nil
+        metalView.updateViewport { $0.scrollToLatest() }
+        synchronize()
+    }
 
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
         guard let ended = animation else { return }
@@ -386,6 +407,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
         guard !endless, scrollView.contentOffset.y > 0 else { return false }
         metalView.updateViewport { $0.beginScroll(toward: -1, programTakesScrolling: false) }
+        glideToLatest = nil
         animation = .top
         return true
     }
