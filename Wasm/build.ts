@@ -25,10 +25,11 @@ for (const product of Object.keys(products)) {
 }
 rmSync("out", { recursive: true, force: true });
 mkdirSync("out/package", { recursive: true });
+// A browser skips the debug, producers and target features sections, so the modules leave them out.
 const features = ["bulk-memory", "sign-ext", "mutable-globals", "nontrapping-float-to-int", "simd"];
 for (const [product, output] of Object.entries(products)) {
-    await $`wasm-opt -Oz --strip-debug --strip-producers ${features.map((feature) => `--enable-${feature}`)} \
-        .build/wasm/release/${product}.wasm -o ${output}`;
+    await $`wasm-opt -Oz --strip-debug --strip-producers --strip-target-features \
+        ${features.map((feature) => `--enable-${feature}`)} .build/wasm/release/${product}.wasm -o ${output}`;
 }
 
 // thrush's views compile thrush.wasm while it downloads. thrush/core's Terminal class carries its module as base64,
