@@ -2,6 +2,7 @@
 """Record real iPhone terminal interactions from the packaged app on a disposable simulator."""
 import argparse
 import contextlib
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -87,17 +88,104 @@ def run_gestures(phone, device, plan, result, out, attempt, observe):
     # XCTest screenshots. Collect those even when its video encoder is unavailable.
     recording = contextlib.ExitStack()
     video_start = None
+    log = out / "ui-gestures.log"
+    stuck = StuckWaits(phone, log, out, observe)
     try:
         try:
             recording.enter_context(phone.record_switch())
             video_start = time.time()
         except (RuntimeError, TimeoutError, subprocess.SubprocessError) as error:
             (out / "recording-error.log").write_text(str(error) + "\n")
-        passed = attempt("native gestures", run_runner, plan, device, result, out / "ui-gestures.log", observe)
+        passed = attempt("native gestures", run_runner, plan, device, result, log, stuck)
     finally:
-        harness.retried_in(out / "ui-gestures.log")
+        stuck.settle()
+        harness.retried_in(log)
         attempt("finalize gesture recording", recording.close)
     return video_start, passed
+
+
+# XCTest waits up to a minute before and after each action for the app's animations to finish. The app's own
+# animations end within a few seconds, so a wait this long is stuck.
+STUCK_WAIT = 20
+WAIT = re.compile(r"^\s*t =\s+[\d.]+s( +)Wait for " + re.escape(simulator.APP_ID) + " to idle$")
+STEP = re.compile(r"^\s*t =\s+[\d.]+s( +)(.*)$")
+GAVE_UP = "App animations complete notification not received"
+
+
+class StuckWaits:
+    """Watches a UI test runner's log as it runs. Once XCTest has waited STUCK_WAIT seconds for the app to idle, it
+    asks the app which animations are still running and keeps the answer, once per wait. When XCTest then gives up
+    on that wait, checks.json and the job summary name the action it held up and the animations that ran longest."""
+
+    def __init__(self, phone, log, out, observe=None, clock=time.monotonic):
+        self.phone, self.log, self.out, self.observe, self.clock = phone, log, out, observe, clock
+        self.size, self.changed, self.read = -1, clock(), -1
+        self.asked = None
+        self.named = []
+
+    def __call__(self):
+        if self.observe:
+            self.observe()
+        try:
+            size = self.log.stat().st_size
+        except FileNotFoundError:
+            return
+        if size != self.size:
+            self.size, self.changed = size, self.clock()
+            self.settle()
+        elif self.read != size and self.clock() - self.changed >= STUCK_WAIT:
+            self.read = size
+            self.ask()
+
+    def lines(self, start):
+        """The whole lines the log has from `start` on."""
+        with self.log.open("rb") as log:
+            log.seek(start)
+            return log.read().decode(errors="replace").split("\n")[:-1]
+
+    def ask(self):
+        lines = [line for line in self.lines(max(0, self.size - 16384)) if line.strip()]
+        wait = WAIT.match(lines[-1]) if lines else None
+        if not wait:
+            return
+        # The action the wait holds up is the nearest step above it in XCTest's outline.
+        steps = (STEP.match(line) for line in reversed(lines[:-1]))
+        action = next((step[2] for step in steps if step and len(step[1]) < len(wait[1])), "an action")
+        began = datetime.now(timezone.utc) - timedelta(seconds=self.clock() - self.changed)
+        dump = self.out / f"running-animations-{began:%H%M%S}.json"
+        answered = self.phone.running_animations(dump)
+        print(f"XCTest has waited {STUCK_WAIT} s for the app to idle in {action}. "
+              + (f"Saved its running animations to {dump.name}." if answered else "The app didn't answer."), flush=True)
+        self.asked = dict(size=self.size, began=began, action=action, dump=dump if answered else None)
+
+    def settle(self):
+        """Once XCTest logs its next step after a wait the app was asked about, names the wait if XCTest gave up."""
+        if not self.asked:
+            return
+        if self.size < self.asked["size"]:
+            self.asked = None
+            return
+        step = next((line for line in self.lines(self.asked["size"]) if STEP.match(line)), None)
+        if step is None:
+            return
+        asked, self.asked = self.asked, None
+        if GAVE_UP not in step:
+            return
+        if asked["dump"]:
+            # XCTest counts only the animations UIKit starts.
+            animations = [animation for animation in json.loads(asked["dump"].read_text())["animations"]
+                          if animation["uikit"]]
+            longest = [f"{animation['views'].split(' > ')[-1] or animation['layer']} "
+                       f"{animation['keyPath'] or animation['key']} for {float(animation['age']):.0f} s"
+                       for animation in animations[:3]]
+            seen = ("UIKit's longest running animations were " + ", ".join(longest) if longest
+                    else "UIKit had no animations running")
+            seen += f"; see {asked['dump'].name}"
+        else:
+            seen = "the app didn't answer, so its main thread was busy"
+        self.named.append(f"{asked['began']:%H:%M:%S} UTC, {asked['action']}: {seen}")
+        print(f"XCTest gave up waiting for the app's animations at {self.named[-1]}", flush=True)
+        harness.save_checks(stuckAnimations=self.named)
 
 
 def save_shell_layouts(out, appearance, spans, frame_times):

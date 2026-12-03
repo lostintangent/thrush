@@ -27,6 +27,8 @@ import spinner
 import text_blink
 
 APP_ID = "app.thrush.e2e"
+# The Darwin notification that asks the app to write the animations running in its windows.
+ANIMATIONS = APP_ID + ".animations"
 PIXEL_CHECKED_TESTS = {"glyphs", "shell", "editor", "prompt"}
 SPINNER_TESTS = ("spinner-opening", "spinner-reconnecting")
 TERMINAL_TESTS = PIXEL_CHECKED_TESTS | {"log", "vim", "styles", "colors", "links"}
@@ -418,6 +420,24 @@ class Phone:
             return json.loads(self.state_path.read_text())
         except FileNotFoundError:
             return {}
+
+    def running_animations(self, path):
+        """Asks the app for the animations still running in its windows and saves its answer to `path`. Returns
+        whether the app answered within 10 s, which it can't while its main thread is busy."""
+        written = self.state_path.with_name("running-animations.json")
+        stamp = lambda: (written.stat().st_ino, written.stat().st_mtime_ns) if written.exists() else None
+        before = stamp()
+        try:
+            sim("spawn", self.device, "notifyutil", "-p", ANIMATIONS, timeout=30, check=False)
+        except subprocess.TimeoutExpired:
+            return False
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if stamp() != before:
+                shutil.copy(written, path)
+                return True
+            time.sleep(0.25)
+        return False
 
     def screenshot(self, path, timeout=90, check=True, retry=True):
         screenshot(self.device, path, timeout, check, evidence=self.out, retry=retry)

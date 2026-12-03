@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Checks the end-to-end runners' retries for a stalled or crashed host with stubs, so no simulator is needed. These
-paths almost never run on a hosted Mac, and each one must still fail a Thrush failure the first time."""
+paths almost never run on a hosted Mac, and each one must still fail a Thrush failure the first time. It also checks
+how the iPhone runners ask the app for its animations when XCTest waits on them."""
 import importlib.util
 import json
 import os
@@ -17,7 +18,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import harness
-from iphone import simulator
+from iphone import interactions, simulator
 
 PNG = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + struct.pack(">II", 400, 800)
 
@@ -236,6 +237,62 @@ sys.exit(0 if verdict == "pass" else 1)
 
     def test_a_second_crash_fails(self):
         self.assertEqual(self.rerun("crash", "crash")[:2], (1, 2))
+
+
+class StuckAnimation(Run):
+    """XCTest's log as it waited a minute for the app to idle after a tap on the file link in run 47098624338."""
+    TAP = "Tap Application 'app.thrush.e2e'[0.00, 0.00] -> (23.5, 53.0)"
+    STALL = [f"    t =    20.60s {TAP}", "    t =    20.60s     Wait for app.thrush.e2e to idle",
+             "    t =    21.06s     Synthesize event", "    t =    21.62s     Wait for app.thrush.e2e to idle"]
+    GAVE_UP = "    t =    81.90s App animations complete notification not received, will attempt to continue."
+
+    def watch(self, *lines, quiet):
+        """Writes the log, then polls a watch over it until it has been quiet for `quiet` seconds."""
+        self.log = self.out / "ui-gestures.log"
+        self.log.write_text("".join(line + "\n" for line in lines))
+        self.now, self.asked = 0.0, []
+
+        def running_animations(path):
+            self.asked.append(path)
+            path.write_text(json.dumps({"animations": [
+                {"views": "UIWindow > Thrush", "layer": "CAMetalLayer", "key": "glow", "keyPath": "opacity",
+                 "delegate": None, "uikit": False, "age": 300.0},
+                {"views": "UIWindow > _UIContextMenuView", "layer": "CALayer", "key": "opacity", "keyPath": "opacity",
+                 "delegate": "UIViewAnimationState", "uikit": True, "age": 41.2}]}))
+            return True
+        self.stuck = interactions.StuckWaits(mock.Mock(running_animations=running_animations), self.log, self.out,
+                                             clock=lambda: self.now)
+        for self.now in range(int(quiet) + 1):
+            self.stuck()
+
+    def logs(self, *lines):
+        with self.log.open("a") as log:
+            log.write("".join(line + "\n" for line in lines))
+        self.stuck()
+
+    def named(self):
+        return json.loads(harness.checks.read_text()).get("stuckAnimations", []) if harness.checks.is_file() else []
+
+    def test_a_wait_xctest_gives_up_on_names_its_action_and_the_longest_animations(self):
+        self.watch(*self.STALL, quiet=interactions.STUCK_WAIT - 1)
+        self.assertEqual(self.asked, [])
+        self.watch(*self.STALL, quiet=interactions.STUCK_WAIT + 30)
+        self.assertEqual(len(self.asked), 1)
+        self.logs(self.GAVE_UP, "    t =    81.91s Waiting 5.0s for Any (First Match) to exist")
+        named, = self.named()
+        self.assertIn(self.TAP, named)
+        self.assertIn("UIKit's longest running animations were _UIContextMenuView opacity for 41 s;", named)
+        self.assertIn(self.asked[0].name, named)
+
+    def test_a_wait_that_ends_on_its_own_keeps_the_answer_and_names_nothing(self):
+        self.watch(*self.STALL, quiet=interactions.STUCK_WAIT)
+        self.logs("    t =    45.00s Waiting 5.0s for Any (First Match) to exist")
+        self.assertTrue(self.asked[0].is_file())
+        self.assertEqual(self.named(), [])
+
+    def test_a_quiet_log_waiting_on_anything_else_asks_nothing(self):
+        self.watch("    t =    50.37s Wait for com.apple.mobilesafari to become Running Foreground", quiet=120)
+        self.assertEqual(self.asked, [])
 
 
 if __name__ == "__main__":
