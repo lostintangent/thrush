@@ -43,6 +43,16 @@ private func terminal(_ text: String, columns: Int = 12, rows: Int = 3) -> Termi
     #expect(snapshot.link(for: row[4].style)?.uri == "https://a.example")
 }
 
+@Test func linksWithTheSameIdShareANumberOnlyWhenTheirBytesMatch() {
+    let composed = "https://a.example/caf\u{e9}", decomposed = "https://a.example/cafe\u{301}"
+    let snapshot = terminal(open(composed, id: "x") + "a" + open(decomposed, id: "x") + "b").snapshot()
+    let row = snapshot.rows[0]
+    #expect(row[0].style.link != 0)
+    #expect(row[0].style.link != row[1].style.link)
+    #expect(snapshot.link(for: row[0].style).map { Array($0.uri.utf8) } == Array(composed.utf8))
+    #expect(snapshot.link(for: row[1].style).map { Array($0.uri.utf8) } == Array(decomposed.utf8))
+}
+
 @Test func linksOutsideTheLengthLimitsStayPlainText() {
     let uri = "https://a.example/" + String(repeating: "a", count: 2065)
     let id = String(repeating: "i", count: 250)

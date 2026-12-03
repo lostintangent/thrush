@@ -290,7 +290,7 @@ extension Terminal {
         // Out of line, so building the answer stays out of `write`, where the DCS dispatch inlines.
         @inline(never)
         static func statusString(_ payload: String, pen: Style) -> String {
-            payload == "m" ? "\u{1b}P1$r\(pen.renditionParameters(from: nil))m\u{1b}\\" : "\u{1b}P0$r\u{1b}\\"
+            payload.utf8.elementsEqual("m".utf8) ? "\u{1b}P1$r\(pen.renditionParameters(from: nil))m\u{1b}\\" : "\u{1b}P0$r\u{1b}\\"
         }
 
         /// XTGETTCAP names capabilities in hex, separated by semicolons. The terminal answers only Ms, which

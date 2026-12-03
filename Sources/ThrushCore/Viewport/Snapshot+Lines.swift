@@ -21,13 +21,13 @@ extension Terminal.Snapshot {
         return size.columns
     }
 
-    /// The text of the logical line in `rows`. Cells a row leaves unwritten before it wraps read as spaces.
-    package func text(of rows: ClosedRange<Int>) -> String {
-        var text = ""
+    /// The UTF-8 text of the logical line in `rows`. Cells a row leaves unwritten before it wraps read as spaces.
+    package func text(of rows: ClosedRange<Int>) -> [UInt8] {
+        var text: [UInt8] = []
         for index in rows {
             let line = row(atAbsoluteIndex: index)
-            text += line.text
-            text += String(repeating: " ", count: max(0, textEnd(in: index) - line.trimmedLength))
+            text += line.text.utf8
+            text += repeatElement(UInt8(ascii: " "), count: max(0, textEnd(in: index) - line.trimmedLength))
         }
         return text
     }

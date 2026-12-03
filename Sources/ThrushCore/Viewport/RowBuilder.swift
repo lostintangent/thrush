@@ -4,6 +4,29 @@ package enum GlyphKey: Hashable {
     case text(String, columns: Int, bold: Bool, italic: Bool)
     case box(Unicode.Scalar, width: Int)
 
+    // Text keys are the same when their bytes are, so comparing them needs none of Unicode's normalization tables.
+    package static func == (a: GlyphKey, b: GlyphKey) -> Bool {
+        switch (a, b) {
+        case let (.text(text, columns, bold, italic), .text(other, otherColumns, otherBold, otherItalic)):
+            text.utf8.elementsEqual(other.utf8) && columns == otherColumns && bold == otherBold && italic == otherItalic
+        case let (.box(character, width), .box(other, otherWidth)): character == other && width == otherWidth
+        default: false
+        }
+    }
+
+    package func hash(into hasher: inout Hasher) {
+        switch self {
+        case .text(let text, let columns, let bold, let italic):
+            for byte in text.utf8 { hasher.combine(byte) }
+            hasher.combine(columns)
+            hasher.combine(bold)
+            hasher.combine(italic)
+        case .box(let character, let width):
+            hasher.combine(character)
+            hasher.combine(width)
+        }
+    }
+
     /// The tile's width in pixels. Text takes its columns' advance rounded up, so the last column's ink stays whole.
     package func width(in metrics: GridMetrics) -> Int {
         switch self {
@@ -74,6 +97,8 @@ package struct RowBuilder {
     /// Ids wrap after 2³² rows, long after a renderer dropped the buffer of the row that last had one.
     private var nextRow: UInt32 = 0
     private var keys: [GlyphKey] = []
+    /// The numbers of clusters' glyphs. A cluster holds more than one scalar, so its key never matches a glyph
+    /// in `scalarNumbers`.
     private var numbers: [GlyphKey: UInt32] = [:]
     /// The numbers of glyphs that are one scalar, keyed as `glyph` packs them, so most cells find their glyph
     /// without building its text.
@@ -306,7 +331,8 @@ package struct RowBuilder {
             : UInt64(columns) << 21 | (style.bold ? 1 << 23 : 0) | (style.italic ? 1 << 24 : 0))
         if let number = scalarNumbers[key] { return number }
         let character = Unicode.Scalar(scalar)!
-        let number = number(box ? .box(character, width: width)
+        let number = UInt32(keys.count)
+        keys.append(box ? .box(character, width: width)
             : .text(String(character), columns: columns, bold: style.bold, italic: style.italic))
         scalarNumbers[key] = number
         return number

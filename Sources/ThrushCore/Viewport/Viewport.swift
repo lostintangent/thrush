@@ -285,9 +285,9 @@ package struct Viewport {
         let source: Terminal.Snapshot
         private(set) var lines: [Line] = []
         private(set) var lineAtRow: [Int] = []
-        /// A number for each distinct text, so lines compare as numbers. Lines matched against these
-        /// carry on the same numbering.
-        private var numbers: [String: Int]
+        /// A number for each distinct text, keyed by its bytes, so lines compare as numbers. Lines matched
+        /// against these carry on the same numbering.
+        private var numbers: [[UInt8]: Int]
         /// The line each context names, or -1 when it names more than one. Only replay asks.
         private lazy var occurrences: [Context: Int] = {
             var named: [Context: Int] = [:]

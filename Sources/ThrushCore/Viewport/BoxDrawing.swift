@@ -77,7 +77,7 @@ package struct BoxDrawing {
     ]
 
     private static func arms(_ code: Int) -> Arms {
-        let weights = table[code - 0x2500].map { letter -> Weight in
+        let weights = table[code - 0x2500].unicodeScalars.map { letter -> Weight in
             switch letter {
             case "l": .light
             case "h": .heavy
