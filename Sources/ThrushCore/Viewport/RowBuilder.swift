@@ -180,8 +180,10 @@ package struct RowBuilder {
             }
             var quads = Quads(metrics: metrics)
             quads.list.reserveCapacity(count)
+            // Past its stored cells a row is blank in the default style, which draws nothing unless selected.
+            let end = range == nil ? min(count, row.length) : count
             var column = 0
-            while column < count {
+            while column < end {
                 let cell = row.stored(at: column)
                 let span = column..<(column + max(1, cell.width))
                 add(cell, of: row, column: column, available: count - column, selected: range?.overlaps(span) == true,

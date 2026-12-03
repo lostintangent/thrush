@@ -3,9 +3,9 @@ import ThrushCore
 
 /// A full screen drawn as a renderer asks for it. Cold, every row builds its quads and every glyph takes a number,
 /// as after a resize or a new font. Warm, nothing changed, as when the cursor blinks, so the drawing only lists the
-/// rows a renderer kept. The styled screen draws its rows as they are. The linked log draws through a viewport, which
-/// first finds the URLs in its plain text, as every view does. The report also gives the fewest instructions a cold
-/// drawing retired.
+/// rows a renderer kept. The styled screen and the shell output draw their rows as they are. The linked log draws
+/// through a viewport, which first finds the URLs in its plain text, as every view does. The report also gives the
+/// fewest instructions a cold drawing retired.
 struct DrawingTiming: Encodable {
     let screen: String
     let grid: BenchmarkGrid
@@ -38,6 +38,12 @@ struct DrawingTiming: Encodable {
             $0.quads?.contains { $0.material == Material.glyph && $0.x + $0.width == right } == true
         }) else { throw BenchmarkError("The styled \(grid) drawing must reach its last column on every row.") }
 
+        let shell = shellOutput(grid).snapshot()
+        let shellDrawing = try measure("Shell output", grid) {
+            var builder = RowBuilder()
+            return { (builder.draw(shell, width: width, height: height, metrics: metrics, theme: .dark), 0) }
+        }
+
         let (log, urls) = linkedLog(grid)
         let logSnapshot = log.snapshot()
         let logDrawing = try measure("Linked log", grid) {
@@ -52,7 +58,7 @@ struct DrawingTiming: Encodable {
         guard logDrawing.timing.foundLinks == urls else {
             throw BenchmarkError("The linked \(grid) log must find its \(urls) URLs, not \(logDrawing.timing.foundLinks).")
         }
-        return [styledDrawing.timing, logDrawing.timing]
+        return [styledDrawing.timing, shellDrawing.timing, logDrawing.timing]
     }
 
     /// Draws `screen` cold with a drawer `fresh` makes for each pass, then warm with the same drawer. A drawer
@@ -119,6 +125,17 @@ struct DrawingTiming: Encodable {
         }
         _ = terminal.write(Array(output.utf8))
         return (terminal, urls)
+    }
+
+    /// A command's output in short lines that end far from the right edge, each with a colored count, a wide
+    /// character and an accent written as a combining mark.
+    private static func shellOutput(_ grid: BenchmarkGrid) -> Terminal {
+        var terminal = Terminal(size: grid.size)
+        let lines = (0..<grid.rows).map {
+            "\u{1b}[32m\(1_000 + $0)\u{1b}[0m compile Sources/cafe\u{301}/界/unit-\($0).swift"
+        }
+        _ = terminal.write(Array(lines.joined(separator: "\r\n").utf8))
+        return terminal
     }
 
     /// Source code, listings and links in every style a program sets: 16, 256 and direct colors, bold and
