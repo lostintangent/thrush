@@ -106,22 +106,23 @@ final class PhoneInteractionTests: XCTestCase {
     /// again. The runner checks that each change sent one resize with the same columns.
     private func captureKeyboard(appearance: String, top: CGFloat, keeping line: XCUIElement) throws {
         try assertKeyboard()
-        // Let the launch's keyboard settle before the clip begins.
-        Thread.sleep(forTimeInterval: 0.75)
+        // Let the launch's keyboard come to rest before the clip begins.
+        waitForKeyboardToRest()
         let keyboard = app.keyboards.firstMatch
         let latest = app.buttons["terminal.latest"]
         let start = Date.now.timeIntervalSince1970
         for character in "inset" { keyboard.keys[String(character)].tap() }
         let prompt = app.staticTexts["thrush$ inset"]
         XCTAssertTrue(prompt.waitForExistence(timeout: 6), app.debugDescription)
+        settle { isJustAboveKeys(prompt) }
         try assertJustAboveKeys(prompt, "Typing should keep the prompt just above the key row.")
         let shown = try lines(from: top)
 
         app.buttons["Hide Keyboard"].tap()
         let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: keyboard)
         XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 6), .completed)
-        // Let the screen settle back to the canvas's bottom before the keyboard returns.
-        Thread.sleep(forTimeInterval: 0.75)
+        // The screen settles back to the canvas's bottom, bringing back the rows above the prompt.
+        settle { line.exists && !latest.exists && isAtBottom(prompt) && ((try? lines(from: top))?.count ?? 0) > shown.count }
         XCTAssertTrue(line.exists, "Hiding the keyboard should keep the wrapped line in view.")
         XCTAssertFalse(latest.exists, "Hiding the keyboard should leave the view at the latest.")
         try assertAtBottom(prompt)
@@ -133,7 +134,10 @@ final class PhoneInteractionTests: XCTestCase {
 
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
         try assertKeyboard()
-        Thread.sleep(forTimeInterval: 0.75)
+        settle {
+            line.exists && !latest.exists && isJustAboveKeys(prompt)
+                && (try? lines(from: top))?.map({ $0.label }) == shown.map({ $0.label })
+        }
         XCTAssertTrue(line.exists, "Showing the keyboard should keep the wrapped line in view.")
         XCTAssertFalse(latest.exists, "Showing the keyboard should leave the view at the latest.")
         try assertJustAboveKeys(prompt, "Showing the keyboard should lift the prompt just above the key row.")
@@ -148,7 +152,7 @@ final class PhoneInteractionTests: XCTestCase {
     private func captureHigherPrompt(appearance: String) throws -> CGFloat {
         try launch(test: "prompt")
         try assertKeyboard()
-        Thread.sleep(forTimeInterval: 0.75)
+        waitForKeyboardToRest()
         let keyboard = app.keyboards.firstMatch
         let latest = app.buttons["terminal.latest"]
         let start = Date.now.timeIntervalSince1970
@@ -161,13 +165,15 @@ final class PhoneInteractionTests: XCTestCase {
         app.buttons["Hide Keyboard"].tap()
         let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: keyboard)
         XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 6), .completed)
-        Thread.sleep(forTimeInterval: 0.75)
+        XCTAssertTrue(holds { abs(prompt.frame.minY - top) <= 0.5 && !latest.exists },
+                      "Hiding the keyboard should leave the prompt in place and the view at the latest throughout.")
         XCTAssertEqual(prompt.frame.minY, top, accuracy: 0.5, "Hiding the keyboard should leave the prompt in place.")
         XCTAssertFalse(latest.exists, "Hiding the keyboard should leave the view at the latest.")
 
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
         try assertKeyboard()
-        Thread.sleep(forTimeInterval: 0.75)
+        XCTAssertTrue(holds { abs(prompt.frame.minY - top) <= 0.5 && !latest.exists },
+                      "Showing the keyboard should leave the prompt in place and the view at the latest throughout.")
         XCTAssertEqual(prompt.frame.minY, top, accuracy: 0.5, "Showing the keyboard should leave the prompt in place.")
         XCTAssertFalse(latest.exists, "Showing the keyboard should leave the view at the latest.")
         try finishClip("prompt-\(appearance)", since: start)
@@ -185,8 +191,14 @@ final class PhoneInteractionTests: XCTestCase {
         keyboard.buttons["Return"].tap()
         let footer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '⌃C quit'")).firstMatch
         XCTAssertTrue(footer.waitForExistence(timeout: 6), app.debugDescription)
-        Thread.sleep(forTimeInterval: 0.75)
+        // The program lays its page out again after each change, once the shell hears the new size.
+        func pageFits(keyboard: Bool = true) -> Bool {
+            guard let first = (try? lines(from: top))?.first else { return false }
+            return first.label == "• The page fits above the keyboard." && abs(first.frame.minY - top) <= 0.5
+                && !latest.exists && (keyboard ? isJustAboveKeys(footer) : isAtBottom(footer))
+        }
         func assertPage(_ change: String, keyboard: Bool = true) throws {
+            settle { pageFits(keyboard: keyboard) }
             let first = try XCTUnwrap(try lines(from: top).first, app.debugDescription)
             XCTAssertEqual(first.label, "• The page fits above the keyboard.", change)
             XCTAssertEqual(first.frame.minY, top, accuracy: 0.5, change)
@@ -204,24 +216,21 @@ final class PhoneInteractionTests: XCTestCase {
         app.buttons["Hide Keyboard"].tap()
         let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: keyboard)
         XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 6), .completed)
-        Thread.sleep(forTimeInterval: 0.75)
         try assertPage("Hiding the keyboard should fill the canvas with the program's page.", keyboard: false)
 
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
         try assertKeyboard()
-        Thread.sleep(forTimeInterval: 0.75)
         try assertPage("Showing the keyboard should fit the program's page above it again.")
 
         let height = keyboard.frame.height
         app.buttons["Emoji"].tap()
         let letters = app.buttons["letters"]
         XCTAssertTrue(letters.waitForExistence(timeout: 6), app.debugDescription)
-        Thread.sleep(forTimeInterval: 0.75)
+        settle { keyboard.frame.height > height && pageFits() }
         XCTAssertGreaterThan(keyboard.frame.height, height, "The emoji keyboard should be taller.")
         try assertPage("A taller keyboard should fit the program's page above it.")
         letters.tap()
         XCTAssertTrue(keyboard.keys["a"].waitForExistence(timeout: 6), app.debugDescription)
-        Thread.sleep(forTimeInterval: 0.75)
         try assertPage("A shorter keyboard should fit the program's page above it.")
         try finishClip("agent-\(appearance)", since: start)
     }
@@ -273,6 +282,59 @@ final class PhoneInteractionTests: XCTestCase {
     private func assertAtBottom(_ element: XCUIElement) throws {
         XCTAssertGreaterThanOrEqual(app.frame.maxY - element.frame.maxY, 7.5, element.label)
         XCTAssertLessThan(app.frame.maxY - element.frame.maxY, 8 + element.frame.height, element.label)
+    }
+
+    private func isJustAboveKeys(_ element: XCUIElement) -> Bool {
+        let keys = app.buttons["Esc"]
+        guard keys.exists, element.exists else { return false }
+        let gap = keys.frame.minY - element.frame.maxY
+        return gap >= 7.5 && gap < 8 + element.frame.height
+    }
+
+    private func isAtBottom(_ element: XCUIElement) -> Bool {
+        guard element.exists else { return false }
+        let gap = app.frame.maxY - element.frame.maxY
+        return gap >= 7.5 && gap < 8 + element.frame.height
+    }
+
+    /// Waits until a state the next checks read has held for half a second, or 30 s pass. After a keyboard change
+    /// the shell hears the new size and the program lays its page out again, which a loaded hosted Mac can take
+    /// seconds to show, so a check waits for the state rather than a fixed time. The checks that follow report
+    /// what's wrong when it never arrives.
+    private func settle(timeout: TimeInterval = 30, until condition: () -> Bool) {
+        let deadline = Date.now.addingTimeInterval(timeout)
+        var since: Date?
+        while Date.now < deadline {
+            if condition() {
+                since = since ?? .now
+                if Date.now.timeIntervalSince(since!) >= 0.5 { return }
+            } else {
+                since = nil
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+    }
+
+    /// Whether a state that should stay as it is holds at every look for 0.75 s.
+    private func holds(_ condition: () -> Bool) -> Bool {
+        let end = Date.now.addingTimeInterval(0.75)
+        repeat {
+            guard condition() else { return false }
+            Thread.sleep(forTimeInterval: 0.1)
+        } while Date.now < end
+        return condition()
+    }
+
+    /// Waits until the keyboard and the key row stay where they are, so taps land on keys that have stopped moving.
+    private func waitForKeyboardToRest() {
+        let keyboard = app.keyboards.firstMatch
+        let keys = app.buttons["Esc"]
+        var last: [CGRect] = []
+        settle {
+            let now = [keyboard.frame, keys.frame]
+            defer { last = now }
+            return now == last
+        }
     }
 
     /// The terminal's lines in view from the grid's top down, in one pass over the accessibility tree. Lines span the
@@ -338,13 +400,15 @@ final class PhoneInteractionTests: XCTestCase {
             let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: keyboard)
             XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 6), .completed)
         }
-        Thread.sleep(forTimeInterval: 0.75)
         // Terminal lines span the grid's columns, wider than any other text, even where the status bar insets the
         // grid from the window. The log fills the grid down to its prompt.
-        let texts = app.staticTexts.allElementsBoundByIndex
-        let columns = texts.map(\.frame.width).max() ?? 0
-        let lines = texts.filter { $0.frame.width > columns - 1 }
-        let last = try XCTUnwrap(lines.max { $0.frame.maxY < $1.frame.maxY }, app.debugDescription)
+        func lastLine() -> XCUIElement? {
+            let texts = app.staticTexts.allElementsBoundByIndex
+            let columns = texts.map(\.frame.width).max() ?? 0
+            return texts.filter { $0.frame.width > columns - 1 }.max { $0.frame.maxY < $1.frame.maxY }
+        }
+        settle { lastLine().map(isAtBottom) ?? false }
+        let last = try XCTUnwrap(lastLine(), app.debugDescription)
         // Below the home indicator's safe area.
         try assertAtBottom(last)
         let label = last.label

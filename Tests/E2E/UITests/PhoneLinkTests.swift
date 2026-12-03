@@ -115,9 +115,14 @@ import XCTest
         XCTAssertTrue(title.exists, "The menu's title should be the link's destination.")
         XCTAssertFalse(item("Open Link").exists, "Thrush never opens a file link.")
         XCTAssertFalse(app.keyboards.firstMatch.exists, "A tap on a link shouldn't raise the keyboard.")
-        // The menu's frame settles once it has grown into place.
-        Thread.sleep(forTimeInterval: 0.5)
-        let menu = title.frame.union(copyPath.frame)
+        // The menu grows into place, so its frame is read once it has held still for half a second.
+        let grown = Date.now.addingTimeInterval(30)
+        var menu = title.frame.union(copyPath.frame), moved = Date.now
+        while Date.now.timeIntervalSince(moved) < 0.5, Date.now < grown {
+            Thread.sleep(forTimeInterval: 0.1)
+            let now = title.frame.union(copyPath.frame)
+            if now != menu { menu = now; moved = .now }
+        }
         XCTAssertFalse(menu.intersects(link), "The menu at \(menu) should leave the link's rows at \(link) in view.")
         let shown = XCUIScreen.main.screenshot()
         save(shown.pngRepresentation, name: still, type: "public.png")
