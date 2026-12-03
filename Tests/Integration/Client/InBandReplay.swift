@@ -14,7 +14,7 @@ struct InBandReplay {
         let palette = Terminal.Palette(foreground: defaults.background, background: defaults.foreground, ansi: defaults.ansi)
         let observed = Mutex<[Data]>([])
         let socket = terminalSocket(at: endpoint, id: "thrush lifecycle")
-        let session = SessionActor(size: size, palette: palette, makeSocket: socket)
+        let session = await SessionActor(size: size, palette: palette, makeSocket: socket)
         await session.trace(with: AppliedFrames { bytes in observed.withLock { $0.append(bytes) } })
         try await expectEqual(session.nextEvent(), .ready(resumed: false), "The first event")
         try await expectEqual(session.nextEvent(), .output, "The output before in-band replay")
@@ -37,7 +37,7 @@ struct InBandReplay {
         try await session.send(.key(.up))
         // The active screen stays as it was until the promised replay arrives.
         let visible = await session.snapshot()
-        try await expectEqual(session.state, .connected, "The state awaiting the replay")
+        try await expectEqual(session.status, .connected, "The state awaiting the replay")
         try expectEqual(visible.size, size, "The grid awaiting the replay")
         try expectEqual(visible.palette, palette, "The palette awaiting the replay")
         try expectEqual(visible.generation, old.generation, "The generation awaiting the replay")
@@ -51,7 +51,7 @@ struct InBandReplay {
         try await expectEqual(repair.value, .replay, "The event for the in-band replay")
         // The replay replaces the old history, the partial OSC, the cursor and the input modes.
         let restored = await session.snapshot()
-        try await expectEqual(session.state, .connected, "The state after the replay")
+        try await expectEqual(session.status, .connected, "The state after the replay")
         guard !(await session.awaitingReplay) else { throw Failure("The replay ended incomplete") }
         try expectEqual(restored.palette, palette, "The palette after the replay")
         try expectEqual(restored.size, size, "The grid after the replay")
@@ -72,7 +72,7 @@ struct InBandReplay {
         try await expectEqual(session.nextEvent(), .output, "The final output")
         try await expectEqual(session.text(inRow: 2), "bye", "The final row")
         try await expectEqual(session.nextEvent(), .closed, "The event after the final output")
-        try await expectEqual(session.state, .closed, "The state after exit")
+        try await expectEqual(session.status, .closed, "The state after exit")
         guard !(await session.show()), (try? await session.nextEvent()) == nil else {
             throw Failure("A closed session reattached or produced another event")
         }
@@ -86,12 +86,12 @@ struct InBandReplay {
         try await expectEqual(session.receivedBytes, bytes, "Received bytes")
 
         for invalid in ["in-band fresh ready", "duplicate ready without a replay"] {
-            let rejected = SessionActor(size: size, makeSocket: socket)
+            let rejected = await SessionActor(size: size, makeSocket: socket)
             // The attachment stops and keeps its last screen.
             try await expectEqual(rejected.nextEvent(), .ready(resumed: false), "The first event before an \(invalid)")
             try await expectEqual(rejected.nextEvent(), .output, "The output before an \(invalid)")
             guard (try? await rejected.nextEvent()) == nil else { throw Failure("An \(invalid) produced an event") }
-            try await expectEqual(rejected.state, .idle, "The state after an \(invalid)")
+            try await expectEqual(rejected.status, .idle, "The state after an \(invalid)")
             guard !(await rejected.awaitingReplay) else { throw Failure("An \(invalid) left the session awaiting a replay") }
             try await expectEqual(rejected.text(inRow: 0), "kept", "The screen after an \(invalid)")
         }

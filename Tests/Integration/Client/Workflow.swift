@@ -10,7 +10,7 @@ extension Integration {
         var size = Terminal.Size(columns: fixture.columns, rows: fixture.rows)
         var palette = Terminal.Palette.default
         let socket = terminalSocket(at: endpoint, id: id)
-        var session = SessionActor(size: size, palette: palette, makeSocket: socket)
+        var session = await SessionActor(size: size, palette: palette, makeSocket: socket)
         try await expectEqual(session.nextEvent(), .ready(resumed: false), "The first event for \(name)")
         var expectedOutput = SessionActor.Event.output
         var checked = 0, received = 0
@@ -20,7 +20,7 @@ extension Integration {
                 case .detach:
                     await session.hide()
                 case .ready:
-                    session = SessionActor(size: size, palette: palette, makeSocket: socket)
+                    session = await SessionActor(size: size, palette: palette, makeSocket: socket)
                     let resumed = lifecycle.resumed == true
                     expectedOutput = resumed ? .replay : .output
                     try await expectEqual(session.nextEvent(), .ready(resumed: resumed), "The attachment at \(event.name)")
@@ -48,7 +48,7 @@ extension Integration {
             }
         }
         guard expectedOutput == .output else { throw Failure("The recorded workflow ended before its replay") }
-        try await session.closeShell()
+        await session.closeShell()
         print("\(name) passed \(checked) socket checkpoints across \(received) recorded output bytes.")
     }
 }

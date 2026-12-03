@@ -73,7 +73,7 @@ extension Integration {
         let capture = WireCapture(), id = UUID().uuidString
         let size = Terminal.Size(columns: 80, rows: 24)
         let socket = terminalSocket(at: endpoint, id: id)
-        let live = SessionActor(size: size, makeSocket: socket)
+        let live = await SessionActor(size: size, makeSocket: socket)
         await live.trace(with: AppliedFrames(body: capture.receive))
         try await expectEqual(capture.next(live), .ready(resumed: false), "The first event")
         while !(await live.snapshot().rows.contains { $0.text == "THRUSH-\(token)" }) {
@@ -100,21 +100,21 @@ extension Integration {
             try expectEqual(previous, .replay, "The last event before exit")
             replayRows = liveRows
             exited = liveEnd
-            let fresh = SessionActor(size: size, makeSocket: socket)
+            let fresh = await SessionActor(size: size, makeSocket: socket)
             try await expectEqual(fresh.nextEvent(), .ready(resumed: false), "The first event for the exited shell's ID")
-            try await fresh.closeShell()
+            await fresh.closeShell()
         } else {
             await live.hide()
             // A fresh observer of the same shell restores the server's serialized grid. Its replay
             // and subsequent frames belong to a separate attachment and never enter the live totals.
-            let restored = SessionActor(size: size, makeSocket: socket)
+            let restored = await SessionActor(size: size, makeSocket: socket)
             try await expectEqual(restored.nextEvent(), .ready(resumed: true), "The first event for a fresh observer")
             try await expectEqual(restored.nextEvent(), .replay, "The event after a fresh observer's ready")
             replayRows = await restored.snapshot().rows.map(\.text)
             try await restored.send(.text("ack\r"))
             while try await restored.nextEvent() == .output {}
             exited = DispatchTime.now().uptimeNanoseconds
-            try await expectEqual(restored.state, .closed, "The state after the final screen")
+            try await expectEqual(restored.status, .closed, "The state after the final screen")
             let finalRows = await restored.snapshot().rows.map(\.text)
             guard finalRows.contains("THRUSH-FINAL") else { throw Failure("The rows at exit lack THRUSH-FINAL: \(finalRows)") }
         }
@@ -132,7 +132,7 @@ extension Integration {
     /// The live screen takes each grid where the server answers, so it always equals a fresh replay.
     private static func runResize(at endpoint: URL, token: String, directory: URL) async throws {
         let socket = terminalSocket(at: endpoint, id: UUID().uuidString)
-        var live = SessionActor(size: .init(columns: 80, rows: 24), makeSocket: socket)
+        var live = await SessionActor(size: .init(columns: 80, rows: 24), makeSocket: socket)
         func pump(fileID: String = #fileID, line: Int = #line, until done: () async -> Bool) async throws {
             while !(await done()) {
                 try await expectEqual(live.nextEvent(), .output, "The next event", fileID: fileID, line: line)
@@ -163,14 +163,14 @@ extension Integration {
             rows = await live.snapshot().rows.map(\.text)
 
             await live.hide()
-            live = SessionActor(size: grids.last!, makeSocket: socket)
+            live = await SessionActor(size: grids.last!, makeSocket: socket)
             try await expectEqual(live.nextEvent(), .ready(resumed: true), "The first event after resize step \(index + 1)")
             try await expectEqual(live.nextEvent(), .replay, "The event after ready at resize step \(index + 1)")
             try await expectEqual(live.snapshot().rows.map(\.text), rows, "The replay of the live rows at resize step \(index + 1)")
         }
         try await live.send(.text("done\r"))
         while try await live.nextEvent() == .output {}
-        try await expectEqual(live.state, .closed, "The state after the painter's last output")
+        try await expectEqual(live.status, .closed, "The state after the painter's last output")
         let grids = [Terminal.Size(columns: 80, rows: 24)] + steps.joined()
         try JSONEncoder().encode(["grids": grids.map { "\($0.columns)x\($0.rows)" }, "rows": rows])
             .write(to: directory.appending(path: "client.json"))

@@ -12,11 +12,11 @@ An app-supplied transport keeps reading the same shell while the view is hidden 
 
 A small spinner at the terminal cursor is the only visual indication of opening or reconnecting. Before the first prompt it occupies the initial cursor cell. On a lost WebSocket it uses the last confirmed cursor position. Show the spinner after 200 ms. Its spokes use the cursor color in active and inactive windows, with a contrasting fallback against the cell beneath it. It stays still with Reduce Motion and is labeled “Connecting” or “Reconnecting” for VoiceOver. Announce “Reconnecting” once when an interruption reaches that delay. Keep the grid, selection, keyboard focus and VoiceOver reading position in place.
 
-The WebSocket transport opens and releases a socket for each attachment. While the view is active, an ordinary WebSocket failure retries after 250 ms, doubling to a maximum of 4 s. Ready resets the delay, and so does showing the view again.
+The WebSocket transport opens and releases a socket for each attachment. While the view is active, an ordinary WebSocket failure retries after 250 ms, doubling to a maximum of 4 s. Ready resets the delay, and so does showing the view again. A keystroke while the session waits tries again at once.
 
-During an ordinary reconnect, hold committed text, paste and keys in order. IME preedit stays local. After `ready(resumed: true)`, wait for the binary replay to restore the shell’s input modes, then send held input once. The restored shell controls what appears as echo.
+While a shell opens and during an ordinary reconnect, hold committed text, paste and keys in order, and encode each only once it can be sent. IME preedit stays local. After a fresh ready, send held input once. After `ready(resumed: true)`, wait for the binary replay to restore the shell’s input modes, then send held input once. The restored shell controls what appears as echo.
 
-Recovery holds at most 256 typed inputs and 64 KiB of UTF-8, charging character keys their source bytes and other keys one byte. An input that exceeds either limit is rejected as a whole. Pointer events refer to the old grid and are dropped during recovery. Displacement, background detach, explicit close or a fresh ready while resuming discards held input. A write with uncertain delivery is never sent again.
+Recovery holds at most 256 typed inputs and 64 KiB of UTF-8, charging character keys their source bytes and other keys one byte. An input that exceeds either limit is rejected as a whole. Pointer events refer to the old grid and are dropped during recovery. Displacement, background detach, explicit close or a replacement shell discards held input. A write with uncertain delivery is never sent again.
 
 ## Another window takes the shell
 
@@ -28,7 +28,7 @@ A fresh ready on reattach means the old shell expired. Move its normal screen in
 
 ## The session closes
 
-Apply the last output before reporting the close. When the shell exits or the app closes the session, its `status` becomes closed and the view stays available for reading. The app owns any dismissal or action to start another shell. Starting one requires a new `TerminalSession`. Closing with no live socket cancels retries, closes the session locally and reports the missing transport. The server’s orphan deadline then releases the remote PTY. The view announces “Shell closed” once when the session closes. Reopening a closed tab leaves VoiceOver’s reading position alone.
+Apply the last output before reporting the close. When the shell exits or the app closes the session, its `status` becomes closed and the view stays available for reading. The app owns any dismissal or action to start another shell. Starting one requires a new `TerminalSession`. `close()` ends the shell from any status, including one another window took, never throws, and leaves `status` closed once it returns. Closing with no live socket stops retrying and opens one socket with `exit=1`, which ends the shell without starting another. If the server can’t be reached, the session closes locally and the server’s orphan deadline then releases the remote PTY. The view announces “Shell closed” once when the session closes. Reopening a closed tab leaves VoiceOver’s reading position alone.
 
 ## In-band replay
 

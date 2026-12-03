@@ -59,21 +59,21 @@ import ThrushCore
     update(shown: true, selected: true)
     try await waitFor { !attachments().isEmpty && attachments()[0].columns > 1 }
     update(shown: true, selected: false)
-    try await waitFor { await session.actor.state == .idle }
+    try await waitFor { await session.actor.status == .idle }
     let first = attachments()
     try await Task.sleep(for: .milliseconds(350))
     #expect(attachments() == first)
     update(shown: true, selected: true)
     try await waitFor { attachments().count > first.count }
     update(shown: true, selected: true, visible: false)
-    try await waitFor { await session.actor.state == .idle }
+    try await waitFor { await session.actor.status == .idle }
     let hidden = attachments()
     try await Task.sleep(for: .milliseconds(350))
     #expect(attachments() == hidden)
     update(shown: true, selected: true)
     try await waitFor { attachments().count > hidden.count }
     update(shown: false, selected: true)
-    try await waitFor { await session.actor.state == .idle }
+    try await waitFor { await session.actor.status == .idle }
     let removed = attachments()
     try await Task.sleep(for: .milliseconds(350))
     #expect(attachments() == removed)
@@ -103,7 +103,7 @@ import ThrushCore
     }
     func closeAndCount() async throws -> Int {
         window.close()
-        try await waitFor { await session.actor.state == .idle }
+        try await waitFor { await session.actor.status == .idle }
         let closed = attachments()
         try await Task.sleep(for: .milliseconds(350))
         #expect(attachments() == closed)

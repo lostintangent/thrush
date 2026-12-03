@@ -43,7 +43,8 @@ let package = Package(
     products: [.library(name: "Thrush", targets: ["Thrush"])],
     targets: [
         .target(name: "ThrushCore"),
-        .target(name: "Thrush", dependencies: ["ThrushCore"]),
+        .target(name: "ThrushProtocol", dependencies: ["ThrushCore"]),
+        .target(name: "Thrush", dependencies: ["ThrushCore", "ThrushProtocol"]),
         .target(name: "ThrushFixtures", dependencies: ["ThrushCore"], path: "Tests/Fixtures",
                 exclude: ["reference"], resources: [.copy("recordings")]),
         .testTarget(name: "ThrushTests", dependencies: ["Thrush", "ThrushCore", "ThrushFixtures"]),

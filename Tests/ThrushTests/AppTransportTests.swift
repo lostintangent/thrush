@@ -135,7 +135,7 @@ private actor RecordingTransport: TerminalTransport {
     try await open.started.wait()
 
     let closed = Acknowledgement()
-    let closing = Task { try await session.close(); closed.signal() }
+    let closing = Task { await session.close(); closed.signal() }
     do {
         try await closed.wait()
     } catch {
@@ -143,13 +143,13 @@ private actor RecordingTransport: TerminalTransport {
         await open.finish(with: transport)
         throw error
     }
-    try await closing.value
+    await closing.value
     #expect(session.status == .closed)
     await open.finish(with: transport)
     try await transport.closed.wait()
     await opening.value
     #expect(await transport.closes == 1)
-    #expect(await actor.state == .closed)
+    #expect(await actor.status == .closed)
     #expect(await actor.show(userInitiated: true) == false)
 }
 
@@ -195,7 +195,7 @@ private actor RecordingTransport: TerminalTransport {
     #expect(await actor.terminal.cursorColor == cursor)
     #expect(await successor.actor.text(inRow: 0) == "")
     #expect(await second.writes.isEmpty)
-    try await successor.close()
+    await successor.close()
     #expect(successor.status == .closed)
     #expect(await second.closes == 1)
 }
@@ -286,5 +286,5 @@ func failedTransportOperationKeepsFinalOutputAndNeverRetries(_ operation: Failin
     try await actor.sendResize(to: resized)
     #expect(try await actor.nextEvent() == .output)
     #expect(await actor.snapshot().size == resized)
-    try await session.close()
+    await session.close()
 }

@@ -39,7 +39,7 @@ struct Lifecycle {
 
         let hostSession = URLSession(configuration: .ephemeral)
         defer { hostSession.invalidateAndCancel() }
-        let second = open(in: hostSession)
+        let second = await open(in: hostSession)
         try await expectReady(second, resumed: true)
         try await expectEditorReplay(second, row: "alt!A")
         try await expectOutput(second, rows: ["alt!A!", "", ""])
@@ -75,7 +75,7 @@ struct Lifecycle {
         try await first.send(.text("stale"))
         try await checkpoint("ready")
         try await expectEqual(first.nextEvent(), .replaced, "The event after orphan expiry")
-        try await expectEqual(first.state, .connected, "The state after replacement")
+        try await expectEqual(first.status, .connected, "The state after replacement")
         guard await tab.status != .closed else { throw Failure("The open tab closed instead of adopting the replacement shell") }
         let previousShell = ["history", "one", "two", "shell$"]
         let fresh = await first.snapshot()
@@ -99,7 +99,7 @@ struct Lifecycle {
 
         // The previous socket's displacement must leave the host-owned session usable.
         let observed = Mutex(Data())
-        let final = open(in: hostSession)
+        let final = await open(in: hostSession)
         await final.trace(with: AppliedFrames { bytes in observed.withLock { $0.append(bytes) } })
         try await expectReady(final, resumed: false)
         try await expectOutput(final, rows: ["last ", "", ""])
@@ -112,8 +112,8 @@ struct Lifecycle {
         try await expectClosed(final)
     }
 
-    private func open(in session: URLSession) -> SessionActor {
-        SessionActor(size: size, palette: palette, makeSocket: terminalSocket(at: endpoint, id: "thrush lifecycle", in: session))
+    private func open(in session: URLSession) async -> SessionActor {
+        await SessionActor(size: size, palette: palette, makeSocket: terminalSocket(at: endpoint, id: "thrush lifecycle", in: session))
     }
 
     private func expectReady(_ session: SessionActor, resumed: Bool, retaining previous: Terminal.Snapshot? = nil,
@@ -132,7 +132,7 @@ struct Lifecycle {
             try expectEqual([grid.cursorRow, grid.cursorColumn], [0, 0], "A new shell's cursor", fileID: fileID, line: line)
         }
         if resumed {
-            try await expectEqual(session.state, .awaitingReplay, "A resumed socket's state", fileID: fileID, line: line)
+            try await expectEqual(session.status, .resuming, "A resumed socket's state", fileID: fileID, line: line)
             guard await session.awaitingReplay else { throw Failure("A resumed socket must await its replay", fileID: fileID, line: line) }
         }
     }
@@ -174,27 +174,28 @@ struct Lifecycle {
         try await expectEqual(session.nextEvent(), .displaced, "The old socket's event after close code 4000", fileID: fileID, line: line)
         await session.hide()
         let attempts = await session.socketAttempts
-        try? await session.setFocused(true)
-        try? await session.setFocused(false)
-        try await expectEqual(session.state, .displaced, "A displaced session's state", fileID: fileID, line: line)
+        await session.setFocused(true)
+        await session.setFocused(false)
+        try await expectEqual(session.status, .displaced, "A displaced session's state", fileID: fileID, line: line)
         guard await !session.show() else {
             throw Failure("Foreground reclaimed a displaced shell without user input", fileID: fileID, line: line)
         }
         try await expectEqual(session.socketAttempts, attempts, "Socket attempts after focus and foreground", fileID: fileID, line: line)
-        try await rejectInput(session, fileID: fileID, line: line)
+        // A keystroke would reclaim the shell, so a focus report stands in for input the session can't send.
+        try await rejectInput(.focus(true), to: session, fileID: fileID, line: line)
     }
 
     private func expectClosed(_ session: SessionActor, fileID: String = #fileID, line: Int = #line) async throws {
-        try await expectEqual(session.state, .closed, "A closed or exited shell's state", fileID: fileID, line: line)
+        try await expectEqual(session.status, .closed, "A closed or exited shell's state", fileID: fileID, line: line)
         guard await !session.show() else { throw Failure("Foreground restarted a closed shell", fileID: fileID, line: line) }
         if await session.show(userInitiated: true) {
             throw Failure("Showing a closed session restarted its shell", fileID: fileID, line: line)
         }
-        try await rejectInput(session, fileID: fileID, line: line)
+        try await rejectInput(.text("stale"), to: session, fileID: fileID, line: line)
     }
 
-    private func rejectInput(_ session: SessionActor, fileID: String, line: Int) async throws {
-        do { try await session.send(.text("stale")) }
+    private func rejectInput(_ input: Terminal.Input, to session: SessionActor, fileID: String, line: Int) async throws {
+        do { try await session.send(input) }
         catch { return }
         throw Failure("Accepted input outside the active attachment", fileID: fileID, line: line)
     }
@@ -213,15 +214,14 @@ struct Lifecycle {
         guard case .failure(let error) = input, error is CancellationError else {
             throw Failure("Detachment must cancel stale input, got \(input)")
         }
-        try expectEqual(session.state, .connecting, "The state after foreground return")
+        try expectEqual(session.status, .connecting, "The state after foreground return")
     }
 
     private func closeWithPendingRead(_ session: isolated SessionActor) async throws {
         let pendingRead = Task.immediate { try await session.nextEvent() }
-        try await session.closeShell()
-        guard case .failure = await pendingRead.result else {
-            throw Failure("A receive survived explicit close")
-        }
+        await session.closeShell()
+        let read = await pendingRead.result
+        guard case .success(.closed) = read else { throw Failure("A pending receive must hear the close, got \(read)") }
     }
 
     private func checkpoint(_ name: String) async throws {

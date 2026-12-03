@@ -60,7 +60,7 @@ import UIKit
     }
 
     deliver(UIScene.didActivateNotification)
-    try await waitFor("the first ready socket") { await session.actor.state == .connected }
+    try await waitFor("the first ready socket") { await session.actor.status == .connected }
     #expect(peer.opens == 1)
     #expect(peer.closes == 0)
     let prompt = "foreground shell"
@@ -76,7 +76,7 @@ import UIKit
     deliver(UIScene.didActivateNotification)
     #expect(canvas.isDrawingVisible)
     try await Task.sleep(for: .milliseconds(300))
-    #expect(await session.actor.state == .connected)
+    #expect(await session.actor.status == .connected)
     #expect(peer.opens == 1)
     #expect(peer.closes == 0)
 
@@ -85,7 +85,7 @@ import UIKit
     // Repeated notification and window layout must not produce another close.
     deliver(UIScene.didEnterBackgroundNotification)
     host.view.layoutIfNeeded()
-    try await waitFor("the background close frame") { await session.actor.state == .idle && peer.closes == 1 }
+    try await waitFor("the background close frame") { await session.actor.status == .idle && peer.closes == 1 }
     #expect(!canvas.isDrawingVisible)
     #expect(!canvas.isShellPresented)
     #expect(peer.opens == 1)
@@ -93,12 +93,12 @@ import UIKit
     peer.resumeNextAttachment = true
     deliver(UIScene.willEnterForegroundNotification)
     deliver(UIScene.didActivateNotification)
-    try await waitFor("the resumed foreground socket") { await session.actor.state == .awaitingReplay && peer.opens == 2 }
+    try await waitFor("the resumed foreground socket") { await session.actor.status == .resuming && peer.opens == 2 }
     #expect(metalView.snapshot?.rows.first?.text == prompt)
     let output = "while hidden"
     try peer.send("\(prompt)\r\n\(output)", opcode: .binary)
     try await waitFor("the foreground replay") {
-        await session.actor.state == .connected && metalView.snapshot?.rows.dropFirst().first?.text == output
+        await session.actor.status == .connected && metalView.snapshot?.rows.dropFirst().first?.text == output
     }
     #expect(session.status != .closed && peer.opens == 2 && peer.closes == 1)
 }
@@ -137,6 +137,6 @@ import UIKit
     try await waitFor("the focused cursor") { metalView.drawsFocused }
     _ = metalView.phoneInput.resignFirstResponder()
     try await waitFor("the hollow cursor") { !metalView.drawsFocused }
-    try await session.close()
+    await session.close()
 }
 #endif

@@ -227,7 +227,7 @@ final class WorkflowDriver {
             case .failed:
                 throw Failure(state.error ?? "The controller rejected the workflow.")
             case .close:
-                try await session.close()
+                await session.close()
             case .completed:
                 let names = fixture.events.filter { $0.checkpoint != nil }.map(\.name)
                 guard entries.map(\.name) == names else { throw Failure("The controller completed with missing checkpoints.") }

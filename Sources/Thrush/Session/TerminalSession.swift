@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import ThrushCore
+import ThrushProtocol
 #if os(macOS)
 import AppKit
 #else
@@ -20,7 +21,7 @@ import UIKit
     /// Whether the session can reach its shell.
     public enum Status: Sendable {
         /// The shell is out of reach for now. The session is connecting or reconnecting, its WebSocket
-        /// detached while the view was hidden, another attachment took the shell, or ``close()`` is running.
+        /// detached while the view was hidden, or another attachment took the shell.
         case disconnected
         /// Input, a resize and ``close()`` reach the shell.
         case connected
@@ -45,15 +46,17 @@ import UIKit
     public convenience init(server: URL, id: String, urlSession: URLSession = .shared) {
         precondition(Self.socketURL(server: server, id: id, size: Terminal.Size(columns: 80, rows: 24)) != nil,
                      "A terminal server's URL needs a host and an http, https, ws or wss scheme, not \(server)")
-        self.init(makeSocket: { size in
-            urlSession.webSocketTask(with: TerminalSession.socketURL(server: server, id: id, size: size)!)
-        })
+        self.init { observer in
+            SessionActor(observer: observer, sleepForRetry: { try await Task.sleep(for: $0) }) { size, exit in
+                urlSession.webSocketTask(with: TerminalSession.socketURL(server: server, id: id, size: size, exit: exit)!)
+            }
+        }
     }
 
     /// Where a shell's socket opens on a protocol server, or nil when the server's URL can't reach one.
     /// The ID escapes every character but the unreserved ones, so a server reads it intact
-    /// whether it decodes a `+` in a query as a plus or as a space.
-    nonisolated package static func socketURL(server: URL, id: String, size: Terminal.Size) -> URL? {
+    /// whether it decodes a `+` in a query as a plus or as a space. An `exit` socket ends the shell without starting one.
+    nonisolated package static func socketURL(server: URL, id: String, size: Terminal.Size, exit: Bool = false) -> URL? {
         let schemes = ["http": "ws", "ws": "ws", "https": "wss", "wss": "wss"]
         let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
         guard var socket = URLComponents(url: server, resolvingAgainstBaseURL: true), socket.host != nil,
@@ -65,6 +68,7 @@ import UIKit
         while path.hasSuffix("/") { path.removeLast() }
         socket.percentEncodedPath = path + "/socket"
         var query = "service=terminal&id=\(id)&cols=\(size.columns)&rows=\(size.rows)"
+        if exit { query += "&exit=1" }
         if let server = socket.percentEncodedQuery, !server.isEmpty { query = server + "&" + query }
         socket.percentEncodedQuery = query
         return socket.url
@@ -73,7 +77,9 @@ import UIKit
     /// Opens a socket the app's code supplies on each attachment, for tests that script the server.
     convenience init(sleepForRetry: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
                      makeSocket: @escaping @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask) {
-        self.init { observer in SessionActor(observer: observer, sleepForRetry: sleepForRetry, makeSocket: makeSocket) }
+        self.init { observer in
+            SessionActor(observer: observer, sleepForRetry: sleepForRetry) { size, _ in try makeSocket(size) }
+        }
     }
 
     /// Creates a session on a transport supplied by the app.
@@ -96,17 +102,18 @@ import UIKit
         Task { await actor.releaseSession() }
     }
 
-    /// Closes the session and its shell. The session never opens another shell.
+    /// Ends the shell from any status, including one another attachment took, and closes the session.
+    /// The session never opens another shell.
     ///
     /// For an app-supplied transport, Thrush calls its `close()` method. If the factory is
     /// still opening the transport, Thrush closes it when the factory returns.
     ///
-    /// For a WebSocket, Thrush asks the server to end the shell. If the socket is
-    /// unavailable or the request fails, the session closes locally and this method throws.
-    /// The server releases any orphaned shell when its orphan window expires.
+    /// For a WebSocket, Thrush asks the server to end the shell, opening a socket to ask when it has none.
+    /// If the server can't be reached, the session closes locally and the server ends the shell once its
+    /// orphan window expires.
     ///
-    /// Either way, ``status`` is ``Status/closed`` once this returns or throws.
-    public func close() async throws { try await actor.closeShell() }
+    /// Either way, ``status`` is ``Status/closed`` once this returns.
+    public func close() async { await actor.closeShell() }
 
     /// A transport read can finish after the app releases the session.
     @MainActor final class MetadataObserver {
@@ -147,7 +154,7 @@ extension TerminalSession {
 
     /// What the session is when a view shows it, from one turn of the session actor.
     struct Showing: Sendable {
-        let state: SessionActor.State
+        let status: SessionActor.Status
         /// The screen the session kept, nil until a shell has drawn. A closed session always has its final screen.
         let screen: Terminal.Snapshot?
         /// The shell that input typed over this screen belongs to.
@@ -156,11 +163,11 @@ extension TerminalSession {
 }
 
 extension TerminalSession.Status {
-    init(_ state: SessionActor.State) {
-        switch state {
+    init(_ status: SessionState.Status) {
+        switch status {
         case .connected: self = .connected
-        case .closed: self = .closed
-        case .idle, .connecting, .reconnecting, .awaitingReplay, .displaced, .closing: self = .disconnected
+        case .closing, .closed: self = .closed
+        case .idle, .connecting, .resuming, .waiting, .displaced: self = .disconnected
         }
     }
 }
@@ -188,8 +195,8 @@ extension SessionActor {
         // An app transport kept its shell while the view was hidden, so that shell hears a new appearance now.
         await setPalette(palette, cursor: cursor)
         show(userInitiated: userInitiated)
-        let screen = hasSeenReady || state == .closed ? snapshot() : nil
-        return .init(state: state, screen: screen, shellRevision: shellRevision)
+        let screen = hasScreen || status == .closing || status == .closed ? snapshot() : nil
+        return .init(status: status, screen: screen, shellRevision: shellRevision)
     }
 
     private func update(_ event: Event) -> TerminalSession.Update {
@@ -198,10 +205,10 @@ extension SessionActor {
     }
 
     func statusAfterError() -> TerminalSession.Update? {
-        switch state {
+        switch status {
         case .closed: update(.closed)
         case .displaced: update(.displaced)
-        case .connecting, .reconnecting, .awaitingReplay: update(.reconnecting)
+        case .connecting, .waiting, .resuming: update(.reconnecting)
         case .idle, .closing, .connected: nil
         }
     }

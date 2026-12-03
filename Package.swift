@@ -11,7 +11,7 @@ let package = Package(
         .target(name: "ThrushCore"),
         // The client's and the server's ends of the terminal protocol, as state machines that use only the standard library.
         .target(name: "ThrushProtocol", dependencies: ["ThrushCore"]),
-        .target(name: "Thrush", dependencies: ["ThrushCore"]),
+        .target(name: "Thrush", dependencies: ["ThrushCore", "ThrushProtocol"]),
         // The end-to-end tests mount the sample app's window, which they compile from examples/swiftui through Sample.
         .executableTarget(name: "ThrushE2E", dependencies: ["Thrush", "ThrushFixtures"],
                           path: "Tests/E2E/App", exclude: ["Sample/Sample.swift"]),

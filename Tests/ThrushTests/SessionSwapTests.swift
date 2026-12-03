@@ -95,6 +95,6 @@ import Testing
     try await waitFor("Input reached the second shell.") { await second.writes == [Data("b".utf8)] }
     #expect(await first.writes == [Data("a".utf8)])
     #expect(view.snapshot?.rows.first?.text == "second shell")
-    try await a.close()
-    try await b.close()
+    await a.close()
+    await b.close()
 }

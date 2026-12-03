@@ -63,7 +63,7 @@ import ThrushCore
     let url = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
     let sockets = URLSession(configuration: .ephemeral)
     defer { sockets.invalidateAndCancel() }
-    let actor = SessionActor(size: .init(columns: 12, rows: 2)) { _ in sockets.webSocketTask(with: url) }
+    let actor = await SessionActor(size: .init(columns: 12, rows: 2)) { _ in sockets.webSocketTask(with: url) }
     guard case .ready(resumed: false) = try await actor.nextEvent() else {
         Issue.record("Expected a fresh shell")
         return
@@ -112,7 +112,7 @@ import ThrushCore
     let url = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
     let sockets = URLSession(configuration: .ephemeral)
     defer { sockets.invalidateAndCancel() }
-    let actor = SessionActor(size: .init(columns: 6, rows: 2)) { _ in sockets.webSocketTask(with: url) }
+    let actor = await SessionActor(size: .init(columns: 6, rows: 2)) { _ in sockets.webSocketTask(with: url) }
     guard case .ready(resumed: false) = try await actor.nextEvent() else {
         Issue.record("Expected a fresh shell")
         return

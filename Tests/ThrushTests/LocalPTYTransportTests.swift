@@ -125,7 +125,7 @@ private actor LocalShellPTY: TerminalTransport {
     try Data().write(to: gate)
     try await waitForPTY("output produced while hidden") { await actor.text(inRow: 2) == "HIDDEN \(shell.pid)" }
     let showing = await session.actor.show(userInitiated: false, palette: TerminalTheme.dark.palette, cursor: TerminalTheme.dark.cursor)
-    #expect(showing.state == .connected)
+    #expect(showing.status == .connected)
     #expect(showing.screen?.rows[0].text == first)
     #expect(showing.screen?.rows[2].text == "HIDDEN \(shell.pid)")
     #expect(opened.withLock { $0.count } == 1)
@@ -147,10 +147,10 @@ private actor LocalShellPTY: TerminalTransport {
     try #require(try await session.actor.nextEvent() == .ready(resumed: false))
     let shell = try #require(opened.withLock { $0 })
     try await waitForPTY("a pending read on the quiet PTY") { await shell.waitingForOutput }
-    let closing = Task { try await session.close() }
+    let closing = Task { await session.close() }
     try await waitForPTY("the pending read to return") { await !shell.waitingForOutput }
     try await waitForPTY("the shell process to exit") { await !shell.isRunning }
-    try await closing.value
+    await closing.value
     #expect(session.status == .closed)
 }
 #endif

@@ -146,17 +146,17 @@ import ThrushCore
     try await waitFor("The read must return and the peer must see a disconnect.") { interrupted && peer.closes == 1 }
     #expect(peer.opens == 1)
     #expect(peer.receivedText.isEmpty)
-    #expect(await actor.state == .idle)
+    #expect(await actor.status == .idle)
 }
 
-@Test func everySocketCanReceiveAWholeReplay() {
+@Test func everySocketCanReceiveAWholeReplay() async {
     let sockets = URLSession(configuration: .ephemeral)
     defer { sockets.invalidateAndCancel() }
     let endpoint = URL(string: "ws://127.0.0.1:9/socket")!
     let made = Mutex<[URLSessionWebSocketTask]>([])
     // URLSession's default and an app's own higher limit. A sized session opens its socket at once.
     for limit in [1 << 20, 128 << 20] {
-        _ = SessionActor(size: .init(columns: 80, rows: 24)) { _ in
+        _ = await SessionActor(size: .init(columns: 80, rows: 24)) { _ in
             let task = sockets.webSocketTask(with: endpoint)
             task.maximumMessageSize = limit
             made.withLock { $0.append(task) }
@@ -211,7 +211,7 @@ private struct AppliedFrames: WebSocketFrameTrace {
     // Changes focus as the output's reply goes out, the moment a racing click or tap would land.
     await session.actor.trace(with: AppliedFrames { [actor = session.actor] _ in
         guard let focused = focusDuringReply.withLock({ $0.take() }) else { return }
-        actor.assumeIsolated { actor in Task { try? await actor.setFocused(focused) } }
+        actor.assumeIsolated { actor in Task { await actor.setFocused(focused) } }
     })
     let report = "\u{1b}[?1004h"
 
@@ -222,24 +222,24 @@ private struct AppliedFrames: WebSocketFrameTrace {
     focusDuringReply.withLock { $0 = true }
     try peer.send("\u{1b}]2;oshen\u{7}" + report, opcode: .binary)
     #expect(try await session.actor.nextEvent() == .output)
-    try await session.actor.setFocused(true)
-    try await session.actor.setFocused(false)
+    await session.actor.setFocused(true)
+    await session.actor.setFocused(false)
     try await waitFor("The program must hear each focus change once.") { peer.receivedBinary.count == 3 }
     #expect(peer.receivedBinary == ["\u{1b}[O", "\u{1b}[I", "\u{1b}[O"])
 
-    // Focus returns while the network is down, and a key waits for the resumed shell. Focus leaves
-    // again as the replay's reply goes out, before the held key reaches the shell.
+    // Focus returns while the network is down, and a key tries again at once and waits for the resumed
+    // shell. Focus leaves again as the replay's reply goes out, after the key typed while focused.
     peer.drop()
     #expect(try await session.actor.nextEvent() == .reconnecting)
-    try await session.actor.setFocused(true)
-    try await session.actor.send(.text("x"))
+    await session.actor.setFocused(true)
     peer.resumeNextAttachment = true
+    try await session.actor.send(.text("x"))
     #expect(try await session.actor.nextEvent() == .ready(resumed: true))
     focusDuringReply.withLock { $0 = false }
     try peer.send(report, opcode: .binary)
     #expect(try await session.actor.nextEvent() == .replay)
-    try await waitFor("The held key must reach the resumed shell.") { peer.receivedBinary.last == "x" }
-    #expect(peer.receivedBinary == ["\u{1b}[O", "\u{1b}[I", "\u{1b}[O", "\u{1b}[I", "\u{1b}[O", "x"])
+    try await waitFor("The held key and the last focus must reach the resumed shell.") { peer.receivedBinary.count == 6 }
+    #expect(peer.receivedBinary == ["\u{1b}[O", "\u{1b}[I", "\u{1b}[O", "\u{1b}[I", "x", "\u{1b}[O"])
     withExtendedLifetime(session) {}
 }
 
@@ -414,8 +414,8 @@ private func control(_ json: String) -> NSDictionary? {
     try #require(await session.actor.show())
     try #require(try await session.actor.nextEvent() == .ready(resumed: false))
 
-    let closes = (0..<2).map { _ in Task { try await session.close(); return session.status } }
-    for close in closes { #expect(try await close.value == .closed) }
+    let closes = (0..<2).map { _ in Task { await session.close(); return session.status } }
+    for close in closes { #expect(await close.value == .closed) }
     try await waitFor("The server must hear one exit.") { peer.receivedText == [#"{"type":"exit"}"#] }
     #expect(await session.actor.show(userInitiated: true) == false)
 }

@@ -1,12 +1,14 @@
 import Foundation
 import QuartzCore
 import ThrushCore
+import ThrushProtocol
 
-/// Applies a session’s output, orders its input and owns its terminal independently of its view.
+/// Drives a session's ``SessionState``. It owns the terminal, the input that waits for a shell, the retry timer and the
+/// transport to the shell, performs each action the state decides on and tells the view what changed.
 package actor SessionActor {
     /// Changes a session sends to its visible view or headless reader.
     package enum Event: Equatable, Sendable {
-        /// Read the next event to retry the WebSocket.
+        /// The WebSocket dropped, and the session waits to try again.
         case reconnecting
         /// Another WebSocket attachment took over the shell.
         case displaced
@@ -14,7 +16,7 @@ package actor SessionActor {
         case ready(resumed: Bool)
         /// The old shell expired. Its normal screen is in history and the new shell accepts input.
         case replaced
-        /// The terminal applied new program output, or a resize the WebSocket server answered.
+        /// The terminal applied new program output, or a resize the shell answered.
         case output
         /// The terminal applied the WebSocket server's complete replay.
         case replay
@@ -22,114 +24,316 @@ package actor SessionActor {
         case closed
     }
 
-    package enum State: Equatable, Sendable {
-        case idle, connecting, connected, closing, closed
-        // Only the WebSocket protocol has retries, replay and attachment takeover.
-        case reconnecting, awaitingReplay, displaced
-    }
+    package typealias Status = SessionState.Status
 
     enum TransportError: Error {
-        case unexpectedMessage, concurrentRead, inactiveTransport, inputBufferFull
+        case unexpectedMessage, concurrentRead, inactiveTransport
     }
 
-    /// Carries the shell's output in and the session's writes out. Each transport runs on its
-    /// session's actor.
+    /// Connects the session to its shell, over a WebSocket or the app's own transport, and reports what happens as
+    /// ``SessionState`` events. Each transport runs on its session's actor.
     protocol Transport: AnyObject {
-        /// Returns true when it starts opening.
-        func show(userInitiated: Bool, in session: isolated SessionActor) -> Bool
+        func connect(attachment: Int, at size: Terminal.Size, exit: Bool, in session: isolated SessionActor)
+        /// Lets go of the connection. Returns the work that finishes letting go, if any remains.
+        func disconnect(in session: isolated SessionActor) -> Task<Void, Error>?
+        /// Queues a write on the connection, or returns nil when there's none.
+        func write(_ write: Write, in session: isolated SessionActor) -> Task<Void, Error>?
+        /// Waits for what the shell sends next and hands it to the session.
+        func receive(in session: isolated SessionActor) async throws
         func hide(in session: isolated SessionActor)
-        func nextEvent(in session: isolated SessionActor) async throws -> Event
-        func send(_ input: Terminal.Input, in session: isolated SessionActor) async throws
-        /// Applies the session's requested size once the shell can take it.
-        func resize(in session: isolated SessionActor) async throws
-        func close(in session: isolated SessionActor) async throws
         /// The app released the session while a suspended reader may still hold its actor.
         func release(in session: isolated SessionActor) async
     }
 
+    enum Write: Sendable {
+        case input([UInt8]), reply([UInt8]), resize(Terminal.Size), exit
+    }
+
     let transport: any Transport
+    private var state = SessionState()
+    package private(set) var status = Status.idle {
+        didSet {
+            guard status != oldValue else { return }
+            if status != .waiting {
+                retry?.cancel()
+                retry = nil
+            }
+            switch status {
+            case .resuming: emit(.ready(resumed: true))
+            case .waiting: emit(.reconnecting)
+            case .displaced: emit(.displaced)
+            case .closed: emit(.closed)
+            case .idle, .connecting, .connected, .closing: break
+            }
+            if TerminalSession.Status(status) != TerminalSession.Status(oldValue) { publishStatus() }
+        }
+    }
     package internal(set) var terminal: Terminal
-    var requestedSize: Terminal.Size
-    /// Opening, parking or closing a transport starts a new lifetime. Work begun in an earlier one is cancelled.
-    var lifetime: UInt64 = 0
     // A native action may still be queued for the screen displayed before a replacement.
     var shellRevision: UInt64 = 0
-    var lastWrite: Task<Void, Error>?
-
-    package internal(set) var state: State {
-        didSet { if TerminalSession.Status(state) != TerminalSession.Status(oldValue) { publishStatus() } }
-    }
-    var hasSeenReady = false
     /// When the first bytes that no update has carried yet arrived.
     var pendingReceipt: CFTimeInterval?
     /// The terminal applies every byte in the same turn that receives it.
     package private(set) var receivedBytes = 0
+    /// Includes failed opens and retries.
+    package internal(set) var socketAttempts = 0
+    var frameTrace: (any WebSocketFrameTrace)?
+
+    /// The binary message a transport heard, until the state says what to do with it.
+    var binary: Data?
+    /// Input for the program, until the state says whether to send, hold or drop it.
+    private var offered: Terminal.Input?
+    private var dropped = false
+    /// Typed input that waits for a shell, encoded only once it can be sent.
+    private var held: [Terminal.Input] = []
+    private var replaying = false
+    private(set) var hasScreen = false
+
+    private var queue: [SessionState.Event] = []
+    private var handling = false
+    private var started: [Task<Void, Error>] = []
+    private var lastWrite: Task<Void, Error>?
+    private let sleepForRetry: @Sendable (Duration) async throws -> Void
+    private var retry: Task<Void, Never>?
+
+    /// Events go only to a view that shows the session. Showing or hiding it starts a new lifetime, which ends the
+    /// reads begun in an earlier one.
+    private var shown = false
+    private var events: [Event] = []
+    private var lifetime: UInt64 = 0
+    private var reading = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
 
     private let observer: TerminalSession.MetadataObserver?
     private var reportedTitle = ""
     private var reportedStatus = TerminalSession.Status.disconnected
     private var metadataRevision: UInt64 = 0
 
-    init(transport: any Transport, size: Terminal.Size?, palette: Terminal.Palette, state: State,
-         observer: TerminalSession.MetadataObserver?) {
+    init(transport: any Transport, size: Terminal.Size?, palette: Terminal.Palette,
+         sleepForRetry: @escaping @Sendable (Duration) async throws -> Void, observer: TerminalSession.MetadataObserver?) {
         self.transport = transport
-        self.state = state
+        self.sleepForRetry = sleepForRetry
         self.observer = observer
-        let initialSize = size ?? .init(columns: 80, rows: 24)
-        requestedSize = initialSize
-        terminal = Terminal(size: initialSize, palette: palette)
+        terminal = Terminal(size: size ?? .init(columns: 80, rows: 24), palette: palette)
     }
 
-    /// Shows the session. Returns true when it starts opening a transport.
+    deinit { retry?.cancel() }
+
+    /// Shows the session. Returns true when its status changes, as when it starts opening.
     /// Only a user action can reclaim a displaced shell. A closed session stays closed.
     @discardableResult
-    package func show(userInitiated: Bool = false) -> Bool { transport.show(userInitiated: userInitiated, in: self) }
-
-    func beginOpening(userInitiated: Bool = false) -> Bool {
-        switch state {
-        case .idle: break
-        case .displaced where userInitiated: break
-        default: return false
-        }
-        lifetime &+= 1
-        return true
+    package func show(userInitiated: Bool = false) -> Bool {
+        beginLifetime(shown: true)
+        let before = status
+        handle(.show(reclaim: userInitiated))
+        return status != before
     }
 
-    /// Throws when work begun at `stamp` belongs to an earlier lifetime.
-    func checkLifetime(_ stamp: UInt64) throws {
-        guard lifetime == stamp else { throw CancellationError() }
+    package func hide() {
+        beginLifetime(shown: false)
+        transport.hide(in: self)
+    }
+
+    private func beginLifetime(shown: Bool) {
+        self.shown = shown
+        events.removeAll()
+        lifetime &+= 1
+        reading = false
+        wake()
     }
 
     /// The view owns one event reader while visible.
     package func nextEvent() async throws -> Event {
-        try Task.checkCancellation()
-        return try await transport.nextEvent(in: self)
+        guard !reading else { throw TransportError.concurrentRead }
+        reading = true
+        let stamp = lifetime
+        defer { if lifetime == stamp { reading = false } }
+        while true {
+            try Task.checkCancellation()
+            guard lifetime == stamp else { throw CancellationError() }
+            if !events.isEmpty { return events.removeFirst() }
+            switch status {
+            case .idle, .displaced, .closed: throw TransportError.inactiveTransport
+            case .waiting, .closing: await waitForChange()
+            case .connecting, .resuming, .connected: try await transport.receive(in: self)
+            }
+        }
     }
 
-    /// Encodes input using the program's current modes.
+    /// Encodes input using the program's current modes. Typed input waits for a shell that's opening or coming back.
     package func send(_ input: Terminal.Input, forShell revision: UInt64? = nil) async throws {
         if let revision, revision != shellRevision { return }
-        try await transport.send(input, in: self)
+        let count: Int, typed: Bool
+        switch input {
+        case .text(let text), .paste(let text): (count, typed) = (text.utf8.count, true)
+        case .key(.character(let character), _): (count, typed) = (character.utf8.count, true)
+        case .key: (count, typed) = (1, true)
+        case .pointer, .focus, .appearance: (count, typed) = (0, false)
+        }
+        offered = input
+        dropped = false
+        let writes = handle(.input(count: count, typed: typed))
+        offered = nil
+        guard !dropped else { throw TransportError.inactiveTransport }
+        for write in writes { try await write.value }
     }
 
-    /// Remembers the latest measured grid, including while the transport is opening.
+    /// Remembers the latest measured grid, including while the shell is opening.
     package func sendResize(to size: Terminal.Size) async throws {
-        requestedSize = size
-        try await transport.resize(in: self)
+        for write in handle(.fit(size)) { try await write.value }
     }
 
-    package func hide() { transport.hide(in: self) }
-
-    package func closeShell() async throws { try await transport.close(in: self) }
-
-    func releaseSession() async { await transport.release(in: self) }
-
-    func recordReceipt(of bytes: Data) {
-        if pendingReceipt == nil { pendingReceipt = CACurrentMediaTime() }
-        receivedBytes += bytes.count
+    /// Ends the shell from any status. The session is closed, or closes once its socket opens, when this returns.
+    package func closeShell() async {
+        await settle(handle(.close))
     }
 
-    func apply(_ bytes: Data) -> [UInt8] { terminal.write(Span(viewing: bytes.bytes)) }
+    func releaseSession() async {
+        hide()
+        await transport.release(in: self)
+    }
+
+    /// Whether the next binary message is a replay, on a resumed socket or one the server is catching up.
+    package var awaitingReplay: Bool { status == .resuming || status == .connected && state.catchingUp }
+
+    /// Hands the state an event, performs the actions it decides on and returns the writes they started.
+    @discardableResult
+    func handle(_ event: SessionState.Event) -> [Task<Void, Error>] {
+        queue.append(event)
+        // A transport can report an event while an action runs, which the state hears once it's done with this one.
+        guard !handling else { return [] }
+        handling = true
+        while !queue.isEmpty {
+            var actions: [SessionState.Action] = []
+            state.handle(queue.removeFirst()) { actions.append($0) }
+            for action in actions { perform(action) }
+        }
+        handling = false
+        wake()
+        defer { started.removeAll() }
+        return started
+    }
+
+    /// Handles what a transport heard, then lets its writes go out and tells the app what changed. Returns the
+    /// status the event left.
+    @discardableResult
+    func respond(to event: SessionState.Event) async -> Status {
+        let writes = handle(event)
+        binary = nil
+        let status = status
+        await settle(writes)
+        return status
+    }
+
+    private func settle(_ writes: [Task<Void, Error>]) async {
+        for write in writes { _ = await write.result }
+        await publishMetadata()
+    }
+
+    private func perform(_ action: SessionState.Action) {
+        switch action {
+        case .connect(let attachment, let size):
+            transport.connect(attachment: attachment, at: size, exit: false, in: self)
+        case .exitShell(let attachment, let size):
+            transport.connect(attachment: attachment, at: size, exit: true, in: self)
+        case .disconnect:
+            start(transport.disconnect(in: self))
+            // A write stuck on the old connection mustn't hold up the next one's.
+            lastWrite = nil
+        case .send:
+            if let offered { write(.input(terminal.encode(offered))) }
+        case .hold:
+            if let offered { held.append(offered) }
+        case .drop:
+            dropped = true
+        case .release:
+            // The program's modes by now decide each key's bytes.
+            for input in held { write(.input(terminal.encode(input))) }
+            held.removeAll()
+        case .discard:
+            held.removeAll()
+        case .reset(let size):
+            var next = Terminal(size: size, palette: terminal.palette, cursorColor: terminal.cursorColor)
+            next.isFocused = terminal.isFocused
+            next.appearance = terminal.appearance
+            terminal = next
+            hasScreen = true
+            pendingReceipt = nil
+            emit(.ready(resumed: false))
+        case .startNewShell(let size):
+            shellRevision &+= 1
+            terminal.startNewShell(at: size)
+            hasScreen = true
+            pendingReceipt = nil
+            emit(.replaced)
+        case .prepareReplay(let size):
+            // The last screen stays visible until the complete replay can replace it.
+            terminal.prepareForReplay(at: size)
+            hasScreen = true
+            replaying = true
+        case .write:
+            guard let bytes = binary else { return }
+            binary = nil
+            if pendingReceipt == nil { pendingReceipt = CACurrentMediaTime() }
+            receivedBytes += bytes.count
+            frameTrace?.record("accepted", attachment: socketAttempts, message: .data(bytes), received: receivedBytes)
+            let reply = terminal.write(Span(viewing: bytes.bytes))
+            frameTrace?.record("applied", attachment: socketAttempts, message: .data(bytes), received: receivedBytes)
+            // The reply reports this moment's focus, so it's queued before a later focus report can overtake it.
+            if !reply.isEmpty { start(transport.write(.reply(reply), in: self)) }
+            emit(replaying ? .replay : .output)
+            replaying = false
+        case .resizeTerminal(let size):
+            terminal.resize(to: size)
+            emit(.output)
+        case .sendResize(let size):
+            start(transport.write(.resize(size), in: self))
+        case .sendExit:
+            start(transport.write(.exit, in: self))
+        case .report:
+            // Another attachment may have told the shell otherwise, so a program that asked hears the current appearance.
+            if terminal.modes.reportAppearance, let appearance = terminal.appearance {
+                write(.input(terminal.encode(.appearance(appearance))))
+            }
+        case .wait(let milliseconds, let attachment):
+            retry = Task { [weak self, sleepForRetry] in
+                do { try await sleepForRetry(.milliseconds(milliseconds)) } catch { return }
+                await self?.handle(.retry(attachment: attachment))
+            }
+        case .status(let next):
+            status = next
+        }
+    }
+
+    private func write(_ write: Write) {
+        if case .input(let bytes) = write, bytes.isEmpty { return }
+        start(transport.write(write, in: self))
+    }
+
+    private func start(_ task: Task<Void, Error>?) {
+        if let task { started.append(task) }
+    }
+
+    private func emit(_ event: Event) {
+        guard shown else { return }
+        // A view reads the latest screen, so it needs one of these however many arrived.
+        if event == .output || event == .reconnecting, events.last == event { return }
+        events.append(event)
+    }
+
+    func waitForChange() async {
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { waiting.append($0) }
+        } onCancel: {
+            Task { await self.wake() }
+        }
+    }
+
+    private func wake() {
+        let waiting = waiting
+        self.waiting.removeAll()
+        for reader in waiting { reader.resume() }
+    }
 
     package func text(inRow row: Int) -> String { terminal.text(inRow: row) }
     package func snapshot() -> Terminal.Snapshot { terminal.snapshot() }
@@ -138,29 +342,25 @@ package actor SessionActor {
     /// colors the program set, and a program that set mode 2031 hears each change.
     package func setPalette(_ palette: Terminal.Palette, cursor: Terminal.RGB) async {
         // A shell that isn't connected hears the current appearance once a resumed attachment activates.
-        if let report = terminal.setPalette(palette, cursor: cursor), state == .connected { try? await send(report) }
+        if let report = terminal.setPalette(palette, cursor: cursor) { try? await send(report) }
     }
 
     /// Records whether the view has keyboard focus and tells a program that asked. A shell that isn't
-    /// attached hears the current focus when its replay sets mode 1004 again.
-    package func setFocused(_ focused: Bool) async throws {
-        if let report = terminal.setFocused(focused) { try await send(report) }
+    /// connected hears the current focus when its replay sets mode 1004 again.
+    package func setFocused(_ focused: Bool) async {
+        if let report = terminal.setFocused(focused) { try? await send(report) }
     }
 
-    /// A first attachment starts from a blank terminal with the app's theme and focus.
-    func resetTerminal(size: Terminal.Size) {
-        var next = Terminal(size: size, palette: terminal.palette, cursorColor: terminal.cursorColor)
-        next.isFocused = terminal.isFocused
-        next.appearance = terminal.appearance
-        terminal = next
-    }
+    /// Observes this session's WebSocket from its next event. Install a trace before showing an
+    /// idle session to see its first attachment open.
+    package func trace(with trace: (any WebSocketFrameTrace)?) { frameTrace = trace }
 
     /// Tells the app the terminal's title, its status and any text the program copied. Once this returns
     /// for a closed session, the app has heard that it closed.
     func publishMetadata() async {
         guard let observer else { return }
         let title = terminal.title
-        let status = TerminalSession.Status(state)
+        let status = TerminalSession.Status(status)
         let copiedText = terminal.copiedText.take()
         guard title != reportedTitle || status != reportedStatus || copiedText != nil else { return }
         reportedTitle = title
@@ -173,15 +373,16 @@ package actor SessionActor {
     private func publishStatus() {
         guard let observer else { return }
         metadataRevision &+= 1
-        let title = reportedTitle, status = TerminalSession.Status(state), revision = metadataRevision
+        let title = reportedTitle, status = TerminalSession.Status(status), revision = metadataRevision
         Task { @MainActor in observer.apply(title: title, status: status, copiedText: nil, revision: revision) }
     }
 
-    /// Keystrokes, terminal replies and resizes reach the transport in the order accepted.
+    /// Keystrokes, terminal replies and resizes reach the transport in the order accepted. Each write checks for itself
+    /// that its connection is still current, so one that fails doesn't stop the next.
     func orderWrite(_ operation: @escaping @Sendable (isolated SessionActor) async throws -> Void) -> Task<Void, Error> {
         let previous = lastWrite
         let next = Task {
-            try await previous?.value
+            _ = await previous?.result
             try await operation(self)
         }
         lastWrite = next

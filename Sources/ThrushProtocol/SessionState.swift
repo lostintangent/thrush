@@ -104,7 +104,7 @@ package struct SessionState: Sendable {
     /// The grid the terminal has, which changes only where the server's output says so.
     private var applied = Terminal.Size(columns: 80, rows: 24)
     /// Whether the server is catching a connected socket up after it fell behind, so the next binary message is a replay.
-    private var catchingUp = false
+    package private(set) var catchingUp = false
     private var hasSeenReady = false
     private var held = (count: 0, bytes: 0)
     private var retryDelay = 250

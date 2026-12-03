@@ -132,7 +132,7 @@ final class MacWindowLifecycleProbe {
         let ready = readyEvents
         host.keepsRunningWithoutWindows = true
         let reopened = try await reopen()
-        try await host.session?.close()
+        await host.session?.close()
         return Report(socketAttempts: attempts, readyEvents: ready, intervals: intervals, reopen: reopened)
     }
 
@@ -170,8 +170,7 @@ final class MacWindowLifecycleProbe {
             host.session !== previous && host.hasUsableSession && readyEvents > readyBefore
                 && host.view.viewport.offset == 0 && !host.view.viewport.isScrolling
         }
-        // The old session detached when the window closed, so there may be nothing left to tell the server.
-        try? await previous.close()
+        await previous.close()
         progress("The reset shell showed at the latest.")
 
         // A real shell fills history.

@@ -2,33 +2,33 @@ import Foundation
 import Synchronization
 import Thrush
 
-/// The clock records requested backoff without wall-clock delays. One sleep intentionally ignores
-/// task cancellation until the driver releases it, like a timer callback already in flight.
+/// The clock records requested backoff without wall-clock delays. A paused clock holds each sleep, ignoring
+/// task cancellation, until the driver releases them, like timer callbacks already in flight.
 private actor RetryClock {
     private(set) var delays: [Duration] = []
-    private var hold = false
-    private var sleeper: CheckedContinuation<Void, Never>?
-    private var observer: CheckedContinuation<Void, Never>?
+    private var paused = false
+    private var sleepers: [CheckedContinuation<Void, Never>] = []
+    private var observers: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
 
     func sleep(for delay: Duration) async {
         delays.append(delay)
-        guard hold else { return }
+        guard paused else { return }
         await withCheckedContinuation { continuation in
-            sleeper = continuation
-            observer?.resume()
-            observer = nil
+            sleepers.append(continuation)
+            for observer in observers where observer.count <= sleepers.count { observer.continuation.resume() }
+            observers.removeAll { $0.count <= sleepers.count }
         }
     }
 
-    func pauseNextSleep() { hold = true }
-    func waitForSleeper() async {
-        guard sleeper == nil else { return }
-        await withCheckedContinuation { observer = $0 }
+    func pause() { paused = true }
+    func waitForSleepers(_ count: Int) async {
+        guard sleepers.count < count else { return }
+        await withCheckedContinuation { observers.append((count, $0)) }
     }
     func advance() {
-        hold = false
-        sleeper?.resume()
-        sleeper = nil
+        paused = false
+        for sleeper in sleepers { sleeper.resume() }
+        sleepers.removeAll()
     }
 }
 
@@ -67,8 +67,10 @@ struct Reconnect {
             return task
         }
 
-        func open() -> SessionActor { SessionActor(size: size, sleepForRetry: { await clock.sleep(for: $0) }, makeSocket: makeSocket) }
-        var session = open()
+        func open() async -> SessionActor {
+            await SessionActor(size: size, sleepForRetry: { await clock.sleep(for: $0) }, makeSocket: makeSocket)
+        }
+        var session = await open()
         try await expect(.ready(resumed: false), from: session)
         try await session.send(.text("once"))
         try await expect(.output, from: session)
@@ -79,17 +81,24 @@ struct Reconnect {
         try expectEqual((interrupted as? HTTPURLResponse)?.statusCode, 204, "The peer's socket-loss barrier")
         let writes = InputWrites()
         await session.trace(with: writes)
+        // Each retry waits on the clock, so every keystroke below lands while the session waits to try again.
+        await clock.pause()
         let result: Void? = try? await session.send(.text("ambiguous"))
         guard result == nil else { throw Failure("A write on the canceled socket succeeded") }
         try expectEqual(writes.all, ["ambiguous"], "Input writes on the canceled socket")
         try await expect(.reconnecting, from: session)
+        await clock.waitForSleepers(1)
+        // A keystroke skips the wait and tries at once, which fails while the server is out of reach.
         try await session.send(.key(.up))
+        await clock.waitForSleepers(2)
         let emoji = String(repeating: "🪶", count: 16_384)
         try await reject(.paste(emoji + "x"), from: session)
         // One grapheme can exceed the byte budget, even when Control would encode it as no bytes.
         let grapheme = Character("a" + String(repeating: "\u{301}", count: 32_768))
         try await reject(.key(.character(grapheme), modifiers: .control), from: session)
         try await session.send(.paste("a\nb"))
+        await clock.waitForSleepers(3)
+        await clock.advance()
         try await waitForResumedReady(session)
         let schedule = [250, 500, 1_000, 2_000, 4_000, 4_000].map { Duration.milliseconds($0) }
         try await expectEqual(clock.delays, schedule, "The retry backoff")
@@ -116,7 +125,7 @@ struct Reconnect {
         try await expect(.replaced, from: session)
         // Replacement keeps the previous shell's normal screen in history, resets shell state and discards held input.
         let fresh = await session.snapshot()
-        try await expectEqual(session.state, .connected, "The state after replacement")
+        try await expectEqual(session.status, .connected, "The state after replacement")
         try expectEqual(fresh.isAlternate, false, "The alternate screen after replacement")
         try expectEqual(fresh.modes.applicationCursorKeys, false, "Application cursor keys after replacement")
         try expectEqual(fresh.modes.bracketedPaste, false, "Bracketed paste after replacement")
@@ -134,50 +143,49 @@ struct Reconnect {
         guard !(await session.show()), !(await session.show(userInitiated: true)) else {
             throw Failure("The old session restarted after natural exit")
         }
-        session = open()
+        session = await open()
         try await expect(.ready(resumed: false), from: session)
 
-        await clock.pauseNextSleep()
+        await clock.pause()
         try await session.send(.text("pause"))
         try await expect(.reconnecting, from: session)
         let waiting = Task { try await session.nextEvent() }
-        await clock.waitForSleeper()
-        for _ in 0..<256 { try await session.send(.key(.up)) }
-        try await reject(.key(.up), from: session)
+        await clock.waitForSleepers(1)
         let attemptsBeforeDetach = attempts.withLock { $0 }
         await session.hide()
         await clock.advance()
         guard case .failure = await waiting.result else { throw Failure("A receive survived backgrounding a suspended retry") }
-        try await expectEqual(session.state, .idle, "The state after backgrounding a suspended retry")
+        try await expectEqual(session.status, .idle, "The state after backgrounding a suspended retry")
         try expectEqual(attempts.withLock { $0 }, attemptsBeforeDetach, "Socket attempts after backgrounding a suspended retry")
         try await reject(.text("background"), from: session)
         guard await session.show() else { throw Failure("Foreground did not reattach") }
         try await expect(.ready(resumed: true), from: session)
         try await expect(.replay, from: session)
-        try await session.send(.text("back")) // No held Up keys may precede this write.
+        try await session.send(.text("back"))
         try await expect(.closed, from: session)
     }
 
     private func closeDuringFirstRetry() async throws {
         let clock = RetryClock()
         let attempts = Mutex(0)
-        let session = SessionActor(size: nil, sleepForRetry: { await clock.sleep(for: $0) }) { _ in
+        let session = await SessionActor(size: nil, sleepForRetry: { await clock.sleep(for: $0) }) { _ in
             attempts.withLock { $0 += 1 }
             throw URLError(.notConnectedToInternet)
         }
         try expectEqual(attempts.withLock { $0 }, 0, "Socket attempts before an idle session is first shown")
+        await clock.pause()
         guard await session.show() else { throw Failure("An idle session did not attach when first shown") }
         try await expect(.reconnecting, from: session)
-        await clock.pauseNextSleep()
         let pending = Task { try await session.nextEvent() }
-        await clock.waitForSleeper()
-        let close: Void? = try? await session.closeShell()
+        await clock.waitForSleepers(1)
+        // Closing opens one socket to end the shell, and closes locally when that fails too.
+        await session.closeShell()
         await clock.advance()
-        guard close == nil else { throw Failure("Offline explicit close did not report its unsent control") }
-        guard case .failure = await pending.result else { throw Failure("A receive survived offline explicit close") }
-        try await expectEqual(session.state, .closed, "The state after offline explicit close")
+        let read = await pending.result
+        guard case .success(.closed) = read else { throw Failure("A pending receive must hear the close, got \(read)") }
+        try await expectEqual(session.status, .closed, "The state after offline explicit close")
         guard !(await session.show(userInitiated: true)) else { throw Failure("Offline explicit close did not cancel retry") }
-        try expectEqual(attempts.withLock { $0 }, 1, "Socket attempts after offline explicit close")
+        try expectEqual(attempts.withLock { $0 }, 2, "Socket attempts after offline explicit close")
     }
 
     private func waitForResumedReady(_ session: SessionActor, fileID: String = #fileID, line: Int = #line) async throws {

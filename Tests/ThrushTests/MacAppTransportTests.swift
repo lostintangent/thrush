@@ -76,7 +76,7 @@ import Testing
     }
     #expect(opens.withLock { $0 } == [measured])
     #expect(session.status != .closed)
-    try await session.close()
+    await session.close()
     #expect(await transport.closes == 1)
 }
 
@@ -97,7 +97,7 @@ import Testing
     try await waitForView("the mounted view") { metalView(in: hostingView) != nil }
     let view = try #require(metalView(in: hostingView))
     try await waitForView("the unfocused cursor") { !view.drawsFocused }
-    try await session.close()
+    await session.close()
 }
 
 @MainActor @Test func shellThatOpensDuringTheSpinnerWaitLeavesNoSpinner() async throws {
@@ -131,7 +131,7 @@ import Testing
     try await Task.sleep(for: .milliseconds(100))
     #expect(view.cursorSpinnerFrameInWindow == nil)
     #expect(!view.subviews.contains { $0 is CursorSpinner })
-    try await session.close()
+    await session.close()
 }
 
 // A window toolbar's safe area can settle after the window resizes, so one layout passes through two grids.
@@ -168,7 +168,7 @@ import Testing
     }
     #expect(await transport.resizes == [settled])
     try await waitForView("the settled grid on screen") { view.snapshot?.size == settled }
-    try await session.close()
+    await session.close()
 }
 
 // A window the app keeps to show again holds keys from the moment it shows until its shell answers, so typing as it

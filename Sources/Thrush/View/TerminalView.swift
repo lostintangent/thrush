@@ -231,7 +231,7 @@ import ThrushCore
             guard focused != reportedFocus, let session = view?.session else { return }
             reportedFocus = focused
             // A detached or reconnecting shell hears the current focus from its replay instead.
-            enqueue { try? await session.actor.setFocused(focused) }
+            enqueue { await session.actor.setFocused(focused) }
         }
 
         fileprivate func dismantle(_ surface: AnyObject) {
@@ -333,7 +333,7 @@ import ThrushCore
             let showing = await session.actor.show(userInitiated: userInitiated, palette: theme.palette, cursor: theme.cursor)
             guard lifetime == stamp else { return }
             shellRevision = showing.shellRevision
-            switch showing.state {
+            switch showing.status {
             case .closed:
                 if let final = showing.screen { await finishClose(final, stamp: stamp) }
                 return
@@ -348,7 +348,7 @@ import ThrushCore
                     hasScreen = true
                 }
                 becomeConnected()
-            case .idle, .connecting, .closing, .reconnecting, .awaitingReplay:
+            case .idle, .connecting, .resuming, .waiting, .closing:
                 restore(showing.screen)
                 becomeConnecting()
             }

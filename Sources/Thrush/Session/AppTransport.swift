@@ -1,211 +1,123 @@
 import Foundation
 import ThrushCore
+import ThrushProtocol
 
-/// Drives the transport supplied by the app. Its view subscribes to screen changes while visible.
+/// Connects a session to the transport the app supplies. Opening it makes a fresh shell, an accepted resize is the
+/// shell's answer, and EOF or a failure ends the session. It keeps reading while the view is hidden, since an app's
+/// transport has no server to resume from.
 final class AppTransport: SessionActor.Transport {
     typealias Open = @Sendable (Terminal.Size) async throws -> any TerminalTransport
 
     private let open: Open
-    private var transport: (any TerminalTransport)?
-    // Includes an in-flight resize. The terminal itself retains the last accepted grid.
-    private var scheduledSize: Terminal.Size?
+    fileprivate var transport: (any TerminalTransport)?
+    /// The attachment the open transport belongs to, or 0 when there's none.
+    fileprivate var attachment = 0
     private var reader: Task<Void, Never>?
-    private var closing: Task<Void, Never>?
-    private var subscription: Subscription?
 
     init(open: @escaping Open) { self.open = open }
 
-    /// A slow view needs the latest screen. Terminal bytes never pass through this buffer.
-    private final class Subscription {
-        let changes = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        var hasOpened = false
-        var hasOutput = false
-        var isReading = false
-    }
-
-    func show(userInitiated _: Bool, in session: isolated SessionActor) -> Bool {
-        if subscription == nil, session.state == .connected || session.state == .connecting || session.state == .closing {
-            // The shell kept running or opening while the view was hidden. The view reads on from what show answers.
-            subscription = Subscription()
+    func connect(attachment: Int, at size: Terminal.Size, exit: Bool, in session: isolated SessionActor) {
+        // Without a server, ending a shell that isn't open needs nothing opened.
+        if exit {
+            session.handle(.exit(attachment: attachment))
+            return
         }
-        guard session.beginOpening() else { return false }
-        subscription?.changes.continuation.finish()
-        subscription = Subscription()
-        session.state = .connecting
-        let stamp = session.lifetime
-        let size = session.requestedSize
+        self.attachment = attachment
         // A suspended read or open must not retain the session and its screen.
         reader = Task { [weak session, open] in
             do {
                 let transport = try await open(size)
-                guard try await session?.acceptAppTransport(transport, size: size, stamp: stamp) == true else {
+                let taken = await session?.appOpened(transport, attachment: attachment)
+                if taken == nil {
                     // A cancelled factory can still deliver an open resource.
                     await Task { await transport.close() }.value
-                    return
                 }
-                while !Task.isCancelled, let bytes = try await transport.read() {
-                    try await session?.receiveAppBytes(bytes, stamp: stamp)
+                guard taken == true else { return }
+                while let bytes = try await transport.read() {
+                    guard await session?.appReceived(bytes, attachment: attachment) == true else { return }
                 }
             } catch {
                 // Failure and EOF both close the session with its last confirmed screen.
             }
-            await session?.closeAppTransport(stamp: stamp)
-        }
-        return true
-    }
-
-    func hide(in _: isolated SessionActor) {
-        subscription?.changes.continuation.finish()
-        subscription = nil
-    }
-
-    func nextEvent(in session: isolated SessionActor) async throws -> SessionActor.Event {
-        guard let view = subscription else { throw SessionActor.TransportError.inactiveTransport }
-        guard !view.isReading else { throw SessionActor.TransportError.concurrentRead }
-        view.isReading = true
-        defer { view.isReading = false }
-        var changes = view.changes.stream.makeAsyncIterator()
-        while true {
-            try Task.checkCancellation()
-            guard view === subscription else { throw CancellationError() }
-            if view.hasOpened {
-                view.hasOpened = false
-                return .ready(resumed: false)
-            }
-            if view.hasOutput {
-                view.hasOutput = false
-                return .output
-            }
-            if session.state == .closed { return .closed }
-            guard await changes.next() != nil else { throw CancellationError() }
+            await session?.appEnded(attachment: attachment)
         }
     }
 
-    fileprivate func opened(_ transport: any TerminalTransport, size: Terminal.Size,
-                            stamp: UInt64, in session: isolated SessionActor) async throws {
-        self.transport = transport
-        scheduledSize = size
-        session.resetTerminal(size: size)
-        session.pendingReceipt = nil
-        await session.publishMetadata()
-        try session.checkLifetime(stamp)
-        // The view can rotate while the transport is opening.
-        while session.terminal.size != session.requestedSize {
-            try await resizeIfNeeded(in: session)
-            try session.checkLifetime(stamp)
-        }
-        session.state = .connected
-        session.hasSeenReady = true
-        subscription?.hasOpened = true
-        subscription?.changes.continuation.yield()
-    }
-
-    fileprivate func received(_ bytes: Data, stamp: UInt64, in session: isolated SessionActor) async throws {
-        guard !bytes.isEmpty else {
-            await Task.yield()
-            return
-        }
-        session.recordReceipt(of: bytes)
-        let reply = session.apply(bytes)
-        subscription?.hasOutput = true
-        subscription?.changes.continuation.yield()
-        if !reply.isEmpty { try await write(.bytes(Data(reply)), in: session) }
-        try session.checkLifetime(stamp)
-        await session.publishMetadata()
-    }
-
-    func send(_ input: Terminal.Input, in session: isolated SessionActor) async throws {
-        guard session.state == .connected else { throw SessionActor.TransportError.inactiveTransport }
-        let bytes = session.terminal.encode(input)
-        if !bytes.isEmpty { try await write(.bytes(Data(bytes)), in: session) }
-    }
-
-    func resize(in session: isolated SessionActor) async throws {
-        if session.state == .connected { try await resizeIfNeeded(in: session) }
-    }
-
-    private func resizeIfNeeded(in session: isolated SessionActor) async throws {
-        let size = session.requestedSize
-        guard size != scheduledSize else { return }
-        scheduledSize = size
-        try await write(.resize(size), in: session)
-        // Like a WebSocket answer, the new grid reaches the view as output, in order with the bytes around it.
-        subscription?.hasOutput = true
-        subscription?.changes.continuation.yield()
-    }
-
-    private enum Write { case bytes(Data), resize(Terminal.Size) }
-
-    private func write(_ operation: Write, in session: isolated SessionActor) async throws {
-        guard let transport else { throw SessionActor.TransportError.inactiveTransport }
-        let stamp = session.lifetime
-        let next = session.orderWrite { session in
-            try session.checkLifetime(stamp)
-            switch operation {
-            case .bytes(let data): try await transport.write(data)
-            case .resize(let size):
-                try await transport.resize(to: size)
-                try session.checkLifetime(stamp)
-                session.terminal.resize(to: size)
-            }
-        }
-        do {
-            try await next.value
-            try session.checkLifetime(stamp)
-        } catch {
-            if session.lifetime == stamp { await close(in: session) }
-            throw error
-        }
-    }
-
-    func release(in session: isolated SessionActor) async { await close(in: session) }
-
-    func close(in session: isolated SessionActor) async {
-        if session.state == .closed || session.state == .closing {
-            await closing?.value
-            return
-        }
-        // Invalidate queued writes before waking a blocked read or write.
-        session.lifetime &+= 1
-        session.state = .closing
+    func disconnect(in _: isolated SessionActor) -> Task<Void, Error>? {
         reader?.cancel()
         reader = nil
-        let transport = self.transport
+        attachment = 0
+        guard let transport else { return nil }
         self.transport = nil
-        session.lastWrite = nil
-        // EOF arrives on the reader we just cancelled. Cleanup runs uncancelled, once per transport.
-        let cleanup = Task {
-            await transport?.close()
-            session.state = .closed
-            await session.publishMetadata()
-            closing = nil
-            subscription?.changes.continuation.yield()
-        }
-        closing = cleanup
-        await cleanup.value
+        // EOF arrives on the reader just cancelled. Closing runs uncancelled, once per transport.
+        return Task { await transport.close() }
     }
+
+    func write(_ write: SessionActor.Write, in session: isolated SessionActor) -> Task<Void, Error>? {
+        guard let transport else { return nil }
+        let attachment = attachment
+        let data: Data
+        switch write {
+        case .input(let bytes), .reply(let bytes): data = Data(bytes)
+        case .resize: data = Data()
+        case .exit: return nil
+        }
+        return session.orderWrite { session in
+            guard session.app?.attachment == attachment else { throw CancellationError() }
+            do {
+                if case .resize(let size) = write {
+                    try await transport.resize(to: size)
+                    session.handle(.answer(attachment: attachment, size))
+                } else {
+                    try await transport.write(data)
+                }
+            } catch {
+                // The transport is closed by the time the write that failed reports it.
+                for closing in session.handle(.exit(attachment: attachment)) { _ = await closing.result }
+                throw error
+            }
+        }
+    }
+
+    func receive(in session: isolated SessionActor) async throws { await session.waitForChange() }
+
+    func hide(in _: isolated SessionActor) {}
+
+    func release(in session: isolated SessionActor) async { await session.closeShell() }
 }
 
 extension SessionActor {
     init(observer: TerminalSession.MetadataObserver, openTransport: @escaping AppTransport.Open) {
-        self.init(transport: AppTransport(open: openTransport), size: nil,
-                  palette: .default, state: .idle, observer: observer)
+        self.init(transport: AppTransport(open: openTransport), size: nil, palette: .default,
+                  sleepForRetry: { try await Task.sleep(for: $0) }, observer: observer)
     }
 
-    // The reader borrows the session for each callback and releases it before its next read.
-    fileprivate func acceptAppTransport(_ transport: any TerminalTransport, size: Terminal.Size, stamp: UInt64) async throws -> Bool {
-        guard lifetime == stamp, state == .connecting, let app = self.transport as? AppTransport else { return false }
-        try await app.opened(transport, size: size, stamp: stamp, in: self)
+    fileprivate var app: AppTransport? { transport as? AppTransport }
+
+    /// Returns whether the session took the transport, or nil once the session is gone.
+    fileprivate func appOpened(_ opened: any TerminalTransport, attachment: Int) async -> Bool {
+        guard let app, app.attachment == attachment else {
+            await Task { await opened.close() }.value
+            return false
+        }
+        app.transport = opened
+        await respond(to: .opened(attachment: attachment))
+        if app.attachment == attachment { await respond(to: .ready(attachment: attachment, resumed: false)) }
+        return app.attachment == attachment
+    }
+
+    fileprivate func appReceived(_ bytes: Data, attachment: Int) async -> Bool {
+        guard app?.attachment == attachment else { return false }
+        guard !bytes.isEmpty else {
+            await Task.yield()
+            return true
+        }
+        binary = bytes
+        await respond(to: .binary(attachment: attachment))
         return true
     }
 
-    fileprivate func receiveAppBytes(_ bytes: Data, stamp: UInt64) async throws {
-        guard lifetime == stamp, let app = transport as? AppTransport else { throw CancellationError() }
-        try await app.received(bytes, stamp: stamp, in: self)
-    }
-
-    fileprivate func closeAppTransport(stamp: UInt64) async {
-        guard lifetime == stamp, let app = transport as? AppTransport else { return }
-        await app.close(in: self)
+    fileprivate func appEnded(attachment: Int) async {
+        if app?.attachment == attachment { await respond(to: .exit(attachment: attachment)) }
     }
 }
