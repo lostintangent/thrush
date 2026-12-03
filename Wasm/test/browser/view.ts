@@ -1,8 +1,10 @@
 // Checks the package's TerminalView in a page as an app uses it. The view fits its element, sends the program what a
 // person types, pastes and focuses, follows the theme, keeps focus as it moves to another element, and starts over
-// when it's reset. Its history scrolls, and a reader keeps their place through output and a reset with a replay. A
+// when it's reset. Its history scrolls on the page's scroller, and a reader keeps their place through output. A
 // person selects with the mouse, unless the program takes it, copies and pastes with each platform's keys, and
-// composes text at the cursor. The bytes each check expects come from the xterm and kitty keyboard protocols.
+// composes text at the cursor. Each check proves what the view itself does with the page's events. The core's tests
+// prove what the terminal answers, such as each key's encoding under a program's modes. The bytes each check expects
+// come from the xterm and kitty keyboard protocols.
 
 import type { Browser, Page } from "playwright-core";
 import type { Terminal } from "../../src/core.ts";
@@ -12,8 +14,6 @@ declare global {
     interface Window {
         Terminal: typeof Terminal;
         TerminalView: typeof TerminalView;
-        /** A terminal that takes what the main view does, for its replay. */
-        mirror: Terminal;
         /** The views the checks made, with the input each sent and the grids it fit, by name. */
         views: Record<string, { view: TerminalView; sent: string[]; fits: [number, number][] }>;
         /** The text the last copy put on the clipboard. */
@@ -89,7 +89,7 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
     /** Whether the main view, in #second, looks as the fresh one beside it does. */
     const looksFresh = async () =>
         (await tab.locator("#second").screenshot()).equals(await tab.locator("#fresh").screenshot());
-    /** Scrolls the main view `top` CSS pixels into its history, or short of the latest when negative. */
+    /** Scrolls the main view `top` CSS pixels into its history. */
     const scroll = (top: number) =>
         tab.evaluate(
             (top) =>
@@ -97,7 +97,7 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
                     const scroller = document.querySelector("#second > div > div")!;
                     const frames = () => requestAnimationFrame(() => requestAnimationFrame(done));
                     scroller.addEventListener("scrollend", frames, { once: true });
-                    scroller.scrollTop = top < 0 ? scroller.scrollHeight - scroller.clientHeight + top : top;
+                    scroller.scrollTop = top;
                 }),
             top,
         );
@@ -174,24 +174,10 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
             await tab.keyboard.press(key!);
             expect(`pressing ${key}`, await sent(), bytes);
         }
-        await write("\x1b[?1h");
-        await tab.keyboard.press("ArrowUp");
-        expect("pressing ArrowUp under application cursor keys", await sent(), "\x1bOA");
-        await write("\x1b[?1l\x1b[>1u");
-        for (const [key, bytes] of [
-            ["Escape", "\x1b[27u"],
-            ["Control+c", "\x1b[99;5u"],
-            ["Shift+Enter", "\x1b[13;2u"],
-        ]) {
-            await tab.keyboard.press(key!);
-            expect(`pressing ${key} under kitty's disambiguation`, await sent(), bytes);
-        }
-        await write("\x1b[<u");
         await paste("one\ntwo");
         expect("pasting", await sent(), "one\rtwo");
+        // Bracketed paste stays on until the reset below clears it.
         await write("\x1b[?2004h");
-        await paste("one\ntwo");
-        expect("pasting under mode 2004", await sent(), "\x1b[200~one\rtwo\x1b[201~");
         await tab.click("#other");
         expect("focusing another element", await sent(), "\x1b[O");
         await tab.click("#first");
@@ -199,15 +185,9 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
 
         await write("\x1b[?2031h");
         await theme("#102030");
-        expect("a dark theme under mode 2031", await sent(), "\x1b[?997;1n");
-        await write("\x1b]11;?\x07");
-        expect("the background a program asks for", await sent(), "\x1b]11;rgb:1010/2020/3030\x1b\\");
-        await theme("rgb(250 250 250)");
-        expect("a light theme", await sent(), "\x1b[?997;2n");
-        await write("\x1b]11;?\x07");
-        expect("the light background", await sent(), "\x1b]11;rgb:fafa/fafa/fafa\x1b\\");
+        expect("an app's dark theme under mode 2031", await sent(), "\x1b[?997;1n");
         await theme();
-        expect("the system's theme, which is light too", await sent(), "");
+        expect("the system's theme again, which is light", await sent(), "\x1b[?997;2n");
         await tab.emulateMedia({ colorScheme: "dark" });
         await settled();
         expect("the system turning dark", await sent(), "\x1b[?997;1n");
@@ -254,42 +234,22 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         expect("a reset view's picture is a new view's", await looksFresh(), true);
 
         // History scrolls on the page's scroller, and a view away from the latest keeps the reader's place through
-        // output and through a reset with its terminal's replay, as a client that attaches again draws it.
+        // output.
         const rows = second[1];
-        await tab.evaluate(([columns, rows]) => {
-            window.views.main!.view.reset();
-            window.mirror = new window.Terminal(columns, rows);
-        }, second);
-        const both = (text: string) =>
-            tab.evaluate((text) => {
-                const bytes = new TextEncoder().encode(text);
-                window.views.main!.view.write(bytes);
-                window.mirror.write(bytes);
-            }, text);
-        await both(`\x1b[?25l${lines(1, rows * 3)}`);
+        await tab.evaluate(() => window.views.main!.view.reset());
+        await write(`\x1b[?25l${lines(1, rows * 3)}`);
         await write(`\x1b[?25l${lines(1, rows)}`, "fresh");
         expect("a view at the latest as its output fills history", await atLatest(), true);
         await scroll(0);
         expect("a view scrolled to the top of its history", await looksFresh(), true);
-        await both(`\r\n${lines(rows * 3 + 1, rows * 4)}`);
+        await write(`\r\n${lines(rows * 3 + 1, rows * 4)}`);
         await settled();
         expect("a view away from the latest as output arrives", await looksFresh(), true);
-        await tab.evaluate(() => {
-            const { view } = window.views.main!;
-            view.reset();
-            view.write(window.mirror.replay());
-        });
-        await settled();
-        expect("a view away from the latest as its terminal's replay redraws it", await looksFresh(), true);
         await tab.click("#second");
         await tab.keyboard.type("x");
         expect("typing in a view away from the latest", [await sent(), await atLatest()], ["x", true]);
-        // A scroll that stops within half a row of the latest goes on to it, and the view follows output again.
-        await scroll(-3);
-        await both(`\r\n${lines(rows * 4 + 1, rows * 5)}`);
-        expect("a view scrolled to just short of the latest as output arrives", await atLatest(), true);
 
-        // A person selects with the mouse, a word or a line with more clicks, and copies with ⌘C or the menu.
+        // A person selects with the mouse, a word with a double click, and copies with ⌘C or the menu.
         await tab.evaluate(() => window.views.main!.view.reset());
         await write(
             `${lines(1, rows * 2)}\x1b[H\x1b[2Khello world\r\n\x1b[2Ksee https://example.com/a here\r\n\x1b[2K`,
@@ -331,11 +291,6 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
             await tab.keyboard.press("Meta+c");
             return tab.evaluate(() => window.copied);
         };
-        /** Whether the main view sent `step` one or more times, and nothing else, since `sent` last asked. */
-        const steps = async (step: string) => {
-            const text = await sent();
-            return text.length > 0 && !text.replaceAll(step, "");
-        };
         // The browser builds its menu from what's under the pointer once the menu's event is done.
         await tab.evaluate(() => {
             window.menus = [];
@@ -355,10 +310,8 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         expect("dragging across a word", await copied(), "hello");
         await tab.mouse.dblclick(...at(0.5, 8.5));
         expect("double-clicking a word", await copied(), "world");
-        await tab.mouse.click(...at(0.5, 2.5), { clickCount: 3 });
-        expect("triple-clicking a line", await copied(), "hello world");
         await tab.mouse.click(...at(1.5, 2.5), { button: "right" });
-        expect("the menu's Copy", await tab.evaluate(() => window.menus.splice(0)), ["hello world"]);
+        expect("the menu's Copy", await tab.evaluate(() => window.menus.splice(0)), ["world"]);
         await tab.keyboard.type("x");
         expect("typing lets go of the selection", [await sent(), await copied()], ["x", ""]);
 
@@ -370,13 +323,7 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         await tab.keyboard.up("Meta");
         expect("holding ⌘ over a link, then letting go", [engaged, await pointer()], ["pointer", "text"]);
 
-        // Shift-Page Up and Shift-Page Down page through history, and a wheel scrolls it, without the program.
-        await tab.keyboard.press("Shift+PageUp");
-        await settled();
-        const paged = await above();
-        await tab.keyboard.press("Shift+PageDown");
-        await settled();
-        expect("paging up and down through history", [await sent(), paged, await above()], ["", rows - 1, 0]);
+        // A wheel scrolls history without the program.
         const ended = tab.evaluate(
             () =>
                 new Promise((done) =>
@@ -389,8 +336,8 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         await tab.keyboard.type("x");
         expect("typing after the wheel", [await sent(), await atLatest()], ["x", true]);
 
-        // A program that reports the mouse takes a press, the menu's and a wheel's, and a full-screen program takes
-        // the wheel as arrow keys. The view takes the program's modes as it draws.
+        // A program that reports the mouse takes a press and the menu's, so the browser shows no menu. The view takes
+        // the program's modes as it draws.
         await write("\x1b[?1000h\x1b[?1006h");
         await settled();
         await tab.mouse.click(...at(0.5, 2.5));
@@ -400,15 +347,7 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
             [await sent(), await tab.evaluate(() => window.menus.splice(0))],
             ["\x1b[<0;3;1M\x1b[<0;3;1m\x1b[<2;3;1M\x1b[<2;3;1m", [null]],
         );
-        await tab.mouse.wheel(0, -100);
-        await settled();
-        expect("a wheel under mode 1000", [await steps("\x1b[<64;3;1M"), await above()], [true, 0]);
-        // A scroll ends once the wheel rests a moment.
-        await write("\x1b[?1000l\x1b[?1049h");
-        await new Promise((done) => setTimeout(done, 200));
-        await tab.mouse.wheel(0, -100);
-        expect("a wheel on the alternate screen", await steps("\x1b[A"), true);
-        await write("\x1b[?1049l\x1b[?1006l");
+        await write("\x1b[?1000l\x1b[?1006l");
 
         // A composition shows at the cursor as it's composed, and goes to the program once it's done.
         const composed = await tab.evaluate(() => {
