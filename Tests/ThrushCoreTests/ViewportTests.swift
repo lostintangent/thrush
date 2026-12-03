@@ -740,6 +740,7 @@ private extension Viewport {
     #expect(sent(viewport.drag(at(1, 5), modifiers: .shift), to: terminal) == "\u{1b}[<36;6;2M")
     #expect(named(viewport.hover(modifiers: [], at: at(1, 6))) == "none")
     #expect(sent(viewport.release(at(1, 5), modifiers: .shift), to: terminal) == "\u{1b}[<4;6;2m")
+    #expect(sent(viewport.hover(modifiers: [], at: at(1, 6)), to: terminal) == "\u{1b}[<35;7;2M")
 
     // History isn't the program's, so a button it holds goes quiet there.
     #expect(sent(viewport.press(1, at(2, 3)), to: terminal) == "\u{1b}[<0;4;3M")
@@ -760,6 +761,11 @@ private extension Viewport {
     #expect(sent(viewport.release(at(2, 3), cancelled: true), to: terminal) == "\u{1b}[<0;4;3m")
     _ = viewport.press(1, at(2, 3), button: .right)
     #expect(sent(viewport.release(at(2, 3), button: .right, modifiers: .shift), to: terminal) == "\u{1b}[<6;4;3m")
+    // Each button comes up on its own, so the left one stays down while the right one comes up.
+    _ = viewport.press(1, at(2, 3))
+    _ = viewport.press(1, at(2, 3), button: .right)
+    _ = viewport.release(at(2, 3), button: .right)
+    #expect(sent(viewport.release(at(2, 3), modifiers: .shift), to: terminal) == "\u{1b}[<4;4;3m")
 
     // Once the program tracks the pointer another way, or stops hearing it, it holds no buttons, so Shift keeps the
     // release for the reader.
