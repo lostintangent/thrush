@@ -466,10 +466,12 @@ extension Terminal {
             cells.rotate(range, by: offset)
             guard !clusters.isEmpty else { return }
             let count = range.count
-            clusters = Dictionary(uniqueKeysWithValues: clusters.map { column, text in
-                guard range.contains(column) else { return (column, text) }
-                return (range.lowerBound + (column - range.lowerBound + offset % count + count) % count, text)
-            })
+            var moved: [Int: String] = [:]
+            for (column, text) in clusters {
+                let to = range.contains(column) ? range.lowerBound + (column - range.lowerBound + offset % count + count) % count : column
+                moved[to] = text
+            }
+            clusters = moved
         }
 
         /// Copies cells and their clusters from another row as reflow rewraps a line.

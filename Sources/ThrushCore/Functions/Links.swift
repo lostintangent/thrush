@@ -104,20 +104,21 @@ extension Terminal {
         /// Frees every number not in `used`.
         mutating func sweep(keeping used: NumberSet) {
             var kept = 0
-            for index in entries.indices {
-                guard let link = entries[index] else { continue }
+            // Free numbers run from high to low, so the table hands out low numbers first.
+            free.removeAll(keepingCapacity: true)
+            for index in entries.indices.reversed() {
                 let number = UInt32(index + 1)
-                if used.contains(number) {
-                    kept += 1
-                    continue
+                if let link = entries[index] {
+                    if used.contains(number) {
+                        kept += 1
+                        continue
+                    }
+                    entries[index] = nil
+                    text -= link.size
+                    if link.id != nil { identified[link] = nil }
                 }
-                entries[index] = nil
                 free.append(number)
-                text -= link.size
-                if link.id != nil { identified[link] = nil }
             }
-            // Hand out low numbers first.
-            free.sort(by: >)
             opened = 0
             sweepAfter = max(64, kept)
         }

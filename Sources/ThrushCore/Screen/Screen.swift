@@ -197,7 +197,9 @@ extension Terminal {
         }
 
         var visible: [Row] {
-            head == 0 ? rows : Array(rows[head...] + rows[..<head])
+            var visible = rows
+            visible.rotate(visible.indices, by: -head)
+            return visible
         }
 
         /// Moves the rows in `region` up and clears the rows that arrive at its bottom. With `intoHistory`,

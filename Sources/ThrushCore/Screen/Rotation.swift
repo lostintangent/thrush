@@ -22,17 +22,14 @@ extension Array {
         let shift = abs(offset)
         withUnsafeMutableBufferPointer { buffer in
             let first = buffer.baseAddress! + range.lowerBound, last = first + count - shift
+            // Toward the start, the first elements wait and return at the end. Toward the end, it's the mirror image.
+            let (waiting, vacated) = offset < 0 ? (first, last) : (last, first)
+            let (from, to) = offset < 0 ? (first + shift, first) : (first, first + shift)
             withUnsafeTemporaryAllocation(of: Element.self, capacity: shift) { aside in
                 let aside = aside.baseAddress!
-                if offset < 0 {
-                    aside.moveInitialize(from: first, count: shift)
-                    first.moveInitialize(from: first + shift, count: count - shift)
-                    last.moveInitialize(from: aside, count: shift)
-                } else {
-                    aside.moveInitialize(from: last, count: shift)
-                    (first + shift).moveInitialize(from: first, count: count - shift)
-                    first.moveInitialize(from: aside, count: shift)
-                }
+                aside.moveInitialize(from: waiting, count: shift)
+                to.moveInitialize(from: from, count: count - shift)
+                vacated.moveInitialize(from: aside, count: shift)
             }
         }
     }
