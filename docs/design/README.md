@@ -43,12 +43,12 @@ The ratios below use WCAG relative luminance for opaque sRGB against `#FBFDFE`. 
 | ANSI color | Normal index | Normal ink | Contrast | Bright index | Bright ink | Contrast |
 | --- | ---: | --- | ---: | ---: | --- | ---: |
 | Black | 0 | `#000000` | 20.58:1 | 8 | `#586D7B` | 5.29:1 |
-| Red | 1 | `#A43D46` | 6.17:1 | 9 | `#BB3147` | 5.65:1 |
-| Green | 2 | `#30683E` | 6.48:1 | 10 | `#197539` | 5.65:1 |
-| Yellow | 3 | `#79601C` | 5.88:1 | 11 | `#856100` | 5.55:1 |
-| Blue | 4 | `#2B608F` | 6.49:1 | 12 | `#16699E` | 5.80:1 |
-| Magenta | 5 | `#764D80` | 6.55:1 | 13 | `#864887` | 6.26:1 |
-| Cyan | 6 | `#276A70` | 6.09:1 | 14 | `#007278` | 5.60:1 |
+| Red | 1 | `#B40032` | 6.89:1 | 9 | `#C9003E` | 5.79:1 |
+| Green | 2 | `#00672C` | 6.92:1 | 10 | `#007634` | 5.65:1 |
+| Yellow | 3 | `#7A5D00` | 6.07:1 | 11 | `#856100` | 5.55:1 |
+| Blue | 4 | `#005E9E` | 6.65:1 | 12 | `#0069A2` | 5.81:1 |
+| Magenta | 5 | `#823D93` | 6.78:1 | 13 | `#982B9B` | 6.53:1 |
+| Cyan | 6 | `#006971` | 6.32:1 | 14 | `#007278` | 5.60:1 |
 | White | 7 | `#6D767C` | 4.54:1 | 15 | `#757575` | 4.52:1 |
 
 ### Theme values and appearance changes
@@ -89,12 +89,12 @@ An app can replace the palette and keep the built-in type and grid. Ember is a w
 | ANSI color | SGR normal / bright | Dark normal | Dark bright | Ember normal | Ember bright |
 | --- | --- | --- | --- | --- | --- |
 | Black | 30 / 90 | `#0B1016` | `#8697A4` | `#12110F` | `#978C80` |
-| Red | 31 / 91 | `#E28282` | `#F49C98` | `#DE8676` | `#F0A493` |
-| Green | 32 / 92 | `#93CBA2` | `#B2DFB5` | `#A6BD89` | `#BFDAA1` |
-| Yellow | 33 / 93 | `#DEBB7B` | `#F2D69C` | `#DDB278` | `#F4CF93` |
-| Blue | 34 / 94 | `#88B6E5` | `#A9CFFF` | `#98ABD0` | `#B5C9E8` |
-| Magenta | 35 / 95 | `#BBA0D7` | `#D3B9F2` | `#C99DAF` | `#E3B9C9` |
-| Cyan | 36 / 96 | `#78C4CE` | `#9CE0E4` | `#88B9B0` | `#A6D4CB` |
+| Red | 31 / 91 | `#FF6F74` | `#FF9793` | `#DE8676` | `#F0A493` |
+| Green | 32 / 92 | `#74D392` | `#9CE7A3` | `#A6BD89` | `#BFDAA1` |
+| Yellow | 33 / 93 | `#F0B73F` | `#FFD476` | `#DDB278` | `#F4CF93` |
+| Blue | 34 / 94 | `#6EB7FF` | `#A9CFFF` | `#98ABD0` | `#B5C9E8` |
+| Magenta | 35 / 95 | `#C598F0` | `#D8B6FF` | `#C99DAF` | `#E3B9C9` |
+| Cyan | 36 / 96 | `#33CBDC` | `#6EE8EF` | `#88B9B0` | `#A6D4CB` |
 | White | 37 / 97 | `#C1CDD4` | `#F4F7F9` | `#CFC2AD` | `#F8EEDD` |
 
 Use the same colors for the corresponding SGR background indexes. ANSI black is available to programs for deliberate black text or fills. Shell output often uses bright black for secondary text. Both built-in themes keep index 8 readable in that role at 5.66:1 in Dark and 5.29:1 in Light. The 80-column, 256-color Codex recording also puts the default foreground on an index-8 background. Its prompt band reaches only 2.48:1 and 2.37:1 respectively. With these foregrounds and canvases, the best equal contrast for those two uses is 3.75:1 in Dark and 3.54:1 in Light. Keep one faithful color per ANSI slot. For the production Codex workflow, check the actual truecolor background received from the PTY against the displayed ink.

@@ -260,7 +260,7 @@ func livePaletteChangesRecolorCachedRows() async throws {
     #expect(dark.rowsPrepared > 0 && dark.uploads == 1)
     #expect(dark[0, 0] == 0x131d27)
     #expect(dark.colors(in: 0..<1).contains(0xe3eaf0))
-    #expect(dark[Probe.edges[1] + 1, Probe.top + 1] == 0xe28282)
+    #expect(dark[Probe.edges[1] + 1, Probe.top + 1] == 0xff6f74)
 
     for theme in [TerminalTheme.light, custom, .dark] {
         let shot = try host.draw(screen, theme: theme)
@@ -540,7 +540,7 @@ func cursorShapeMovesWithItsSnapshot() async throws {
     #expect(block.colors(in: 0..<1).contains(0xffe000))
     let bar = try host.draw(second, theme: theme)
     #expect(bar.rowsPrepared == 1)
-    #expect(bar[Probe.edges[0], Probe.top] == 0x93cba2)
+    #expect(bar[Probe.edges[0], Probe.top] == 0x74d392)
     let x = Probe.edges[2]
     let y = Probe.top + Probe.height
     #expect(bar[x, y] == 0x822030)
@@ -612,7 +612,7 @@ func concealedTextKeepsItsCellsAndCopyButDrawsNoInk() async throws {
                           + escape + "0m" + escape + "1;4H").utf8)
     let snapshot = terminal.snapshot()
     let shot = try host.draw(snapshot, theme: theme)
-    #expect(shot.colors(in: 0..<1) == [0xe28282])
+    #expect(shot.colors(in: 0..<1) == [0xff6f74])
     #expect(shot.colors(in: 1..<2) == [0x131d27])
     #expect(shot.colors(in: 2..<3).contains(0xe3eaf0))
     #expect(shot.colors(in: 3..<4) == [0x822030])
@@ -729,7 +729,7 @@ func blinkingInkFadesOverSteadyCellsWithoutRebuildingRows() async throws {
     // Midway through the hidden part of its cycle.
     let hidden = try host.draw(snapshot, theme: .dark, at: 0.85)
     #expect(hidden.rowsPrepared == 0 && hidden.uploads == 0)
-    #expect(hidden.colors(in: 0..<1) == [0xe28282])
+    #expect(hidden.colors(in: 0..<1) == [0xff6f74])
     #expect(hidden.colors(in: 1..<2) == shown.colors(in: 1..<2))
     // The cursor keeps the cell being edited legible.
     #expect(hidden.colors(in: 2..<3) == shown.colors(in: 2..<3))
@@ -738,7 +738,7 @@ func blinkingInkFadesOverSteadyCellsWithoutRebuildingRows() async throws {
     let half = try host.draw(snapshot, theme: .dark, at: 0.6)
     let blend = half[underline.x, underline.y]
     let channels = [blend >> 16, blend >> 8 & 255, blend & 255].map(Int.init)
-    #expect(zip(channels, [226, 182, 185]).allSatisfy { abs($0 - $1) <= 1 }, "Measured \(channels)")
+    #expect(zip(channels, [241, 172, 178]).allSatisfy { abs($0 - $1) <= 1 }, "Measured \(channels)")
 }
 
 @MainActor

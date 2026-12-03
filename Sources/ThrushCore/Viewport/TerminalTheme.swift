@@ -25,8 +25,8 @@ public struct TerminalTheme: Equatable, Sendable {
     /// The default terminal theme for a dark system appearance.
     public static let dark = TerminalTheme(
         palette: .init(foreground: rgb(0xe3eaf0), background: rgb(0x131d27), ansi: [
-            0x0b1016, 0xe28282, 0x93cba2, 0xdebb7b, 0x88b6e5, 0xbba0d7, 0x78c4ce, 0xc1cdd4,
-            0x8697a4, 0xf49c98, 0xb2dfb5, 0xf2d69c, 0xa9cfff, 0xd3b9f2, 0x9ce0e4, 0xf4f7f9
+            0x0b1016, 0xff6f74, 0x74d392, 0xf0b73f, 0x6eb7ff, 0xc598f0, 0x33cbdc, 0xc1cdd4,
+            0x8697a4, 0xff9793, 0x9ce7a3, 0xffd476, 0xa9cfff, 0xd8b6ff, 0x6ee8ef, 0xf4f7f9
         ].map(rgb)), cursor: rgb(0xfd9a01), cursorInk: rgb(0x131d27), selection: rgb(0x466b85),
         selectionInk: rgb(0xf8fbfe)
     )
@@ -34,8 +34,8 @@ public struct TerminalTheme: Equatable, Sendable {
     /// The default terminal theme for a light system appearance.
     public static let light = TerminalTheme(
         palette: .init(foreground: rgb(0x233442), background: rgb(0xfbfdfe), ansi: [
-            0x000000, 0xa43d46, 0x30683e, 0x79601c, 0x2b608f, 0x764d80, 0x276a70, 0x6d767c,
-            0x586d7b, 0xbb3147, 0x197539, 0x856100, 0x16699e, 0x864887, 0x007278, 0x757575
+            0x000000, 0xb40032, 0x00672c, 0x7a5d00, 0x005e9e, 0x823d93, 0x006971, 0x6d767c,
+            0x586d7b, 0xc9003e, 0x007634, 0x856100, 0x0069a2, 0x982b9b, 0x007278, 0x757575
         ].map(rgb)), cursor: rgb(0x995500), cursorInk: rgb(0xffffff), selection: rgb(0x7391a6),
         selectionInk: rgb(0x101c25)
     )
