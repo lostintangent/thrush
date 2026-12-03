@@ -75,11 +75,12 @@ Before any timing, a fresh terminal resumes from each replay and must match the 
 
 Every renderer draws the rows ThrushCore builds. [Rendering](../docs/rendering.md#row-buffers) explains them. The runner draws a 200 × 60 screen of source code, listings and links in every style a program sets, with wide characters, emoji and box drawing, at 2× scale. It draws a 200 × 60 screen of a command's output, short lines with a colored count, a wide character and a combining accent that end far from the right edge, as most lines a shell prints do. It also draws a 200 × 60 build log through a viewport, as every view draws, with 150 plain URLs to find, one of them across each line's soft wrap. A cold drawing builds every row and numbers every glyph, as after a resize or a new font, and for the log it first finds the URLs. A warm drawing finds nothing changed, as when the cursor blinks, so it only lists the rows the renderer kept. Each pass must build every row and then none, every row of the styled screen must reach the last column, and the log must find all its URLs.
 
-The table gives p50 and p95 over 25 passes after three warmups, and the fewest instructions a cold drawing retired. These come from `b8affd0` on the Mac above with a one-minute load near 9, so the times are rough, and the instructions aren't. Before `ce52dfd`, the styled screen took 0.885 ms and 12.7 million instructions for a cold drawing, when every cell built a string and every glyph hashed one.
+The table gives p50 and p95 over 25 passes after three warmups, and the fewest instructions a cold drawing retired. These come from `b8affd0` on the Mac above with a one-minute load near 9, so the times are rough, and the instructions aren't. Before `ce52dfd`, the styled screen took 0.885 ms and 12.7 million instructions for a cold drawing, when every cell built a string and every glyph hashed one. The shell output row comes from `01df67ab` under a one-minute load near 300. Before it, a row drew every blank past its stored cells, and the shell output took 0.28 ms and 4.6 million instructions for a cold drawing.
 
 | Screen | Grid | Quads | Glyphs | Links | Cold p50 (ms) | Cold p95 (ms) | Cold instructions | Warm p50 (µs) | Warm p95 (µs) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Styled screen | 200 × 60 | 18,240 | 106 | 0 | 0.388 | 0.452 | 6,432,688 | 16.542 | 19.167 |
+| Shell output | 200 × 60 | 2,331 | 31 | 0 | 0.136 | 0.137 | 1,790,101 | 17.209 | 17.584 |
 | Linked log | 200 × 60 | 23,784 | 49 | 150 | 0.960 | 0.977 | 17,106,552 | 38.917 | 39.667 |
 
 ## Dragging a selection
