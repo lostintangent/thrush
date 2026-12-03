@@ -22,15 +22,15 @@ struct HeadlessRecording: Encodable {
     let fixtureSHA256: String
     let requestedGrid: BenchmarkGrid
     let initialGrid: BenchmarkGrid
-    let measuredReplays: Int
-    let referenceCheckpointsPerReplay: Int
+    let measuredPasses: Int
+    let referenceCheckpointsPerPass: Int
     let receivedBytes: Int
     let appliedBytes: Int
     let replyBytes: Int
     let encodedInputBytes: Int
     let receiveMiBPerSecond: Double
     let receiveSamples = WriteRate.samples
-    let receiveReplaysPerSample: Int
+    let receivePassesPerSample: Int
     let chunkTime: Timing
     let fixturePeakBytesInOneSecond: Int
     let fixturePeakMultiple: Double
@@ -41,16 +41,16 @@ struct HeadlessRecording: Encodable {
     let queuedBytesAfterDrain: Int
     let burstDrain: Timing
     let resizes: [ResizeTiming]
-    let paletteChangesPerReplay: Int
+    let paletteChangesPerPass: Int
     let paletteChangeTime: Timing?
 
     static func measure(_ fixture: Recording, named name: String) throws -> HeadlessRecording {
         let measured = 25
-        let bytesPerReplay = fixture.events.reduce(0) { $0 + $1.bytes.count }
-        let repliesPerReplay = fixture.events.reduce(0) { $0 + $1.reply.count }
+        let bytesPerPass = fixture.events.reduce(0) { $0 + $1.bytes.count }
+        let repliesPerPass = fixture.events.reduce(0) { $0 + $1.reply.count }
         let paletteChanges = fixture.events.filter { $0.palette != nil }.count
         let checkpoints = fixture.events.filter { $0.checkpoint != nil }.count
-        guard bytesPerReplay > 0, checkpoints > 0 else { throw BenchmarkError("Empty recording \(name).") }
+        guard bytesPerPass > 0, checkpoints > 0 else { throw BenchmarkError("Empty recording \(name).") }
         // The one-second peak reads offsets in order.
         if let event = zip(fixture.events, fixture.events.dropFirst()).first(where: {
             $0.offsetMicroseconds > $1.offsetMicroseconds
@@ -64,11 +64,11 @@ struct HeadlessRecording: Encodable {
         let runs = try (0..<measured).map { _ in try run(fixture, checkReference: false) }
         let samples = runs.flatMap(\.chunks)
         for run in runs {
-            guard run.appliedBytes == bytesPerReplay, run.receivedBytes == bytesPerReplay,
-                  run.replyBytes == repliesPerReplay, run.encodedInputBytes == reference.encodedInputBytes,
+            guard run.appliedBytes == bytesPerPass, run.receivedBytes == bytesPerPass,
+                  run.replyBytes == repliesPerPass, run.encodedInputBytes == reference.encodedInputBytes,
                   run.paletteChangeTimes.count == paletteChanges,
                   run.maximumQueuedBytes <= BurstQueue.byteLimit, run.maximumQueuedSlots <= BurstQueue.slotLimit,
-                  run.queuedBytesAfterDrain == 0 else { throw BenchmarkError("Incomplete replay \(name).") }
+                  run.queuedBytesAfterDrain == 0 else { throw BenchmarkError("Incomplete pass of \(name).") }
         }
 
         let resizes = reference.resizes.enumerated().map { index, measurement in
@@ -94,18 +94,18 @@ struct HeadlessRecording: Encodable {
         return HeadlessRecording(
             name: name, fixtureSHA256: fixture.sha256,
             requestedGrid: .init(columns: fixture.columns, rows: fixture.rows), initialGrid: reference.initialGrid,
-            measuredReplays: measured,
-            referenceCheckpointsPerReplay: checkpoints,
+            measuredPasses: measured,
+            referenceCheckpointsPerPass: checkpoints,
             receivedBytes: runs.reduce(0) { $0 + $1.receivedBytes }, appliedBytes: applied,
             replyBytes: runs.reduce(0) { $0 + $1.replyBytes },
             encodedInputBytes: runs.reduce(0) { $0 + $1.encodedInputBytes },
-            receiveMiBPerSecond: rate, receiveReplaysPerSample: throughput.replaysPerSample,
+            receiveMiBPerSecond: rate, receivePassesPerSample: throughput.passesPerSample,
             chunkTime: Timing(samples), fixturePeakBytesInOneSecond: peak,
             fixturePeakMultiple: multiple,
             maximumQueuedBytes: runs.map(\.maximumQueuedBytes).max()!,
             maximumQueuedSlots: runs.map(\.maximumQueuedSlots).max()!,
             queuedBytesAfterDrain: reference.queuedBytesAfterDrain, burstDrain: Timing(runs.map(\.drain)),
-            resizes: resizes, paletteChangesPerReplay: paletteChanges,
+            resizes: resizes, paletteChangesPerPass: paletteChanges,
             paletteChangeTime: paletteTimes.isEmpty ? nil : Timing(paletteTimes)
         )
     }

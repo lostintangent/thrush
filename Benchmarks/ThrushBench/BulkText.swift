@@ -65,7 +65,7 @@ struct BulkText: Encodable {
                 }
             }
             guard received == bytes.count * measured, applied == received else {
-                throw BenchmarkError("Incomplete bulk-text replay at \(grid).")
+                throw BenchmarkError("Incomplete bulk-text pass at \(grid).")
             }
             return BulkText(grid: grid, inputSHA256: digest, bytesPerPass: bytes.count, chunkBytes: chunkSize,
                             measuredPasses: measured, receivedBytes: received, appliedBytes: applied,

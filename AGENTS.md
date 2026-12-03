@@ -77,7 +77,7 @@ Then run what covers your change. CI runs the unit and integration tests and Thr
 
 | When you change | Run |
 | --- | --- |
-| ThrushCore, or a recording the comparison replays | `scripts/sync-conformance.sh` and `swift run -c release ThrushBench`, and `python3 Benchmarks/comparison/run.py` before and after |
+| ThrushCore, or a recording the comparison plays | `scripts/sync-conformance.sh` and `swift run -c release ThrushBench`, and `python3 Benchmarks/comparison/run.py` before and after |
 | The session, the WebSocket transport or `ThrushServer` | `scripts/test-integration.sh`, or name its `websocket`, `workflows` or `pty` part |
 | The public API or the sample | `scripts/test-integration.sh sample` |
 | The views, the renderer or input | `scripts/test-ios.sh`, and `scripts/test-e2e.sh mac` or `iphone` with the tests that show it |
