@@ -393,6 +393,7 @@ def run_workflow(name, upstream, work, env, app_executable, output, appearance, 
                         verify_vim_replay(driver, output)
                 except Exception as failure:
                     # The controller can still be waiting for the native acknowledgement that failed.
+                    observations = {}
                     try:
                         with urlopen(control + "/observations", timeout=5) as response:
                             observations = json.load(response)
@@ -408,6 +409,10 @@ def run_workflow(name, upstream, work, env, app_executable, output, appearance, 
                             simulator.screenshot(device, output / "view-at-failure.png", timeout=20, retry=False)
                         except (OSError, RuntimeError, subprocess.SubprocessError) as error:
                             print(f"Could not retain the simulator view image: {error}", file=sys.stderr)
+                    # The app's error can hide the controller's own verdict, so the failure's first line names both.
+                    verdict = observations.get("error") if isinstance(observations, dict) else None
+                    if verdict and verdict not in str(failure):
+                        raise RuntimeError(f"{harness.first_line(failure)} The controller says: {verdict}") from failure
                     raise
                 finally:
                     if device and host is not None and host.poll() is None:
@@ -422,6 +427,17 @@ def run_workflow(name, upstream, work, env, app_executable, output, appearance, 
             if device:
                 shutil.copytree(driver, output, dirs_exist_ok=True)
                 shutil.rmtree(driver)
+
+
+def lost_controller(output):
+    """Whether the app's workflow failed because its request to the controller, a process on this Mac, timed out.
+    No Thrush code sits on that path, so a starved host is to blame."""
+    try:
+        driver = json.loads((output / "controller.log").read_text().splitlines()[0])["driver"]
+        error = (output / "workflow-error.txt").read_text(errors="replace")
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return False
+    return "NSURLErrorDomain Code=-1001" in error and f"NSErrorFailingURLStringKey={driver}/state" in error
 
 
 def stopped_before_attach(output, device):
@@ -494,6 +510,7 @@ def main():
             device = stack.enter_context(simulator.disposable_phone(out))
             documents = simulator.prepare_workflow_phone(device, app, out)
         may_reboot = device is not None
+        may_reach_again = True
         for name in workflows:
             print(f"Running live {name} in the packaged {args.platform} host", flush=True)
             output = out / name
@@ -502,10 +519,18 @@ def main():
             try:
                 run_workflow(*workflow_args)
             except Exception as error:
+                # One workflow in the run gets one more try when the host stalled its app's driver.
+                if may_reach_again and lost_controller(output):
+                    may_reach_again = False
+                    first = output.rename(out / f"{name}-attempt-1")
+                    harness.retried(f"live {name}", f"the app's request to its controller timed out; see {first.name}")
+                    run_workflow(*workflow_args)
+                    continue
                 if not may_reboot or not stopped_before_attach(output, device):
                     raise
                 may_reboot = False
                 first = output.rename(out / f"{name}-attempt-1")
+                harness.retried(f"live {name}", f"the phone shut down before the app attached; see {first.name}")
                 retry = dict(workflow=name, device=device, stateBeforeBoot="Shutdown", nextAttempt=2,
                              firstAttemptDirectory=first.name, retryDirectory=output.name, rebootLog=f"{first.name}/reboot.log",
                              originalError=str(error))
