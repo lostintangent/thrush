@@ -85,15 +85,18 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     private func configure() {
         isPaused = true
-        enableSetNeedsDisplay = true
         colorPixelFormat = .bgra8Unorm
         #if os(macOS)
+        // Every frame draws when the pacer calls `draw()`. MetalKit stops passing needsDisplay on to a window's
+        // views once it closes, and a SwiftUI `Window` scene reopens the window it closed.
+        enableSetNeedsDisplay = false
         wantsLayer = true
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(followReduceMotion), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil
         )
         layer?.isOpaque = true
         #else
+        enableSetNeedsDisplay = true
         isOpaque = true
         // Keep the last drawable at its native scale while UIKit animates the new bounds.
         contentMode = .topLeft
@@ -725,7 +728,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private var firstCompilation: Double?
     private var hasSubmittedContent = false
     private lazy var framePacer = FramePacer(
-        view: self, drawOutput: { [weak self] in self?.draw() }, redraw: { [weak self] in self?.invalidateFrame() },
+        view: self, draw: { [weak self] in self?.draw() }, redraw: { [weak self] in self?.invalidateFrame() },
         release: { [weak self] time in
             guard let self else { return }
             show(synchronizedOutput.release(at: time))
@@ -805,14 +808,16 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private func invalidateOutput() {
         dirty = true
         guard active, window != nil, !takingOutput else { return }
-        if !framePacer.outputChanged() { invalidateFrame() }
+        framePacer.outputChanged()
     }
 
+    /// Any other change draws through the pacer on the Mac, and on MetalKit's next display pass on iPhone, which
+    /// can present it in the Core Animation transaction that moved the view.
     func invalidateFrame() {
         dirty = true
         guard active, inFlight < 3, window != nil else { return }
         #if os(macOS)
-        needsDisplay = true
+        framePacer.frameChanged()
         #else
         setNeedsDisplay()
         #endif
@@ -833,7 +838,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// Schedules a new frame when MetalKit changes the drawable size.
     package func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { invalidateFrame() }
 
-    /// Submits the pending terminal frame when MetalKit asks the view to draw.
+    /// Submits the pending terminal frame when the pacer or MetalKit asks the view to draw.
     package func draw(in view: MTKView) {
         guard active, dirty, inFlight < 3, window != nil else { return }
         // A frame's cost runs from when the pacer scheduled it until its GPU work ends.

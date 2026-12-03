@@ -7,13 +7,14 @@ import UIKit
 #endif
 
 /// When the view draws: program output once its writes pause for a millisecond and at most once per refresh, and
-/// a blink when the latest drawing said the picture next changes. It runs the view's one display link only while
-/// output or a fade needs ticks, and sleeps on a timer otherwise.
+/// a blink when the latest drawing said the picture next changes. On the Mac every other change draws through it
+/// too, at most once per refresh. It runs the view's one display link only while a change or a fade needs ticks,
+/// and sleeps on a timer otherwise.
 /// "When a frame draws" in docs/rendering.md explains the schedule.
 @MainActor
 final class FramePacer {
     private(set) var schedule = Schedule()
-    /// When the output frame in progress was due, so its cost includes any wait past that.
+    /// When the frame in progress was due, so its cost includes any wait past that.
     private(set) var due: Double?
     /// When the picture next changes on its own, from the latest drawing. At or before the frame time, the picture
     /// changes at every refresh, so each tick draws until a drawing says otherwise.
@@ -35,7 +36,7 @@ final class FramePacer {
     var frameTime: Double { max(CACurrentMediaTime(), target) }
 
     private unowned let view: TerminalMetalView
-    private let drawOutput: @MainActor () -> Void
+    private let draw: @MainActor () -> Void
     private let redraw: @MainActor () -> Void
     private let release: @MainActor (Double) -> Void
     private var link: CADisplayLink?
@@ -45,19 +46,19 @@ final class FramePacer {
     private var wake: DispatchSourceTimer?
     /// The refresh the latest tick was for.
     private var target = 0.0
-    /// The refresh that waiting output draws for.
+    /// The refresh that the waiting change draws for.
     private var pending: Double?
     /// The refresh the latest frame was drawn for. The compositor shows each frame for at least
     /// one refresh, so a second frame for the same refresh would show a refresh late.
     private var drawn: Double?
     private var lastOutput = 0.0
-    /// Output arrived since the last tick, so the link runs until the next one.
+    /// A change arrived since the last tick, so the link runs until the next one.
     private var awaitingTick = false
 
-    init(view: TerminalMetalView, drawOutput: @escaping @MainActor () -> Void,
+    init(view: TerminalMetalView, draw: @escaping @MainActor () -> Void,
          redraw: @escaping @MainActor () -> Void, release: @escaping @MainActor (Double) -> Void) {
         self.view = view
-        self.drawOutput = drawOutput
+        self.draw = draw
         self.redraw = redraw
         self.release = release
     }
@@ -68,20 +69,22 @@ final class FramePacer {
         wake?.cancel()
     }
 
-    /// Schedules newly arrived output. It returns false before the link has reported a refresh,
-    /// and the caller draws now.
-    func outputChanged() -> Bool {
+    /// Schedules newly arrived output, which draws once its writes pause.
+    func outputChanged() {
         lastOutput = CACurrentMediaTime()
+        changed()
+    }
+
+    /// Schedules a change the user or the app made, such as a scroll. It joins any output waiting to draw, and
+    /// otherwise draws at once unless the coming refresh already has a frame.
+    func frameChanged() { changed() }
+
+    private func changed() {
         awaitingTick = true
         updateLink()
-        if let pending {
-            arm(schedule.drawTime(for: pending, output: lastOutput))
-            return true
-        }
-        guard let refresh = schedule.refresh(after: lastOutput, past: drawn) else { return false }
+        let refresh = pending ?? schedule.refresh(after: CACurrentMediaTime(), past: drawn)
         pending = refresh
         arm(schedule.drawTime(for: refresh, output: lastOutput))
-        return true
     }
 
     /// Follows a submitted frame, which includes all waiting output, and whose drawing changes next at `next`.
@@ -178,7 +181,7 @@ final class FramePacer {
         // Output arrived after the timer fired and before this ran, so wait for it to pause.
         if time > CACurrentMediaTime() + 0.0001 { return arm(time) }
         due = time
-        drawOutput()
+        draw()
         due = nil
         // A frame that couldn't draw, such as with three already in flight, draws when one completes.
         self.pending = nil
@@ -193,8 +196,9 @@ final class FramePacer {
             if schedule.drawTime(for: pending, output: lastOutput) <= now {
                 // The main thread was busy past the draw time, so the frame draws now.
                 fire()
-            } else if let refresh = schedule.refresh(after: now, past: drawn) {
+            } else {
                 // A paused link predicted the refresh. Place it on the display's actual cadence.
+                let refresh = schedule.refresh(after: now, past: drawn)
                 self.pending = refresh
                 arm(schedule.drawTime(for: refresh, output: lastOutput))
             }
@@ -274,10 +278,11 @@ extension FramePacer {
         }
 
         /// The first refresh that a frame starting at `now` still makes and that comes after the
-        /// refresh `drawn` already has a frame for. It's nil until the display link reports a refresh.
-        func refresh(after now: Double, past drawn: Double?) -> Double? {
-            guard let refresh else { return nil }
+        /// refresh `drawn` already has a frame for. Until the display link reports a refresh, it's the earliest
+        /// such time, so the view's first frames draw at once.
+        func refresh(after now: Double, past drawn: Double?) -> Double {
             let earliest = max(now + margin, (drawn ?? -.infinity) + interval / 2)
+            guard let refresh else { return earliest }
             return refresh + max(0, ((earliest - refresh) / interval).rounded(.down) + 1) * interval
         }
 
