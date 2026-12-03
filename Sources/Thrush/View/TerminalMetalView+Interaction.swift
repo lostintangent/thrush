@@ -72,7 +72,7 @@ extension TerminalMetalView {
         updateViewport {
             $0.forgetPointer()
             $0.endPress()
-            $0.engagedLink = nil
+            $0.engageLink(at: nil, linkModifier: false)
         }
         #if os(macOS)
         macInput.resetInteraction()

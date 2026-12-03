@@ -535,12 +535,12 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         other is TerminalPointerGesture && (gestureRecognizer === reclaimClick || gestureRecognizer === doubleClick)
     }
 
-    @objc private func hovered(_ gesture: UIHoverGestureRecognizer) {
+    @objc func hovered(_ gesture: UIHoverGestureRecognizer) {
         let pixel = metalView.pixel(gesture.location(in: metalView))
         let flags = gesture.modifierFlags
         let hovering = gesture.state == .began || gesture.state == .changed
-        // A click that holds a link down keeps it as the hover ends.
-        if hovering || metalView.engagedLink?.pressed != true {
+        // A click that holds a link down keeps it as the hover ends, and a finger's link follows only the finger.
+        if !fingerPressesLink, hovering || metalView.engagedLink?.pressed != true {
             metalView.updateViewport {
                 $0.engageLink(at: hovering ? pixel : nil, linkModifier: flags.contains(.command))
             }
@@ -636,7 +636,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
 
     /// A finger on a link presses it until the finger lifts, slides off or starts a scroll. While a program
     /// tracks taps, the tap is the program's and only a long press reaches the link.
-    @objc private func touchedLink(_ gesture: UIGestureRecognizer) {
+    @objc func touchedLink(_ gesture: UIGestureRecognizer) {
         let pixel = metalView.pixel(gesture.location(in: metalView))
         switch gesture.state {
         case .began:

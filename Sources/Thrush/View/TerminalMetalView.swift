@@ -167,11 +167,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     package var lastScrollRelease: (time: Double, travel: CGFloat, velocity: CGFloat)? { historyScrollView.lastRelease }
     #endif
     var inputAvailability: InputAvailability = .live
-    /// The link the renderer draws engaged. Input sets it while ⌘ is held over a link or one is pressed.
-    var engagedLink: Viewport.EngagedLink? {
-        get { viewport.engagedLink }
-        set { updateViewport { $0.engagedLink = newValue } }
-    }
+    /// The link the renderer draws engaged, while ⌘ is held over a link, one is pressed or a menu holds one.
+    var engagedLink: Viewport.EngagedLink? { viewport.engagedLink }
     var cursorSpinner: CursorSpinner?
 
     // MARK: - Geometry and theme
@@ -510,8 +507,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                 holdFrame(next, receivedAt: receivedAt, replaces: replaces, keepingPreviousShell: keepingPreviousShell)
                 return false
             }
-            if viewport.lift > 0,
-               viewport.liftAfter(next, replacing: replaces, keepingPreviousShell: keepingPreviousShell) < viewport.lift {
+            if viewport.lift > 0 {
+                if viewport.showIfLiftHolds(next, replacing: replaces, keepingPreviousShell: keepingPreviousShell) {
+                    return true
+                }
                 holdFrame(next, receivedAt: receivedAt, replaces: replaces, keepingPreviousShell: keepingPreviousShell)
                 armLiftHoldBackstop()
                 return false
@@ -567,9 +566,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         clearLiftHold()
         heldGrid = nil
         #endif
-        // Before the viewport forgets it, so a lifted link's cells come back in their transaction.
-        engagedLink = nil
-        viewport.reset()
+        // Through the update, so a lifted link's cells come back in their transaction.
+        updateViewport { $0.reset() }
         showProgramColors()
         #if os(iOS)
         showLift(withRows: true)
