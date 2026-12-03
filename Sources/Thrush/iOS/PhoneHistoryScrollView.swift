@@ -22,13 +22,11 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     private var lastTheme: TerminalTheme?
     private var reducedTransparency: Bool?
     private var pressAnchor: Selection?
-    private var pointerAnchor: (row: Int, column: Int)?
-    private var pointerButton = Terminal.Input.Pointer.Button.left
-    private var remotePress = false
+    /// Whether a displaced terminal's last trackpad or mouse press ended as a click, which reclaims its session once
+    /// no second click follows.
     private var displacedPointerClick = false
     private lazy var reclaimClick = UITapGestureRecognizer(target: self, action: #selector(tappedDisplacedPointer))
     private let doubleClick = UITapGestureRecognizer()
-    private var lastPointerCell: (row: Int, column: Int)?
     /// Whether the extent is endless, so every gesture's travel reaches a program that takes scrolling. It
     /// changes only between scrolls, so mouse reporting turning on mid-swipe waits for the swipe's end.
     private var endless = false
@@ -40,7 +38,8 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     /// Where a glide aimed at the latest ends, with the history's evicted rows when it was aimed, since output that
     /// drops the oldest history moves that place up.
     private var glideToLatest: (position: Int, evictedRows: Int)?
-    private var programCell: (row: Int, column: Int)?
+    /// Where the pan that scrolls a program began, where a wheel would scroll it.
+    private var programPoint = CGPoint.zero
     private var programModifiers: Terminal.Input.Modifiers = []
     private var pageSentToProgram: (generation: UInt64, deadline: CFTimeInterval)?
     private let reading = PhoneAccessibleText()
@@ -49,8 +48,6 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     private weak var mouseGesture: TerminalPointerGesture?
     /// The link under a finger since it touched down, which stays pressed while the finger stays on it.
     private var touchedLink: UInt32?
-    /// The link a ⌘-click pressed with a trackpad or mouse.
-    private var clickedLink: UInt32?
     /// The link whose menu is up. A tapped link stays pressed until its menu starts to close, and a link a long
     /// press lifts into its context menu stays out of the grid until the menu has closed.
     private var menuLink: UInt32?
@@ -328,7 +325,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         }
         let pan = scrollView.panGestureRecognizer
         let flags = pan.modifierFlags
-        programCell = metalView.cell(at: pan.location(in: metalView)) ?? programCell
+        programPoint = pan.location(in: metalView)
         programModifiers = terminalModifiers(flags)
         panStart = scrollView.contentOffset.y
         animation = nil
@@ -350,9 +347,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         guard endless else { return metalView.updateViewport { $0.scroll(to: pixels(offset)) } }
         if metalView.viewport.passes {
             let rows = metalView.updateViewport { $0.pass(travel) }
-            if rows != 0, let cell = programCell {
-                metalView.scrollProgram(rows: -rows, row: cell.row, column: cell.column, modifiers: programModifiers)
-            }
+            metalView.wheel(rows, modifiers: programModifiers, at: programPoint)
         } else {
             let target = metalView.viewport.position + travel
             metalView.updateViewport { $0.scroll(to: target) }
@@ -461,13 +456,14 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         if !metalView.isPointerReporting, let hit = metalView.link(at: point) { return activate(hit, at: point) }
         if gesture.modifierFlags.intersection([.shift, .alternate, .command, .control]).isEmpty,
            metalView.tapDisplacedGrid() { return }
-        guard let cell else { return }
+        guard cell != nil else { return }
         selectionControls.dismissMenu()
         metalView.selection = nil
         _ = metalView.focusInput()
-        if metalView.reportPointer(.press, button: .left, row: cell.row, column: cell.column) {
-            _ = metalView.reportPointer(.release, button: .left, row: cell.row, column: cell.column)
-        }
+        guard metalView.isPointerReporting else { return }
+        let pixel = metalView.pixel(point)
+        metalView.pointer { $0.press(.left, clicks: 1, modifiers: [], linkModifier: false, at: pixel) }
+        metalView.pointer { $0.release(.left, modifiers: [], linkModifier: false, at: pixel) }
     }
 
     @objc private func longPressed(_ gesture: UILongPressGestureRecognizer) {
@@ -499,61 +495,49 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         }
     }
 
+    /// A trackpad or mouse press, drag and release, which the viewport gives the program or the reader.
     @objc private func pointer(_ gesture: TerminalPointerGesture) {
-        if clickLink(gesture) { return }
-        if gesture.state == .began {
-            displacedPointerClick = metalView.onDisplacedTap != nil && gesture.clicks == 1 && gesture.pressedButton == .left
-                && gesture.flags.intersection([.shift, .alternate, .command, .control]).isEmpty
-        } else if gesture.state == .changed || gesture.state == .cancelled {
-            displacedPointerClick = false
-        }
         let point = gesture.location(in: metalView)
-        let cell = metalView.cell(at: point) ?? lastPointerCell
-        guard let cell else { return }
-        let flags = gesture.flags
+        let pixel = metalView.pixel(point)
+        let (button, flags) = (gesture.pressedButton, gesture.flags)
         let modifiers = terminalModifiers(flags)
         switch gesture.state {
         case .began:
-            pointerButton = gesture.pressedButton
-            lastPointerCell = cell
-            remotePress = !flags.contains(.shift) && metalView.reportPointer(.press, button: pointerButton,
-                row: cell.row, column: cell.column, modifiers: modifiers)
-            if remotePress { _ = metalView.focusInput(); return }
-            if pointerButton == .right {
-                if metalView.selection == nil {
+            displacedPointerClick = false
+            let outcome = metalView.pointer {
+                $0.press(button, clicks: gesture.clicks, modifiers: modifiers, linkModifier: flags.contains(.command),
+                         at: pixel)
+            }
+            switch outcome {
+            case .report:
+                _ = metalView.focusInput()
+            case .menu:
+                if metalView.selection == nil, let cell = metalView.cell(at: point) {
                     selectionControls.beginSelection()
                     metalView.selectWord(row: cell.row, column: cell.column)
                 }
                 selectionControls.showMenu()
-            } else if pointerButton == .left {
+            case .select:
                 selectionControls.beginSelection()
-                if gesture.clicks >= 3 {
-                    metalView.selectLine(row: cell.row)
-                } else if gesture.clicks == 2 {
-                    metalView.selectWord(row: cell.row, column: cell.column)
-                } else {
-                    let prior = metalView.selection
-                    pointerAnchor = flags.contains(.shift) ? prior.map { ($0.anchorRow, $0.anchorColumn) } ?? cell : cell
-                    metalView.selection = nil
-                    if !displacedPointerClick { _ = metalView.focusInput() }
-                    if flags.contains(.shift) { extendPointer(to: cell) }
-                }
+                // A click that may reclaim a displaced session leaves the keyboard down until it does.
+                let reclaims = metalView.onDisplacedTap != nil
+                    && flags.intersection([.shift, .alternate, .command, .control]).isEmpty
+                if gesture.clicks == 1, !reclaims { _ = metalView.focusInput() }
+            default:
+                break
             }
         case .changed:
-            guard lastPointerCell?.row != cell.row || lastPointerCell?.column != cell.column else { return }
-            lastPointerCell = cell
-            if remotePress {
-                _ = metalView.reportPointer(.move, button: pointerButton, row: cell.row, column: cell.column, modifiers: modifiers)
-            } else if pointerButton == .left {
-                extendPointer(to: cell)
-            }
+            metalView.pointer { $0.drag(button, modifiers: modifiers, at: pixel) }
         case .ended, .cancelled:
-            if remotePress {
-                _ = metalView.reportPointer(.release, button: pointerButton, row: cell.row, column: cell.column, modifiers: modifiers)
+            let outcome = metalView.pointer {
+                $0.release(button, modifiers: modifiers, linkModifier: flags.contains(.command), at: pixel,
+                           cancelled: gesture.state == .cancelled)
             }
-            pointerAnchor = nil
-            remotePress = false
-            lastPointerCell = nil
+            switch outcome {
+            case .open(let number, let link): activate((number, link), at: point)
+            case .click: displacedPointerClick = metalView.onDisplacedTap != nil
+            default: break
+            }
         default: break
         }
     }
@@ -569,23 +553,18 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         other is TerminalPointerGesture && (gestureRecognizer === reclaimClick || gestureRecognizer === doubleClick)
     }
 
-    private func extendPointer(to cell: (row: Int, column: Int)) {
-        guard let anchor = pointerAnchor else { return }
-        metalView.selection = .init(anchorRow: anchor.row, anchorColumn: anchor.column,
-                                   headRow: cell.row, headColumn: cell.column)
-    }
-
     @objc private func hovered(_ gesture: UIHoverGestureRecognizer) {
-        if clickedLink == nil, touchedLink == nil, menuLink == nil {
-            let hovering = gesture.state == .began || gesture.state == .changed
-            let number = hovering && gesture.modifierFlags.contains(.command)
-                ? metalView.link(at: gesture.location(in: metalView))?.number : nil
-            metalView.engagedLink = number.map { .init(number: $0, pressed: false) }
+        let pixel = metalView.pixel(gesture.location(in: metalView))
+        let flags = gesture.modifierFlags
+        let hovering = gesture.state == .began || gesture.state == .changed
+        // A click that holds a link down keeps it as the hover ends.
+        if touchedLink == nil, menuLink == nil, hovering || metalView.engagedLink?.pressed != true {
+            metalView.updateViewport {
+                $0.engageLink(at: hovering ? pixel : nil, linkModifier: flags.contains(.command))
+            }
         }
-        guard gesture.state == .changed, !remotePress, metalView.isPointerReporting, !gesture.modifierFlags.contains(.shift),
-              let cell = metalView.cell(at: gesture.location(in: metalView)) else { return }
-        _ = metalView.reportPointer(.move, button: .none, row: cell.row, column: cell.column,
-                                   modifiers: terminalModifiers(gesture.modifierFlags))
+        guard gesture.state == .changed else { return }
+        metalView.pointer { $0.hover(modifiers: terminalModifiers(flags), at: pixel) }
     }
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -694,28 +673,6 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
             touchedLink = nil
             if menuLink == nil { metalView.engagedLink = nil }
         }
-    }
-
-    /// With a trackpad or mouse, a ⌘-click opens a link on release over the same link, as on the Mac.
-    private func clickLink(_ gesture: TerminalPointerGesture) -> Bool {
-        let hit = metalView.link(at: gesture.location(in: metalView))
-        if gesture.state == .began {
-            guard gesture.pressedButton == .left, gesture.flags.contains(.command), let hit else { return false }
-            clickedLink = hit.number
-        }
-        guard let number = clickedLink else { return false }
-        switch gesture.state {
-        case .began, .changed:
-            metalView.engagedLink = .init(number: number, pressed: hit?.number == number)
-        case .ended:
-            clickedLink = nil
-            metalView.engagedLink = hit.map { .init(number: $0.number, pressed: false) }
-            if gesture.clicks == 1, let hit, hit.number == number { activate(hit, at: gesture.location(in: metalView)) }
-        default:
-            clickedLink = nil
-            metalView.engagedLink = nil
-        }
-        return true
     }
 
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
@@ -842,7 +799,8 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         let takes = metalView.programTakesScrolling
         let rows = metalView.updateViewport { $0.scroll(by: direction == .up ? -page : page, programTakesScrolling: takes) }
         if rows != 0 {
-            metalView.scrollProgram(rows: -rows, row: metalView.viewport.offset + size.rows / 2, column: size.columns / 2)
+            let middle = metalView.cellRect(row: metalView.viewport.offset + size.rows / 2, column: size.columns / 2)
+            metalView.wheel(rows, at: CGPoint(x: middle.midX, y: middle.midY))
             pageSentToProgram = (metalView.snapshot?.generation ?? 0, CACurrentMediaTime() + 2)
             return true
         }

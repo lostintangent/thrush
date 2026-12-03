@@ -288,6 +288,22 @@ private struct MacInputFixture {
 }
 
 @MainActor
+@Test func appKitDragByWordKeepsItsTextAsOutputMovesIt() throws {
+    let host = try MacInputFixture()
+    let grid = try #require(host.view.gridSize)
+    var terminal = Terminal(size: grid)
+    _ = terminal.write((0..<grid.rows).map { "a\($0)" }.joined(separator: "\r\n").utf8)
+    host.view.display(terminal)
+    try host.mouse(.leftMouseDown, row: 1, column: 0, clicks: 2)
+    #expect(host.view.selectedText == "a1")
+    _ = terminal.write("\r\nb0".utf8)
+    host.view.display(terminal)
+    try host.mouse(.leftMouseDragged, row: grid.rows - 1, column: 0, clicks: 2)
+    try host.mouse(.leftMouseUp, row: grid.rows - 1, column: 0, clicks: 2)
+    #expect(host.view.selectedText == ((1..<grid.rows).map { "a\($0)" } + ["b0"]).joined(separator: "\n"))
+}
+
+@MainActor
 @Test func appKitHistoryKeepsTheReadingLineUntilLatestIsActivated() throws {
     let host = try MacInputFixture()
     fit(host.view, rows: 4)

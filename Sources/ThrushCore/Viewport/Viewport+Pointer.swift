@@ -1,0 +1,254 @@
+/// What a person does with a pointer. A program that tracks the pointer hears it, and otherwise the pointer is the
+/// reader's, who selects text, opens links and clicks. Points are in the canvas's device pixels from its top-left
+/// corner. The link modifier is the platform's own, such as ⌘ on a Mac, and never reaches the program.
+extension Viewport {
+    /// What the host does after a pointer event.
+    package enum PointerOutcome {
+        case none
+        /// Send the program this report.
+        case report(Terminal.Input.Pointer)
+        /// The reader pressed or dragged, so the selection may have changed.
+        case select
+        /// Show the menu, for a secondary press the program doesn't take.
+        case menu
+        /// Open the link, or show its menu where it doesn't open at once.
+        case open(number: UInt32, link: Terminal.Link)
+        /// One click without modifiers that didn't move or select. A displaced terminal reclaims its session with it
+        /// once the platform knows no second click follows.
+        case click
+    }
+
+    /// The left button's press that the reader keeps, from press to release.
+    struct Press {
+        /// The cell a drag extends from, in absolute rows.
+        var anchor: Cell
+        let clicks: Int
+        /// The selection the press made, which a drag by word or line keeps whole.
+        var initial: Selection?
+        /// The link the press holds down, which opens if the button comes up over it.
+        let link: UInt32?
+        /// One click with no modifiers, which may end as a click.
+        let plain: Bool
+        var moved = false
+    }
+
+    /// Whether the program hears the pointer: it listens and tracks the pointer, and the screen shows.
+    package var reportsPointer: Bool {
+        programListens && isOnScreen && source.map { $0.modes.mouseTracking != .off } == true
+    }
+
+    /// Whether the program takes a scroll that the viewport passes to it.
+    package var programTakesScrolling: Bool { programListens && source?.programTakesScrolling == true }
+
+    /// The cell under a point, in absolute rows. A point beside the grid or below it takes the nearest cell, and one
+    /// over rows the lift raised past the canvas's top takes the first row on the canvas.
+    package func cell(at point: (x: Double, y: Double)) -> Cell? {
+        guard let metrics, let source else { return nil }
+        let columns = source.size.columns
+        let row = Int(((point.y + Double(part) - Double(metrics.y(0))) / Double(rowHeight)).rounded(.down))
+        var column = max(0, min(columns - 1, Int(((point.x - Double(metrics.x(0))) / metrics.advancePixels).rounded(.down))))
+        // Rounded edges can fall either side of the nominal advance.
+        if column + 1 < columns, point.x >= Double(metrics.x(column + 1)) {
+            column += 1
+        } else if column > 0, point.x < Double(metrics.x(column)) {
+            column -= 1
+        }
+        return Cell(row: top + min(max(row, firstRowOnCanvas), source.rows.count + below - 1), column: column)
+    }
+
+    /// The link whose text is under a point. Unlike ``cell(at:)``, the point must be inside one of the link's cells,
+    /// so the margins and the space beside a link aren't part of it.
+    package mutating func link(at point: (x: Double, y: Double)) -> (number: UInt32, link: Terminal.Link)? {
+        guard let metrics, let cell = cell(at: point) else { return nil }
+        let y = Double(metrics.y(cell.row - top) - Float(part))
+        guard Double(metrics.x(cell.column)) <= point.x, point.x < Double(metrics.x(cell.column + 1)),
+              y <= point.y, point.y < y + Double(rowHeight) else { return nil }
+        return link(in: cell)
+    }
+
+    /// The link in a shown cell: the program's link its style names, or a URL found in the shown rows.
+    package mutating func link(in cell: Cell) -> (number: UInt32, link: Terminal.Link)? {
+        guard let source, (0..<source.size.columns).contains(cell.column) else { return nil }
+        let row = cell.row - top
+        guard row >= 0, row < source.rows.count + below else { return nil }
+        let style = source.row(atAbsoluteIndex: cell.row)[cell.column].style
+        if let link = source.link(for: style) { return (style.link, link) }
+        return foundLinks.first { $0.runs.contains { $0.row == row && $0.columns.contains(cell.column) } }
+            .map { ($0.number, $0.link) }
+    }
+
+    // MARK: Buttons
+
+    /// A button comes down `clicks` times in quick succession. With the link modifier, a left press on a link holds
+    /// it down. A program that tracks the pointer gets the press unless Shift is held, and then that button's drags and
+    /// release. Otherwise a secondary press asks for the menu, and a left press selects: one click clears the
+    /// selection, two select a word and three a line, and Shift extends the selection there is.
+    package mutating func press(_ button: Terminal.Input.Pointer.Button, clicks: Int, modifiers: Terminal.Input.Modifiers,
+                                linkModifier: Bool, at point: (x: Double, y: Double)) -> PointerOutcome {
+        guard let source, let cell = cell(at: point) else { return .none }
+        if button == .left { endPress() }
+        if button == .left, linkModifier, let hit = link(at: point) {
+            press = Press(anchor: cell, clicks: clicks, link: hit.number, plain: false)
+            engagedLink = .init(number: hit.number, pressed: true)
+            return .none
+        }
+        if reportsPointer, !modifiers.contains(.shift) || captured.contains(button) {
+            if !captured.contains(button) { captured.append(button) }
+            return report(.press, button, at: cell, modifiers: modifiers)
+        }
+        guard button == .left else { return button == .right ? .menu : .none }
+        if modifiers.contains(.shift), let extended = selection {
+            selection = Selection(anchor: extended.anchor, head: cell)
+            press = Press(anchor: extended.anchor, clicks: 1, initial: selection, link: nil, plain: false)
+            return .select
+        }
+        switch clicks {
+        case ...1: selection = nil
+        case 2: selection = source.word(row: cell.row, column: cell.column)
+        default: selection = source.line(through: cell.row)
+        }
+        let plain = clicks == 1 && modifiers.isEmpty && !linkModifier
+        press = Press(anchor: cell, clicks: clicks, initial: selection, link: nil, plain: plain)
+        return .select
+    }
+
+    /// The pointer moves with a button down. A press on a link stays pressed while the pointer is over it. A left
+    /// press extends the selection by character, word or line, as many times as it was clicked.
+    package mutating func drag(_ button: Terminal.Input.Pointer.Button, modifiers: Terminal.Input.Modifiers,
+                               at point: (x: Double, y: Double)) -> PointerOutcome {
+        if button == .left, var press {
+            press.moved = true
+            self.press = press
+            if let number = press.link {
+                engagedLink = .init(number: number, pressed: link(at: point)?.number == number)
+                return .none
+            }
+            guard let source, let cell = cell(at: point) else { return .none }
+            let before = selection
+            if press.clicks > 1, let initial = press.initial {
+                let extent = press.clicks == 2 ? source.word(row: cell.row, column: cell.column) : source.line(through: cell.row)
+                selection = cell < press.anchor ? Selection(anchor: initial.head, head: extent.anchor)
+                    : Selection(anchor: initial.anchor, head: extent.head)
+            } else {
+                selection = Selection(anchor: press.anchor, head: cell)
+            }
+            return selection == before ? .none : .select
+        }
+        guard captured.contains(button), let cell = cell(at: point) else { return .none }
+        return report(.move, button, at: cell, modifiers: modifiers)
+    }
+
+    /// A button comes up, or the platform cancels its press. A held link opens if the button comes up over it,
+    /// unless it ends a double click, and stays engaged while the link modifier is held. A captured button's release
+    /// always reaches a program that still tracks the pointer, so no button stays down.
+    package mutating func release(_ button: Terminal.Input.Pointer.Button, modifiers: Terminal.Input.Modifiers,
+                                  linkModifier: Bool, at point: (x: Double, y: Double),
+                                  cancelled: Bool = false) -> PointerOutcome {
+        if button == .left, let press {
+            self.press = nil
+            if let number = press.link {
+                let hit = cancelled ? nil : link(at: point)
+                engagedLink = linkModifier ? hit.map { .init(number: $0.number, pressed: false) } : nil
+                guard let hit, hit.number == number, press.clicks <= 1 else { return .none }
+                return .open(number: number, link: hit.link)
+            }
+            return !cancelled && press.plain && !press.moved && modifiers.isEmpty && !linkModifier ? .click : .none
+        }
+        guard let index = captured.firstIndex(of: button) else { return .none }
+        captured.remove(at: index)
+        guard reportsPointer, let cell = cell(at: point) else { return .none }
+        return report(.release, button, at: cell, modifiers: modifiers)
+    }
+
+    // MARK: Moves without a button
+
+    /// The pointer moves with no button down. A program that tracks every move hears it, once for each cell.
+    package mutating func hover(modifiers: Terminal.Input.Modifiers, at point: (x: Double, y: Double)) -> PointerOutcome {
+        guard press == nil, captured.isEmpty, reportsPointer, !modifiers.contains(.shift),
+              let cell = cell(at: point) else { return .none }
+        return report(.move, .none, at: cell, modifiers: modifiers)
+    }
+
+    /// The pointer rests at `point`, or off the canvas at nil, as it moves, the link modifier changes or the rows move
+    /// under it. The link under it engages while the link modifier is held, and a link a press holds stays engaged,
+    /// pressed while the pointer is over it. The program never hears of it.
+    package mutating func engageLink(at point: (x: Double, y: Double)?, linkModifier: Bool) {
+        // Only a press or the modifier asks what's under the pointer, so output under a resting pointer doesn't.
+        if let number = press?.link {
+            engagedLink = .init(number: number, pressed: point.flatMap { link(at: $0) }?.number == number)
+        } else if linkModifier, let hit = point.flatMap({ link(at: $0) }) {
+            engagedLink = .init(number: hit.number, pressed: false)
+        } else {
+            engagedLink = nil
+        }
+    }
+
+    /// Rows of scrolling for the program at a point, toward newer lines when positive, as ``pass(_:)`` measures them.
+    /// Each row is a wheel step, which the encoder sends as an arrow key on the alternate screen when the program
+    /// doesn't track the pointer. Shift keeps the scroll from the program.
+    package func wheel(_ rows: Int, modifiers: Terminal.Input.Modifiers,
+                       at point: (x: Double, y: Double)) -> [Terminal.Input.Pointer] {
+        guard programTakesScrolling, !modifiers.contains(.shift), rows != 0, let cell = cell(at: point) else { return [] }
+        let step = Terminal.Input.Pointer(.press, button: rows < 0 ? .wheelUp : .wheelDown,
+                                          row: max(0, cell.row - historyCount), column: cell.column, modifiers: modifiers)
+        return Array(repeating: step, count: min(64, abs(rows)))
+    }
+
+    // MARK: Keys
+
+    /// Shift-Page Up and Shift-Page Down page through history rather than reach the program: -1 for a page toward
+    /// older lines and 1 toward newer, or nil for any other input.
+    package static func pages(for input: Terminal.Input) -> Int? {
+        if case .key(.pageUp, .shift) = input { return -1 }
+        if case .key(.pageDown, .shift) = input { return 1 }
+        return nil
+    }
+
+    /// A page is the screen's rows less one, so the line at the edge stays in view. It's a whole scroll of its own,
+    /// so it ends any scroll in progress first.
+    package mutating func scrollPage(by pages: Int) {
+        endScroll()
+        scroll(by: pages * max(1, (source?.size.rows ?? 1) - 1) * rowHeight)
+    }
+
+    /// Input goes to the program from the latest, and lets go of the selection.
+    package mutating func prepareForInput() {
+        scrollToLatest()
+        selection = nil
+    }
+
+    // MARK: Rules
+
+    /// The program's next report starts afresh, with no buttons captured.
+    package mutating func forgetPointer() {
+        (captured, lastReport) = ([], nil)
+    }
+
+    /// Drops the reader's press in progress, and the link it holds down.
+    package mutating func endPress() {
+        if press?.link != nil { engagedLink = nil }
+        press = nil
+    }
+
+    /// History drops its oldest rows, so the press's cells move up with their text, and a press whose text is gone ends.
+    mutating func shiftPress(by rows: Int) {
+        guard var press else { return }
+        press.anchor.row += rows
+        press.initial = press.initial?.shifted(by: rows)
+        if press.anchor.row < 0 || press.initial.map({ min($0.anchorRow, $0.headRow) < 0 }) == true {
+            endPress()
+        } else {
+            self.press = press
+        }
+    }
+
+    /// A report at a cell, on the screen's rows. A move within the cell of the last report sends nothing.
+    private mutating func report(_ action: Terminal.Input.Pointer.Action, _ button: Terminal.Input.Pointer.Button,
+                                 at cell: Cell, modifiers: Terminal.Input.Modifiers) -> PointerOutcome {
+        let pointer = Terminal.Input.Pointer(action, button: button, row: max(0, cell.row - historyCount),
+                                             column: cell.column, modifiers: modifiers)
+        guard action != .move || pointer != lastReport else { return .none }
+        lastReport = pointer
+        return .report(pointer)
+    }
+}

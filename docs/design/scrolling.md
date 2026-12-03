@@ -21,7 +21,7 @@ What the person sees, grouped by who causes the scroll.
 | Shift with a wheel or swipe while a program reports the mouse | History moves instead of the program. Each swipe or trackpad gesture picks history or the program when it begins and keeps it to its end. |
 | VoiceOver's three-finger scroll | A page through history, and VoiceOver reads its first line. A full-screen program gets the page and VoiceOver reads its first line once it redraws. |
 | A touch during a glide or an animated scroll | It stops without clicking, and the finger takes over. |
-| Dragging a selection | The selection extends to the cell under the finger or pointer. The view doesn't scroll at its edges on either platform. |
+| Dragging a selection | The selection extends to the cell under the finger or pointer, by whole words or lines after a double or triple click, and stays on its text as output moves it. The view doesn't scroll at its edges on either platform. |
 
 ### The program
 

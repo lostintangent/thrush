@@ -19,10 +19,12 @@ struct DrawingTiming: Encodable {
     let coldInstructions: UInt64?
     let warm: Timing
 
+    /// A wide desktop window at 2× scale.
+    static let grid = BenchmarkGrid(columns: 200, rows: 60)
+    static let metrics = GridMetrics(scale: 2, pointSize: 13, lineHeight: 1.3, padding: (x: 6, y: 4), advance: 7.83,
+                                     ascent: 12.4, xHeight: 6.8, ascender: 9.6)
+
     static func measure() throws -> [DrawingTiming] {
-        let grid = BenchmarkGrid(columns: 200, rows: 60)
-        let metrics = GridMetrics(scale: 2, pointSize: 13, lineHeight: 1.3, padding: (x: 6, y: 4), advance: 7.83,
-                                  ascent: 12.4, xHeight: 6.8, ascender: 9.6)
         let (width, height) = metrics.canvas(for: grid.size)
 
         let styled = styledScreen(grid).snapshot()
@@ -40,9 +42,10 @@ struct DrawingTiming: Encodable {
         let logSnapshot = log.snapshot()
         let logDrawing = try measure("Linked log", grid) {
             var viewport = Viewport()
+            viewport.layout(height: height, metrics: metrics, inset: 0)
             viewport.display(logSnapshot)
             return {
-                let drawing = viewport.draw(width: width, height: height, metrics: metrics, theme: .dark)!
+                let drawing = viewport.draw(width: width, height: height, theme: .dark)!
                 return (drawing, viewport.foundLinks.count)
             }
         }
@@ -93,7 +96,7 @@ struct DrawingTiming: Encodable {
 
     /// A build log whose lines each wrap once and name the runs, pull requests and docs they come from as plain
     /// URLs, one of them across the wrap. Returns the terminal and how many URLs it printed.
-    private static func linkedLog(_ grid: BenchmarkGrid) -> (Terminal, urls: Int) {
+    static func linkedLog(_ grid: BenchmarkGrid) -> (Terminal, urls: Int) {
         var terminal = Terminal(size: grid.size)
         var output = "", urls = 0
         for line in 0..<(grid.rows / 2) {

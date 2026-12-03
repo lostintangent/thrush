@@ -9,6 +9,11 @@ package struct Viewport {
         package var row: Int
         package var column: Int
 
+        package init(row: Int, column: Int) {
+            self.row = row
+            self.column = column
+        }
+
         package static func < (lhs: Self, rhs: Self) -> Bool {
             (lhs.row, lhs.column) < (rhs.row, rhs.column)
         }
@@ -21,6 +26,8 @@ package struct Viewport {
     package private(set) var inset = 0
     /// Where the grid's top sits, from the content's top.
     package private(set) var position = 0
+    /// Where the grid's cells fall on the canvas, from the renderer's font.
+    package private(set) var metrics: GridMetrics?
     package private(set) var rowHeight = 1
     /// The canvas's height, which the grid and its padding fill.
     package private(set) var height = 0
@@ -49,6 +56,17 @@ package struct Viewport {
     var taken: (offset: Int, below: Int, rows: Terminal.Snapshot)?
     /// The URLs last found in the shown rows.
     var found: (top: Int, count: Int, links: [LinkFinder.Found])?
+    /// Whether the program hears input. While it doesn't, the pointer and every scroll are the reader's, and when it
+    /// hears again no button is down.
+    package var programListens = true {
+        didSet { if programListens != oldValue { forgetPointer() } }
+    }
+    /// The buttons whose press the program got, so it gets their drags and release too, Shift or not.
+    var captured: [Terminal.Input.Pointer.Button] = []
+    /// The last report the program got, so a move within the same cell sends nothing.
+    var lastReport: Terminal.Input.Pointer?
+    /// The left button's press the reader keeps, from press to release.
+    var press: Press?
 
     package init(lifts: Bool = false, opens: @escaping (Terminal.Link) -> Bool = { _ in true }) {
         self.lifts = lifts
@@ -106,7 +124,8 @@ package struct Viewport {
     /// terminal, so the next drawing builds every row and the links are read again.
     package mutating func reset() {
         var next = Viewport(lifts: lifts, opens: opens)
-        (next.height, next.rowHeight, next.padding, next.inset) = (height, rowHeight, padding, inset)
+        (next.height, next.metrics, next.rowHeight, next.padding, next.inset) = (height, metrics, rowHeight, padding, inset)
+        next.programListens = programListens
         (next.rows, next.finder) = (rows, finder)
         next.rows.reset()
         next.finder.reset()
@@ -115,23 +134,27 @@ package struct Viewport {
 
     /// The canvas, the text size or the inset changes. They change together, so a turn that brings a new height
     /// and a new inset settles once.
-    package mutating func layout(height: Int, rowHeight: Int, padding: Int, inset: Int) {
-        let (rowHeight, inset) = (max(1, rowHeight), max(0, inset))
-        guard (height, rowHeight, padding, inset) != (self.height, self.rowHeight, self.padding, self.inset) else { return }
+    package mutating func layout(height: Int, metrics: GridMetrics, inset: Int) {
+        let inset = max(0, inset)
+        guard height != self.height || metrics != self.metrics || inset != self.inset else { return }
         let holds = holdsPlace
-        position = position * rowHeight / self.rowHeight
-        (self.height, self.rowHeight, self.padding, self.inset) = (height, rowHeight, padding, inset)
+        position = position * metrics.rowHeightPixels / rowHeight
+        (self.height, self.metrics, self.inset) = (height, metrics, inset)
+        (rowHeight, padding) = (metrics.rowHeightPixels, Int(metrics.y(0)))
         settle(holdingPlace: holds)
     }
 
     /// The content changes.
     package mutating func display(_ next: Terminal.Snapshot) {
+        // A program that changes how it tracks the pointer hears it afresh.
+        if source?.modes.mouseTracking != next.modes.mouseTracking { forgetPointer() }
         guard let old = source, old.isAlternate == next.isAlternate else { return switchScreen(to: next) }
         let holds = holdsPlace
         let place = lineAtTop
         source = next
         var row = place.row
         if old.size != next.size {
+            endPress()
             if holds || selection != nil {
                 let before = Lines(old), after = Lines(next, numberedLike: before)
                 func find(_ cell: Cell) -> Cell? { after.cell(of: cell, from: before, nearest: true) }
@@ -148,6 +171,7 @@ package struct Viewport {
                 let shifted = range.shifted(by: -discarded)
                 selection = min(shifted.headRow, shifted.anchorRow) >= 0 ? shifted : nil
             }
+            if discarded > 0 { shiftPress(by: -discarded) }
         }
         restore(place, at: row, holdingPlace: holds, from: old)
     }
@@ -156,6 +180,8 @@ package struct Viewport {
         // The next terminal's row generations count on their own, so its rows could match ones built or read here.
         rows.reset()
         finder.reset()
+        forgetPointer()
+        endPress()
         if keepingPreviousShell {
             // The previous shell's rows keep their positions in history, including identical prompts.
             display(next)
@@ -280,6 +306,7 @@ package struct Viewport {
     private mutating func switchScreen(to next: Terminal.Snapshot) {
         source = next
         selection = nil
+        endPress()
         unpassed = 0
         position = screenTop
         scrollToLatest()

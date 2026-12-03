@@ -144,8 +144,7 @@ func layout(handle: Int32, width: Int32, height: Int32, inset: Int32, scale: Dou
     view.metrics = metrics
     view.width = Int(width)
     view.height = Int(height)
-    view.viewport.layout(height: Int(height), rowHeight: metrics.rowHeightPixels, padding: Int(metrics.y(0)),
-                         inset: Int(inset))
+    view.viewport.layout(height: Int(height), metrics: metrics, inset: Int(inset))
     views[index] = view
     let fits = metrics.size(width: Int(width), height: Int(height), inset: Int(inset))
     let canvas = metrics.canvas(for: terminals[index]!.size)

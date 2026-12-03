@@ -82,9 +82,17 @@ The table gives p50 and p95 over 25 passes after three warmups, and the fewest i
 | Styled screen | 200 × 60 | 18,240 | 106 | 0 | 0.388 | 0.452 | 6,432,688 | 16.542 | 19.167 |
 | Linked log | 200 × 60 | 23,784 | 49 | 150 | 0.960 | 0.977 | 17,106,552 | 38.917 | 39.667 |
 
+## Dragging a selection
+
+A drag asks the viewport for the word under the pointer at every move and draws whenever the selection changes. The runner double-clicks the first word of the 200 × 60 build log above and drags by word to its last cell, through every eighth column of every row, 1,501 moves in all. Each pass must select the first word, then the whole log, and a move's drawing must rebuild no more than the row the selection's head left and the one it reached. The table gives p50 and p95 for one move with its drawing, over every move of 10 passes after two warmups. These come from the commit that added the drag, on the Mac above with a one-minute load near 7, so the times are rough.
+
+| Grid | Moves | Drawn | Most rows built | Move p50 (µs) | Move p95 (µs) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 200 × 60 | 1,501 | 757 | 2 | 51.542 | 59.250 |
+
 ## Run the benchmark
 
-From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL.
+From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag by word doesn't select the whole log or rebuilds rows its selection didn't change.
 
 To record a result, build the Release executable once and collect five consecutive runs.
 

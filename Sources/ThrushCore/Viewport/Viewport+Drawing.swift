@@ -22,12 +22,18 @@ extension Viewport {
     package var shown: Terminal.Snapshot? {
         mutating get {
             guard let source, offset > 0 else { return source }
-            let below = min(offset, max(0, reach - source.size.rows))
+            let below = self.below
             if let taken, taken.offset == offset, taken.below == below { return taken.rows }
             let rows = source.viewport(rowsFromBottom: offset, below: below)
             taken = (offset, below, rows)
             return rows
         }
+    }
+
+    /// The rows past the screen's top rows that the drawing takes, while rows above the screen push them down.
+    var below: Int {
+        guard let source, offset > 0 else { return 0 }
+        return min(offset, max(0, reach - source.size.rows))
     }
 
     /// The URLs found in the shown rows' plain text that the platform opens, read the first time something asks
@@ -42,14 +48,14 @@ extension Viewport {
         }
     }
 
-    /// The drawing of the shown rows on a canvas `width` × `height` pixels, with the selection, the found and
-    /// engaged links and the part, as `RowBuilder.draw` describes. On iPhone, `around` more rows draw above and
-    /// below them while a turn's taller canvas brings those rows into view. With no content there's no drawing and
-    /// nothing blinks, so the next terminal starts its blinks over.
-    package mutating func draw(width: Int, height: Int, metrics: GridMetrics, theme: TerminalTheme, around: Int = 0,
+    /// The drawing of the shown rows on a canvas `width` × `height` pixels at the metrics of the last layout, with
+    /// the selection, the found and engaged links and the part, as `RowBuilder.draw` describes. On iPhone, `around`
+    /// more rows draw above and below them while a turn's taller canvas brings those rows into view. With no content
+    /// or before a layout there's no drawing and nothing blinks, so the next terminal starts its blinks over.
+    package mutating func draw(width: Int, height: Int, theme: TerminalTheme, around: Int = 0,
                                showsCursor: Bool = true, focused: Bool = true, at time: Double = 0,
                                blinksCursor: Bool = false, reducesMotion: Bool = false) -> Drawing? {
-        guard let source, let shown else {
+        guard let source, let shown, let metrics else {
             rows.stopBlinking()
             return nil
         }

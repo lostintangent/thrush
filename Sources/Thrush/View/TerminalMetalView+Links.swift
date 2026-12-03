@@ -27,23 +27,6 @@ extension Terminal.Link {
 }
 
 extension TerminalMetalView {
-    /// The link whose text is under `point`. Unlike ``cell(at:)``, the point must be inside a cell of
-    /// the link, so the space beside a link and the margins around the grid aren't part of it.
-    func link(at point: CGPoint) -> (number: UInt32, link: Terminal.Link)? {
-        guard let (row, column) = cell(at: point), cellRect(row: row, column: column).contains(point) else { return nil }
-        return link(row: row, column: column)
-    }
-
-    func link(row: Int, column: Int) -> (number: UInt32, link: Terminal.Link)? {
-        guard let snapshot, snapshot.rows.indices.contains(row), (0..<snapshot.size.columns).contains(column) else {
-            return nil
-        }
-        let style = snapshot.rows[row][column].style
-        if let link = snapshot.link(for: style) { return (style.link, link) }
-        return foundLinks.first { $0.runs.contains { $0.row == row && $0.columns.contains(column) } }
-            .map { ($0.number, $0.link) }
-    }
-
     /// The runs of linked text on the canvas, top to bottom and left to right, or only the runs of `number`.
     /// A link a program wraps or redraws across rows with one id has one number, so it has a run on each row,
     /// and so does a URL found across soft-wrapped rows.

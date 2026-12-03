@@ -291,11 +291,12 @@ private func expected(_ rows: Terminal.Snapshot, selection: Selection? = nil, li
     _ = terminal.write("see https://a.io/x https://c.io\r\n\u{1b}]8;;https://b.io\u{7}docs\u{1b}]8;;\u{7}".utf8)
     let snapshot = terminal.snapshot()
     var viewport = Viewport(opens: { $0.uri != "https://c.io" })
-    viewport.display(snapshot)
     let canvas = metrics.canvas(for: snapshot.size)
+    viewport.layout(height: canvas.height, metrics: metrics, inset: 0)
+    viewport.display(snapshot)
     func draw() -> [String] {
         viewport.rows.reset()
-        return pictured(viewport.draw(width: canvas.width, height: canvas.height, metrics: metrics, theme: .dark))
+        return pictured(viewport.draw(width: canvas.width, height: canvas.height, theme: .dark))
     }
     let found = viewport.foundLinks
     #expect(found.map(\.link.uri) == ["https://a.io/x"])
@@ -314,8 +315,9 @@ private func expected(_ rows: Terminal.Snapshot, selection: Selection? = nil, li
     var terminal = Terminal(size: .init(columns: 16, rows: 2))
     _ = terminal.write("zero\r\nhttps://a.io/0\r\nplain\r\nhttps://b.io/2\r\nlast\r\n$ ".utf8)
     var viewport = Viewport()
+    viewport.layout(height: metrics.canvas(for: terminal.size).height, metrics: metrics, inset: 0)
     viewport.display(terminal.snapshot())
-    viewport.scroll(by: -2)
+    viewport.scroll(by: -2 * viewport.rowHeight)
     let source = try #require(viewport.source)
     #expect(viewport.top == 2 && viewport.shown?.rows.count == 2)
     viewport.selection = source.line(through: 2)
@@ -324,7 +326,7 @@ private func expected(_ rows: Terminal.Snapshot, selection: Selection? = nil, li
     // A row above and below the shown ones, so the held rows start at row 1 of the content.
     let held = source.viewport(rowsFromBottom: viewport.offset, above: 1, below: 1)
     let canvas = metrics.canvas(for: held.size)
-    let drawing = viewport.draw(width: canvas.width, height: canvas.height, metrics: metrics, theme: .dark, around: 1)
+    let drawing = viewport.draw(width: canvas.width, height: canvas.height, theme: .dark, around: 1)
     #expect(pictured(drawing) == expected(held, selection: source.line(through: 2).shifted(by: -1),
                                           links: [RowLinks(found: [0..<14]), RowLinks(),
                                                   RowLinks(found: [0..<14], engaged: [0..<14]), RowLinks()]))

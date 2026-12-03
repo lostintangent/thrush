@@ -167,17 +167,21 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
 /// A 40-row canvas of 10 px rows. The keyboard covers 19 of them, so a grid of 21 fits above it.
 private let keyboard = 190
 
+/// Cells 10 px square, from the canvas's top-left corner.
+private let cells = GridMetrics(scale: 1, pointSize: 10, lineHeight: 1, padding: (0, 0), advance: 10, ascent: 8,
+                                xHeight: 5, ascender: 7)
+
 /// An iPhone's viewport onto `terminal`, whose grid fits above `inset` unless `height` says otherwise.
 private func phone(_ terminal: Terminal, inset: Int = keyboard, height: Int? = nil) -> Viewport {
     var viewport = Viewport(lifts: true)
-    viewport.layout(height: height ?? terminal.size.rows * 10 + inset, rowHeight: 10, padding: 0, inset: inset)
+    viewport.layout(height: height ?? terminal.size.rows * 10 + inset, metrics: cells, inset: inset)
     viewport.display(terminal.snapshot())
     return viewport
 }
 
 private extension Viewport {
     /// The keyboard rises, hides or changes height over the same canvas.
-    mutating func cover(_ inset: Int) { layout(height: height, rowHeight: rowHeight, padding: 0, inset: inset) }
+    mutating func cover(_ inset: Int) { layout(height: height, metrics: metrics!, inset: inset) }
 
     /// The program answers the resize: the terminal takes the grid that fits above the inset, and the view shows it.
     mutating func answer(_ terminal: inout Terminal) {
@@ -306,7 +310,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     // The window grows, and the rows of history the taller grid pulls back show above the screen.
     var terminal = shell()
     var viewport = Viewport()
-    viewport.layout(height: 400, rowHeight: 10, padding: 0, inset: 0)
+    viewport.layout(height: 400, metrics: cells, inset: 0)
     viewport.display(terminal.snapshot())
     #expect(viewport.isAtLatest && viewport.offset == 19 && viewport.shown.first == "row 21")
     let shown = viewport.shown
@@ -314,7 +318,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     #expect(viewport.offset == 0 && viewport.shown == shown)
 
     // The window shrinks, and the old grid shows from its top until the answer.
-    viewport.layout(height: 210, rowHeight: 10, padding: 0, inset: 0)
+    viewport.layout(height: 210, metrics: cells, inset: 0)
     #expect(viewport.isAtLatest && viewport.offset == 0 && viewport.lift == 0 && viewport.shown.first == "row 21")
     viewport.answer(&terminal)
     #expect(viewport.isAtLatest && viewport.shown.first == "row 40")
@@ -387,13 +391,13 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     var viewport = phone(terminal)
     viewport.scroll(by: -50)
     #expect(viewport.shown.first == "row 35" && !viewport.isAtLatest)
-    viewport.layout(height: 200, rowHeight: 10, padding: 0, inset: 120)
+    viewport.layout(height: 200, metrics: cells, inset: 120)
     #expect(viewport.shown.first == "row 35" && !viewport.isAtLatest)
-    viewport.layout(height: 400, rowHeight: 10, padding: 0, inset: keyboard)
+    viewport.layout(height: 400, metrics: cells, inset: keyboard)
     #expect(viewport.shown.first == "row 35" && !viewport.isAtLatest)
 
     viewport.scrollToLatest()
-    viewport.layout(height: 200, rowHeight: 10, padding: 0, inset: 120)
+    viewport.layout(height: 200, metrics: cells, inset: 120)
     #expect(viewport.isAtLatest && viewport.shown == (53..<60).map { "row \($0)" } + ["$ "])
     let shown = viewport.shown
     viewport.answer(&terminal)
@@ -482,4 +486,278 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     viewport.display(next.snapshot())
     // The edited line is gone, so the view rests on the nearest line that remains, not history's oldest.
     #expect(viewport.shown.first == "Line 20")
+}
+
+// MARK: Pointer
+
+/// A Mac's viewport onto `terminal` at the latest, with every row on the canvas.
+private func mac(_ terminal: Terminal) -> Viewport {
+    var viewport = Viewport()
+    viewport.layout(height: terminal.size.rows * 10, metrics: cells, inset: 0)
+    viewport.display(terminal.snapshot())
+    return viewport
+}
+
+/// The middle of the cell at a row and column on the canvas.
+private func at(_ row: Int, _ column: Int) -> (x: Double, y: Double) { (Double(column * 10 + 5), Double(row * 10 + 5)) }
+
+/// What an outcome asks the host to do, as a test names it.
+private func named(_ outcome: Viewport.PointerOutcome) -> String {
+    switch outcome {
+    case .none: "none"
+    case .report: "report"
+    case .select: "select"
+    case .menu: "menu"
+    case .open(_, let link): "open \(link.uri)"
+    case .click: "click"
+    }
+}
+
+/// The bytes a reported outcome sends the program.
+private func sent(_ outcome: Viewport.PointerOutcome, to terminal: Terminal) -> String? {
+    guard case .report(let pointer) = outcome else { return nil }
+    return String(decoding: terminal.encode(.pointer(pointer)), as: UTF8.self)
+}
+
+private extension Viewport {
+    mutating func press(_ clicks: Int = 1, _ point: (x: Double, y: Double), modifiers: Terminal.Input.Modifiers = [],
+                        button: Terminal.Input.Pointer.Button = .left, linkModifier: Bool = false) -> PointerOutcome {
+        press(button, clicks: clicks, modifiers: modifiers, linkModifier: linkModifier, at: point)
+    }
+
+    mutating func drag(_ point: (x: Double, y: Double), button: Terminal.Input.Pointer.Button = .left,
+                       modifiers: Terminal.Input.Modifiers = []) -> PointerOutcome {
+        drag(button, modifiers: modifiers, at: point)
+    }
+
+    mutating func release(_ point: (x: Double, y: Double), button: Terminal.Input.Pointer.Button = .left,
+                          modifiers: Terminal.Input.Modifiers = [], linkModifier: Bool = false,
+                          cancelled: Bool = false) -> PointerOutcome {
+        release(button, modifiers: modifiers, linkModifier: linkModifier, at: point, cancelled: cancelled)
+    }
+}
+
+@Test func aPointFindsTheCellUnderItAndTheNearestOneBesideOrBelowTheGrid() {
+    var terminal = Terminal(size: .init(columns: 4, rows: 2))
+    _ = terminal.write("\u{1b}]8;;https://a.io\u{7}ab\u{1b}]8;;\u{7}".utf8)
+    var viewport = mac(terminal)
+    #expect(viewport.cell(at: (19.9, 10)) == .init(row: 1, column: 1))
+    #expect(viewport.cell(at: (95, 300)) == .init(row: 1, column: 3))
+    // A link is only under a point inside one of its cells.
+    #expect(viewport.link(at: at(0, 1))?.link.uri == "https://a.io")
+    #expect(viewport.link(at: (5, 25)) == nil && viewport.link(at: (-1, 5)) == nil)
+
+    // New metrics with the same rows move the columns.
+    viewport.layout(height: 20, metrics: GridMetrics(scale: 1, pointSize: 10, lineHeight: 1, padding: (0, 0),
+                                                     advance: 20, ascent: 8, xHeight: 5, ascender: 7), inset: 0)
+    #expect(viewport.cell(at: (19.9, 10)) == .init(row: 1, column: 0))
+}
+
+@Test func aDragFromADoubleOrTripleClickKeepsItsFirstWordOrLineWholeEitherWay() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 3))
+    _ = terminal.write("alpha beta gamma\r\ndelta epsilon".utf8)
+    var viewport = mac(terminal)
+    #expect(named(viewport.press(2, at(0, 7))) == "select")
+    #expect(selectedText(viewport) == "beta")
+    #expect(named(viewport.drag(at(1, 2))) == "select")
+    #expect(selectedText(viewport) == "beta gamma\ndelta")
+    #expect(named(viewport.drag(at(1, 3))) == "none")
+    _ = viewport.drag(at(0, 1))
+    #expect(selectedText(viewport) == "alpha beta")
+    // A secondary press asks for the menu and leaves the drag going.
+    #expect(named(viewport.press(1, at(0, 1), button: .right)) == "menu")
+    _ = viewport.drag(at(1, 8))
+    #expect(selectedText(viewport) == "beta gamma\ndelta epsilon")
+    #expect(named(viewport.release(at(1, 8))) == "none")
+    #expect(named(viewport.drag(at(0, 0))) == "none")
+
+    _ = viewport.press(3, at(1, 0))
+    #expect(selectedText(viewport) == "delta epsilon")
+    _ = viewport.drag(at(0, 3))
+    #expect(selectedText(viewport) == "alpha beta gamma\ndelta epsilon")
+}
+
+@Test func shiftExtendsTheSelectionThereIsAndAClickWithoutOneClearsIt() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 3))
+    _ = terminal.write("alpha beta gamma\r\ndelta epsilon".utf8)
+    var viewport = mac(terminal)
+    _ = viewport.press(2, at(0, 7))
+    _ = viewport.release(at(0, 7))
+    #expect(named(viewport.press(1, at(1, 4), modifiers: .shift)) == "select")
+    #expect(selectedText(viewport) == "beta gamma\ndelta")
+    _ = viewport.drag(at(1, 8), modifiers: .shift)
+    #expect(selectedText(viewport) == "beta gamma\ndelta eps")
+    _ = viewport.release(at(1, 8), modifiers: .shift)
+    _ = viewport.press(2, at(0, 0), modifiers: .shift)
+    #expect(selectedText(viewport) == "alpha b")
+
+    _ = viewport.press(1, at(0, 0))
+    #expect(viewport.selection == nil)
+    _ = viewport.press(1, at(1, 4), modifiers: .shift)
+    #expect(viewport.selection == nil)
+}
+
+@Test func aDragStaysOnItsTextAsOutputMovesItAndEndsWhenHistoryDropsIt() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    for i in 0..<5 { _ = terminal.write("row \(i)\r\n".utf8) }
+    var viewport = mac(terminal)
+    _ = viewport.press(1, at(0, 0))
+    #expect(viewport.source?.row(atAbsoluteIndex: viewport.top).text == "row 2")
+    _ = terminal.write("row 5\r\nrow 6\r\n".utf8)
+    viewport.display(terminal.snapshot())
+    _ = viewport.drag(at(2, 4))
+    #expect(selectedText(viewport) == "row 2\nrow 3\nrow 4\nrow 5\nrow 6")
+
+    // At the oldest line, history drops the pressed row's neighbor above, then the row itself.
+    for i in 7..<Terminal.History.limit + 10 { _ = terminal.write("row \(i)\r\n".utf8) }
+    viewport.display(terminal.snapshot())
+    viewport.scroll(by: -viewport.position)
+    #expect(viewport.top == 0)
+    let first = viewport.source?.row(atAbsoluteIndex: viewport.top + 1).text
+    _ = viewport.press(1, at(1, 0))
+    _ = terminal.write("next\r\n".utf8)
+    viewport.display(terminal.snapshot())
+    _ = viewport.drag(at(3, 2))
+    #expect(selectedText(viewport)?.hasPrefix(first ?? "?") == true)
+    _ = terminal.write("next\r\n".utf8)
+    viewport.display(terminal.snapshot())
+    #expect(named(viewport.drag(at(3, 3))) == "none")
+}
+
+@Test func aDragEndsWhenTheGridOrTheScreenChanges() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write("one two\r\nthree".utf8)
+    var viewport = mac(terminal)
+    _ = viewport.press(1, at(0, 0))
+    terminal.resize(to: .init(columns: 20, rows: 3))
+    viewport.display(terminal.snapshot())
+    #expect(named(viewport.drag(at(1, 2))) == "none")
+
+    _ = viewport.press(1, at(0, 0))
+    _ = terminal.write("\u{1b}[?1049h".utf8)
+    viewport.display(terminal.snapshot())
+    #expect(named(viewport.drag(at(1, 2))) == "none")
+}
+
+@Test func aLinkPressedWithTheLinkModifierOpensOnlyWhereItCameUpOnceAndUncancelled() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 2))
+    _ = terminal.write("\u{1b}]8;;https://b.io\u{7}docs\u{1b}]8;;\u{7} more".utf8)
+    var viewport = mac(terminal)
+    let number = viewport.source!.rows[0][0].style.link
+    #expect(named(viewport.press(1, at(0, 1), linkModifier: true)) == "none")
+    #expect(viewport.engagedLink == .init(number: number, pressed: true))
+    _ = viewport.drag(at(0, 6))
+    #expect(viewport.engagedLink == .init(number: number, pressed: false))
+    _ = viewport.drag(at(0, 2))
+    #expect(viewport.engagedLink == .init(number: number, pressed: true))
+    // Output under the held pointer asks again what's under it.
+    viewport.engageLink(at: at(0, 6), linkModifier: true)
+    #expect(viewport.engagedLink == .init(number: number, pressed: false))
+    #expect(named(viewport.release(at(0, 2), linkModifier: true)) == "open https://b.io")
+    #expect(viewport.engagedLink == .init(number: number, pressed: false))
+    #expect(viewport.selection == nil)
+
+    _ = viewport.press(1, at(0, 1), linkModifier: true)
+    #expect(named(viewport.release(at(0, 6))) == "none")
+    #expect(viewport.engagedLink == nil)
+    _ = viewport.press(1, at(0, 1), linkModifier: true)
+    #expect(named(viewport.release(at(0, 1), cancelled: true)) == "none")
+    _ = viewport.press(2, at(0, 1), linkModifier: true)
+    #expect(named(viewport.release(at(0, 1))) == "none")
+    // Without the modifier, a press on a link selects.
+    #expect(named(viewport.press(2, at(0, 1))) == "select")
+    #expect(selectedText(viewport) == "docs")
+}
+
+@Test func aClickIsOnePlainPressAndReleaseThatDidntMoveOrGetCancelled() {
+    let terminal = Terminal(size: .init(columns: 20, rows: 2))
+    var viewport = mac(terminal)
+    _ = viewport.press(1, at(0, 1))
+    #expect(named(viewport.release(at(0, 1))) == "click")
+    _ = viewport.press(1, at(0, 1))
+    _ = viewport.drag(at(0, 1))
+    #expect(named(viewport.release(at(0, 1))) == "none")
+    _ = viewport.press(1, at(0, 1))
+    #expect(named(viewport.release(at(0, 1), cancelled: true)) == "none")
+    _ = viewport.press(1, at(0, 1))
+    #expect(named(viewport.release(at(0, 1), modifiers: .alt)) == "none")
+    _ = viewport.press(1, at(0, 1), modifiers: .control)
+    #expect(named(viewport.release(at(0, 1))) == "none")
+    _ = viewport.press(2, at(0, 1))
+    #expect(named(viewport.release(at(0, 1))) == "none")
+    _ = viewport.press(1, at(0, 1), linkModifier: true)
+    #expect(named(viewport.release(at(0, 1))) == "none")
+}
+
+@Test func aProgramHearsThePointerOnItsScreenOncePerCellUnlessShiftKeepsItForTheReader() {
+    var terminal = Terminal(size: .init(columns: 30, rows: 10))
+    for i in 0..<12 { _ = terminal.write("row \(i)\r\n".utf8) }
+    var viewport = mac(terminal)
+    #expect(named(viewport.press(1, at(2, 3))) == "select")
+    _ = viewport.release(at(2, 3))
+    _ = terminal.write("\u{1b}[?1000;1002;1003;1006h".utf8)
+    viewport.display(terminal.snapshot())
+    #expect(sent(viewport.hover(modifiers: [], at: at(2, 3)), to: terminal) == "\u{1b}[<35;4;3M")
+    #expect(named(viewport.hover(modifiers: [], at: (38, 28))) == "none")
+    #expect(named(viewport.press(1, at(2, 3), modifiers: .shift)) == "select")
+    _ = viewport.release(at(2, 3), modifiers: .shift)
+    #expect(sent(viewport.press(1, at(1, 4)), to: terminal) == "\u{1b}[<0;5;2M")
+    #expect(sent(viewport.drag(at(1, 5), modifiers: .shift), to: terminal) == "\u{1b}[<36;6;2M")
+    #expect(named(viewport.hover(modifiers: [], at: at(1, 6))) == "none")
+    #expect(sent(viewport.release(at(1, 5), modifiers: .shift), to: terminal) == "\u{1b}[<4;6;2m")
+
+    // History isn't the program's.
+    viewport.scroll(by: -10)
+    #expect(!viewport.reportsPointer && named(viewport.press(1, at(2, 3))) == "select")
+    viewport.scrollToLatest()
+    viewport.programListens = false
+    #expect(named(viewport.press(1, at(2, 3))) == "select")
+}
+
+@Test func aButtonTheProgramHeardPressedAlwaysComesUp() {
+    var terminal = Terminal(size: .init(columns: 30, rows: 10))
+    _ = terminal.write("\u{1b}[?1000;1006h".utf8)
+    var viewport = mac(terminal)
+    #expect(sent(viewport.press(1, at(2, 3)), to: terminal) == "\u{1b}[<0;4;3M")
+    #expect(sent(viewport.release(at(2, 3), cancelled: true), to: terminal) == "\u{1b}[<0;4;3m")
+    _ = viewport.press(1, at(2, 3), button: .right)
+    #expect(sent(viewport.release(at(2, 3), button: .right, modifiers: .shift), to: terminal) == "\u{1b}[<6;4;3m")
+
+    // Once the program tracks the pointer another way, or stops hearing it, it holds no buttons, so Shift keeps the
+    // release for the reader.
+    _ = viewport.press(1, at(2, 3))
+    _ = terminal.write("\u{1b}[?1002h".utf8)
+    viewport.display(terminal.snapshot())
+    #expect(named(viewport.release(at(2, 3), modifiers: .shift)) == "none")
+    _ = viewport.press(1, at(2, 3))
+    viewport.programListens = false
+    viewport.programListens = true
+    #expect(named(viewport.release(at(2, 3), modifiers: .shift)) == "none")
+}
+
+@Test func aWheelScrollsTheProgramAtThePointUpToSixtyFourRowsAtATime() {
+    var terminal = Terminal(size: .init(columns: 30, rows: 10))
+    var viewport = mac(terminal)
+    #expect(viewport.wheel(-3, modifiers: [], at: at(2, 3)).isEmpty)
+    _ = terminal.write("\u{1b}[?1000;1006h".utf8)
+    viewport.display(terminal.snapshot())
+    let up = viewport.wheel(-3, modifiers: [], at: at(2, 3))
+    #expect(up.count == 3 && up.allSatisfy { String(decoding: terminal.encode(.pointer($0)), as: UTF8.self) == "\u{1b}[<64;4;3M" })
+    #expect(viewport.wheel(100, modifiers: .alt, at: at(2, 3)).count == 64)
+    #expect(viewport.wheel(100, modifiers: .alt, at: at(2, 3)).first?.button == .wheelDown)
+    #expect(viewport.wheel(3, modifiers: .shift, at: at(2, 3)).isEmpty)
+    viewport.programListens = false
+    #expect(viewport.wheel(3, modifiers: [], at: at(2, 3)).isEmpty)
+}
+
+@Test func shiftPageScrollsHistoryEvenWhileTheProgramIsntListeningAndInputReturnsToTheLatest() {
+    var viewport = mac(shell(rows: 11))
+    viewport.programListens = false
+    #expect(Viewport.pages(for: .key(.pageUp, modifiers: .shift)) == -1 && Viewport.pages(for: .key(.pageDown, modifiers: .shift)) == 1)
+    #expect(Viewport.pages(for: .key(.pageUp, modifiers: [])) == nil)
+    viewport.scrollPage(by: -1)
+    #expect(viewport.shown.first == "row 40" && !viewport.isAtLatest)
+    viewport.selection = viewport.source?.line(through: viewport.top)
+    viewport.prepareForInput()
+    #expect(viewport.isAtLatest && viewport.selection == nil)
 }

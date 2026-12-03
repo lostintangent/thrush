@@ -167,21 +167,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     package var lastScrollRelease: (time: Double, travel: CGFloat, velocity: CGFloat)? { historyScrollView.lastRelease }
     #endif
     var inputAvailability: InputAvailability = .live
-    var lastPointer: Terminal.Input.Pointer?
-    var capturedButtons: Set<Terminal.Input.Pointer.Button> = []
     /// The link the renderer draws engaged. Input sets it while ⌘ is held over a link or one is pressed.
     var engagedLink: Viewport.EngagedLink? {
         get { viewport.engagedLink }
-        set {
-            let old = viewport.engagedLink
-            guard newValue != old else { return }
-            viewport.engagedLink = newValue
-            #if os(iOS)
-            // A lifted link's cells come back in the transaction that takes its copy away.
-            if old?.lifted == true { nextFramePresentsWithTransaction = true }
-            #endif
-            invalidateFrame()
-        }
+        set { updateViewport { $0.engagedLink = newValue } }
     }
     var cursorSpinner: CursorSpinner?
 
@@ -283,7 +272,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         guard let metrics else { return }
         #if os(macOS)
         publishGrid(metrics.size(in: bounds.size))
-        updateViewport { $0.layout(height: Int(pixelSize.height), rowHeight: metrics.rowHeightPixels, padding: Int(metrics.y(0)), inset: 0) }
+        updateViewport { $0.layout(height: Int(pixelSize.height), metrics: metrics, inset: 0) }
         #else
         layoutViewport()
         // The canvas clips the terminal at the padding, which follows the text size.
@@ -319,8 +308,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         guard let metrics else { return }
         let (height, inset) = canvasLayout ?? (bounds.height, 0)
         updateViewport {
-            $0.layout(height: Int((height * metrics.scale).rounded()), rowHeight: metrics.rowHeightPixels,
-                      padding: Int(metrics.y(0)), inset: Int((inset * metrics.scale).rounded()))
+            $0.layout(height: Int((height * metrics.scale).rounded()), metrics: metrics,
+                      inset: Int((inset * metrics.scale).rounded()))
         }
         if !holdsGridGeometry { publishGrid(metrics.size(in: CGSize(width: bounds.width, height: height), inset: inset)) }
     }
@@ -333,10 +322,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         get { viewport.selection?.shifted(by: -viewport.top) }
         set {
             let next = newValue?.shifted(by: viewport.top)
-            guard next != viewport.selection else { return }
-            viewport.selection = next
-            refreshInteraction()
-            invalidateFrame()
+            updateViewport { $0.selection = next }
         }
     }
     #if os(iOS)
@@ -352,14 +338,33 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// The URLs found in the shown rows' text that Foundation would open.
     var foundLinks: [LinkFinder.Found] { viewport.foundLinks }
 
-    /// Changes the viewport, then shows where the change leaves the position. The platforms also follow a scroll's
-    /// start and end.
+    /// The link whose text is under `point`. Unlike ``cell(at:)``, the point must be inside a cell of
+    /// the link, so the space beside a link and the margins around the grid aren't part of it.
+    func link(at point: CGPoint) -> (number: UInt32, link: Terminal.Link)? { viewport.link(at: pixel(point)) }
+
+    /// The link in a drawn cell.
+    func link(row: Int, column: Int) -> (number: UInt32, link: Terminal.Link)? {
+        viewport.link(in: .init(row: viewport.top + row, column: column))
+    }
+
+    /// Changes the viewport, then shows where the change leaves the position, the selection and the engaged link.
+    /// The platforms also follow a scroll's start and end.
     @discardableResult
     func updateViewport<Result>(_ update: (inout Viewport) -> Result) -> Result {
         let shown = (viewport.offset, viewport.part, viewport.lift, viewport.isScrolling, viewport.height, viewport.position)
+        let (selection, engaged) = (viewport.selection, viewport.engagedLink)
         let result = update(&viewport)
+        let selects = selection != viewport.selection, engages = engaged != viewport.engagedLink
+        #if os(iOS)
+        // A lifted link's cells come back in the transaction that takes its copy away.
+        if engages, engaged?.lifted == true { nextFramePresentsWithTransaction = true }
+        #endif
         guard shown != (viewport.offset, viewport.part, viewport.lift, viewport.isScrolling, viewport.height,
-                        viewport.position) else { return result }
+                        viewport.position) else {
+            if selects { refreshInteraction() }
+            if selects || engages { invalidateFrame() }
+            return result
+        }
         let rowsChanged = shown.0 != viewport.offset || shown.1 != viewport.part
         // Away from the screen's top, a new canvas height crosses other rows below the offset.
         let redraws = rowsChanged || viewport.offset > 0 && shown.4 != viewport.height
@@ -368,8 +373,16 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         if !shown.3 && viewport.isScrolling { releaseLiftHold(force: true) }
         #endif
         refreshInteraction()
-        if redraws { invalidateFrame() }
+        if redraws || selects || engages { invalidateFrame() }
         return result
+    }
+
+    /// Hands a pointer event to the viewport, and its report to the program.
+    @discardableResult
+    func pointer(_ event: (inout Viewport) -> Viewport.PointerOutcome) -> Viewport.PointerOutcome {
+        let outcome = updateViewport(event)
+        if case .report(let pointer) = outcome { onInput?(.pointer(pointer)) }
+        return outcome
     }
 
     #if os(iOS)
@@ -457,9 +470,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #else
         if let last = snapshot, last.generation == next.generation { return }
         #endif
-        let tracking = viewport.source?.modes.mouseTracking
         guard applyToViewport(next, receivedAt: receivedAt, holdsForLift: holdsForLift) else { return }
-        if tracking != next.modes.mouseTracking { forgetPointer() }
         updateDisplayedFrame(receivedAt: receivedAt)
     }
 
@@ -477,7 +488,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #if os(macOS)
         macInput.invalidateAccessibleText()
         #endif
-        forgetPointer()
         updateDisplayedFrame(receivedAt: receivedAt)
     }
 
@@ -862,8 +872,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #else
         let around = 0
         #endif
-        let drawing = viewport.draw(width: target.width, height: target.height, metrics: metrics, theme: resolvedTheme,
-                                    around: around, showsCursor: acceptsTerminalInput && cursorSpinner == nil,
+        let drawing = viewport.draw(width: target.width, height: target.height, theme: resolvedTheme, around: around,
+                                    showsCursor: acceptsTerminalInput && cursorSpinner == nil,
                                     focused: drawsFocused, at: framePacer.frameTime,
                                     blinksCursor: blinksCursor && !prefersNonBlinkingCursor, reducesMotion: reducesMotion)
         do {

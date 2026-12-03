@@ -10,12 +10,9 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private var marked = NSAttributedString()
     private var insertion = NSRange(location: 0, length: 0)
     private var preview: NSTextView?
-    private var dragAnchor: (row: Int, column: Int)?
-    private var initialSelection: Selection?
-    private var clickCount = 0
+    /// When a displaced terminal's primary button came down, which may reclaim its session as a click.
     private var displacedClick: TimeInterval?
     private var singleClick: Task<Void, Never>?
-    private var remoteButtons: Set<Int> = []
     private let history = MacHistoryScrollView()
     private let latest = MacLatestControl()
     private var scrollExtent = CGSize.zero
@@ -33,8 +30,6 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private var previousGeneration: UInt64?
     private var previousOffset: Int?
     private var accessibleLinks: [MacLinkElement]?
-    /// The link a ⌘-click pressed, which opens if the button comes up over it.
-    private var pressedLink: UInt32?
     private var modifierMonitor: Any?
     private var linkToolTips: (layout: LinkToolTipLayout, installed: TimeInterval)?
 
@@ -108,10 +103,6 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     func resetInteraction() {
         discardComposition()
-        dragAnchor = nil
-        initialSelection = nil
-        pressedLink = nil
-        remoteButtons.removeAll()
         refresh()
     }
 
@@ -368,90 +359,54 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     override func mouseDown(with event: NSEvent) {
         cancelDisplacedClick()
         let point = convert(event.locationInWindow, from: nil)
-        // ⌘ can't reach the program, so a ⌘-click on a link is always the reader's.
-        if event.modifierFlags.contains(.command), let link = metalView.link(at: point) {
-            pressedLink = link.number
-            updateLink(at: point, flags: event.modifierFlags)
-            return
+        let outcome = pointer(at: point) {
+            $0.press(.left, clicks: event.clickCount, modifiers: Self.modifiers(event.modifierFlags),
+                     linkModifier: event.modifierFlags.contains(.command), at: metalView.pixel(point))
         }
-        if metalView.onDisplacedTap != nil, event.clickCount == 1,
-           event.modifierFlags.intersection([.shift, .option, .command, .control]).isEmpty {
-            displacedClick = event.timestamp
-        }
+        // ⌘ can't reach the program, so a ⌘-click on a link is always the reader's, and leaves focus where it is.
+        if case .none = outcome, metalView.engagedLink?.pressed == true { return }
+        if metalView.onDisplacedTap != nil { displacedClick = event.timestamp }
         window?.makeFirstResponder(self)
-        if report(event, .press, .left) { remoteButtons.insert(0); return }
-        guard let hit = metalView.cell(at: convert(event.locationInWindow, from: nil)) else { return }
-        readingCaret = nil
-        clickCount = event.clickCount
-        if event.modifierFlags.contains(.shift), let existing = metalView.selection {
-            dragAnchor = (existing.anchorRow, existing.anchorColumn)
-            clickCount = 1
-            metalView.selection = .init(anchorRow: existing.anchorRow, anchorColumn: existing.anchorColumn,
-                                       headRow: hit.row, headColumn: hit.column)
-        } else {
-            dragAnchor = hit
-            switch clickCount {
-            case 1: metalView.selection = nil
-            case 2: metalView.selectWord(row: hit.row, column: hit.column)
-            default: metalView.selectLine(row: hit.row)
-            }
+        if case .select = outcome {
+            readingCaret = nil
+            selectionDidChange()
         }
-        initialSelection = metalView.selection
-        selectionDidChange()
     }
 
     override func mouseDragged(with event: NSEvent) {
         cancelDisplacedClick()
-        if pressedLink != nil {
-            updateLink(at: convert(event.locationInWindow, from: nil), flags: event.modifierFlags)
-            return
+        let point = convert(event.locationInWindow, from: nil)
+        let outcome = pointer(at: point) {
+            $0.drag(.left, modifiers: Self.modifiers(event.modifierFlags), at: metalView.pixel(point))
         }
-        if remoteButtons.contains(0) { _ = report(event, .move, .left); return }
-        guard let dragAnchor, let hit = metalView.cell(at: convert(event.locationInWindow, from: nil)) else { return }
-        if clickCount > 1, let initialSelection {
-            if clickCount == 2 { metalView.selectWord(row: hit.row, column: hit.column) }
-            else { metalView.selectLine(row: hit.row) }
-            if let extent = metalView.selection {
-                if (hit.row, hit.column) < dragAnchor {
-                    metalView.selection = .init(anchorRow: initialSelection.headRow, anchorColumn: initialSelection.headColumn,
-                                               headRow: extent.anchorRow, headColumn: extent.anchorColumn)
-                } else {
-                    metalView.selection = .init(anchorRow: initialSelection.anchorRow, anchorColumn: initialSelection.anchorColumn,
-                                               headRow: extent.headRow, headColumn: extent.headColumn)
-                }
-            }
-        } else {
-            metalView.selection = .init(anchorRow: dragAnchor.row, anchorColumn: dragAnchor.column,
-                                       headRow: hit.row, headColumn: hit.column)
-        }
-        selectionDidChange()
+        if case .select = outcome { selectionDidChange() }
     }
 
     override func mouseUp(with event: NSEvent) {
-        if let pressed = pressedLink {
-            pressedLink = nil
-            let point = convert(event.locationInWindow, from: nil)
-            // A second click of a double-click would open the link twice.
-            if event.clickCount <= 1, let hit = metalView.link(at: point), hit.number == pressed {
-                activate(hit.link, at: point)
-            }
-            updateLink(at: visibleRect.contains(point) ? point : nil, flags: event.modifierFlags)
-            return
+        let point = convert(event.locationInWindow, from: nil)
+        let outcome = pointer(at: visibleRect.contains(point) ? point : nil) {
+            $0.release(.left, modifiers: Self.modifiers(event.modifierFlags),
+                       linkModifier: event.modifierFlags.contains(.command), at: metalView.pixel(point))
         }
-        if let pressed = displacedClick, event.timestamp - pressed <= NSEvent.doubleClickInterval,
-           event.modifierFlags.intersection([.shift, .option, .command, .control]).isEmpty,
-           bounds.contains(convert(event.locationInWindow, from: nil)) {
+        switch outcome {
+        case .open(let number, let link):
+            // The link stays pressed under its menu.
+            metalView.engagedLink = .init(number: number, pressed: true)
+            activate(link, at: point)
+            updateLink(at: visibleRect.contains(point) ? point : nil, flags: event.modifierFlags)
+        case .click:
             // A second click selects a word and cancels this single click.
-            singleClick = Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(NSEvent.doubleClickInterval)) } catch { return }
-                self?.metalView.tapDisplacedGrid()
+            if let pressed = displacedClick, event.timestamp - pressed <= NSEvent.doubleClickInterval,
+               bounds.contains(point) {
+                singleClick = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(NSEvent.doubleClickInterval)) } catch { return }
+                    self?.metalView.tapDisplacedGrid()
+                }
             }
-        } else if remoteButtons.remove(0) != nil {
-            _ = report(event, .release, .left)
+        default:
+            break
         }
         displacedClick = nil
-        dragAnchor = nil
-        initialSelection = nil
     }
 
     func cancelDisplacedClick() {
@@ -462,30 +417,27 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     override func rightMouseDown(with event: NSEvent) {
         cancelDisplacedClick()
-        if report(event, .press, .right) { remoteButtons.insert(1) }
-        else { super.rightMouseDown(with: event) }
+        guard case .report = press(.right, event) else { return super.rightMouseDown(with: event) }
     }
-    override func rightMouseDragged(with event: NSEvent) {
-        if remoteButtons.contains(1) { _ = report(event, .move, .right) }
-    }
-    override func rightMouseUp(with event: NSEvent) {
-        if remoteButtons.remove(1) != nil { _ = report(event, .release, .right) }
-    }
+    override func rightMouseDragged(with event: NSEvent) { drag(.right, event) }
+    override func rightMouseUp(with event: NSEvent) { release(.right, event) }
     override func otherMouseDown(with event: NSEvent) {
-        if event.buttonNumber == 2, report(event, .press, .middle) { remoteButtons.insert(2) }
-        else { super.otherMouseDown(with: event) }
+        guard event.buttonNumber == 2, case .report = press(.middle, event) else {
+            return super.otherMouseDown(with: event)
+        }
     }
     override func otherMouseDragged(with event: NSEvent) {
-        if event.buttonNumber == 2, remoteButtons.contains(2) { _ = report(event, .move, .middle) }
+        if event.buttonNumber == 2 { drag(.middle, event) }
     }
     override func otherMouseUp(with event: NSEvent) {
-        if event.buttonNumber == 2, remoteButtons.remove(2) != nil { _ = report(event, .release, .middle) }
+        if event.buttonNumber == 2 { release(.middle, event) }
     }
     override func mouseMoved(with event: NSEvent) {
         watchModifiers(true)
-        updateLink(at: convert(event.locationInWindow, from: nil), flags: event.modifierFlags)
+        let point = convert(event.locationInWindow, from: nil)
+        updateLink(at: point, flags: event.modifierFlags)
         installLinkToolTips(at: event.timestamp)
-        _ = report(event, .move, .none)
+        metalView.pointer { $0.hover(modifiers: Self.modifiers(event.modifierFlags), at: metalView.pixel(point)) }
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -524,12 +476,37 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         super.updateTrackingAreas()
     }
 
-    private func report(_ event: NSEvent, _ action: Terminal.Input.Pointer.Action,
-                        _ button: Terminal.Input.Pointer.Button) -> Bool {
-        let flags = Self.modifiers(event.modifierFlags)
-        guard let hit = metalView.cell(at: convert(event.locationInWindow, from: nil)) else { return false }
-        return metalView.reportPointer(action, button: button, row: hit.row, column: hit.column,
-                                      modifiers: flags)
+    private func press(_ button: Terminal.Input.Pointer.Button, _ event: NSEvent) -> Viewport.PointerOutcome {
+        let point = convert(event.locationInWindow, from: nil)
+        return metalView.pointer {
+            $0.press(button, clicks: event.clickCount, modifiers: Self.modifiers(event.modifierFlags),
+                     linkModifier: event.modifierFlags.contains(.command), at: metalView.pixel(point))
+        }
+    }
+
+    private func drag(_ button: Terminal.Input.Pointer.Button, _ event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        metalView.pointer { $0.drag(button, modifiers: Self.modifiers(event.modifierFlags), at: metalView.pixel(point)) }
+    }
+
+    private func release(_ button: Terminal.Input.Pointer.Button, _ event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        metalView.pointer {
+            $0.release(button, modifiers: Self.modifiers(event.modifierFlags),
+                       linkModifier: event.modifierFlags.contains(.command), at: metalView.pixel(point))
+        }
+    }
+
+    /// Hands a pointer event to the viewport, and shows the pointing hand while a link under `point` is engaged.
+    @discardableResult
+    private func pointer(at point: CGPoint?,
+                         _ event: (inout Viewport) -> Viewport.PointerOutcome) -> Viewport.PointerOutcome {
+        let engaged = metalView.engagedLink != nil
+        let outcome = metalView.pointer(event)
+        if point != nil, engaged != (metalView.engagedLink != nil) {
+            (engaged ? NSCursor.iBeam : NSCursor.pointingHand).set()
+        }
+        return outcome
     }
 
     // MARK: - Links
@@ -544,20 +521,11 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// ⌘ over a link engages the whole link and shows the pointing hand. A ⌘-click keeps its link engaged
     /// until the button comes up, pressed only while the pointer is over it, like a button.
     private func updateLink(at point: CGPoint?, flags: NSEvent.ModifierFlags) {
-        // Only a press or ⌘ asks what's under the pointer, so output under a resting pointer doesn't.
-        func hovered() -> UInt32? { point.flatMap { metalView.link(at: $0)?.number } }
-        let engaged: Viewport.EngagedLink? = if let pressedLink {
-            .init(number: pressedLink, pressed: hovered() == pressedLink)
-        } else if flags.contains(.command), let hovered = hovered() {
-            .init(number: hovered, pressed: false)
-        } else {
-            nil
+        let pixel = point.map(metalView.pixel)
+        pointer(at: point) {
+            $0.engageLink(at: pixel, linkModifier: flags.contains(.command))
+            return .none
         }
-        guard engaged != metalView.engagedLink else { return }
-        if point != nil, (engaged == nil) != (metalView.engagedLink == nil) {
-            (engaged == nil ? NSCursor.iBeam : NSCursor.pointingHand).set()
-        }
-        metalView.engagedLink = engaged
     }
 
     /// Pressing ⌘ engages the link under a resting pointer, even while another view has focus.
@@ -663,9 +631,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         }
         guard metalView.viewport.passes else { return history.scrollWheel(with: event) }
         let rows = metalView.updateViewport { $0.pass(distance) }
-        if rows != 0, let hit = metalView.cell(at: convert(event.locationInWindow, from: nil)) {
-            metalView.scrollProgram(rows: -rows, row: hit.row, column: hit.column, modifiers: Self.modifiers(event.modifierFlags))
-        }
+        metalView.wheel(rows, modifiers: Self.modifiers(event.modifierFlags), at: convert(event.locationInWindow, from: nil))
         if ends { endScroll() }
     }
 

@@ -12,9 +12,9 @@ extension TerminalMetalView {
 
     var acceptsTerminalInput: Bool { inputAvailability != .blocked }
     var historyCount: Int { viewport.historyCount }
-    var isPointerReporting: Bool { inputAvailability == .live && viewport.isOnScreen && snapshot.map { $0.modes.mouseTracking != .off } == true }
+    var isPointerReporting: Bool { viewport.reportsPointer }
     /// Whether the program takes a scroll that the viewport passes to it. The viewport decides from the position.
-    var programTakesScrolling: Bool { inputAvailability == .live && snapshot?.programTakesScrolling == true }
+    var programTakesScrolling: Bool { viewport.programTakesScrolling }
     var selectedText: String? { selection.map { text(in: $0) } }
     /// VoiceOver reads what a sighted reader sees, so concealed text is blank. Copy keeps it.
     var spokenSelectedText: String? { selection.map { text(in: $0, spoken: true) } }
@@ -35,34 +35,27 @@ extension TerminalMetalView {
     }
 
     /// Sends input to the program from the latest. The view keeps Shift-Page Up and Shift-Page Down, which page
-    /// through history.
+    /// through history once the native scroll in progress stops.
     func sendInput(_ input: Terminal.Input) {
-        if case .key(.pageUp, .shift) = input { return scrollPage(by: -1) }
-        if case .key(.pageDown, .shift) = input { return scrollPage(by: 1) }
+        if let pages = Viewport.pages(for: input) {
+            #if os(macOS)
+            macInput.endScroll()
+            #else
+            historyScrollView.endScroll()
+            #endif
+            return updateViewport { $0.scrollPage(by: pages) }
+        }
         guard acceptsTerminalInput else { return }
-        updateViewport { $0.scrollToLatest() }
-        selection = nil
+        updateViewport { $0.prepareForInput() }
         restartCursorBlink()
         onInput?(input)
-    }
-
-    /// A page is the drawn rows less one, so the line at the edge stays in view. It's a whole scroll of its own, so
-    /// it ends any scroll in progress first.
-    private func scrollPage(by pages: Int) {
-        #if os(macOS)
-        macInput.endScroll()
-        #else
-        historyScrollView.endScroll()
-        #endif
-        let page = max(1, (snapshot?.size.rows ?? 1) - 1)
-        updateViewport { $0.scroll(by: pages * page * $0.rowHeight) }
     }
 
     func setInputAvailability(_ availability: InputAvailability, dismissKeyboard: Bool) {
         if inputAvailability != availability {
             let acceptedKeys = acceptsTerminalInput
             inputAvailability = availability
-            forgetPointer()
+            updateViewport { $0.programListens = availability == .live }
             refreshInteraction()
             if acceptedKeys != acceptsTerminalInput { invalidateFrame() }
         }
@@ -76,17 +69,17 @@ extension TerminalMetalView {
 
     /// Discard local composition and latched modifiers when the session detaches from the PTY.
     package func cancelPendingInput() {
-        forgetPointer()
-        engagedLink = nil
+        updateViewport {
+            $0.forgetPointer()
+            $0.endPress()
+            $0.engagedLink = nil
+        }
         #if os(macOS)
         macInput.resetInteraction()
         #else
         phoneInput.cancelPendingInput()
         #endif
     }
-
-    /// The program's next pointer report starts fresh, with no buttons captured.
-    func forgetPointer() { lastPointer = nil; capturedButtons.removeAll() }
 
     func refreshInteraction() {
         #if os(macOS)
@@ -99,34 +92,11 @@ extension TerminalMetalView {
         if cursorSpinner != nil { updateCursorSpinner() }
     }
 
-    /// Reports the pointer at a drawn cell to a program that tracks it, on the screen's rows.
-    func reportPointer(_ action: Terminal.Input.Pointer.Action, button: Terminal.Input.Pointer.Button,
-                       row: Int, column: Int, modifiers: Terminal.Input.Modifiers = []) -> Bool {
-        guard isPointerReporting, !modifiers.contains(.shift) || capturedButtons.contains(button) else { return false }
-        switch action {
-        case .press where button == .left || button == .middle || button == .right: capturedButtons.insert(button)
-        case .release: capturedButtons.remove(button)
-        default: break
-        }
-        let pointer = Terminal.Input.Pointer(action, button: button, row: screenRow(row), column: column, modifiers: modifiers)
-        if action != .move || pointer != lastPointer {
-            onInput?(.pointer(pointer))
-            lastPointer = pointer
-        }
-        return true
+    /// Sends rows of scrolling to the program at a point, toward newer lines when positive, as the viewport passes
+    /// them.
+    func wheel(_ rows: Int, modifiers: Terminal.Input.Modifiers = [], at point: CGPoint) {
+        for step in viewport.wheel(rows, modifiers: modifiers, at: pixel(point)) { onInput?(.pointer(step)) }
     }
-
-    /// Sends rows of scrolling to the program at a drawn cell, toward earlier output for positive rows. The core
-    /// encodes each row as a wheel report, or as an arrow key on the alternate screen without reporting.
-    func scrollProgram(rows: Int, row: Int, column: Int, modifiers: Terminal.Input.Modifiers = []) {
-        guard programTakesScrolling, !modifiers.contains(.shift), rows != 0 else { return }
-        let pointer = Terminal.Input.Pointer(.press, button: rows > 0 ? .wheelUp : .wheelDown, row: screenRow(row),
-                                             column: column, modifiers: modifiers)
-        for _ in 0..<min(64, abs(rows)) { onInput?(.pointer(pointer)) }
-    }
-
-    /// The screen's row at a drawn row. The drawing can show rows above the screen, as at rest on iPhone.
-    private func screenRow(_ row: Int) -> Int { max(0, row - viewport.offset) }
 
     /// A deliberate primary tap may reclaim a displaced session. It sends no terminal input.
     @discardableResult package func tapDisplacedGrid() -> Bool {
@@ -184,15 +154,15 @@ extension TerminalMetalView {
                       height: CGFloat(m.rowHeightPixels) / m.scale)
     }
 
+    /// The drawn cell under a point, as the viewport finds it.
     func cell(at point: CGPoint) -> (row: Int, column: Int)? {
-        guard let m = metrics, let snapshot else { return nil }
-        let y = Int(floor((point.y * m.scale + CGFloat(viewport.part) - CGFloat(m.y(0))) / CGFloat(m.rowHeightPixels)))
-        let x = point.x * m.scale
-        // Rounded boundaries can fall either side of the nominal advance.
-        var col = max(0, min(snapshot.size.columns - 1, Int(floor((x - CGFloat(m.x(0))) / m.advancePixels))))
-        if col + 1 < snapshot.size.columns, x >= CGFloat(m.x(col + 1)) { col += 1 }
-        else if col > 0, x < CGFloat(m.x(col)) { col -= 1 }
-        return (min(max(y, viewport.firstRowOnCanvas), snapshot.rows.count - 1), col)
+        viewport.cell(at: pixel(point)).map { ($0.row - viewport.top, $0.column) }
+    }
+
+    /// A point in the view in the viewport's device pixels.
+    func pixel(_ point: CGPoint) -> (x: Double, y: Double) {
+        let scale = metrics?.scale ?? 1
+        return (Double(point.x * scale), Double(point.y * scale))
     }
 
     var cursorRect: CGRect {
