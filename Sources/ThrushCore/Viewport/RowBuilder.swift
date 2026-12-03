@@ -260,7 +260,9 @@ package struct RowBuilder {
         fades = false
     }
 
-    /// A cell's quads: its background, its glyph, then the lines drawn with its text.
+    /// A cell's quads: its background, its glyph, then the lines drawn with its text. Kept out of line, a drawing
+    /// retires fewer instructions and the browser view's module is smaller.
+    @inline(never)
     private mutating func add(_ cell: Terminal.StoredCell, of row: Terminal.Row, column: Int, available: Int,
                               underCursor: Bool = false, selected: Bool = false, link: LinkMark = .none,
                               to quads: inout Quads) {
