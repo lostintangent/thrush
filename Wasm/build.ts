@@ -5,7 +5,6 @@
 // release takes from its tag.
 import { $ } from "bun";
 import { mkdirSync, rmSync } from "node:fs";
-import { gzipSync } from "node:zlib";
 
 process.chdir(import.meta.dir);
 const swift = process.env.SWIFT ?? "swift";
@@ -63,12 +62,15 @@ console.log(
 );
 
 // Everything a page loads to show a terminal must gzip to at most 160 KB, what xterm.js and the addons Thrush
-// replaces gzip to, so a build that loads more fails.
+// replaces gzip to, so a build that loads more fails. pako, zlib written in JavaScript, compresses the same bytes on
+// every platform and every Bun, where Bun's own gzip changes with Bun's version, so a Mac prints CI's number. It loads
+// here because the install above puts it in node_modules.
+const { gzip } = await import("pako");
 const budget = 160_000;
 const pages = { thrush: ["thrush.wasm", "index.js"] };
 for (const [entry, files] of Object.entries(pages)) {
     let gzipped = 0;
-    for (const file of files) gzipped += gzipSync(await Bun.file(`out/package/${file}`).bytes(), { level: 9 }).length;
+    for (const file of files) gzipped += gzip(await Bun.file(`out/package/${file}`).bytes(), { level: 9 }).length;
     if (gzipped > budget) {
         console.error(
             `A page that imports ${entry} loads ${gzipped} bytes gzipped, more than its budget of ${budget}.`,

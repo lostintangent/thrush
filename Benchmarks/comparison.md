@@ -129,7 +129,7 @@ The same run timed ThrushCore built for WebAssembly from the measured source, a 
 
 ## Size
 
-A page that shows a terminal imports `thrush`, which loads the view's module, `thrush.wasm`, and the view's JavaScript, `index.js`. What it loads stands beside xterm.js with the addons Toy Box's web client loads, as their ESM builds and xterm's style sheet ship, at the versions it pins: @xterm/xterm 6.1.0-beta.339, @xterm/addon-fit 0.12.0-beta.335, @xterm/addon-unicode11 0.10.0-beta.333 and @xterm/addon-webgl 0.20.0-beta.332. A server imports `thrush/core`, whose module stands beside the one in ghostty-web 0.4.0-next.25, libghostty-vt built for WebAssembly with what ghostty-web's browser view reads from it. [Wasm/build.ts](../Wasm/build.ts) built the package from [source dc821ec](https://github.com/lostintangent/thrush/commit/dc821ec8175bf145e30f427b077d7c71208e520f) and minified its JavaScript with Bun. Each file is compressed alone, with Bun's gzip at level 9, as the build's check measures, and with Brotli at quality 11. Sizes are in bytes.
+A page that shows a terminal imports `thrush`, which loads the view's module, `thrush.wasm`, and the view's JavaScript, `index.js`. What it loads stands beside xterm.js with the addons Toy Box's web client loads, as their ESM builds and xterm's style sheet ship, at the versions it pins: @xterm/xterm 6.1.0-beta.339, @xterm/addon-fit 0.12.0-beta.335, @xterm/addon-unicode11 0.10.0-beta.333 and @xterm/addon-webgl 0.20.0-beta.332. A server imports `thrush/core`, whose module stands beside the one in ghostty-web 0.4.0-next.25, libghostty-vt built for WebAssembly with what ghostty-web's browser view reads from it. [Wasm/build.ts](../Wasm/build.ts) built the package from [source dc821ec](https://github.com/lostintangent/thrush/commit/dc821ec8175bf145e30f427b077d7c71208e520f) and minified its JavaScript with Bun. Each file is compressed alone, with Bun 1.4.5's gzip at level 9 and with Brotli at quality 11. Sizes are in bytes.
 
 | What a page loads | Size | gzip | Brotli |
 | --- | ---: | ---: | ---: |
@@ -144,7 +144,7 @@ A page that shows a terminal imports `thrush`, which loads the view's module, `t
 | **xterm.js with its addons** | **620,661** | **161,064** | **129,614** |
 
 - **A page loads 12% less for Thrush than for xterm.js with its addons**, 141,722 bytes gzipped against 161,064, and 114,172 against 129,614 with Brotli. The view's module holds the whole core and what the view asks of it, from parsing to the glyphs a frame draws, the viewport over history and the bytes a key sends. Its JavaScript draws them with WebGL2 and turns a page's events into input.
-- **The build fails a page that gzips to more than 160,000 bytes**, the budget [R9](../docs/plan.md#requirements-and-acceptance) sets at what xterm.js's files gzip to. `gzip -9` makes them 160,441 and Bun's gzip 161,064. That leaves 18,278 bytes for what the view adds.
+- **The build fails a page that gzips to more than 160,000 bytes**, the budget [R9](../docs/plan.md#requirements-and-acceptance) sets at what xterm.js's files gzip to. The check gzips with pako at level 9, zlib written in JavaScript, which compresses the same bytes on every platform and Bun. pako makes xterm.js's files 160,463 bytes, where `gzip -9` makes them 160,441 and Bun 1.4.5's gzip 161,064. It makes Thrush's 142,123, which leaves 17,877 bytes for what the view adds.
 
 | Module | Size | gzip | Brotli | Code | Data |
 | --- | ---: | ---: | ---: | ---: | ---: |
