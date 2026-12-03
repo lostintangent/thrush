@@ -38,6 +38,7 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
+      first: ${{ steps.plan.outputs.first }}
       tests: ${{ steps.plan.outputs.tests }}
     steps:
       - id: plan
@@ -74,28 +75,35 @@ jobs:
             "iphone cursor-spinners": 25, "mac voiceover": 20, "mac window-lifecycle": 15, "mac program-colors": 15,
             "mac spinners": 10, "mac text-blink": 10, "mac appearance-reports": 10, "mac links": 10,
             "mac benchmark": 10, "live mac": 10}
+          # The longest tests, which ask for runners before the rest, so a release with five runners ends soon after
+          # its longest test does rather than starting it last.
+          FIRST: '["iphone interactions", "iphone text-blink", "iphone links", "live simulator"]'
         run: |
           if [[ "$TEST" == release ]]; then TEST=$RELEASE; fi
-          echo "tests=$(jq -cR --argjson minutes "$MINUTES" 'select(. != "") | {command: .,
+          tests=$(jq -cR --argjson minutes "$MINUTES" --argjson first "$FIRST" 'select(. != "") |
+            ([splits(" +")][0:2] | join(" ")) as $test | {command: .,
             name: (gsub("--"; "") | gsub(" +"; " ") | sub("^iphone"; "iPhone") | sub("^mac"; "Mac") | sub("^live"; "Live")),
             artifact: (gsub("--"; "") | gsub(" +"; "-")),
-            minutes: ($minutes[[splits(" +")][0:2] | join(" ")] // 40)}' <<< "$TEST" | jq -cs .)" >> "$GITHUB_OUTPUT"
+            minutes: ($minutes[$test] // 40), first: ($first | index($test) != null)}' <<< "$TEST" | jq -cs .)
+          echo "first=$(jq -c 'map(select(.first))' <<< "$tests")" >> "$GITHUB_OUTPUT"
+          echo "tests=$(jq -c 'map(select(.first | not))' <<< "$tests")" >> "$GITHUB_OUTPUT"
 
-  test:
+  first:
     needs: plan
+    if: needs.plan.outputs.first != '[]'
     name: ${{ matrix.name }}
     runs-on: xcode-27
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.tests) }}
-    env:
+        include: ${{ fromJSON(needs.plan.outputs.first) }}
+    env: &env
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
       TEST: ${{ matrix.command }}
-    steps:
+    steps: &steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -139,3 +147,24 @@ jobs:
           path: .build/e2e/results/
           compression-level: 0
           retention-days: 7
+
+  # Hosted runners take queued jobs in turn, so the first tests' half-minute head start puts them first in line.
+  stagger:
+    needs: plan
+    if: needs.plan.outputs.first != '[]' && needs.plan.outputs.tests != '[]'
+    runs-on: ubuntu-latest
+    steps:
+      - run: sleep 30
+
+  test:
+    needs: [plan, stagger]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.tests != '[]' }}
+    name: ${{ matrix.name }}
+    runs-on: xcode-27
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.tests) }}
+    env: *env
+    steps: *steps
