@@ -41,5 +41,3 @@ A checkpoint can't show everything a replay carries, such as the saved cursor, t
 bun Tests/Fixtures/reference/conformance/replays.mjs --thrush .build/release/ConformanceRunner            # regenerate the gaps
 bun Tests/Fixtures/reference/conformance/replays.mjs --thrush .build/release/ConformanceRunner --check    # fail if they would change
 ```
-
-`--reference <directory>` resumes the reference's terminals in the `@xterm/headless` and `@xterm/addon-unicode11` that resolve from another directory's `node_modules`, such as an app's, and `--options <file>` starts them with the options in a JSON file instead of the pin's. Either implies `--check`, so that reference is held to the listed gaps and the output shows where it resumes differently. Every worker makes its terminals from the same install and options. Toy Box's web client resumes Thrush's replays in its own xterm build, and its terminal guide checks that build with both flags and its `emulator.json`. So the flags stay, though nothing in Thrush runs them.

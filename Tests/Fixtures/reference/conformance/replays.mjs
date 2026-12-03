@@ -6,21 +6,16 @@
 // the same way, for every program and for every function case Thrush matches the reference in.
 //
 //   bun Tests/Fixtures/reference/conformance/replays.mjs --thrush .build/release/ConformanceRunner [--check]
-//     [--reference <directory>] [--options <file.json>]
 //
 // A program whose resumed terminals differ needs an entry in replay-gaps.json with a reason, and
-// `--check` fails if the file would change. `--reference` checks the reference that resolves from another
-// directory's node_modules, and `--options` starts it with the options in a JSON file in place of the
-// pin's. Either implies `--check`, so another reference is held to the listed gaps. The cases spread
-// across a worker per core, and the report lists them the same way however many run.
+// `--check` fails if the file would change. The cases spread across a worker per core, and the report
+// lists them the same way however many run.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { headless, installed, options as pinned } from '../headless.mjs';
 import { collect, create, perform, state } from './xterm.mjs';
 import { functionCases } from './functions.mjs';
 import { programCases } from './programs.mjs';
@@ -59,25 +54,17 @@ const probe = [
 ].map(part => Buffer.from(part, 'utf8'));
 const encodedProbe = probe.map(part => part.toString('base64'));
 
-if (isMainThread) await check(); else work(workerData);
+if (isMainThread) await check(); else work(workerData.thrush);
 
 async function check() {
   const { values: options } = parseArgs({
-    options: { thrush: { type: 'string' }, check: { type: 'boolean' }, reference: { type: 'string' }, options: { type: 'string' } },
+    options: { thrush: { type: 'string' }, check: { type: 'boolean' } },
   });
   assert(options.thrush, 'Pass --thrush with a release build of ConformanceRunner');
 
   const here = import.meta.dir;
   const root = resolve(here, '../../../..');
   const gapsFile = join(here, 'replay-gaps.json');
-  // Every worker makes its reference terminals from the same install and options.
-  const elsewhere = Boolean(options.reference || options.options);
-  const reference = elsewhere ? {
-    directory: resolve(options.reference ?? resolve(here, '..')),
-    options: options.options ? JSON.parse(readFileSync(options.options, 'utf8')) : pinned,
-  } : undefined;
-  const version = reference && createRequire(join(reference.directory, 'package.json'))('@xterm/headless/package.json').version;
-  const named = reference ? `@xterm/headless ${version} from ${reference.directory}` : 'the reference';
   const started = performance.now();
   // A live reference terminal shows what ThrushCore does only where the two match, so a function case
   // with a known gap or reference defect is resumed in ThrushCore alone. So is a stream, since resuming the
@@ -92,7 +79,7 @@ async function check() {
     ...functionCases.map(testCase => ({ testCase, inReference: !unmatched.has(testCase.name) })),
     ...streamCases.map(testCase => ({ testCase, inReference: false })),
   ];
-  const results = await resumeCases(cases, { thrush: resolve(options.thrush), reference });
+  const results = await resumeCases(cases, resolve(options.thrush));
   const found = {};
   let points = 0;
   for (const [index, { testCase }] of cases.entries()) {
@@ -101,7 +88,7 @@ async function check() {
     points += result.points;
     if (result.divergent) found[testCase.program ?? testCase.name] = result.divergent;
   }
-  log(`Resumed ${points} replays of ${cases.length} cases in ThrushCore and ${named} in ${seconds(performance.now() - started)}`);
+  log(`Resumed ${points} replays of ${cases.length} cases in ThrushCore and the reference in ${seconds(performance.now() - started)}`);
 
   // A gap's reason is written by hand, and its divergences are regenerated so a change on either side shows.
   const listed = existsSync(gapsFile) ? JSON.parse(readFileSync(gapsFile, 'utf8')) : {};
@@ -110,7 +97,7 @@ async function check() {
   const contents = `${JSON.stringify(gaps, null, 2)}\n`;
   const current = existsSync(gapsFile) ? readFileSync(gapsFile, 'utf8') : undefined;
   if (contents !== current) {
-    if (options.check || elsewhere) {
+    if (options.check) {
       console.error(`Resumed terminals differ from the listed gaps in ${gapsFile.slice(root.length + 1)}:`);
       for (const [program, { reason, ...sides }] of Object.entries(gaps)) {
         if (JSON.stringify(sides) === JSON.stringify({ ...listed[program], reason: undefined })) continue;
@@ -137,12 +124,12 @@ async function check() {
  * Hands the cases out in order to a worker per core as each finishes one, so the long programs at the
  * front start first, and returns every case's result in case order.
  */
-function resumeCases(cases, workerData) {
+function resumeCases(cases, executable) {
   const results = [];
   let handed = 0, finished = 0;
   return new Promise((done, fail) => {
     const workers = Array.from({ length: Math.min(availableParallelism(), cases.length) }, () => {
-      const worker = new Worker(import.meta.path, { workerData });
+      const worker = new Worker(import.meta.path, { workerData: { thrush: executable } });
       worker.on('error', fail);
       worker.on('message', ({ index, result }) => {
         results[index] = result;
@@ -160,15 +147,11 @@ function resumeCases(cases, workerData) {
   }
 }
 
-/**
- * A worker resumes each case it's handed in its own ConformanceRunner, which also describes differences,
- * and in reference terminals from the pin or from `reference`'s install and options.
- */
-function work({ thrush: executable, reference }) {
+/** A worker resumes each case it's handed in its own ConformanceRunner, which also describes differences. */
+function work(executable) {
   const thrush = new Thrush(executable);
-  const make = reference ? installed(reference.directory, reference.options) : headless;
   parentPort.on('message', async ({ index, testCase, inReference }) => {
-    parentPort.postMessage({ index, result: await resumeCase(thrush, make, testCase, inReference) });
+    parentPort.postMessage({ index, result: await resumeCase(thrush, testCase, inReference) });
   });
 }
 
@@ -176,13 +159,13 @@ function work({ thrush: executable, reference }) {
  * Where terminals resumed from ThrushCore's replays of one case differ from the live ones, in ThrushCore
  * and, if `inReference`, in the reference, as `{ points, divergent? }`, or `{ crashed }`.
  */
-async function resumeCase(thrush, make, testCase, inReference) {
+async function resumeCase(thrush, testCase, inReference) {
   const result = await thrush.request({ replays: encodeCase(testCase), probe: encodedProbe });
   if (result.crashed) return result;
   const sides = {
     thrush: grouped(Object.fromEntries(result.replays.filter(replay => replay.divergence)
       .map(replay => [replay.step, replay.divergence]))),
-    reference: inReference ? grouped(await referenceDivergences(thrush, make, testCase, result.replays)) : [],
+    reference: inReference ? grouped(await referenceDivergences(thrush, testCase, result.replays)) : [],
   };
   const divergent = Object.fromEntries(Object.entries(sides).filter(([, groups]) => groups.length));
   return { points: result.replays.length, ...(Object.keys(divergent).length && { divergent }) };
@@ -192,11 +175,11 @@ async function resumeCase(thrush, make, testCase, inReference) {
  * Resumes a reference terminal from each of ThrushCore's replays, and returns where each first differs
  * from the live reference terminal. The reference can't be copied, so the probe runs at the end only.
  */
-async function referenceDivergences(thrush, make, { steps, size, palette }, replays) {
+async function referenceDivergences(thrush, { steps, size, palette }, replays) {
   const acting = steps.flatMap((step, index) => step.checkpoint ? [] : [index]);
   const taken = new Set(replays.map(replay => replay.step));
   // The live terminal: what each step showed, and its size, focus and full state where a replay was taken.
-  const live = create(size, palette, make), liveReplies = collect(live);
+  const live = create(size, palette), liveReplies = collect(live);
   const shown = new Map(), points = new Map();
   let focused = false;
   for (const index of acting) {
@@ -214,7 +197,7 @@ async function referenceDivergences(thrush, make, { steps, size, palette }, repl
   const divergences = {};
   for (const replay of replays) {
     const point = points.get(replay.step);
-    const resumed = create(point.size, palette, make);
+    const resumed = create(point.size, palette);
     try {
       const divergence = await resume(resumed, collect(resumed), replay, point);
       if (divergence) divergences[replay.step] = divergence;
@@ -247,7 +230,7 @@ async function referenceDivergences(thrush, make, { steps, size, palette }, repl
 
   // The live terminal's full state right after a step, replayed again since the reference can't be copied.
   function liveFull(step) {
-    const t = create(size, palette, make);
+    const t = create(size, palette);
     for (const index of acting.filter(index => index <= step)) perform(t, steps[index]);
     const result = full(t, 'replay');
     t.dispose();
