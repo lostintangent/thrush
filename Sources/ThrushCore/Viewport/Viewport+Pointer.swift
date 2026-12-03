@@ -101,8 +101,8 @@ extension Viewport {
             engage(press?.engaged)
             return .none
         }
-        if reportsPointer, !modifiers.contains(.shift) || captured.contains(button) {
-            if !captured.contains(button) { captured.append(button) }
+        if reportsPointer, !modifiers.contains(.shift) || captured & button.bit != 0 {
+            captured |= button.bit
             return report(.press, button, at: cell, modifiers: modifiers)
         }
         guard button == .left else { return button == .right ? .menu : .none }
@@ -151,7 +151,7 @@ extension Viewport {
             }
             return selection == before ? .none : .select
         }
-        guard captured.contains(button), reportsPointer, let cell = cell(at: point) else { return .none }
+        guard captured & button.bit != 0, reportsPointer, let cell = cell(at: point) else { return .none }
         return report(.move, button, at: cell, modifiers: modifiers)
     }
 
@@ -171,8 +171,8 @@ extension Viewport {
             }
             return !cancelled && press.plain && !press.moved && modifiers.isEmpty && !linkModifier ? .click : .none
         }
-        guard let index = captured.firstIndex(of: button) else { return .none }
-        captured.remove(at: index)
+        guard captured & button.bit != 0 else { return .none }
+        captured &= ~button.bit
         guard reportsPointer, let cell = cell(at: point) else { return .none }
         return report(.release, button, at: cell, modifiers: modifiers)
     }
@@ -181,7 +181,7 @@ extension Viewport {
 
     /// The pointer moves with no button down. A program that tracks every move hears it, once for each cell.
     package mutating func hover(modifiers: Terminal.Input.Modifiers, at point: (x: Double, y: Double)) -> PointerOutcome {
-        guard press == nil, captured.isEmpty, reportsPointer, !modifiers.contains(.shift),
+        guard press == nil, captured == 0, reportsPointer, !modifiers.contains(.shift),
               let cell = cell(at: point) else { return .none }
         return report(.move, .none, at: cell, modifiers: modifiers)
     }
@@ -272,7 +272,7 @@ extension Viewport {
 
     /// The program's next report starts afresh, with no buttons captured.
     package mutating func forgetPointer() {
-        (captured, lastReport) = ([], nil)
+        (captured, lastReport) = (0, nil)
     }
 
     /// Drops the reader's press in progress, and the link it holds down.
@@ -302,5 +302,19 @@ extension Viewport {
         guard action != .move || pointer != lastReport else { return .none }
         lastReport = pointer
         return .report(pointer)
+    }
+}
+
+private extension Terminal.Input.Pointer.Button {
+    /// The button's bit in ``Viewport/captured``.
+    var bit: UInt8 {
+        switch self {
+        case .left: 1
+        case .middle: 2
+        case .right: 4
+        case .none: 8
+        case .wheelUp: 16
+        case .wheelDown: 32
+        }
     }
 }

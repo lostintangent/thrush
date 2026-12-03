@@ -59,8 +59,8 @@ package struct Viewport {
     package var programListens = true {
         didSet { if programListens != oldValue { forgetPointer() } }
     }
-    /// The buttons whose press the program got, so it gets their drags and release too, Shift or not.
-    var captured: [Terminal.Input.Pointer.Button] = []
+    /// The buttons whose press the program got, a bit for each, so it gets their drags and release too, Shift or not.
+    var captured: UInt8 = 0
     /// The last report the program got, so a move within the same cell sends nothing.
     var lastReport: Terminal.Input.Pointer?
     /// The left button's press the reader keeps, from press to release.
