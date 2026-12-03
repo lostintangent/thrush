@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds out/thrush-wasm.tgz, the thrush package: ThrushCore in Embedded Swift for WebAssembly, behind
-# the Terminal class in index.js. It needs the swift.org Swift 6.4.2 toolchain with its Wasm SDK and
-# binaryen's wasm-opt. SWIFT names that toolchain's swift when another comes first on the PATH, as
+# the TypeScript in src, which Bun bundles. It needs the swift.org Swift 6.4.2 toolchain with its Wasm SDK,
+# binaryen's wasm-opt and Bun. SWIFT names that toolchain's swift when another comes first on the PATH, as
 # Xcode's does, and SWIFT_SDKS the directory its SDKs are in when it isn't the default. VERSION sets
 # the package's version, which a release takes from its tag.
 set -euo pipefail
@@ -22,10 +22,17 @@ mkdir -p out/package
 wasm-opt -Oz --strip-debug --strip-producers --enable-bulk-memory --enable-sign-ext --enable-mutable-globals \
     --enable-nontrapping-float-to-int --enable-simd .build/wasm/release/ThrushWasm.wasm -o out/thrush.wasm
 
-# The class carries the module as base64, so it starts without reading a file or awaiting a fetch.
+# The Terminal class carries the module as base64, so it starts without reading a file or awaiting a fetch.
 printf '// ThrushCore built for WebAssembly, written by Wasm/build.sh.\nexport default "%s";\n' \
     "$(base64 < out/thrush.wasm | tr -d '\n')" > out/package/module.js
-cp index.js index.d.ts ../LICENSE out/package/
-sed "s/\"version\": \"0.0.0\"/\"version\": \"$version\"/" package.json > out/package/package.json
+bun install --frozen-lockfile --silent
+# Writing declarations type-checks the sources too.
+bun build src/index.ts --outdir out/package --target browser --format esm --external '*/module.js' --dts
+# --dts also writes each bundle with its types kept, for Bun's ahead-of-time compiler, which the package leaves out.
+rm out/package/*.aot.ts
+cp ../LICENSE out/package/
+VERSION=$version bun -e 'const manifest = await Bun.file("package.json").json();
+delete manifest.devDependencies;
+await Bun.write("out/package/package.json", JSON.stringify({ ...manifest, version: process.env.VERSION }, null, 4) + "\n");'
 tar -czf out/thrush-wasm.tgz -C out package
 printf 'thrush %s: module %d bytes, package %d bytes\n' "$version" "$(wc -c < out/thrush.wasm)" "$(wc -c < out/thrush-wasm.tgz)"

@@ -6,19 +6,19 @@ import { Terminal } from "thrush";
 const text = (value: string) => new TextEncoder().encode(value);
 
 function same(actual: Uint8Array | undefined, expected: Uint8Array | undefined, what: string) {
-  if (actual === expected) return;
-  if (actual && expected && actual.length === expected.length && actual.every((byte, index) => byte === expected[index])) return;
-  throw new Error(`${what}: ${actual ? JSON.stringify(new TextDecoder().decode(actual)) : "undefined"}`);
+    // A byte array's string lists its bytes.
+    if (String(actual) === String(expected)) return;
+    throw new Error(`${what}: ${actual ? JSON.stringify(new TextDecoder().decode(actual)) : "undefined"}`);
 }
 
 function fails(action: () => unknown, kind: typeof Error, what: string) {
-  try {
-    action();
-  } catch (error) {
-    if (error instanceof Error && error.constructor === kind) return;
-    throw error;
-  }
-  throw new Error(`${what} didn't throw a ${kind.name}`);
+    try {
+        action();
+    } catch (error) {
+        if (error instanceof Error && error.constructor === kind) return;
+        throw error;
+    }
+    throw new Error(`${what} didn't throw a ${kind.name}`);
 }
 
 const terminal = new Terminal(80, 24);
@@ -27,10 +27,10 @@ same(terminal.write(text("\x1b[6n")), text("\x1b[2;6R"), "A cursor position requ
 
 // A replay redraws a terminal on a blank one of the same size, which then replays the same bytes.
 const redraw = (source: Terminal, columns: number, rows: number) => {
-  const client = new Terminal(columns, rows);
-  same(client.write(source.replay()), undefined, "A replay gets no reply");
-  same(client.replay(), source.replay(), `A replay at ${columns} by ${rows}`);
-  return client;
+    const client = new Terminal(columns, rows);
+    same(client.write(source.replay()), undefined, "A replay gets no reply");
+    same(client.replay(), source.replay(), `A replay at ${columns} by ${rows}`);
+    return client;
 };
 redraw(terminal, 80, 24);
 terminal.resize(3, 24);
@@ -45,9 +45,14 @@ fails(() => terminal.resize(80, 24), Error, "Resizing a disposed terminal");
 fails(() => terminal.replay(), Error, "Replaying a disposed terminal");
 redraw(next, 40, 10);
 
-for (const [columns, rows] of [[0, 24], [80, 1.5], [2049, 24], [80, NaN]]) {
-  fails(() => new Terminal(columns, rows), RangeError, `A ${columns} by ${rows} terminal`);
-  fails(() => next.resize(columns, rows), RangeError, `Resizing to ${columns} by ${rows}`);
+for (const [columns, rows] of [
+    [0, 24],
+    [80, 1.5],
+    [2049, 24],
+    [80, NaN],
+]) {
+    fails(() => new Terminal(columns, rows), RangeError, `A ${columns} by ${rows} terminal`);
+    fails(() => next.resize(columns, rows), RangeError, `Resizing to ${columns} by ${rows}`);
 }
 fails(() => next.write("text" as unknown as Uint8Array), TypeError, "Writing a string");
 console.log(`thrush works in ${navigator.userAgent}`);

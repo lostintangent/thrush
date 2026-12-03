@@ -10,6 +10,7 @@ on:
       - Wasm/**
       - Tests/Fixtures/reference/**
       - scripts/test-wasm.sh
+      - .bun-version
       - .github/workflows/wasm.yml
   pull_request:
     paths:
@@ -17,6 +18,7 @@ on:
       - Wasm/**
       - Tests/Fixtures/reference/**
       - scripts/test-wasm.sh
+      - .bun-version
       - .github/workflows/wasm.yml
   release:
     types: [published]
@@ -38,17 +40,17 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: Install unzip for Bun's installer and curl for wasm-opt
-        run: apt-get update && apt-get install -y --no-install-recommends unzip curl ca-certificates
+      - name: Install curl for wasm-opt
+        run: apt-get update && apt-get install -y --no-install-recommends curl ca-certificates
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
+      - name: Install Bun
+        # setup-bun can't pin a dated canary, which the package's TypeScript tooling needs.
+        run: npm install --global "bun@$(cat .bun-version)"
       - name: Install the Wasm SDK and wasm-opt
         run: |
           # swift sdk install can abort at exit after a finished install, so the listed SDK decides.
