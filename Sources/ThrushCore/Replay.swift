@@ -142,7 +142,7 @@ extension Terminal {
                     if row.isWrapped {
                         beginWrappedLine(after: previous, columns: columns)
                     } else {
-                        setStyle(.init())
+                        clearRendition()
                         output += "\r\n"
                     }
                 }
@@ -217,10 +217,10 @@ extension Terminal {
                 setStyle(cell.style)
                 if cell.width == 0 { endTextRun() }
                 output += cell.text
-                setStyle(.init())
+                clearRendition()
                 output += "x"
             }
-            setStyle(.init())
+            clearRendition()
             output += "\r" + csi + "\(columns)X"
         }
 
@@ -285,6 +285,13 @@ extension Terminal {
             output += "x"
             setStyle(blank.style)
             output += csi + "1K"
+        }
+
+        /// Clears the rendition and keeps the open link, so a link isn't opened again at each row.
+        private mutating func clearRendition() {
+            var plain = Style()
+            plain.link = currentStyle.link
+            setStyle(plain)
         }
 
         /// A client gives a link without an id a new number each time it opens, so the replay gives each such
