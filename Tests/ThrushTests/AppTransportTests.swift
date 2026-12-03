@@ -26,7 +26,7 @@ private struct Acknowledgement: Sendable {
     }
 }
 
-enum FailingTransportOperation: CaseIterable, Sendable { case write, resize }
+enum FailingTransportOperation: CaseIterable, Sendable { case read, write, resize }
 
 actor ControlledTransport: TerminalTransport {
     enum Failure: Error { case interrupted }
@@ -153,53 +153,6 @@ private actor RecordingTransport: TerminalTransport {
     #expect(await actor.show(userInitiated: true) == false)
 }
 
-@MainActor @Test func interruptedTransportEndsItsSessionAndPreservesItsScreen() async throws {
-    let first = ControlledTransport()
-    let second = ControlledTransport()
-    let sizes = Mutex<[Terminal.Size]>([])
-    let session = TerminalSession(openTransport: { size in
-        sizes.withLock { $0.append(size) }
-        return first
-    })
-    let actor = session.actor
-    let size = Terminal.Size(columns: 20, rows: 4)
-    let cursor = Terminal.RGB(red: 29, green: 103, blue: 197)
-    await actor.setPalette(.default, cursor: cursor)
-    try await actor.sendResize(to: size)
-    try #require(await actor.show())
-    try #require(try await actor.nextEvent() == .ready(resumed: false))
-
-    try await actor.send(.text("a"))
-    await first.emit("tail\u{1b}[6n")
-    try #require(try await actor.nextEvent() == .output)
-    try await actor.send(.key(.enter))
-    // The cursor query follows four printed cells. Replies and keystrokes use the same transport.
-    #expect(await first.writes == [Data("a".utf8), Data("\u{1b}[1;5R".utf8), Data([13])])
-    await first.interrupt()
-    try #require(try await actor.nextEvent() == .closed)
-    #expect(session.status == .closed)
-    #expect(await actor.text(inRow: 0) == "tail")
-    await actor.hide()
-    #expect(await actor.show() == false)
-    #expect(sizes.withLock { $0 } == [size])
-
-    #expect(await actor.show(userInitiated: true) == false)
-    #expect(sizes.withLock { $0 } == [size])
-    let successor = TerminalSession(openTransport: { _ in second })
-    try await successor.actor.sendResize(to: size)
-    try #require(await successor.actor.show())
-    try #require(try await successor.actor.nextEvent() == .ready(resumed: false))
-    let deadline = ContinuousClock.now + .seconds(5)
-    while successor.status != .connected, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
-    #expect(session.status == .closed && successor.status == .connected)
-    #expect(await actor.terminal.cursorColor == cursor)
-    #expect(await successor.actor.text(inRow: 0) == "")
-    #expect(await second.writes.isEmpty)
-    await successor.close()
-    #expect(successor.status == .closed)
-    #expect(await second.closes == 1)
-}
-
 @MainActor @Test func releasingHiddenSessionClosesItsPendingRead() async throws {
     let transport = ControlledTransport()
     var session: TerminalSession? = TerminalSession(openTransport: { _ in transport })
@@ -234,11 +187,13 @@ func failedTransportOperationKeepsFinalOutputAndNeverRetries(_ operation: Failin
     let finalOutput = "\u{1b}[?1049hlast output"
     await first.emit(finalOutput)
     try #require(try await actor.nextEvent() == .output)
-    await first.fail(operation)
-    await #expect(throws: ControlledTransport.Failure.interrupted) {
-        switch operation {
-        case .write: try await actor.send(.text("uncertain"))
-        case .resize: try await actor.sendResize(to: .init(columns: 6, rows: 4))
+    if operation == .read {
+        await first.interrupt()
+    } else {
+        await first.fail(operation)
+        await #expect(throws: ControlledTransport.Failure.interrupted) {
+            if operation == .write { try await actor.send(.text("uncertain")) }
+            else { try await actor.sendResize(to: .init(columns: 6, rows: 4)) }
         }
     }
     try #require(try await actor.nextEvent() == .closed)

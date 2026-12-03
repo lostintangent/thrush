@@ -16,11 +16,12 @@ Run everything from the repository root with the full Xcode toolchain, `export D
 
 ## Unit tests
 
-`swift test` runs three targets on the Mac. The two core targets test the same emulator and differ in who writes the expected state. A person writes it in `ThrushCoreTests`, and the reference writes it in `ThrushConformanceTests`.
+`swift test` runs four targets on the Mac. The two core targets test the same emulator and differ in who writes the expected state. A person writes it in `ThrushCoreTests`, and the reference writes it in `ThrushConformanceTests`.
 
 - `ThrushCoreTests` writes bytes to the emulator and checks its screen, cursor, modes, history and replies by hand, and how the viewport scrolls, selects and finds links over them. It holds what the reference can't witness, such as Thrush's own keyboard, pasteboard and replay behavior and how often the screen changes. A recording must reach the same state at every checkpoint whether it arrives whole, byte by byte or in its recorded chunks.
 - `ThrushConformanceTests` runs every [conformance case](../Tests/Fixtures/reference/conformance/README.md), from each control function to real programs and seeded random streams, through ThrushCore and compares the complete state with the reference's, showing both grids side by side when they differ.
-- `ThrushTests` covers the session and its transports, the Metal renderer and the AppKit view.
+- `ThrushProtocolTests` holds the protocol's decisions as tables. `SessionState`, which every client session runs, and `HostState`, which every server runs, each hear an event and answer with the actions they take. So attach, resume, takeover, reclaim, expiry, held input, retries, resize, catch-up, close and exit are each proved once, for native and browser sessions and both servers.
+- `ThrushTests` covers how the native session and its transports carry out those actions over real sockets and app transports, the Metal renderer and the AppKit view.
 
 `scripts/test-ios.sh` runs the UIKit, Metal and recorded workflow tests on an iOS 27.2 simulator, the one whose UDID you pass or an iPhone Duo named "Thrush tests" that it creates when needed. It builds the package sources, shader and recordings in an isolated test scheme and keeps the Xcode result under `.build/ios/$udid/Logs/Test`.
 
@@ -30,7 +31,7 @@ Run everything from the repository root with the full Xcode toolchain, `export D
 
 `scripts/test-integration.sh` runs four parts. Name one or more to run only those.
 
-- `websocket` serves the integration client from Bun. The client uses the URLSession WebSocket transport an app does. One peer plays the first-bytes recording and checks the whole exchange on the wire. Another takes it through fourteen attachments: fresh shells, detach and return, takeover, reclaim, orphan expiry, recovery, in-band replay, explicit close and exit.
+- `websocket` serves the integration client from Bun. The client uses the URLSession WebSocket transport an app does. One peer plays the first-bytes recording and checks the whole exchange on the wire. Another takes it through ten attachments: fresh shells, detach and return, takeover, reclaim, orphan expiry, in-band replay, recovery, explicit close and exit. Along the way it checks what only the native driver does: a write URLSession can't confirm, keys held through retries and encoded under the modes the replay restores, and a retry the app hides.
 - `workflows` plays the recorded [shell, Vim and Codex workflows](../Tests/Fixtures/reference/workflows/README.md) to the client, which must match the reference at every checkpoint.
 - `pty` drives the standalone server's [real shells](#real-shells).
 - `sample` builds the [sample app](../README.md#try-the-sample-app), a separate package that depends only on the `Thrush` product, for Mac and iPhone Simulator, and links it for iPhone. CI also builds it for Mac with only Command Line Tools, which have neither a Metal compiler nor the SwiftUI macros, as some apps do.

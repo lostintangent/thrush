@@ -107,10 +107,18 @@ struct SessionStateTests {
         var dropped = Session.connected()
         _ = dropped(.ready(attachment: 1, resumed: true))
         _ = dropped(.dropped(attachment: 1, code: 1006))
+        #expect(!dropped.state.catchingUp)
         _ = dropped(.retry(attachment: 2))
         _ = dropped(.ready(attachment: 3, resumed: true))
         #expect(dropped(.binary(attachment: 3)) == [.prepareReplay(size(80, 24)), .write, .report, .status(.connected)])
         #expect(dropped(.fit(size(90, 30))) == [.sendResize(size(90, 30))])
+
+        // Nor does a catch-up the session let go of when the server broke the protocol.
+        var parked = Session.connected()
+        _ = parked(.ready(attachment: 1, resumed: true))
+        #expect(parked.state.catchingUp)
+        #expect(parked(.malformed(attachment: 1)) == [.disconnect, .status(.idle)])
+        #expect(!parked.state.catchingUp)
     }
 
     @Test func staysDisplacedUntilAPersonReclaims() {
@@ -208,5 +216,12 @@ struct SessionStateTests {
         #expect(session(.malformed(attachment: 1)) == [.disconnect, .status(.idle)])
         #expect(session(.retry(attachment: 2)) == [])
         #expect(session(.show(reclaim: false)) == [.connect(attachment: 3, size(80, 24)), .status(.connecting)])
+
+        // So does a fresh ready on a connected socket, or a second ready before the replay.
+        var fresh = Session.connected()
+        #expect(fresh(.ready(attachment: 1, resumed: false)) == [.disconnect, .status(.idle)])
+        var twice = Session.connected()
+        _ = twice(.ready(attachment: 1, resumed: true))
+        #expect(twice(.ready(attachment: 1, resumed: true)) == [.disconnect, .status(.idle)])
     }
 }

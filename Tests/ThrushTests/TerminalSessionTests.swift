@@ -304,56 +304,6 @@ private struct AppliedFrames: WebSocketFrameTrace {
     try await expectWrites([light, dark, "1", light, "2", light, "3"], through: "4")
 }
 
-private func control(_ json: String) -> NSDictionary? {
-    try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? NSDictionary
-}
-
-@MainActor @Test func aResizeLandsWhereTheServerAnswersItSoTheScreenMatchesTheReplay() async throws {
-    let peer = try ShellTestPeer()
-    defer { peer.stop() }
-    peer.automaticallySendsReady = false
-    let url = try await endpoint(of: peer)
-    let sockets = URLSession(configuration: .ephemeral)
-    defer { sockets.invalidateAndCancel() }
-    let session = TerminalSession { _ in sockets.webSocketTask(with: url) }
-    let tall = Terminal.Size(columns: 6, rows: 4), short = Terminal.Size(columns: 6, rows: 2)
-    // The terminal the server keeps for the shell, which its replay serializes.
-    var server = Terminal(size: tall)
-    func output(_ text: String) async throws {
-        _ = server.write(text.utf8)
-        try peer.send(text, opcode: .binary)
-        #expect(try await session.actor.nextEvent() == .output)
-    }
-    func rows() async -> [String] { await session.actor.snapshot().rows.map(\.text) }
-
-    // The keyboard rises while the shell opens. The resize goes out once, after ready.
-    try await session.actor.sendResize(to: tall)
-    try #require(await session.actor.show())
-    try await waitFor("The session must open its socket.") { peer.opens == 1 }
-    try await session.actor.sendResize(to: short)
-    try peer.send(#"{"type":"ready","resumed":false}"#, opcode: .text)
-    #expect(try await session.actor.nextEvent() == .ready(resumed: false))
-    try await session.actor.sendResize(to: short)
-    try await waitFor("The shell must hear the resize.") { !peer.receivedText.isEmpty }
-
-    // Vim drew its tall layout before it heard the resize, so the screen stays tall until the answer.
-    try await output("\u{1b}[?1049h\u{1b}[Hone\u{1b}[2;1Htwo\u{1b}[3;1Hthree\u{1b}[4;1Hfour\u{1b}[H")
-    #expect(await rows() == ["one", "two", "three", "four"])
-    server.resize(to: short)
-    try peer.send(#"{"type":"resize","cols":6,"rows":2}"#, opcode: .text)
-    #expect(try await session.actor.nextEvent() == .output)
-    #expect(await session.actor.terminal.size == short)
-    try await output("\u{1b}[2;4H!")
-    #expect(await rows() == ["one", "two!"])
-
-    // A slow reader's replay restores the server's terminal, which is what the screen already shows.
-    try peer.send(#"{"type":"ready","resumed":true}"#, opcode: .text)
-    try peer.send(String(decoding: server.replay(), as: UTF8.self), opcode: .binary)
-    #expect(try await session.actor.nextEvent() == .replay)
-    #expect(await rows() == ["one", "two!"])
-    #expect(peer.receivedText.compactMap(control) == [["type": "resize", "cols": 6, "rows": 2] as NSDictionary])
-}
-
 @MainActor private func waitFor(_ expected: Comment, until condition: () async -> Bool) async throws {
     let deadline = ContinuousClock.now + .seconds(5)
     while await !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
@@ -366,8 +316,8 @@ private func control(_ json: String) -> NSDictionary? {
     return try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
 }
 
-/// The app sees whether the session can reach its shell as it connects, loses and regains the network,
-/// hides, loses the shell to another attachment, reclaims it and closes when the shell exits.
+/// The app hears each change in whether the session can reach its shell at once, without waiting for output, as it
+/// connects, loses and regains the network, loses the shell to another attachment and closes when the shell exits.
 @MainActor @Test func observingSessionStatusThroughItsLifecycle() async throws {
     let peer = try ShellTestPeer()
     defer { peer.stop() }
@@ -386,38 +336,14 @@ private func control(_ json: String) -> NSDictionary? {
     peer.drop()
     try await expect(.reconnecting, then: .disconnected)
     try await expect(.replaced, then: .connected)
-
-    await session.actor.hide()
-    try await waitFor("The app must see the hidden session disconnected.") { session.status == .disconnected }
-    try #require(await session.actor.show())
-    try await expect(.replaced, then: .connected)
-
     try peer.close(code: .applicationCode(4000))
     try await expect(.displaced, then: .disconnected)
-    #expect(await session.actor.show() == false)
     try #require(await session.actor.show(userInitiated: true))
     try await expect(.replaced, then: .connected)
 
     try peer.send(#"{"type":"exit"}"#, opcode: .text)
     #expect(try await session.actor.nextEvent() == .closed)
     #expect(session.status == .closed)
-}
-
-/// Closing tells the server once, and every caller returns with the session closed.
-@MainActor @Test func closingTellsTheServerOnceAndEveryCallerSeesTheSessionClosed() async throws {
-    let peer = try ShellTestPeer()
-    defer { peer.stop() }
-    let url = try await endpoint(of: peer)
-    let sockets = URLSession(configuration: .ephemeral)
-    defer { sockets.invalidateAndCancel() }
-    let session = TerminalSession { _ in sockets.webSocketTask(with: url) }
-    try #require(await session.actor.show())
-    try #require(try await session.actor.nextEvent() == .ready(resumed: false))
-
-    let closes = (0..<2).map { _ in Task { await session.close(); return session.status } }
-    for close in closes { #expect(await close.value == .closed) }
-    try await waitFor("The server must hear one exit.") { peer.receivedText == [#"{"type":"exit"}"#] }
-    #expect(await session.actor.show(userInitiated: true) == false)
 }
 
 /// A server that takes the socket and never answers doesn't hold up an app that's dismissing its terminal, and the

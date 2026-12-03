@@ -1,5 +1,5 @@
-// Serves the integration client fourteen attachments through fresh shells, detach and return, takeover, reclaim,
-// orphan expiry, recovery, in-band replay, explicit close and exit.
+// Serves the integration client ten attachments through fresh shells, detach and return, takeover, reclaim,
+// orphan expiry, in-band replay, recovery, explicit close and exit.
 import assert from "node:assert/strict";
 import type { ServerWebSocket } from "bun";
 
@@ -13,9 +13,8 @@ type Attachment = {
     name: string;
     resumed: boolean;
     output: string[];
-    inBandReady?: boolean[];
     exchanges: Exchange[];
-    end: "detach" | "takeover" | "requested exit" | "exit" | "lost" | "protocol error";
+    end: "detach" | "takeover" | "requested exit" | "exit" | "lost";
 };
 
 // While detached the shell clears its normal screen, prints four lines on a three-row grid,
@@ -61,17 +60,12 @@ const attachments: Attachment[] = [
         exchanges: [{ input: "once", output: ["seen"] }], end: "lost",
     },
     {
-        name: "automatic resume", resumed: true, output: ["\x1b]2;Original shell\x07\x1b[?1h\x1b[?2004hsaved-main\x1b[?1049h\x1b[H"],
+        name: "automatic resume", resumed: true, output: ["\x1b]2;Original shell\x07\x1b[?1h\x1b[?2004h\x1b[?1049h\x1b[H"],
         exchanges: [
             { input: "\x1bOA" },
             { input: "\x1b[200~a\rb\x1b[201~" },
             { input: "\x1bOD", output: ["ok"] },
-            { input: "again" },
-        ], end: "lost",
-    },
-    {
-        name: "automatic replacement", resumed: false, output: ["new$ "],
-        exchanges: [{ input: "clean", output: ["clean"] }], end: "exit",
+        ], end: "exit",
     },
     {
         name: "user restart", resumed: false, output: [],
@@ -81,17 +75,6 @@ const attachments: Attachment[] = [
         name: "visible again", resumed: true, output: ["$ "],
         exchanges: [{ input: "back" }], end: "exit",
     },
-    {
-        name: "slow reader", resumed: false, output: ["gone\r\nold 1\r\nold 2\r\nold 3\x1b[?1h\x1b]0;partial"], inBandReady: [true],
-        exchanges: [
-            { input: "\x1bOA" },
-            { input: { type: "resize", cols: 17, rows: 3 } },
-            { input: "\x1b[A" },
-            { input: "\x1b[200~a\rb\x1b[201~", output: ["\r\nbye"] },
-        ], end: "exit",
-    },
-    { name: "unexpected fresh marker", resumed: false, output: ["kept"], inBandReady: [false], exchanges: [], end: "protocol error" },
-    { name: "duplicate replay marker", resumed: false, output: ["kept"], inBandReady: [true, true], exchanges: [], end: "protocol error" },
 ];
 
 type State = { script: Attachment; received: number; acceptsInput: boolean };
@@ -112,7 +95,6 @@ const explicitlyClosed = Promise.withResolvers<void>();
 const allowFreshReady = Promise.withResolvers<void>();
 const originalLifecycleEnded = Promise.withResolvers<void>();
 const interruptedSocketClosed = Promise.withResolvers<void>();
-const inputDuringStall = Promise.withResolvers<void>();
 const finished = Promise.withResolvers<void>();
 const checkpoints = new Set<string>();
 const closedSockets = new Set<string>();
@@ -171,16 +153,6 @@ async function checkpoint(path: string) {
     case "/checkpoint/interrupted":
         await interruptedSocketClosed.promise;
         break;
-    case "/checkpoint/live-replay": {
-        await inputDuringStall.promise;
-        const socket = shell?.owner;
-        assert.equal(socket?.data.script.name, "slow reader");
-        assert.equal(socket.data.received, 1, "Input must stay active and resize must wait for the replay");
-        // The repaint restores five lines of output and re-enables bracketed paste.
-        // Queue the next live write immediately. No fresh socket or extra control separates them.
-        output(socket, ["oldest\r\nnewer\r\none\r\ntwo\r\nthree\x1b[?2004h", "!"]);
-        break;
-    }
     default:
         assert.fail("Unknown checkpoint " + path);
     }
@@ -193,7 +165,6 @@ function output(socket: Socket, frames: string[]) {
 function shellExited(socket: Socket) {
     shell = undefined;
     assert(socket.sendText(JSON.stringify({ type: "exit" })) > 0);
-    if (socket.data.script.name === "slow reader") socket.close(1000);
 }
 
 function ready(socket: Socket) {
@@ -203,10 +174,6 @@ function ready(socket: Socket) {
     if (script.name === "reclaimed") return; // The host resizes while awaiting this replay.
     output(socket, script.output);
     socket.data.acceptsInput = true;
-    for (const resumed of script.inBandReady ?? []) {
-        assert(socket.sendText(JSON.stringify({ type: "ready", resumed })) > 0);
-    }
-    if (script.end === "protocol error") shell = undefined;
     if (script.end === "exit" && script.exchanges.length === 0) shellExited(socket);
 }
 
@@ -283,7 +250,6 @@ const server = Bun.serve({
                     assert(socket.sendText(JSON.stringify(exchange.input)) > 0, "Failed to answer the resize");
                 }
                 if (exchange.output) output(socket, exchange.output);
-                if (state.script.name === "slow reader" && state.received === 1) inputDuringStall.resolve();
                 if (typeof exchange.input !== "string" && exchange.input.type === "exit") {
                     shell = undefined;
                     socket.close(1000);
@@ -291,8 +257,8 @@ const server = Bun.serve({
                 }
                 if (state.received === state.script.exchanges.length) {
                     if (state.script.end === "exit") shellExited(socket);
-                    if (state.script.name === "automatic resume" || state.script.name === "user restart") {
-                        shell = state.script.name === "automatic resume" ? undefined : { orphanedAt: now };
+                    if (state.script.name === "user restart") {
+                        shell = { orphanedAt: now };
                         socket.close(1011, "connection lost");
                     }
                 }
@@ -337,10 +303,10 @@ try {
         deadline.promise,
     ]);
     assert.equal(attachmentCount, attachments.length);
-    assert.equal(freshShells, 9);
+    assert.equal(freshShells, 5);
     assert.equal(takeovers, 2);
-    assert.equal(checkpoints.size, 9);
-    console.log("Lifecycle peer verified fourteen attachments, two takeovers, ordered writes and resizes, automatic recovery, buffered input, in-band replay, malformed controls, in-place shell replacement after expiry or loss, explicit close and natural exit.");
+    assert.equal(checkpoints.size, 8);
+    console.log("Lifecycle peer verified ten attachments, two takeovers, ordered writes and resizes, in-band replay, automatic recovery, buffered input, in-place shell replacement after expiry, explicit close and natural exit.");
 } finally {
     clearTimeout(timeout);
     client.kill();

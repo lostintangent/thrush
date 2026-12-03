@@ -43,7 +43,6 @@ struct Integration {
         if arguments.count == 3, arguments[1] == "--lifecycle", let endpoint = URL(string: arguments[2]) {
             try await Lifecycle(endpoint: endpoint).run()
             try await Reconnect(endpoint: endpoint).run()
-            try await InBandReplay(endpoint: endpoint).run()
             return
         }
         if arguments.count == 6, arguments[1] == "--pty", let endpoint = URL(string: arguments[2]) {

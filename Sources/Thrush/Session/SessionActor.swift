@@ -208,7 +208,7 @@ package actor SessionActor {
     }
 
     /// Whether the next binary message is a replay, on a resumed socket or one the server is catching up.
-    package var awaitingReplay: Bool { status == .resuming || status == .connected && state.catchingUp }
+    package var awaitingReplay: Bool { status == .resuming || state.catchingUp }
 
     /// Hands the state an event, performs the actions it decides on and returns the writes they started.
     @discardableResult

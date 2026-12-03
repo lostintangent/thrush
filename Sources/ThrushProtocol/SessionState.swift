@@ -174,9 +174,7 @@ package struct SessionState: Sendable {
             if a == attachment { park(.closed, perform) }
         case .dropped(let a, let code):
             guard a == attachment else { return }
-            // Nothing the dropped socket says afterward counts.
-            attachment += 1
-            opened = false
+            newAttachment()
             if status == .closing { return enter(.closed, perform) }
             // 4000 means another client took the shell.
             if code == 4000 {
@@ -208,8 +206,7 @@ package struct SessionState: Sendable {
             case .closing, .closed: return
             case .idle, .waiting, .displaced:
                 discardHeld(perform)
-                attachment += 1
-                opened = false
+                newAttachment()
                 perform(.exitShell(attachment: attachment, requested))
                 enter(.closing, perform)
             case .connecting, .resuming, .connected:
@@ -220,9 +217,7 @@ package struct SessionState: Sendable {
     }
 
     private mutating func connect(_ perform: (Action) -> Void) {
-        attachment += 1
-        opened = false
-        catchingUp = false
+        newAttachment()
         sent = requested
         perform(.connect(attachment: attachment, sent))
         enter(.connecting, perform)
@@ -253,12 +248,18 @@ package struct SessionState: Sendable {
         held = (0, 0)
     }
 
+    /// Starts a new attachment, so nothing the last socket says afterward counts.
+    private mutating func newAttachment() {
+        attachment += 1
+        opened = false
+        catchingUp = false
+    }
+
     /// Lets go of the socket and anything waiting on it, and rests in `next`.
     private mutating func park(_ next: Status, _ perform: (Action) -> Void) {
         if socket { perform(.disconnect) }
         discardHeld(perform)
-        attachment += 1
-        opened = false
+        newAttachment()
         retryDelay = 250
         enter(next, perform)
     }
