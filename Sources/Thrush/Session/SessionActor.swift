@@ -137,21 +137,14 @@ package actor SessionActor {
     /// Applies the app's theme. Its background decides whether the theme is dark or light, whatever
     /// colors the program set, and a program that set mode 2031 hears each change.
     package func setPalette(_ palette: Terminal.Palette, cursor: Terminal.RGB) async {
-        terminal.palette = palette
-        terminal.cursorColor = cursor
-        let appearance: Terminal.Appearance = palette.background.isDark ? .dark : .light
-        guard appearance != terminal.appearance else { return }
-        terminal.appearance = appearance
         // A shell that isn't connected hears the current appearance once a resumed attachment activates.
-        if state == .connected { try? await send(.appearance(appearance)) }
+        if let report = terminal.setPalette(palette, cursor: cursor), state == .connected { try? await send(report) }
     }
 
     /// Records whether the view has keyboard focus and tells a program that asked. A shell that isn't
     /// attached hears the current focus when its replay sets mode 1004 again.
     package func setFocused(_ focused: Bool) async throws {
-        guard terminal.isFocused != focused else { return }
-        terminal.isFocused = focused
-        try await send(.focus(focused))
+        if let report = terminal.setFocused(focused) { try await send(report) }
     }
 
     /// A first attachment starts from a blank terminal with the app's theme and focus.

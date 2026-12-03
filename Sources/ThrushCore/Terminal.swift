@@ -76,6 +76,27 @@ public struct Terminal: Sendable {
     /// mode 2031 hears each change the app sends as ``Input/appearance(_:)``. It's unknown until the app
     /// supplies it, so a headless terminal leaves the question unanswered. Resets keep it.
     package var appearance: Appearance?
+
+    /// Records whether the app shows the terminal with keyboard focus. Returns the report to send when focus
+    /// changes, which only a program that set mode 1004 hears.
+    package mutating func setFocused(_ focused: Bool) -> Input? {
+        guard focused != isFocused else { return nil }
+        isFocused = focused
+        return .focus(focused)
+    }
+
+    /// Takes the colors of the app's theme. Its background decides whether the theme is dark or light, whatever
+    /// colors the program set. Returns the report to send when that flips, which only a program that set mode
+    /// 2031 hears.
+    package mutating func setPalette(_ palette: Palette, cursor: RGB) -> Input? {
+        self.palette = palette
+        cursorColor = cursor
+        let appearance: Appearance = palette.background.isDark ? .dark : .light
+        guard appearance != self.appearance else { return nil }
+        self.appearance = appearance
+        return .appearance(appearance)
+    }
+
     /// The colors the program set over the app's theme. They last until the program restores them,
     /// so a theme change or a resume never changes them.
     package private(set) var programColors = ProgramColors()

@@ -317,6 +317,29 @@ private func assertContinuation(_ size: Terminal.Size, prefix: [UInt8], resizedT
     #expect(terminal.encode(.appearance(.light)).isEmpty)
 }
 
+/// Each host records focus and the theme the same way, and sends a report only when one changes.
+@Test func focusAndThemeReportOnlyChanges() {
+    let e = "\u{1b}"
+    var terminal = Terminal(size: .init(columns: 4, rows: 2))
+    _ = terminal.write(Array((e + "[?1004h" + e + "[?2031h").utf8))
+    func sent(_ report: Terminal.Input?) -> String {
+        report.map { String(decoding: terminal.encode($0), as: UTF8.self) } ?? "nothing"
+    }
+    #expect(sent(terminal.setFocused(false)) == "nothing")
+    #expect(sent(terminal.setFocused(true)) == e + "[I" && terminal.isFocused)
+    #expect(sent(terminal.setFocused(true)) == "nothing")
+
+    let black = Terminal.RGB(red: 0, green: 0, blue: 0), white = Terminal.RGB(red: 255, green: 255, blue: 255)
+    let ansi = Array(repeating: black, count: 16)
+    let dark = Terminal.Palette(foreground: white, background: .init(red: 30, green: 30, blue: 30), ansi: ansi)
+    #expect(sent(terminal.setPalette(dark, cursor: white)) == e + "[?997;1n")
+    // A new cursor or another dark background changes the colors and reports nothing.
+    #expect(sent(terminal.setPalette(.init(foreground: white, background: black, ansi: ansi), cursor: black)) == "nothing")
+    #expect(terminal.palette.background == black && terminal.cursorColor == black)
+    #expect(sent(terminal.setPalette(.init(foreground: black, background: white, ansi: ansi), cursor: black)) == e + "[?997;2n")
+    #expect(terminal.appearance == .light)
+}
+
 /// A resumed client can apply kitty flags ThrushCore doesn't, keep a program's colors through a reset,
 /// or have fewer rows. The replay hands on every flag the program pushed, restores the theme's colors
 /// before setting the program's, and leaves out the blank rows a shorter client would scroll by.
