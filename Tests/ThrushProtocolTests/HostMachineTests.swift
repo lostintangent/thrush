@@ -1,0 +1,119 @@
+import Testing
+import ThrushCore
+import ThrushProtocol
+
+private func size(_ columns: Int, _ rows: Int) -> Terminal.Size { .init(columns: columns, rows: rows) }
+
+/// A host machine with a 30-second orphan window that answers each event with the actions it performed.
+private struct Host {
+    var machine: HostMachine<String>
+
+    init(limit: Int = 16) { machine = HostMachine(orphanWindow: 30_000, limit: limit) }
+
+    mutating func callAsFunction(_ event: HostMachine<String>.Event) -> [HostMachine<String>.Action] {
+        var actions: [HostMachine<String>.Action] = []
+        machine.handle(event) { actions.append($0) }
+        return actions
+    }
+}
+
+struct HostMachineTests {
+    @Test func startsAShellAndCarriesItsInputAndOutput() {
+        var host = Host()
+        #expect(host(.attach(1, "a", size(80, 24))) == [.spawn("a", size(80, 24)), .ready(1, resumed: false)])
+        #expect(host(.binary(1)) == [.forward("a")])
+        #expect(host(.binary(2)) == [])
+        #expect(host(.output("a", queued: 0)) == [.write("a", reply: false), .send(1)])
+        #expect(host(.resize(1, size(5000, 30))) == [.resize("a", size(2048, 30)), .answer(1, size(2048, 30))])
+        #expect(host(.attach(2, "b", size(1, 1))) == [.spawn("b", size(2, 1)), .ready(2, resumed: false)])
+    }
+
+    @Test func handsAShellToTheClientThatTakesIt() {
+        var host = Host()
+        _ = host(.attach(1, "a", size(80, 24)))
+        #expect(host(.attach(2, "a", size(100, 30)))
+            == [.close(1, code: 4000), .resize("a", size(100, 30)), .ready(2, resumed: true), .replay(2, "a")])
+        #expect(host(.binary(1)) == [])
+        #expect(host(.detach(1)) == [])
+        #expect(host(.binary(2)) == [.forward("a")])
+        #expect(host.machine.attachment(of: "a") == 2)
+    }
+
+    @Test func catchesASlowReaderUpWithAReplay() {
+        var host = Host()
+        _ = host(.attach(1, "a", size(80, 24)))
+        #expect(host(.output("a", queued: HostMachine<String>.backlog)) == [.write("a", reply: true)])
+        #expect(host(.output("a", queued: 0)) == [.write("a", reply: true)])
+        #expect(host(.resize(1, size(90, 30))) == [.resize("a", size(90, 30)), .answer(1, size(90, 30))])
+        #expect(host(.drained(1)) == [.ready(1, resumed: true), .replay(1, "a")])
+        #expect(host(.drained(1)) == [])
+        #expect(host(.output("a", queued: 0)) == [.write("a", reply: false), .send(1)])
+    }
+
+    @Test func keepsAnOrphanUntilAWholeWindowPassesQuietly() {
+        var host = Host()
+        _ = host(.attach(1, "a", size(80, 24)))
+        #expect(host(.detach(1)) == [.schedule("a", timer: 1, milliseconds: 30_000)])
+        #expect(host(.output("a", queued: 0)) == [.write("a", reply: true)])
+        #expect(host(.expire("a", timer: 1)) == [.schedule("a", timer: 2, milliseconds: 30_000)])
+        #expect(host(.output("a", queued: 0)) == [.write("a", reply: true)])
+        #expect(host(.expire("a", timer: 2)) == [.schedule("a", timer: 3, milliseconds: 30_000)])
+        #expect(host(.expire("a", timer: 2)) == [])
+        #expect(host(.expire("a", timer: 3)) == [.kill("a")])
+        #expect(host(.attach(2, "a", size(80, 24))) == [.spawn("a", size(80, 24)), .ready(2, resumed: false)])
+    }
+
+    @Test func reattachingKeepsAnOrphan() {
+        var host = Host()
+        _ = host(.attach(1, "a", size(80, 24)))
+        _ = host(.detach(1))
+        #expect(host(.attach(2, "a", size(80, 24))) == [.resize("a", size(80, 24)), .ready(2, resumed: true), .replay(2, "a")])
+        #expect(host(.expire("a", timer: 1)) == [])
+    }
+
+    @Test func makesRoomByEndingTheIdlestDetachedShell() {
+        var host = Host(limit: 2)
+        _ = host(.attach(1, "a", size(80, 24)))
+        _ = host(.attach(2, "b", size(80, 24)))
+        #expect(host(.attach(3, "c", size(80, 24))) == [.close(3, code: 1008)])
+        _ = host(.detach(1))
+        _ = host(.detach(2))
+        // Output counts as activity, so "b" has been idle longer than "a", which wrote after "b" detached.
+        _ = host(.output("a", queued: 0))
+        #expect(host(.attach(3, "c", size(80, 24))) == [.kill("b"), .spawn("c", size(80, 24)), .ready(3, resumed: false)])
+    }
+
+    @Test func showsTheFinalScreenBeforeExit() {
+        var host = Host()
+        _ = host(.attach(1, "a", size(80, 24)))
+        _ = host(.output("a", queued: HostMachine<String>.backlog))
+        #expect(host(.finished("a")) == [.ready(1, resumed: true), .replay(1, "a"), .sendExit(1), .close(1, code: 1000)])
+        #expect(host(.binary(1)) == [])
+
+        _ = host(.attach(2, "b", size(80, 24)))
+        _ = host(.detach(2))
+        #expect(host(.finished("b")) == [])
+        #expect(host(.expire("b", timer: 1)) == [])
+    }
+
+    @Test func endsTheShellAClientExits() {
+        var host = Host()
+        _ = host(.attach(1, "a", size(80, 24)))
+        #expect(host(.exit(1)) == [.kill("a"), .close(1, code: 1000)])
+        #expect(host(.exit(1)) == [])
+    }
+
+    @Test func endsAShellWithoutStartingOne() {
+        var host = Host()
+        _ = host(.attach(1, "a", size(80, 24)))
+        #expect(host(.end(2, "a")) == [.kill("a"), .sendExit(1), .close(1, code: 1000), .close(2, code: 1000)])
+        #expect(host(.end(3, "a")) == [.close(3, code: 1000)])
+    }
+
+    @Test func closesASocketThatBreaksTheProtocol() {
+        var host = Host()
+        _ = host(.attach(1, "a", size(80, 24)))
+        #expect(host(.malformed(1)) == [.close(1, code: 1002)])
+        #expect(host(.detach(1)) == [.schedule("a", timer: 1, milliseconds: 30_000)])
+    }
+}
