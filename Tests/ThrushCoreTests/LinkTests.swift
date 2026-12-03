@@ -117,10 +117,12 @@ private func terminal(_ text: String, columns: Int = 12, rows: Int = 3) -> Termi
     expectSameLinks(original.snapshot(), resumed.snapshot())
 }
 
-@Test func replayKeepsALinkWithoutAnIdOpenAcrossErasedCells() {
-    // An erased cell between the link's text, and the column a wrapping wide glyph skips.
+@Test func replayKeepsALinkWithoutAnIdWhole() {
+    // An erased cell between the link's text, the column a wrapping wide glyph skips, and text outside the link
+    // printed between two places one opening reached.
     for (text, columns) in [(open("https://a.example") + "a\(esc)[41m\(esc)[X\(esc)[C\(esc)[mb", 8),
-                            (open("https://a.example") + "abc界", 4)] {
+                            (open("https://a.example") + "abc界", 4),
+                            (open("https://a.example") + "a\(esc)[3Gb" + close + "\(esc)[2Gx", 8)] {
         let original = terminal(text, columns: columns)
         var resumed = Terminal(size: original.size)
         _ = resumed.write(original.replay())
@@ -136,7 +138,10 @@ private func expectSameLinks(_ before: Terminal.Snapshot, _ after: Terminal.Snap
         let (old, new) = (before.row(atAbsoluteIndex: index), after.row(atAbsoluteIndex: index))
         for column in 0..<before.size.columns {
             #expect(old[column].text == new[column].text, "row \(index) column \(column)")
-            #expect(before.link(for: old[column].style) == after.link(for: new[column].style), "row \(index) column \(column)")
+            // A replay gives a link without an id one of its own.
+            let (target, resumedTarget) = (before.link(for: old[column].style), after.link(for: new[column].style))
+            #expect(target?.uri == resumedTarget?.uri && (target?.id).map { $0 == resumedTarget?.id } != false,
+                    "row \(index) column \(column)")
             let (link, resumedLink) = (old[column].style.link, new[column].style.link)
             #expect(numbers[link, default: resumedLink] == resumedLink && originals[resumedLink, default: link] == link,
                     "row \(index) column \(column)")

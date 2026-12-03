@@ -7,11 +7,23 @@ import ThrushCore
 // and resize of a case, and holds it to the live terminal from then on.
 
 extension ConformanceCase {
+    /// ThrushCore's replays of a case, with the live terminal's checkpoints, so a terminal resumed in another
+    /// emulator can be held to what ThrushCore showed.
+    package struct Replays: Encodable {
+        var replays: [Replay]
+        /// What each write, resize and focus step showed, in step order.
+        var shown: [Checkpoint]
+        /// The full checkpoint at the end, then what each part of the probe shows.
+        var end: [Checkpoint]
+    }
+
     /// ThrushCore's replay after one step, and where a terminal resumed from it first differs from the live one.
     package struct Replay: Encodable {
         /// The index in `steps` of the write or resize the replay follows.
         var step: Int
         var bytes: Data
+        /// The live terminal's full checkpoint after the step, named `replay`.
+        var live: Checkpoint
         var divergence: Divergence?
     }
 
@@ -29,7 +41,7 @@ extension ConformanceCase {
     /// alternate one, and what `probe` shows on a copy of each terminal. The probe asks and prints whatever
     /// reveals the state a checkpoint can't show, such as the saved cursor or tab stops, in parts that
     /// each end with a visible checkpoint.
-    package func replays(probe: [[UInt8]]) -> [Replay] {
+    package func replays(probe: [[UInt8]]) -> Replays {
         // The live terminal after each step that acts on it, with what that step showed.
         var terminal = Terminal(size: Terminal.Size(columns: size[0], rows: size[1]), palette: thrushPalette)
         var live: [(step: Int, terminal: Terminal, shown: Checkpoint)] = []
@@ -40,7 +52,7 @@ extension ConformanceCase {
         }
         let end = Self.state(of: terminal, at: "end", probe: probe)
 
-        return live.indices.compactMap { position in
+        let replays = live.indices.compactMap { position -> Replay? in
             let point = live[position]
             switch steps[point.step] {
             case .write, .resize: break
@@ -52,24 +64,24 @@ extension ConformanceCase {
             let replies = resumed.write(bytes)
             // Turning focus reporting on reports focus, so the program hears the resumed client's focus.
             let report = point.terminal.encode(.focus(point.terminal.isFocused))
+            let state = Self.state(of: point.terminal, at: "replay", probe: probe)
             func divergence() -> Divergence? {
                 var differences = replies == report ? [] :
                     ["replies: live \(Checkpoint.printable(report)), resumed \(Checkpoint.printable(replies))"]
-                differences += Self.differences(Self.state(of: resumed, at: "replay", probe: probe),
-                                                from: Self.state(of: point.terminal, at: "replay", probe: probe))
+                differences += Self.differences(Self.state(of: resumed, at: "replay", probe: probe), from: state)
                 if !differences.isEmpty { return Divergence(at: "replay", differences: differences) }
                 for later in live[(position + 1)...] {
                     let replies = resumed.perform(steps[later.step])
                     let shown = Checkpoint(resumed, name: later.shown.name, includesHistory: false, replies: replies)
-                    if shown != later.shown {
-                        return Divergence(at: later.shown.name, differences: Self.differences([shown], from: [later.shown]))
-                    }
+                    let differences = shown == later.shown ? [] : Self.differences([shown], from: [later.shown])
+                    if !differences.isEmpty { return Divergence(at: later.shown.name, differences: differences) }
                 }
                 let atEnd = Self.differences(Self.state(of: resumed, at: "end", probe: probe), from: end)
                 return atEnd.isEmpty ? nil : Divergence(at: "end", differences: atEnd)
             }
-            return Replay(step: point.step, bytes: Data(bytes), divergence: divergence())
+            return Replay(step: point.step, bytes: Data(bytes), live: state[0], divergence: divergence())
         }
+        return Replays(replays: replays, shown: live.map(\.shown), end: end)
     }
 
     /// A terminal's full checkpoint, then the checkpoint each part of `probe` leaves on a copy.
@@ -82,9 +94,19 @@ extension ConformanceCase {
     }
 
     /// Each difference as `path: live …, resumed …`, after the name of the probe part that shows it.
+    ///
+    /// A replay gives a link without an id an id of its own, so its pieces stay one link, and a resumed link
+    /// can carry that id where the live one has none.
     package static func differences(_ resumed: [Checkpoint], from live: [Checkpoint]) -> [String] {
         zip(live, resumed).flatMap { live, resumed in
-            resumed.differences(from: live).map { difference in
+            var resumed = resumed
+            resumed.links = resumed.links?.map { link in
+                guard link.hasPrefix(Terminal.replayLinkIDPrefix), let end = link.firstIndex(of: ";"),
+                      link[link.index(link.startIndex, offsetBy: Terminal.replayLinkIDPrefix.count)..<end]
+                        .allSatisfy(\.isNumber) else { return link }
+                return String(link[end...])
+            }
+            return resumed.differences(from: live).map { difference in
                 let part = difference.checkpoint.hasPrefix("probe") ? "\(difference.checkpoint) " : ""
                 let (live, resumed) = excerpts(difference.reference, difference.thrush)
                 return "\(part)\(difference.path): live \(live), resumed \(resumed)"

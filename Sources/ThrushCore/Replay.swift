@@ -1,8 +1,12 @@
 // Describe a screen in the same VT bytes a program would use to draw it. The client
 // starts with a blank terminal of the same size. This path runs only when a reader resumes.
 extension Terminal {
+    /// A replay names a link without an id `thrush-replay-` and its number, so text that one opening spread
+    /// across the screen stays one link on the client.
+    package static let replayLinkIDPrefix = "thrush-replay-"
+
     package func replay() -> [UInt8] {
-        var writer = ReplayWriter(links: screen.links)
+        var writer = ReplayWriter(links: screen.links, openLink: pen.link)
         // A resumed client can keep the title and colors a program set through a reset, so the replay
         // always sets the title and restores the theme's colors before setting this program's.
         writer.output += "\u{1b}]2;" + title + "\u{7}"
@@ -44,7 +48,7 @@ extension Terminal {
             // mode with ASCII still active, unless a restored set is, then apply the controls.
             let row = buffer.visible[buffer.row]
             let printing = restoredSet ? characterSets.active : CharacterSet.ascii
-            if !writer.reprint(endingBefore: size.columns, in: row, insert: false, characterSet: printing) {
+            if !writer.reprint(endingBefore: size.columns, in: row, at: buffer.row, insert: false, characterSet: printing) {
                 writer.moveToPendingWrap(overBlank: row[size.columns - 1], row: buffer.row, columns: size.columns,
                                          isAlternate: screen.isAlternate)
             }
@@ -53,8 +57,8 @@ extension Terminal {
         if !restoredSet { writer.setCharacterSets(characterSets) }
         writer.setStyle(pen)
         if followsText {
-            writer.reprint(endingBefore: buffer.column, in: buffer.visible[buffer.row], insert: modes.insert,
-                           characterSet: characterSets.active)
+            writer.reprint(endingBefore: buffer.column, in: buffer.visible[buffer.row], at: buffer.row,
+                           insert: modes.insert, characterSet: characterSets.active)
             writer.setStyle(pen)
             // Without autowrap, a wide character that doesn't fit leaves the cursor on the last column, even
             // on a wide glyph's right half. Reprinting that glyph moves the client's cursor past it, and a
@@ -68,6 +72,7 @@ extension Terminal {
 
     private struct ReplayWriter {
         let links: Links
+        let openLink: UInt32
         var output = ""
         private var currentStyle = Style()
         private var originTop = 0
@@ -83,15 +88,24 @@ extension Terminal {
 
         mutating func saveInactiveAlternate(_ saved: SavedCursor, keyboard: KeyboardStack, size: Size) {
             guard saved.row != 0 || saved.column != 0 || saved.pen != .init() || saved.characterSet != .ascii
-                    || keyboard.count > 0 else { return }
+                    || keyboard.count > 0 || openLink != 0 else { return }
             output += csi + "?47h" + csi + "\(min(saved.row, size.rows - 1) + 1);\(min(saved.column, size.columns - 1) + 1)H"
             // The alternate screen is discarded on the way back, so a stand-in reaches the pending wrap.
             if saved.column >= size.columns { output += "x" }
-            setRendition(saved.pen)
-            designate(saved.characterSet, slot: 0)
-            output += escape + "7"
+            save(saved)
             push(keyboard)
             output += csi + "?47l"
+        }
+
+        /// A client restores only the colors and flags DECSC saved. It keeps the open link, underline style and
+        /// underline color only if one of them was set when it saved, and shows a plain underline otherwise.
+        /// So the program's open link is open for DECSC, unless the saved pen has a plain underline.
+        private mutating func save(_ saved: SavedCursor) {
+            var pen = saved.pen
+            if pen.underline != .single { pen.link = openLink }
+            setStyle(pen)
+            designate(saved.characterSet, slot: 0)
+            output += escape + "7"
             designate(.ascii, slot: 0)
         }
 
@@ -128,7 +142,7 @@ extension Terminal {
                     if row.isWrapped {
                         beginWrappedLine(after: previous, columns: columns)
                     } else {
-                        setRendition(.init())
+                        setStyle(.init())
                         output += "\r\n"
                     }
                 }
@@ -136,12 +150,10 @@ extension Terminal {
                 // A saved cursor can have scrolled into history. Save it while its row is visible.
                 if index == min(buffer.saved.row, count + rows.count - 1) {
                     let saved = buffer.saved
-                    let blank = saved.column < columns ? nil : printToPendingWrap(in: row, columns: columns)
+                    let blank = saved.column < columns ? nil
+                        : printToPendingWrap(in: row, at: min(index, rows.count - 1), columns: columns)
                     if saved.column < columns { output += csi + "\(saved.column + 1)G" }
-                    setRendition(saved.pen)
-                    designate(saved.characterSet, slot: 0)
-                    output += escape + "7"
-                    designate(.ascii, slot: 0)
+                    save(saved)
                     if let blank { erase(blank, columns: columns) }
                 }
                 previous = row
@@ -158,7 +170,7 @@ extension Terminal {
                 if buffer.tabs[columns] {
                     // DECSTBM homes the cursor, so the stop at the pending wrap is set from the first row.
                     output += csi + "H"
-                    let blank = printToPendingWrap(in: rows[0], columns: columns)
+                    let blank = printToPendingWrap(in: rows[0], at: 0, columns: columns)
                     output += escape + "H"
                     if let blank { erase(blank, columns: columns) }
                 }
@@ -181,7 +193,7 @@ extension Terminal {
                 repeat { column += 1 }
                 while column < columns && row[column].text.isEmpty && row[column].style == cell.style
                 if cell.style != .init() {
-                    setRendition(cell.style)
+                    setStyle(cell.style)
                     output += csi + "\(column - start)X"
                 }
                 if column < columns { output += csi + "\(column + 1)G" }
@@ -196,7 +208,7 @@ extension Terminal {
             let edge = row[columns - 1]
             if edge.text.isEmpty && edge.width != 0 {
                 output += csi + "\(columns)G"
-                setRendition(edge.style)
+                setStyle(edge.style)
                 output += "界"
             } else {
                 let start = edge.width == 0 && edge.text.isEmpty ? columns - 2 : columns - 1
@@ -205,10 +217,10 @@ extension Terminal {
                 setStyle(cell.style)
                 if cell.width == 0 { endTextRun() }
                 output += cell.text
-                setRendition(.init())
+                setStyle(.init())
                 output += "x"
             }
-            setRendition(.init())
+            setStyle(.init())
             output += "\r" + csi + "\(columns)X"
         }
 
@@ -227,14 +239,17 @@ extension Terminal {
 
         /// Prints the character that ends before `column` in the cursor's row again, in the client's active
         /// character set. Returns false over a blank, which has no character to print.
+        /// The client's cursor is on `index`, the row's place on its screen. CUP moves along it, since the
+        /// reference adds the top margin to the row for CHA in origin mode.
         @discardableResult
-        mutating func reprint(endingBefore column: Int, in row: Row, insert: Bool, characterSet: CharacterSet) -> Bool {
+        mutating func reprint(endingBefore column: Int, in row: Row, at index: Int, insert: Bool,
+                              characterSet: CharacterSet) -> Bool {
             guard column > 0 else { return false }
             var start = column - 1
             if row[start].width == 0 && row[start].text.isEmpty && start > 0 { start -= 1 }
             let cell = row[start]
             guard !cell.text.isEmpty else { return false }
-            output += csi + "\(start + 1)G"
+            output += csi + "\(index - originTop + 1);\(start + 1)H"
             if insert { output += csi + "\(max(1, cell.width))P" }
             setStyle(cell.style)
             if cell.width == 0 { endTextRun() }
@@ -246,8 +261,8 @@ extension Terminal {
 
         /// Prints the last character in `row` again, or a stand-in over a blank, so the cursor waits at the
         /// pending wrap for DECSC or HTS. Returns the blank under a stand-in, for `erase` to restore after.
-        private mutating func printToPendingWrap(in row: Row, columns: Int) -> Cell? {
-            if reprint(endingBefore: columns, in: row, insert: false, characterSet: .ascii) { return nil }
+        private mutating func printToPendingWrap(in row: Row, at index: Int, columns: Int) -> Cell? {
+            if reprint(endingBefore: columns, in: row, at: index, insert: false, characterSet: .ascii) { return nil }
             output += csi + "\(columns)Gx"
             return row[columns - 1]
         }
@@ -272,25 +287,17 @@ extension Terminal {
             output += csi + "1K"
         }
 
+        /// A client gives a link without an id a new number each time it opens, so the replay gives each such
+        /// link an id of its own, and text the link spans stays one link however often it reopens.
         mutating func setStyle(_ style: Style) {
-            guard currentStyle != style else { return }
-            setRendition(style)
-            guard currentStyle.link != style.link else { return }
-            currentStyle.link = style.link
-            let link = links[style.link]
-            output += escape + "]8;" + (link?.id.map { "id=" + $0 } ?? "") + ";" + (link?.uri ?? "") + escape + "\\"
-        }
-
-        /// Changes the rendition and keeps the open link. A client gives a link without an id a new
-        /// number each time it opens, so a link that wraps or passes the saved cursor or an erased cell
-        /// stays one link. Erasing never leaves a link in a cell.
-        private mutating func setRendition(_ style: Style) {
-            var style = style
-            style.link = currentStyle.link
-            guard currentStyle != style else { return }
-            output += csi
-            output += style.renditionParameters(from: currentStyle)
-            output += "m"
+            var rendition = style
+            rendition.link = currentStyle.link
+            if currentStyle != rendition { output += csi + style.renditionParameters(from: currentStyle) + "m" }
+            if currentStyle.link != style.link {
+                let link = links[style.link]
+                let id = link.map { $0.id ?? Terminal.replayLinkIDPrefix + String(style.link) }
+                output += escape + "]8;" + (id.map { "id=" + $0 } ?? "") + ";" + (link?.uri ?? "") + escape + "\\"
+            }
             currentStyle = style
         }
 

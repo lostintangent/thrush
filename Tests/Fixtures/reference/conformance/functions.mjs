@@ -610,6 +610,8 @@ const links = {
   'out of the alternate screen': `${CSI}?1049h${link()}ab${CSI}?1049l`,
 };
 for (const [variant, sequence] of Object.entries(links)) probe('OSC 8', variant, positions.middle, sequence, '*x');
+// A replay saves the cursor with the open link, so a client resumed before the link closes saves one too.
+probe('OSC 8', 'then DECSC, then closed and DECRC', positions.middle, `${ESC}7${link()}ab`, `${unlink}${ESC}8*`);
 probe('DECRC', 'after an underline style and color', positions.middle, `${CSI}4m${ESC}7${CSI}4:3;58;5;3m${ESC}8`, '*x');
 probe('DECALN', 'with an underline', positions.middle, `${CSI}4:3;58;5;3;53m${ESC}#8`);
 

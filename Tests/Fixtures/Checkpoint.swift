@@ -5,8 +5,8 @@ import ThrushCore
 ///
 /// The reference emulator and ThrushCore both report this shape, so a checkpoint passes when the two are equal.
 /// The tooling in `Tests/Fixtures/reference/conformance` reads the same fields from the reference.
-package struct Checkpoint: Decodable, Equatable, Sendable {
-    package struct Cursor: Decodable, Equatable, Sendable {
+package struct Checkpoint: Codable, Equatable, Sendable {
+    package struct Cursor: Codable, Equatable, Sendable {
         package var row: Int
         package var column: Int
         package var visible: Bool
@@ -14,7 +14,7 @@ package struct Checkpoint: Decodable, Equatable, Sendable {
         package var blink: Bool
     }
 
-    package struct Modes: Decodable, Equatable, Sendable {
+    package struct Modes: Codable, Equatable, Sendable {
         package var applicationCursorKeys: Bool
         package var applicationKeypad: Bool
         package var bracketedPaste: Bool
@@ -30,7 +30,7 @@ package struct Checkpoint: Decodable, Equatable, Sendable {
 
     /// One grid cell. Styles are space-separated attributes such as `fg=1 bold`, or empty for the default.
     /// `link=n` names the checkpoint's `n`th link.
-    package struct Cell: Decodable, Hashable, Sendable {
+    package struct Cell: Codable, Hashable, Sendable {
         package static let blank = Cell(text: "", width: 1, style: "")
 
         package var text: String
@@ -48,10 +48,17 @@ package struct Checkpoint: Decodable, Equatable, Sendable {
             self.init(text: try container.decode(String.self), width: try container.decode(Int.self),
                       style: try container.decode(String.self))
         }
+
+        package func encode(to encoder: any Encoder) throws {
+            var container = encoder.unkeyedContainer()
+            try container.encode(text)
+            try container.encode(width)
+            try container.encode(style)
+        }
     }
 
     /// A row without its trailing blank cells. `wrapped` means it continues the row above.
-    package struct Line: Decodable, Hashable, Sendable {
+    package struct Line: Codable, Hashable, Sendable {
         package var wrapped: Bool
         package var cells: [Cell]
 
@@ -81,7 +88,7 @@ package struct Checkpoint: Decodable, Equatable, Sendable {
         }
     }
 
-    package struct Screen: Decodable, Equatable, Sendable {
+    package struct Screen: Codable, Equatable, Sendable {
         /// Scrolled-off rows, oldest first. Absent when the checkpoint only records the visible grid.
         package var history: [Line]?
         package var visible: [Line]
@@ -108,7 +115,7 @@ package struct Checkpoint: Decodable, Equatable, Sendable {
     /// because its row kept a generation that named other cells. The reference never sets it.
     package var misdrawn: Misdrawn?
 
-    package struct Misdrawn: Decodable, Equatable, Sendable {
+    package struct Misdrawn: Codable, Equatable, Sendable {
         package var row: Int
         package var column: Int
         package var holds: Cell
