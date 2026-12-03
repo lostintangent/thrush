@@ -1,0 +1,1 @@
+../ThrushWasmView/main.swift

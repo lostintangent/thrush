@@ -4,8 +4,8 @@
 // The bytes each check expects come from the xterm and kitty keyboard protocols.
 
 import type { Browser, Page } from "playwright-core";
-import type { Terminal } from "../../src/index.ts";
-import type { TerminalView } from "../../src/web.ts";
+import type { Terminal } from "../../src/core.ts";
+import type { TerminalView } from "../../src/index.ts";
 
 declare global {
     interface Window {

@@ -105,14 +105,14 @@ Return `nil` from `read()` after the last output, and make `close()` release the
 
 ## Keep terminals on a JavaScript server
 
-A server keeps a terminal for each shell, so a client that attaches later sees the screen it missed. For Bun and Node 22 and later, each release attaches Thrush's emulator as `thrush-wasm.tgz`, a package named `thrush` with types and no dependencies. Its replay redraws the screen on any VT client, such as Thrush or xterm.js. Install it from a release's own URL, since your lockfile records the tarball's hash. Its module uses WebAssembly SIMD, so a browser that loads it needs Safari 16.4 or Chrome 91 or later.
+A server keeps a terminal for each shell, so a client that attaches later sees the screen it missed. For Bun and Node 22 and later, each release attaches Thrush's emulator as `thrush-wasm.tgz`, a package named `thrush` with types and no dependencies, and `thrush/core` holds the terminal a server keeps. Its replay redraws the screen on any VT client, such as Thrush or xterm.js. Install it from a release's own URL, since your lockfile records the tarball's hash. Its modules use WebAssembly SIMD, so a browser that loads one needs Safari 16.4 or Chrome 91 or later.
 
 ```sh
 bun add https://github.com/lostintangent/thrush/releases/download/v0.8.0/thrush-wasm.tgz
 ```
 
 ```ts
-import { Terminal } from "thrush";
+import { Terminal } from "thrush/core";
 
 const terminal = new Terminal(80, 24);
 
@@ -137,10 +137,10 @@ terminal.dispose();
 
 ## Show a terminal in a web page
 
-The same package draws a terminal in a browser with WebGL2. A `TerminalView` from `thrush/web` fills the element it's mounted in, and its module fetches `thrush.wasm` from beside it, so serve the package's files together. Without a theme, it follows the system's light and dark appearance. It draws with the system's monospaced font unless you pass `fontFamily`, since Thrush ships no font.
+The same package draws a terminal in a browser with WebGL2. A `TerminalView` from `thrush` fills the element it's mounted in, and its module fetches `thrush.wasm` from beside it, so serve the package's files together. Without a theme, it follows the system's light and dark appearance. It draws with the system's monospaced font unless you pass `fontFamily`, since Thrush ships no font.
 
 ```ts
-import { TerminalView } from "thrush/web";
+import { TerminalView } from "thrush";
 
 const view = new TerminalView({
     // Send what a person types and pastes, and the terminal's replies to the shell's queries, to the shell.

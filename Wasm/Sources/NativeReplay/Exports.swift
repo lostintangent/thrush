@@ -1,1 +1,1 @@
-../ThrushWasm/Exports.swift
+../ThrushWasmView/Exports.swift

@@ -1,11 +1,14 @@
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import base64 from "../out/package/module.js";
 
-// Checks that ThrushCore behaves and draws the same in WebAssembly as natively. NativeReplay links the
-// module's exports and makes the same calls this check makes on out/package/thrush.wasm, through every program
-// capture in the reference fixtures. After every step both must leave the same reply, replay, layout and
-// drawing, byte for byte. Each capture's drawings end with a staged scroll up through its history. Then it takes
+// Checks that ThrushCore behaves and draws the same in WebAssembly as natively. NativeReplay links both modules'
+// exports and makes the same calls this check makes on thrush.wasm, the view's module, and on the module
+// thrush/core carries in module.js, through every program capture in the reference fixtures. After every step
+// they must leave the same reply, replay, layout and drawing, byte for byte. Each module keeps its own terminal,
+// and both take each write and resize. The core's terminal has no view or theme, as a server's doesn't, and
+// replays. The view's draws, and its drawings end with a staged scroll up through its history. Then the view takes
 // keys, text and a paste, loses focus, draws in the light theme, regains focus and resets.
 // Usage: bun test/identity.mjs <path to NativeReplay>
 
@@ -22,34 +25,45 @@ const native = spawnSync(
 );
 if (native.status !== 0) throw new Error(`NativeReplay failed: ${native.error ?? native.stderr}`);
 
-let thrush;
-const wasi = {
-    random_get(pointer, length) {
-        crypto.getRandomValues(new Uint8Array(thrush.memory.buffer, pointer, length));
-        return 0;
-    },
+const instantiate = async (bytes) => {
+    let exports;
+    const wasi = {
+        random_get(pointer, length) {
+            crypto.getRandomValues(new Uint8Array(exports.memory.buffer, pointer, length));
+            return 0;
+        },
+    };
+    exports = (await WebAssembly.instantiate(bytes, { wasi_snapshot_preview1: wasi })).instance.exports;
+    exports._initialize();
+    return exports;
 };
-const module = readFileSync(new URL("../out/package/thrush.wasm", import.meta.url));
-thrush = (await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi })).instance.exports;
+const thrush = await instantiate(readFileSync(new URL("../out/package/thrush.wasm", import.meta.url)));
+const core = await instantiate(Buffer.from(base64, "base64"));
 
 let offset = 0;
 let steps = 0;
 let drawings = 0;
 const mismatches = [];
 let at = "";
-/** Compares the first `count` bytes or words of the output buffer with NativeReplay's next record, and returns the words. */
-const record = (count, words = false) => {
-    const length = count * (words ? 4 : 1);
-    // The first call that names the output buffer makes it, which can grow the memory and replace its buffer.
-    const start = thrush.thrush_output();
-    const bytes = new Uint8Array(thrush.memory.buffer, start, length).slice();
+/** NativeReplay's next record. */
+const next = () => {
     const recorded = offset + 4 <= native.stdout.length ? native.stdout.readUInt32LE(offset) : 0;
     const expected = native.stdout.subarray(offset + 4, offset + 4 + recorded);
     offset += 4 + expected.length;
     steps += 1;
+    return expected;
+};
+/** Compares the first `count` bytes or words of `module`'s output buffer with `expected`, and returns the words. */
+const check = (module, count, expected, words = false) => {
+    const length = count * (words ? 4 : 1);
+    // The first call that names the output buffer makes it, which can grow the memory and replace its buffer.
+    const start = module.thrush_output();
+    const bytes = new Uint8Array(module.memory.buffer, start, length).slice();
     if (!expected.equals(bytes) && mismatches.at(-1) !== at) mismatches.push(at);
     return new Uint32Array(bytes.buffer, 0, length >> 2);
 };
+/** Compares the view module's output buffer with NativeReplay's next record. */
+const record = (count, words = false) => check(thrush, count, next(), words);
 // The font numbers of a browser's 13-point monospaced font at 2×, which can't measure the underline.
 const font = [2, 13, 18 / 14, 12, 10, 7.8271484375, 12.3720703125, 6.8310546875, 9.4248046875, NaN, NaN, 1.0947265625];
 const layout = (terminal, width, height) => record(thrush.thrush_layout(terminal, width, height, 0, ...font), true);
@@ -108,6 +122,7 @@ const texts = [
 for (const capture of captures) {
     at = `${capture.path} before its events`;
     const terminal = thrush.thrush_new(capture.columns, capture.rows);
+    const server = core.thrush_new(capture.columns, capture.rows);
     // A terminal has no view to draw until its first layout.
     draw(terminal);
     let canvas = layout(terminal, 0, 0);
@@ -119,16 +134,23 @@ for (const capture of captures) {
         if (event.resize) {
             // The first layout finds the new grid's canvas, and the second lays the view out on it.
             thrush.thrush_resize(terminal, event.resize.columns, event.resize.rows);
+            core.thrush_resize(server, event.resize.columns, event.resize.rows);
             canvas = layout(terminal, canvas[2], canvas[3]);
             canvas = layout(terminal, canvas[2], canvas[3]);
         }
         if (event.bytes) {
             const bytes = Buffer.from(event.bytes, "base64");
-            const input = thrush.thrush_input(bytes.length);
-            new Uint8Array(thrush.memory.buffer, input, bytes.length).set(bytes);
-            record(thrush.thrush_write(terminal, bytes.length));
+            for (const [module, handle] of [
+                [thrush, terminal],
+                [core, server],
+            ]) {
+                // Making room can grow the memory, which replaces its buffer.
+                const input = module.thrush_input(bytes.length);
+                new Uint8Array(module.memory.buffer, input, bytes.length).set(bytes);
+                check(module, module.thrush_write(handle, bytes.length), next());
+            }
         }
-        record(thrush.thrush_replay(terminal));
+        check(core, core.thrush_replay(server), next());
         drawing = draw(terminal);
     });
     at = `${capture.path} scrolling its history`;
@@ -156,9 +178,10 @@ for (const capture of captures) {
     thrush.thrush_reset(terminal);
     draw(terminal);
     thrush.thrush_dispose(terminal);
+    core.thrush_dispose(server);
 }
 
-if (offset !== native.stdout.length) mismatches.push("NativeReplay took more steps than the Wasm module");
+if (offset !== native.stdout.length) mismatches.push("NativeReplay took more steps than the Wasm modules");
 console.log(`${steps} steps through ${captures.length} captures, ${drawings} of them drawings`);
 for (const mismatch of mismatches.slice(0, 20)) console.log(`differs from native: ${mismatch}`);
 process.exit(mismatches.length === 0 ? 0 : 1);

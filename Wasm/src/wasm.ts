@@ -1,0 +1,106 @@
+// ThrushCore's WebAssembly modules, whose exports Wasm/Sources/ThrushWasmView/Exports.swift documents. Bytes cross
+// through a module's memory: a call copies a chunk, a key, text or a theme into its input buffer, and reads a reply,
+// input for the program, a replay, a layout or a drawing from its output buffer.
+
+/** The exports both modules have. A handle names a terminal, and a count is bytes or 32-bit words. */
+export interface Exports {
+    readonly memory: WebAssembly.Memory;
+    _initialize(): void;
+    thrush_new(columns: number, rows: number): number;
+    thrush_dispose(handle: number): void;
+    thrush_input(count: number): number;
+    thrush_output(): number;
+    thrush_write(handle: number, count: number): number;
+    thrush_resize(handle: number, columns: number, rows: number): void;
+}
+
+/** The exports of the module `thrush/core` carries, for a server's terminals. */
+export interface CoreExports extends Exports {
+    thrush_replay(handle: number): number;
+}
+
+/** The exports of thrush.wasm, the module `thrush` loads for a browser's views. */
+export interface ViewExports extends Exports {
+    thrush_layout(
+        handle: number,
+        width: number,
+        height: number,
+        inset: number,
+        scale: number,
+        pointSize: number,
+        lineHeight: number,
+        paddingX: number,
+        paddingY: number,
+        advance: number,
+        ascent: number,
+        xHeight: number,
+        ascender: number,
+        underlinePosition: number,
+        underlineThickness: number,
+        boxStroke: number,
+    ): number;
+    thrush_theme(handle: number): number;
+    thrush_default_theme(dark: number): number;
+    thrush_draw(handle: number, focused: number, time: number, blinksCursor: number, reducesMotion: number): number;
+    thrush_next_draw(handle: number, time: number): number;
+    thrush_restart_cursor_blink(handle: number, time: number): number;
+    thrush_reset(handle: number): void;
+    thrush_reset_rows(handle: number): void;
+    thrush_scroll_to(handle: number, position: number): void;
+    thrush_resting(handle: number): number;
+    thrush_end_scroll(handle: number): void;
+    thrush_scroll_to_latest(handle: number): void;
+    thrush_key(handle: number, key: number, modifiers: number): number;
+    thrush_character_key(handle: number, scalar: number, modifiers: number): number;
+    thrush_text(handle: number, count: number, paste: number): number;
+    thrush_focus(handle: number, focused: number): number;
+}
+
+/** Starts an instance of a module. */
+export function start<T extends Exports>(module: WebAssembly.Module): T {
+    const wasi = {
+        // The one system call ThrushCore makes, to seed hashing.
+        random_get(pointer: number, length: number) {
+            crypto.getRandomValues(new Uint8Array(core.memory.buffer, pointer, length));
+            return 0;
+        },
+    };
+    const core = new WebAssembly.Instance(module, { wasi_snapshot_preview1: wasi }).exports as unknown as T;
+    core._initialize();
+    return core;
+}
+
+// Every terminal is a handle into one instance of a module, which shares its 4 GiB of memory among them. At
+// the largest size, a screen and history styled cell by cell hold about 150 MiB, and their replay briefly needs
+// about 550 MiB more.
+const largest = 2048;
+
+/** Throws unless a terminal can be `columns` by `rows`. */
+export function checkSize(columns: number, rows: number) {
+    const fits = (count: number) => Number.isInteger(count) && count >= 1 && count <= largest;
+    if (!fits(columns) || !fits(rows)) {
+        throw new RangeError(
+            `A terminal is 1 to ${largest} columns by 1 to ${largest} rows, not ${columns} by ${rows}.`,
+        );
+    }
+}
+
+/** Copies `bytes` into the input buffer. */
+export function input(core: Exports, bytes: Uint8Array) {
+    // Making room can grow the memory, which replaces its buffer.
+    const start = core.thrush_input(bytes.length);
+    new Uint8Array(core.memory.buffer, start, bytes.length).set(bytes);
+}
+
+/** A copy of the first `length` bytes of the output buffer. */
+export function output(core: Exports, length: number): Uint8Array {
+    // The first call that names the output buffer makes it, which can grow the memory too.
+    const start = core.thrush_output();
+    return new Uint8Array(core.memory.buffer, start, length).slice();
+}
+
+/** The first `count` words of the output buffer, in place, until the next call into the module. */
+export function words(core: Exports, count: number): Uint32Array {
+    const start = core.thrush_output();
+    return new Uint32Array(core.memory.buffer, start, count);
+}

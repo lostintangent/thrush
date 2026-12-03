@@ -2,9 +2,9 @@
 // pixel by pixel with the Mac view's, or with another browser's drawn the same way. run.ts serves this page and
 // calls `compare`.
 
-import { type Core, input, start, words } from "../../src/core.ts";
-import { css, macFont } from "../../src/web/font.ts";
-import { Renderer } from "../../src/web/renderer.ts";
+import { css, macFont } from "../../src/view/font.ts";
+import { Renderer } from "../../src/view/renderer.ts";
+import { input, start, type ViewExports, words } from "../../src/wasm.ts";
 
 interface Event {
     bytes?: string;
@@ -56,7 +56,7 @@ declare global {
 /** How far apart two pixels' channels can be before the pixels differ. */
 const tolerance = 48;
 
-let started: Promise<Core> | undefined;
+let started: Promise<ViewExports> | undefined;
 
 window.compare = async (share, comparison) => {
     const core = await (started ??= startCore());
@@ -128,12 +128,12 @@ window.compare = async (share, comparison) => {
 };
 
 /** Starts the core, and adds the Mac's font faces. */
-async function startCore(): Promise<Core> {
+async function startCore(): Promise<ViewExports> {
     // Safari reaches the Mac's font as ui-monospace, and other browsers reach it by its files.
     const faces = document.createElement("style");
     faces.textContent = await (await fetch("/font.css")).text();
     document.head.append(faces);
-    return start(await WebAssembly.compileStreaming(fetch("/package/thrush.wasm")));
+    return start<ViewExports>(await WebAssembly.compileStreaming(fetch("/package/thrush.wasm")));
 }
 
 interface Image {

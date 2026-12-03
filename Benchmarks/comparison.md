@@ -4,13 +4,13 @@ ThrushCore has to outrun the fastest emulator cores we can measure, doing the sa
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-Wasm/build.sh
+bun Wasm/build.ts
 python3 Benchmarks/comparison/run.py --wasm Wasm/out/package
 ```
 
 The runner needs Node and Bun, and uses the first Node on the PATH. It installs the [pinned reference](../Tests/Fixtures/reference/README.md), which supplies @xterm/headless. The first run downloads Zig and the libghostty-vt source release, checks both against pinned SHA-256 digests and builds the library into `.build/comparison/tools`. After that, a full run takes about 4 minutes on the reference machine. Pass `--workloads ascii,vim --rounds 1` for a quick check.
 
-`--wasm` takes the unpacked `thrush` package that [Wasm/build.sh](../Wasm/build.sh) writes, which needs the swift.org toolchain the script names. Build it from the source you measure. Without `--wasm`, the runner times the native cores and xterm alone.
+`--wasm` takes the unpacked `thrush` package that [Wasm/build.ts](../Wasm/build.ts) writes, which needs the swift.org toolchain the script names. Build it from the source you measure. Without `--wasm`, the runner times the native cores and xterm alone.
 
 ## Where Thrush stands
 
@@ -37,7 +37,7 @@ Every core receives the same bytes at the same grid size with a 1,000-row histor
 - **ThrushCore** at the recorded revision, built with `swift build -c release`. `ThrushBench --workload` feeds it a `Span` of each chunk.
 - **libghostty-vt 1.0.2**, built from its source release with Zig 0.17.1 and `-Doptimize=ReleaseFast`, then linked statically into `Benchmarks/comparison/ghostty.c`. The runner feeds bytes with `ghostty_terminal_vt_write` and reads the final screen through `ghostty_terminal_grid_ref`. It lifts the default scrollback byte cap so history is limited by rows alone, like the other cores.
 - **@xterm/headless 6.0.0** with @xterm/addon-unicode11 0.9.0 and Unicode 11 widths active, the [pinned reference](../Tests/Fixtures/reference/README.md). `Benchmarks/comparison/xterm.mjs` runs it under Node 24.11.1 and Bun 1.4.6, and each condition counts the faster runtime. It feeds bytes through `writeSync` on the terminal's core. The public `write` queues the same bytes and parses them in 12 ms slices between timers, so the synchronous call measures parsing and screen updates in the calling process.
-- **ThrushCore built for WebAssembly**, when the runner is given `--wasm`. [Wasm/build.sh](../Wasm/build.sh) builds the `thrush` package from the measured source with Embedded Swift and WebAssembly SIMD. `Benchmarks/comparison/wasm.mjs` runs it under the same Node and Bun as xterm and feeds each chunk to `Terminal.write`, which copies it into the module's memory and parses it there.
+- **ThrushCore built for WebAssembly**, when the runner is given `--wasm`. [Wasm/build.ts](../Wasm/build.ts) builds the `thrush` package from the measured source with Embedded Swift and WebAssembly SIMD. `Benchmarks/comparison/wasm.mjs` loads `thrush/core`, the `Terminal` a server keeps, whose module leaves out the browser view's exports. It runs it under the same Node and Bun as xterm and feeds each chunk to `Terminal.write`, which copies it into the module's memory and parses it there.
 
 ### Timing
 
@@ -100,7 +100,7 @@ Recorded December 3, 2026 at 07:24 UTC on an Apple M1 Max with 10 cores, macOS 2
 
 ## WebAssembly
 
-The same run timed ThrushCore built for WebAssembly from the measured source, a 323,248-byte module, in V8 under Node 24.11.1 and in JavaScriptCore under Bun 1.4.6. Node ÷ xterm and Bun ÷ xterm divide the module's throughput by xterm's in the same runtime, since a JavaScript server runs in one. Native ÷ Node and Native ÷ Bun divide native ThrushCore's throughput by the module's, which shows what running as WebAssembly costs.
+The same run timed ThrushCore built for WebAssembly from the measured source, a 323,248-byte module, in V8 under Node 24.11.1 and in JavaScriptCore under Bun 1.4.6. The package had one module then, which also held the browser view's exports. The runner now loads `thrush/core`'s module, which leaves them out. Node ÷ xterm and Bun ÷ xterm divide the module's throughput by xterm's in the same runtime, since a JavaScript server runs in one. Native ÷ Node and Native ÷ Bun divide native ThrushCore's throughput by the module's, which shows what running as WebAssembly costs.
 
 | Workload | Grid | Node MiB/s | Bun MiB/s | Node ÷ xterm | Bun ÷ xterm | Native ÷ Node | Native ÷ Bun |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -129,7 +129,7 @@ The same run timed ThrushCore built for WebAssembly from the measured source, a 
 
 ## Size
 
-A web app downloads the `thrush` package, so its size stands beside xterm.js with the addons a web terminal uses. [Wasm/build.sh](../Wasm/build.sh) built the package from [source 325ea86](https://github.com/lostintangent/thrush/commit/325ea8664f4a7ed74aa24dd56378adea8c92abaa). Bun 1.4.6 bundled each package with `bun build --minify`, from an entry that imports its classes, and minified xterm's style sheet. `gzip -9` and `brotli -q 11` compressed each file. xterm.js is at the versions Toy Box's web client pins: @xterm/xterm 6.1.0-beta.339, @xterm/addon-fit 0.12.0-beta.335, @xterm/addon-unicode11 0.10.0-beta.333 and @xterm/addon-webgl 0.20.0-beta.332. Sizes are in bytes.
+A web app downloads the `thrush` package, so its size stands beside xterm.js with the addons a web terminal uses. [Wasm/build.sh](https://github.com/lostintangent/thrush/blob/325ea8664f4a7ed74aa24dd56378adea8c92abaa/Wasm/build.sh) built the package from [source 325ea86](https://github.com/lostintangent/thrush/commit/325ea8664f4a7ed74aa24dd56378adea8c92abaa). Bun 1.4.6 bundled each package with `bun build --minify`, from an entry that imports its classes, and minified xterm's style sheet. `gzip -9` and `brotli -q 11` compressed each file. xterm.js is at the versions Toy Box's web client pins: @xterm/xterm 6.1.0-beta.339, @xterm/addon-fit 0.12.0-beta.335, @xterm/addon-unicode11 0.10.0-beta.333 and @xterm/addon-webgl 0.20.0-beta.332. Sizes are in bytes.
 
 | File | Size | gzip | Brotli |
 | --- | ---: | ---: | ---: |
@@ -143,7 +143,7 @@ A web app downloads the `thrush` package, so its size stands beside xterm.js wit
 - **The module is 14% smaller than xterm.js with its addons and style sheet**, at 134,106 bytes gzipped against 155,960. It holds the whole core, from parsing to the rows of glyphs a view draws. The package doesn't draw in a browser yet, so nothing in it matches the WebGL addon, which is 44% of xterm's bundle.
 - **The package carries the module as base64** in `module.js`, so making a terminal fetches nothing. Base64 compresses worse than the bytes it encodes, so the bundle is 35% larger than the module gzipped, and 16% larger than xterm.js with its addons and style sheet.
 
-Each part below is how much smaller the module gets when `Wasm/Sources/ThrushWasm/Exports.swift` leaves out the exports only that part serves. Leaving out the drawing exports measures the viewport and drawing, and then leaving out `thrush_replay` measures replay. A module with one empty export measures the Swift runtime and allocator, and writing is the rest.
+Each part below is how much smaller the module gets when `Wasm/Sources/ThrushWasmView/Exports.swift` leaves out the exports only that part serves. Leaving out the drawing exports measures the viewport and drawing, and then leaving out `thrush_replay` measures replay. A module with one empty export measures the Swift runtime and allocator, and writing is the rest.
 
 | Part | Size | gzip |
 | --- | ---: | ---: |

@@ -1,7 +1,7 @@
 import Foundation
 
-// The native side of test/identity.mjs. It links the module's Exports.swift and makes the same calls the
-// check makes on the WebAssembly module, through each capture named on the command line. After each call
+// The native side of test/identity.mjs. It links the modules' Exports.swift and makes the same calls the
+// check makes on the WebAssembly modules, through each capture named on the command line. After each call
 // that leaves something in the output buffer, it prints those bytes after their length as a little-endian
 // UInt32.
 
@@ -68,6 +68,8 @@ let texts: [(String, Bool)] = [("hello", false), ("é🐦", false), ("one\ntwo\r
 for path in CommandLine.arguments.dropFirst() {
     let capture = try JSONDecoder().decode(Capture.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
     let terminal = newTerminal(columns: capture.columns, rows: capture.rows)
+    // The core's module keeps its own terminal, with no view or theme, as a server does.
+    let server = newTerminal(columns: capture.columns, rows: capture.rows)
     // A terminal has no view to draw until its first layout.
     draw(terminal)
     // The canvas fits the terminal's grid, as the browser's view fits the grid to its canvas.
@@ -79,15 +81,18 @@ for path in CommandLine.arguments.dropFirst() {
         if let size = event.resize {
             // The first layout finds the new grid's canvas, and the second lays the view out on it.
             resize(handle: terminal, columns: size.columns, rows: size.rows)
+            resize(handle: server, columns: size.columns, rows: size.rows)
             canvas = layout(terminal, canvas[2], canvas[3])
             canvas = layout(terminal, canvas[2], canvas[3])
         }
         if let bytes = event.bytes {
             let chunk = [UInt8](bytes)
-            inputBuffer(count: Int32(chunk.count)).update(from: chunk, count: chunk.count)
-            record(write(handle: terminal, count: Int32(chunk.count)))
+            for handle in [terminal, server] {
+                inputBuffer(count: Int32(chunk.count)).update(from: chunk, count: chunk.count)
+                record(write(handle: handle, count: Int32(chunk.count)))
+            }
         }
-        record(replay(handle: terminal))
+        record(replay(handle: server))
         drawing = draw(terminal)
     }
     // Scrolls up through history to its top in steps that land between rows, then goes back to the latest.
@@ -114,5 +119,6 @@ for path in CommandLine.arguments.dropFirst() {
     reset(handle: terminal)
     draw(terminal)
     dispose(handle: terminal)
+    dispose(handle: server)
 }
 FileHandle.standardOutput.write(Data(printed))

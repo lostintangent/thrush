@@ -7,7 +7,7 @@ reports its final screen, and the report lists every core whose visible text, cu
 screen or history differs from @xterm/headless under Node.
 
 With --wasm, ThrushCore built for WebAssembly runs the same workloads under Node and Bun beside
-xterm, through the thrush package that Wasm/build.sh writes. It has to end on native ThrushCore's
+xterm, through the thrush package that Wasm/build.ts writes. It has to end on native ThrushCore's
 replay, byte for byte.
 
 Usage: python3 Benchmarks/comparison/run.py [--rounds 5] [--wasm Wasm/out/package]
@@ -137,8 +137,8 @@ def build(tools, wasm):
         "xterm-bun": [bun, *xterm],
     }
     if wasm:
-        if not (wasm / "index.js").exists():
-            raise SystemExit(f"{wasm} isn't an unpacked thrush package. Wasm/build.sh writes one to Wasm/out/package.")
+        if not (wasm / "core.js").exists():
+            raise SystemExit(f"{wasm} isn't an unpacked thrush package. Wasm/build.ts writes one to Wasm/out/package.")
         commands["wasm-node"] = [node, str(HERE / "wasm.mjs"), str(wasm)]
         commands["wasm-bun"] = [bun, str(HERE / "wasm.mjs"), str(wasm)]
     return commands, out
@@ -337,7 +337,7 @@ def main():
             "xterm": {"packages": {name: version for name, version in json.loads(
                           (REFERENCE / "package.json").read_text())["dependencies"].items() if name != "@xterm/xterm"},
                       "runtimes": {core: runtimes[core] for core in CORES if core in runtimes}, "unicode": "11"},
-            **({"wasm": {"package": str(wasm), "build": "Wasm/build.sh",
+            **({"wasm": {"package": str(wasm), "build": "Wasm/build.ts",
                          "runtimes": {core: runtimes[core] for core in WASM_CORES}}} if wasm else {}),
         },
         "workloads": [{key: value for key, value in workload.items() if key != "path"} for workload in inputs],

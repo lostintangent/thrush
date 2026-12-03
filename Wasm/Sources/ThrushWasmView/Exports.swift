@@ -3,11 +3,17 @@ import ThrushCore
 // The JavaScript classes reach each terminal by its handle and pass bytes through linear memory. A call copies
 // a chunk, a key, text or a theme into the input buffer, and reads a reply, input for the program, a replay, a
 // layout or a drawing from the output buffer. Each buffer stays put until the next call that names it, which may
-// move it to grow. NativeReplay links this file too, so the identity check runs these same calls natively.
+// move it to grow.
+//
+// Two modules compile this file. ThrushWasmView sets VIEW for the exports a browser's views call, and
+// ThrushWasmCore sets CORE for replay, which only a server's terminals call. NativeReplay sets both, so the
+// identity check runs these same calls natively.
 
 nonisolated(unsafe) private var terminals: [Terminal?] = []
+#if VIEW
 /// What a browser's view keeps beside each terminal it shows.
 nonisolated(unsafe) private var views: [View?] = []
+#endif
 nonisolated(unsafe) private var input = Bytes()
 nonisolated(unsafe) private var output = Bytes()
 
@@ -20,14 +26,18 @@ func newTerminal(columns: Int32, rows: Int32) -> Int32 {
         return Int32(free)
     }
     terminals.append(terminal)
+    #if VIEW
     views.append(nil)
+    #endif
     return Int32(terminals.count - 1)
 }
 
 @_expose(wasm, "thrush_dispose")
 func dispose(handle: Int32) {
     terminals[Int(handle)] = nil
+    #if VIEW
     views[Int(handle)] = nil
+    #endif
 }
 
 /// The input buffer, with room for at least `count` bytes.
@@ -49,18 +59,21 @@ func resize(handle: Int32, columns: Int32, rows: Int32) {
     terminals[Int(handle)]!.resize(to: .init(columns: Int(columns), rows: Int(rows)))
 }
 
+@_expose(wasm, "thrush_output")
+func outputBuffer() -> UnsafeMutablePointer<UInt8> {
+    output.base
+}
+
+#if CORE
 /// Leaves the bytes that redraw this terminal on a blank one in the output buffer, and returns
 /// their length.
 @_expose(wasm, "thrush_replay")
 func replay(handle: Int32) -> Int32 {
     output.store(terminals[Int(handle)]!.replay())
 }
+#endif
 
-@_expose(wasm, "thrush_output")
-func outputBuffer() -> UnsafeMutablePointer<UInt8> {
-    output.base
-}
-
+#if VIEW
 // MARK: Input
 
 // Each encodes what a person does under the modes the program set, leaves the bytes for the program in the output
@@ -377,6 +390,7 @@ private final class View {
         return words
     }
 }
+#endif
 
 private struct Bytes {
     private(set) var base = UnsafeMutablePointer<UInt8>.allocate(capacity: 1 << 16)

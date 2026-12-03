@@ -1,6 +1,6 @@
-// Feeds one comparison workload to the thrush package, ThrushCore built for WebAssembly, through its
-// Terminal.write, and reports pass times and the final replay's SHA-256, which run.py checks against
-// native ThrushCore's.
+// Feeds one comparison workload to the thrush package, ThrushCore built for WebAssembly, through thrush/core's
+// Terminal.write, which runs the module a JavaScript server runs, and reports pass times and the final replay's
+// SHA-256, which run.py checks against native ThrushCore's.
 // Usage: bun|node wasm.mjs PACKAGE WORKLOAD COLUMNS ROWS CHUNK WARMUPS PASSES HISTORY
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 const [directory, workload, ...numbers] = process.argv.slice(2);
 const [columns, rows, chunk, warmups, passes, history] = numbers.map(Number);
 if (history !== 1000) throw new Error('ThrushCore keeps 1000 history rows');
-const { Terminal } = await import(pathToFileURL(join(directory, 'index.js')).href);
+const { Terminal } = await import(pathToFileURL(join(directory, 'core.js')).href);
 const bytes = new Uint8Array(readFileSync(workload));
 const chunks = [];
 for (let offset = 0; offset < bytes.length; offset += chunk) chunks.push(bytes.subarray(offset, offset + chunk));

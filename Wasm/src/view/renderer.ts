@@ -2,7 +2,7 @@
 // row as quads, and this uploads them as they come, keeps a row's buffer while the core keeps the row, and draws
 // each row at its top with the same shader.
 
-import { type Core, words } from "../core.ts";
+import { type ViewExports, words } from "../wasm.ts";
 import { GlyphAtlas } from "./atlas.ts";
 import { css, type Font, measure } from "./font.ts";
 
@@ -118,7 +118,7 @@ export class Renderer {
 
     /** The renderer measures the font as it is now, and again when `remeasure` says its faces have loaded. */
     constructor(
-        private readonly core: Core,
+        private readonly core: ViewExports,
         private readonly handle: number,
         readonly canvas: HTMLCanvasElement,
         private readonly font: Font,

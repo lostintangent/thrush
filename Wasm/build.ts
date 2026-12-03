@@ -1,0 +1,79 @@
+// Builds out/thrush-wasm.tgz, the thrush package: ThrushCore in Embedded Swift for WebAssembly, behind the TypeScript
+// in src, which Bun bundles. Run it with `bun build.ts`. It needs the swift.org Swift 6.4.2 toolchain with its Wasm SDK
+// and binaryen's wasm-opt. SWIFT names that toolchain's swift when another comes first on the PATH, as Xcode's does,
+// and SWIFT_SDKS the directory its SDKs are in when it isn't the default. VERSION sets the package's version, which a
+// release takes from its tag.
+import { $ } from "bun";
+import { mkdirSync, rmSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+
+process.chdir(import.meta.dir);
+const swift = process.env.SWIFT ?? "swift";
+const sdks = process.env.SWIFT_SDKS ? ["--swift-sdks-path", process.env.SWIFT_SDKS] : [];
+const version = process.env.VERSION ?? "0.0.0";
+if (!/Swift version 6\.4\.2 /.test(await $`${swift} --version 2>&1`.nothrow().text())) {
+    console.error("Build the thrush package with the swift.org Swift 6.4.2 toolchain, setting SWIFT to its swift.");
+    process.exit(1);
+}
+
+// Two modules compile the same exports. thrush.wasm has the view's, and the module thrush/core carries has replay.
+// simd128 lets LLVM vectorize the core's loops, such as writing a run of ASCII into a row and moving cells when the
+// screen scrolls, which speeds the core up by as much as 1.6×. It needs Safari 16.4 or later.
+const products = { ThrushWasmView: "out/package/thrush.wasm", ThrushWasmCore: "out/core.wasm" };
+for (const product of Object.keys(products)) {
+    await $`${swift} build -c release --product ${product} --swift-sdk swift-6.4.2-RELEASE_wasm-embedded ${sdks} \
+        --scratch-path .build/wasm -Xswiftc -Xcc -Xswiftc -msimd128`;
+}
+rmSync("out", { recursive: true, force: true });
+mkdirSync("out/package", { recursive: true });
+const features = ["bulk-memory", "sign-ext", "mutable-globals", "nontrapping-float-to-int", "simd"];
+for (const [product, output] of Object.entries(products)) {
+    await $`wasm-opt -Oz --strip-debug --strip-producers ${features.map((feature) => `--enable-${feature}`)} \
+        .build/wasm/release/${product}.wasm -o ${output}`;
+}
+
+// thrush's views compile thrush.wasm while it downloads. thrush/core's Terminal class carries its module as base64,
+// so it starts without awaiting a fetch, and a server compiled with Bun reads no file to start it.
+const core = Buffer.from(await Bun.file("out/core.wasm").bytes()).toString("base64");
+await Bun.write(
+    "out/package/module.js",
+    `// ThrushCore built for WebAssembly, written by Wasm/build.ts.\nexport default "${core}";\n`,
+);
+await $`${process.execPath} install --frozen-lockfile --silent`;
+// Writing declarations type-checks the sources too, and they keep the doc comments minifying drops.
+await Bun.build({
+    entrypoints: ["src/index.ts", "src/core.ts"],
+    outdir: "out/package",
+    target: "browser",
+    format: "esm",
+    external: ["*/module.js"],
+    minify: true,
+    dts: true,
+});
+await Bun.write("out/package/LICENSE", Bun.file("../LICENSE"));
+const manifest = await Bun.file("package.json").json();
+delete manifest.devDependencies;
+await Bun.write("out/package/package.json", JSON.stringify({ ...manifest, version }, null, 4) + "\n");
+await $`tar -czf out/thrush-wasm.tgz -C out package`;
+
+const size = (path: string) => Bun.file(path).size;
+console.log(
+    `thrush ${version}: view module ${size("out/package/thrush.wasm")} bytes,`,
+    `core module ${size("out/core.wasm")} bytes, package ${size("out/thrush-wasm.tgz")} bytes`,
+);
+
+// Everything a page loads to show a terminal must gzip to at most 160 KB, what xterm.js and the addons Thrush
+// replaces gzip to, so a build that loads more fails.
+const budget = 160_000;
+const pages = { thrush: ["thrush.wasm", "index.js"] };
+for (const [entry, files] of Object.entries(pages)) {
+    let gzipped = 0;
+    for (const file of files) gzipped += gzipSync(await Bun.file(`out/package/${file}`).bytes(), { level: 9 }).length;
+    if (gzipped > budget) {
+        console.error(
+            `A page that imports ${entry} loads ${gzipped} bytes gzipped, more than its budget of ${budget}.`,
+        );
+        process.exit(1);
+    }
+    console.log(`A page that imports ${entry} loads ${gzipped} bytes gzipped, within its budget of ${budget}.`);
+}
