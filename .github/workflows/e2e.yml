@@ -126,9 +126,11 @@ jobs:
             sleep 3
           done
           echo "::warning title=Simulator runtimes::The runtimes registered twice were still being torn down after three minutes."
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          bun-version: 1.4.5
+          node-version: 22
+      - name: Install Bun
+        run: npm install --global "bun@$(cat .bun-version)"
       - name: Install the programs the test drives
         run: |
           case "$TEST" in
