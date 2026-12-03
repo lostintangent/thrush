@@ -39,7 +39,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       first: ${{ steps.plan.outputs.first }}
-      tests: ${{ steps.plan.outputs.tests }}
+      phone: ${{ steps.plan.outputs.phone }}
+      mac: ${{ steps.plan.outputs.mac }}
     steps:
       - id: plan
         env:
@@ -76,8 +77,9 @@ jobs:
             "iphone cursor-spinners": 30, "mac voiceover": 20, "mac window-lifecycle": 15, "mac program-colors": 15,
             "mac spinners": 10, "mac text-blink": 10, "mac appearance-reports": 10, "mac links": 10,
             "mac benchmark": 10, "live mac": 10}
-          # The longest tests, which ask for runners before the rest, so a release with five runners ends soon after
-          # its longest test does rather than starting it last.
+          # The longest tests, which ask for runners first. The other phone tests ask next and the Mac tests, which take
+          # a third as long, ask last, so a release waiting on busy runners ends soon after its longest test does
+          # rather than starting a phone test last.
           FIRST: '["iphone interactions", "iphone text-blink", "iphone links", "live simulator"]'
         run: |
           if [[ "$TEST" == release ]]; then TEST=$RELEASE; fi
@@ -85,9 +87,11 @@ jobs:
             ([splits(" +")][0:2] | join(" ")) as $test | {command: .,
             name: (gsub("--"; "") | gsub(" +"; " ") | sub("^iphone"; "iPhone") | sub("^mac"; "Mac") | sub("^live"; "Live")),
             artifact: (gsub("--"; "") | gsub(" +"; "-")),
-            minutes: ($minutes[$test] // 40), first: ($first | index($test) != null)}' <<< "$TEST" | jq -cs .)
-          echo "first=$(jq -c 'map(select(.first))' <<< "$tests")" >> "$GITHUB_OUTPUT"
-          echo "tests=$(jq -c 'map(select(.first | not))' <<< "$tests")" >> "$GITHUB_OUTPUT"
+            minutes: ($minutes[$test] // 40), first: ($first | index($test) != null),
+            phone: test("^(iphone|live simulator)")}' <<< "$TEST" | jq -cs .)
+          { echo "first=$(jq -c 'map(select(.first))' <<< "$tests")"
+            echo "phone=$(jq -c 'map(select(.phone and (.first | not)))' <<< "$tests")"
+            echo "mac=$(jq -c 'map(select((.phone or .first) | not))' <<< "$tests")"; } >> "$GITHUB_OUTPUT"
 
   first:
     needs: plan
@@ -112,7 +116,7 @@ jobs:
       # tears the copies down, and SimLaunchHost, which runs every booted phone, can crash unloading them (Apple's
       # 191574717). Deleting the copies first lets that teardown finish before a phone boots. iOS runtimes stay.
       - name: Remove the simulator runtimes registered twice
-        if: startsWith(matrix.command, 'iphone') || startsWith(matrix.command, 'live simulator')
+        if: matrix.phone
         continue-on-error: true
         timeout-minutes: 5
         run: |
@@ -145,7 +149,7 @@ jobs:
       # A test that runs out of time leaves its phone booted, which slows the upload and can hold the runner
       # long after the job ends.
       - name: Shut down any phone the test left running
-        if: always() && (startsWith(matrix.command, 'iphone') || startsWith(matrix.command, 'live simulator'))
+        if: always() && matrix.phone
         timeout-minutes: 5
         run: xcrun simctl shutdown all
       - name: Name recorded timings and the simulator's retries
@@ -174,23 +178,45 @@ jobs:
           compression-level: 0
           retention-days: 7
 
-  # Hosted runners take queued jobs in turn, so the first tests' half-minute head start puts them first in line.
-  stagger:
+  # Hosted runners take a run's queued jobs in the order it asked for them, so each half-minute wait puts the tests
+  # before it first in line.
+  stagger-phone:
     needs: plan
-    if: needs.plan.outputs.first != '[]' && needs.plan.outputs.tests != '[]'
+    if: needs.plan.outputs.first != '[]' && (needs.plan.outputs.phone != '[]' || needs.plan.outputs.mac != '[]')
     runs-on: ubuntu-latest
     steps:
       - run: sleep 30
 
-  test:
-    needs: [plan, stagger]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.tests != '[]' }}
+  phone:
+    needs: [plan, stagger-phone]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.phone != '[]' }}
     name: ${{ matrix.name }}
     runs-on: xcode-27
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.tests) }}
+        include: ${{ fromJSON(needs.plan.outputs.phone) }}
+    env: *env
+    steps: *steps
+
+  # Skipped when no phone tests ask for runners, so the Mac tests ask right after the first tests or at once.
+  stagger-mac:
+    needs: [plan, stagger-phone]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.phone != '[]' && needs.plan.outputs.mac != '[]' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: sleep 30
+
+  mac:
+    needs: [plan, stagger-mac]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.mac != '[]' }}
+    name: ${{ matrix.name }}
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.mac) }}
     env: *env
     steps: *steps

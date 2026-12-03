@@ -154,7 +154,7 @@ The Codex check records the view's OSC 11 reply, the CLI's truecolor background 
 
 ## Before a release
 
-Dispatch the E2E workflow with no input to run every release test, each on its own hosted runner. Together they cover every visible surface on both platforms in both appearances. The longest tests, iPhone `interactions`, `text-blink` and `links` and the live simulator workflows, ask for runners half a minute before the rest, so the run ends soon after its longest test.
+Dispatch the E2E workflow with no input to run every release test, each on its own hosted runner. Together they cover every visible surface on both platforms in both appearances. The longest tests, iPhone `interactions`, `text-blink` and `links` and the live simulator workflows, ask for runners first. The other iPhone tests ask half a minute later and the Mac tests, which take a third as long, half a minute after that. A hosted runner takes a run's tests in the order they asked, so a run waiting on busy runners ends soon after its longest test rather than starting an iPhone test last.
 
 - On iPhone, `rendering`, `interactions`, `links`, `cursor-spinners`, `program-colors`, `text-blink`, `under-bars` and `benchmark`.
 - On Mac, `spinners`, `text-blink`, `program-colors`, `appearance-reports`, `links`, `voiceover` and `benchmark`.
