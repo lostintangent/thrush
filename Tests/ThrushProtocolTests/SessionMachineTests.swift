@@ -69,7 +69,7 @@ struct SessionMachineTests {
         #expect(session(.dropped(attachment: 5, code: 1006)) == [.wait(milliseconds: 250, attachment: 6), .state(.waiting)])
     }
 
-    @Test func waitsNoLongerThanFourSecondsToRetry() {
+    @Test func waitsAtMostFourSecondsAndStartsOverWhenShownAgain() {
         var session = Session.live()
         var waits: [Int] = []
         for attachment in stride(from: 1, through: 11, by: 2) {
@@ -79,6 +79,11 @@ struct SessionMachineTests {
             _ = session(.retry(attachment: attachment + 1))
         }
         #expect(waits == [250, 500, 1_000, 2_000, 4_000, 4_000])
+        // A person who comes back doesn't wait out the delay from before they left.
+        #expect(session(.dropped(attachment: 13, code: 1006)) == [.wait(milliseconds: 4_000, attachment: 14), .state(.waiting)])
+        #expect(session(.hide) == [.state(.idle)])
+        #expect(session(.show(reclaim: false)) == [.connect(attachment: 16, size(80, 24)), .state(.connecting)])
+        #expect(session(.dropped(attachment: 16, code: 1006)) == [.wait(milliseconds: 250, attachment: 17), .state(.waiting)])
     }
 
     @Test func typingWhileWaitingConnectsAtOnce() {
@@ -97,6 +102,15 @@ struct SessionMachineTests {
         #expect(session(.fit(size(90, 30))) == [])
         #expect(session(.binary(attachment: 1)) == [.prepareReplay(size(80, 24)), .write, .sendResize(size(90, 30))])
         #expect(session(.binary(attachment: 1)) == [.write])
+
+        // A catch-up the socket dropped before doesn't hold back the next socket's fits.
+        var dropped = Session.live()
+        _ = dropped(.ready(attachment: 1, resumed: true))
+        _ = dropped(.dropped(attachment: 1, code: 1006))
+        _ = dropped(.retry(attachment: 2))
+        _ = dropped(.ready(attachment: 3, resumed: true))
+        #expect(dropped(.binary(attachment: 3)) == [.prepareReplay(size(80, 24)), .write, .report, .state(.live)])
+        #expect(dropped(.fit(size(90, 30))) == [.sendResize(size(90, 30))])
     }
 
     @Test func staysDisplacedUntilAPersonReclaims() {
