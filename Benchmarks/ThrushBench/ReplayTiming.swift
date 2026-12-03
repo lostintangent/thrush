@@ -1,4 +1,3 @@
-import Darwin
 import Dispatch
 import ThrushCore
 import ThrushFixtures
@@ -100,14 +99,5 @@ struct ReplayTiming: Encodable {
             output += "\r\n"
         }
         return Array((output + "thrush$ ").utf8)
-    }
-
-    /// The instructions this process has retired, or nil where the processor doesn't count them.
-    private static func instructionsRetired() -> UInt64? {
-        var usage = rusage_info_v4()
-        let result = withUnsafeMutablePointer(to: &usage) {
-            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
-        }
-        return result == 0 && usage.ri_instructions > 0 ? usage.ri_instructions : nil
     }
 }

@@ -43,12 +43,16 @@ extension GridMetrics {
         }
         var digit = glyph("0")
         var letter = glyph("l")
+        var bar: UniChar = 0x2502
+        var stem: CGGlyph = 0
         self.init(scale: scale, pointSize: size, lineHeight: Self.lineHeightMultiple, padding: padding,
                   advance: CTFontGetAdvancesForGlyphs(font, .horizontal, &digit, nil, 1),
                   ascent: CTFontGetAscent(font), xHeight: CTFontGetXHeight(font),
                   ascender: CTFontGetBoundingRectsForGlyphs(font, .horizontal, &letter, nil, 1).maxY,
                   underline: (position: Double(CTFontGetUnderlinePosition(font)),
-                              thickness: Double(CTFontGetUnderlineThickness(font))))
+                              thickness: Double(CTFontGetUnderlineThickness(font))),
+                  boxStroke: CTFontGetGlyphsForCharacters(font, &bar, &stem, 1)
+                      ? CTFontGetBoundingRectsForGlyphs(font, .horizontal, &stem, nil, 1).width : nil)
     }
 
     static func font(ofSize size: CGFloat) -> CTFont {

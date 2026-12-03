@@ -5,5 +5,5 @@ Every benchmark checks what it measured. Recording benchmarks compare each check
 | Report | Command | What it measures |
 | --- | --- | --- |
 | [Comparison](comparison.md) | `python3 Benchmarks/comparison/run.py --wasm Wasm/out/package` | Nine 1 MiB recorded and synthetic workloads through ThrushCore, libghostty-vt 1.0.2 and @xterm/headless 6.0.0 at two grids, and through ThrushCore built for WebAssembly under Node and Bun, with screen checks and allocations, plus a profile from a hosted Mac |
-| [Headless recordings](headless.md) | `swift run -c release ThrushBench` | Sustained ASCII, recorded shell, Vim and Codex output, bounded queues, resize and replay |
+| [Headless recordings](headless.md) | `swift run -c release ThrushBench` | Sustained ASCII, recorded shell, Vim and Codex output, bounded queues, resize, replay and a styled screen's drawing |
 | [Packaged app](app.md) | `scripts/benchmark-app.sh mac` or `simulator` | Shader compile, first content, warm redraws, idle, blinking and synchronized frames, then keys from the native responder to a visible echo and, on iPhone, the screen riding the keyboard, in the Release end-to-end test app |

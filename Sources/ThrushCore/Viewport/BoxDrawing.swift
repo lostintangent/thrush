@@ -1,45 +1,57 @@
-import CoreGraphics
-import CoreText
-
 /// Box-drawing characters, the lines of U+2500–257F and the block elements of U+2580–259F, drawn from the cell's own
 /// pixels rather than the font. A font draws them inside its own line height and advance, so in a taller row or at a
 /// fractional advance its bars, bands and boxes break at every cell. Each one here fills its cell exactly, so it
 /// meets its neighbors on every side, and every line sits at the same thickness and center in every cell.
-struct BoxDrawing {
+///
+/// Each character becomes shapes in the cell's pixels, with y running down from its top, and a renderer rasterizes
+/// them into its atlas in white, in order.
+package struct BoxDrawing {
     /// A light line's width in whole pixels, from the font's own vertical line. A heavy line is twice it, and a
     /// double line is two light lines a light line apart.
-    let light: Int
+    package let light: Int
 
-    init(font: CTFont, scale: CGFloat) {
-        var bar: UniChar = 0x2502
-        var glyph: CGGlyph = 0
-        let stem = CTFontGetGlyphsForCharacters(font, &bar, &glyph, 1)
-            ? CTFontGetBoundingRectsForGlyphs(font, .horizontal, &glyph, nil, 1).width
-            : CTFontGetUnderlineThickness(font)
-        light = max(1, Int((stem * scale).rounded()))
+    package init(light: Int) {
+        self.light = light
+    }
+
+    package enum Shape: Equatable {
+        /// Whole pixels, filled at an opacity.
+        case fill(x: Range<Int>, y: Range<Int>, alpha: Double)
+        /// A path stroked a light line wide with flat ends. It strokes in one go, so where its lines cross is
+        /// covered once.
+        case stroke([Step])
+    }
+
+    /// One step of a path, as a 2D canvas or Core Graphics takes it.
+    package enum Step: Equatable {
+        case move(x: Double, y: Double)
+        case line(x: Double, y: Double)
+        /// A line toward `(x1, y1)` that rounds through a circle of `radius` into the line from there toward
+        /// `(x2, y2)`, like a canvas's `arcTo`.
+        case arc(x1: Double, y1: Double, x2: Double, y2: Double, radius: Double)
     }
 
     /// The box-drawing character a cell's text holds, if it holds just one. Each is three UTF-8 bytes starting with
     /// E2, so other text leaves at its length or first byte.
-    static func character(_ text: String) -> Unicode.Scalar? {
+    package static func character(_ text: String) -> Unicode.Scalar? {
         let bytes = text.utf8
         guard bytes.count == 3, bytes.first == 0xE2, let scalar = text.unicodeScalars.first,
               (0x2500...0x259F).contains(scalar.value) else { return nil }
         return scalar
     }
 
-    /// Draws `character` in white over a cleared context `width` × `height` pixels, with y running down from the
-    /// cell's top.
-    func draw(_ character: Unicode.Scalar, in context: CGContext, width: Int, height: Int) {
+    /// The shapes that draw `character` in a cell `width` × `height` pixels.
+    package func shapes(_ character: Unicode.Scalar, width: Int, height: Int) -> [Shape] {
         let code = Int(character.value)
-        var canvas = Canvas(context: context, width: width, height: height)
+        var canvas = Canvas(width: width, height: height)
         switch code {
         case 0x2580...0x259F: block(code, on: &canvas)
         case 0x2504...0x250B, 0x254C...0x254F: dashes(code, on: &canvas)
-        case 0x256D...0x2570: arc(Self.arms(code), on: canvas)
-        case 0x2571...0x2573: diagonals(code, on: canvas)
+        case 0x256D...0x2570: arc(Self.arms(code), on: &canvas)
+        case 0x2571...0x2573: diagonals(code, on: &canvas)
         default: lines(Self.arms(code), on: &canvas)
         }
+        return canvas.shapes
     }
 
     enum Weight { case none, light, heavy, double }
@@ -146,34 +158,30 @@ struct BoxDrawing {
 
     /// A light corner that rounds from its horizontal arm into its vertical one, through a quarter circle as wide as
     /// the cell allows.
-    private func arc(_ arms: Arms, on canvas: Canvas) {
-        let width = CGFloat(canvas.width), height = CGFloat(canvas.height), stroke = CGFloat(light)
-        let center = CGPoint(x: CGFloat(band(.light, across: canvas.width).lowerBound) + stroke / 2,
-                             y: CGFloat(band(.light, across: canvas.height).lowerBound) + stroke / 2)
-        let radius = min(center.x, width - center.x, center.y, height - center.y)
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: arms.right == .none ? 0 : width, y: center.y))
-        let end = CGPoint(x: center.x, y: arms.down == .none ? 0 : height)
-        path.addArc(tangent1End: center, tangent2End: end, radius: radius)
-        path.addLine(to: end)
-        canvas.stroke(path, width: stroke)
+    private func arc(_ arms: Arms, on canvas: inout Canvas) {
+        let width = Double(canvas.width), height = Double(canvas.height), stroke = Double(light)
+        let x = Double(band(.light, across: canvas.width).lowerBound) + stroke / 2
+        let y = Double(band(.light, across: canvas.height).lowerBound) + stroke / 2
+        let radius = min(x, width - x, y, height - y)
+        let end = (x: x, y: arms.down == .none ? 0 : height)
+        canvas.shapes.append(.stroke([.move(x: arms.right == .none ? 0 : width, y: y),
+                                      .arc(x1: x, y1: y, x2: end.x, y2: end.y, radius: radius),
+                                      .line(x: end.x, y: end.y)]))
     }
 
     /// Lines from corner to corner. Each runs on past the cell so its full width reaches the corner, where it meets
     /// the next cell's line.
-    private func diagonals(_ code: Int, on canvas: Canvas) {
-        let width = CGFloat(canvas.width), height = CGFloat(canvas.height)
-        let reach = CGFloat(light) / (width * width + height * height).squareRoot()
-        let path = CGMutablePath()
+    private func diagonals(_ code: Int, on canvas: inout Canvas) {
+        let width = Double(canvas.width), height = Double(canvas.height)
+        let reach = Double(light) / (width * width + height * height).squareRoot()
+        var path: [Step] = []
         if code != 0x2572 {  // ╱
-            path.move(to: CGPoint(x: width * (1 + reach), y: -height * reach))
-            path.addLine(to: CGPoint(x: -width * reach, y: height * (1 + reach)))
+            path += [.move(x: width * (1 + reach), y: -height * reach), .line(x: -width * reach, y: height * (1 + reach))]
         }
         if code != 0x2571 {  // ╲
-            path.move(to: CGPoint(x: -width * reach, y: -height * reach))
-            path.addLine(to: CGPoint(x: width * (1 + reach), y: height * (1 + reach)))
+            path += [.move(x: -width * reach, y: -height * reach), .line(x: width * (1 + reach), y: height * (1 + reach))]
         }
-        canvas.stroke(path, width: CGFloat(light))
+        canvas.shapes.append(.stroke(path))
     }
 
     /// Halves, eighths, quadrants and shades. Eighths split the cell at the same rounded pixels, so ▀ and ▄ or ▌
@@ -187,7 +195,7 @@ struct BoxDrawing {
         case 0x2581...0x2588: canvas.fill(x: 0..<width, y: y(0x2588 - code)..<height)  // ▁ to █, from the bottom
         case 0x2589...0x258F: canvas.fill(x: 0..<x(0x2590 - code), y: 0..<height)  // ▉ to ▏, from the left
         case 0x2590: canvas.fill(x: x(4)..<width, y: 0..<height)  // ▐
-        case 0x2591...0x2593: canvas.fill(x: 0..<width, y: 0..<height, alpha: CGFloat(code - 0x2590) / 4)  // ░▒▓
+        case 0x2591...0x2593: canvas.fill(x: 0..<width, y: 0..<height, alpha: Double(code - 0x2590) / 4)  // ░▒▓
         case 0x2594: canvas.fill(x: 0..<width, y: 0..<y(1))  // ▔
         case 0x2595: canvas.fill(x: x(7)..<width, y: 0..<height)  // ▕
         default:
@@ -204,40 +212,26 @@ struct BoxDrawing {
     /// A cell's pixels with y running down. While `transposed`, a fill along and across swaps x and y, so one
     /// set of rules draws both horizontal and vertical arms.
     private struct Canvas {
-        let context: CGContext
         let width: Int
         let height: Int
         var transposed = false
+        var shapes: [Shape] = []
 
-        init(context: CGContext, width: Int, height: Int) {
-            self.context = context
+        init(width: Int, height: Int) {
             self.width = width
             self.height = height
-            context.translateBy(x: 0, y: CGFloat(height))
-            context.scaleBy(x: 1, y: -1)
-            context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
-            context.setStrokeColor(red: 1, green: 1, blue: 1, alpha: 1)
         }
 
         var length: Int { transposed ? height : width }
         var depth: Int { transposed ? width : height }
 
-        func fill(along: Range<Int>, across: Range<Int>) {
+        mutating func fill(along: Range<Int>, across: Range<Int>) {
             transposed ? fill(x: across, y: along) : fill(x: along, y: across)
         }
 
-        func fill(x: Range<Int>, y: Range<Int>, alpha: CGFloat = 1) {
+        mutating func fill(x: Range<Int>, y: Range<Int>, alpha: Double = 1) {
             guard !x.isEmpty, !y.isEmpty else { return }
-            context.setAlpha(alpha)
-            context.fill(CGRect(x: x.lowerBound, y: y.lowerBound, width: x.count, height: y.count))
-            context.setAlpha(1)
-        }
-
-        func stroke(_ path: CGPath, width: CGFloat) {
-            context.addPath(path)
-            context.setLineWidth(width)
-            context.setLineCap(.butt)
-            context.strokePath()
+            shapes.append(.fill(x: x, y: y, alpha: alpha))
         }
     }
 }

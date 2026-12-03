@@ -12,6 +12,15 @@ struct Timing: Encodable {
     }
 }
 
+/// The instructions this process has retired, or nil where the processor doesn't count them.
+func instructionsRetired() -> UInt64? {
+    var usage = rusage_info_v4()
+    let result = withUnsafeMutablePointer(to: &usage) {
+        $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
+    }
+    return result == 0 && usage.ri_instructions > 0 ? usage.ri_instructions : nil
+}
+
 struct HeadlessReport: Encodable {
     let schemaVersion = 1
     let buildConfiguration = "release"
@@ -23,6 +32,7 @@ struct HeadlessReport: Encodable {
     let recordings: [HeadlessRecording]
     let shellTransitions: ShellTransitions
     let replays: [ReplayTiming]
+    let drawing: DrawingTiming
 
     init(environment: Environment) throws {
         self.environment = environment
@@ -48,6 +58,7 @@ struct HeadlessReport: Encodable {
         }
         shellTransitions = try ShellTransitions.measure()
         replays = try ReplayTiming.measure()
+        drawing = try DrawingTiming.measure()
     }
 
     func printTable() {
@@ -97,6 +108,14 @@ struct HeadlessReport: Encodable {
                            Double(replay.timing.p50Nanoseconds) / 1e6, Double(replay.timing.p95Nanoseconds) / 1e6)
                   + (replay.instructions.map { String(format: "%14llu", $0) } ?? "     uncounted"))
         }
+        print("\nDrawing             Grid       Quads   Glyphs   Cold p50 ms   Cold p95 ms   Cold instructions"
+              + "   Warm p50 µs   Warm p95 µs")
+        print(columns("Styled screen", drawing.grid)
+              + String(format: "%9d %8d %13.3f %13.3f", drawing.quads, drawing.glyphs,
+                       Double(drawing.cold.p50Nanoseconds) / 1e6, Double(drawing.cold.p95Nanoseconds) / 1e6)
+              + (drawing.coldInstructions.map { String(format: "%20llu", $0) } ?? "           uncounted")
+              + String(format: "%14.3f %13.3f", Double(drawing.warm.p50Nanoseconds) / 1e3,
+                       Double(drawing.warm.p95Nanoseconds) / 1e3))
     }
 
     private func columns(_ name: String, _ grid: BenchmarkGrid) -> String {

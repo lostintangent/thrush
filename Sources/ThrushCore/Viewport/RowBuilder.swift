@@ -1,0 +1,292 @@
+/// What a glyph's tile in the atlas shows: a cluster's text in its columns and face, or a box-drawing character
+/// drawn to fill a cell `width` pixels wide. Every tile is a row tall.
+package enum GlyphKey: Hashable {
+    case text(String, columns: Int, bold: Bool, italic: Bool)
+    case box(Unicode.Scalar, width: Int)
+
+    /// The tile's width in pixels. Text takes its columns' advance rounded up, so the last column's ink stays whole.
+    package func width(in metrics: GridMetrics) -> Int {
+        switch self {
+        case .text(_, let columns, _, _): max(1, Int((metrics.advancePixels * Double(columns)).rounded(.up)))
+        case .box(_, let width): width
+        }
+    }
+}
+
+/// How a cell shows the link its text belongs to.
+package enum LinkMark: Hashable {
+    case none
+    /// A quiet dashed underline, unless the program underlines the text itself.
+    case resting
+    /// A solid underline in the text's full ink, as under the pointer with ⌘ held.
+    case engaged
+    /// Engaged, with a wash over the cell while a finger or click holds the link down.
+    case pressed
+    /// Out of the grid while a copy of the link is lifted into its menu. Like concealed text, the cell
+    /// keeps its background, selection and cursor.
+    case lifted
+}
+
+/// The links on one row that its cells' styles don't name: the addresses found in its text, and the
+/// columns of the engaged link.
+package struct RowLinks: Hashable {
+    package var found: [Range<Int>]
+    package var engaged: [Range<Int>]
+    /// How the engaged link's columns show.
+    package var engagedMark: LinkMark
+
+    package init(found: [Range<Int>] = [], engaged: [Range<Int>] = [], engagedMark: LinkMark = .engaged) {
+        self.found = found
+        self.engaged = engaged
+        self.engagedMark = engagedMark
+    }
+
+    package func mark(at column: Int, inProgramLink: Bool) -> LinkMark {
+        if engaged.contains(where: { $0.contains(column) }) { return engagedMark }
+        return inProgramLink || found.contains(where: { $0.contains(column) }) ? .resting : .none
+    }
+}
+
+/// Builds the quads each row draws and remembers the rows it built, so a row that hasn't changed draws again
+/// from the buffer a renderer kept for its id. It numbers each glyph key the first time a row draws it, and keeps
+/// the color table's inputs, so a drawing carries only what changed.
+package struct RowBuilder {
+    /// What a row's quads depend on besides the metrics, which start everything over.
+    private struct Key: Hashable {
+        let generation: UInt64
+        let columns: Int
+        let selection: Range<Int>?
+        let links: RowLinks
+    }
+
+    private struct Built {
+        let id: UInt32
+        let drawsAnything: Bool
+        let blinks: Bool
+    }
+
+    private struct Colors: Equatable {
+        let theme: TerminalTheme
+        let program: Terminal.ProgramColors
+    }
+
+    private var built: [Key: Built] = [:]
+    /// Ids wrap after 2³² rows, long after a renderer dropped the buffer of the row that last had one.
+    private var nextRow: UInt32 = 0
+    private var keys: [GlyphKey] = []
+    private var numbers: [GlyphKey: UInt32] = [:]
+    private var colors: Colors?
+    private var metrics: GridMetrics?
+    private var size: Terminal.Size?
+    private var isAlternate = false
+
+    package init() {}
+
+    /// The key a drawing's glyph number names.
+    package func key(_ number: UInt32) -> GlyphKey {
+        keys[Int(number)]
+    }
+
+    /// Starts over, as when a renderer's atlas does: the next drawing builds every row, numbers glyphs from 0
+    /// and carries the color table.
+    package mutating func reset() {
+        built.removeAll()
+        keys.removeAll()
+        numbers.removeAll()
+        colors = nil
+    }
+
+    /// The drawing of `snapshot` on a canvas `width` × `height` pixels, with every row, its cursor, selection and
+    /// links `part` pixels above its place. `links` holds each row's found addresses and engaged link, which its
+    /// cells' styles don't carry. Unless `focused`, a block cursor outlines its cell and leaves the glyph's colors.
+    package mutating func draw(_ snapshot: Terminal.Snapshot, width: Int, height: Int, metrics: GridMetrics,
+                               theme: TerminalTheme, part: Int = 0, selection: Selection? = nil,
+                               links: [RowLinks] = [], showsCursor: Bool = true, focused: Bool = true) -> Drawing {
+        if self.metrics != metrics {
+            reset()
+            self.metrics = metrics
+        }
+        if size != snapshot.size || isAlternate != snapshot.isAlternate {
+            built.removeAll()
+            size = snapshot.size
+            isAlternate = snapshot.isAlternate
+        }
+        let firstGlyph = UInt32(keys.count)
+        var drawing = Drawing(glyphs: firstGlyph..<firstGlyph, clip: metrics.clip(height: height))
+        // Rows keep color tokens, so a theme or program color change sends only this table.
+        let colors = Colors(theme: theme, program: snapshot.programColors)
+        if self.colors != colors {
+            drawing.colors = Paint.table(theme, colors.program)
+            self.colors = colors
+        }
+        let columns = snapshot.size.columns
+        let count = min(columns, metrics.size(width: width, height: height).columns)
+        let drawn = metrics.rows(part: part, height: height).clamped(to: snapshot.rows.indices)
+        func mark(_ cell: Terminal.Cell, column: Int, in marks: RowLinks) -> LinkMark {
+            marks.mark(at: column, inProgramLink: cell.style.link != 0 && snapshot.link(for: cell.style) != nil)
+        }
+        var next: [Key: Built] = [:]
+        for y in drawn {
+            let row = snapshot.rows[y]
+            let range = selection?.columns(in: y, width: count)
+            let marks = links.indices.contains(y) ? links[y] : RowLinks()
+            let key = Key(generation: row.generation, columns: count, selection: range, links: marks)
+            let top = metrics.y(y) - Float(part)
+            if let row = next[key] ?? built[key] {
+                next[key] = row
+                if row.drawsAnything { drawing.rows.append(Drawing.Row(id: row.id, top: top, quads: nil)) }
+                drawing.blinks = drawing.blinks || row.blinks
+                continue
+            }
+            var quads = Quads(metrics: metrics)
+            var column = 0
+            while column < count {
+                let cell = row[column]
+                let span = column..<(column + max(1, cell.width))
+                add(cell, column: column, available: count - column, selected: range?.overlaps(span) == true,
+                    link: mark(cell, column: column, in: marks), to: &quads)
+                column = span.upperBound
+            }
+            let id = nextRow
+            nextRow &+= 1
+            next[key] = Built(id: id, drawsAnything: !quads.list.isEmpty, blinks: quads.blinks)
+            if !quads.list.isEmpty { drawing.rows.append(Drawing.Row(id: id, top: top, quads: quads.list)) }
+            drawing.blinks = drawing.blinks || quads.blinks
+            drawing.rowsBuilt += 1
+        }
+        built = next
+        if showsCursor, snapshot.cursorVisible, drawn.contains(snapshot.cursorRow) {
+            let row = snapshot.rows[snapshot.cursorRow]
+            // A pending wrap puts the logical cursor just beyond the right margin.
+            var x = min(snapshot.cursorColumn, columns - 1)
+            if x >= 0, x < count {
+                if x > 0, row[x].width == 0, row[x - 1].width == 2 { x -= 1 }
+                var quads = Quads(metrics: metrics)
+                let span = x..<(x + max(1, row[x].width))
+                let left = metrics.x(x)
+                let right = metrics.x(min(count, span.upperBound))
+                let thickness = max(1, Float((2 * metrics.scale).rounded()))
+                let height = Float(metrics.rowHeightPixels)
+                let selected = selection?.columns(in: snapshot.cursorRow, width: count)?.overlaps(span) == true
+                let paint = selected ? Paint.selectionInk : Paint.cursor
+                switch snapshot.cursorShape {
+                case .block where !focused:
+                    let edge = max(1, Float(metrics.scale.rounded()))
+                    quads.fill(x: left, y: 0, width: right - left, height: edge, paint: paint)
+                    quads.fill(x: left, y: height - edge, width: right - left, height: edge, paint: paint)
+                    quads.fill(x: left, y: edge, width: edge, height: height - 2 * edge, paint: paint)
+                    quads.fill(x: right - edge, y: edge, width: edge, height: height - 2 * edge, paint: paint)
+                case .block:
+                    let marks = links.indices.contains(snapshot.cursorRow) ? links[snapshot.cursorRow] : RowLinks()
+                    add(row[x], column: x, available: count - x, underCursor: true, selected: selected,
+                        link: mark(row[x], column: x, in: marks), to: &quads)
+                case .bar:
+                    quads.fill(x: left, y: 0, width: min(thickness, right - left), height: height, paint: paint)
+                case .underline:
+                    quads.fill(x: left, y: height - thickness, width: right - left, height: thickness, paint: paint)
+                }
+                drawing.cursor = (top: metrics.y(snapshot.cursorRow) - Float(part), quads: quads.list)
+            }
+        }
+        drawing.glyphs = firstGlyph..<UInt32(keys.count)
+        return drawing
+    }
+
+    /// A cell's quads: its background, its glyph, then the lines drawn with its text.
+    private mutating func add(_ cell: Terminal.Cell, column: Int, available: Int, underCursor: Bool = false,
+                              selected: Bool = false, link: LinkMark = .none, to quads: inout Quads) {
+        let metrics = quads.metrics
+        let x = metrics.x(column)
+        let columns = min(max(1, cell.width), available)
+        let width = metrics.x(column + columns) - x
+        let height = Float(metrics.rowHeightPixels)
+        let style = cell.style
+        var ink = Paint.token(style.foreground, default: Paint.foreground)
+        var paper = Paint.token(style.background, default: Paint.background)
+        if style.inverse { swap(&ink, &paper) }
+        var underline = Paint.token(style.underlineColor, default: ink)
+        if selected { ink = Paint.selectionInk; paper = Paint.selection }
+        if underCursor { ink = selected ? Paint.selection : Paint.cursorInk; paper = selected ? Paint.selectionInk : Paint.cursor }
+        let engaged = link == .engaged || link == .pressed
+        if selected || underCursor || engaged { underline = ink }
+        if paper != Paint.background {
+            quads.fill(x: x, y: 0, width: width, height: height, paint: paper)
+        }
+        if link == .pressed { quads.fill(x: x, y: 0, width: width, height: height, paint: Paint.foreground, effects: Effect.press) }
+        // Concealed text keeps its background, selection and cursor. Copy still includes it.
+        guard !style.invisible, link != .lifted else { return }
+        // The cell being edited stays legible, so the cursor holds its glyph steady.
+        let effects = (style.dim ? Effect.dim : 0) | (style.blink && !underCursor ? Effect.blink : 0)
+        if !cell.text.isEmpty, cell.text != " " {
+            let key: GlyphKey = if let character = BoxDrawing.character(cell.text) {
+                .box(character, width: Int(width))
+            } else {
+                .text(cell.text, columns: max(1, cell.width), bold: style.bold, italic: style.italic)
+            }
+            // One tile pixel per device pixel, even when cumulative snapping leaves this cell a pixel narrower
+            // than its tile.
+            quads.append(Quad(x: x, y: 0, width: min(width, Float(key.width(in: metrics))), height: height, paint: ink,
+                              material: Material.glyph, effects: effects, glyph: number(key)))
+        }
+        let line = metrics.decorations
+        switch engaged ? .single : style.underline {
+        case .none:
+            if link == .resting { quads.dashes(column..<(column + columns), paint: underline, effects: effects | Effect.linkMark) }
+        case .single:
+            quads.fill(x: x, y: line.underline, width: width, height: line.thickness, paint: underline, effects: effects)
+        case .double:
+            quads.fill(x: x, y: line.underline, width: width, height: line.doubleThickness, paint: underline, effects: effects)
+            quads.fill(x: x, y: line.underline + line.band - line.doubleThickness, width: width, height: line.doubleThickness,
+                       paint: underline, effects: effects)
+        case .curly:
+            quads.append(Quad(x: x, y: line.underline, width: width, height: line.band, paint: underline,
+                              material: Material.curl, effects: effects))
+        case .dotted:
+            quads.append(Quad(x: x, y: line.underline, width: width, height: line.thickness, paint: underline,
+                              material: Material.dots, effects: effects))
+        case .dashed:
+            quads.dashes(column..<(column + columns), paint: underline, effects: effects)
+        }
+        if style.strikethrough {
+            quads.fill(x: x, y: line.strikethrough, width: width, height: line.thickness, paint: ink, effects: effects)
+        }
+        if style.overline { quads.fill(x: x, y: line.overline, width: width, height: line.thickness, paint: ink, effects: effects) }
+    }
+
+    private mutating func number(_ key: GlyphKey) -> UInt32 {
+        if let number = numbers[key] { return number }
+        let number = UInt32(keys.count)
+        keys.append(key)
+        numbers[key] = number
+        return number
+    }
+
+    /// One row's quads as they're built, and whether any of their ink blinks.
+    private struct Quads {
+        let metrics: GridMetrics
+        var list: [Quad] = []
+        var blinks = false
+
+        mutating func append(_ quad: Quad) {
+            if quad.effects & Effect.blink != 0 { blinks = true }
+            list.append(quad)
+        }
+
+        mutating func fill(x: Float, y: Float, width: Float, height: Float, paint: UInt32, effects: UInt32 = 0) {
+            append(Quad(x: x, y: y, width: width, height: height, paint: paint, material: Material.solid, effects: effects))
+        }
+
+        /// An underline whose columns each clear their middle third, so every dash bridges two cells rather than
+        /// sitting under one like an underscore, and the dashes keep the grid's rhythm.
+        mutating func dashes(_ columns: Range<Int>, paint: UInt32, effects: UInt32) {
+            let line = metrics.decorations
+            for column in columns {
+                let left = metrics.x(column), right = metrics.x(column + 1)
+                let gap = ((right - left) / 3).rounded(), start = left + ((right - left - gap) / 2).rounded()
+                fill(x: left, y: line.underline, width: start - left, height: line.thickness, paint: paint, effects: effects)
+                fill(x: start + gap, y: line.underline, width: right - (start + gap), height: line.thickness, paint: paint,
+                     effects: effects)
+            }
+        }
+    }
+}

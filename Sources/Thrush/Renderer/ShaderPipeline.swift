@@ -10,7 +10,7 @@ using namespace metal;
 struct Quad {
     float4 rect;
     float4 uv;
-    uint4 paint;  // color token, material (solid / mask / RGBA / curl / dots), effects (1 dim, 2 blink, 4 link mark, 8 press), unused
+    uint4 paint;  // color token, material (solid / mask / curl / dots / RGBA), effects (1 dim, 2 blink, 4 link mark, 8 press), unused
 };
 
 struct Raster {
@@ -45,7 +45,7 @@ vertex Raster terminalVertex(uint corner [[vertex_id]], uint instance [[instance
 // advance.
 float decoration(uint material, float2 p, constant float4 &line) {
     float stroke = line.x, curl = line.y, advance = line.z;
-    if (material == 3) {
+    if (material == 2) {
         float k = 2 * M_PI_F / advance;
         float slope = curl * k * cos(k * p.x);
         return saturate(stroke / 2 + 0.5 - abs(p.y - curl * sin(k * p.x)) * rsqrt(1 + slope * slope));
@@ -59,13 +59,13 @@ float decoration(uint material, float2 p, constant float4 &line) {
 fragment float4 terminalFragment(Raster in [[stage_in]], texture2d<float> atlas [[texture(0)]],
                                  constant float4 &line [[buffer(0)]]) {  // stroke, curl, advance, unused
     if (in.material == 0) return float4(in.ink.rgb * in.ink.a, in.ink.a);
-    if (in.material > 2) {
+    if (in.material == 2 || in.material == 3) {
         float coverage = decoration(in.material, in.uv, line) * in.ink.a;
         return float4(in.ink.rgb * coverage, coverage);
     }
     constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::nearest);
     float4 glyph = atlas.sample(s, in.uv);
-    if (in.material == 2) return glyph * in.ink.a;
+    if (in.material == 4) return glyph * in.ink.a;
     float coverage = glyph.a * in.ink.a;
     return float4(in.ink.rgb * coverage, coverage);
 }

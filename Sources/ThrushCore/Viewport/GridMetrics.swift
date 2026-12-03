@@ -1,22 +1,25 @@
 /// Where the grid's columns, rows and the lines drawn with text fall in a canvas's device pixels. A renderer
 /// measures its font in points, and these rules turn the numbers into whole-pixel edges, so every renderer
 /// lays the grid out the same way.
-package struct GridMetrics {
+package struct GridMetrics: Equatable {
     package let scale: Double
     package let pointSize: Double
     package let advancePixels: Double
     package let baselinePixels: Int
     package let rowHeightPixels: Int
     package let decorations: Decorations
+    /// A light box-drawing line's width in whole pixels.
+    package let boxStrokePixels: Int
     private let paddingX: Double
     private let paddingY: Double
 
     /// The font's numbers are in points: a digit's advance, the ascent, the x-height and the top of `l`.
     /// The underline's position below the baseline and its thickness are optional, because a browser can't
-    /// measure them. Each row is `lineHeight` times the point size tall.
+    /// measure them. So is the width of the font's own `│`, which box-drawing lines take, and without it they
+    /// take the underline's thickness. Each row is `lineHeight` times the point size tall.
     package init(scale: Double, pointSize size: Double, lineHeight: Double, padding: (x: Double, y: Double),
                  advance: Double, ascent: Double, xHeight: Double, ascender: Double,
-                 underline: (position: Double, thickness: Double)? = nil) {
+                 underline: (position: Double, thickness: Double)? = nil, boxStroke: Double? = nil) {
         precondition(scale.isFinite && scale > 0)
         precondition(size.isFinite && size > 0)
         self.scale = scale
@@ -28,6 +31,7 @@ package struct GridMetrics {
         let underline = underline ?? (position: size * -25 / 256, thickness: size * 25 / 512)
         decorations = Decorations(underline: underline, xHeight: xHeight, ascender: ascender, scale: scale,
                                   baseline: Double(baselinePixels), row: Double(rowHeightPixels))
+        boxStrokePixels = max(1, Int(((boxStroke ?? underline.thickness) * scale).rounded()))
         paddingX = (padding.x * scale).rounded()
         paddingY = (padding.y * scale).rounded()
     }

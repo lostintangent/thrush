@@ -2,14 +2,7 @@ import CoreGraphics
 import CoreText
 import Foundation
 import Metal
-
-/// Thrush supplies the occupied columns. Core Text shapes just this cluster, preserving the grid.
-struct GlyphKey: Hashable {
-    let text: String
-    let width: Int
-    let bold: Bool
-    let italic: Bool
-}
+import ThrushCore
 
 struct GlyphTile {
     let texture: any MTLTexture
@@ -43,17 +36,11 @@ final class GlyphAtlas {
     private var nextY = 0
     private var shelfHeight = 0
     private var entries: [GlyphKey: GlyphTile] = [:]
-    private struct BoxKey: Hashable {
-        let character: Unicode.Scalar
-        let width: Int
-        let height: Int
-    }
     private let boxDrawing: BoxDrawing
-    private var boxes: [BoxKey: GlyphTile] = [:]
     private var uploads: [Upload] = []
     private(set) var pageGeneration: UInt64 = 0
     private(set) var uploadCount = 0
-    var residentGlyphCount: Int { entries.count + boxes.count }
+    var residentGlyphCount: Int { entries.count }
     var residentBytes: Int { dimension * dimension * 4 }
 
     init(device: any MTLDevice, metrics: GridMetrics, dimension: Int = 1024) throws {
@@ -62,7 +49,7 @@ final class GlyphAtlas {
         self.device = device
         self.metrics = metrics
         let font = metrics.font
-        boxDrawing = BoxDrawing(font: font, scale: metrics.scale)
+        boxDrawing = BoxDrawing(light: metrics.boxStrokePixels)
         self.page = try Self.makePage(device: device, dimension: dimension)
         // Attributed strings may include combining marks in a different fallback face.
         // Shape with the Core Text cascade for each variant.
@@ -84,28 +71,27 @@ final class GlyphAtlas {
         return texture
     }
 
+    /// A key's tile, its width as the key gives it and a row tall. A box-drawing character fills its cell exactly.
     func glyph(for key: GlyphKey) throws -> GlyphTile {
         if let tile = entries[key] { return tile }
-        guard (1...2).contains(key.width) else { throw GlyphAtlasError.invalidDimensions }
-        let width = max(1, Int(ceil(metrics.advancePixels * CGFloat(key.width))))
+        let width = key.width(in: metrics)
         let height = metrics.rowHeightPixels
-        guard width <= dimension, height <= dimension else { throw GlyphAtlasError.invalidDimensions }
-        let bitmap = try rasterize(key, width: width, height: height)
-        let tile = try place(bitmap.pixels, width: width, height: height, isColor: bitmap.isColor)
-        entries[key] = tile
-        return tile
-    }
-
-    /// A box-drawing character drawn to fill a cell `width` pixels wide and a row tall exactly.
-    func glyph(for character: Unicode.Scalar, width: Int) throws -> GlyphTile {
-        let key = BoxKey(character: character, width: width, height: metrics.rowHeightPixels)
-        if let tile = boxes[key] { return tile }
-        guard (1...dimension).contains(key.width), key.height <= dimension else { throw GlyphAtlasError.invalidDimensions }
-        let pixels = try bitmap(width: key.width, height: key.height) { context in
-            boxDrawing.draw(character, in: context, width: key.width, height: key.height)
+        let tile: GlyphTile
+        switch key {
+        case .text(let text, let columns, let bold, let italic):
+            guard (1...2).contains(columns) else { throw GlyphAtlasError.invalidDimensions }
+            guard width <= dimension, height <= dimension else { throw GlyphAtlasError.invalidDimensions }
+            let bitmap = try rasterize(text, bold: bold, italic: italic, width: width, height: height)
+            tile = try place(bitmap.pixels, width: width, height: height, isColor: bitmap.isColor)
+        case .box(let character, _):
+            guard (1...dimension).contains(width), height <= dimension else { throw GlyphAtlasError.invalidDimensions }
+            let shapes = boxDrawing.shapes(character, width: width, height: height)
+            let pixels = try bitmap(width: width, height: height) { context in
+                draw(shapes, in: context, height: height)
+            }
+            tile = try place(pixels, width: width, height: height, isColor: false)
         }
-        let tile = try place(pixels, width: key.width, height: key.height, isColor: false)
-        boxes[key] = tile
+        entries[key] = tile
         return tile
     }
 
@@ -120,7 +106,6 @@ final class GlyphAtlas {
             page = try Self.makePage(device: device, dimension: dimension)
             pageGeneration &+= 1
             entries.removeAll(keepingCapacity: true)
-            boxes.removeAll(keepingCapacity: true)
             nextX = 0
             nextY = 0
             shelfHeight = 0
@@ -168,13 +153,14 @@ final class GlyphAtlas {
         uploads.removeAll(keepingCapacity: true)
     }
 
-    private func rasterize(_ key: GlyphKey, width: Int, height: Int) throws -> (pixels: [UInt8], isColor: Bool) {
-        let font = fonts[(key.bold ? 1 : 0) + (key.italic ? 2 : 0)]
+    private func rasterize(_ text: String, bold: Bool, italic: Bool, width: Int,
+                           height: Int) throws -> (pixels: [UInt8], isColor: Bool) {
+        let font = fonts[(bold ? 1 : 0) + (italic ? 2 : 0)]
         let attributes: [NSAttributedString.Key: Any] = [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
             NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true
         ]
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: key.text, attributes: attributes))
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
         let runs = CTLineGetGlyphRuns(line) as! [CTRun]
         let isColor = runs.contains { run in
             let attributes = CTRunGetAttributes(run) as NSDictionary
@@ -193,6 +179,36 @@ final class GlyphAtlas {
             CTLineDraw(line, context)
         }
         return (pixels, isColor)
+    }
+
+    /// Box-drawing shapes in white, with y running down from the cell's top.
+    private func draw(_ shapes: [BoxDrawing.Shape], in context: CGContext, height: Int) {
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: 1, y: -1)
+        context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+        context.setStrokeColor(red: 1, green: 1, blue: 1, alpha: 1)
+        for shape in shapes {
+            switch shape {
+            case .fill(let x, let y, let alpha):
+                context.setAlpha(alpha)
+                context.fill(CGRect(x: x.lowerBound, y: y.lowerBound, width: x.count, height: y.count))
+                context.setAlpha(1)
+            case .stroke(let steps):
+                let path = CGMutablePath()
+                for step in steps {
+                    switch step {
+                    case .move(let x, let y): path.move(to: CGPoint(x: x, y: y))
+                    case .line(let x, let y): path.addLine(to: CGPoint(x: x, y: y))
+                    case .arc(let x1, let y1, let x2, let y2, let radius):
+                        path.addArc(tangent1End: CGPoint(x: x1, y: y1), tangent2End: CGPoint(x: x2, y: y2), radius: radius)
+                    }
+                }
+                context.addPath(path)
+                context.setLineWidth(CGFloat(boxDrawing.light))
+                context.setLineCap(.butt)
+                context.strokePath()
+            }
+        }
     }
 
     /// Premultiplied RGBA pixels from a cleared, antialiased context, top row first.
