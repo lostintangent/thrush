@@ -310,7 +310,9 @@ private struct MacInputFixture {
     let button = try #require(target.subviews.compactMap { $0 as? NSButton }.first)
     #expect(target.bounds.size == CGSize(width: 104, height: 44))
     #expect(button.frame.size == CGSize(width: 104, height: 36))
-    #expect(button.borderShape == .capsule)
+    // The glass stays in a window that isn't key, as the toolbar's buttons do.
+    #expect(button.borderShape == .capsule && button.bezelStyle == .glass
+        && button.isBordered != NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
     button.performClick(nil)
     waitUntil { !host.view.viewport.isScrolling }
     #expect(host.view.viewport.isAtLatest && target.isHidden)

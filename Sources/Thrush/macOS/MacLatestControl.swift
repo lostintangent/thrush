@@ -2,8 +2,8 @@
 import AppKit
 import ThrushCore
 
-/// A 36 pt native capsule inside a 44 pt pointer target. Inactive windows and Reduce
-/// Transparency use the theme's opaque backing so an available action remains legible.
+/// A 36 pt native glass capsule inside a 44 pt pointer target, which an inactive window dims like its toolbar
+/// buttons. Reduce Transparency gives it the theme's opaque backing.
 final class MacLatestControl: NSView {
     var onActivate: (() -> Void)?
     private let button = LatestButton(title: "Latest", target: nil, action: nil)
@@ -20,20 +20,18 @@ final class MacLatestControl: NSView {
         button.borderShape = .capsule
         button.image = NSImage(systemSymbolName: "arrow.down", accessibilityDescription: nil)
         button.imagePosition = .imageLeading
+        button.imageHugsTitle = true
+        button.wantsLayer = true
+        button.layer?.cornerRadius = button.frame.height / 2
         button.setAccessibilityLabel("Return to latest output")
         button.setAccessibilityIdentifier("terminal.latest")
         addSubview(button)
-        for note in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
-                     NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
-            NotificationCenter.default.addObserver(self, selector: #selector(updateMaterial), name: note, object: nil)
-        }
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(updateMaterial),
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         updateMaterial()
     }
 
     required init?(coder: NSCoder) { nil }
-    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); updateMaterial() }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     func apply(_ theme: TerminalTheme) {
@@ -42,14 +40,16 @@ final class MacLatestControl: NSView {
         updateMaterial()
     }
 
+    /// The glass takes the theme's appearance, as the title bar takes the canvas's. AppKit draws no glass for a
+    /// button that draws itself, so the opaque backing is the borderless button's layer.
     @objc private func updateMaterial() {
-        let inactive = window?.isKeyWindow != true || !NSApp.isActive
-        let opaque = inactive || NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-        let next = opaque ? theme : nil
-        guard button.fallback != next else { return }
-        button.fallback = next
+        let opaque = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        button.appearance = NSAppearance(named: theme.palette.background.isDark ? .darkAqua : .aqua)
         button.isBordered = !opaque
-        button.needsDisplay = true
+        button.contentTintColor = opaque ? NSColor(terminal: theme.palette.foreground) : nil
+        button.layer?.backgroundColor = opaque ? NSColor(terminal: theme.opaqueBacking).cgColor : nil
+        button.layer?.borderColor = NSColor(terminal: theme.palette.ansi[8]).cgColor
+        button.layer?.borderWidth = opaque ? 1 : 0
     }
 
     @objc private func activate() { onActivate?() }
@@ -68,28 +68,6 @@ final class MacLatestControl: NSView {
 }
 
 private final class LatestButton: NSButton {
-    var fallback: TerminalTheme?
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard let theme = fallback else { super.draw(dirtyRect); return }
-        let capsule = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
-                                   xRadius: bounds.height / 2, yRadius: bounds.height / 2)
-        NSColor(terminal: isHighlighted ? theme.selection : theme.opaqueBacking).setFill()
-        capsule.fill()
-        NSColor(terminal: theme.palette.ansi[8]).setStroke()
-        capsule.lineWidth = 1
-        capsule.stroke()
-        let ink = NSColor(terminal: isHighlighted ? theme.selectionInk : theme.palette.foreground)
-        let label = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold),
-                                                                     .foregroundColor: ink])
-        let labelSize = label.size()
-        let symbolSize: CGFloat = 14, gap: CGFloat = 6
-        let start = floor((bounds.width - symbolSize - gap - labelSize.width) / 2)
-        let symbol = image?.withSymbolConfiguration(.init(paletteColors: [ink]))
-        symbol?.draw(in: CGRect(x: start, y: floor(bounds.midY - symbolSize / 2), width: symbolSize, height: symbolSize),
-                     from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        label.draw(at: CGPoint(x: start + symbolSize + gap, y: floor(bounds.midY - labelSize.height / 2)))
-    }
 }
 #endif
