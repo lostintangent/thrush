@@ -447,6 +447,23 @@ private struct MacInputFixture {
     #expect(Int((history.contentView.bounds.minY * scale).rounded()) == host.view.viewport.position)
 }
 
+/// A resize that grows and shrinks back before the next layout leaves the clip view at the position, so the
+/// scroller and the next scroll start from the reader's place.
+@MainActor
+@Test func appKitResizeWithinOneTurnKeepsTheHistoryInStep() throws {
+    let host = try MacInputFixture()
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
+    host.view.display(terminal)
+    let history = try #require(host.input.subviews.first { $0 is NSScrollView } as? NSScrollView)
+    let scale = try #require(host.view.metrics?.scale)
+    let size = host.view.frame.size
+    host.view.setFrameSize(CGSize(width: size.width, height: 2 * size.height))
+    host.view.setFrameSize(size)
+    host.view.layoutSubtreeIfNeeded()
+    #expect(Int((history.contentView.bounds.minY * scale).rounded()) == host.view.viewport.position)
+}
+
 /// The window shrinks under a shell with its cursor on the bottom row, and no answer comes. The Mac draws the old
 /// grid from its top, so a click and a link on the top row still reach row 0.
 @MainActor

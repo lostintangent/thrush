@@ -507,10 +507,13 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         }
     }
 
+    /// A resize can clamp the clip view, and one that returns before the next layout leaves the viewport as it was,
+    /// so the clip view goes back to the position here.
     override func resizeSubviews(withOldSize oldSize: NSSize) {
         syncingHistory = true
         super.resizeSubviews(withOldSize: oldSize)
         syncingHistory = false
+        syncHistory()
     }
 
     override func updateTrackingAreas() {
