@@ -58,12 +58,11 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         tab.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     const paste = (text: string) =>
         tab.evaluate((text) => {
-            const data = new DataTransfer();
-            data.setData("text/plain", text);
-            // Firefox drops the data a page gives a paste it makes, so the event carries it as its own.
-            const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
-            Object.defineProperty(event, "clipboardData", { value: data });
-            document.activeElement!.dispatchEvent(event);
+            const clipboardData = new DataTransfer();
+            clipboardData.setData("text/plain", text);
+            document.activeElement!.dispatchEvent(
+                new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
+            );
         }, text);
     const theme = (background?: string) =>
         tab.evaluate((background) => {

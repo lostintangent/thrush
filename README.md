@@ -105,7 +105,7 @@ Return `nil` from `read()` after the last output, and make `close()` release the
 
 ## Keep terminals on a JavaScript server
 
-A server keeps a terminal for each shell, so a client that attaches later sees the screen it missed. For Bun and Node 22 and later, each release attaches Thrush's emulator as `thrush-wasm.tgz`, a package named `thrush` with types and no dependencies. Its replay redraws the screen on any VT client, such as Thrush or xterm.js. Install it from a release's own URL, since your lockfile records the tarball's hash. Its module uses WebAssembly SIMD, so a browser that loads it needs Safari 16.4, Chrome 91 or Firefox 89 or later.
+A server keeps a terminal for each shell, so a client that attaches later sees the screen it missed. For Bun and Node 22 and later, each release attaches Thrush's emulator as `thrush-wasm.tgz`, a package named `thrush` with types and no dependencies. Its replay redraws the screen on any VT client, such as Thrush or xterm.js. Install it from a release's own URL, since your lockfile records the tarball's hash. Its module uses WebAssembly SIMD, so a browser that loads it needs Safari 16.4 or Chrome 91 or later.
 
 ```sh
 bun add https://github.com/lostintangent/thrush/releases/download/v0.8.0/thrush-wasm.tgz

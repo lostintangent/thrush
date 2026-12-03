@@ -1,16 +1,15 @@
-// Checks the browser view in Chromium, WebKit and Firefox. Each browser draws every program capture at each
-// checkpoint in both default themes, and every frame must differ from the Mac view's on under 0.5% of its pixels.
-// The Mac's frames come from `THRUSH_BROWSER_REFERENCES=<directory> swift test --filter
+// Checks the browser view in Chromium and WebKit, which stands in for Safari. Each browser draws every program
+// capture at each checkpoint in both default themes, and every frame must differ from the Mac view's on under 0.5% of
+// its pixels. The Mac's frames come from `THRUSH_BROWSER_REFERENCES=<directory> swift test --filter
 // writesTheBrowserViewsReferences`, and the page draws with out/package/thrush.wasm and the Mac's font. Then it
-// draws a few captures with Menlo, the font apps bring most often, and each frame must differ from the browsers'
-// before it on under 0.5% too. Last, view.ts checks the package's TerminalView as a page uses it. Images of the
+// draws a few captures with Menlo, the font apps bring most often, and the second browser's frames must differ from
+// the first's on under 0.5% too. Last, view.ts checks the package's TerminalView as a page uses it. Images of the
 // frames that differ, or of every frame with --all, go to .build/browser/<browser>.
-// Usage: bun test/browser/run.ts <Mac references> [--all] [chromium | webkit | firefox ...]
+// Usage: bun test/browser/run.ts <Mac references> [--all] [chromium | webkit ...]
 
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, relative } from "node:path";
-import { type BrowserType, chromium, firefox, webkit } from "playwright-core";
+import { type BrowserType, chromium, webkit } from "playwright-core";
 import page from "./index.html";
 import type { Comparison, Frame } from "./page.ts";
 import { checkView } from "./view.ts";
@@ -18,7 +17,7 @@ import { checkView } from "./view.ts";
 const share = 0.005;
 const [references, ...options] = process.argv.slice(2);
 if (!references) throw new Error("Usage: bun test/browser/run.ts <Mac references> [--all] [browser ...]");
-const types: Record<string, BrowserType> = { chromium, webkit, firefox };
+const types: Record<string, BrowserType> = { chromium, webkit };
 const names = options.filter((option) => option !== "--all");
 const browsers = names.length ? names : Object.keys(types);
 
@@ -86,17 +85,11 @@ for (const name of browsers) {
     images = join(build, name);
     rmSync(images, { recursive: true, force: true });
     const browser = await type.launch(
-        // Headless Chromium draws WebGL in software unless it's let onto the GPU. macOS 27 guards the folder
-        // where Firefox lists its profiles once Firefox is installed, so this one gets a home of its own. Both
-        // emulate a page's scale without the device pixels a ResizeObserver reports, so they run at 2× instead.
+        // Headless Chromium draws WebGL in software unless it's let onto the GPU. It emulates a page's scale without
+        // the device pixels a ResizeObserver reports, so it runs at 2× instead.
         name === "chromium"
             ? { args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--force-device-scale-factor=2"] }
-            : name === "firefox"
-              ? {
-                    env: { CFFIXED_USER_HOME: mkdtempSync(join(tmpdir(), "thrush-firefox-")) },
-                    firefoxUserPrefs: { "layout.css.devPixelsPerPx": "2" },
-                }
-              : {},
+            : {},
     );
     const tab = await browser.newPage();
     tab.on("pageerror", (error) => console.error(`${name}: ${error.message}`));

@@ -30,8 +30,9 @@ export function css(font: Font, scale: number, bold = false, italic = false): st
  * A canvas can't measure the underline, so it's NaN and the core takes the system font's.
  */
 export function measure(font: Font): number[] {
-    // Firefox measures in sixtieths of a pixel, so the font is measured large. Text metrics don't bound a glyph's
-    // ink in every browser, so `│` is drawn there too, and the coverage summed across one row is its stroke's width.
+    // Chrome and Safari round a font's ascent at the sizes text draws at, so the font is measured large. Safari's
+    // text metrics don't bound a glyph's ink, so `│` is drawn there too, and the coverage summed across one row is
+    // its stroke's width.
     const context = rasterContext(),
         large = 64;
     context.font = css(font, large);
@@ -69,7 +70,7 @@ export function measure(font: Font): number[] {
  */
 export function rasterContext(): CanvasRenderingContext2D {
     const canvas = document.createElement("canvas");
-    canvas.style.cssText = "display: none; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale";
+    canvas.style.cssText = "display: none; -webkit-font-smoothing: antialiased";
     document.body.append(canvas);
     return canvas.getContext("2d", { willReadFrequently: true })!;
 }

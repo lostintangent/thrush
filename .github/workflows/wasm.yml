@@ -1,8 +1,8 @@
 name: WebAssembly package
 
 # Builds the thrush package whenever the core or the package changes, and checks it against native
-# ThrushCore and under Bun and Node. Then Chromium, WebKit and Firefox draw every program capture with the
-# browser view, which must match the Mac view. A published release gets the package as thrush-wasm.tgz.
+# ThrushCore and under Bun and Node. Then Chromium and WebKit, for Chrome and Safari, draw every program capture
+# with the browser view, which must match the Mac view. A published release gets the package as thrush-wasm.tgz.
 on:
   push:
     branches: [main]
@@ -103,7 +103,7 @@ jobs:
           node-version: 22
       - name: Install Bun
         run: npm install --global "bun@$(cat .bun-version)"
-      - name: Compare the browser view with the Mac view in Chromium, WebKit and Firefox
+      - name: Compare the browser view with the Mac view in Chromium and WebKit
         run: scripts/test-browsers.sh
       - name: Save the frames that differ
         if: failure()
@@ -113,7 +113,6 @@ jobs:
           path: |
             .build/browser/chromium
             .build/browser/webkit
-            .build/browser/firefox
           if-no-files-found: ignore
 
   release:
