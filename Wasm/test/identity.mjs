@@ -134,7 +134,6 @@ for (const capture of captures) {
     at = `${capture.path} scrolling its history`;
     const latest = drawing[9];
     const step = Math.floor(latest / 8) + 3;
-    thrush.thrush_begin_scroll(terminal, -1);
     for (let target = latest; target > 0;) {
         target = Math.max(0, target - step);
         thrush.thrush_scroll_to(terminal, target);

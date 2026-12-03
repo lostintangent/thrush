@@ -16,6 +16,14 @@ export interface Layout {
     height: number;
 }
 
+/** Where a drawing sits in the terminal's lines, in device pixels from the oldest line's top. */
+export interface Place {
+    /** The canvas's top. */
+    position: number;
+    /** Where the canvas's top shows the newest output. */
+    latest: number;
+}
+
 const vertexShader = `#version 300 es
 layout(location = 0) in vec4 rect;
 layout(location = 1) in uvec4 paint;  // color token, material (solid, glyph, curl, dots), effects, glyph
@@ -178,9 +186,10 @@ export class Renderer {
     /**
      * Takes the terminal's latest output and draws it at `time`, in seconds on the clock the page draws by. Unless
      * `focused`, a block cursor outlines its cell. With `blinksCursor`, a focused cursor blinks unless the program
-     * chose a steady one, and unless the page `reducesMotion`, blinking text fades.
+     * chose a steady one, and unless the page `reducesMotion`, blinking text fades. Returns where the drawing sits in
+     * the terminal's lines, as the viewport's position and its latest in device pixels.
      */
-    draw(focused = true, time = 0, blinksCursor = false, reducesMotion = false): void {
+    draw(focused = true, time = 0, blinksCursor = false, reducesMotion = false): Place | undefined {
         const { core, gl, atlas } = this;
         if (gl.isContextLost()) return;
         const fresh = atlas.empty;
@@ -193,6 +202,7 @@ export class Renderer {
         const [flags, clipTop, clipBottom, firstGlyph, glyphCount, rowCount] = drawing;
         const cursorTop = floats[6]!,
             cursorCount = drawing[7]!,
+            place = { position: drawing[8]!, latest: drawing[9]! },
             opacity = floats[10]!;
         let at = 11;
         if (flags! & 1) {
@@ -267,6 +277,7 @@ export class Renderer {
         for (const [row, top] of visible) if (row.count) drawRow(row, top);
         if (flags! & 2 && cursorCount) drawRow(this.cursor, cursorTop);
         gl.bindVertexArray(null);
+        return place;
     }
 
     /** Removes the atlas's canvas from the document. The renderer draws nothing afterward. */

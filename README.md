@@ -154,7 +154,8 @@ shell.onOutput = (bytes) => view.write(bytes);
 // Resize the view when the server answers, in order with the output the shell draws for the new grid.
 shell.onResize = (columns, rows) => view.resize(columns, rows);
 
-// A replay redraws a terminal on a blank one, so reset the view before writing it. It keeps its theme and focus.
+// A replay redraws a terminal on a blank one, so reset the view and write the whole replay at once. The view keeps
+// its theme, its focus and the reader's place in history.
 view.reset();
 view.write(replay);
 

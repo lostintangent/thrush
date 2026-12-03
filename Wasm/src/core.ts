@@ -38,6 +38,10 @@ export interface Core {
     thrush_restart_cursor_blink(handle: number, time: number): number;
     thrush_reset(handle: number): void;
     thrush_reset_rows(handle: number): void;
+    thrush_scroll_to(handle: number, position: number): void;
+    thrush_resting(handle: number): number;
+    thrush_end_scroll(handle: number): void;
+    thrush_scroll_to_latest(handle: number): void;
     thrush_key(handle: number, key: number, modifiers: number): number;
     thrush_character_key(handle: number, scalar: number, modifiers: number): number;
     thrush_text(handle: number, count: number, paste: number): number;

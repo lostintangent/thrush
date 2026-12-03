@@ -1,13 +1,18 @@
 // Checks the package's TerminalView in a page as an app uses it. The view fits its element, sends the program what a
 // person types, pastes and focuses, follows the theme, keeps focus as it moves to another element, and starts over
-// when it's reset. The bytes each check expects come from the xterm and kitty keyboard protocols.
+// when it's reset. Its history scrolls, and a reader keeps their place through output and a reset with a replay.
+// The bytes each check expects come from the xterm and kitty keyboard protocols.
 
-import type { Browser } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
+import type { Terminal } from "../../src/index.ts";
 import type { TerminalView } from "../../src/web.ts";
 
 declare global {
     interface Window {
+        Terminal: typeof Terminal;
         TerminalView: typeof TerminalView;
+        /** A terminal that takes what the main view does, for its replay. */
+        mirror: Terminal;
         /** The views the checks made, with the input each sent and the grids it fit, by name. */
         views: Record<string, { view: TerminalView; sent: string[]; fits: [number, number][] }>;
     }
@@ -16,9 +21,17 @@ declare global {
 /** Asks for the grid's size, as the cursor's position once it's moved as far as it goes. */
 const size = "\x1b[999;999H\x1b[6n\x1b[H";
 
+/** Lines numbered `from` through `to`, without a newline after the last. */
+const lines = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, index) => `line ${from + index}`).join("\r\n");
+
 /** Runs the checks in a page of `browser` that `server` serves, and returns those that failed. */
 export async function checkView(browser: Browser, server: URL): Promise<string[]> {
     const tab = await browser.newPage({ deviceScaleFactor: 2, colorScheme: "light" });
+    const load = async (tab: Page) => {
+        await tab.goto(new URL("/view", server).href);
+        await tab.waitForFunction(() => window.TerminalView);
+    };
     const failures: string[] = [];
     const expect = (what: string, actual: unknown, expected: unknown) => {
         const [found, wanted] = [JSON.stringify(actual), JSON.stringify(expected)];
@@ -64,6 +77,40 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
                 new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
             );
         }, text);
+    /** Whether the main view, in #second, looks as the fresh one beside it does. */
+    const looksFresh = async () =>
+        (await tab.locator("#second").screenshot()).equals(await tab.locator("#fresh").screenshot());
+    /** Scrolls the main view `top` CSS pixels into its history, or short of the latest when negative. */
+    const scroll = (top: number) =>
+        tab.evaluate(
+            (top) =>
+                new Promise((done) => {
+                    const scroller = document.querySelector("#second > div > div")!;
+                    const frames = () => requestAnimationFrame(() => requestAnimationFrame(done));
+                    scroller.addEventListener("scrollend", frames, { once: true });
+                    scroller.scrollTop = top < 0 ? scroller.scrollHeight - scroller.clientHeight + top : top;
+                }),
+            top,
+        );
+    /**
+     * Whether the main view's scroller reaches the latest, once any scroll there ends. Safari rounds the scroller's
+     * end up to a CSS pixel and its offset down, so the latest can be a pixel short of the end.
+     */
+    const atLatest = () =>
+        tab
+            .waitForFunction(
+                () => {
+                    const scroller = document.querySelector("#second > div > div")!;
+                    const end = scroller.scrollHeight - scroller.clientHeight;
+                    return end > 0 && end - scroller.scrollTop <= 1;
+                },
+                undefined,
+                { timeout: 2000 },
+            )
+            .then(
+                () => true,
+                () => false,
+            );
     const theme = (background?: string) =>
         tab.evaluate((background) => {
             const colors = { foreground: "white", cursor: "white", cursorInk: "black" };
@@ -72,8 +119,7 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         }, background);
 
     try {
-        await tab.goto(new URL("/view", server).href);
-        await tab.waitForFunction(() => window.TerminalView);
+        await load(tab);
 
         // The terminal keeps its grid until the app resizes it, where the program's output takes the new one.
         await make("main", "first", true);
@@ -196,8 +242,43 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         await tab.click("#other");
         expect("focusing and pasting after the reset clears their modes", await sent(), "one\rtwo");
         await settled();
-        const [reset, fresh] = [await tab.locator("#second").screenshot(), await tab.locator("#fresh").screenshot()];
-        expect("a reset view's picture is a new view's", reset.equals(fresh), true);
+        expect("a reset view's picture is a new view's", await looksFresh(), true);
+
+        // History scrolls on the page's scroller, and a view away from the latest keeps the reader's place through
+        // output and through a reset with its terminal's replay, as a client that attaches again draws it.
+        const rows = second[1];
+        await tab.evaluate(([columns, rows]) => {
+            window.views.main!.view.reset();
+            window.mirror = new window.Terminal(columns, rows);
+        }, second);
+        const both = (text: string) =>
+            tab.evaluate((text) => {
+                const bytes = new TextEncoder().encode(text);
+                window.views.main!.view.write(bytes);
+                window.mirror.write(bytes);
+            }, text);
+        await both(`\x1b[?25l${lines(1, rows * 3)}`);
+        await write(`\x1b[?25l${lines(1, rows)}`, "fresh");
+        expect("a view at the latest as its output fills history", await atLatest(), true);
+        await scroll(0);
+        expect("a view scrolled to the top of its history", await looksFresh(), true);
+        await both(`\r\n${lines(rows * 3 + 1, rows * 4)}`);
+        await settled();
+        expect("a view away from the latest as output arrives", await looksFresh(), true);
+        await tab.evaluate(() => {
+            const { view } = window.views.main!;
+            view.reset();
+            view.write(window.mirror.replay());
+        });
+        await settled();
+        expect("a view away from the latest as its terminal's replay redraws it", await looksFresh(), true);
+        await tab.click("#second");
+        await tab.keyboard.type("x");
+        expect("typing in a view away from the latest", [await sent(), await atLatest()], ["x", true]);
+        // A scroll that stops within half a row of the latest goes on to it, and the view follows output again.
+        await scroll(-3);
+        await both(`\r\n${lines(rows * 4 + 1, rows * 5)}`);
+        expect("a view scrolled to just short of the latest as output arrives", await atLatest(), true);
 
         await tab.evaluate(() => window.views.fresh!.view.dispose());
         const disposed = await tab.evaluate(() => {
@@ -208,6 +289,51 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
             }
         });
         expect("a disposed view", disposed, [0, "Error: This terminal view was disposed."]);
+
+        // Safari before 26.2 never says a scroll ended, so the view ends one once it rests.
+        const resting = await browser.newPage({ deviceScaleFactor: 2 });
+        await resting.addInitScript(() => delete (HTMLElement.prototype as { onscrollend?: unknown }).onscrollend);
+        await load(resting);
+        const follows = await resting.evaluate(
+            async ([text, more]) => {
+                const view = new window.TerminalView({ onInput() {} });
+                view.mount(document.getElementById("first")!);
+                const scroller = document.querySelector("#first > div > div")!;
+                const drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+                const rest = (top: number) => {
+                    scroller.scrollTop = top;
+                    return new Promise((done) => setTimeout(done, 500));
+                };
+                view.write(new TextEncoder().encode(text));
+                await drawn();
+                await rest(0);
+                await rest(scroller.scrollHeight - scroller.clientHeight);
+                view.write(new TextEncoder().encode(more));
+                await drawn();
+                return scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 1;
+            },
+            [lines(1, 100), `\r\n${lines(101, 110)}`] as const,
+        );
+        expect("a view scrolled back to the latest without scrollend as output arrives", follows, true);
+        await resting.close();
+
+        if (browser.browserType().name() === "chromium") {
+            // Chromium draws at 2× whatever scale a page emulates, and a view fits the grid it fits at 2×.
+            const scaled = await browser.newPage({ deviceScaleFactor: 3 });
+            await load(scaled);
+            const fits = await scaled.evaluate(
+                () =>
+                    new Promise((done) => {
+                        const view = new window.TerminalView({
+                            onInput() {},
+                            onFit: (columns, rows) => done([columns, rows]),
+                        });
+                        view.mount(document.getElementById("first")!);
+                    }),
+            );
+            expect("the grid in a page whose scale isn't its device pixels'", fits, first);
+            await scaled.close();
+        }
     } catch (error) {
         failures.push(String(error));
     } finally {

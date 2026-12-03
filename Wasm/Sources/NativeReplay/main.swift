@@ -93,7 +93,6 @@ for path in CommandLine.arguments.dropFirst() {
     // Scrolls up through history to its top in steps that land between rows, then goes back to the latest.
     let latest = Int32(drawing[9])
     let step = latest / 8 + 3
-    _ = beginScroll(handle: terminal, distance: -1)
     var target = latest
     while target > 0 {
         target = max(0, target - step)

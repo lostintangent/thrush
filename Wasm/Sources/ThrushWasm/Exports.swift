@@ -207,12 +207,13 @@ func restartCursorBlink(handle: Int32, time: Double) -> Int32 {
 }
 
 /// Starts over with a blank terminal for a replay or a new shell, which keeps the app's theme, its focus and the
-/// view's layout.
+/// view's layout. The view shows the last screen until it next draws, and then finds the reader's place in the
+/// replay written before it.
 @_expose(wasm, "thrush_reset")
 func reset(handle: Int32) {
     let index = Int(handle)
     terminals[index]!.prepareForReplay(at: terminals[index]!.size)
-    views[index]?.replace(terminals[index]!.snapshot())
+    views[index]?.replays = true
 }
 
 /// Builds every row again in the next drawing and numbers its glyphs from 0, for a renderer whose atlas
@@ -224,33 +225,23 @@ func resetRows(handle: Int32) {
 
 // MARK: Scrolling
 
-// These are the viewport's staged scroll, which docs/design/scrolling.md describes, in device pixels.
-// Each drawing reports the position and the latest beside its rows.
+// A person scrolls the view through the terminal's lines on the page's own scroller, which only moves the view, as
+// docs/design/scrolling.md describes. Positions are in device pixels, and each drawing reports the position and
+// the latest beside its rows.
 
-/// Begins a scroll toward `distance`, or joins the one in progress. Returns 1 when it goes to the program.
-@_expose(wasm, "thrush_begin_scroll")
-func beginScroll(handle: Int32, distance: Int32) -> Int32 {
-    let index = Int(handle)
-    let takes = views[index]?.viewport.source?.programTakesScrolling ?? false
-    views[index]?.viewport.beginScroll(toward: Int(distance), programTakesScrolling: takes)
-    return views[index]?.viewport.passes == true ? 1 : 0
-}
-
+/// Moves the view to `position`, beginning a scroll or joining the one in progress.
 @_expose(wasm, "thrush_scroll_to")
-func scroll(handle: Int32, to target: Int32) {
-    views[Int(handle)]?.viewport.scroll(to: Int(target))
+func scroll(handle: Int32, to position: Int32) {
+    views[Int(handle)]?.viewport.beginScroll(toward: 0, programTakesScrolling: false)
+    views[Int(handle)]?.viewport.scroll(to: Int(position))
 }
 
-/// Whole rows of a passing scroll's travel for the program, toward newer lines when positive.
-@_expose(wasm, "thrush_pass")
-func pass(handle: Int32, distance: Int32) -> Int32 {
-    Int32(views[Int(handle)]?.viewport.pass(Int(distance)) ?? 0)
-}
-
-/// Where a scroll that stops at `target` settles.
+/// How far the scroll in progress carries on when it stops where it is, which is to the latest within half a row
+/// of it.
 @_expose(wasm, "thrush_resting")
-func resting(handle: Int32, at target: Int32) -> Int32 {
-    Int32(views[Int(handle)]?.viewport.resting(at: Int(target)) ?? 0)
+func resting(handle: Int32) -> Int32 {
+    guard let viewport = views[Int(handle)]?.viewport else { return 0 }
+    return Int32(viewport.resting(at: viewport.position) - viewport.position)
 }
 
 @_expose(wasm, "thrush_end_scroll")
@@ -274,10 +265,16 @@ private final class View {
     var theme = TerminalTheme.dark
     var width = 0
     var height = 0
+    /// Whether the next snapshot is a replay, which replaces the content the view shows.
+    var replays = false
     private var generation: UInt64?
 
     /// Takes the terminal's latest snapshot at `time`, unless synchronized output holds it.
     func display(_ snapshot: Terminal.Snapshot, at time: Double) {
+        if replays {
+            replays = false
+            return replace(snapshot)
+        }
         var shown: SynchronizedOutputGate.Output?
         if snapshot.generation != generation {
             generation = snapshot.generation

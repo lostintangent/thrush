@@ -4,12 +4,14 @@
 
 import { checkSize, input, output, start, words } from "./core.ts";
 import { css, type Font, macFont } from "./web/font.ts";
-import { Renderer } from "./web/renderer.ts";
+import { type Place, Renderer } from "./web/renderer.ts";
 
 const core = start(await WebAssembly.compileStreaming(fetch(new URL("./thrush.wasm", import.meta.url))));
 const encoder = new TextEncoder();
 const dark = matchMedia("(prefers-color-scheme: dark)");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+// Safari says when a scroll ends from 26.2.
+const scrollsEnd = "onscrollend" in HTMLElement.prototype;
 // Option types characters on Apple's platforms, where Alt sends Escape elsewhere.
 const apple = /Mac|iPhone|iPad/.test(navigator.platform);
 /** The keys that type no character, in the order thrush_key counts them. */
@@ -65,6 +67,9 @@ export class TerminalView {
     readonly #options: TerminalViewOptions;
     readonly #font: Font;
     readonly #element = document.createElement("div");
+    readonly #scroller = document.createElement("div");
+    /** Below the canvas, as tall as the history above the latest, so the scroller travels as far as the view does. */
+    readonly #extent = document.createElement("div");
     readonly #canvas = document.createElement("canvas");
     readonly #textarea = document.createElement("textarea");
     readonly #observer = new ResizeObserver((entries) => this.#resized(entries.at(-1)!));
@@ -74,11 +79,18 @@ export class TerminalView {
     /** The canvas's size in device pixels, and the device pixels in a CSS pixel. */
     #pixels = { width: 0, height: 0, scale: 1 };
     #fits = { columns: 0, rows: 0 };
+    /** Where the last drawing sat. */
+    #place: Place = { position: 0, latest: 0 };
+    /** The scroller's offset as the view last left it or took it, so a scroll event that reports it moved nothing. */
+    #top = 0;
+    /** Whether the scroller is carrying a scroll that stopped near the latest the rest of the way. */
+    #resting = false;
     #focused = false;
     #moving = false;
     #composing = false;
     #frame = 0;
     #timer: ReturnType<typeof setTimeout> | undefined;
+    #ending: ReturnType<typeof setTimeout> | undefined;
 
     constructor(options: TerminalViewOptions) {
         this.#options = options;
@@ -88,26 +100,44 @@ export class TerminalView {
             size: options.fontSize ?? macFont.size,
         };
         const signal = this.#listening.signal;
-        const [element, canvas, textarea] = [this.#element, this.#canvas, this.#textarea];
+        const [element, scroller, canvas, textarea] = [this.#element, this.#scroller, this.#canvas, this.#textarea];
         element.style.cssText = "position: relative; width: 100%; height: 100%; overflow: hidden; cursor: text";
-        canvas.style.cssText = "position: absolute; left: 0; top: 0; width: 100%; height: 100%";
+        // The page's own scroller moves the view through history, and the canvas stays at its top. Its scroll bar
+        // keeps its room while there's no history, so the grid doesn't change as history starts.
+        scroller.style.cssText =
+            "position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden auto; " +
+            "overscroll-behavior: none; scrollbar-gutter: stable";
+        scroller.tabIndex = -1;
+        canvas.style.cssText = "position: sticky; top: 0; display: block; width: 100%; height: 100%";
+        this.#extent.style.cssText = "width: 1px; height: 0";
         textarea.style.cssText =
             "position: absolute; left: 0; top: 0; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; " +
             "opacity: 0; resize: none; overflow: hidden; caret-color: transparent; outline: none";
         for (const name of ["autocapitalize", "autocomplete", "autocorrect"]) textarea.setAttribute(name, "off");
         textarea.spellcheck = false;
-        element.append(canvas, textarea);
+        scroller.append(canvas, this.#extent);
+        element.append(scroller, textarea);
         this.#renderer = new Renderer(core, this.#handle, canvas, this.#font);
         this.#applyTheme(options.theme);
 
         element.addEventListener(
             "mousedown",
             (event) => {
+                // A press on the scroll bar drags it.
+                if (event.target === scroller) return;
                 event.preventDefault();
                 textarea.focus({ preventScroll: true });
             },
             { signal },
         );
+        // The scroller takes focus from a press on its scroll bar, and passes it on, so keys still reach the program.
+        scroller.addEventListener("focus", () => textarea.focus({ preventScroll: true }), { signal });
+        scroller.addEventListener("scroll", () => this.#scrolled(), { signal });
+        if (scrollsEnd) scroller.addEventListener("scrollend", () => this.#scrollEnded(), { signal });
+        // A person who scrolls while the scroller carries a scroll to the latest takes it over.
+        for (const type of ["wheel", "pointerdown"]) {
+            scroller.addEventListener(type, () => (this.#resting = false), { passive: true, signal });
+        }
         textarea.addEventListener("keydown", (event) => this.#key(event), { signal });
         textarea.addEventListener("compositionstart", () => (this.#composing = true), { signal });
         textarea.addEventListener("compositionend", () => this.#takeText(), { signal });
@@ -121,7 +151,9 @@ export class TerminalView {
             { signal },
         );
         textarea.addEventListener("focus", () => this.#focus(true), { signal });
-        textarea.addEventListener("blur", () => this.#focus(false), { signal });
+        textarea.addEventListener("blur", (event) => event.relatedTarget === scroller || this.#focus(false), {
+            signal,
+        });
         dark.addEventListener("change", () => this.#theme ?? this.#applyTheme(undefined), { signal });
         // A lost context starts over with a new renderer once the browser restores it.
         canvas.addEventListener("webglcontextlost", (event) => event.preventDefault(), { signal });
@@ -154,6 +186,8 @@ export class TerminalView {
         element.append(this.#element);
         if (focused) this.#textarea.focus({ preventScroll: true });
         this.#moving = false;
+        // A scroller that leaves the document forgets its offset.
+        this.#follow(this.#place.position);
     }
 
     /** Writes the program's output, and sends the replies to any queries in it as input. */
@@ -173,7 +207,10 @@ export class TerminalView {
         this.#requestFrame();
     }
 
-    /** Clears the terminal for a program's replay or a new program. The view keeps its theme, focus and fit. */
+    /**
+     * Clears the terminal for a program's replay or a new program. The view keeps its theme, focus and fit. Write
+     * the whole replay before the view next draws, in the same task, and the view keeps the reader's place in it.
+     */
     reset() {
         this.#live();
         core.thrush_reset(this.#handle);
@@ -202,6 +239,7 @@ export class TerminalView {
         this.#observer.disconnect();
         cancelAnimationFrame(this.#frame);
         clearTimeout(this.#timer);
+        clearTimeout(this.#ending);
         this.#element.remove();
         this.#renderer.dispose();
         this.#canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
@@ -236,11 +274,15 @@ export class TerminalView {
     }
 
     #resized(entry: ResizeObserverEntry) {
-        const scale = devicePixelRatio,
+        const { width, height } = entry.contentRect,
             device = entry.devicePixelContentBoxSize?.[0];
+        // The device pixels can be at another scale than the page's ratio, as where a browser emulates a device.
+        // Within the device box's rounding, the two agree.
+        let scale = devicePixelRatio;
+        if (device && width && Math.abs(device.inlineSize - width * scale) > 1) scale = device.inlineSize / width;
         this.#pixels = {
-            width: device?.inlineSize ?? Math.round(entry.contentRect.width * scale),
-            height: device?.blockSize ?? Math.round(entry.contentRect.height * scale),
+            width: device?.inlineSize ?? Math.round(width * scale),
+            height: device?.blockSize ?? Math.round(height * scale),
             scale,
         };
         this.#layout();
@@ -269,7 +311,18 @@ export class TerminalView {
         cancelAnimationFrame(this.#frame);
         this.#frame = 0;
         const time = performance.now() / 1000;
-        this.#renderer.draw(this.#focused, time, this.#options.blinksCursor ?? true, reducedMotion.matches);
+        const place = this.#renderer.draw(
+            this.#focused,
+            time,
+            this.#options.blinksCursor ?? true,
+            reducedMotion.matches,
+        );
+        if (place) {
+            this.#place = place;
+            const height = `${place.latest / this.#pixels.scale}px`;
+            if (this.#extent.style.height !== height) this.#extent.style.height = height;
+            this.#follow(place.position);
+        }
         this.#schedule(time);
     }
 
@@ -278,6 +331,49 @@ export class TerminalView {
         clearTimeout(this.#timer);
         const delay = core.thrush_next_draw(this.#handle, time);
         if (!Number.isNaN(delay)) this.#timer = setTimeout(() => this.#requestFrame(), delay * 1000);
+    }
+
+    /**
+     * Puts the scroller at `position`, in device pixels, unless it's within a CSS pixel already, as close as some
+     * browsers place it. Returns whether it moved.
+     */
+    #follow(position: number): boolean {
+        const scroller = this.#scroller,
+            top = position / this.#pixels.scale;
+        const moves = Math.abs(scroller.scrollTop - top) >= 1;
+        if (moves) scroller.scrollTop = top;
+        this.#top = scroller.scrollTop;
+        return moves;
+    }
+
+    /** A person's scroll moves the view. */
+    #scrolled() {
+        const top = this.#scroller.scrollTop;
+        if (top === this.#top) return;
+        this.#top = top;
+        core.thrush_scroll_to(this.#handle, Math.round(top * this.#pixels.scale));
+        this.#requestFrame();
+        // Without scrollend, a scroll ends once it rests a moment.
+        if (!scrollsEnd) {
+            clearTimeout(this.#ending);
+            this.#ending = setTimeout(() => this.#scrollEnded(), 150);
+        }
+    }
+
+    /**
+     * A scroll that stops within half a row of the latest carries on there, and then ends at the latest, so output
+     * that arrived meanwhile is in view.
+     */
+    #scrollEnded() {
+        const distance = this.#resting ? 0 : core.thrush_resting(this.#handle) / this.#pixels.scale;
+        if (Math.abs(distance) >= 1 && !reducedMotion.matches) {
+            this.#resting = true;
+            return this.#scroller.scrollBy({ top: distance, behavior: "smooth" });
+        }
+        if (this.#resting) core.thrush_scroll_to_latest(this.#handle);
+        else core.thrush_end_scroll(this.#handle);
+        this.#resting = false;
+        this.#requestFrame();
     }
 
     /** Draws with `theme`, or the system's appearance without one, once its colors are all valid. */
@@ -294,6 +390,7 @@ export class TerminalView {
             colors = words(core, core.thrush_default_theme(dark.matches ? 1 : 0)).slice();
         }
         this.#theme = theme;
+        this.#scroller.style.colorScheme = isDark(colors[1]!) ? "dark" : "light";
         input(core, new Uint8Array(colors.buffer));
         this.#send(core.thrush_theme(this.#handle));
         this.#requestFrame();
@@ -333,8 +430,11 @@ export class TerminalView {
         this.#typed(core.thrush_text(this.#handle, bytes.length, paste ? 1 : 0));
     }
 
-    /** Sends a person's input, and shows a blinking cursor again, as typing does. */
+    /** Goes to the latest, ending any scroll, then sends a person's input and shows a blinking cursor again. */
     #typed(count: number) {
+        core.thrush_scroll_to_latest(this.#handle);
+        this.#resting = false;
+        if (this.#follow(this.#place.latest)) this.#requestFrame();
         this.#send(count);
         const time = performance.now() / 1000;
         if (core.thrush_restart_cursor_blink(this.#handle, time)) this.#requestFrame();
@@ -353,6 +453,16 @@ export class TerminalView {
     #send(count: number) {
         if (count) this.#options.onInput(output(core, count));
     }
+}
+
+/** Whether white text reads better than black on a color, `0xrrggbb`, as the core decides a theme's appearance. */
+function isDark(color: number): boolean {
+    const [red, green, blue] = [color >> 16, (color >> 8) & 255, color & 255].map((component) => {
+        const value = component / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    const luminance = 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
+    return (luminance + 0.05) ** 2 < 1.05 * 0.05;
 }
 
 /** A CSS color as `0xrrggbb`. */

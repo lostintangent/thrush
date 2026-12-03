@@ -7,19 +7,25 @@
             body {
                 margin: 0;
             }
-            div {
+            body > div {
                 width: 640px;
                 height: 400px;
+            }
+            /* Scroll bars that fade in and out would change the pictures the checks compare. */
+            * {
+                scrollbar-width: none;
             }
             #second,
             #fresh {
                 width: 800px;
             }
         </style>
-        <!-- The page loads thrush/web as the package ships it. view.ts makes the views. -->
+        <!-- The page loads thrush and thrush/web as the package ships them. view.ts makes the views. -->
         <script type="module">
+            import { Terminal } from "/package/index.js";
             import { TerminalView } from "/package/web.js";
             window.views = {};
+            window.Terminal = Terminal;
             window.TerminalView = TerminalView;
         </script>
     </head>
