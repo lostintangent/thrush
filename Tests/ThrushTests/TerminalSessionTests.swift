@@ -104,19 +104,10 @@ import ThrushCore
 @MainActor @Test func releasingSessionInterruptsQuietWebSocketReadAndPreservesTheShell() async throws {
     let peer = try ShellTestPeer()
     defer { peer.stop() }
-    let deadline = ContinuousClock.now + .seconds(5)
-    func waitFor(_ expected: Comment, until condition: () -> Bool) async throws {
-        while !condition(), ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        try #require(condition(), expected)
-    }
-    try await waitFor("The loopback peer must be listening.") { peer.port != nil }
-    let port = try #require(peer.port)
-    let endpoint = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
+    let url = try await endpoint(of: peer)
     let sockets = URLSession(configuration: .ephemeral)
     defer { sockets.invalidateAndCancel() }
-    var session: TerminalSession? = TerminalSession { _ in sockets.webSocketTask(with: endpoint) }
+    var session: TerminalSession? = TerminalSession { _ in sockets.webSocketTask(with: url) }
     weak let released = session
     let actor = try #require(session?.actor)
     try #require(await actor.show())
@@ -188,19 +179,10 @@ private struct AppliedFrames: WebSocketFrameTrace {
 @MainActor @Test func programsHearTheCurrentFocusEvenWhenItChangesDuringAReply() async throws {
     let peer = try ShellTestPeer()
     defer { peer.stop() }
-    let deadline = ContinuousClock.now + .seconds(5)
-    func waitFor(_ expected: Comment, until condition: () -> Bool) async throws {
-        while !condition(), ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        try #require(condition(), expected)
-    }
-    try await waitFor("The loopback peer must be listening.") { peer.port != nil }
-    let port = try #require(peer.port)
-    let endpoint = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
+    let url = try await endpoint(of: peer)
     let sockets = URLSession(configuration: .ephemeral)
     defer { sockets.invalidateAndCancel() }
-    let session = TerminalSession { _ in sockets.webSocketTask(with: endpoint) }
+    let session = TerminalSession { _ in sockets.webSocketTask(with: url) }
     let focusDuringReply = Mutex<Bool?>(nil)
     // Changes focus as the output's reply goes out, the moment a racing click or tap would land.
     await session.actor.trace(with: AppliedFrames { [actor = session.actor] _ in
@@ -240,19 +222,10 @@ private struct AppliedFrames: WebSocketFrameTrace {
 @MainActor @Test func programsHearEachAppearanceFlipAndTheCurrentAppearanceOnResume() async throws {
     let peer = try ShellTestPeer()
     defer { peer.stop() }
-    let deadline = ContinuousClock.now + .seconds(5)
-    func waitFor(_ expected: Comment, until condition: () -> Bool) async throws {
-        while !condition(), ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        try #require(condition(), expected)
-    }
-    try await waitFor("The loopback peer must be listening.") { peer.port != nil }
-    let port = try #require(peer.port)
-    let endpoint = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
+    let url = try await endpoint(of: peer)
     let sockets = URLSession(configuration: .ephemeral)
     defer { sockets.invalidateAndCancel() }
-    let session = TerminalSession { _ in sockets.webSocketTask(with: endpoint) }
+    let session = TerminalSession { _ in sockets.webSocketTask(with: url) }
     // Typed input follows any report on the same socket, so it marks where reports would have arrived.
     func expectWrites(_ expected: [String], through marker: String) async throws {
         try await session.actor.send(.text(marker))
@@ -315,19 +288,10 @@ private func control(_ json: String) -> NSDictionary? {
     let peer = try ShellTestPeer()
     defer { peer.stop() }
     peer.automaticallySendsReady = false
-    let deadline = ContinuousClock.now + .seconds(5)
-    func waitFor(_ expected: Comment, until condition: () -> Bool) async throws {
-        while !condition(), ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        try #require(condition(), expected)
-    }
-    try await waitFor("The loopback peer must be listening.") { peer.port != nil }
-    let port = try #require(peer.port)
-    let endpoint = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
+    let url = try await endpoint(of: peer)
     let sockets = URLSession(configuration: .ephemeral)
     defer { sockets.invalidateAndCancel() }
-    let session = TerminalSession { _ in sockets.webSocketTask(with: endpoint) }
+    let session = TerminalSession { _ in sockets.webSocketTask(with: url) }
     let tall = Terminal.Size(columns: 6, rows: 4), short = Terminal.Size(columns: 6, rows: 2)
     // The terminal the server keeps for the shell, which its replay serializes.
     var server = Terminal(size: tall)
