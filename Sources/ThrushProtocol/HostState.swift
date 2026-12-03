@@ -5,7 +5,7 @@ import ThrushCore
 /// socket, a PTY, a timer or a terminal itself, so every server that keeps shells decides the same way.
 ///
 /// Attachments are the driver's numbers for its sockets, and `ID` is the app's name for a shell.
-package struct HostMachine<ID: Equatable & Sendable>: Sendable {
+package struct HostState<ID: Equatable & Sendable>: Sendable {
     package enum Event: Sendable {
         /// A socket asks for the shell `ID` at a size.
         case attach(Int, ID, Terminal.Size)
@@ -61,7 +61,7 @@ package struct HostMachine<ID: Equatable & Sendable>: Sendable {
         var timer = 0
         /// Whether it wrote output since its orphan timer began.
         var stirred = false
-        /// When it last had a socket or wrote output, on the machine's own clock.
+        /// When it last had a socket or wrote output, on the host's own clock.
         var idleSince = 0
     }
 

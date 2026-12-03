@@ -5,7 +5,7 @@ import ThrushProtocol
 @preconcurrency import Network
 
 private typealias WS = NWProtocolWebSocket
-private typealias Host = HostMachine<String>
+private typealias Host = HostState<String>
 private struct Control: Decodable { let type: String; let cols, rows: Int? }
 
 /// A shell's PTY, and the terminal that keeps its screen for a replay.

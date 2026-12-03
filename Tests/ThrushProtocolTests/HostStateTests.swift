@@ -4,20 +4,20 @@ import ThrushProtocol
 
 private func size(_ columns: Int, _ rows: Int) -> Terminal.Size { .init(columns: columns, rows: rows) }
 
-/// A host machine with a 30-second orphan window that answers each event with the actions it performed.
+/// A host state with a 30-second orphan window that answers each event with the actions it performed.
 private struct Host {
-    var machine: HostMachine<String>
+    var state: HostState<String>
 
-    init(limit: Int = 16) { machine = HostMachine(orphanWindow: 30_000, limit: limit) }
+    init(limit: Int = 16) { state = HostState(orphanWindow: 30_000, limit: limit) }
 
-    mutating func callAsFunction(_ event: HostMachine<String>.Event) -> [HostMachine<String>.Action] {
-        var actions: [HostMachine<String>.Action] = []
-        machine.handle(event) { actions.append($0) }
+    mutating func callAsFunction(_ event: HostState<String>.Event) -> [HostState<String>.Action] {
+        var actions: [HostState<String>.Action] = []
+        state.handle(event) { actions.append($0) }
         return actions
     }
 }
 
-struct HostMachineTests {
+struct HostStateTests {
     @Test func startsAShellAndCarriesItsInputAndOutput() {
         var host = Host()
         #expect(host(.attach(1, "a", size(80, 24))) == [.spawn("a", size(80, 24)), .ready(1, resumed: false)])
@@ -36,13 +36,13 @@ struct HostMachineTests {
         #expect(host(.binary(1)) == [])
         #expect(host(.detach(1)) == [])
         #expect(host(.binary(2)) == [.forward("a")])
-        #expect(host.machine.attachment(of: "a") == 2)
+        #expect(host.state.attachment(of: "a") == 2)
     }
 
     @Test func catchesASlowReaderUpWithAReplay() {
         var host = Host()
         _ = host(.attach(1, "a", size(80, 24)))
-        #expect(host(.output("a", queued: HostMachine<String>.backlog)) == [.write("a", reply: true)])
+        #expect(host(.output("a", queued: HostState<String>.backlog)) == [.write("a", reply: true)])
         #expect(host(.output("a", queued: 0)) == [.write("a", reply: true)])
         #expect(host(.resize(1, size(90, 30))) == [.resize("a", size(90, 30)), .answer(1, size(90, 30))])
         #expect(host(.drained(1)) == [.ready(1, resumed: true), .replay(1, "a")])
@@ -99,7 +99,7 @@ struct HostMachineTests {
     @Test func showsTheFinalScreenBeforeExit() {
         var host = Host()
         _ = host(.attach(1, "a", size(80, 24)))
-        _ = host(.output("a", queued: HostMachine<String>.backlog))
+        _ = host(.output("a", queued: HostState<String>.backlog))
         #expect(host(.finished("a")) == [.ready(1, resumed: true), .replay(1, "a"), .sendExit(1), .close(1, code: 1000)])
         #expect(host(.binary(1)) == [])
 
@@ -119,7 +119,7 @@ struct HostMachineTests {
     @Test func endsAShellWithoutStartingOne() {
         var host = Host()
         _ = host(.attach(1, "a", size(80, 24)))
-        _ = host(.output("a", queued: HostMachine<String>.backlog))
+        _ = host(.output("a", queued: HostState<String>.backlog))
         #expect(host(.end(2, "a")) == [
             .ready(1, resumed: true), .replay(1, "a"), .sendExit(1), .close(1, code: 1000), .kill("a"), .close(2, code: 1000),
         ])

@@ -4,10 +4,10 @@ import ThrushCore
 /// actions it returns in order. It never touches a socket, a timer or a terminal itself, so every platform's session
 /// decides the same way.
 ///
-/// Each socket the machine asks for gets a new attachment number, and the machine ignores events from any socket but
-/// the current one.
-package struct SessionMachine: Sendable {
-    package enum State: Sendable {
+/// Each socket the session asks for gets a new attachment number, and it ignores events from any socket but the
+/// current one.
+package struct SessionState: Sendable {
+    package enum Status: Sendable {
         /// No view shows the session, so it holds no socket.
         case idle
         /// A socket is open or opening, and the server hasn't said which shell it is.
@@ -15,7 +15,7 @@ package struct SessionMachine: Sendable {
         /// The server resumed the shell, and its replay is the next binary message.
         case resuming
         /// Input and resizes reach the shell.
-        case live
+        case connected
         /// The socket dropped, and the session waits to try again.
         case waiting
         /// Another client took the shell. Only a person's keystroke or click takes it back.
@@ -46,7 +46,7 @@ package struct SessionMachine: Sendable {
         /// The wait before another try ended.
         case retry(attachment: Int)
         /// Input for the program, `count` bytes long. Typed input, a key, text or a paste, waits for a shell while
-        /// there's none. Other input, such as a focus report or a click, goes only to a live shell.
+        /// there's none. Other input, such as a focus report or a click, goes only to a connected shell.
         case input(count: Int, typed: Bool)
         /// The view's grid changed.
         case fit(Terminal.Size)
@@ -90,11 +90,11 @@ package struct SessionMachine: Sendable {
         case report
         /// Hands back `retry(attachment:)` after `milliseconds`.
         case wait(milliseconds: Int, attachment: Int)
-        /// The session's state changed.
-        case state(State)
+        /// The session's status changed.
+        case status(Status)
     }
 
-    package private(set) var state = State.idle
+    package private(set) var status = Status.idle
     private var attachment = 0
     private var opened = false
     /// The grid the view wants.
@@ -103,30 +103,30 @@ package struct SessionMachine: Sendable {
     private var sent = Terminal.Size(columns: 80, rows: 24)
     /// The grid the terminal has, which changes only where the server's output says so.
     private var applied = Terminal.Size(columns: 80, rows: 24)
-    /// Whether the server is catching a live socket up after it fell behind, so the next binary message is a replay.
+    /// Whether the server is catching a connected socket up after it fell behind, so the next binary message is a replay.
     private var catchingUp = false
     private var hasSeenReady = false
     private var held = (count: 0, bytes: 0)
     private var retryDelay = 250
 
-    /// Whether the machine holds a socket, open or opening.
-    private var socket: Bool { state == .connecting || state == .resuming || state == .live || state == .closing }
+    /// Whether the session holds a socket, open or opening.
+    private var socket: Bool { status == .connecting || status == .resuming || status == .connected || status == .closing }
 
     package init() {}
 
     package mutating func handle(_ event: Event, _ perform: (Action) -> Void) {
         switch event {
         case .show(let reclaim):
-            if state == .idle || (state == .displaced && reclaim) { connect(perform) }
+            if status == .idle || (status == .displaced && reclaim) { connect(perform) }
         case .hide:
-            if state != .displaced && state != .closing && state != .closed { park(.idle, perform) }
+            if status != .displaced && status != .closing && status != .closed { park(.idle, perform) }
         case .opened(let a):
             guard a == attachment else { return }
             opened = true
-            if state == .closing { finishClose(perform) }
+            if status == .closing { finishClose(perform) }
         case .ready(let a, let resumed):
             guard a == attachment else { return }
-            switch state {
+            switch status {
             case .connecting:
                 // A fresh ready after the session has seen one means the server replaced a shell that ended.
                 let replaced = hasSeenReady && !resumed
@@ -144,20 +144,20 @@ package struct SessionMachine: Sendable {
                     applied = sent
                     activate(perform)
                 }
-            case .live where resumed && !catchingUp:
+            case .connected where resumed && !catchingUp:
                 // The server is catching this socket up after it fell behind.
                 catchingUp = true
             default: park(.idle, perform)
             }
         case .binary(let a):
             guard a == attachment else { return }
-            switch state {
+            switch status {
             case .resuming:
                 applied = sent
                 perform(.prepareReplay(sent))
                 perform(.write)
                 activate(perform)
-            case .live:
+            case .connected:
                 let caughtUp = catchingUp
                 catchingUp = false
                 if caughtUp { perform(.prepareReplay(applied)) }
@@ -167,7 +167,7 @@ package struct SessionMachine: Sendable {
             }
         case .answer(let a, let size):
             guard a == attachment else { return }
-            guard state == .live else { return park(.idle, perform) }
+            guard status == .connected else { return park(.idle, perform) }
             applied = size.clamped
             perform(.resizeTerminal(applied))
         case .exit(let a):
@@ -177,7 +177,7 @@ package struct SessionMachine: Sendable {
             // Nothing the dropped socket says afterward counts.
             attachment += 1
             opened = false
-            if state == .closing { return enter(.closed, perform) }
+            if status == .closing { return enter(.closed, perform) }
             // 4000 means another client took the shell.
             if code == 4000 {
                 discardHeld(perform)
@@ -191,20 +191,20 @@ package struct SessionMachine: Sendable {
         case .malformed(let a):
             if a == attachment { park(.idle, perform) }
         case .retry(let a):
-            if a == attachment && state == .waiting { connect(perform) }
+            if a == attachment && status == .waiting { connect(perform) }
         case .input(let count, let typed):
-            if state == .live { return perform(.send) }
-            guard typed, state != .idle, state != .closing, state != .closed,
+            if status == .connected { return perform(.send) }
+            guard typed, status != .idle, status != .closing, status != .closed,
                   held.count < 256, count <= 65_536 - held.bytes else { return perform(.drop) }
             held = (held.count + 1, held.bytes + count)
             perform(.hold)
             // A keystroke takes a displaced shell back, and skips the wait before another try.
-            if state == .displaced || state == .waiting { connect(perform) }
+            if status == .displaced || status == .waiting { connect(perform) }
         case .fit(let size):
             requested = size.clamped
-            if state == .live && !catchingUp { resizeIfNeeded(perform) }
+            if status == .connected && !catchingUp { resizeIfNeeded(perform) }
         case .close:
-            switch state {
+            switch status {
             case .closing, .closed: return
             case .idle, .waiting, .displaced:
                 discardHeld(perform)
@@ -212,7 +212,7 @@ package struct SessionMachine: Sendable {
                 opened = false
                 perform(.exitShell(attachment: attachment, requested))
                 enter(.closing, perform)
-            case .connecting, .resuming, .live:
+            case .connecting, .resuming, .connected:
                 discardHeld(perform)
                 if opened { finishClose(perform) } else { enter(.closing, perform) }
             }
@@ -234,7 +234,7 @@ package struct SessionMachine: Sendable {
         perform(.report)
         if held.count > 0 { perform(.release) }
         held = (0, 0)
-        enter(.live, perform)
+        enter(.connected, perform)
     }
 
     private mutating func resizeIfNeeded(_ perform: (Action) -> Void) {
@@ -254,7 +254,7 @@ package struct SessionMachine: Sendable {
     }
 
     /// Lets go of the socket and anything waiting on it, and rests in `next`.
-    private mutating func park(_ next: State, _ perform: (Action) -> Void) {
+    private mutating func park(_ next: Status, _ perform: (Action) -> Void) {
         if socket { perform(.disconnect) }
         discardHeld(perform)
         attachment += 1
@@ -263,9 +263,9 @@ package struct SessionMachine: Sendable {
         enter(next, perform)
     }
 
-    private mutating func enter(_ next: State, _ perform: (Action) -> Void) {
-        guard next != state else { return }
-        state = next
-        perform(.state(next))
+    private mutating func enter(_ next: Status, _ perform: (Action) -> Void) {
+        guard next != status else { return }
+        status = next
+        perform(.status(next))
     }
 }
