@@ -27,18 +27,6 @@ extension Terminal.Link {
 }
 
 extension TerminalMetalView {
-    /// A link the reader is about to open: under the pointer with ⌘ held, or pressed.
-    struct EngagedLink: Equatable {
-        /// The link's number in the snapshot, which every cell of the link carries in its style.
-        let number: UInt32
-        /// Whether a finger or a ⌘-click holds the link down.
-        let pressed: Bool
-        /// Whether a copy of the link is lifted into its menu, which leaves the link's cells empty.
-        var lifted = false
-
-        var mark: LinkMark { lifted ? .lifted : pressed ? .pressed : .engaged }
-    }
-
     /// The link whose text is under `point`. Unlike ``cell(at:)``, the point must be inside a cell of
     /// the link, so the space beside a link and the margins around the grid aren't part of it.
     func link(at point: CGPoint) -> (number: UInt32, link: Terminal.Link)? {
@@ -54,62 +42,6 @@ extension TerminalMetalView {
         if let link = snapshot.link(for: style) { return (style.link, link) }
         return foundLinks.first { $0.runs.contains { $0.row == row && $0.columns.contains(column) } }
             .map { ($0.number, $0.link) }
-    }
-
-    /// The URLs found in the viewport's plain text, read the first time something asks after it changes.
-    var foundLinks: [LinkFinder.Found] {
-        if let found { return found }
-        guard let source = viewport.source, let snapshot else { return [] }
-        let links = openableLinks(in: source, top: viewport.top, count: snapshot.rows.count)
-        found = links
-        return links
-    }
-
-    /// The URLs found in `count` rows of plain text from `top` that Foundation would open. A found URL has no
-    /// program's link to copy, so one Foundation rejects isn't a link at all.
-    private func openableLinks(in source: Terminal.Snapshot, top: Int, count: Int) -> [LinkFinder.Found] {
-        finder.find(in: source, top: top, count: count).filter { $0.link.openableURL != nil }
-    }
-
-    /// What each row of `drawn` shows of the links its cells' styles don't name: the addresses found in
-    /// its text, and the engaged link's columns. `drawn` holds the viewport and any rows held around it.
-    func drawnLinks(in drawn: Terminal.Snapshot) -> [RowLinks] {
-        var links = Array(repeating: RowLinks(), count: drawn.rows.count)
-        var found = foundLinks
-        #if os(iOS)
-        if heldRowsAround > 0, let source = viewport.source {
-            // The held rows read on from the same lines, so the viewport's links keep their numbers.
-            let top = viewport.top - heldRowsAround
-            let first = max(0, top)
-            found = openableLinks(in: source, top: first, count: drawn.rows.count - (first - top)).map { link in
-                LinkFinder.Found(number: link.number, link: link.link, runs: link.runs.map {
-                    LinkRun(number: $0.number, row: $0.row + first - top, columns: $0.columns)
-                })
-            }
-        }
-        #endif
-        let engaged = engagedLink
-        for link in found {
-            for run in link.runs where links.indices.contains(run.row) {
-                links[run.row].found.append(run.columns)
-                if link.number == engaged?.number { links[run.row].engaged.append(run.columns) }
-            }
-        }
-        guard let engaged else { return links }
-        if !LinkFinder.isFound(engaged.number) {
-            for (y, row) in drawn.rows.enumerated() {
-                let end = row.trimmedLength
-                var x = 0
-                while x < end {
-                    var next = x + 1
-                    while next < end, row[next].style.link == row[x].style.link { next += 1 }
-                    if row[x].style.link == engaged.number { links[y].engaged.append(x..<next) }
-                    x = next
-                }
-            }
-        }
-        for y in links.indices where !links[y].engaged.isEmpty { links[y].engagedMark = engaged.mark }
-        return links
     }
 
     /// The runs of linked text on the canvas, top to bottom and left to right, or only the runs of `number`.

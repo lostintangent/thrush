@@ -546,7 +546,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private func updateLink(at point: CGPoint?, flags: NSEvent.ModifierFlags) {
         // Only a press or ⌘ asks what's under the pointer, so output under a resting pointer doesn't.
         func hovered() -> UInt32? { point.flatMap { metalView.link(at: $0)?.number } }
-        let engaged: TerminalMetalView.EngagedLink? = if let pressedLink {
+        let engaged: Viewport.EngagedLink? = if let pressedLink {
             .init(number: pressedLink, pressed: hovered() == pressedLink)
         } else if flags.contains(.command), let hovered = hovered() {
             .init(number: hovered, pressed: false)

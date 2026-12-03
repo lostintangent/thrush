@@ -272,3 +272,60 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     _ = draw(&builder, terminal, at: 0, blinksCursor: true)
     #expect(builder.nextDraw(after: 0) == nil)
 }
+
+/// The rows of a drawing: where each sits and what it draws.
+private func pictured(_ drawing: Drawing?) -> [String] {
+    drawing?.rows.map { "\($0.top) \($0.quads ?? [])" } ?? []
+}
+
+/// What a fresh `RowBuilder` draws for `rows` with the selection and links given by hand.
+private func expected(_ rows: Terminal.Snapshot, selection: Selection? = nil, links: [RowLinks]) -> [String] {
+    var builder = RowBuilder()
+    let canvas = metrics.canvas(for: rows.size)
+    return pictured(builder.draw(rows, width: canvas.width, height: canvas.height, metrics: metrics, theme: .dark,
+                                 selection: selection, links: links))
+}
+
+@Test func aViewportDrawsTheURLsThePlatformOpensAndTheLinkTheReaderEngages() {
+    var terminal = Terminal(size: .init(columns: 32, rows: 2))
+    _ = terminal.write("see https://a.io/x https://c.io\r\n\u{1b}]8;;https://b.io\u{7}docs\u{1b}]8;;\u{7}".utf8)
+    let snapshot = terminal.snapshot()
+    var viewport = Viewport(opens: { $0.uri != "https://c.io" })
+    viewport.display(snapshot)
+    let canvas = metrics.canvas(for: snapshot.size)
+    func draw() -> [String] {
+        viewport.rows.reset()
+        return pictured(viewport.draw(width: canvas.width, height: canvas.height, metrics: metrics, theme: .dark))
+    }
+    let found = viewport.foundLinks
+    #expect(found.map(\.link.uri) == ["https://a.io/x"])
+    #expect(draw() == expected(snapshot, links: [RowLinks(found: [4..<18]), RowLinks()]))
+
+    viewport.engagedLink = .init(number: found[0].number, pressed: true)
+    #expect(draw() == expected(snapshot, links: [RowLinks(found: [4..<18], engaged: [4..<18], engagedMark: .pressed),
+                                                 RowLinks()]))
+    // A program's link is engaged through its cells, which carry its number.
+    viewport.engagedLink = .init(number: snapshot.rows[1][0].style.link, pressed: false, lifted: true)
+    #expect(draw() == expected(snapshot, links: [RowLinks(found: [4..<18]),
+                                                 RowLinks(engaged: [0..<4], engagedMark: .lifted)]))
+}
+
+@Test func rowsHeldAroundTheViewportShowTheirURLsAndKeepTheSelectionOnItsText() throws {
+    var terminal = Terminal(size: .init(columns: 16, rows: 2))
+    _ = terminal.write("zero\r\nhttps://a.io/0\r\nplain\r\nhttps://b.io/2\r\nlast\r\n$ ".utf8)
+    var viewport = Viewport()
+    viewport.display(terminal.snapshot())
+    viewport.scroll(by: -2)
+    let source = try #require(viewport.source)
+    #expect(viewport.top == 2 && viewport.shown?.rows.count == 2)
+    viewport.selection = source.line(through: 2)
+    viewport.engagedLink = .init(number: viewport.foundLinks[0].number, pressed: false)
+
+    // A row above and below the shown ones, so the held rows start at row 1 of the content.
+    let held = source.viewport(rowsFromBottom: viewport.offset, above: 1, below: 1)
+    let canvas = metrics.canvas(for: held.size)
+    let drawing = viewport.draw(width: canvas.width, height: canvas.height, metrics: metrics, theme: .dark, around: 1)
+    #expect(pictured(drawing) == expected(held, selection: source.line(through: 2).shifted(by: -1),
+                                          links: [RowLinks(found: [0..<14]), RowLinks(),
+                                                  RowLinks(found: [0..<14], engaged: [0..<14]), RowLinks()]))
+}

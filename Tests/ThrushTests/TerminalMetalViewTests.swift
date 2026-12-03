@@ -19,7 +19,7 @@ import ThrushCore
     view.display(terminal)
     let rest = view.cellRect(row: 2, column: 3)
     view.updateViewport { _ = $0.scroll(by: 7 - $0.rowHeight) }
-    #expect(view.drawnPart == 7)
+    #expect(view.viewport.part == 7)
     #expect(view.cellRect(row: 2, column: 3) == rest.offsetBy(dx: 0, dy: -7 / scale))
     for row in 1..<grid.rows {
         let rect = view.cellRect(row: row, column: 3)
