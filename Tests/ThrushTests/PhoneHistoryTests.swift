@@ -455,12 +455,12 @@ private final class PointGesture: UIHoverGestureRecognizer {
 }
 
 /// The Links rotor reads each visible link once in reading order, a wrapped link as one, and
-/// activating one does what a tap does. A link that could launch an app shows its menu first, and stays
-/// pressed until the menu starts to close.
+/// activating one does what a tap does. A link that could launch an app shows an alert first, and stays
+/// pressed under it.
 @MainActor
-@Test func phoneLinksReadInTheRotorAndExplainThemselvesInMenus() async throws {
+@Test func phoneLinksReadInTheRotorAndExplainThemselvesInMenus() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
-    // UIKit presents a menu only from a view a view controller holds.
+    // UIKit presents an alert or a menu only from a view a view controller holds.
     let window = UIWindow(frame: view.frame)
     window.rootViewController = UIViewController()
     window.rootViewController?.view.addSubview(view)
@@ -493,19 +493,13 @@ private final class PointGesture: UIHoverGestureRecognizer {
     #expect(docs.accessibilityFrameInContainerSpace == view.cellRect(row: 1, column: 0).union(view.cellRect(row: 0, column: 11)))
     #expect(docs.accessibilityActivate() && opened == [URL(string: "https://example.com/docs")!])
 
+    // A file link shows an alert titled with its path, and stays pressed under it.
     #expect(log.accessibilityActivate() && opened.count == 1)
     #expect(view.engagedLink?.mark == .pressed)
-    let anchor = try #require(history.subviews.compactMap { $0 as? UIButton }.first { $0.showsMenuAsPrimaryAction })
-    #expect(anchor.menu?.title == "/tmp/run.log")
-    #expect(anchor.menu?.children.map(\.title) == ["Copy Path"])
-    // With more room below the link, its menu opens down from just past its row.
-    let link = view.cellRect(row: 2, column: 0).union(view.cellRect(row: 2, column: 6))
-    #expect(anchor.frame == link.offsetBy(dx: 0, dy: link.height))
-    // The menu opens a turn later, with the link still pressed, and lets it go as it closes.
-    await mainQueueTurn()
-    #expect(view.engagedLink?.mark == .pressed)
-    anchor.contextMenuInteraction?.dismissMenu()
-    #expect(view.engagedLink == nil)
+    let alert = try #require(window.rootViewController?.presentedViewController as? UIAlertController)
+    #expect(alert.title == "/tmp/run.log" && alert.preferredStyle == .alert)
+    #expect(alert.actions.map(\.title) == ["Copy Path", "Cancel"])
+    alert.dismiss(animated: false)
 
     let menus = try #require(history.interactions.compactMap { $0 as? UIContextMenuInteraction }.first)
     let beside = view.cellRect(row: 0, column: 2)
@@ -528,15 +522,8 @@ private final class PointGesture: UIHoverGestureRecognizer {
     history.contextMenuInteraction(menus, willEndFor: configuration, animator: nil)
     #expect(view.engagedLink == nil)
 
-    // A menu that can't open because the terminal has left the screen lets its link go.
-    #expect(log.accessibilityActivate() && view.engagedLink?.mark == .pressed)
+    // A terminal that has left the screen has nothing to show an alert from, so its link stays at rest.
     view.removeFromSuperview()
-    await mainQueueTurn()
-    #expect(view.engagedLink == nil)
-}
-
-/// Waits for the blocks already queued on the main queue to run.
-@MainActor private func mainQueueTurn() async {
-    await withCheckedContinuation { turned in DispatchQueue.main.async { turned.resume() } }
+    #expect(log.accessibilityActivate() && view.engagedLink == nil)
 }
 #endif

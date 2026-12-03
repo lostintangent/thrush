@@ -277,13 +277,11 @@ const server = Bun.serve({
             return new Response(null, { status: 204 });
         }
         // POST /links?draw=0 clears each links test and POST /links?draw=1 lays it out again, as output that
-        // takes a link from under a resting pointer and brings it back. POST /links?draw=2 lays it out with
-        // Claude exited and the search run again, which puts a file link on the bottom rows.
+        // takes a link from under a resting pointer and brings it back.
         const drawn = query.get("draw");
-        if (url.pathname === "/links" && request.method === "POST" && (drawn === "0" || drawn === "1" || drawn === "2")) {
+        if (url.pathname === "/links" && request.method === "POST" && (drawn === "0" || drawn === "1")) {
             for (const socket of sockets) if (socket.data.test === "links")
-                socket.sendBinary(encode(esc + "H" + esc + "2J" + (drawn === "0" ? "" : esc + "3J" + buildLinks(socket.data.cols)) +
-                    (drawn === "2" ? esc + "4B\r" + esc + "?1004l" + esc + "?2004l" + esc + "?25h" + buildSearch() : "")));
+                socket.sendBinary(encode(esc + "H" + esc + "2J" + (drawn === "0" ? "" : esc + "3J" + buildLinks(socket.data.cols))));
             return new Response(null, { status: 204 });
         }
         // The iPhone app reports each link it hands to the system with POST /opened?url=…, then the system's answer

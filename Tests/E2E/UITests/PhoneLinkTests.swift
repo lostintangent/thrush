@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 
 /// Opens the links an rg search and Claude Code's trust prompt send, and the address gh prints as plain text,
-/// through real touches on the end-to-end test app. A file link shows its menu clear of its rows, a long press
+/// through real touches on the end-to-end test app. A tap on a file link shows an alert with its path, a long press
 /// lifts a web link into its context menu, and a tap opens it in Safari.
 @MainActor final class PhoneLinkTests: XCTestCase {
     private let app = XCUIApplication(bundleIdentifier: "app.thrush.e2e")
@@ -37,7 +37,7 @@ import XCTest
         let path = app.staticTexts[Self.wrappedPath]
         XCTAssertTrue(path.exists, app.debugDescription)
         let row = guide.frame.height
-        try openFileMenu(path, row: row, still: "links-\(appearance)-file-menu")
+        try openFileAlert(path, row: row, still: "links-\(appearance)-file-alert")
 
         // gh's address is plain text that opens the same way. A long press on its last row lifts the whole address.
         let page = app.staticTexts[Self.page]
@@ -67,16 +67,6 @@ import XCTest
         XCTAssertTrue(copyLink.waitForNonExistence(timeout: 5))
         try finishClip("links-\(appearance)", since: start)
 
-        // On the bottom rows, the file link's menu opens upward. Claude exits and the search runs again.
-        output(draw: 2)
-        let paths = app.staticTexts.matching(NSPredicate(format: "label == %@", Self.wrappedPath))
-        XCTAssertTrue(paths.element(boundBy: 1).waitForExistence(timeout: 5), app.debugDescription)
-        let lower = try XCTUnwrap(paths.allElementsBoundByIndex.max { $0.frame.minY < $1.frame.minY })
-        XCTAssertGreaterThan(lower.frame.minY, app.frame.midY, "The search should run again on the bottom rows.")
-        try openFileMenu(lower, row: row, still: "links-\(appearance)-file-menu-bottom")
-        output(draw: 1)
-        XCTAssertTrue(paths.element(boundBy: 1).waitForNonExistence(timeout: 5), "The links test should be laid out again as it began.")
-
         // The link's target is its own cells, so a tap beside it on the same row raises the keyboard.
         point(x: guide.frame.minX + guide.frame.width * 0.75, y: guide.frame.midY).tap()
         XCTAssertTrue(keyboard.waitForExistence(timeout: 6), "A tap beside a link should raise the keyboard.")
@@ -101,44 +91,47 @@ import XCTest
             : "Thrush handed \(handed.joined(separator: " and ")). " + states)
     }
 
-    /// A tap on the wrapped file name's second row shows its menu, titled with its destination and clear of
-    /// both of its rows. The link stays pressed while its menu is up and lets go as the menu closes.
-    private func openFileMenu(_ path: XCUIElement, row: CGFloat, still: String) throws {
+    /// A tap on the wrapped file name's second row shows an alert titled with its path, which copies the path and
+    /// never opens it. The link stays pressed while the alert is up and lets go as the alert closes.
+    private func openFileAlert(_ path: XCUIElement, row: CGFloat, still: String) throws {
         let link = path.frame
         XCTAssertEqual(link.height, row * 2, accuracy: 1, "The file name should wrap onto a second row.")
         let firstRow = CGRect(x: link.minX, y: link.minY, width: link.width, height: row)
+        let above = firstRow.offsetBy(dx: 0, dy: -row)
         let canvas = ground(of: firstRow, in: XCUIScreen.main.screenshot())
         point(x: link.minX + row * 0.75, y: link.maxY - row / 2).tap()
-        let copyPath = item("Copy Path")
-        XCTAssertTrue(copyPath.waitForExistence(timeout: 5), app.debugDescription)
-        let title = item(Self.filePath)
-        XCTAssertTrue(title.exists, "The menu's title should be the link's path.")
-        XCTAssertFalse(item("Open Link").exists, "Thrush never opens a file link.")
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 5), app.debugDescription)
+        let copyPath = alert.buttons["Copy Path"]
+        XCTAssertTrue(copyPath.exists, app.debugDescription)
+        XCTAssertTrue(alert.staticTexts[Self.filePath].exists, "The alert's title should be the link's path.")
+        XCTAssertTrue(alert.buttons["Cancel"].exists)
+        XCTAssertFalse(alert.buttons["Open"].exists, "Thrush never opens a file link.")
         XCTAssertFalse(app.keyboards.firstMatch.exists, "A tap on a link shouldn't raise the keyboard.")
-        // The menu grows into place, so its frame is read once it has held still for half a second.
-        let grown = Date.now.addingTimeInterval(30)
-        var menu = title.frame.union(copyPath.frame), moved = Date.now
-        while Date.now.timeIntervalSince(moved) < 0.5, Date.now < grown {
+        // The alert fades in and dims the screen, so the still waits for it to hold for half a second.
+        let settled = Date.now.addingTimeInterval(30)
+        var shown = XCUIScreen.main.screenshot(), changed = Date.now
+        var pressed = ground(of: firstRow, in: shown), beside = ground(of: above, in: shown)
+        while Date.now.timeIntervalSince(changed) < 0.5, Date.now < settled {
             Thread.sleep(forTimeInterval: 0.1)
-            let now = title.frame.union(copyPath.frame)
-            if now != menu { menu = now; moved = .now }
+            shown = XCUIScreen.main.screenshot()
+            let now = (ground(of: firstRow, in: shown), ground(of: above, in: shown))
+            if now != (pressed, beside) { (pressed, beside, changed) = (now.0, now.1, Date.now) }
         }
-        XCTAssertFalse(menu.intersects(link), "The menu at \(menu) should leave the link's rows at \(link) in view.")
-        let shown = XCUIScreen.main.screenshot()
         save(shown.pngRepresentation, name: still, type: "public.png")
-        // The press tints the canvas under the link a sixth of the way to the text. The menu's shadow is fainter.
-        let pressed = ground(of: firstRow, in: shown)
-        XCTAssertGreaterThan(zip(pressed, canvas).map { abs($0 - $1) }.max() ?? 0, 12,
-                             "The link should stay pressed under its menu, not \(pressed) on \(canvas).")
+        // The press tints the canvas under the link a sixth of the way to the text. The alert dims every row alike,
+        // so the link's row is compared with the row above it in the same still.
+        XCTAssertGreaterThan(zip(pressed, beside).map { abs($0 - $1) }.max() ?? 0, 8,
+                             "The link should stay pressed under its alert, not \(pressed) beside \(beside).")
         copyPath.tap()
-        XCTAssertTrue(copyPath.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
         let deadline = Date.now.addingTimeInterval(3)
         var released = ground(of: firstRow, in: XCUIScreen.main.screenshot())
         while released != canvas, Date.now < deadline {
             Thread.sleep(forTimeInterval: 0.05)
             released = ground(of: firstRow, in: XCUIScreen.main.screenshot())
         }
-        XCTAssertEqual(released, canvas, "The link should let go as its menu closes.")
+        XCTAssertEqual(released, canvas, "The link should let go as its alert closes.")
     }
 
     /// The commonest color in a rect of a still, which under a row of text is the canvas between its glyphs.
@@ -158,18 +151,6 @@ import XCTest
             counts[[Int(bytes[pixel]), Int(bytes[pixel + 1]), Int(bytes[pixel + 2])], default: 0] += 1
         }
         return counts.max { $0.value < $1.value }?.key ?? []
-    }
-
-    /// Has the mock server lay the links test out again, with the search run a second time when `draw` is 2.
-    private func output(draw: Int) {
-        var request = URLRequest(url: URL(string: endpoint + "/links?draw=\(draw)")!)
-        request.httpMethod = "POST"
-        let sent = expectation(description: "The mock server sends the output.")
-        URLSession.shared.dataTask(with: request) { _, response, error in
-            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204, String(describing: error))
-            sent.fulfill()
-        }.resume()
-        wait(for: [sent], timeout: 10)
     }
 
     /// Every link the app has handed to the system since the mock server started.

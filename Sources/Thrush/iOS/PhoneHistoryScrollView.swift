@@ -51,15 +51,6 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     private var liftedLink: (number: UInt32, preview: UITargetedPreview)?
     /// The link the Links rotor last moved to. A rotor result holds its element weakly.
     private var rotorLink: PhoneLinkElement?
-    /// Where a tap on a link that doesn't open directly shows the link's menu. It sits behind the scroll
-    /// view, so it never takes a touch.
-    private lazy var linkMenuAnchor: LinkMenuAnchor = {
-        let anchor = LinkMenuAnchor()
-        anchor.showsMenuAsPrimaryAction = true
-        anchor.isAccessibilityElement = false
-        insertSubview(anchor, belowSubview: scroll)
-        return anchor
-    }()
     /// UIKit's measure of the last pan as the finger lifted: seconds since 1970, the points the content moved
     /// under the finger, and the velocity in points per second that UIKit's deceleration glides on from.
     private(set) var lastRelease: (time: Double, travel: CGFloat, velocity: CGFloat)?
@@ -447,7 +438,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
             return
         }
         // A link is the reader's unless the program tracks taps, and it leaves the keyboard and selection as they are.
-        if !metalView.isPointerReporting, let hit = metalView.link(at: point) { return activate(hit, at: point) }
+        if !metalView.isPointerReporting, let hit = metalView.link(at: point) { return activate(hit) }
         if gesture.modifierFlags.intersection([.shift, .alternate, .command, .control]).isEmpty,
            metalView.tapDisplacedGrid() { return }
         guard metalView.cell(at: point) != nil else { return }
@@ -516,7 +507,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
                            cancelled: gesture.state == .cancelled)
             }
             switch outcome {
-            case .open(let number, let link): activate((number, link), at: point)
+            case .open(let number, let link): activate((number, link))
             case .click: displacedPointerClick = metalView.onDisplacedTap != nil
             default: break
             }
@@ -578,28 +569,30 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
 
     // MARK: - Links
 
-    /// A web link opens. Any other link shows its menu beside the link first, since it can launch an app.
-    /// The menu opens toward the side with more room. UIKit grows it over its anchor, so the anchor lies
-    /// just past the link on that side.
-    private func activate(_ hit: (number: UInt32, link: Terminal.Link), at point: CGPoint) {
-        guard !metalView.openWebLink(hit.link), let cells = metalView.linkRect(at: point) else { return }
-        let rect = convert(cells, from: metalView)
-        let anchor = linkMenuAnchor
-        anchor.opensUp = rect.minY - bounds.minY > bounds.maxY - rect.maxY
-        anchor.frame = rect.offsetBy(dx: 0, dy: anchor.opensUp ? -rect.height : rect.height)
-        anchor.menu = menu(for: hit.link, at: rect)
-        anchor.menuWillClose = { [weak self] in self?.releaseMenuLink(hit.number) }
-        // The link stays pressed under its menu, as it was under the finger.
-        metalView.updateViewport { $0.holdLink(hit.number) }
-        // UIKit places the menu from the anchor's frame as of the last commit, so it opens a turn later,
-        // if the terminal is still on screen. A menu that doesn't open lets the link go.
-        DispatchQueue.main.async { [weak self] in
-            if anchor.window != nil { anchor.performPrimaryAction() }
-            if !anchor.isMenuUp { self?.releaseMenuLink(hit.number) }
+    /// A web link opens. Any other link can launch an app, so it shows an alert titled with where it goes first, and
+    /// stays pressed under the alert, as it was under the finger, until the alert closes.
+    private func activate(_ hit: (number: UInt32, link: Terminal.Link)) {
+        let (number, link) = hit
+        guard !metalView.openWebLink(link), let presenter else { return }
+        let alert = UIAlertController(title: link.displayedDestination, message: nil, preferredStyle: .alert)
+        if let url = link.openableURL {
+            alert.addAction(UIAlertAction(title: "Open", style: .default) { [weak self] _ in
+                self?.releaseMenuLink(number)
+                self?.metalView.openURL(url)
+            })
         }
+        alert.addAction(UIAlertAction(title: link.copyTitle, style: .default) { [weak self] _ in
+            UIPasteboard.general.string = link.copiedText
+            self?.releaseMenuLink(number)
+        })
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in self?.releaseMenuLink(number) })
+        metalView.updateViewport { $0.holdLink(number) }
+        presenter.present(alert, animated: true)
+        // A view controller that can't present now shows nothing, so the link lets go.
+        if alert.presentingViewController == nil { releaseMenuLink(number) }
     }
 
-    /// Lets go of a link whose menu has closed, unless another menu has opened since.
+    /// Lets go of a link whose menu or alert has closed, unless another has opened since.
     private func releaseMenuLink(_ number: UInt32) {
         if liftedLink?.number == number { liftedLink = nil }
         metalView.updateViewport { $0.releaseLink(number) }
@@ -626,12 +619,17 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     }
 
     private func share(_ url: URL, from rect: CGRect) {
-        var presenter = sequence(first: self as UIResponder, next: \.next).lazy.compactMap { $0 as? UIViewController }.first
-        while let presented = presenter?.presentedViewController { presenter = presented }
         let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = self
         sheet.popoverPresentationController?.sourceRect = rect
         presenter?.present(sheet, animated: true)
+    }
+
+    /// The view controller on top of the one holding the terminal, which presents a link's alert and the share sheet.
+    private var presenter: UIViewController? {
+        var presenter = sequence(first: self as UIResponder, next: \.next).lazy.compactMap { $0 as? UIViewController }.first
+        while let presented = presenter?.presentedViewController { presenter = presented }
+        return presenter
     }
 
     /// A finger on a link presses it until the finger lifts, slides off or starts a scroll. While a program
@@ -755,8 +753,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         element.accessibilityFrameInContainerSpace = convert(runs.dropFirst().reduce(metalView.rect(of: runs[0])) {
             $0.union(metalView.rect(of: $1))
         }, from: metalView)
-        let point = CGPoint(x: metalView.rect(of: runs[0]).midX, y: metalView.rect(of: runs[0]).midY)
-        element.activate = { [weak self] in self?.activate((number, link), at: point) }
+        element.activate = { [weak self] in self?.activate((number, link)) }
         rotorLink = element
         return UIAccessibilityCustomRotorItemResult(targetElement: element, targetRange: nil)
     }
@@ -808,32 +805,6 @@ private final class PhoneLinkElement: UIAccessibilityElement {
     override func accessibilityActivate() -> Bool {
         activate()
         return true
-    }
-}
-
-/// The control a link's menu opens from. UIKit grows the menu down from the control's top edge when the menu
-/// attaches below its middle, and up from its bottom edge when it attaches above.
-private final class LinkMenuAnchor: UIButton {
-    var opensUp = false
-    /// Whether the menu is up, from as it opens until it starts to close.
-    private(set) var isMenuUp = false
-    var menuWillClose: () -> Void = {}
-
-    override func menuAttachmentPoint(for configuration: UIContextMenuConfiguration) -> CGPoint {
-        CGPoint(x: super.menuAttachmentPoint(for: configuration).x, y: opensUp ? bounds.minY : bounds.maxY)
-    }
-
-    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration,
-                                         animator: (any UIContextMenuInteractionAnimating)?) {
-        super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
-        isMenuUp = true
-    }
-
-    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration,
-                                         animator: (any UIContextMenuInteractionAnimating)?) {
-        super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
-        isMenuUp = false
-        menuWillClose()
     }
 }
 
