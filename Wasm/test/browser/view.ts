@@ -1,10 +1,10 @@
 // Checks the package's TerminalView in a page as an app uses it. The view fits its element, sends the program what a
-// person types, pastes and focuses, follows the theme, keeps focus as it moves to another element, and starts over
-// when it's reset. Its history scrolls on the page's scroller, and a reader keeps their place through output. A
-// person selects with the mouse, unless the program takes it, copies and pastes with each platform's keys, and
-// composes text at the cursor. Each check proves what the view itself does with the page's events. The core's tests
-// prove what the terminal answers, such as each key's encoding under a program's modes. The bytes each check expects
-// come from the xterm and kitty keyboard protocols.
+// person types, pastes and focuses and the keys the app sends, follows the theme, keeps focus as it moves to another
+// element, and starts over when it's reset. Its history scrolls on the page's scroller, and a reader keeps their
+// place through output. A person selects with the mouse, unless the program takes it, copies and pastes with each
+// platform's keys, and composes text at the cursor. Each check proves what the view itself does with the page's
+// events. The core's tests prove what the terminal answers, such as each key's encoding under a program's modes. The
+// bytes each check expects come from the xterm and kitty keyboard protocols.
 
 import type { Browser, Page } from "playwright-core";
 import type { TerminalTheme, TerminalView } from "../../src/index.ts";
@@ -278,6 +278,35 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         await scroll(-3);
         await write(`\r\n${lines(rows * 4 + 1, rows * 5)}`);
         expect("a view scrolled to just short of the latest as output arrives", await atLatest(), true);
+
+        // An app's own keys reach the program as typed ones do, under the modes it set, which fixed bytes wouldn't
+        // follow. They take the view to the latest and leave focus where it was.
+        await tab.evaluate(() => document.getElementById("other")!.focus({ preventScroll: true }));
+        await scroll(0);
+        const sendKeys = (...events: Parameters<TerminalView["sendKey"]>[0][]) =>
+            tab.evaluate((events) => {
+                try {
+                    for (const event of events) window.views.main!.view.sendKey(event);
+                } catch (error) {
+                    return String(error);
+                }
+                return document.activeElement!.id;
+            }, events);
+        await write("\x1b[?1h");
+        const cursorKeys = [
+            await sendKeys({ key: "ArrowUp" }, { key: "c", ctrlKey: true }, { key: "é" }),
+            await sent(),
+            await atLatest(),
+        ];
+        await write("\x1b[?1l\x1b[>1u");
+        const kittyKeys = [await sendKeys({ key: "Escape" }, { key: "Esc" }), await sent()];
+        await write("\x1b[<u");
+        await tab.evaluate(() => window.views.main!.view.focus());
+        expect("an app's keys under application cursor keys", cursorKeys, ["other", "\x1bOA\x03é", true]);
+        expect("an app's keys under the kitty protocol", kittyKeys, [
+            "TypeError: Esc isn't a key the view sends.",
+            "\x1b[27u",
+        ]);
 
         // A person selects with the mouse, a word with a double click, and copies with ⌘C or the menu.
         await tab.evaluate(() => window.views.main!.view.reset());
@@ -717,16 +746,21 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
             viewport: { width: 640, height: 420 },
         });
         await load(touch);
-        await touch.evaluate(() => {
-            const decoder = new TextDecoder();
-            const record = { sent: [] as string[], fits: [] as [number, number][] };
-            const view = new window.TerminalView({
-                onInput: (bytes) => record.sent.push(decoder.decode(bytes)),
-                onFit: (columns, rows) => record.fits.push([columns, rows]),
-            });
-            window.views.main = { view, ...record };
-            view.mount(document.getElementById("first")!);
-        });
+        /** Makes the main view in #first, in place of any before it. */
+        const touchView = (showsKeyRow?: boolean) =>
+            touch.evaluate((showsKeyRow) => {
+                window.views.main?.view.dispose();
+                const decoder = new TextDecoder();
+                const record = { sent: [] as string[], fits: [] as [number, number][] };
+                const view = new window.TerminalView({
+                    onInput: (bytes) => record.sent.push(decoder.decode(bytes)),
+                    onFit: (columns, rows) => record.fits.push([columns, rows]),
+                    showsKeyRow,
+                });
+                window.views.main = { view, ...record };
+                view.mount(document.getElementById("first")!);
+            }, showsKeyRow);
+        await touchView();
         const touchFit = async () => {
             await touch.waitForFunction(() => window.views.main!.fits.length > 0);
             return touch.evaluate(() => window.views.main!.fits.splice(0).at(-1)!);
@@ -804,6 +838,21 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
             ["", ["https://example.com/a"], true],
             ["\x1b[<0;3;1M\x1b[<0;3;1m", [], true],
         ]);
+
+        // Without its key row, the view fits the grid above the keyboard itself. A visual viewport shorter than the
+        // page stands in for a keyboard that rose.
+        await touch.evaluate(() => {
+            Object.defineProperty(visualViewport, "height", { value: 300 });
+            visualViewport!.dispatchEvent(new Event("resize"));
+        });
+        const aboveRow = await touchFit();
+        await touchView(false);
+        const bare: unknown[] = [await touchFit()];
+        await touch.locator("#first").tap({ position: { x: 100, y: 100 } });
+        const aboveKeyboard = await touchFit();
+        bare.push([aboveRow[1]! < aboveKeyboard[1]!, aboveKeyboard[1]! < grid[1]!]);
+        bare.push(await touch.getByRole("button", { name: "Esc" }).count());
+        expect("the grid above a keyboard without the key row", bare, [grid, [true, true], 0]);
         await touch.close();
 
         if (browser.browserType().name() === "chromium") {

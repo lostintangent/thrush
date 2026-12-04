@@ -243,6 +243,8 @@ view.mount(document.getElementById("sidebar")!);
 view.dispose();
 ```
 
+On a touch screen, an app that draws keys of its own passes `showsKeyRow: false` to leave out the view's row, and the grid then fits above the keyboard alone. Each of its keys calls `sendKey` with a keyboard event's names, such as `view.sendKey({ key: "Escape" })` or `view.sendKey({ key: "c", ctrlKey: true })`. The program gets what that key typed would send, under the modes it set, so an arrow follows Vim's application cursor keys. The keyboard and focus stay where they are, and the view returns to the latest.
+
 ### Bundle and serve the package
 
 Vite 8 bundles the package as it is. Vite 7 and earlier need it kept out of their dev server's prebundling, which moves the module away from its WebAssembly, and Vite 6 and earlier need a build target with top-level `await`. Serve `.wasm` files as `application/wasm`, which browsers need to compile them as they download.

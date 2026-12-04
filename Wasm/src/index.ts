@@ -69,14 +69,14 @@ i { align-self: center; width: 1px; height: 42%; margin: 0 -0.5px; background: c
 `);
 const keyRowHTML =
     "<div>" +
-    key(`data-key="10"`, "Esc") +
+    key(`data-key="Escape"`, "Esc") +
     key(`aria-label="Control" aria-pressed="false"`, "Ctrl") +
-    key(`data-key="12"`, "Tab") +
+    key(`data-key="Tab"`, "Tab") +
     "<i></i>" +
-    key(`aria-label="Left arrow" data-key="3"`, icon(arrow)) +
-    key(`aria-label="Up arrow" data-key="0"`, icon(arrow, 90)) +
-    key(`aria-label="Down arrow" data-key="1"`, icon(arrow, 270)) +
-    key(`aria-label="Right arrow" data-key="2"`, icon(arrow, 180)) +
+    key(`aria-label="Left arrow" data-key="ArrowLeft"`, icon(arrow)) +
+    key(`aria-label="Up arrow" data-key="ArrowUp"`, icon(arrow, 90)) +
+    key(`aria-label="Down arrow" data-key="ArrowDown"`, icon(arrow, 270)) +
+    key(`aria-label="Right arrow" data-key="ArrowRight"`, icon(arrow, 180)) +
     "<i></i>" +
     key(
         `aria-label="Hide Keyboard"`,
@@ -143,6 +143,11 @@ export interface TerminalViewOptions {
     fontSize?: number;
     /** Whether the cursor blinks while the view has focus, unless the program asks for a steady one. It does by default. */
     blinksCursor?: boolean;
+    /**
+     * Whether a touch screen floats iPhone's key row of Esc, Ctrl, Tab and the arrows above the soft keyboard while
+     * the view has focus. It does by default. Without it, the grid fits above the keyboard itself.
+     */
+    showsKeyRow?: boolean;
 }
 
 /**
@@ -165,7 +170,7 @@ export class TerminalView {
      * On a touch screen, the keys a soft keyboard lacks, in a glass capsule that floats above it while the view has
      * focus. Its modifier key arms Control for the next key and raises a chooser that offers Option or Shift instead.
      * It lives in the page's body, outside the view, so the view never takes its taps, and in the top layer, so nothing
-     * that clips or covers the view hides it.
+     * that clips or covers the view hides it. Without its keys, it only marks the part of the page the keyboard leaves.
      */
     readonly #keyRow = document.createElement("div");
     readonly #row: Element;
@@ -282,6 +287,7 @@ export class TerminalView {
         keys.innerHTML = keyRowHTML;
         this.#row = keys.children[0]!;
         this.#chooser = keys.children[1]!;
+        if (options.showsKeyRow === false) this.#row.remove();
         keyRow.popover = "manual";
         keyRow.hidden = true;
         element.append(scroller, textarea);
@@ -440,7 +446,7 @@ export class TerminalView {
                 const button = (event.target as Element).closest("button"),
                     { key, flag } = button?.dataset ?? {},
                     flags = this.#armed;
-                if (key) this.#keyed(() => core.thrush_key(this.#handle, +key, flags));
+                if (key) this.sendKey({ key });
                 else if (flag) this.#arm(flags === +flag ? 0 : +flag);
                 else if (button === this.#row.children[1]) this.#arm(flags ? 0 : 4);
                 else if (button) textarea.blur();
@@ -515,6 +521,20 @@ export class TerminalView {
     focus() {
         this.#live();
         this.#textarea.focus({ preventScroll: true });
+    }
+
+    /**
+     * Sends the program a key as a keyboard event names it, such as `ArrowUp`, `Escape` or `c`, with any of Control,
+     * Alt and Shift, just as typing it would under the program's modes. A character types it, and Control or Alt
+     * makes it a chord on every system. A named key the view doesn't send throws a TypeError. It takes the view to the
+     * latest and leaves focus where it is, so a button outside the view sends keys without raising a soft keyboard.
+     */
+    sendKey(event: { key: string; ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean }) {
+        this.#live();
+        const { key, ctrlKey, altKey } = event,
+            character = [...key].length === 1;
+        if (!character && !keys.includes(key)) throw new TypeError(`${key} isn't a key the view sends.`);
+        if (!this.#sendKey(key, modifiers(event), !!(ctrlKey || altKey)) && character) this.#text(key, false);
     }
 
     get theme(): TerminalTheme | undefined {
@@ -896,20 +916,23 @@ export class TerminalView {
             }
             if (shiftKey && keyCode === (ctrlKey ? 86 : 45)) return;
         }
-        const named = keys.indexOf(key),
-            flags = modifiers(event) | this.#armed;
-        let encode: () => number;
-        if (named >= 0) {
-            encode = () => core.thrush_key(this.#handle, named, flags);
-        } else {
-            // A character arrives as text, unless Control, or Alt where it doesn't type characters, makes its key a
-            // chord. Some keyboards type characters with AltGr, which holds both. Text takes an armed modifier.
-            const chord = (ctrlKey || (altKey && !apple)) && !event.getModifierState("AltGraph");
-            if (!chord || [...key].length !== 1) return;
-            const scalar = key.codePointAt(0)!;
-            encode = () => core.thrush_character_key(this.#handle, scalar, flags);
-        }
-        if (this.#keyed(encode)) event.preventDefault();
+        // A character arrives as text, unless Control, or Alt where it doesn't type characters, makes its key a
+        // chord. Some keyboards type characters with AltGr, which holds both.
+        const chord = (ctrlKey || (altKey && !apple)) && !event.getModifierState("AltGraph");
+        if (this.#sendKey(key, modifiers(event), chord)) event.preventDefault();
+    }
+
+    /**
+     * Sends a key as a keyboard event names it, with its modifiers and any armed one, and returns whether the core
+     * took it. A character goes only in a chord, and otherwise is left to arrive as the text it types.
+     */
+    #sendKey(key: string, flags: number, chord: boolean): boolean {
+        const named = keys.indexOf(key);
+        flags |= this.#armed;
+        if (named >= 0) return this.#keyed(() => core.thrush_key(this.#handle, named, flags));
+        if (!chord || [...key].length !== 1) return false;
+        const scalar = key.codePointAt(0)!;
+        return this.#keyed(() => core.thrush_character_key(this.#handle, scalar, flags));
     }
 
     /**
@@ -1149,10 +1172,16 @@ export class TerminalView {
         if (this.#covered() !== this.#inset) this.#layout();
     }
 
-    /** The CSS pixels at the canvas's bottom that the key row, and any keyboard below it, cover. */
+    /**
+     * The CSS pixels at the canvas's bottom that the key row, and any keyboard below it, cover, or the keyboard alone
+     * where the row has no keys.
+     */
     #covered(): number {
-        if (this.#keyRow.hidden) return 0;
-        return Math.max(0, this.#canvas.getBoundingClientRect().bottom - this.#row.getBoundingClientRect().top);
+        const keyRow = this.#keyRow,
+            row = this.#row;
+        if (keyRow.hidden) return 0;
+        const top = row.isConnected ? row.getBoundingClientRect().top : keyRow.getBoundingClientRect().bottom;
+        return Math.max(0, this.#canvas.getBoundingClientRect().bottom - top);
     }
 
     /** Sends the `count` bytes of input the core left in its output buffer, and how to encode typed input again. */
@@ -1170,7 +1199,7 @@ export class TerminalView {
 }
 
 /** The modifiers of an event as the core takes them: Shift 1, Alt 2 and Control 4. */
-function modifiers(event: MouseEvent | KeyboardEvent): number {
+function modifiers(event: { shiftKey?: boolean; altKey?: boolean; ctrlKey?: boolean }): number {
     return (event.shiftKey ? 1 : 0) | (event.altKey ? 2 : 0) | (event.ctrlKey ? 4 : 0);
 }
 
