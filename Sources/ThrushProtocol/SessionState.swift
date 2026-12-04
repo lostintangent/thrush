@@ -7,7 +7,8 @@ import ThrushCore
 /// Each socket the session asks for gets a new attachment number, and it ignores events from any socket but the
 /// current one.
 package struct SessionState: Sendable {
-    package enum Status: Sendable {
+    /// Where the session is. The browser's session numbers each status by its raw value, in this order.
+    package enum Status: Int, Sendable {
         /// No view shows the session, so it holds no socket.
         case idle
         /// A socket is open or opening, and the server hasn't said which shell it is.

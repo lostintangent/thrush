@@ -62,18 +62,7 @@ func handle(event: Int32, x: Int32, y: Int32, z: Int32) {
         case .sendExit: perform(14)
         case .report: perform(15)
         case .wait(let milliseconds, let attachment): perform(16, milliseconds, attachment)
-        case .status(let status, let full):
-            let code = switch status {
-            case .idle: 0
-            case .connecting: 1
-            case .resuming: 2
-            case .connected: 3
-            case .waiting: 4
-            case .displaced: 5
-            case .closing: 6
-            case .closed: 7
-            }
-            perform(17, code, full ? 1 : 0)
+        case .status(let status, let full): perform(17, status.rawValue, full ? 1 : 0)
         }
     }
 }
