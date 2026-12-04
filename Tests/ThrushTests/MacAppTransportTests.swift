@@ -199,7 +199,7 @@ import Testing
         try #require(ContinuousClock.now < deadline, "Timed out waiting for the keys typed as the window reopened")
         try await Task.sleep(for: .milliseconds(10))
     }
-    try await session.close()
+    await session.close()
 }
 
 /// A window that stays uncovered, as a window the window server hasn't yet reported covered does.
@@ -229,6 +229,6 @@ import Testing
     #expect(!view.active)
     window.orderFront(nil)
     #expect(view.active)
-    try await session.close()
+    await session.close()
 }
 #endif

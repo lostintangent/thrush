@@ -211,7 +211,7 @@ private struct AppliedFrames: WebSocketFrameTrace {
     // Changes focus as the output's reply goes out, the moment a racing click or tap would land.
     await session.actor.trace(with: AppliedFrames { [actor = session.actor] _ in
         guard let focused = focusDuringReply.withLock({ $0.take() }) else { return }
-        actor.assumeIsolated { actor in Task { await actor.setFocused(focused) } }
+        actor.assumeIsolated { actor in _ = Task { await actor.setFocused(focused) } }
     })
     let report = "\u{1b}[?1004h"
 
