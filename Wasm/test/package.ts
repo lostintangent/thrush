@@ -94,7 +94,7 @@ const options: TerminalHostOptions = {
         };
     },
 };
-const host = new TerminalHost(options);
+const host = new TerminalHost(options.spawn);
 const url = (id: string) => `/terminal?id=${id}&cols=40&rows=10`;
 const check = (what: string, actual: unknown, expected: unknown) => {
     if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${what}: ${JSON.stringify(actual)}`);

@@ -117,24 +117,22 @@ A `TerminalHost` serves `TerminalSession`s, native or in a browser, over [the te
 ```ts
 import { TerminalHost } from "thrush/core";
 
-const host = new TerminalHost({
-    // Start each shell in a PTY, here Bun's. node-pty works too, with `encoding: null` for its output's bytes.
-    spawn({ columns, rows }, shell) {
-        const child = Bun.spawn([process.env.SHELL ?? "/bin/bash", "-l"], {
-            env: { ...process.env, TERM: "xterm-256color" },
-            terminal: { cols: columns, rows, data: (_, bytes) => shell.output(bytes) },
-        });
-        child.exited.then(() => shell.exit());
-        return {
-            write: (bytes) => child.terminal!.write(bytes),
-            resize: ({ columns, rows }) => child.terminal!.resize(columns, rows),
-            // A hang-up, since an interactive shell ignores SIGTERM.
-            kill: () => {
-                child.kill("SIGHUP");
-                return child.exited;
-            },
-        };
-    },
+// Start each shell in a PTY, here Bun's. node-pty works too, with `encoding: null` for its output's bytes.
+const host = new TerminalHost(({ columns, rows }, shell) => {
+    const child = Bun.spawn([process.env.SHELL ?? "/bin/bash", "-l"], {
+        env: { ...process.env, TERM: "xterm-256color" },
+        terminal: { cols: columns, rows, data: (_, bytes) => shell.output(bytes) },
+    });
+    child.exited.then(() => shell.exit());
+    return {
+        write: (bytes) => child.terminal!.write(bytes),
+        resize: ({ columns, rows }) => child.terminal!.resize(columns, rows),
+        // A hang-up, since an interactive shell ignores SIGTERM.
+        kill: () => {
+            child.kill("SIGHUP");
+            return child.exited;
+        },
+    };
 });
 
 Bun.serve({
@@ -168,7 +166,7 @@ socket.on("message", attachment.message);
 message: (peer, message) => attachment.message(message.rawData),
 ```
 
-Pass `idleTimeout` in minutes and `limit` to change the defaults.
+To change the defaults, pass `{ spawn, idleTimeout, limit }` instead, with `idleTimeout` in minutes.
 
 For a protocol of your own, keep a `Terminal` for each shell. Its replay redraws the screen on any VT client, such as Thrush or xterm.js.
 

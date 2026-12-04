@@ -116,7 +116,10 @@ export class TerminalHost {
     #count = 0;
     #disposed = false;
 
-    constructor({ spawn, idleTimeout = 5, limit = 16 }: TerminalHostOptions) {
+    /** Takes the app's `spawn`, or options with it that change the defaults. */
+    constructor(options: TerminalHostOptions | TerminalHostOptions["spawn"]) {
+        if (typeof options === "function") options = { spawn: options };
+        const { spawn, idleTimeout = 5, limit = 16 } = options;
         const fits = (value: number, least: number, scale = 1) =>
             Number.isInteger(value) && value >= least && value * scale < 2 ** 31;
         if (!fits(idleTimeout, 0, 60_000) || !fits(limit, 1)) {
