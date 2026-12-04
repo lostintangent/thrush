@@ -646,6 +646,43 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         await touched("Control");
         await touch.focus("#other");
         expect("the key row once focus leaves", [await typed(), await touchFit()], [["", false], grid]);
+
+        // A tap on a web link opens it, once, without the program, and leaves the keyboard as it was, unless the
+        // program tracks taps.
+        /** A point in the link's third cell, where the cursor is, from the view's corner. */
+        const onLink = await touch.evaluate(async () => {
+            window.opens = [];
+            document.addEventListener("click", (event) => {
+                if (!(event.target instanceof HTMLAnchorElement)) return;
+                window.opens.push(event.defaultPrevented ? "" : event.target.href);
+                event.preventDefault();
+            });
+            window.views.main!.view.write(new TextEncoder().encode("https://example.com/a\x1b[1;3H"));
+            await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+            const view = document.getElementById("first")!.getBoundingClientRect(),
+                { left, top, height } = document.querySelector("#first textarea")!.getBoundingClientRect();
+            return { x: left - view.left + 2, y: top - view.top + height / 2 };
+        });
+        const tapLink = async () => {
+            await touch.locator("#first").tap({ position: onLink });
+            return touch.evaluate(() => [
+                window.views.main!.sent.splice(0).join(""),
+                window.opens.splice(0),
+                document.activeElement === document.querySelector("#first textarea"),
+            ]);
+        };
+        const taps = [await tapLink()];
+        await touch.locator("#first").tap({ position: { x: onLink.x, y: onLink.y + 40 } });
+        await touch.getByRole("button", { name: "Esc" }).waitFor();
+        taps.push(await tapLink(), await tapLink());
+        await touch.evaluate(() => window.views.main!.view.write(new TextEncoder().encode("\x1b[?1000h\x1b[?1006h")));
+        taps.push(await tapLink());
+        expect("tapping a link, then twice with focus, then under mode 1000", taps, [
+            ["", ["https://example.com/a"], false],
+            ["", ["https://example.com/a"], true],
+            ["", ["https://example.com/a"], true],
+            ["\x1b[<0;3;1M\x1b[<0;3;1m", [], true],
+        ]);
         await touch.close();
 
         if (browser.browserType().name() === "chromium") {

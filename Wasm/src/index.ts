@@ -313,6 +313,8 @@ export class TerminalView {
                 if (this.#displaced && (result & 7) === 5 && event.timeStamp - this.#pressed < 500) {
                     this.#reclaiming = setTimeout(() => this.#driver!.reclaim(), 500);
                 }
+                // No mouse rests over a link on a touch screen, so a tap opens its link through the anchor itself.
+                if (this.#opens && !hovers.matches && !this.#anchor.hidden) this.#anchor.click();
             },
             { signal },
         );
@@ -861,7 +863,10 @@ export class TerminalView {
         this.#requestFrame();
     }
 
-    /** A press in the view focuses it, unless it holds a link down. A press on the scroll bar drags it. */
+    /**
+     * A press in the view focuses it, unless it holds a link down, as a tap on a link does on a touch screen. A press
+     * on the scroll bar drags it.
+     */
     #press(event: MouseEvent) {
         clearTimeout(this.#reclaiming);
         if (event.target === this.#scroller || event.button > 2) return;
@@ -869,7 +874,7 @@ export class TerminalView {
         this.#pressing = true;
         this.#pressed = event.timeStamp;
         this.#controlClick = apple && event.button === 0 && event.ctrlKey;
-        const result = this.#pointer(0, event, event.button);
+        const result = this.#pointer(hovers.matches ? 0 : 5, event, event.button);
         this.#reported = (result & 7) === 1;
         if ((result & 7) === 0 && result & 16) return;
         this.#textarea.focus({ preventScroll: true });
@@ -904,10 +909,13 @@ export class TerminalView {
         return result;
     }
 
-    /** Covers the web or app link under a mouse at `x`, `y` with the anchor, or hides the anchor off one. */
+    /**
+     * Covers the web or app link under a mouse at `x`, `y` with the anchor, or hides the anchor off one. On a touch
+     * screen it covers only a link a tap opens.
+     */
     #cover(x: number, y: number) {
         const anchor = this.#anchor,
-            count = hovers.matches ? core.thrush_link(this.#handle, x, y) : 0;
+            count = hovers.matches || this.#opens ? core.thrush_link(this.#handle, x, y) : 0;
         anchor.hidden = !count;
         if (!count) return;
         const box = words(core, 4),

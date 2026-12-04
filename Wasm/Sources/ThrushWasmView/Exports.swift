@@ -145,7 +145,8 @@ private func type(_ handle: Int32, _ action: Terminal.Input) -> Int32 {
 
 /// Hands the viewport what the mouse does: 0 presses `button` the `clicks` time in quick succession, 1 drags it and
 /// 2 releases it, where 0 is the left button, 1 the middle and 2 the right. 3 moves the pointer with no button down,
-/// and 4 rests it where the link modifier changed or the pointer left. Leaves a report for the program in the
+/// and 4 rests it where the link modifier changed or the pointer left. 5 is a finger's tap, which presses the link
+/// under it unless the program tracks taps, and otherwise presses as 0 does. Leaves a report for the program in the
 /// output buffer, and returns its length shifted left 5, then 16 while a link is engaged, 8 when the selection or the
 /// engaged link changed, and what follows: 1 a report, 2 a selection, 3 the menu, 4 opening a link and 5 a plain
 /// click that did none of those.
@@ -159,8 +160,10 @@ func pointer(handle: Int32, event: Int32, button: Int32, clicks: Int32, modifier
         let before = (viewport.selection, viewport.engagedLink)
         var outcome = Viewport.PointerOutcome.none
         switch event {
-        case 0: outcome = viewport.press(button, clicks: Int(clicks), modifiers: modifiers,
-                                         linkModifier: linkModifier, at: (x, y))
+        case 0, 5:
+            if event == 5, viewport.pressLink(at: (x, y)) { break }
+            outcome = viewport.press(button, clicks: Int(clicks), modifiers: modifiers, linkModifier: linkModifier,
+                                     at: (x, y))
         case 1: outcome = viewport.drag(button, modifiers: modifiers, at: (x, y))
         case 2: outcome = viewport.release(button, modifiers: modifiers, linkModifier: linkModifier, at: (x, y))
         default:
