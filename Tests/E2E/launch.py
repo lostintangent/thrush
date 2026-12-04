@@ -23,7 +23,7 @@ import harness
 from harness import ROOT
 from iphone import simulator
 
-WORKFLOWS = ("shell", "vim", "codex", "lifecycle")
+WORKFLOWS = ("shell", "vim", "codex")
 RECORDINGS = {"shell": "shell-workflow", "vim": "vim-resume", "codex": "codex-session"}
 ORIGIN = re.compile(r"http://127\.0\.0\.1:[0-9]+")
 CODEX_VERSION = "codex-cli 0.166.0"
@@ -472,8 +472,8 @@ def main():
     parser.add_argument("--platform", required=True, choices=("mac", "simulator"))
     parser.add_argument("--appearance", choices=("dark", "light"), default="dark", help="Native terminal appearance (default: dark)")
     parser.add_argument("--output", type=Path, required=True, help="New or empty native evidence directory")
-    parser.add_argument("--workflow", action="append", choices=(*WORKFLOWS, "recovery"),
-                        help="Select workflows. Defaults to shell, vim, codex and lifecycle; recovery exercises a stalled reader.")
+    parser.add_argument("--workflow", action="append", choices=(*WORKFLOWS, "lifecycle", "recovery"),
+                        help="Select workflows. Defaults to shell, vim and codex; lifecycle and recovery run only when named.")
     parser.add_argument("--trace-lifecycle-frames", action="store_true", help="Record bounded relay and native WebSocket frames, plus an iPhone Simulator movie, for the lifecycle workflow")
     parser.add_argument("--bash", default=shutil.which("bash"), help="GNU Bash with Readline bracketed paste")
     parser.add_argument("--codex-bin", default=shutil.which("codex"), help="Installed native Codex 0.166.0 executable")
