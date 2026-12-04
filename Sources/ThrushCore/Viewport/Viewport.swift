@@ -174,8 +174,7 @@ package struct Viewport {
             if holds || selection != nil {
                 let before = Lines(old), after = Lines(next, numberedLike: before)
                 func find(_ cell: Cell) -> Cell? { after.cell(of: cell, from: before, nearest: true) }
-                row = find(.init(row: row, column: 0))?.row
-                    ?? after.nearestSurvivingRow(to: before.lineAtRow[min(row, before.lineAtRow.count - 1)], from: before, nearest: true) ?? 0
+                row = after.row(of: row, from: before, nearest: true)
                 if let range = selection {
                     selection = find(range.anchor).flatMap { a in find(range.head).map { .init(anchor: a, head: $0) } }
                 }
@@ -233,9 +232,7 @@ package struct Viewport {
         let previous = selection
         source = next
         selection = nil
-        let row = find(.init(row: place.row, column: 0))?.row
-            ?? after.nearestSurvivingRow(to: before.lineAtRow[min(place.row, before.lineAtRow.count - 1)], from: before, nearest: false) ?? 0
-        restore(place, at: row, holdingPlace: holds, from: old)
+        restore(place, at: after.row(of: place.row, from: before, nearest: false), holdingPlace: holds, from: old)
 
         guard let previous, let a = find(previous.anchor), let b = find(previous.head),
               (previous.anchor <= previous.head) == (a <= b) else { return }
@@ -459,18 +456,20 @@ package struct Viewport {
             return source.cell(at: offset, in: rows) ?? .init(row: rows.upperBound, column: source.size.columns - 1)
         }
 
-        func nearestSurvivingRow(to index: Int, from old: Lines, nearest: Bool) -> Int? {
+        /// Where row `row` of `old` is here: on its matched line, or else at the near edge of the closest line around
+        /// it that matched.
+        func row(of row: Int, from old: Lines, nearest: Bool) -> Int {
+            if let cell = cell(of: .init(row: row, column: 0), from: old, nearest: nearest) { return cell.row }
+            let index = old.lineAtRow[min(row, old.lineAtRow.count - 1)]
             for distance in 1..<old.lines.count {
-                let following = index + distance
-                if following < old.lines.count, let target = match(following, from: old, nearest: nearest) {
+                if index + distance < old.lines.count, let target = match(index + distance, from: old, nearest: nearest) {
                     return lines[target].rows.lowerBound
                 }
-                let preceding = index - distance
-                if preceding >= 0, let target = match(preceding, from: old, nearest: nearest) {
+                if index - distance >= 0, let target = match(index - distance, from: old, nearest: nearest) {
                     return lines[target].rows.upperBound
                 }
             }
-            return nil
+            return 0
         }
     }
 }
