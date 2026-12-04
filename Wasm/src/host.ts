@@ -31,16 +31,19 @@ type Socket = {
 
 export interface TerminalHostOptions {
     /**
-     * Starts a shell's program in a PTY of `columns` by `rows`, and returns the PTY, or a promise of it. `id` is the ID
-     * the shell's socket asked for, or undefined for a socket with no ID. `terminal` is the host's terminal for the
-     * shell, which keeps its screen for replays and shows it to the attached client. Write each chunk the PTY reads to
-     * `terminal`, and close it when the program ends by itself. A program that fails to start has ended, and the host
-     * holds what it writes to one until the promise settles.
+     * Starts the program for a new shell's terminal in a PTY of the terminal's `columns` by `rows`, and returns the PTY,
+     * or a promise of it. The host keeps the terminal's screen for replays and shows it to the attached client. Its `id`
+     * is the ID the shell's socket asked for, or undefined for a socket with no ID, and its `columns` and `rows` follow
+     * each resize. Write each chunk the PTY reads to the terminal, and close it when the program ends by itself. A
+     * program that fails to start has ended, and the host holds what it writes to one until the promise settles.
      */
-    spawn(
-        shell: Size & { readonly id?: string },
-        terminal: { write(bytes: Uint8Array): void; close(): void },
-    ): PTY | Promise<PTY>;
+    spawn(terminal: {
+        readonly id?: string;
+        readonly columns: number;
+        readonly rows: number;
+        write(bytes: Uint8Array): void;
+        close(): void;
+    }): PTY | Promise<PTY>;
     /**
      * How long a shell no client shows lives on once it writes nothing, in whole minutes, 5 by default. A shell with a
      * client never times out.
@@ -80,6 +83,8 @@ const enum Event {
 interface Shell {
     readonly id?: string;
     readonly terminal: Terminal;
+    /** The terminal the app's spawn holds, whose size the host keeps current. */
+    readonly size: Size;
     pty: Promise<PTY | undefined>;
     timer?: ReturnType<typeof setTimeout>;
 }
@@ -241,6 +246,7 @@ export class TerminalHost {
             case 3: // resize
                 if (!shell) break;
                 shell.terminal.resize(y, z);
+                Object.assign(shell.size, { columns: y, rows: z });
                 use(shell, (pty) => pty.resize({ columns: y, rows: z }));
                 break;
             case 4: {
@@ -290,11 +296,11 @@ export class TerminalHost {
     }
 
     #start(number: number, id: string | undefined, columns: number, rows: number) {
-        const shell: Shell = { id, terminal: new Terminal(columns, rows), pty: Promise.resolve(undefined) };
-        this.#shells.set(number, shell);
-        if (id !== undefined) this.#numbers.set(id, number);
         const current = () => this.#shells.get(number) === shell;
         const terminal = {
+            id,
+            columns,
+            rows,
             write: (bytes: Uint8Array) => {
                 if (current()) this.#handle(Event.output, number, 0, 0, 0, bytes);
             },
@@ -302,8 +308,16 @@ export class TerminalHost {
                 if (current()) this.#handle(Event.finished, number);
             },
         };
+        const shell: Shell = {
+            id,
+            terminal: new Terminal(columns, rows),
+            size: terminal,
+            pty: Promise.resolve(undefined),
+        };
+        this.#shells.set(number, shell);
+        if (id !== undefined) this.#numbers.set(id, number);
         try {
-            shell.pty = Promise.resolve(this.#spawn({ id, columns, rows }, terminal)).catch(() => {
+            shell.pty = Promise.resolve(this.#spawn(terminal)).catch(() => {
                 terminal.close();
                 return undefined;
             });

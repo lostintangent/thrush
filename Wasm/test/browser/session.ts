@@ -32,16 +32,16 @@ let held: (() => void)[] | undefined;
 const home = mkdtempSync(join(tmpdir(), "thrush-session-"));
 
 const options: TerminalHostOptions = {
-    spawn({ id, columns, rows }, terminal) {
+    spawn(terminal) {
         const record = { input: "", output: "", ended: false };
-        shells.set(id ?? "", record);
+        shells.set(terminal.id ?? "", record);
         const [output, input] = [new TextDecoder(), new TextDecoder()];
         const pty = Bun.spawn(["/bin/bash", "--noprofile", "--norc"], {
             cwd: home,
             env: { PATH: "/usr/bin:/bin", HOME: home, TERM: "xterm-256color", BASH_SILENCE_DEPRECATION_WARNING: "1" },
             terminal: {
-                cols: columns,
-                rows,
+                cols: terminal.columns,
+                rows: terminal.rows,
                 data(_, bytes) {
                     record.output += output.decode(bytes, { stream: true });
                     terminal.write(bytes);

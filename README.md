@@ -119,10 +119,10 @@ import { TerminalHost } from "thrush/core";
 
 // The host makes a terminal for each shell. Start the shell's program in a PTY for it, here Bun's, and write what
 // the PTY reads to the terminal. node-pty works too, with `encoding: null` for its output's bytes.
-const host = new TerminalHost(({ columns, rows }, terminal) => {
+const host = new TerminalHost((terminal) => {
     const pty = Bun.spawn([process.env.SHELL ?? "/bin/bash", "-l"], {
         env: { ...process.env, TERM: "xterm-256color" },
-        terminal: { cols: columns, rows, data: (_, bytes) => terminal.write(bytes) },
+        terminal: { cols: terminal.columns, rows: terminal.rows, data: (_, bytes) => terminal.write(bytes) },
     });
     pty.exited.then(() => terminal.close());
     // The host writes what clients type to the PTY, resizes it and closes it.

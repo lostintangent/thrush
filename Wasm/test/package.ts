@@ -76,15 +76,15 @@ const socket = () => ({
     },
 });
 const programs: {
-    id?: string;
-    terminal: { write(bytes: Uint8Array): void; close(): void };
+    terminal: Parameters<TerminalHostOptions["spawn"]>[0];
     written: string[];
     sizes: string[];
     closed: boolean;
 }[] = [];
 const options: TerminalHostOptions = {
-    spawn({ id, columns, rows }, terminal) {
-        const program = { id, terminal, written: [] as string[], sizes: [`${columns}x${rows}`], closed: false };
+    spawn(terminal) {
+        const size = `${terminal.columns}x${terminal.rows}`;
+        const program = { terminal, written: [] as string[], sizes: [size], closed: false };
         programs.push(program);
         return {
             write: (bytes) => program.written.push(decode(bytes)),
@@ -128,8 +128,8 @@ const [readied, replay, answer] = second.sent;
 same(new Terminal(40, 10).write(replay as Uint8Array), undefined, "A replay gets no reply");
 check(
     "A resumed shell",
-    [readied, decode(replay).includes("hi"), answer, shell!.sizes],
-    [ready(true), true, '{"type":"resize","cols":50,"rows":12}', ["40x10", "40x10", "50x12"]],
+    [readied, decode(replay).includes("hi"), answer, shell!.sizes, shell!.terminal.columns, shell!.terminal.rows],
+    [ready(true), true, '{"type":"resize","cols":50,"rows":12}', ["40x10", "40x10", "50x12"], 50, 12],
 );
 const third = socket();
 host.attach(third, url("one")).message("{");
@@ -147,7 +147,11 @@ const fourth = socket();
 host.attach(fourth, "/terminal?cols=40&rows=10").close();
 await settle();
 const own = programs[1]!;
-check("A shell with no ID", [own.id === undefined, fourth.sent.map(decode), own.closed], [true, [ready(false)], true]);
+check(
+    "A shell with no ID",
+    [own.terminal.id === undefined, fourth.sent.map(decode), own.closed],
+    [true, [ready(false)], true],
+);
 const empty = socket();
 host.attach(empty, url(""));
 check("A request with an empty ID", empty.closed, 1008);
