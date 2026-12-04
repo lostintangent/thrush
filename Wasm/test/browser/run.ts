@@ -67,10 +67,11 @@ const server = Bun.serve({
                 return new Response();
             },
         },
-        // A strict policy, where only the page's own style and script carry its nonce, reports what it would refuse.
+        // A strict policy, where only the page's own style and script carry its nonce, so every view and session
+        // check runs under what a strict app allows.
         "/view": new Response(Bun.file(new URL("./view.html", import.meta.url)), {
             headers: {
-                "Content-Security-Policy-Report-Only":
+                "Content-Security-Policy":
                     "default-src 'self'; script-src 'self' 'nonce-checks' 'report-sample' 'wasm-unsafe-eval'; " +
                     "style-src 'self' 'nonce-checks' 'report-sample'",
             },
@@ -84,7 +85,6 @@ const server = Bun.serve({
             },
         },
         "/terminal": upgrade,
-        "/full": upgrade,
     },
     websocket,
 });

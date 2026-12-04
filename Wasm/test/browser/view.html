@@ -11,33 +11,26 @@
                 width: 640px;
                 height: 400px;
             }
-            /* Scroll bars that fade in and out would change the pictures the checks compare. */
+            /* Scroll bars that fade in and out would change where the checks find the grid. */
             * {
                 scrollbar-width: none;
             }
-            #second,
-            #fresh {
-                width: 800px;
-            }
         </style>
-        <!-- The page loads thrush as the package ships it. view.ts and session.ts make the views and sessions. It
-             keeps what its strict Content Security Policy, which only reports, would refuse. -->
+        <!-- The page loads thrush as the package ships it, under a strict Content Security Policy, and logs what the
+             policy refuses, which fails the checks. view.ts and session.ts make the views and sessions. -->
         <script type="module" nonce="checks">
-            import { TerminalSession, TerminalTheme, TerminalView } from "/package/index.js";
-            window.refused = [];
+            import { TerminalSession, TerminalView } from "/package/index.js";
             document.addEventListener("securitypolicyviolation", (event) =>
-                window.refused.push(`${event.effectiveDirective} ${event.sample || event.blockedURI}`),
+                console.error(
+                    `The page's policy refused ${event.effectiveDirective} ${event.sample || event.blockedURI}`,
+                ),
             );
             window.views = {};
             window.TerminalView = TerminalView;
-            window.TerminalTheme = TerminalTheme;
             window.TerminalSession = TerminalSession;
         </script>
     </head>
     <body>
         <div id="first"></div>
-        <div id="second"></div>
-        <div id="fresh"></div>
-        <input id="other" />
     </body>
 </html>
