@@ -202,6 +202,17 @@ export class TerminalView {
     #reclaiming: ReturnType<typeof setTimeout> | undefined;
     /** When the last press began. */
     #pressed = 0;
+    /**
+     * The touch in progress: where it began, whether it goes to the program once its first move across rows picks,
+     * and the times and page offsets its first finger moved through.
+     */
+    #swipe: { x: number; y: number; passes?: boolean; moves: [number, number][] } = {
+        x: 0,
+        y: 0,
+        passes: false,
+        moves: [],
+    };
+    #gliding = 0;
 
     constructor(options: TerminalViewOptions) {
         const driver = options.session && drivers.get(options.session);
@@ -332,6 +343,25 @@ export class TerminalView {
         anchor.addEventListener("click", (event) => this.#opens || event.preventDefault(), { signal });
         anchor.addEventListener("auxclick", (event) => this.#reported && event.preventDefault(), { signal });
         element.addEventListener("wheel", (event) => this.#wheel(event), { signal });
+        // A swipe goes to the program as a wheel does, and glides on once the finger lifts. A touch during the glide
+        // stops it and joins its scroll. A swipe follows its first finger until a finger lifts.
+        element.addEventListener(
+            "touchstart",
+            (event) => {
+                const [touch, another] = event.touches;
+                if (another) return;
+                this.#swipe = {
+                    ...this.#point(touch!),
+                    passes: this.#stopGlide() || undefined,
+                    moves: [[event.timeStamp, touch!.clientY]],
+                };
+            },
+            { passive: true, signal },
+        );
+        element.addEventListener("touchmove", (event) => this.#swiped(event), { passive: false, signal });
+        for (const type of ["touchend", "touchcancel"] as const) {
+            element.addEventListener(type, (event) => this.#lifted(event), { signal });
+        }
         // The scroller takes focus from a press on its scroll bar, and passes it on, so keys still reach the program.
         scroller.addEventListener("focus", () => textarea.focus({ preventScroll: true }), { signal });
         scroller.addEventListener("scroll", () => this.#scrolled(), { signal });
@@ -344,6 +374,7 @@ export class TerminalView {
             () => {
                 // A composition goes to the latest, as typing does, and shows at the cursor there at once.
                 this.#composing = true;
+                this.#stopGlide();
                 core.thrush_scroll_to_latest(this.#handle);
                 this.#draw();
                 this.#placeTextarea();
@@ -490,6 +521,7 @@ export class TerminalView {
         this.#listening.abort();
         this.#observer.disconnect();
         cancelAnimationFrame(this.#frame);
+        this.#stopGlide();
         for (const timer of [this.#timer, this.#ending, this.#waiting, this.#reclaiming, this.#rising])
             clearTimeout(timer);
         this.#element.remove();
@@ -712,11 +744,80 @@ export class TerminalView {
         const { deltaY, deltaMode } = event,
             { x, y } = this.#point(event);
         const distance = Math.round(deltaY * (deltaMode ? this.#rowHeight : this.#pixels.scale));
-        const count = core.thrush_wheel(this.#handle, distance, modifiers(event), x, y);
-        if (count < 0) return;
+        if (!this.#pass(distance, x, y, modifiers(event))) return;
         event.preventDefault();
-        this.#send(count);
         this.#endSoon();
+    }
+
+    /**
+     * Passes `distance` device pixels of travel toward newer lines to the program, at a point on the canvas, when the
+     * scroll it begins or joins goes there. Returns whether it did.
+     */
+    #pass(distance: number, x: number, y: number, flags = 0): boolean {
+        const count = core.thrush_wheel(this.#handle, distance, flags, x, y);
+        if (count >= 0) this.#send(count);
+        return count >= 0;
+    }
+
+    /**
+     * A swipe's first move across rows picks history or the program, and a swipe to the program keeps the scroller
+     * still.
+     */
+    #swiped(event: TouchEvent) {
+        const swipe = this.#swipe,
+            y = event.touches[0]!.clientY;
+        const distance = Math.round((swipe.moves.at(-1)![1] - y) * this.#pixels.scale);
+        if (swipe.passes === false || (swipe.passes === undefined && !distance)) return;
+        swipe.moves.push([event.timeStamp, y]);
+        swipe.passes = this.#pass(distance, swipe.x, swipe.y);
+        if (swipe.passes) event.preventDefault();
+    }
+
+    /**
+     * A lift ends a swipe to the program, or glides it on at the speed of its last 100 ms unless the finger rested. A
+     * touch that went to the program, or only stopped a glide, doesn't click.
+     */
+    #lifted(event: TouchEvent) {
+        const { passes, moves } = this.#swipe;
+        this.#swipe.passes = false;
+        if (!passes) return;
+        event.preventDefault();
+        const [time, y] = moves.at(-1)!,
+            [start, from] = moves.find(([at]) => at >= time - 100)!;
+        if (time > start && event.timeStamp - time < 50) this.#glide((from - y) / (time - start));
+        else this.#scrollEnded();
+    }
+
+    /**
+     * Carries a lifted swipe on from `velocity`, in CSS pixels a millisecond toward newer lines, slowing at the rate a
+     * scroll view does on Apple's platforms. Ends its scroll once it nearly stops, or once the scroll no longer goes to
+     * the program.
+     */
+    #glide(velocity: number) {
+        const start = performance.now();
+        let passed = 0;
+        const step = (now: number) => {
+            // The speed falls 0.2% each millisecond, and the travel so far is its integral.
+            const speed = velocity * 0.998 ** Math.max(0, now - start);
+            const travel = Math.round(((speed - velocity) / Math.log(0.998)) * this.#pixels.scale);
+            const passes = this.#pass(travel - passed, this.#swipe.x, this.#swipe.y);
+            passed = travel;
+            if (passes && Math.abs(speed) >= 0.05) {
+                this.#gliding = requestAnimationFrame(step);
+            } else {
+                this.#gliding = 0;
+                this.#scrollEnded();
+            }
+        };
+        this.#gliding = requestAnimationFrame(step);
+    }
+
+    /** Stops a glide, and returns whether one was going. Its scroll goes on for a touch to join, or typing to end. */
+    #stopGlide(): boolean {
+        cancelAnimationFrame(this.#gliding);
+        const gliding = this.#gliding > 0;
+        this.#gliding = 0;
+        return gliding;
     }
 
     /**
@@ -859,6 +960,7 @@ export class TerminalView {
      */
     #typed(count: number, encode: () => number) {
         this.#resting = false;
+        this.#stopGlide();
         this.#follow(this.#place.latest);
         this.#send(count, encode);
         core.thrush_restart_cursor_blink(this.#handle, performance.now() / 1000);
@@ -935,7 +1037,7 @@ export class TerminalView {
     }
 
     /** Where a mouse event is on the canvas, in device pixels. */
-    #point(event: MouseEvent) {
+    #point(event: MouseEvent | Touch) {
         const box = this.#canvas.getBoundingClientRect(),
             scale = this.#pixels.scale;
         return { x: (event.clientX - box.left) * scale, y: (event.clientY - box.top) * scale };

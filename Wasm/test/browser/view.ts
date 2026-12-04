@@ -291,6 +291,46 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
             const text = await sent();
             return text.length > 0 && !text.replaceAll(step, "");
         };
+        /**
+         * Swipes a finger down the main view from the third cell, first along its row and then by 3.5 rows over six
+         * frames, and touches there again 100 ms after it lifts. Returns whether the view cancelled each touch event,
+         * then what it sent during the swipe, in the 100 ms after it and after the second touch.
+         */
+        const swipe = () =>
+            tab.evaluate(
+                async ([x, y, row]) => {
+                    const canvas = document.querySelector("#second canvas")!;
+                    const { sent } = window.views.main!;
+                    // WebKit builds touches, and the lists a touch event takes, only with the document's older methods.
+                    const older = document as Document & {
+                        createTouch?: (...args: [Window, EventTarget, number, number, number, number, number]) => Touch;
+                        createTouchList?: (...touches: Touch[]) => TouchList;
+                    };
+                    const list = (...touches: Touch[]) => (older.createTouchList?.(...touches) ?? touches) as Touch[];
+                    const touch = (type: string, y: number, along = 0) => {
+                        const point =
+                            older.createTouch?.(window, canvas, 0, x + along, y, x + along, y) ??
+                            new Touch({ identifier: 0, target: canvas, clientX: x + along, clientY: y });
+                        const touches = type === "touchend" ? list() : list(point);
+                        const init = { touches, changedTouches: list(point), cancelable: true, bubbles: true };
+                        return !canvas.dispatchEvent(new TouchEvent(type, init));
+                    };
+                    const wait = (time: number) => new Promise((done) => setTimeout(done, time));
+                    const cancelled = [touch("touchstart", y), touch("touchmove", y, 4)];
+                    for (let step = 1; step <= 6; step++) {
+                        await new Promise(requestAnimationFrame);
+                        cancelled.push(touch("touchmove", y + (row * 7 * step) / 12));
+                    }
+                    cancelled.push(touch("touchend", y + (row * 7) / 2));
+                    const swiped = sent.splice(0).join("");
+                    await wait(100);
+                    const glided = sent.splice(0).join("");
+                    cancelled.push(touch("touchstart", y), touch("touchend", y));
+                    await wait(100);
+                    return [cancelled, swiped, glided, sent.splice(0).join("")] as const;
+                },
+                [...at(0.5, 2.5), (bottom - top) / 2] as const,
+            );
         /** What ⌘C copies. */
         const copied = async () => {
             await tab.evaluate(() => {
@@ -451,6 +491,9 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
             [...composed, await sent(), await atLatest()],
             ["1", left, bottom, "0", "日本", true],
         );
+        // Without a program that takes scrolling, a swipe is the page's, so the view cancels none of its touches and
+        // sends nothing.
+        expect("swiping on the screen", await swipe(), [Array(11).fill(false), "", "", ""]);
 
         // A program that reports the mouse takes a press, the menu's and a wheel's, so the browser shows no menu and
         // the page's scroller stays put. The view takes the program's modes as it draws.
@@ -462,6 +505,14 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
             "clicking and right-clicking under mode 1000",
             [await sent(), await tab.evaluate(() => window.menus.splice(0))],
             ["\x1b[<0;3;1M\x1b[<0;3;1m\x1b[<2;3;1M\x1b[<2;3;1m", [null]],
+        );
+        // A swipe goes there too once it moves across rows, and glides on once the finger lifts. A touch during the
+        // glide stops it without clicking.
+        const [cancelled, swiped, glided, after] = await swipe();
+        expect(
+            "swiping, then touching during the glide, under mode 1000",
+            [cancelled, swiped, glided.length > 0 && !glided.replaceAll("\x1b[<64;3;1M", ""), after, await above()],
+            [[false, false, ...Array(7).fill(true), false, true], "\x1b[<64;3;1M".repeat(3), true, "", 0],
         );
         await tab.mouse.wheel(0, -100);
         await settled();
