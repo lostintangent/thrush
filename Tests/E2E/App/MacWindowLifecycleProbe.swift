@@ -101,15 +101,16 @@ final class MacWindowLifecycleProbe {
             return (lastCompleted ?? 0) >= snapshot.generation
         }
         let minimized = try await minimize(actor: actor)
-        let attempts = await actor.socketAttempts
-        guard attempts == 1, readyEvents == 1 else {
-            throw Failure("Expected one socket and one ready, observed \(attempts) and \(readyEvents).")
+        // Minimizing keeps the shell's one socket. Reopening the window later attaches it again.
+        let attempts = await actor.socketAttempts, ready = readyEvents
+        guard attempts == 1, ready == 1 else {
+            throw Failure("Expected one socket and one ready, observed \(attempts) and \(ready).")
         }
         try await wait("The shell's ticks must finish") { marker(in: host.view.snapshot)?.tick == 11 }
         host.keepsRunningWithoutWindows = true
         let reopened = try await reopen()
         await host.session?.close()
-        return Report(socketAttempts: attempts, readyEvents: readyEvents, minimized: minimized, reopen: reopened)
+        return Report(socketAttempts: attempts, readyEvents: ready, minimized: minimized, reopen: reopened)
     }
 
     /// Minimizes the window while the shell writes, then restores it. The window draws nothing while minimized, and
