@@ -192,7 +192,7 @@ export async function checkSession(browser: Browser, server: URL): Promise<Findi
     /**
      * Holds what the host sends to the next socket a page opens for the shell, presses Up in that page, waits for the
      * spinner, then lets the host's ready and replay go. Returns the page, what the shell got, and the spinner's label
-     * and whether it sat on the cursor's cell.
+     * and whether it was the font's size, centered on the cursor's cell.
      */
     const pressBeforeReplay = async (connect: () => Promise<Page>) => {
         const last = sockets.get(id);
@@ -203,10 +203,25 @@ export async function checkSession(browser: Browser, server: URL): Promise<Findi
             const before = shell().input.length;
             await tab.keyboard.press("ArrowUp");
             const spinner = await tab.waitForSelector("svg[role=status]", { timeout: 10_000 });
+            // The spinner turns about its center, so its box finds the center and its style its side.
             const [box, cell] = [(await spinner.boundingBox())!, await cursor(tab)];
             const [x, y] = [box.x + box.width / 2 - cell.x, box.y + box.height / 2 - cell.y];
+            const side = await spinner.evaluate((spinner) => {
+                const { width, height } = getComputedStyle(spinner);
+                return width === height ? parseFloat(width) : NaN;
+            });
+            // The textarea is a pixel wide, so a digit in its font gives the cell's width.
+            const [size, width] = await tab.$eval("#first textarea", (textarea) => {
+                const { font, fontSize } = getComputedStyle(textarea),
+                    context = document.createElement("canvas").getContext("2d")!;
+                context.font = font;
+                return [parseFloat(fontSize), context.measureText("0").width];
+            });
             const label = await spinner.getAttribute("aria-label");
-            const shown = [label, x > 0 && x < 16 && Math.abs(y - cell.height / 2) < 1];
+            const shown = [
+                label,
+                side === size && Math.abs(x - width / 2) < 0.5 && Math.abs(y - cell.height / 2) < 0.5,
+            ];
             held.splice(0).forEach((send) => send());
             held = undefined;
             await status(tab, "connected");

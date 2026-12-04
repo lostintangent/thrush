@@ -740,8 +740,8 @@ export class TerminalView {
     }
 
     /**
-     * Keeps the spinner on the cell the drawing gives it, in the ink that stands out there, and still while the page
-     * reduces motion.
+     * Keeps the spinner on the cell the drawing gives it, at the font's size, in the ink that stands out there, and
+     * still while the page reduces motion.
      */
     #placeSpinner() {
         const spinner = this.#spinner;
@@ -749,7 +749,7 @@ export class TerminalView {
         const { x, y, ink } = this.#place.spinner,
             scale = this.#pixels.scale,
             [width, height] = [this.#advance / scale, this.#rowHeight / scale],
-            side = Math.min(16, width, height);
+            side = this.#font.size;
         spinner.style.width = spinner.style.height = `${side}px`;
         spinner.style.translate = `${x / scale + (width - side) / 2}px ${y / scale + (height - side) / 2}px`;
         spinner.style.color = hex(ink);
