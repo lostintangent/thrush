@@ -149,7 +149,6 @@ export class TerminalHost {
         this.#handle(id === undefined ? Event.attachWithNoID : Event.attach, a, 0, columns, rows, undefined, id);
         return {
             message: (data, isBinary) => {
-                if (!this.#connections.has(a)) return;
                 // Binary carries typing and text carries controls. Anything else is malformed.
                 const bytes = view(data);
                 if (bytes && isBinary !== false) return this.#handle(Event.binary, a, 0, 0, 0, bytes);
@@ -199,7 +198,7 @@ export class TerminalHost {
                 let y = next[2];
                 // The state numbers shells, so a request names one by its number, or a new one when it starts a shell.
                 // A socket with no ID always starts one.
-                if (id !== undefined) y = this.#numbers.get(id) ?? (event === Event.attach ? ++this.#count : 0);
+                if (id !== undefined) y = this.#numbers.get(id) ?? ++this.#count;
                 if (event === Event.attachWithNoID) y = ++this.#count;
                 if (event === Event.output) y = this.#queued(x);
                 this.#state.handle(event, x, y, z, w);
@@ -320,7 +319,7 @@ export class TerminalHost {
         const shell = this.#shells.get(number);
         if (!shell) return;
         this.#shells.delete(number);
-        if (shell.id !== undefined && this.#numbers.get(shell.id) === number) this.#numbers.delete(shell.id);
+        if (shell.id !== undefined) this.#numbers.delete(shell.id);
         clearTimeout(shell.timer);
         shell.terminal.dispose();
     }
