@@ -2,9 +2,9 @@
 
 # Thrush
 
-Thrush is a native terminal for Mac and iPhone apps. Add one SwiftUI view, connect it to a shell, and your app gets a terminal that's fast, correct and at home on both platforms, from a quick `ls` to a full Vim or Codex session.
+Thrush is a terminal for Mac, iPhone and web apps. Add one view, in SwiftUI or a web page, connect it to a shell, and your app gets a terminal that's fast, correct and at home on each platform, from a quick `ls` to a full Vim or Codex session.
 
-It's written in Swift with no dependencies: its own emulator, a Metal renderer and native text input. [Toy Box](https://github.com/lostintangent/toy-box) is the first app to use it.
+It's one emulator, written in Swift with no dependencies, that runs natively and as WebAssembly. Metal draws it on Mac and iPhone and WebGL draws it in the browser, so a terminal looks the same in each. [Toy Box](https://github.com/lostintangent/toy-box) is the first app to use it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/thrush-dark.png">
@@ -13,16 +13,16 @@ It's written in Swift with no dependencies: its own emulator, a Metal renderer a
 
 ## Features
 
-- **One view for Mac and iPhone:** `TerminalView` handles typing, selection, copy, links and VoiceOver, and follows the system's light and dark appearance.
-- **Made for iPhone:** A key row puts Esc, Ctrl, Tab and the arrows above the keyboard, and the terminal fits the rows above the keyboard, so Vim, Codex and other full-screen programs show their whole page while you type.
+- **One view for Mac, iPhone and the web:** `TerminalView` handles typing, selection, copy and links, and follows the system's light and dark appearance, in SwiftUI and in the browser. On Mac and iPhone, VoiceOver reads it too.
+- **Made for phones:** A key row puts Esc, Ctrl, Tab and the arrows above the keyboard, and the terminal fits the rows above the keyboard, so Vim, Codex and other full-screen programs show their whole page while you type. The browser view floats the same row on a touch screen.
 - **Scrolling that follows your finger:** Swipes, trackpads and mouse wheels move through history smoothly, and full-screen programs like Vim and less scroll too.
 - **Sessions that ride out the network:** A dropped connection reconnects on its own to the same shell, and a closed session keeps its last screen readable.
 - **Correct:** Recorded Bash, Vim and Codex sessions, and a case for each control sequence it handles, must match an independent reference emulator on every push.
-- **Fast:** The emulator outruns the other emulator cores it's [measured against](Benchmarks/comparison.md) on most workloads, and the view draws nothing while idle.
-- **Any shell:** Connect with the built-in WebSocket transport, or bring your own for SSH or a local PTY.
+- **Fast:** The emulator outruns the other emulator cores it's [measured against](Benchmarks/comparison.md) on most workloads, and built for WebAssembly it beats xterm.js in the same JavaScript engine on every one. The view draws nothing while idle.
+- **Any shell:** Connect a session over WebSocket, bring your own transport in Swift for SSH or a local PTY, or write any program's output to the browser view.
 - **The same emulator on your server:** A JavaScript server keeps each shell for Thrush's sessions with a WebAssembly build of the same emulator, so a client that attaches later sees the screen it missed.
 
-## Add a terminal to an app
+## Add a terminal to a Mac or iPhone app
 
 Thrush needs macOS 27 or iOS 27.2 and Swift 6.4, and a Mac app can build it with only Command Line Tools. Add the package and link the `Thrush` product to your app target.
 
@@ -104,15 +104,123 @@ TerminalView(session)
 
 Return `nil` from `read()` after the last output, and make `close()` release the transport and wake pending reads. When the transport ends, the session closes with its last screen intact.
 
-## Keep terminals on a JavaScript server
+## Add a terminal to a web app
 
-A server keeps a terminal for each shell, so a client that attaches later sees the screen it missed. For Bun and Node 22 and later, each release attaches Thrush's emulator as `thrush-wasm.tgz`, a package named `thrush` with types and no dependencies, and `thrush/core` holds what a server keeps. Install it from a release's own URL, since your lockfile records the tarball's hash. Its modules use WebAssembly SIMD, so a browser that loads one needs Safari 16.4 or Chrome 91 or later.
+The same terminal runs in a web page, drawn with WebGL2, and needs Safari 16.4 or Chrome 91 or later. Each release attaches it as `thrush-wasm.tgz`, a package named `thrush` with types and no dependencies. Install it from a release's own URL, since your lockfile records the tarball's hash.
 
 ```sh
 bun add https://github.com/lostintangent/thrush/releases/download/v0.10.0/thrush-wasm.tgz
 ```
 
-A `TerminalHost` serves `TerminalSession`s, native or in a browser, over [the terminal protocol](docs/protocol.md), with the same rules as the `ThrushServer` the sample connects to. It starts each shell with your `spawn`, resumes a client that drops, gives a shell to the client that asked for it last, and ends a shell no client shows once it's written nothing for the idle timeout, 5 minutes by default. A shell with a client never times out. Past its limit of 16 shells, a new one ends the detached shell idle longest. When every shell has a client, the host turns the new client away, and its session reports `full` while it keeps trying. While a client falls behind, it skips the shell's output and catches up with a replay.
+Create a `TerminalSession` and show it in a `TerminalView`. The view fills the element you give it and draws its own padding, so give the element none.
+
+```ts
+import { TerminalSession, TerminalView } from "thrush";
+
+// The same ID comes back to the same shell, after a reload too. Leave it out for a shell that ends when its socket closes.
+const session = new TerminalSession({ url: "/terminal", id: shellID });
+
+const view = new TerminalView({ element: document.getElementById("terminal")!, session });
+```
+
+The session works as a native one does. It opens `url`, which may be relative to the page, with the shell's ID and grid added to its query, so your server takes the socket at whatever path you choose. It reconnects and resumes on its own, and holds what a person types until the shell can take it. A React app makes the view with a ref and needs no component.
+
+Each option after the session is optional.
+
+```ts
+const view = new TerminalView({
+    element,
+    session,
+    autoFocus: true,                // takes the keyboard as the view is made
+    theme: TerminalTheme.dark,      // without one, the view follows the system appearance
+    fontFamily: "Menlo",            // the system's monospaced font by default
+    fontSize: 15,                   // 13 px by default
+    blinksCursor: false,            // keeps the cursor solid while it takes typing
+    showsKeyRow: false,             // touch screens only. The row is shown by default
+});
+```
+
+For your own colors, edit a copy of `TerminalTheme.dark` or `.light`, such as `{ ...TerminalTheme.dark, background: "#1e1e1e" }`. The view draws outside the page's styles, so give it resolved colors, as `getComputedStyle` returns them, rather than a `var()`.
+
+On Apple's systems ⌘C and ⌘V copy and paste. Elsewhere Control-Shift-C and Control-Shift-V do, so Control-C and Control-V reach the program.
+
+An app that draws keys of its own on a touch screen passes `showsKeyRow: false`, and each of its keys calls `sendKey`, such as `view.sendKey({ key: "c", ctrlKey: true })`. The program gets what that key would type under the modes it set.
+
+### Show the session's status
+
+```ts
+const session = new TerminalSession({
+    url: "/terminal",
+    id: shellID,
+    onStatus: (status) => render(status), // "connected", "disconnected", "full" or "closed"
+});
+
+// To end the shell for good, as a Close button does, close the session, and its status turns "closed".
+closeButton.onclick = () => session.close();
+
+// Disposing the view is all the cleanup it needs. The server keeps a shell with an ID for a while, so a new view
+// with the same ID comes back to it.
+view.dispose();
+```
+
+A session shows in one view at a time, so keep one view per session and move it to another element with `view.mount(element)`.
+
+### Connect any other program
+
+Without a session, write the program's output to the view and send the program the view's input.
+
+```ts
+import { TerminalView } from "thrush";
+
+// `pty` stands for your app's connection to the program's PTY, such as a WebSocket to its server.
+const view = new TerminalView({
+    element: document.getElementById("terminal")!,
+    // Send what a person types and pastes, and the terminal's replies to the program's queries, to the program.
+    onInput: (bytes) => pty.write(bytes),
+    // Resize the program's PTY to the grid that fits the view. The first call comes once the element is laid out,
+    // so start the program then to open it at that size. Without onFit, the view resizes itself.
+    onFit: (columns, rows) => pty.resize(columns, rows),
+});
+pty.onOutput = (bytes) => view.write(bytes);
+// Resize the view when the PTY's server answers, in order with the output the program draws for the new grid.
+pty.onResize = (columns, rows) => view.resize(columns, rows);
+
+// A replay redraws a terminal on a blank one, so reset the view and write the whole replay at once. The view keeps
+// its theme, its focus and the reader's place in history.
+view.reset();
+view.write(replay);
+```
+
+### Bundle and serve the package
+
+The view's module fetches `thrush.wasm` and `session.wasm` from beside it, so serve the package's files together, and serve `.wasm` files as `application/wasm`, which browsers need to compile them as they download.
+
+Vite 8 bundles the package as it is. Vite 7 and earlier need it kept out of their dev server's prebundling, which moves the module away from its WebAssembly, and Vite 6 and earlier need a build target with top-level `await`.
+
+```ts
+import { defineConfig } from "vite";
+
+export default defineConfig({
+    optimizeDeps: { exclude: ["thrush"] }, // Vite 7 and earlier
+    build: {
+        target: "es2022", // Vite 6 and earlier
+        // Keep session.wasm a file, rather than a data: URL.
+        assetsInlineLimit: (file) => (file.endsWith(".wasm") ? false : undefined),
+    },
+});
+```
+
+A page's Content Security Policy needs `'wasm-unsafe-eval'` in `script-src`, and the session's server in `connect-src`, which `'self'` covers on the page's own host. A Vite build inlines `session.wasm` as a `data:` URL unless you keep it a file, as above, so otherwise allow `data:` in `connect-src` too.
+
+## Keep terminals on a JavaScript server
+
+The package's `thrush/core` runs the same emulator on Bun and Node 22 and later. A `TerminalHost` keeps a terminal for each shell and serves `TerminalSession`s, native or in a browser, over [the terminal protocol](docs/protocol.md), with the same rules as the `ThrushServer` the sample connects to. You supply how a shell starts and who may reach it, and the host does the rest.
+
+- A client that drops resumes, and one that attaches later sees the screen it missed.
+- A shell goes to the client that asked for it last.
+- A shell no client shows ends once it's written nothing for 5 minutes. A shell with a client never times out.
+- Past 16 shells, a new one ends the detached shell idle longest. When every shell has a client, the host turns a new client away, and its session reports `full` while it keeps trying.
+- A client that falls behind skips the shell's output and catches up with a replay.
 
 ```ts
 import { TerminalHost } from "thrush/core";
@@ -162,7 +270,9 @@ message: (peer, message) => attachment.message(message.rawData),
 
 To change the defaults, pass `{ spawn, idleTimeout, limit }` instead, with `idleTimeout` in minutes.
 
-For a protocol of your own, keep a `Terminal` for each shell. Its replay redraws the screen on any VT client, such as Thrush or xterm.js.
+### Use a protocol of your own
+
+Keep a `Terminal` for each shell. Its replay redraws the screen on any VT client, such as Thrush or xterm.js.
 
 ```ts
 import { Terminal } from "thrush/core";
@@ -186,82 +296,6 @@ client.send(terminal.replay());
 
 // Free the terminal when its shell ends.
 terminal.dispose();
-```
-
-## Show a terminal in a web page
-
-The same package draws a terminal in a browser with WebGL2. A `TerminalView` from `thrush` fills the element it's given and draws its own padding, so give the element none. Its module fetches `thrush.wasm` and `session.wasm` from beside it, so serve the package's files together. Without a theme, it follows the system's light and dark appearance. For your own colors, edit a copy of `TerminalTheme.dark` or `.light`, such as `{ ...TerminalTheme.dark, background: "#1e1e1e", cursor: "#0a84ff" }`, and pass it as `theme`. As in Swift, text under the cursor and in the selection takes black or white unless the theme sets `cursorForeground` or `selectionForeground`. The view draws outside the page's styles, so give it resolved colors, as `getComputedStyle` returns them, rather than a `var()`. It draws with the system's monospaced font unless you pass `fontFamily`, since Thrush ships no font. On Apple's systems ⌘C and ⌘V copy and paste. Elsewhere Control-Shift-C and Control-Shift-V do, as in other terminals there, so Control-C and Control-V reach the program. On a touch screen, it floats iPhone's key row of Esc, Ctrl, Tab and the arrows above the keyboard, and fits the grid above it.
-
-For a shell on a server that speaks [the terminal protocol](docs/protocol.md), give the view a `TerminalSession`. Like a native session, it opens the shell at the grid that fits the view, reconnects and resumes, holds what a person types until the shell can take it, and gives the shell up to another client until a key takes it back.
-
-```ts
-import { TerminalSession, TerminalView } from "thrush";
-
-// The URL may be relative to the page. The same ID comes back to the same shell, after a reload too. Leave it out
-// for a shell that ends when its socket closes.
-const session = new TerminalSession({
-    url: "/terminal",
-    id: "shell-1",
-    onStatus: (status) => render(status), // "connected", "disconnected", "full" or "closed"
-});
-// autoFocus takes the keyboard as the view is made, as a page's autofocus does.
-const view = new TerminalView({ element: document.getElementById("terminal")!, session, autoFocus: true });
-
-// A session shows in one view at a time, so keep one view per session and move it with mount. To end the shell for
-// good, as a Close button does, close the view's session, and its status turns "closed".
-closeButton.onclick = () => view.session?.close();
-
-// Disposing the view is all the cleanup it needs. A shell with an ID waits for a while, so a new view with the same
-// ID comes back to it, and a shell without one ends.
-view.dispose();
-```
-
-For any other program, write its output to the view and send the program the view's input.
-
-```ts
-import { TerminalView } from "thrush";
-
-const view = new TerminalView({
-    element: document.getElementById("terminal")!,
-    // Send what a person types and pastes, and the terminal's replies to the shell's queries, to the shell.
-    onInput: (bytes) => shell.write(bytes),
-    // Ask the shell's server to resize its PTY to the grid that fits the view. The first call comes once the
-    // element is laid out, so start the shell then to open it at that size. Without onFit, the view resizes itself.
-    onFit: (columns, rows) => shell.resize(columns, rows),
-});
-shell.onOutput = (bytes) => view.write(bytes);
-// Resize the view when the server answers, in order with the output the shell draws for the new grid.
-shell.onResize = (columns, rows) => view.resize(columns, rows);
-
-// A replay redraws a terminal on a blank one, so reset the view and write the whole replay at once. The view keeps
-// its theme, its focus and the reader's place in history.
-view.reset();
-view.write(replay);
-
-// Move the view to another element without losing its terminal, and free it when you're done.
-view.mount(document.getElementById("sidebar")!);
-view.dispose();
-```
-
-On a touch screen, an app that draws keys of its own passes `showsKeyRow: false` to leave out the view's row, and the grid then fits above the keyboard alone. Each of its keys calls `sendKey` with a keyboard event's names, such as `view.sendKey({ key: "Escape" })` or `view.sendKey({ key: "c", ctrlKey: true })`. The program gets what that key typed would send, under the modes it set, so an arrow follows Vim's application cursor keys. The keyboard and focus stay where they are, and the view returns to the latest.
-
-### Bundle and serve the package
-
-Vite 8 bundles the package as it is. Vite 7 and earlier need it kept out of their dev server's prebundling, which moves the module away from its WebAssembly, and Vite 6 and earlier need a build target with top-level `await`. Serve `.wasm` files as `application/wasm`, which browsers need to compile them as they download.
-
-A page's Content Security Policy needs `'wasm-unsafe-eval'` in `script-src`, and the session's server in `connect-src`, which `'self'` covers on the page's own host. A Vite build inlines `session.wasm` as a `data:` URL, so allow `data:` in `connect-src` too, or keep it a file.
-
-```ts
-import { defineConfig } from "vite";
-
-export default defineConfig({
-    optimizeDeps: { exclude: ["thrush"] }, // Vite 7 and earlier
-    build: {
-        target: "es2022", // Vite 6 and earlier
-        // Keep session.wasm a file, rather than a data: URL.
-        assetsInlineLimit: (file) => (file.endsWith(".wasm") ? false : undefined),
-    },
-});
 ```
 
 ## Try the sample app
