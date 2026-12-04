@@ -58,7 +58,7 @@ const options: TerminalHostOptions = {
                 pty.terminal!.write(bytes);
             },
             resize: ({ columns, rows }) => pty.terminal!.resize(columns, rows),
-            kill: () => {
+            close: () => {
                 // A hang-up, since an interactive Bash ignores the default SIGTERM. Bash passes it on to its jobs.
                 pty.kill("SIGHUP");
                 return pty.exited;

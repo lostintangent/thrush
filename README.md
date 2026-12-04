@@ -125,12 +125,12 @@ const host = new TerminalHost(({ columns, rows }, terminal) => {
         terminal: { cols: columns, rows, data: (_, bytes) => terminal.write(bytes) },
     });
     pty.exited.then(() => terminal.close());
-    // The host writes what clients type to the PTY, resizes it and ends it.
+    // The host writes what clients type to the PTY, resizes it and closes it.
     return {
         write: (bytes) => pty.terminal!.write(bytes),
         resize: ({ columns, rows }) => pty.terminal!.resize(columns, rows),
         // A hang-up, since an interactive shell ignores SIGTERM.
-        kill: () => {
+        close: () => {
             pty.kill("SIGHUP");
             return pty.exited;
         },

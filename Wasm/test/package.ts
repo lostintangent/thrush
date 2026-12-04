@@ -80,16 +80,16 @@ const programs: {
     terminal: { write(bytes: Uint8Array): void; close(): void };
     written: string[];
     sizes: string[];
-    killed: boolean;
+    closed: boolean;
 }[] = [];
 const options: TerminalHostOptions = {
     spawn({ id, columns, rows }, terminal) {
-        const program = { id, terminal, written: [] as string[], sizes: [`${columns}x${rows}`], killed: false };
+        const program = { id, terminal, written: [] as string[], sizes: [`${columns}x${rows}`], closed: false };
         programs.push(program);
         return {
             write: (bytes) => program.written.push(decode(bytes)),
             resize: ({ columns, rows }) => program.sizes.push(`${columns}x${rows}`),
-            kill: async () => void (program.killed = true),
+            close: async () => void (program.closed = true),
         };
     },
 };
@@ -147,14 +147,14 @@ const fourth = socket();
 host.attach(fourth, "/terminal?cols=40&rows=10").close();
 await settle();
 const own = programs[1]!;
-check("A shell with no ID", [own.id === undefined, fourth.sent.map(decode), own.killed], [true, [ready(false)], true]);
+check("A shell with no ID", [own.id === undefined, fourth.sent.map(decode), own.closed], [true, [ready(false)], true]);
 const empty = socket();
 host.attach(empty, url(""));
 check("A request with an empty ID", empty.closed, 1008);
 const fifth = socket();
 host.attach(fifth, url("one")).message('{"type":"exit"}');
 await settle();
-check("Ending a shell", [shell!.killed, fifth.closed], [true, 1000]);
+check("Ending a shell", [shell!.closed, fifth.closed], [true, 1000]);
 
 // A socket that queues too much misses output, and catches up with a replay once it sends what it queued.
 const slow = socket();
@@ -172,7 +172,7 @@ check("A shell that exits", [slow.sent[4], slow.closed], ['{"type":"exit"}', 100
 const last = socket();
 host.attach(last, url("three"));
 await host.dispose();
-check("Disposing the host", [last.closed, programs[3]!.killed], [1001, true]);
+check("Disposing the host", [last.closed, programs[3]!.closed], [1001, true]);
 
 // A host with every shell it allows in use turns a new socket away, and the session that opened it keeps trying.
 const full = new TerminalHost({ ...options, limit: 1 });

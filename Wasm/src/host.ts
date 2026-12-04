@@ -14,8 +14,8 @@ type Size = { columns: number; rows: number };
 type PTY = {
     write(bytes: Uint8Array): unknown;
     resize(size: Size): unknown;
-    /** Ends the program. The host waits for a promise it returns when it's disposed. */
-    kill(): unknown;
+    /** Ends the program, as closing its PTY does. The host waits for a promise it returns when it's disposed. */
+    close(): unknown;
 };
 
 /**
@@ -168,7 +168,7 @@ export class TerminalHost {
         };
     }
 
-    /** Closes every socket with 1001 and ends every shell, and resolves once each `kill` it called settles. */
+    /** Closes every socket with 1001 and ends every shell, and resolves once each `close` it called settles. */
     async dispose() {
         if (this.#disposed) return;
         this.#disposed = true;
@@ -316,7 +316,7 @@ export class TerminalHost {
     #kill(number: number): Promise<unknown> {
         const shell = this.#shells.get(number);
         this.#forget(number);
-        return shell ? use(shell, (pty) => pty.kill()) : Promise.resolve();
+        return shell ? use(shell, (pty) => pty.close()) : Promise.resolve();
     }
 
     #forget(number: number) {
