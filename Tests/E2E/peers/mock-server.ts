@@ -222,7 +222,6 @@ function reportedAppearance(bytes: Buffer): Appearance | undefined {
 }
 
 const tests = new Set<Test>(["shell", "editor", "log", "vim", "prompt", "glyphs", "styles", "colors", "links"]);
-const sockets = new Set<Socket>();
 const opened: { url: string, accepted?: boolean }[] = [];
 const ready = (socket: Socket) => socket.sendText(JSON.stringify({ type: "ready", resumed: false }));
 const server = Bun.serve({
@@ -231,14 +230,6 @@ const server = Bun.serve({
     fetch(request, server) {
         const url = new URL(request.url);
         const query = url.searchParams;
-        // POST /links?draw=0 clears each links test and POST /links?draw=1 lays it out again, as output that
-        // takes a link from under a resting pointer and brings it back.
-        const drawn = query.get("draw");
-        if (url.pathname === "/links" && request.method === "POST" && (drawn === "0" || drawn === "1")) {
-            for (const socket of sockets) if (socket.data.test === "links")
-                socket.sendBinary(encode(esc + "H" + esc + "2J" + (drawn === "0" ? "" : esc + "3J" + buildLinks(socket.data.cols))));
-            return new Response(null, { status: 204 });
-        }
         // The iPhone app reports each link it hands to the system with POST /opened?url=…, then the system's answer
         // with &accepted=1 or 0, and GET /opened lists them, so a links test whose browser never comes forward can
         // say how far the link got.
@@ -268,7 +259,6 @@ const server = Bun.serve({
         open(socket) {
             const state = socket.data;
             recordGrid("attach", state);
-            sockets.add(socket);
             ready(socket);
             void draw(socket).catch(error => { console.error(error); socket.close(1011, "Mock server failed"); });
         },
@@ -334,7 +324,6 @@ const server = Bun.serve({
                 socket.sendBinary(message);
             }
         },
-        close(socket) { sockets.delete(socket); },
     },
 });
 console.log("Thrush mock server listening at " + server.url.origin);
