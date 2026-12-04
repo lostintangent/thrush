@@ -108,6 +108,23 @@ const quadWords = 8;
 const keptRow = 0xffffffff;
 
 /**
+ * The contexts of the renderers that have drawn and aren't disposed, in the order they last drew. WebKit keeps 16
+ * contexts at most, and for a new one it loses the one drawn least recently and never restores it. So before a
+ * renderer makes or takes back a context, it marks every live one as just drawn, in this order, and WebKit loses a
+ * disposed view's, which it keeps until the canvas is collected, or one of the app's, and only then the live one that
+ * drew least recently. A live view that loses its context anyway takes it back, at once while WebKit can keep every
+ * live view's, and otherwise as it next draws, so past 16 views an idle one gives its context to a busy one.
+ */
+const live = new Set<WebGL2RenderingContext>();
+
+const pixel = new Uint8Array(4);
+
+/** Marks every live context as just drawn. Reading a pixel does, and unlike a draw, it shows the browser no new frame. */
+function touch() {
+    for (const gl of live) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+}
+
+/**
  * Draws one terminal's view into a canvas. It sets up WebGL as it first draws, so a view's first layout, which opens
  * its session's socket, waits on no shader.
  */
@@ -128,6 +145,9 @@ export class Renderer {
         private readonly font: Font,
     ) {
         this.fontNumbers = measure(font);
+        canvas.addEventListener("webglcontextlost", () => {
+            if (live.size <= 16) setTimeout(() => this.takeBack());
+        });
     }
 
     /** Measures the font again once its faces have loaded, and starts the atlas over. Lay the view out after it. */
@@ -188,10 +208,20 @@ export class Renderer {
         );
         // A view has nothing to draw before its first layout, and sets up nothing.
         if (count === 0) return;
-        const gpu = (this.gpu ??= setUp(this.canvas)),
+        if (!this.gpu) {
+            touch();
+            this.gpu = setUp(this.canvas);
+        }
+        const gpu = this.gpu,
             { gl, atlas } = gpu;
-        // A lost context draws nothing, and once the browser restores it, `restore` has the core build every row.
-        if (gl.isContextLost()) return;
+        live.delete(gl);
+        live.add(gl);
+        // A lost context draws nothing. The renderer asks for it back, and once the browser restores it, `restore` has
+        // the core build every row.
+        if (gl.isContextLost()) {
+            this.takeBack();
+            return;
+        }
         const fresh = atlas.empty;
         // The drawing stays in the module's memory until the next call into it, and its quads go to the GPU from
         // there.
@@ -287,6 +317,13 @@ export class Renderer {
         this.core.thrush_reset_rows(this.handle);
     }
 
+    /** Asks for a live context back that the browser lost and won't restore itself, as WebKit won't one it recycled. */
+    private takeBack() {
+        if (!this.gpu || !live.has(this.gpu.gl)) return;
+        touch();
+        this.gpu.lose?.restoreContext();
+    }
+
     /**
      * Removes the atlas's canvas from the document and loses the context, if it set one up. The renderer draws nothing
      * afterward. WebKit keeps a lost context's drawing buffer until it collects the canvas, so the canvas shrinks to a
@@ -294,16 +331,17 @@ export class Renderer {
      */
     dispose() {
         if (!this.gpu) return;
+        live.delete(this.gpu.gl);
         this.gpu.atlas.dispose();
         this.canvas.width = this.canvas.height = 1;
-        this.gpu.gl.getExtension("WEBGL_lose_context")?.loseContext();
+        if (!this.gpu.gl.isContextLost()) this.gpu.lose?.loseContext();
     }
 }
 
 /**
- * Sets up the canvas's context to draw a view, with the shaders, the glyph atlas, the palette, the cursor's row and
- * the rows it keeps. A context that's already lost links no program, and the renderer draws nothing until the
- * browser restores it.
+ * Sets up the canvas's context to draw a view, with the shaders, the glyph atlas, the palette, the cursor's row, the
+ * rows it keeps and what loses it, which a context has only until it's lost. A context that's already lost links no
+ * program, and the renderer draws nothing until the browser restores it.
  */
 function setUp(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
@@ -328,6 +366,7 @@ function setUp(canvas: HTMLCanvasElement) {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     return {
         gl,
+        lose: gl.getExtension("WEBGL_lose_context"),
         program,
         uniforms: { viewport: uniform("viewport"), line: uniform("line") },
         atlas,
