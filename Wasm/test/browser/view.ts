@@ -26,8 +26,11 @@ declare global {
         filled: number;
         /** Whether the view cancelled the last key. */
         cancelled: boolean;
-        /** What lost the page's first WebGL context as it was made, and when the page heard it was lost. */
-        lose: WEBGL_lose_context;
+        /**
+         * What lost the page's first WebGL context as it was made, or null when the browser had lost it, and when the
+         * page heard it was lost.
+         */
+        lose: WEBGL_lose_context | null;
         contextLost: Promise<void>;
         /** The view the page made last. */
         last: TerminalView;
@@ -900,11 +903,13 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             window.contextLost = new Promise((done) => (heard = done));
             HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, id: string, options?: unknown) {
                 const context = getContext.call(this, id, options);
-                if (context instanceof WebGL2RenderingContext && !window.lose) {
-                    window.lose = context.getExtension("WEBGL_lose_context")!;
+                if (context instanceof WebGL2RenderingContext && window.lose === undefined) {
+                    // A context the browser itself lost as it made it, as a busy GPU can, has no extension, and the
+                    // browser restores it on its own.
+                    window.lose = context.getExtension("WEBGL_lose_context");
                     // The browser takes the view's leave to restore it once the lost event's dispatch has finished.
                     this.addEventListener("webglcontextlost", () => setTimeout(heard));
-                    window.lose.loseContext();
+                    window.lose?.loseContext();
                 }
                 return context;
             } as typeof getContext;
@@ -932,7 +937,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             if (!(await within(window.contextLost))) return "never lost";
             const canvas = document.querySelector("#second canvas")!;
             const restored = new Promise<void>((done) => canvas.addEventListener("webglcontextrestored", () => done()));
-            window.lose.restoreContext();
+            window.lose?.restoreContext();
             if (!(await within(restored))) return "never restored";
             await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
             return "made";
