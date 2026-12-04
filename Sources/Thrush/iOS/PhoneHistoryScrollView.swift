@@ -315,7 +315,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         // A finger moving down shows older lines, toward the content's top.
         metalView.updateViewport {
             $0.beginScroll(toward: travel > 0 ? -1 : travel < 0 ? 1 : 0,
-                           programTakesScrolling: endless && metalView.programTakesScrolling && !flags.contains(.shift))
+                           programTakesScrolling: endless && $0.programTakesScrolling && !flags.contains(.shift))
         }
     }
 
