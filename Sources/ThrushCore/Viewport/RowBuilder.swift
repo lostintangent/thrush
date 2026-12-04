@@ -295,8 +295,8 @@ package struct RowBuilder {
     /// out of line, a drawing retires fewer instructions and the browser view's module is smaller.
     @inline(never)
     private mutating func add(_ cell: Terminal.StoredCell, of row: Terminal.Row, column: Int, available: Int,
-                              spills: Bool = false, underCursor: Bool = false, selected: Bool = false,
-                              link: LinkMark = .none, to quads: inout Quads) {
+                              spills: Bool = false, underCursor: Bool = false, selected: Bool, link: LinkMark,
+                              to quads: inout Quads) {
         let metrics = quads.metrics
         let x = metrics.x(column)
         let columns = min(max(1, cell.width), available)
