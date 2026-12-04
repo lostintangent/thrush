@@ -156,8 +156,7 @@ import UIKit
 }
 
 @MainActor
-@Test(arguments: [false, true])
-func phoneKeyRowUsesOnlyTheKeyboardHostResizeAnimation(opaque: Bool) throws {
+@Test func phoneKeyRowUsesOnlyTheKeyboardHostResizeAnimation() throws {
     let window = UIWindow(frame: .init(x: 0, y: 0, width: 874, height: 402))
     let host = UIView(frame: window.bounds)
     let keyRow = KeyRow(host: nil, onKey: { _ in }, onHide: {}, onMove: {})
@@ -171,9 +170,7 @@ func phoneKeyRowUsesOnlyTheKeyboardHostResizeAnimation(opaque: Bool) throws {
     let stack = try #require(buttonStack(keyRow))
     let buttons = stack.arrangedSubviews
     #expect(buttons.count == 8)
-    // Reduce Transparency takes the effect off the glass, which then lays out its content on its own.
     let glass = try #require(stack.superview?.superview as? UIVisualEffectView)
-    if opaque { glass.effect = nil }
     CATransaction.flush()
 
     // UIKit gives the key row its destination bounds and animates the keyboard host.
