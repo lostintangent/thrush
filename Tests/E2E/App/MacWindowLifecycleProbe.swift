@@ -93,6 +93,10 @@ final class MacWindowLifecycleProbe {
         guard let session = host.session else { throw Failure("Missing terminal session.") }
         let actor = session.actor
         try await wait("The terminal must have a usable shell") { readyEvents == 1 && visible }
+        // A new window gives its terminal the keyboard before anyone clicks it.
+        try await wait("The new window must give the terminal the keyboard") {
+            (window.firstResponder as? NSView)?.isDescendant(of: host.view) == true
+        }
         // The terminal itself must be a tty, and the shell supplies its own PID and a tick each second.
         let command = #"if test -t 0; then i=0; while test "$i" -lt 12; do printf 'thrush-tick %s %s\n' "$$" "$i"; i=$((i+1)); sleep 1; done; fi"#
         try NativeWorkflowActions.input(.text(command + "\r"), view: host.view)

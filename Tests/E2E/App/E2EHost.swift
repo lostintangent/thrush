@@ -74,7 +74,6 @@ final class E2EHost: ObservableObject {
     private(set) var session: TerminalSession?
     private(set) var hasUsableSession = false
     var onReady: ((Bool) -> Void)?
-    var onFirstUsable: (() -> Void)?
     #if os(macOS)
     /// Opens the terminal's window scene again once it has closed.
     var openWindow: (() -> Void)?
@@ -143,9 +142,6 @@ final class E2EHost: ObservableObject {
         let first = session == nil
         session = next
         hasUsableSession = false
-        #if os(macOS)
-        onFirstUsable = { [weak self] in self?.view.focusInput() }
-        #endif
         guard first else { return }
         if options.runsWorkflowDriver {
             WorkflowDriver.startIfRequested(view: view, session: next) { [weak self] in self?.isDetached = !$0 }
@@ -175,7 +171,5 @@ final class E2EHost: ObservableObject {
     private func markSessionUsable(_ session: TerminalSession) {
         guard session.status != .closed, !hasUsableSession else { return }
         hasUsableSession = true
-        onFirstUsable?()
-        onFirstUsable = nil
     }
 }
