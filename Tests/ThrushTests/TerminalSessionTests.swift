@@ -180,6 +180,8 @@ import ThrushCore
         == "wss://example.test/socket?service=terminal&token=x%2By&" + attach)
     #expect(socket("ftp://example.test") == nil)
     #expect(socket("http:/socket") == nil)
+    #expect(TerminalSession.socketURL(URL(string: "https://example.test/terminal?token=x")!, id: nil, size: size)?
+        .absoluteString == "wss://example.test/terminal?token=x&cols=45&rows=30")
 
     for id in ["a+b c", "a/b&c=d", "100%", "café ☕️", "A-z.0_9~"] {
         let url = try #require(TerminalSession.socketURL(URL(string: "http://example.test")!, id: id, size: size))
@@ -365,4 +367,18 @@ private struct AppliedFrames: WebSocketFrameTrace {
     #expect(session.status == .closed)
     try await Task.sleep(for: .milliseconds(250))
     #expect(peer.opens == 1 && peer.closes == 0)
+}
+
+/// A session with no ID has no shell once its socket closes, so closing it while hidden opens nothing.
+@MainActor @Test func closingASessionWithNoIDOpensNothing() async throws {
+    let peer = try ShellTestPeer()
+    defer { peer.stop() }
+    let session = TerminalSession(url: try await endpoint(of: peer))
+
+    let start = ContinuousClock.now
+    await session.close()
+    #expect(start.duration(to: .now) < .seconds(1))
+    #expect(session.status == .closed)
+    try await Task.sleep(for: .milliseconds(250))
+    #expect(peer.opens == 0)
 }

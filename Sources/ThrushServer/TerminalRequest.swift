@@ -4,7 +4,8 @@ import ThrushProtocol
 @preconcurrency import Network
 
 struct TerminalRequest {
-    let id: String
+    /// The shell's ID, or nil for a socket that asks for a shell of its own.
+    let id: String?
     let size: Terminal.Size
 
     init?(_ header: String, port: NWEndpoint.Port) {
@@ -30,7 +31,8 @@ struct TerminalRequest {
             guard let value = item.value, query[item.name] == nil else { return nil }
             query[item.name] = value
         }
-        guard let id = query["id"], !id.isEmpty, id.utf8.count <= 128,
+        let id = query["id"]
+        guard id.map({ !$0.isEmpty && $0.utf8.count <= 128 }) ?? true,
               let columns = Int(query["cols"] ?? ""), let rows = Int(query["rows"] ?? "") else { return nil }
         self.id = id
         size = .clamped(columns: columns, rows: rows)

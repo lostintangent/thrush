@@ -76,6 +76,7 @@ const socket = () => ({
     },
 });
 const programs: {
+    id?: string;
     output(bytes: Uint8Array): void;
     exit(): void;
     written: string[];
@@ -136,9 +137,15 @@ check(
     [second.closed, second.reason, third.closed],
     [4000, "Another client took the shell", 1002],
 );
+// A socket with no ID gets a shell of its own, which ends when the socket closes.
 const fourth = socket();
-host.attach(fourth, "/terminal?cols=40&rows=10");
-check("A request without an ID", fourth.closed, 1008);
+host.attach(fourth, "/terminal?cols=40&rows=10").close();
+await settle();
+const own = programs[1]!;
+check("A shell with no ID", [own.id === undefined, fourth.sent.map(decode), own.killed], [true, [ready(false)], true]);
+const empty = socket();
+host.attach(empty, url(""));
+check("A request with an empty ID", empty.closed, 1008);
 const fifth = socket();
 host.attach(fifth, url("one")).message('{"type":"exit"}');
 await settle();
@@ -148,26 +155,26 @@ check("Ending a shell", [shell!.killed, fifth.closed], [true, 1000]);
 const slow = socket();
 host.attach(slow, url("two"));
 slow.bufferedAmount = 2 ** 21;
-programs[1]!.output(text("x".repeat(2 ** 20)));
-programs[1]!.output(text("missed"));
+programs[2]!.output(text("x".repeat(2 ** 20)));
+programs[2]!.output(text("missed"));
 check("A socket that falls behind", slow.sent.length, 2);
 slow.bufferedAmount = 0;
 await settle(150);
 check("A socket that catches up", [slow.sent[2], decode(slow.sent[3]).includes("missed")], [ready(true), true]);
-programs[1]!.exit();
+programs[2]!.exit();
 check("A shell that exits", [slow.sent[4], slow.closed], ['{"type":"exit"}', 1000]);
 
 const last = socket();
 host.attach(last, url("three"));
 await host.dispose();
-check("Disposing the host", [last.closed, programs[2]!.killed], [1001, true]);
+check("Disposing the host", [last.closed, programs[3]!.killed], [1001, true]);
 
 // A host with every shell it allows in use turns a new socket away, and the session that opened it keeps trying.
 const full = new TerminalHost({ ...options, limit: 1 });
 full.attach(socket(), url("one"));
 const turnedAway = socket();
 full.attach(turnedAway, url("two"));
-check("A full host", [turnedAway.closed, turnedAway.reason, programs.length], [4001, "The server is full", 4]);
+check("A full host", [turnedAway.closed, turnedAway.reason, programs.length], [4001, "The server is full", 5]);
 await full.dispose();
 console.log(`thrush works in ${navigator.userAgent}`);
 

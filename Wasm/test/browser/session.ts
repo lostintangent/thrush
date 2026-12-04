@@ -3,8 +3,9 @@
 // before the replay arrives waits for it, so the modes the replay restores, here Vim's application cursor keys,
 // decide its bytes, and a spinner covers the cursor while the session waits. Then a click in the page that lost the
 // shell takes it back, though a double click there only selects a word. A host that keeps one shell turns away a
-// second session, which reports that the server is full until the first closes. Each session opens the path and
-// query its page gives, as an app's own route. test/package.ts checks the rest of the host, and the protocol's state
+// second session, which reports that the server is full until the first closes. A session with no ID has no shell to
+// end before it shows, so closing it opens nothing. Each session opens the path and query its page gives, as an app's
+// own route. test/package.ts checks the rest of the host, and the protocol's state
 // tests check every branch.
 
 import type { Server, ServerWebSocket } from "bun";
@@ -36,7 +37,7 @@ const home = mkdtempSync(join(tmpdir(), "thrush-session-"));
 const options: TerminalHostOptions = {
     spawn({ columns, rows }, shell) {
         const record = { input: "", output: "", ended: false };
-        shells.set(shell.id, record);
+        shells.set(shell.id ?? "", record);
         const [output, input] = [new TextDecoder(), new TextDecoder()];
         const child = Bun.spawn(["/bin/bash", "--noprofile", "--norc"], {
             cwd: home,
@@ -241,6 +242,13 @@ export async function checkSession(browser: Browser, server: URL): Promise<Findi
         await holder.evaluate(() => window.session.close());
         await status(turnedAway, "connected");
         await turnedAway.evaluate(() => window.session.close());
+
+        await first.evaluate(() => {
+            window.session = new window.TerminalSession({ url: "/terminal?token=checks" });
+            window.session.close();
+        });
+        await status(first, "closed");
+        expect("closing a session with no ID", sockets.has(""), false);
     } catch (error) {
         found.stop(error);
     } finally {

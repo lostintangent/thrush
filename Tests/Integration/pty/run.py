@@ -209,6 +209,9 @@ def main():
                     runs.append(result)
                 resize = rotate(binary, endpoint, token, work)
                 print(json.dumps(resize), flush=True)
+                (work / "no-id").mkdir()
+                subprocess.run([binary, "--pty", endpoint, token, "no-id", work / "no-id"], check=True, timeout=60)
+                print("A shell with no ID ended once its socket closed", flush=True)
             # A server that keeps one shell turns a second client away until the first closes its shell.
             log = root / "full.log"
             with server(binary.with_name("ThrushServer"), root / "full", "/bin/sh", log, "--limit", "1") as endpoint:

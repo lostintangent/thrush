@@ -4,11 +4,12 @@ import ThrushCore
 /// shells and timers do, one event at a time, and performs the actions it returns in order. It never touches a
 /// socket, a PTY, a timer or a terminal itself, so every server that keeps shells decides the same way.
 ///
-/// Attachments are the driver's numbers for its sockets, and `ID` is the app's name for a shell.
+/// Attachments are the driver's numbers for its sockets, and `ID` is the app's name for a shell. A socket with no ID
+/// gets its own shell, under an ID of the driver's that no app's ID can match.
 package struct HostState<ID: Equatable & Sendable>: Sendable {
     package enum Event: Sendable {
-        /// A socket asks for the shell `ID` at a size.
-        case attach(Int, ID, Terminal.Size)
+        /// A socket asks for the shell `ID` at a size. A socket with no ID asks for a shell that `endsWithSocket`.
+        case attach(Int, ID, Terminal.Size, endsWithSocket: Bool = false)
         /// A binary message, which the driver keeps until an action says what to do with it.
         case binary(Int)
         case resize(Int, Terminal.Size)
@@ -53,6 +54,8 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
     private struct Shell: Sendable {
         let id: ID
         var attachment: Int?
+        /// Whether it ends when its socket closes, since no other socket can name it.
+        var endsWithSocket = false
         /// Whether its socket missed output, which a replay catches it up on.
         var behind = false
         /// The orphan timer that counts, so an earlier one's end does nothing.
@@ -83,7 +86,7 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
     package mutating func handle(_ event: Event, _ perform: (Action) -> Void) {
         clock += 1
         switch event {
-        case .attach(let a, let id, let size):
+        case .attach(let a, let id, let size, let endsWithSocket):
             let size = size.clamped
             if let i = index(of: id) {
                 shells[i].timer += 1
@@ -102,7 +105,7 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
                     guard let idlest else { return perform(.close(a, code: 4001)) }
                     end(idlest, perform)
                 }
-                shells.append(Shell(id: id, attachment: a))
+                shells.append(Shell(id: id, attachment: a, endsWithSocket: endsWithSocket))
                 perform(.spawn(id, size))
                 perform(.ready(a, resumed: false))
             }
@@ -121,6 +124,7 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
         case .detach(let a):
             guard let i = owner(a) else { return }
             shells[i].attachment = nil
+            guard !shells[i].endsWithSocket else { return end(i, perform) }
             shells[i].stirred = false
             shells[i].idleSince = clock
             shells[i].timer += 1

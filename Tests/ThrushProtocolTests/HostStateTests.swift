@@ -96,6 +96,19 @@ struct HostStateTests {
         #expect(later(.attach(3, "c", size(80, 24))) == [.kill("b"), .spawn("c", size(80, 24)), .ready(3, resumed: false)])
     }
 
+    @Test func endsAShellWithNoIDWhenItsSocketCloses() {
+        var host = Host(limit: 2)
+        _ = host(.attach(1, "a", size(80, 24)))
+        _ = host(.detach(1))
+        // The driver keys each socket with no ID apart, here by its attachment.
+        #expect(host(.attach(2, "#2", size(80, 24), endsWithSocket: true)) == [.spawn("#2", size(80, 24)), .ready(2, resumed: false)])
+        #expect(host(.attach(3, "#3", size(80, 24), endsWithSocket: true))
+            == [.kill("a"), .spawn("#3", size(80, 24)), .ready(3, resumed: false)])
+        #expect(host(.attach(4, "#4", size(80, 24), endsWithSocket: true)) == [.close(4, code: 4001)])
+        #expect(host(.detach(2)) == [.kill("#2")])
+        #expect(host(.attach(4, "#4", size(80, 24), endsWithSocket: true)) == [.spawn("#4", size(80, 24)), .ready(4, resumed: false)])
+    }
+
     @Test func showsTheFinalScreenBeforeExit() {
         var host = Host()
         _ = host(.attach(1, "a", size(80, 24)))

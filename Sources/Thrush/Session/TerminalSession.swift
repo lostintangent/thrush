@@ -41,16 +41,17 @@ import UIKit
     ///
     /// `url` is where the server takes terminal sockets, and each attachment opens it as given, with the shell's ID
     /// and the measured grid added to its query. An http or https URL is reached over ws or wss, and the URL's own
-    /// path and query stay. Pass the same ID to come back to the same shell, after a relaunch too. Configure
+    /// path and query stay. Pass the same ID to come back to the same shell, after a relaunch too. A session with no
+    /// ID gets a shell that ends when its socket closes, as when the view is hidden or the network drops. Configure
     /// `urlSession` for the server's cookies, headers, proxy and certificate trust.
     ///
     /// The URL needs a host and an http, https, ws or wss scheme, since no other URL can connect, and any other URL
     /// traps. Check a URL a person enters before passing it.
-    public convenience init(url: URL, id: String, urlSession: URLSession = .shared) {
+    public convenience init(url: URL, id: String? = nil, urlSession: URLSession = .shared) {
         precondition(Self.socketURL(url, id: id, size: Terminal.Size(columns: 80, rows: 24)) != nil,
                      "A terminal socket's URL needs a host and an http, https, ws or wss scheme, not \(url)")
         self.init { observer in
-            SessionActor(observer: observer, sleepForRetry: { try await Task.sleep(for: $0) }) { size in
+            SessionActor(observer: observer, sleepForRetry: { try await Task.sleep(for: $0) }, hasID: id != nil) { size in
                 urlSession.webSocketTask(with: TerminalSession.socketURL(url, id: id, size: size)!)
             }
         }
@@ -59,16 +60,19 @@ import UIKit
     /// The URL a shell's socket opens, or nil when the app's URL can't reach a socket.
     /// The ID escapes every character but the unreserved ones, so a server reads it intact
     /// whether it decodes a `+` in a query as a plus or as a space.
-    nonisolated package static func socketURL(_ url: URL, id: String, size: Terminal.Size) -> URL? {
+    nonisolated package static func socketURL(_ url: URL, id: String?, size: Terminal.Size) -> URL? {
         let schemes = ["http": "ws", "ws": "ws", "https": "wss", "wss": "wss"]
         let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
         guard var socket = URLComponents(url: url, resolvingAgainstBaseURL: true), socket.host != nil,
-              let scheme = socket.scheme.flatMap({ schemes[$0.lowercased()] }),
-              let id = id.addingPercentEncoding(withAllowedCharacters: unreserved) else { return nil }
+              let scheme = socket.scheme.flatMap({ schemes[$0.lowercased()] }) else { return nil }
+        var query = "cols=\(size.columns)&rows=\(size.rows)"
+        if let id {
+            guard let id = id.addingPercentEncoding(withAllowedCharacters: unreserved) else { return nil }
+            query = "id=\(id)&" + query
+        }
         socket.scheme = scheme
         socket.fragment = nil
         if socket.percentEncodedPath.isEmpty { socket.percentEncodedPath = "/" }
-        var query = "id=\(id)&cols=\(size.columns)&rows=\(size.rows)"
         if let own = socket.percentEncodedQuery, !own.isEmpty { query = own + "&" + query }
         socket.percentEncodedQuery = query
         return socket.url

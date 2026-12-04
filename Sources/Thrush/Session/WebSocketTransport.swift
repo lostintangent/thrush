@@ -24,12 +24,23 @@ final class WebSocketTransport: SessionActor.Transport {
     /// Set once the session sends exit, so letting go of the socket waits for that write.
     private var exiting = false
 
-    init(makeSocket: @escaping Factory) { self.makeSocket = makeSocket }
+    /// Whether the session names its shell. A shell with no ID ends with its socket, so there's none to come back to.
+    private let hasID: Bool
+
+    init(hasID: Bool = true, makeSocket: @escaping Factory) {
+        self.hasID = hasID
+        self.makeSocket = makeSocket
+    }
 
     deinit { socket?.cancel(with: .goingAway, reason: nil) }
 
     /// A socket that only ends the shell attaches as usual, and the session sends exit once it opens.
-    func connect(attachment: Int, at size: Terminal.Size, exit _: Bool, in session: isolated SessionActor) {
+    func connect(attachment: Int, at size: Terminal.Size, exit: Bool, in session: isolated SessionActor) {
+        // A shell with no ID ended with its socket, so ending it needs nothing opened.
+        if exit, !hasID {
+            session.handle(.exit(attachment: attachment))
+            return
+        }
         session.socketAttempts += 1
         self.attachment = attachment
         number = session.socketAttempts
@@ -167,8 +178,8 @@ extension SessionActor {
     }
 
     init(observer: TerminalSession.MetadataObserver, sleepForRetry: @escaping @Sendable (Duration) async throws -> Void,
-         makeSocket: @escaping WebSocketTransport.Factory) {
-        self.init(transport: WebSocketTransport(makeSocket: makeSocket), size: nil, palette: .default,
+         hasID: Bool = true, makeSocket: @escaping WebSocketTransport.Factory) {
+        self.init(transport: WebSocketTransport(hasID: hasID, makeSocket: makeSocket), size: nil, palette: .default,
                   sleepForRetry: sleepForRetry, observer: observer)
     }
 

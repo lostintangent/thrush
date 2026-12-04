@@ -35,6 +35,7 @@ Create a `TerminalSession` and show it in a `TerminalView`. Keep the session in 
 ```swift
 import Thrush
 
+// The same ID comes back to the same shell. Leave it out for a shell that ends when its socket closes.
 let session = TerminalSession(url: URL(string: "https://example.com/terminal")!, id: shellID)
 
 TerminalView(session)
@@ -202,7 +203,8 @@ For a shell on a server that speaks [the terminal protocol](docs/protocol.md), g
 ```ts
 import { TerminalSession, TerminalView } from "thrush";
 
-// The URL may be relative to the page. The same ID comes back to the same shell, after a reload too.
+// The URL may be relative to the page. The same ID comes back to the same shell, after a reload too. Leave it out
+// for a shell that ends when its socket closes.
 const session = new TerminalSession({
     url: "/terminal",
     id: "shell-1",

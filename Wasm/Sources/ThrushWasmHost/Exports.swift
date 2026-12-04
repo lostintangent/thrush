@@ -28,6 +28,7 @@ func start(orphanWindow: Int32, limit: Int32) {
 /// | 7 output | shell | queued bytes | | |
 /// | 8 finished | shell | | | |
 /// | 9 expire | shell | timer | | |
+/// | 10 attach with no ID | attachment | shell | columns | rows |
 @_expose(wasm, "handle")
 func handle(event: Int32, x: Int32, y: Int32, z: Int32, w: Int32) {
     let (x, y, z, w) = (Int(x), Int(y), Int(z), Int(w))
@@ -41,7 +42,8 @@ func handle(event: Int32, x: Int32, y: Int32, z: Int32, w: Int32) {
     case 6: .drained(x)
     case 7: .output(x, queued: y)
     case 8: .finished(x)
-    default: .expire(x, timer: y)
+    case 9: .expire(x, timer: y)
+    default: .attach(x, y, .init(columns: z, rows: w), endsWithSocket: true)
     }
     state.handle(event) { action in
         switch action {

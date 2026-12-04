@@ -33,11 +33,12 @@ export interface TerminalHostOptions {
     /**
      * Starts a shell's program in a PTY of `columns` by `rows`, and returns it, or a promise of it. Pass each chunk of
      * its output to `shell.output`, and call `shell.exit` when it ends by itself. A program that fails to start has
-     * ended, and the host holds what it writes to one until the promise settles.
+     * ended, and the host holds what it writes to one until the promise settles. `shell.id` is the ID its socket
+     * asked for, or undefined for a socket with no ID.
      */
     spawn(
         size: Size,
-        shell: { readonly id: string; output(bytes: Uint8Array): void; exit(): void },
+        shell: { readonly id?: string; output(bytes: Uint8Array): void; exit(): void },
     ): Process | Promise<Process>;
     /** How long a shell no socket shows lives on once it stops writing output, in milliseconds, 30 seconds by default. */
     orphanWindow?: number;
@@ -68,11 +69,12 @@ const enum Event {
     output,
     finished,
     expire,
+    attachWithNoID,
 }
 
 /** A shell the host keeps, and its program once it starts. */
 interface Shell {
-    readonly id: string;
+    readonly id?: string;
     readonly terminal: Terminal;
     process: Promise<Process | undefined>;
     timer?: ReturnType<typeof setTimeout>;
@@ -93,7 +95,7 @@ let module: WebAssembly.Module | undefined;
  * The shells a JavaScript server keeps for `TerminalSession`s, which speaks the terminal protocol on the sockets the
  * server accepts. Each socket asks for a shell by ID, and the host starts it with the app's `spawn` or attaches the
  * socket to it again. A shell no socket shows lives on for the orphan window, and its terminal redraws what the
- * client missed when one comes back.
+ * client missed when one comes back. A socket with no ID gets a shell of its own, which ends when the socket closes.
  */
 export class TerminalHost {
     readonly #spawn: TerminalHostOptions["spawn"];
@@ -134,15 +136,15 @@ export class TerminalHost {
         const a = ++this.#attachments;
         const base = "http://host";
         const query = URL.canParse(String(url), base) ? new URL(url, base).searchParams : new URLSearchParams();
-        const id = query.get("id");
+        const id = query.get("id") ?? undefined;
         const columns = count(query.get("cols"));
         const rows = count(query.get("rows"));
-        if (this.#disposed || !id || columns === undefined || rows === undefined) {
+        if (this.#disposed || id === "" || columns === undefined || rows === undefined) {
             attempt(() => socket.close(this.#disposed ? 1001 : 1008));
             return { message() {}, close() {} };
         }
         this.#connections.set(a, { socket, sent: 0 });
-        this.#handle(Event.attach, a, 0, columns, rows, undefined, id);
+        this.#handle(id === undefined ? Event.attachWithNoID : Event.attach, a, 0, columns, rows, undefined, id);
         return {
             message: (data) => {
                 if (!this.#connections.has(a)) return;
@@ -197,7 +199,9 @@ export class TerminalHost {
                 const [event, x, , z, w, bytes, id] = next;
                 let y = next[2];
                 // The state numbers shells, so a request names one by its number, or a new one when it starts a shell.
+                // A socket with no ID always starts one.
                 if (id !== undefined) y = this.#numbers.get(id) ?? (event === Event.attach ? ++this.#count : 0);
+                if (event === Event.attachWithNoID) y = ++this.#count;
                 if (event === Event.output) y = this.#queued(x);
                 this.#state.handle(event, x, y, z, w);
                 for (const action of this.#actions.splice(0)) this.#perform(action, bytes, id);
@@ -218,7 +222,7 @@ export class TerminalHost {
         const shell = action <= 4 || action === 11 ? this.#shells.get(x) : undefined;
         switch (action) {
             case 0: // spawn
-                this.#start(x, id!, y, z);
+                this.#start(x, id, y, z);
                 break;
             case 1: // kill
                 this.#kill(x);
@@ -282,10 +286,10 @@ export class TerminalHost {
         }
     }
 
-    #start(number: number, id: string, columns: number, rows: number) {
+    #start(number: number, id: string | undefined, columns: number, rows: number) {
         const shell: Shell = { id, terminal: new Terminal(columns, rows), process: Promise.resolve(undefined) };
         this.#shells.set(number, shell);
-        this.#numbers.set(id, number);
+        if (id !== undefined) this.#numbers.set(id, number);
         const current = () => this.#shells.get(number) === shell;
         const handle = {
             id,
@@ -317,7 +321,7 @@ export class TerminalHost {
         const shell = this.#shells.get(number);
         if (!shell) return;
         this.#shells.delete(number);
-        if (this.#numbers.get(shell.id) === number) this.#numbers.delete(shell.id);
+        if (shell.id !== undefined && this.#numbers.get(shell.id) === number) this.#numbers.delete(shell.id);
         clearTimeout(shell.timer);
         shell.terminal.dispose();
     }

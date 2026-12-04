@@ -12,8 +12,11 @@ export interface TerminalSessionOptions {
      * opens it as given, with the shell's ID and grid added to its query.
      */
     url: string | URL;
-    /** The shell's ID. Pass the same ID to come back to the same shell, after the page reloads too. */
-    id: string;
+    /**
+     * The shell's ID. Pass the same ID to come back to the same shell, after the page reloads too. A session with no
+     * ID gets a shell that ends when its socket closes, as when the view is hidden or the network drops.
+     */
+    id?: string;
     /** Receives the session's status each time it changes. */
     onStatus?(status: TerminalSessionStatus): void;
 }
@@ -21,7 +24,8 @@ export interface TerminalSessionOptions {
 /**
  * A shell on a protocol server, which a `TerminalView` shows. The view opens the session at the grid that fits it,
  * and the session holds a socket only while the view shows it. Disposing the view leaves the shell on the server,
- * which keeps it for a while, so a new view on the same ID comes back to it.
+ * which keeps it for a while, so a new view on the same ID comes back to it. A session with no ID has nothing to come
+ * back to, so its shell ends with its socket.
  */
 export class TerminalSession {
     readonly #driver: Driver;
@@ -111,6 +115,7 @@ export class Driver {
     /** The view that shows the session. */
     view: View | undefined;
     readonly #socketURL: (columns: number, rows: number) => string;
+    readonly #hasID: boolean;
     readonly #onStatus: TerminalSessionOptions["onStatus"];
     #state: State | undefined;
     /** Events and the bytes they carry, in order, until the state can take them. */
@@ -132,11 +137,12 @@ export class Driver {
         socket.protocol = socket.protocol.replace("http", "ws");
         socket.hash = "";
         const query = socket.search.length > 1 ? `${socket.search.slice(1)}&` : "";
-        const shell = `id=${encodeURIComponent(id)}`;
+        const shell = id === undefined ? "" : `id=${encodeURIComponent(id)}&`;
         this.#socketURL = (columns, rows) => {
-            socket.search = `${query}${shell}&cols=${columns}&rows=${rows}`;
+            socket.search = `${query}${shell}cols=${columns}&rows=${rows}`;
             return socket.href;
         };
+        this.#hasID = id !== undefined;
         this.#onStatus = onStatus;
         module ??= WebAssembly.compileStreaming(fetch(new URL("./session.wasm", import.meta.url)));
         module.then((module) => {
@@ -210,8 +216,12 @@ export class Driver {
         const view = this.view;
         switch (action) {
             case 0: // connect
-            case 1: // exitShell, which attaches as usual and sends exit once the socket opens
                 this.#connect(x, this.#socketURL(y, z));
+                break;
+            case 1: // exitShell
+                // It attaches as usual and sends exit once the socket opens. A shell with no ID ended with its socket.
+                if (this.#hasID) this.#connect(x, this.#socketURL(y, z));
+                else this.#handle(Event.exit, x);
                 break;
             case 2: // disconnect
                 this.#disconnect();

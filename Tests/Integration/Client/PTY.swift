@@ -66,11 +66,11 @@ private struct PTYResult: Encodable {
 extension Integration {
     /// Runs one numbered log through a real shell and writes the wire capture beside the producer's report.
     static func runPTY(at endpoint: URL, token: String, scenario: String, directory: URL) async throws {
-        guard UUID(uuidString: token) != nil, ["paced", "live", "suspended", "resize", "full"].contains(scenario) else {
-            throw Failure("Run scripts/test-integration.sh pty")
-        }
+        guard UUID(uuidString: token) != nil, ["paced", "live", "suspended", "resize", "full", "no-id"].contains(scenario)
+        else { throw Failure("Run scripts/test-integration.sh pty") }
         if scenario == "resize" { return try await runResize(at: endpoint, token: token, directory: directory) }
         if scenario == "full" { return try await runFull(at: endpoint) }
+        if scenario == "no-id" { return try await runWithNoID(at: endpoint, token: token, directory: directory) }
         let capture = WireCapture(), id = UUID().uuidString
         let size = Terminal.Size(columns: 80, rows: 24)
         let socket = terminalSocket(at: endpoint, id: id)
@@ -148,6 +148,33 @@ extension Integration {
         try expectEqual(event, .ready(resumed: false), "The second tab's event once the first closes")
         try await expectEqual(second.actor.status, .connected, "The second tab's session once it connects")
         await second.close()
+    }
+
+    /// A session with no ID gets a shell that ends once its socket closes, long before an orphan window would end it,
+    /// and closing the session afterwards opens nothing.
+    private static func runWithNoID(at endpoint: URL, token: String, directory: URL) async throws {
+        let session = await TerminalSession(url: endpoint)
+        guard await session.actor.show() else { throw Failure("The session with no ID did not open its shell") }
+        try await expectEqual(session.actor.nextEvent(), .ready(resumed: false), "The first event")
+        while !(await session.actor.snapshot().rows.contains { $0.text == "THRUSH-\(token)" }) {
+            try await expectEqual(session.actor.nextEvent(), .output, "An event before the shell's identity")
+        }
+        let file = directory.appending(path: "shell.pid")
+        try await session.actor.send(.text("echo $$ > '\(file.path)'\r"))
+        var pid: pid_t?
+        let started = ContinuousClock.now + .seconds(5)
+        while pid == nil, ContinuousClock.now < started {
+            pid = (try? String(contentsOf: file, encoding: .utf8)).flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            if pid == nil { try await Task.sleep(for: .milliseconds(10)) }
+        }
+        guard let pid, kill(pid, 0) == 0 else { throw Failure("The shell with no ID did not report a running process") }
+
+        await session.actor.hide()
+        let ended = ContinuousClock.now + .seconds(5)
+        while kill(pid, 0) == 0, ContinuousClock.now < ended { try await Task.sleep(for: .milliseconds(10)) }
+        guard kill(pid, 0) != 0 else { throw Failure("The shell with no ID outlived its socket") }
+        await session.close()
+        try await expectEqual(session.actor.status, .closed, "The session once it closes")
     }
 
     /// Rotates a program that paints only when asked, leaving its latest frame unread at each resize.

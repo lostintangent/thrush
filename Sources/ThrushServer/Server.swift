@@ -5,7 +5,9 @@ import ThrushProtocol
 @preconcurrency import Network
 
 private typealias WS = NWProtocolWebSocket
-private typealias Host = HostState<String>
+/// The host's key for a shell: the app's ID, or for a socket with no ID, that socket's attachment number.
+private enum Key: Hashable { case id(String), socket(Int) }
+private typealias Host = HostState<Key>
 private struct Control: Decodable { let type: String; let cols, rows: Int? }
 
 /// A shell's PTY, and the terminal that keeps its screen for a replay.
@@ -22,7 +24,8 @@ private final class Shell {
 /// A client's socket, and how much it has waiting to send.
 private final class Connection: @unchecked Sendable {
     let socket: NWConnection
-    var request: TerminalRequest?
+    /// The shell the socket asked for, once its request arrives.
+    var key: Key?
     var queuedLiveBytes = 0
     var pendingFrames = 0
     var closing = false
@@ -68,7 +71,7 @@ private final class Server: @unchecked Sendable {
     /// Decides what happens to every shell and socket, and names each socket by the attachment number it gets here.
     private var host: Host
     private var connections: [Int: Connection] = [:]
-    private var shells: [String: Shell] = [:]
+    private var shells: [Key: Shell] = [:]
     private var attachments = 0
     /// Events waiting for the host, including any its actions raise.
     private var events: [Host.Event] = []
@@ -137,8 +140,9 @@ private final class Server: @unchecked Sendable {
             switch state {
             case .ready:
                 guard let request = Upgrade.take(socket.endpoint) else { socket.cancel(); return }
-                connection.request = request
-                handle(.attach(a, request.id, request.size))
+                let key = request.id.map(Key.id) ?? .socket(a)
+                connection.key = key
+                handle(.attach(a, key, request.size, endsWithSocket: request.id == nil))
                 read(a, connection)
             case .failed: socket.cancel(); disconnect(a)
             case .cancelled: disconnect(a)
@@ -147,7 +151,7 @@ private final class Server: @unchecked Sendable {
         }
         socket.start(queue: queue)
         queue.asyncAfter(deadline: .now() + 10) { [weak connection] in
-            if let connection, connection.request == nil, !connection.closing { connection.socket.cancel() }
+            if let connection, connection.key == nil, !connection.closing { connection.socket.cancel() }
         }
     }
 
@@ -238,7 +242,7 @@ private final class Server: @unchecked Sendable {
             connections[a]?.send(.binary, output, live: true)
         case .ready(let a, let resumed):
             guard let connection = connections[a] else { return }
-            if !resumed, let id = connection.request?.id, shells[id] == nil { return close(a, .protocolCode(.internalServerError)) }
+            if !resumed, let key = connection.key, shells[key] == nil { return close(a, .protocolCode(.internalServerError)) }
             connection.send(.text, Data(#"{"type":"ready","resumed":\#(resumed)}"#.utf8))
         case .replay(let a, let id):
             guard let connection = connections[a], let shell = shells[id] else { return }
