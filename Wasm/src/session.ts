@@ -102,8 +102,12 @@ export const enum Status {
     closed,
 }
 
-/** The module each session's state runs in, which the first session fetches. */
-let module: Promise<WebAssembly.Module> | undefined;
+/** The module each session's state runs in, compiled as the page loads, so a session's state exists as it's made. */
+let module: WebAssembly.Module;
+/** Settles once session.wasm compiles. The view's module fetches thrush.wasm meanwhile, and awaits both. */
+export const compiled = WebAssembly.compileStreaming(fetch(new URL("./session.wasm", import.meta.url))).then(
+    (result) => void (module = result),
+);
 
 /** Each session's driver, which the view that shows it reaches it through. */
 export const drivers = new WeakMap<TerminalSession, Driver>();
@@ -117,8 +121,8 @@ export class Driver {
     readonly #socketURL: (columns: number, rows: number) => string;
     readonly #hasID: boolean;
     readonly #onStatus: TerminalSessionOptions["onStatus"];
-    #state: State | undefined;
-    /** Events and the bytes they carry, in order, until the state can take them. */
+    readonly #state: State;
+    /** Events and the bytes they carry, in order, until the state is free to take them. */
     readonly #events: [Event, number, number, number, Uint8Array<ArrayBuffer>?, Encode?][] = [];
     #handling = false;
     readonly #actions: number[][] = [];
@@ -144,14 +148,9 @@ export class Driver {
         };
         this.#hasID = id !== undefined;
         this.#onStatus = onStatus;
-        module ??= WebAssembly.compileStreaming(fetch(new URL("./session.wasm", import.meta.url)));
-        module.then((module) => {
-            const perform = (action: number, x: number, y: number, z: number) => this.#actions.push([action, x, y, z]);
-            const state = new WebAssembly.Instance(module, { thrush: { perform } }).exports as unknown as State;
-            state._initialize();
-            this.#state = state;
-            this.#drain();
-        });
+        const perform = (action: number, x: number, y: number, z: number) => this.#actions.push([action, x, y, z]);
+        this.#state = new WebAssembly.Instance(module, { thrush: { perform } }).exports as unknown as State;
+        this.#state._initialize();
     }
 
     /** Shows the session in its view at the grid that fits, which opens it there. */
@@ -194,13 +193,12 @@ export class Driver {
      * the next. An event that comes while an action is performed, as from an app that hears a status, waits its turn.
      */
     #drain() {
-        const state = this.#state;
-        if (!state || this.#handling) return;
+        if (this.#handling) return;
         this.#handling = true;
         try {
             for (let next; (next = this.#events.shift());) {
                 const [event, x, y, z, bytes, encode] = next;
-                state.handle(event, x, y, z);
+                this.#state.handle(event, x, y, z);
                 for (const action of this.#actions.splice(0)) this.#perform(action, bytes, encode);
             }
         } finally {

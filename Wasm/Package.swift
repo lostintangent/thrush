@@ -25,8 +25,8 @@ let package = Package(
         // The module `thrush/core` carries for a server's terminals.
         .executableTarget(name: "ThrushWasmCore", dependencies: ["ThrushCore"], swiftSettings: [.define("CORE")],
                           linkerSettings: module),
-        // session.wasm, which `thrush` loads for its first TerminalSession. It imports the driver's `perform`,
-        // which takes the Extern feature.
+        // session.wasm, which `thrush` loads beside thrush.wasm for its TerminalSessions. It imports the driver's
+        // `perform`, which takes the Extern feature.
         .executableTarget(name: "ThrushWasmSession", dependencies: ["ThrushProtocol"],
                           swiftSettings: [.enableExperimentalFeature("Extern")], linkerSettings: module),
         // The module `thrush/core` carries for its first TerminalHost, which imports `perform` the same way.

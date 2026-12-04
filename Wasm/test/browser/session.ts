@@ -1,5 +1,6 @@
 // Checks the package's TerminalSession in a page against its TerminalHost, which keeps a real bash, as a page and a
-// server use them. A session whose socket drops resumes, and another page takes its shell over. In each, a key pressed
+// server use them. A session's state exists as it's made, so the view's first fit opens its socket before the view
+// first draws. A session whose socket drops resumes, and another page takes its shell over. In each, a key pressed
 // before the replay arrives waits for it, so the modes the replay restores, here Vim's application cursor keys,
 // decide its bytes, and a spinner covers the cursor while the session waits. Then a click in the page that lost the
 // shell takes it back, though a double click there only selects a word. A host that keeps one shell turns away a
@@ -21,6 +22,8 @@ declare global {
     interface Window {
         TerminalSession: typeof TerminalSession;
         session: TerminalSession;
+        /** What the page did, "socket" as it made a WebSocket and "draw" as a view cleared its canvas to draw. */
+        order: string[];
     }
 }
 
@@ -137,6 +140,18 @@ export async function checkSession(browser: Browser, server: URL): Promise<Findi
         await tab.waitForFunction(() => window.TerminalSession);
         await tab.evaluate(
             ({ id, url }) => {
+                const order: string[] = (window.order = []);
+                const { clear } = WebGL2RenderingContext.prototype;
+                WebGL2RenderingContext.prototype.clear = function (mask) {
+                    order.push("draw");
+                    clear.call(this, mask);
+                };
+                window.WebSocket = class extends WebSocket {
+                    constructor(url: string | URL) {
+                        order.push("socket");
+                        super(url);
+                    }
+                };
                 window.session = new window.TerminalSession({ url, id });
                 const view = new window.TerminalView({ session: window.session, blinksCursor: false });
                 view.mount(document.getElementById("first")!);
@@ -194,6 +209,10 @@ export async function checkSession(browser: Browser, server: URL): Promise<Findi
     try {
         const first = await open();
         await status(first, "connected");
+        expect("what a session's page does first", await first.evaluate(() => window.order.slice(0, 2)), [
+            "socket",
+            "draw",
+        ]);
         writeFileSync(join(home, "greeting.txt"), "hello world\n");
         await first.keyboard.type("vim -u NONE -i NONE -N greeting.txt");
         await first.keyboard.press("Enter");

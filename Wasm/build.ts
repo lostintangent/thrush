@@ -82,21 +82,17 @@ console.log(
 
 // Everything a page loads to show a terminal aims to gzip to at most 160 KB, what xterm.js and the addons Thrush
 // replaces gzip to. 0.9.0 ships up to 2 KB over while the page comes back under, so a build that loads more than
-// 162 KB fails. A page that shows a session loads its module too. pako, zlib written in JavaScript, compresses the
-// same bytes on every platform and every Bun, where Bun's own gzip changes with Bun's version, so a Mac prints CI's
-// number. It loads here because the install above puts it in node_modules.
+// 162 KB fails. Every page loads the session's module too, whether or not it shows a session. pako, zlib written in
+// JavaScript, compresses the same bytes on every platform and every Bun, where Bun's own gzip changes with Bun's
+// version, so a Mac prints CI's number. It loads here because the install above puts it in node_modules.
 const { gzip } = await import("pako");
 const budget = 162_000;
-const pages = {
-    "a view": ["thrush.wasm", "index.js"],
-    "a view with a session": ["thrush.wasm", "index.js", "session.wasm"],
-};
-for (const [page, files] of Object.entries(pages)) {
-    let gzipped = 0;
-    for (const file of files) gzipped += gzip(await Bun.file(`out/package/${file}`).bytes(), { level: 9 }).length;
-    if (gzipped > budget) {
-        console.error(`A page that shows ${page} loads ${gzipped} bytes gzipped, more than its budget of ${budget}.`);
-        process.exit(1);
-    }
-    console.log(`A page that shows ${page} loads ${gzipped} bytes gzipped, within its budget of ${budget}.`);
+let gzipped = 0;
+for (const file of ["thrush.wasm", "index.js", "session.wasm"]) {
+    gzipped += gzip(await Bun.file(`out/package/${file}`).bytes(), { level: 9 }).length;
 }
+if (gzipped > budget) {
+    console.error(`A page that shows a terminal loads ${gzipped} bytes gzipped, more than its budget of ${budget}.`);
+    process.exit(1);
+}
+console.log(`A page that shows a terminal loads ${gzipped} bytes gzipped, within its budget of ${budget}.`);
