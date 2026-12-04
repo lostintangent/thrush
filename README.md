@@ -117,20 +117,22 @@ A `TerminalHost` serves `TerminalSession`s, native or in a browser, over [the te
 ```ts
 import { TerminalHost } from "thrush/core";
 
-// Start each shell in a PTY, here Bun's. node-pty works too, with `encoding: null` for its output's bytes.
-const host = new TerminalHost(({ columns, rows }, shell) => {
-    const child = Bun.spawn([process.env.SHELL ?? "/bin/bash", "-l"], {
+// The host makes a terminal for each shell. Start the shell's program in a PTY for it, here Bun's, and write what
+// the PTY reads to the terminal. node-pty works too, with `encoding: null` for its output's bytes.
+const host = new TerminalHost(({ columns, rows }, terminal) => {
+    const pty = Bun.spawn([process.env.SHELL ?? "/bin/bash", "-l"], {
         env: { ...process.env, TERM: "xterm-256color" },
-        terminal: { cols: columns, rows, data: (_, bytes) => shell.output(bytes) },
+        terminal: { cols: columns, rows, data: (_, bytes) => terminal.write(bytes) },
     });
-    child.exited.then(() => shell.exit());
+    pty.exited.then(() => terminal.close());
+    // The host writes what clients type to the PTY, resizes it and ends it.
     return {
-        write: (bytes) => child.terminal!.write(bytes),
-        resize: ({ columns, rows }) => child.terminal!.resize(columns, rows),
+        write: (bytes) => pty.terminal!.write(bytes),
+        resize: ({ columns, rows }) => pty.terminal!.resize(columns, rows),
         // A hang-up, since an interactive shell ignores SIGTERM.
         kill: () => {
-            child.kill("SIGHUP");
-            return child.exited;
+            pty.kill("SIGHUP");
+            return pty.exited;
         },
     };
 });

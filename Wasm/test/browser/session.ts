@@ -32,11 +32,11 @@ let held: (() => void)[] | undefined;
 const home = mkdtempSync(join(tmpdir(), "thrush-session-"));
 
 const options: TerminalHostOptions = {
-    spawn({ columns, rows }, shell) {
+    spawn({ id, columns, rows }, terminal) {
         const record = { input: "", output: "", ended: false };
-        shells.set(shell.id ?? "", record);
+        shells.set(id ?? "", record);
         const [output, input] = [new TextDecoder(), new TextDecoder()];
-        const child = Bun.spawn(["/bin/bash", "--noprofile", "--norc"], {
+        const pty = Bun.spawn(["/bin/bash", "--noprofile", "--norc"], {
             cwd: home,
             env: { PATH: "/usr/bin:/bin", HOME: home, TERM: "xterm-256color", BASH_SILENCE_DEPRECATION_WARNING: "1" },
             terminal: {
@@ -44,24 +44,24 @@ const options: TerminalHostOptions = {
                 rows,
                 data(_, bytes) {
                     record.output += output.decode(bytes, { stream: true });
-                    shell.output(bytes);
+                    terminal.write(bytes);
                 },
             },
         });
-        child.exited.then(() => {
+        pty.exited.then(() => {
             record.ended = true;
-            shell.exit();
+            terminal.close();
         });
         return {
             write(bytes) {
                 record.input += input.decode(bytes, { stream: true });
-                child.terminal!.write(bytes);
+                pty.terminal!.write(bytes);
             },
-            resize: ({ columns, rows }) => child.terminal!.resize(columns, rows),
+            resize: ({ columns, rows }) => pty.terminal!.resize(columns, rows),
             kill: () => {
                 // A hang-up, since an interactive Bash ignores the default SIGTERM. Bash passes it on to its jobs.
-                child.kill("SIGHUP");
-                return child.exited;
+                pty.kill("SIGHUP");
+                return pty.exited;
             },
         };
     },

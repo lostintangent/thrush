@@ -2,7 +2,7 @@
 // starts, each with a terminal for its replay, and attaches each socket the app accepts to the shell it asks for. The
 // protocol's HostState decides what happens, the same state ThrushServer drives, in an instance of the module
 // thrush/core carries. The driver here hands it each event and performs the actions it returns with the app's sockets
-// and processes, a timer and each shell's terminal.
+// and PTYs, a timer and each shell's terminal.
 
 import { Terminal } from "./core.ts";
 import { host as base64 } from "./module.js";
@@ -10,8 +10,8 @@ import { compile, start } from "./wasm.ts";
 
 type Size = { columns: number; rows: number };
 
-/** A shell's program, which an app starts in a PTY. */
-type Process = {
+/** The PTY an app starts a shell's program in. */
+type PTY = {
     write(bytes: Uint8Array): unknown;
     resize(size: Size): unknown;
     /** Ends the program. The host waits for a promise it returns when it's disposed. */
@@ -31,15 +31,16 @@ type Socket = {
 
 export interface TerminalHostOptions {
     /**
-     * Starts a shell's program in a PTY of `columns` by `rows`, and returns it, or a promise of it. Pass each chunk of
-     * its output to `shell.output`, and call `shell.exit` when it ends by itself. A program that fails to start has
-     * ended, and the host holds what it writes to one until the promise settles. `shell.id` is the ID its socket
-     * asked for, or undefined for a socket with no ID.
+     * Starts a shell's program in a PTY of `columns` by `rows`, and returns the PTY, or a promise of it. `id` is the ID
+     * the shell's socket asked for, or undefined for a socket with no ID. `terminal` is the host's terminal for the
+     * shell, which keeps its screen for replays and shows it to the attached client. Write each chunk the PTY reads to
+     * `terminal`, and close it when the program ends by itself. A program that fails to start has ended, and the host
+     * holds what it writes to one until the promise settles.
      */
     spawn(
-        size: Size,
-        shell: { readonly id?: string; output(bytes: Uint8Array): void; exit(): void },
-    ): Process | Promise<Process>;
+        shell: Size & { readonly id?: string },
+        terminal: { write(bytes: Uint8Array): void; close(): void },
+    ): PTY | Promise<PTY>;
     /**
      * How long a shell no client shows lives on once it writes nothing, in whole minutes, 5 by default. A shell with a
      * client never times out.
@@ -79,7 +80,7 @@ const enum Event {
 interface Shell {
     readonly id?: string;
     readonly terminal: Terminal;
-    process: Promise<Process | undefined>;
+    pty: Promise<PTY | undefined>;
     timer?: ReturnType<typeof setTimeout>;
 }
 
@@ -234,20 +235,20 @@ export class TerminalHost {
                 if (!shell) break;
                 // The write waits for the program, and the socket may reuse its buffer before then.
                 const input = bytes!.slice();
-                use(shell, (process) => process.write(input));
+                use(shell, (pty) => pty.write(input));
                 break;
             }
             case 3: // resize
                 if (!shell) break;
                 shell.terminal.resize(y, z);
-                use(shell, (process) => process.resize({ columns: y, rows: z }));
+                use(shell, (pty) => pty.resize({ columns: y, rows: z }));
                 break;
             case 4: {
                 // write
                 if (!shell) break;
                 const reply = shell.terminal.write(bytes!);
                 if (!y) break;
-                if (reply) use(shell, (process) => process.write(reply));
+                if (reply) use(shell, (pty) => pty.write(reply));
                 // A socket that missed this output catches up once it sends what it has queued.
                 const a = this.#state.attachment(x);
                 if (a >= 0) this.#watch(a);
@@ -289,26 +290,25 @@ export class TerminalHost {
     }
 
     #start(number: number, id: string | undefined, columns: number, rows: number) {
-        const shell: Shell = { id, terminal: new Terminal(columns, rows), process: Promise.resolve(undefined) };
+        const shell: Shell = { id, terminal: new Terminal(columns, rows), pty: Promise.resolve(undefined) };
         this.#shells.set(number, shell);
         if (id !== undefined) this.#numbers.set(id, number);
         const current = () => this.#shells.get(number) === shell;
-        const handle = {
-            id,
-            output: (bytes: Uint8Array) => {
+        const terminal = {
+            write: (bytes: Uint8Array) => {
                 if (current()) this.#handle(Event.output, number, 0, 0, 0, bytes);
             },
-            exit: () => {
+            close: () => {
                 if (current()) this.#handle(Event.finished, number);
             },
         };
         try {
-            shell.process = Promise.resolve(this.#spawn({ columns, rows }, handle)).catch(() => {
-                handle.exit();
+            shell.pty = Promise.resolve(this.#spawn({ id, columns, rows }, terminal)).catch(() => {
+                terminal.close();
                 return undefined;
             });
         } catch {
-            handle.exit();
+            terminal.close();
         }
     }
 
@@ -316,7 +316,7 @@ export class TerminalHost {
     #kill(number: number): Promise<unknown> {
         const shell = this.#shells.get(number);
         this.#forget(number);
-        return shell ? use(shell, (process) => process.kill()) : Promise.resolve();
+        return shell ? use(shell, (pty) => pty.kill()) : Promise.resolve();
     }
 
     #forget(number: number) {
@@ -371,8 +371,8 @@ export class TerminalHost {
 const reasons: Record<number, string> = { 4000: "Another client took the shell", 4001: "The server is full" };
 
 /** Calls a shell's program once it has started, if it did, and settles once the call does. */
-function use(shell: Shell, call: (process: Process) => unknown): Promise<unknown> {
-    return shell.process.then((process) => process && call(process)).catch(() => {});
+function use(shell: Shell, call: (pty: PTY) => unknown): Promise<unknown> {
+    return shell.pty.then((pty) => pty && call(pty)).catch(() => {});
 }
 
 /** Calls the app's socket, which may throw once it has closed. */

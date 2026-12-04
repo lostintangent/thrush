@@ -77,15 +77,14 @@ const socket = () => ({
 });
 const programs: {
     id?: string;
-    output(bytes: Uint8Array): void;
-    exit(): void;
+    terminal: { write(bytes: Uint8Array): void; close(): void };
     written: string[];
     sizes: string[];
     killed: boolean;
 }[] = [];
 const options: TerminalHostOptions = {
-    spawn({ columns, rows }, shell) {
-        const program = { ...shell, written: [] as string[], sizes: [`${columns}x${rows}`], killed: false };
+    spawn({ id, columns, rows }, terminal) {
+        const program = { id, terminal, written: [] as string[], sizes: [`${columns}x${rows}`], killed: false };
         programs.push(program);
         return {
             write: (bytes) => program.written.push(decode(bytes)),
@@ -103,7 +102,7 @@ const check = (what: string, actual: unknown, expected: unknown) => {
 const first = socket();
 const attachment = host.attach(first, url("one"));
 const [shell] = programs;
-shell!.output(text("hi"));
+shell!.terminal.write(text("hi"));
 // A socket may reuse its buffer once the call returns, as some do.
 const typed = text("ls\r");
 attachment.message(typed);
@@ -116,7 +115,7 @@ check(
 );
 // Output no socket hears gets the terminal's reply.
 attachment.close();
-shell!.output(text("\x1b[6n"));
+shell!.terminal.write(text("\x1b[6n"));
 await settle();
 check("A detached shell's reply", shell!.written, ["ls\r", "\x1b[1;3R"]);
 const second = socket();
@@ -161,13 +160,13 @@ check("Ending a shell", [shell!.killed, fifth.closed], [true, 1000]);
 const slow = socket();
 host.attach(slow, url("two"));
 slow.bufferedAmount = 2 ** 21;
-programs[2]!.output(text("x".repeat(2 ** 20)));
-programs[2]!.output(text("missed"));
+programs[2]!.terminal.write(text("x".repeat(2 ** 20)));
+programs[2]!.terminal.write(text("missed"));
 check("A socket that falls behind", slow.sent.length, 2);
 slow.bufferedAmount = 0;
 await settle(150);
 check("A socket that catches up", [slow.sent[2], decode(slow.sent[3]).includes("missed")], [ready(true), true]);
-programs[2]!.exit();
+programs[2]!.terminal.close();
 check("A shell that exits", [slow.sent[4], slow.closed], ['{"type":"exit"}', 1000]);
 
 const last = socket();
