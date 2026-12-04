@@ -243,6 +243,25 @@ view.mount(document.getElementById("sidebar")!);
 view.dispose();
 ```
 
+### Bundle and serve the package
+
+Vite 8 bundles the package as it is. Vite 7 and earlier need it kept out of their dev server's prebundling, which moves the module away from its WebAssembly, and Vite 6 and earlier need a build target with top-level `await`. Serve `.wasm` files as `application/wasm`, which browsers need to compile them as they download.
+
+A page's Content Security Policy needs `'wasm-unsafe-eval'` in `script-src`, and the session's server in `connect-src`, which `'self'` covers on the page's own host. A Vite build inlines `session.wasm` as a `data:` URL, so allow `data:` in `connect-src` too, or keep it a file.
+
+```ts
+import { defineConfig } from "vite";
+
+export default defineConfig({
+    optimizeDeps: { exclude: ["thrush"] }, // Vite 7 and earlier
+    build: {
+        target: "es2022", // Vite 6 and earlier
+        // Keep session.wasm a file, rather than a data: URL.
+        assetsInlineLimit: (file) => (file.endsWith(".wasm") ? false : undefined),
+    },
+});
+```
+
 ## Try the sample app
 
 The sample in `examples/swiftui` is one SwiftUI app for Mac and iPhone that depends only on `Thrush`. From the repository root, start the local server, which opens a real shell when the app connects.
