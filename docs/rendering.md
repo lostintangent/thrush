@@ -1,6 +1,6 @@
 # Rendering
 
-`TerminalView` draws terminal state with Metal, through the renderer in [Renderer/](../Sources/Thrush/Renderer). This document covers how shell output reaches a frame, when that frame draws, what it prepares and how it draws the characters programs build boxes and bars from. [The app benchmark](../Benchmarks/app.md) measures the result.
+`TerminalView` draws terminal state with Metal, through the renderer in [Renderer/](../Sources/Thrush/Renderer). This document covers how shell output reaches a frame, when that frame draws, what it prepares and how it draws the characters programs build boxes and bars from. [The headless benchmark](../Benchmarks/headless.md#drawing-a-screen) measures the drawing.
 
 ## From output to a frame
 

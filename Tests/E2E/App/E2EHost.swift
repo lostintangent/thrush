@@ -1,7 +1,7 @@
 import SwiftUI
 import Thrush
 
-/// Why a check, capture or benchmark in the app failed.
+/// Why a check or capture in the app failed.
 struct Failure: Error, CustomStringConvertible {
     let description: String
     init(_ description: String) { self.description = description }
@@ -28,10 +28,6 @@ struct E2EOptions {
     let test: Test
     let appearance: Appearance
     let keyboard: Bool
-    /// Where the app benchmark writes its report.
-    let benchmarkURL: URL?
-    /// The app benchmark records a timing it misses rather than failing the run, as on a hosted runner.
-    let recordsTiming: Bool
     let runsWorkflowDriver: Bool
     let frameTraceURL: URL?
 
@@ -50,14 +46,7 @@ struct E2EOptions {
         endpoint = (value(after: "--endpoint") ?? testName.map { _ in "http://127.0.0.1:9138" })
             .map { Self.endpoint($0, test: testName) }
         appearance = value(after: "--appearance").flatMap(Appearance.init(rawValue:)) ?? .system
-        if arguments.contains("--benchmark") {
-            benchmarkURL = value(after: "--benchmark").map { URL(fileURLWithPath: $0) }
-                ?? URL.documentsDirectory.appending(path: "app.json")
-        } else {
-            benchmarkURL = nil
-        }
-        recordsTiming = arguments.contains("--record-timing")
-        keyboard = arguments.contains("--keyboard") || (!arguments.contains("--hide-keyboard") && benchmarkURL == nil)
+        keyboard = arguments.contains("--keyboard") || !arguments.contains("--hide-keyboard")
     }
 
     /// The runners pass an HTTP base address like http://127.0.0.1:9138, which the sample reads as a WebSocket origin.
@@ -75,7 +64,7 @@ struct E2EOptions {
 }
 
 /// What the end-to-end tests add around the sample's window: their options, the probe they hand its terminal view,
-/// and the checks and benchmarks that probe starts. The sample opens every session itself.
+/// and the checks that probe starts. The sample opens every session itself.
 @MainActor
 final class E2EHost: ObservableObject {
     static let shared = E2EHost(options: E2EOptions())
@@ -84,19 +73,13 @@ final class E2EHost: ObservableObject {
     let options: E2EOptions
     /// The workflow driver detaches and resumes the sample's view through the probe.
     @Published private(set) var isDetached = false
-    /// The app benchmark draws on the bare view, then types into the sample's window.
-    @Published private(set) var showsBareView: Bool
     /// The session the sample's view shows.
     private(set) var session: TerminalSession?
     private(set) var hasUsableSession = false
     var onReady: ((Bool) -> Void)?
-    var onFirstOutput: (() -> Void)?
     var onFirstUsable: (() -> Void)?
     private let trace: WorkflowFrameTrace?
     private var nextShellTrace: (any WebSocketFrameTrace)?
-    private var benchmarkTask: Task<Void, Never>?
-    private var benchmarkStarted = false
-    private var isRendering = false
     #if os(macOS)
     /// Opens the terminal's window scene again once it has closed.
     var openWindow: (() -> Void)?
@@ -106,8 +89,7 @@ final class E2EHost: ObservableObject {
 
     init(options: E2EOptions) {
         self.options = options
-        showsBareView = options.benchmarkURL != nil
-        // Captures and frame counts need the cursor to hold still. The app benchmark blinks it on purpose.
+        // Captures and frame counts need the cursor to hold still.
         view.prefersNonBlinkingCursor = true
         if let endpoint = options.endpoint {
             // The sample reads its server from user defaults, as `-server URL` on its command line would set it.
@@ -123,36 +105,17 @@ final class E2EHost: ObservableObject {
             exit(EXIT_FAILURE)
         }
         nextShellTrace = trace
-        if options.benchmarkURL != nil {
-            view.onGridSizeChange = { [weak self] _ in self?.scheduleBenchmark() }
-        }
     }
 
     var probe: TerminalView.Probe {
-        let assumesVisible = options.benchmarkURL != nil || options.runsWorkflowDriver
-        return TerminalView.Probe(metalView: view, isVisible: isDetached ? false : assumesVisible ? true : nil,
-                                  observe: { [weak self] in self?.observe($0) },
-                                  prepare: { [weak self] in await self?.prepare($0) })
+        TerminalView.Probe(metalView: view, isVisible: isDetached ? false : options.runsWorkflowDriver ? true : nil,
+                           observe: { [weak self] in self?.observe($0) },
+                           prepare: { [weak self] in await self?.prepare($0) })
     }
 
-    /// The app benchmark draws while the app is in front, and its Mac app pauses while hidden.
-    func setRendering(_ rendering: Bool) {
-        guard options.benchmarkURL != nil, isRendering != rendering else { return }
-        isRendering = rendering
-        view.setDrawingVisible(rendering)
-        if rendering { scheduleBenchmark() }
-    }
-
-    /// Runs beside the window while it shows: the app benchmark's focus on the Mac, and the iPhone's
-    /// orientation, keyboard and capture state.
+    #if os(iOS)
+    /// Runs beside the window while it shows, with the iPhone's orientation, keyboard and capture state.
     func attend() async {
-        #if os(macOS)
-        guard options.benchmarkURL != nil else { return }
-        while view.window == nil {
-            do { try await Task.sleep(for: .milliseconds(10)) } catch { return }
-        }
-        view.focusInput()
-        #else
         var capture: (() -> Void)?
         var oriented = false
         var focused = !options.keyboard
@@ -163,18 +126,14 @@ final class E2EHost: ObservableObject {
                 if scene.activationState == .foregroundActive {
                     if !oriented { PhoneCapture.orient(scene) }
                     oriented = true
-                    if !focused, hasUsableSession || options.benchmarkURL != nil {
+                    if !focused, hasUsableSession {
                         focused = view.focusInput()
                     }
                 }
             }
             do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
         }
-        #endif
     }
-
-    #if os(iOS)
-    func sceneChanged(to phase: ScenePhase) { setRendering(phase != .background) }
 
     /// Tells the mock server about each link the sample's view hands to the system, and then the system's
     /// answer, so a links test whose browser never comes forward can say how far the link got.
@@ -243,9 +202,6 @@ final class E2EHost: ObservableObject {
             onReady?(resumed)
         case .output:
             markSessionUsable(session)
-            let first = onFirstOutput
-            onFirstOutput = nil
-            first?()
         }
     }
 
@@ -255,47 +211,4 @@ final class E2EHost: ObservableObject {
         onFirstUsable?()
         onFirstUsable = nil
     }
-
-    private func scheduleBenchmark() {
-        guard !benchmarkStarted, isRendering, let url = options.benchmarkURL, view.gridSize != nil else { return }
-        benchmarkStarted = true
-        benchmarkTask = Task {
-            guard isRendering, let size = view.gridSize else {
-                benchmarkStarted = false
-                return
-            }
-            var success = true
-            do {
-                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try await AppBenchmark.run(in: self, size: size, reportURL: url, recordsTiming: options.recordsTiming)
-            } catch {
-                success = false
-                let message = "Thrush app benchmark failed: \(error)\n"
-                FileHandle.standardError.write(Data(message.utf8))
-                try? message.write(to: url.deletingLastPathComponent().appending(path: "app-error.txt"),
-                                   atomically: true, encoding: .utf8)
-            }
-            #if os(macOS)
-            if success { NSApp.terminate(nil) } else { exit(EXIT_FAILURE) }
-            #endif
-        }
-    }
-
-    /// Swaps the bare view for the sample's window, which opens its session on the same view,
-    /// and returns that session once its first output shows.
-    func showSample() async throws -> TerminalSession {
-        var shown = false
-        onFirstOutput = { shown = true }
-        showsBareView = false
-        let deadline = ContinuousClock.now.advanced(by: .seconds(30))
-        while !shown {
-            guard .now < deadline else {
-                throw Failure("The sample's window showed no output from \(options.endpoint?.absoluteString ?? "its endpoint") within 30 s.")
-            }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        guard let session else { throw Failure("The sample's window showed output without a session.") }
-        return session
-    }
-
 }

@@ -27,53 +27,28 @@ struct E2EApp: App {
 struct E2EWindow: View {
     static let id = "terminal"
     @ObservedObject var host: E2EHost
-    #if os(iOS)
-    @Environment(\.scenePhase) private var scenePhase
-    #else
+    #if os(macOS)
     @Environment(\.openWindow) private var openWindow
     #endif
 
     var body: some View {
-        content
+        ShellWindow()
             .environment(\.terminalProbe, host.probe)
             #if os(iOS)
             .preferredColorScheme(host.options.appearance.colorScheme)
-            .onChange(of: scenePhase, initial: true) { _, phase in host.sceneChanged(to: phase) }
             .environment(\.openURL, OpenURLAction { [host] url in
                 host.report(opened: url)
                 // The system's answer tells a link it declined apart from a browser that never came forward.
                 UIApplication.shared.open(url) { accepted in host.report(opened: url, accepted: accepted) }
                 return .handled
             })
+            .task { await host.attend() }
             #else
             .onAppear { [openWindow, host] in host.openWindow = { openWindow(id: Self.id) } }
             #endif
-            .task { await host.attend() }
     }
 
-    @ViewBuilder private var content: some View {
-        if host.showsBareView {
-            RendererSurface(view: host.view)
-        } else {
-            ShellWindow()
-        }
-    }
 }
-
-/// The app benchmark draws on the Metal view before the sample opens a session on it.
-#if os(macOS)
-private struct RendererSurface: NSViewRepresentable {
-    let view: TerminalMetalView
-    func makeNSView(context: Context) -> TerminalMetalView { view }
-    func updateNSView(_ view: TerminalMetalView, context: Context) {}
-}
-#else
-private struct RendererSurface: UIViewRepresentable {
-    let view: TerminalMetalView
-    func makeUIView(context: Context) -> TerminalMetalView { view }
-    func updateUIView(_ view: TerminalMetalView, context: Context) {}
-}
-#endif
 
 #if os(macOS)
 @MainActor final class E2EDelegate: NSObject, NSApplicationDelegate {
@@ -90,12 +65,8 @@ private struct RendererSurface: UIViewRepresentable {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.activate()
-        host.setRendering(true)
     }
 
-    // Connected terminal views observe their window's visibility themselves and keep their shells attached while hidden.
-    func applicationWillHide(_ notification: Notification) { host.setRendering(false) }
-    func applicationDidUnhide(_ notification: Notification) { host.setRendering(true) }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !host.keepsRunningWithoutWindows }
 
     private func setAppearance(_ appearance: E2EOptions.Appearance) {

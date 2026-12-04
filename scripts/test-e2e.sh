@@ -2,8 +2,8 @@
 # Runs one end-to-end test in the packaged end-to-end test app, on this Mac or a fresh iPhone Duo
 # simulator, and keeps its captures and logs in .build/e2e/results/PLATFORM-TEST. Options after the
 # test go to its runner, such as --appearance light.
-#   scripts/test-e2e.sh mac window-lifecycle|links|benchmark
-#   scripts/test-e2e.sh iphone interactions|links|benchmark|SCREEN
+#   scripts/test-e2e.sh mac window-lifecycle|links
+#   scripts/test-e2e.sh iphone interactions|links|SCREEN
 #   scripts/test-e2e.sh live mac|simulator
 # An iPhone SCREEN is a recorded screen to capture alone, such as editor.
 # A live test drives the shell, Vim and Codex workflows through real programs, so it needs Homebrew's Bash,
@@ -57,10 +57,8 @@ fetch_codex() {
 case "$platform $test" in
     "mac window-lifecycle") run=(python3 -B Tests/E2E/mac/window-lifecycle.py) ;;
     "mac links") run=(python3 -B Tests/E2E/mac/ui-test.py "$test") ;;
-    "mac benchmark") run=(scripts/benchmark-app.sh mac) ;;
     "iphone interactions") run=(python3 -B Tests/E2E/iphone/interactions.py) ;;
     "iphone links") run=(python3 -B Tests/E2E/iphone/interactions.py --links-only) ;;
-    "iphone benchmark") run=(scripts/benchmark-app.sh simulator) ;;
     "iphone "*) run=(python3 -B Tests/E2E/iphone/simulator.py --test "$test") ;;
     "live mac" | "live simulator")
         bash="$(brew --prefix 2>/dev/null || echo /opt/homebrew)/bin/bash"
@@ -75,11 +73,7 @@ out="$PWD/.build/e2e/results/$platform-$test"
 run_test() {
     rm -rf "$out"
     mkdir -p "$out"
-    if [[ $test == benchmark ]]; then
-        "${run[@]}" "$out" "$@"
-    else
-        "${run[@]}" --output "$out" "$@"
-    fi
+    "${run[@]}" --output "$out" "$@"
 }
 status=0
 run_test "$@" || status=$?

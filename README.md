@@ -304,7 +304,6 @@ Launch either app with `-server http://host:port` to use another server. Each wi
 | --- | --- |
 | Sustained output | 1,596 MiB/s at 80 × 24 |
 | Resize with full history | Under 0.7 ms at p95, well inside one 120 Hz frame |
-| Full redraw in the Mac app | 1.344 ms of CPU and 0.988 ms of GPU at p95 |
 | Idle | Zero frames |
 
 [Benchmarks](Benchmarks/README.md) covers each measurement and how to run it.
