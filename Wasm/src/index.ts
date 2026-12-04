@@ -765,15 +765,13 @@ export class TerminalView {
 
     /**
      * Puts the scroller at `position`, in device pixels, unless it's within a CSS pixel already, as close as some
-     * browsers place it. Returns whether it moved.
+     * browsers place it.
      */
-    #follow(position: number): boolean {
+    #follow(position: number) {
         const scroller = this.#scroller,
             top = position / this.#pixels.scale;
-        const moves = Math.abs(scroller.scrollTop - top) >= 1;
-        if (moves) scroller.scrollTop = top;
+        if (Math.abs(scroller.scrollTop - top) >= 1) scroller.scrollTop = top;
         this.#top = scroller.scrollTop;
-        return moves;
     }
 
     /** A person's scroll moves the view. */
