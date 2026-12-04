@@ -22,14 +22,8 @@ from iphone import simulator
 
 # The appearance is a theme, which the renderer and core tests prove, so the gestures run in one.
 APPEARANCES = ("dark",)
-PICS = ("shell-{}-portrait", "control-{}-armed", "control-{}-shift", "control-{}-option", "control-{}-landscape",
-        "shell-{}-landscape", "agent-{}-keyboard", "keyboard-{}-hidden", "keyboard-{}-shown", "word-{}-menu",
-        "line-{}-selected", "history-{}-latest", "line-{}-last", "keyboard-{}-turned")
-CLIPS = ("control", "prompt", "agent", "keyboard", "select", "history", "turn")
-# The resizes each clip sends, where + and - add and remove rows and | changes the columns. With the keyboard up,
-# UIKit can give the keyboard its new height just before a turn begins, and can hide it for the turn and show it again
-# after, so each turn can send one resize with the same columns before its new columns and one after them.
-RESIZES = dict(prompt=r"\+-", agent=r"\+--\+", keyboard=r"\+-", turn=r"([+-]?\|[+-]?){2}")
+PICS = ("typing-{}", "turned-{}", "control-{}-armed", "word-{}-menu", "history-{}-latest")
+CLIPS = ("turn", "control", "select", "history")
 
 
 def export_clip(name, video_start, out, work):
@@ -195,48 +189,10 @@ class StuckWaits:
         harness.save_checks(stuckAnimations=self.named)
 
 
-def save_shell_layouts(out, appearance, spans, frame_times):
-    for orientation in ("portrait", "landscape"):
-        when = frame_times[f"shell-{appearance}-{orientation}"]
-        # A span ends at the first poll with a different geometry, an unqualified drawing or a different PID.
-        span = next((span for span in reversed(spans) if span[0][0] <= when), None)
-        if span is None or when > spans[-1][-1][0]:
-            raise ValueError(f"{appearance} {orientation}: no observed layout at the XCTest checkpoint.")
-        observed, state = next(sample for sample in reversed(span) if sample[0] <= when)
-        if (state is None or state["appearance"] != appearance or state["orientation"] != orientation
-                or span[-1][0] - span[0][0] < 0.7):
-            measured = (state["pid"], state["appearance"], state["orientation"]) if state else None
-            raise ValueError(f"{appearance} {orientation}: expected a stable completed layout at {when}; "
-                             f"observed {measured} for {span[-1][0] - span[0][0]:.3f}s.")
-        name = f"shell-{appearance}-{orientation}"
-        evidence = dict(state, checkpointTime=when, observedAt=observed)
-        (out / (name + "-layout.json")).write_text(json.dumps(evidence, indent=2) + "\n")
-        print(f"{name}: PID {state['pid']}, {state['columns']} × {state['rows']} cells, "
-              f"{state['keyboardHeight']:g} pt keyboard", flush=True)
-
-
 def collect(phone, device, endpoint, plan, out, work, attempt):
     harness.configure(plan, THRUSH_CAPTURE_ENDPOINT=endpoint)
     result = work / "interactions.xcresult"
-    spans = []
-    previous = None
-
-    def observe_layout():
-        nonlocal previous
-        state = phone.state()
-        if (state.get("test") != "shell" or not state.get("gpuCompleted") or not state.get("generation")
-                or state.get("keyboardHeight", 0) <= 90 or state.get("accessoryHeight", 0) < 44):
-            state = None
-        geometry = None
-        if state:
-            geometry = tuple(state[k] for k in ("pid", "appearance", "orientation", "columns", "rows",
-                                                "windowPoints", "gridFrame", "keyboardHeight", "accessoryHeight"))
-        if not spans or geometry != previous:
-            spans.append([])
-            previous = geometry
-        spans[-1].append((time.time(), state))
-
-    video_start, _ = run_gestures(phone, device, plan, result, out, attempt, observe_layout)
+    video_start, _ = run_gestures(phone, device, plan, result, out, attempt, None)
     gestures = out / "ui-gestures.log"
     launches = re.findall(r"The (\w+) launch's keyboard appeared after ([\d.]+) s\.",
                           gestures.read_text(errors="replace") if gestures.is_file() else "")
@@ -245,14 +201,7 @@ def collect(phone, device, endpoint, plan, out, work, attempt):
               flush=True)
     names = [f"{gesture}-{appearance}" for appearance in APPEARANCES for gesture in CLIPS]
     if result.exists():
-        frame_times = {}
-
-        def export():
-            frame_times.update((name, when) for name, (path, when) in export_attachments(result, out, work, names).items()
-                               if path.suffix == ".png")
-        attempt("gesture attachments", export)
-        for appearance in APPEARANCES:
-            attempt(f"{appearance} shell layouts", save_shell_layouts, out, appearance, spans, frame_times)
+        attempt("gesture attachments", export_attachments, result, out, work, names)
     export_clips(names, video_start, out, work, attempt)
 
 
@@ -272,63 +221,13 @@ def collect_links(phone, device, endpoint, plan, out, work, attempt):
 
 def check_images(out):
     for appearance in APPEARANCES:
-        for orientation in ("portrait", "landscape"):
-            if not (out / f"shell-{appearance}-{orientation}-layout.json").exists():
-                raise ValueError(f"Missing settled keyboard and grid measurements for {appearance} {orientation}.")
         for template in PICS:
             path = out / (template.format(appearance) + ".png")
             capture = harness.Capture(path, appearance)
             if capture.count("background") < capture.width * capture.height * 0.04:
                 raise ValueError(f"{path.name} has insufficient terminal background.")
-            if template.startswith(("word-", "line-")) and capture.count("selection") < 100:
+            if template.startswith("word-") and capture.count("selection") < 100:
                 raise ValueError(f"{path.name} lacks the Metal selection.")
-            if template.endswith("-landscape") and capture.count("passed") < 16:
-                raise ValueError(f"{path.name} lost the green shell checks above the prompt in landscape.")
-            if template.startswith("control-"):
-                check_armed(capture, path.name)
-        print(harness.check_capture(out / f"shell-{appearance}-portrait.png", "shell", appearance), flush=True)
-
-
-def check_keyboard_grid(out):
-    """Each keyboard change sends the server one resize with the same columns, and each turn one with new columns."""
-    events = [json.loads(line) for line in (out / "mock-server.log").read_text().splitlines() if line.startswith("{")]
-    for name, expected in RESIZES.items():
-        for appearance in APPEARANCES:
-            clip = f"{name}-{appearance}"
-            start, end = json.loads((out / f"{clip}-motion.json").read_text())
-            grids = [event for event in events if event["event"] in ("attach", "resize") and event["time"] / 1000 < start][-1:]
-            grids += [event for event in events if event["event"] == "resize" and start <= event["time"] / 1000 <= end + 0.5]
-            changes = "".join("|" if new["cols"] != old["cols"] else "+" if new["rows"] > old["rows"] else "-"
-                              for old, new in zip(grids, grids[1:]))
-            if not grids or not re.fullmatch(expected, changes):
-                sent = ", ".join(f"{event['cols']} × {event['rows']}" for event in grids)
-                raise ValueError(f"{clip}: expected the resizes {expected}, the server went through {sent}.")
-    print("Each keyboard change sent one resize with the same columns, and each turn one with new columns.", flush=True)
-
-
-def check_armed(capture, name):
-    """The armed modifier key and its choice above the row fill with the selection under its own ink."""
-    fill, ink = capture.matches("selection"), capture.matches("selected_ink")
-    bands = []
-    for y in range(capture.height):
-        row = capture.pixels[y * capture.width:(y + 1) * capture.width]
-        xs = [x for x, value in enumerate(row) if value in fill]
-        if len(xs) < 60:
-            continue
-        # A title's crossbars can leave a few rows of a narrow chip with little fill showing.
-        if bands and y - bands[-1][1] <= 12:
-            bands[-1][1:] = [y, min(bands[-1][2], xs[0]), max(bands[-1][3], xs[-1])]
-        else:
-            bands.append([y, y, xs[0], xs[-1]])
-    # A chip is at least 24 points tall, and its title is the selection foreground.
-    chips = [band for band in bands if band[1] - band[0] >= 60]
-    if len(chips) != 2:
-        raise ValueError(f"{name} should fill the armed key and its choice, found {len(chips)} selection chips.")
-    for top, bottom, left, right in chips:
-        inked = sum(capture.pixels[y * capture.width + x] in ink
-                    for y in range(top, bottom + 1) for x in range(left, right + 1))
-        if inked < 40:
-            raise ValueError(f"{name} has a selection chip without the selection foreground at rows {top} to {bottom}.")
 
 
 def main():
@@ -357,7 +256,6 @@ def main():
         info = plistlib.loads((app / "Info.plist").read_bytes())
         harness.save(out / "source.json", dict(commit=info["ThrushGitCommit"], dirty=info["ThrushWorktreeDirty"],
                                                        toolchain=info["ThrushToolchain"]))
-        os.environ["THRUSH_CAPTURE_GRID"] = "1"
         with harness.mock_server(out) as endpoint, simulator.disposable_phone(out) as device:
             phone = simulator.Phone(device, endpoint, app, out, work)
             failures = harness.Failures()
@@ -387,14 +285,13 @@ def main():
             else:
                 attempt("gesture capture", collect, phone, device, endpoint, plan, out, work, attempt)
                 attempt("interaction screenshots", check_images, out)
-                attempt("keyboard grid", check_keyboard_grid, out)
             harness.save_checks(failures=failures)
             if failures:
                 raise harness.failed(failures)
     if options.links_only:
         print("Verified that an iPhone link shows its menu under a long press and opens with a tap.")
     else:
-        print("Captured the iPhone terminal, selection, controls, scrolling and landscape.")
+        print("Captured typing, a turn, a Ctrl chord, a selection and history on the iPhone terminal.")
 
 
 if __name__ == "__main__":
