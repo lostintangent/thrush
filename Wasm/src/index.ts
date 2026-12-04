@@ -740,8 +740,8 @@ export class TerminalView {
     }
 
     /**
-     * Keeps the spinner on the cell the drawing gives it, at the font's size, in the ink that stands out there, and
-     * still while the page reduces motion.
+     * Keeps the spinner on the cell the drawing gives it, at the font's size, in the cursor's color, and still while
+     * the page reduces motion.
      */
     #placeSpinner() {
         const spinner = this.#spinner;

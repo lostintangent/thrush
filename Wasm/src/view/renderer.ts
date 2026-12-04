@@ -27,7 +27,7 @@ export interface Place {
     latest: number;
     /** The top left of the cursor's cell on the canvas, which is NaN while its row isn't shown. */
     cursor: { x: number; y: number };
-    /** The top left of the cell the spinner covers, and the ink that stands out there, `0xrrggbb`. */
+    /** The top left of the cell the spinner covers, and its ink, the cursor's color, `0xrrggbb`. */
     spinner: { x: number; y: number; ink: number };
 }
 

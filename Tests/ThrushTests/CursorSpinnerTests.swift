@@ -64,7 +64,7 @@ import UIKit
     #expect(view.selectedText == "keep")
 }
 
-// The core's test of the spinner covers where its ink contrasts with the cell.
+// The core's test of the spinner covers its color on the selection and on painted cells.
 @MainActor @Test func cursorSpinnerUsesTheProgramsCursorColor() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
     let window = mountTestView(view)
