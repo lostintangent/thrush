@@ -14,6 +14,8 @@ The layers share `Tests/Fixtures`: recordings of real programs on real PTYs, and
 
 Run everything from the repository root with the full Xcode toolchain, `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. A failing test prints what it expected and what it got.
 
+`scripts/test-browsers.sh`, `scripts/test-ios.sh` and `scripts/test-e2e.sh` each take the whole Mac, so they run one at a time. A second one waits for the first and says so, rather than both starving for cores and timing out. The lock goes with the run that held it, however it ends.
+
 ## Unit tests
 
 `swift test` runs four targets on the Mac. The two core targets test the same emulator and differ in who writes the expected state. A person writes it in `ThrushCoreTests`, and the reference writes it in `ThrushConformanceTests`.
