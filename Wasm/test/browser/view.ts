@@ -432,6 +432,26 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         await tab.keyboard.type("x");
         expect("typing after the wheel", [await sent(), await atLatest()], ["x", true]);
 
+        // A composition goes to the latest as typing does, shows at the cursor as it's composed, and goes to the
+        // program once it's done.
+        await scroll(0);
+        const composed = await tab.evaluate(() => {
+            const textarea = document.querySelector("#second textarea") as HTMLTextAreaElement;
+            textarea.dispatchEvent(new CompositionEvent("compositionstart"));
+            textarea.value = "にほん";
+            textarea.dispatchEvent(new InputEvent("input", { data: "にほん", isComposing: true }));
+            const box = textarea.getBoundingClientRect();
+            const shown = [textarea.style.opacity, box.left, box.top];
+            textarea.value = "日本";
+            textarea.dispatchEvent(new CompositionEvent("compositionend", { data: "日本" }));
+            return [...shown, textarea.style.opacity];
+        });
+        expect(
+            "composing while scrolled up",
+            [...composed, await sent(), await atLatest()],
+            ["1", left, bottom, "0", "日本", true],
+        );
+
         // A program that reports the mouse takes a press, the menu's and a wheel's, so the browser shows no menu and
         // the page's scroller stays put. The view takes the program's modes as it draws.
         await write("\x1b[?1000h\x1b[?1006h");
@@ -453,19 +473,6 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
             ["\x1b[<1;11;2M\x1b[<1;11;2m", [""]],
         );
         await write("\x1b[?1000l\x1b[?1006l");
-
-        // A composition shows at the cursor as it's composed, and goes to the program once it's done.
-        const composed = await tab.evaluate(() => {
-            const textarea = document.querySelector("#second textarea") as HTMLTextAreaElement;
-            textarea.dispatchEvent(new CompositionEvent("compositionstart"));
-            textarea.value = "にほん";
-            textarea.dispatchEvent(new InputEvent("input", { data: "にほん", isComposing: true }));
-            const shown = [textarea.style.opacity, textarea.getBoundingClientRect().left];
-            textarea.value = "日本";
-            textarea.dispatchEvent(new CompositionEvent("compositionend", { data: "日本" }));
-            return [...shown, textarea.style.opacity];
-        });
-        expect("composing at the cursor", [...composed, await sent()], ["1", left, "0", "日本"]);
 
         await tab.evaluate(() => window.views.fresh!.view.dispose());
         const disposed = await tab.evaluate(() => {

@@ -342,7 +342,10 @@ export class TerminalView {
         textarea.addEventListener(
             "compositionstart",
             () => {
+                // A composition goes to the latest, as typing does, and shows at the cursor there at once.
                 this.#composing = true;
+                core.thrush_scroll_to_latest(this.#handle);
+                this.#draw();
                 this.#placeTextarea();
             },
             { signal },
