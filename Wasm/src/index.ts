@@ -28,6 +28,8 @@ const keys = [
     ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`),
 ];
 const painter = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
+/** A fill that isn't a color, so `rgb` sees when the painter keeps it. */
+const unset = painter.createLinearGradient(0, 0, 0, 0);
 /** How brightly each of the spinner's spokes draws, from the one it turns toward back around the trail. */
 const trail = [1, 0.92, 0.82, 0.7, 0.57, 0.45, 0.34, 0.24];
 
@@ -59,7 +61,7 @@ div + div { bottom: 68px; left: calc(50% - var(--width) / 2 + (var(--width) - 12
 button { all: unset; display: flex; flex: 1; align-items: center; justify-content: center; min-width: 44px;
   padding: 8px 2px; box-sizing: border-box; border-radius: 99px; background-clip: content-box }
 div + div button { flex: auto }
-[aria-pressed=true] { background-color: var(--selection); color: var(--selection-ink) }
+[aria-pressed=true] { background-color: var(--selection); color: var(--selection-foreground) }
 button:active { opacity: 0.3 }
 i { align-self: center; width: 1px; height: 42%; margin: 0 -0.5px; background: currentColor; opacity: 0.3 }
 @media (max-height: 500px) { div { bottom: 8px; height: 36px } div + div { bottom: 52px } button { padding: 4px 2px } }
@@ -89,19 +91,29 @@ const keyRowHTML =
     key(`data-flag="1" aria-pressed="false"`, "Shift") +
     "</div>";
 
-/** The colors a view draws with, each a CSS color. */
-export interface Theme {
+/**
+ * The colors a view draws with, each a resolved CSS color, such as `#ff8800`. The view draws outside the page's
+ * styles, so it throws on a `var()`. Pass the color it stands for, as `getComputedStyle` gives it.
+ */
+export interface TerminalTheme {
     foreground: string;
     background: string;
     /** The 16 ANSI colors, from black to bright white. */
-    ansi: string[];
+    ansi: readonly string[];
     cursor: string;
     /** The color of the text a block cursor covers. */
-    cursorInk: string;
+    cursorForeground: string;
     selection: string;
     /** The color of selected text. */
-    selectionInk: string;
+    selectionForeground: string;
 }
+
+/**
+ * Thrush's own colors, which a view without a theme takes from the system's dark or light appearance. Both are
+ * frozen, so for your own colors, give the view an edited copy, such as `{ ...TerminalTheme.dark, cursor: accent }`.
+ */
+export const TerminalTheme: { readonly dark: Readonly<TerminalTheme>; readonly light: Readonly<TerminalTheme> } =
+    Object.freeze({ dark: builtIn(1), light: builtIn(0) });
 
 export interface TerminalViewOptions {
     /**
@@ -123,8 +135,8 @@ export interface TerminalViewOptions {
      * takes the new grid. Without it, the view resizes itself at once.
      */
     onFit?(columns: number, rows: number): void;
-    /** The view's colors. Without them, it follows the system's dark or light appearance with Thrush's own. */
-    theme?: Theme;
+    /** The view's colors. Without them, it follows the system's dark or light appearance with `TerminalTheme`'s. */
+    theme?: TerminalTheme;
     /** A CSS font family of monospaced fonts. The system's monospaced font is the default. */
     fontFamily?: string;
     /** The font's size in CSS pixels, 13 by default. */
@@ -165,7 +177,7 @@ export class TerminalView {
     readonly #observer = new ResizeObserver((entries) => this.#resized(entries.at(-1)!));
     readonly #listening = new AbortController();
     #renderer: Renderer;
-    #theme: Theme | undefined;
+    #theme: TerminalTheme | undefined;
     /** The canvas's size in device pixels, and the device pixels in a CSS pixel. */
     #pixels = { width: 0, height: 0, scale: 1 };
     #fits = { columns: 0, rows: 0 };
@@ -505,11 +517,11 @@ export class TerminalView {
         this.#textarea.focus({ preventScroll: true });
     }
 
-    get theme(): Theme | undefined {
+    get theme(): TerminalTheme | undefined {
         return this.#theme;
     }
 
-    set theme(theme: Theme | undefined) {
+    set theme(theme: TerminalTheme | undefined) {
         this.#live();
         this.#applyTheme(theme);
     }
@@ -840,13 +852,13 @@ export class TerminalView {
     }
 
     /** Draws with `theme`, or the system's appearance without one, once its colors are all valid. */
-    #applyTheme(theme: Theme | undefined) {
+    #applyTheme(theme: TerminalTheme | undefined) {
         let colors: Uint32Array;
         if (theme) {
-            const { foreground, background, ansi, cursor, cursorInk, selection, selectionInk } = theme;
+            const { foreground, background, ansi, cursor, cursorForeground, selection, selectionForeground } = theme;
             if (ansi.length !== 16) throw new RangeError(`A theme has 16 ANSI colors, not ${ansi.length}.`);
             colors = Uint32Array.from(
-                [foreground, background, ...ansi, cursor, cursorInk, selection, selectionInk],
+                [foreground, background, ...ansi, cursor, cursorForeground, selection, selectionForeground],
                 rgb,
             );
         } else {
@@ -861,7 +873,7 @@ export class TerminalView {
             ["color", 0],
             ["--background", 1],
             ["--selection", 20],
-            ["--selection-ink", 21],
+            ["--selection-foreground", 21],
         ] as const) {
             this.#keyRow.style.setProperty(name, hex(colors[index]!));
         }
@@ -1177,12 +1189,29 @@ function isDark(color: number): boolean {
     return (luminance + 0.05) ** 2 < 1.05 * 0.05;
 }
 
+/** Thrush's own dark or light theme, as the core keeps it. */
+function builtIn(dark: number): Readonly<TerminalTheme> {
+    const colors = words(core, core.thrush_default_theme(dark));
+    const color = (index: number) => hex(colors[index]!);
+    return Object.freeze({
+        foreground: color(0),
+        background: color(1),
+        ansi: Object.freeze(Array.from(colors.subarray(2, 18), hex)),
+        cursor: color(18),
+        cursorForeground: color(19),
+        selection: color(20),
+        selectionForeground: color(21),
+    });
+}
+
 /** A CSS color as `0xrrggbb`. */
 function rgb(color: string): number {
-    if (!CSS.supports("color", color)) throw new TypeError(`${color} isn't a CSS color.`);
-    // A canvas resolves every kind of CSS color to sRGB.
-    painter.clearRect(0, 0, 1, 1);
+    // A canvas resolves every kind of CSS color to sRGB, and ignores anything else, even a var() CSS.supports passes,
+    // since it has no styles to resolve it. Its fill then stays `unset`.
+    painter.fillStyle = unset;
     painter.fillStyle = color;
+    if (typeof painter.fillStyle !== "string") throw new TypeError(`${color} isn't a resolved CSS color.`);
+    painter.clearRect(0, 0, 1, 1);
     painter.fillRect(0, 0, 1, 1);
     const [red, green, blue] = painter.getImageData(0, 0, 1, 1).data;
     return (red! << 16) | (green! << 8) | blue!;

@@ -351,7 +351,7 @@ func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async t
     let selection = Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 0)
     let selected = try host.draw(program, theme: theme, selection: selection)
     #expect(selected[Probe.edges[0], Probe.top + 1] == pack(theme.selection))
-    #expect(selected.colors(in: 0..<1).contains(pack(theme.selectionInk)))
+    #expect(selected.colors(in: 0..<1).contains(pack(theme.selectionForeground)))
 
     _ = terminal.write((osc + "111\u{7}").utf8)
     let restored = terminal.snapshot()
@@ -429,13 +429,13 @@ func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async t
 func aBlockKeepsItsGlyphReadableUnderAProgramCursor() async throws {
     let host = try await OffscreenTerminal()
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    // The light theme's white glyph ink suits its ochre cursor, not a pale one a program sets.
+    // The light theme's white cursor foreground suits its ochre cursor, not a pale one a program sets.
     _ = terminal.write(("H" + escape + "1;1H" + "\u{1b}]12;#f0f0f0\u{7}").utf8)
     let theme = TerminalTheme.light
     let block = try host.draw(terminal.snapshot(), theme: theme)
     #expect(block[Probe.edges[0], Probe.top] == 0xf0f0f0)
     #expect(block.colors(in: 0..<1).contains(pack(theme.palette.foreground)))
-    #expect(!block.colors(in: 0..<1).contains(pack(theme.cursorInk)))
+    #expect(!block.colors(in: 0..<1).contains(pack(theme.cursorForeground)))
 }
 
 @MainActor
@@ -476,7 +476,7 @@ func boxDrawingCharactersMeetTheirNeighborsWithNoSeam() async throws {
     #expect(!light.isEmpty)
     #expect(inked(drawn, column: 1, y: Probe.top + Probe.height + half).count == 2 * light.count)
     #expect(drawn[Probe.edges[2] + 1, Probe.top + Probe.height + 1] == pack(theme.cursor))
-    #expect(drawn[Probe.edges[2] + 1, Probe.top + 2 * Probe.height - 1] == pack(theme.cursorInk))
+    #expect(drawn[Probe.edges[2] + 1, Probe.top + 2 * Probe.height - 1] == pack(theme.cursorForeground))
 }
 
 @MainActor
@@ -537,7 +537,7 @@ func wideCellsAndSelectionCoverTheirPhysicalColumns() async throws {
 
     var hostTheme = TerminalTheme.light
     hostTheme.selection = .init(red: 15, green: 86, blue: 65)
-    hostTheme.selectionInk = .init(red: 247, green: 230, blue: 200)
+    hostTheme.selectionForeground = .init(red: 247, green: 230, blue: 200)
     let tinted = try host.draw(snapshot, theme: hostTheme, selection: selection)
     #expect(tinted.rowsPrepared == 0 && tinted.uploads == 0)
     #expect(tinted[Probe.edges[1], y] == 0x0f5641)
@@ -551,7 +551,7 @@ func cursorShapeMovesWithItsSnapshot() async throws {
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
     var theme = TerminalTheme.dark
     theme.cursor = .init(red: 130, green: 32, blue: 48)
-    theme.cursorInk = .init(red: 255, green: 224, blue: 0)
+    theme.cursorForeground = .init(red: 255, green: 224, blue: 0)
     _ = terminal.write(("H" + escape + "1;1H").utf8)
     let first = terminal.snapshot()
     // Change the first row and simultaneously move the cursor to a different row.
@@ -589,7 +589,7 @@ func unfocusedBlockCursorOutlinesItsCellAndLeavesTheGlyphsColors() async throws 
     let host = try await OffscreenTerminal()
     var theme = TerminalTheme.dark
     theme.cursor = .init(red: 130, green: 32, blue: 48)
-    theme.cursorInk = .init(red: 255, green: 224, blue: 0)
+    theme.cursorForeground = .init(red: 255, green: 224, blue: 0)
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
     _ = terminal.write(("H" + escape + "1;1H").utf8)
     let block = terminal.snapshot()
@@ -610,7 +610,7 @@ func unfocusedBlockCursorOutlinesItsCellAndLeavesTheGlyphsColors() async throws 
     #expect(stray == 0)
     #expect(outlined.colors(in: 0..<1).contains(0xe3eaf0))
 
-    // Inside a selection the ring takes the selection's ink, as bars and underlines do.
+    // Inside a selection the ring takes the selection foreground, as bars and underlines do.
     let selection = Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 0)
     let selected = try host.draw(block, theme: theme, selection: selection, focused: false)
     #expect(selected[Probe.edges[0], Probe.top] == 0xf8fbfe)
@@ -630,7 +630,7 @@ func concealedTextKeepsItsCellsAndCopyButDrawsNoInk() async throws {
     let host = try await OffscreenTerminal()
     var theme = TerminalTheme.dark
     theme.cursor = .init(red: 130, green: 32, blue: 48)
-    theme.cursorInk = .init(red: 255, green: 224, blue: 0)
+    theme.cursorForeground = .init(red: 255, green: 224, blue: 0)
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
     // Concealed H on red, concealed underlined and struck H, a visible H, then the block cursor on a concealed H.
     _ = terminal.write((escape + "8;41mH" + escape + "49;4;9mH" + escape + "0mH" + escape + "8mH"

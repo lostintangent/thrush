@@ -7,11 +7,12 @@
 // come from the xterm and kitty keyboard protocols.
 
 import type { Browser, Page } from "playwright-core";
-import type { TerminalView } from "../../src/index.ts";
+import type { TerminalTheme, TerminalView } from "../../src/index.ts";
 
 declare global {
     interface Window {
         TerminalView: typeof TerminalView;
+        TerminalTheme: typeof TerminalTheme;
         /** The views the checks made, with the input each sent and the grids it fit, by name. */
         views: Record<string, { view: TerminalView; sent: string[]; fits: [number, number][] }>;
         /** The text the last copy put on the clipboard. */
@@ -124,8 +125,8 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
             );
     const theme = (background?: string) =>
         tab.evaluate((background) => {
-            const colors = { foreground: "white", cursor: "white", cursorInk: "black" };
-            const theme = { ...colors, ansi: Array(16).fill("gray"), selection: "blue", selectionInk: "white" };
+            const colors = { foreground: "white", cursor: "white", cursorForeground: "black" };
+            const theme = { ...colors, ansi: Array(16).fill("gray"), selection: "blue", selectionForeground: "white" };
             window.views.main!.view.theme = background ? { ...theme, background } : undefined;
         }, background);
 
@@ -199,16 +200,21 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         await tab.emulateMedia({ colorScheme: "light" });
         await settled();
         expect("the system turning light", await sent(), "\x1b[?997;2n");
-        const thrown = await tab.evaluate(() => {
-            const { view } = window.views.main!;
-            const colors = { foreground: "white", background: "nothing", cursor: "white", cursorInk: "black" };
-            try {
-                view.theme = { ...colors, ansi: Array(16).fill("gray"), selection: "blue", selectionInk: "white" };
-            } catch (error) {
-                return [String(error), view.theme ?? null];
-            }
-        });
-        expect("a theme with a color that isn't CSS", thrown, ["TypeError: nothing isn't a CSS color.", null]);
+        // A canvas can't resolve a var(), though it passes as CSS, so the view takes neither.
+        const thrown = await tab.evaluate(() =>
+            ["nothing", "var(--accent)"].map((cursor) => {
+                const { view } = window.views.main!;
+                try {
+                    view.theme = { ...window.TerminalTheme.dark, cursor };
+                } catch (error) {
+                    return [String(error), view.theme ?? null];
+                }
+            }),
+        );
+        expect("themes with colors the view can't draw", thrown, [
+            ["TypeError: nothing isn't a resolved CSS color.", null],
+            ["TypeError: var(--accent) isn't a resolved CSS color.", null],
+        ]);
 
         // A view that moves keeps its focus and its terminal, and fits its new element.
         await tab.evaluate(() => window.views.main!.view.mount(document.getElementById("second")!));
@@ -237,6 +243,20 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         expect("focusing and pasting after the reset clears their modes", await sent(), "one\rtwo");
         await settled();
         expect("a reset view's picture is a new view's", await looksFresh(), true);
+
+        // Thrush's dark theme, given to a view, draws what the system's dark appearance does, in all 16 ANSI colors.
+        const ansi = Array.from({ length: 16 }, (_, index) => `\x1b[38;5;${index}m██`).join("");
+        await write(ansi);
+        await write(ansi, "fresh");
+        await tab.emulateMedia({ colorScheme: "dark" });
+        await tab.evaluate(() => (window.views.main!.view.theme = window.TerminalTheme.dark));
+        await settled();
+        expect("a view with Thrush's dark theme", await looksFresh(), true);
+        await tab.evaluate(() => {
+            window.views.main!.view.theme = undefined;
+            window.views.fresh!.view.reset();
+        });
+        await tab.emulateMedia({ colorScheme: "light" });
 
         // History scrolls on the page's scroller, and a view away from the latest keeps the reader's place through
         // output.

@@ -235,7 +235,7 @@ package struct RowBuilder {
             let thickness = max(1, Float((2 * metrics.scale).rounded()))
             let height = Float(metrics.rowHeightPixels)
             let selected = selection?.columns(in: snapshot.cursorRow, width: count)?.overlaps(span) == true
-            let paint = selected ? Paint.selectionInk : Paint.cursor
+            let paint = selected ? Paint.selectionForeground : Paint.cursor
             switch snapshot.cursorShape {
             case .block where !focused:
                 let edge = max(1, Float(metrics.scale.rounded()))
@@ -307,8 +307,11 @@ package struct RowBuilder {
         var paper = Paint.token(style.background, default: Paint.background)
         if style.inverse { swap(&ink, &paper) }
         var underline = Paint.token(style.underlineColor, default: ink)
-        if selected { ink = Paint.selectionInk; paper = Paint.selection }
-        if underCursor { ink = selected ? Paint.selection : Paint.cursorInk; paper = selected ? Paint.selectionInk : Paint.cursor }
+        if selected { ink = Paint.selectionForeground; paper = Paint.selection }
+        if underCursor {
+            ink = selected ? Paint.selection : Paint.cursorForeground
+            paper = selected ? Paint.selectionForeground : Paint.cursor
+        }
         let engaged = link == .engaged || link == .pressed
         if selected || underCursor || engaged { underline = ink }
         if paper != Paint.background {

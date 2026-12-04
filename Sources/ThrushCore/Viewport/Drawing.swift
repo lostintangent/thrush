@@ -15,7 +15,7 @@ package struct Drawing {
     /// builds no row.
     package var cursor: (top: Float, quads: [Quad])?
     /// The color table, when it changed since the last drawing: 256 indexed colors, then the foreground,
-    /// background, cursor, cursor ink, selection and selection ink, as `Paint` numbers them.
+    /// background, cursor, cursor foreground, selection and selection foreground, as `Paint` numbers them.
     package var colors: [Terminal.RGB]?
     /// The glyph numbers this drawing gives keys for the first time, which a renderer rasterizes before it draws.
     /// When the numbers start over, they start at 0, and a renderer drops the tiles it kept from there on.

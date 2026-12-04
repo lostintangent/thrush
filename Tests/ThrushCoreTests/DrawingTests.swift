@@ -391,9 +391,9 @@ private func expected(_ rows: Terminal.Snapshot, on size: Terminal.Size? = nil, 
     // The program paints the cursor's cell in precisely its cursor color.
     #expect(spinner(escape + "48;2;147;203;162m " + escape + "D") == (1, 2, Terminal.RGB(red: 0, green: 0, blue: 0)))
     #expect(spinner(escape + "0m" + escape + "2J\u{1b}]12;#131d27\u{7}") == (1, 2, .white))
-    // On the selection, it takes the selection's ink.
+    // On the selection, it takes the selection foreground.
     viewport.selection = Selection(anchorRow: 1, anchorColumn: 0, headRow: 1, headColumn: 4)
-    #expect(viewport.spinner(theme: theme) == (1, 2, theme.selectionInk))
+    #expect(viewport.spinner(theme: theme) == (1, 2, theme.selectionForeground))
     viewport.selection = nil
     // A hidden cursor's spinner goes on the first cell.
     #expect(spinner("\u{1b}]112\u{7}" + escape + "?25l") == (0, 0, theme.cursor))

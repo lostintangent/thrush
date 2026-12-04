@@ -6,20 +6,20 @@ public struct TerminalTheme: Equatable, Sendable {
     /// The color of the block, underline or bar cursor.
     public var cursor: Terminal.RGB
     /// The text color inside a block cursor.
-    public var cursorInk: Terminal.RGB
+    public var cursorForeground: Terminal.RGB
     /// The background color of selected cells.
     public var selection: Terminal.RGB
     /// The text color of selected cells.
-    public var selectionInk: Terminal.RGB
+    public var selectionForeground: Terminal.RGB
 
     /// Creates a theme from a terminal palette and the cursor and selection colors.
-    public init(palette: Terminal.Palette, cursor: Terminal.RGB, cursorInk: Terminal.RGB,
-                selection: Terminal.RGB, selectionInk: Terminal.RGB) {
+    public init(palette: Terminal.Palette, cursor: Terminal.RGB, cursorForeground: Terminal.RGB,
+                selection: Terminal.RGB, selectionForeground: Terminal.RGB) {
         self.palette = palette
         self.cursor = cursor
-        self.cursorInk = cursorInk
+        self.cursorForeground = cursorForeground
         self.selection = selection
-        self.selectionInk = selectionInk
+        self.selectionForeground = selectionForeground
     }
 
     /// The default terminal theme for a dark system appearance.
@@ -27,8 +27,8 @@ public struct TerminalTheme: Equatable, Sendable {
         palette: .init(foreground: rgb(0xe3eaf0), background: rgb(0x131d27), ansi: [
             0x0b1016, 0xff6f74, 0x74d392, 0xf0b73f, 0x6eb7ff, 0xc598f0, 0x33cbdc, 0xc1cdd4,
             0x8697a4, 0xff9793, 0x9ce7a3, 0xffd476, 0xa9cfff, 0xd8b6ff, 0x6ee8ef, 0xf4f7f9
-        ].map(rgb)), cursor: rgb(0xfd9a01), cursorInk: rgb(0x131d27), selection: rgb(0x466b85),
-        selectionInk: rgb(0xf8fbfe)
+        ].map(rgb)), cursor: rgb(0xfd9a01), cursorForeground: rgb(0x131d27),
+        selection: rgb(0x466b85), selectionForeground: rgb(0xf8fbfe)
     )
 
     /// The default terminal theme for a light system appearance.
@@ -36,8 +36,8 @@ public struct TerminalTheme: Equatable, Sendable {
         palette: .init(foreground: rgb(0x233442), background: rgb(0xfbfdfe), ansi: [
             0x000000, 0xb40032, 0x00672c, 0x7a5d00, 0x005e9e, 0x823d93, 0x006971, 0x6d767c,
             0x586d7b, 0xc9003e, 0x007634, 0x856100, 0x0069a2, 0x982b9b, 0x007278, 0x757575
-        ].map(rgb)), cursor: rgb(0x995500), cursorInk: rgb(0xffffff), selection: rgb(0x7391a6),
-        selectionInk: rgb(0x101c25)
+        ].map(rgb)), cursor: rgb(0x995500), cursorForeground: rgb(0xffffff),
+        selection: rgb(0x7391a6), selectionForeground: rgb(0x101c25)
     )
 }
 
@@ -50,9 +50,9 @@ package enum Paint {
     package static let foreground: UInt32 = 256
     package static let background: UInt32 = 257
     package static let cursor: UInt32 = 258
-    package static let cursorInk: UInt32 = 259
+    package static let cursorForeground: UInt32 = 259
     package static let selection: UInt32 = 260
-    package static let selectionInk: UInt32 = 261
+    package static let selectionForeground: UInt32 = 261
 
     package static func token(_ color: Terminal.Color, default fallback: UInt32) -> UInt32 {
         switch color {
@@ -68,12 +68,12 @@ package enum Paint {
             program.resolve(slot, palette: theme.palette, cursor: theme.cursor)
         }
         let foreground = color(.foreground), background = color(.background)
-        // The theme's ink suits only the theme's cursor. Under a program's, keep the glyph readable.
-        let cursorInk = program[.cursor].map {
+        // The theme's cursor foreground suits only the theme's cursor. Under a program's, keep the glyph readable.
+        let cursorForeground = program[.cursor].map {
             $0.contrast(with: foreground) > $0.contrast(with: background) ? foreground : background
-        } ?? theme.cursorInk
+        } ?? theme.cursorForeground
         var colors = (0...255).map { color(.indexed(UInt8($0))) }
-        colors += [foreground, background, color(.cursor), cursorInk, theme.selection, theme.selectionInk]
+        colors += [foreground, background, color(.cursor), cursorForeground, theme.selection, theme.selectionForeground]
         return colors
     }
 }

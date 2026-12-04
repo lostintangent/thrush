@@ -293,9 +293,9 @@ func layout(handle: Int32, width: Int32, height: Int32, inset: Int32, scale: Dou
 }
 
 /// Sets the app's theme from the first 22 words of the input buffer, each `0xrrggbb`: the foreground, the
-/// background, the 16 ANSI colors, the cursor, the cursor's ink, the selection and its ink. Its background decides
-/// whether the theme is dark or light. Leaves the report a program asked for with mode 2031 in the output buffer
-/// when that changes, and returns its length.
+/// background, the 16 ANSI colors, the cursor, the cursor foreground, the selection and the selection foreground.
+/// Its background decides whether the theme is dark or light. Leaves the report a program asked for with mode 2031
+/// in the output buffer when that changes, and returns its length.
 @_expose(wasm, "thrush_theme")
 func theme(handle: Int32) -> Int32 {
     let colors = (0..<22).map { index in
@@ -305,7 +305,7 @@ func theme(handle: Int32) -> Int32 {
     }
     let theme = TerminalTheme(
         palette: .init(foreground: colors[0], background: colors[1], ansi: Array(colors[2..<18])),
-        cursor: colors[18], cursorInk: colors[19], selection: colors[20], selectionInk: colors[21]
+        cursor: colors[18], cursorForeground: colors[19], selection: colors[20], selectionForeground: colors[21]
     )
     let index = Int(handle)
     if views[index] == nil { views[index] = View() }
@@ -319,7 +319,7 @@ func theme(handle: Int32) -> Int32 {
 func defaultTheme(dark: Bool) -> Int32 {
     let theme = dark ? TerminalTheme.dark : TerminalTheme.light
     let colors = [theme.palette.foreground, theme.palette.background] + theme.palette.ansi
-        + [theme.cursor, theme.cursorInk, theme.selection, theme.selectionInk]
+        + [theme.cursor, theme.cursorForeground, theme.selection, theme.selectionForeground]
     return output.store(words: colors.map { UInt32($0.red) << 16 | UInt32($0.green) << 8 | UInt32($0.blue) })
 }
 

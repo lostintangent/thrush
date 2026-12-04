@@ -47,7 +47,7 @@ final class MacLatestControl: NSButton {
     /// colors while pressed.
     @objc fileprivate func updateMaterial() {
         let opaque = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-        let (fill, ink) = isHighlighted ? (theme.selection, theme.selectionInk)
+        let (fill, ink) = isHighlighted ? (theme.selection, theme.selectionForeground)
             : (theme.opaqueBacking, theme.palette.foreground)
         appearance = NSAppearance(named: theme.palette.background.isDark ? .darkAqua : .aqua)
         isBordered = !opaque

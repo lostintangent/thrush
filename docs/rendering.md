@@ -66,4 +66,4 @@ Box-drawing characters are the lines and corners from U+2500 to U+257F, the part
 - **Blocks** fill their eighths or quadrants of the cell to the pixel, so ▀ and ▄ or ▌ and ▐ together fill it exactly. Shades fill the cell at a quarter, half or three quarters of the text's strength.
 - **Braille** sets its eight dots on a 2 × 4 grid. Each dot is a whole-pixel square about half as tall as its quarter of the row, and never so wide that a cell's two columns touch. It sits at the center of its quarter of the row and its half of the cell, rounded to the pixel, so the dots keep one spacing to within a pixel from cell to cell and row to row, and a graph like btop's reads as one even field of dots. That's 4 px dots at 13 pt on a 2× Mac and 7 px on a 3× iPhone.
 
-Bold and italic leave them unchanged. Under a block cursor they draw in the cursor's ink like any other glyph.
+Bold and italic leave them unchanged. Under a block cursor they draw in the cursor foreground like any other glyph.

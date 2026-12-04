@@ -320,7 +320,7 @@ def check_armed(capture, name):
             bands[-1][1:] = [y, min(bands[-1][2], xs[0]), max(bands[-1][3], xs[-1])]
         else:
             bands.append([y, y, xs[0], xs[-1]])
-    # A chip is at least 24 points tall, and its title is the selection's ink.
+    # A chip is at least 24 points tall, and its title is the selection foreground.
     chips = [band for band in bands if band[1] - band[0] >= 60]
     if len(chips) != 2:
         raise ValueError(f"{name} should fill the armed key and its choice, found {len(chips)} selection chips.")
@@ -328,7 +328,7 @@ def check_armed(capture, name):
         inked = sum(capture.pixels[y * capture.width + x] in ink
                     for y in range(top, bottom + 1) for x in range(left, right + 1))
         if inked < 40:
-            raise ValueError(f"{name} has a selection chip without the selection's ink at rows {top} to {bottom}.")
+            raise ValueError(f"{name} has a selection chip without the selection foreground at rows {top} to {bottom}.")
 
 
 def main():

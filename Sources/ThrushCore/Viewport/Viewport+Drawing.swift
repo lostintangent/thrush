@@ -140,7 +140,7 @@ extension Viewport {
             let cell = row[start]
             if selection?.shifted(by: -top).columns(in: y, width: shown.size.columns)?
                 .overlaps(start..<(start + max(1, cell.width))) == true {
-                (ink, paper) = (theme.selectionInk, theme.selection)
+                (ink, paper) = (theme.selectionForeground, theme.selection)
             } else {
                 let style = cell.style
                 paper = switch style.inverse ? style.foreground : style.background {
