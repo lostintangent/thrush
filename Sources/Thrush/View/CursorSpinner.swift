@@ -120,26 +120,21 @@ extension TerminalMetalView {
         invalidateFrame()
     }
 
-    private var spinnerPosition: (row: Int, column: Int) {
-        let cursor = cursorRect
-        guard let snapshot, snapshot.cursorVisible, !cursor.isEmpty, bounds.contains(cursor) else { return (0, 0) }
-        return (snapshot.cursorRow, min(snapshot.cursorColumn, snapshot.size.columns - 1))
-    }
-
-    private var visibleCursorCell: CGRect {
-        let position = spinnerPosition
-        let cell = cellRect(row: position.row, column: position.column)
+    /// The cell the spinner covers, in the view's coordinates, and the ink it draws in, as the viewport decides.
+    private var spinnerCell: (frame: CGRect, ink: Terminal.RGB) {
+        let (row, column, ink) = spinner
+        let cell = cellRect(row: row, column: column)
         // Grid coordinates start at the top left. AppKit's Metal view may be unflipped.
         #if os(macOS)
-        return macInput.convert(cell, to: self)
+        return (macInput.convert(cell, to: self), ink)
         #else
-        return cell
+        return (cell, ink)
         #endif
     }
 
     func updateCursorSpinner() {
         guard let spinner = cursorSpinner else { return }
-        let cell = visibleCursorCell
+        let (cell, ink) = spinnerCell
         let side = min(16, cell.width, cell.height)
         guard side > 0, bounds.contains(cell), active, isInOpenWindow else {
             spinner.setAnimating(false)
@@ -148,42 +143,17 @@ extension TerminalMetalView {
         }
         let rect = CGRect(x: cell.midX - side / 2, y: cell.midY - side / 2, width: side, height: side)
         #if os(macOS)
-        spinner.ink = spinnerInk.cgColor
+        spinner.ink = ink.cgColor
         #else
-        spinner.color = UIColor(terminal: spinnerInk)
+        spinner.color = UIColor(terminal: ink)
         #endif
         spinner.place(in: rect)
         spinner.isHidden = false
         spinner.setAnimating(!reducesMotion)
     }
 
-    /// Match the painted cursor, allowing contrast headroom for antialiasing at small cell sizes.
-    private var spinnerInk: Terminal.RGB {
-        var ink = color(.cursor)
-        var paper = color(.background)
-        if let snapshot {
-            let (y, x) = spinnerPosition
-            let row = snapshot.rows[y]
-            let start = x > 0 && row[x].width == 0 && row[x - 1].width == 2 ? x - 1 : x
-            let cell = row[start]
-            if selection?.columns(in: y, width: snapshot.size.columns)?.overlaps(start..<(start + max(1, cell.width))) == true {
-                ink = resolvedTheme.selectionInk
-                paper = resolvedTheme.selection
-            } else {
-                let style = cell.style
-                paper = switch style.inverse ? style.foreground : style.background {
-                case .default: style.inverse ? color(.foreground) : paper
-                case .indexed(let index): color(.indexed(index))
-                case let .rgb(r, g, b): .init(red: r, green: g, blue: b)
-                }
-            }
-        }
-        guard ink.contrast(with: paper) < 4.5 else { return ink }
-        return paper.isDark ? .white : .init(red: 0, green: 0, blue: 0)
-    }
-
     /// Top-left window coordinates, measured independently from the grid and its native indicator.
-    package var cursorCellFrameInWindow: CGRect? { frameInWindow(visibleCursorCell, from: self) }
+    package var cursorCellFrameInWindow: CGRect? { frameInWindow(spinnerCell.frame, from: self) }
 
     package var cursorSpinnerFrameInWindow: CGRect? {
         guard let spinner = cursorSpinner, !spinner.isHidden else { return nil }

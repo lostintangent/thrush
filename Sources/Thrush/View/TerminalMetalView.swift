@@ -354,6 +354,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// The runs of linked text on the canvas, as ``Viewport/linkRuns(of:)`` gives them.
     func linkRuns(of number: UInt32? = nil) -> [LinkRun] { viewport.linkRuns(of: number) }
 
+    /// Where the spinner goes and the ink it takes, as ``Viewport/spinner(theme:)`` gives them.
+    var spinner: (row: Int, column: Int, ink: Terminal.RGB) { viewport.spinner(theme: resolvedTheme) }
+
     /// Each link on the canvas once, as ``Viewport/visibleLinks()`` gives them.
     func visibleLinks() -> [(number: UInt32, link: Terminal.Link, runs: [LinkRun])] { viewport.visibleLinks() }
 

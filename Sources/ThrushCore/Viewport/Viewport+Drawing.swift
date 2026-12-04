@@ -121,6 +121,39 @@ extension Viewport {
                          focused: focused, at: time, blinksCursor: blinksCursor, reducesMotion: reducesMotion)
     }
 
+    /// Where a view draws its spinner while the session waits, in the shown rows, and the ink that stands out there.
+    /// The spinner covers the cursor's cell while the cursor is visible in those rows, otherwise the first cell. Its
+    /// ink is the cursor's color, or black or white where that's faint on the cell, as on the selection or on a
+    /// background the program painted close to the cursor's color.
+    package mutating func spinner(theme: TerminalTheme) -> (row: Int, column: Int, ink: Terminal.RGB) {
+        let shown = self.shown
+        func color(_ slot: Terminal.ColorSlot) -> Terminal.RGB {
+            (shown?.programColors ?? .init()).resolve(slot, palette: theme.palette, cursor: theme.cursor)
+        }
+        var (y, x, ink, paper) = (0, 0, color(.cursor), color(.background))
+        if let shown {
+            if shown.cursorVisible, shown.rows.indices.contains(shown.cursorRow) {
+                (y, x) = (shown.cursorRow, min(shown.cursorColumn, shown.size.columns - 1))
+            }
+            let row = shown.rows[y]
+            let start = x > 0 && row[x].width == 0 && row[x - 1].width == 2 ? x - 1 : x
+            let cell = row[start]
+            if selection?.shifted(by: -top).columns(in: y, width: shown.size.columns)?
+                .overlaps(start..<(start + max(1, cell.width))) == true {
+                (ink, paper) = (theme.selectionInk, theme.selection)
+            } else {
+                let style = cell.style
+                paper = switch style.inverse ? style.foreground : style.background {
+                case .default: style.inverse ? color(.foreground) : paper
+                case .indexed(let index): color(.indexed(index))
+                case let .rgb(r, g, b): .init(red: r, green: g, blue: b)
+                }
+            }
+        }
+        guard ink.contrast(with: paper) < 4.5 else { return (y, x, ink) }
+        return (y, x, paper.isDark ? .white : .init(red: 0, green: 0, blue: 0))
+    }
+
     /// What each row of `drawn`, which starts at row `first` of the content, shows of the links its cells' styles
     /// don't name: the URLs found in its text, and the engaged link's columns.
     private mutating func links(in drawn: Terminal.Snapshot, from first: Int) -> [RowLinks] {

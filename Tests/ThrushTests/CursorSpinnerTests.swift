@@ -59,7 +59,8 @@ import UIKit
     #expect(view.selectedText == "keep")
 }
 
-@MainActor @Test func cursorSpinnerUsesProgramCursorInkAndContrastsWithItsCell() throws {
+// The core's test of the spinner covers where its ink contrasts with the cell.
+@MainActor @Test func cursorSpinnerUsesTheProgramsCursorColor() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
@@ -80,13 +81,6 @@ import UIKit
     _ = terminal.write("\u{1b}]12;#93cba2\u{7}".utf8)
     view.display(terminal)
     try expectInk(0x93, 0xcb, 0xa2)
-    // The program paints a light cell in precisely its cursor color.
-    _ = terminal.write("\u{1b}[48;2;147;203;162m \r".utf8)
-    view.display(terminal)
-    try expectInk(0, 0, 0)
-    _ = terminal.write("\u{1b}[0m\u{1b}[2J\u{1b}]12;#131d27\u{7}".utf8)
-    view.display(terminal)
-    try expectInk(255, 255, 255)
 }
 
 #if os(macOS)
