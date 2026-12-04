@@ -27,7 +27,7 @@ It's written in Swift with no dependencies: its own emulator, a Metal renderer a
 Thrush needs macOS 27 or iOS 27.2 and Swift 6.4, and a Mac app can build it with only Command Line Tools. Add the package and link the `Thrush` product to your app target.
 
 ```swift
-.package(url: "https://github.com/lostintangent/thrush", from: "0.9.0")
+.package(url: "https://github.com/lostintangent/thrush", from: "0.10.0")
 ```
 
 Create a `TerminalSession` and show it in a `TerminalView`. Keep the session in a main-actor model that outlives the view, since it owns the terminal and its history.
@@ -109,7 +109,7 @@ Return `nil` from `read()` after the last output, and make `close()` release the
 A server keeps a terminal for each shell, so a client that attaches later sees the screen it missed. For Bun and Node 22 and later, each release attaches Thrush's emulator as `thrush-wasm.tgz`, a package named `thrush` with types and no dependencies, and `thrush/core` holds what a server keeps. Install it from a release's own URL, since your lockfile records the tarball's hash. Its modules use WebAssembly SIMD, so a browser that loads one needs Safari 16.4 or Chrome 91 or later.
 
 ```sh
-bun add https://github.com/lostintangent/thrush/releases/download/v0.9.0/thrush-wasm.tgz
+bun add https://github.com/lostintangent/thrush/releases/download/v0.10.0/thrush-wasm.tgz
 ```
 
 A `TerminalHost` serves `TerminalSession`s, native or in a browser, over [the terminal protocol](docs/protocol.md), with the same rules as the `ThrushServer` the sample connects to. It starts each shell with your `spawn`, resumes a client that drops, gives a shell to the client that asked for it last, and ends a shell no client shows once it's written nothing for the idle timeout, 5 minutes by default. A shell with a client never times out. Past its limit of 16 shells, a new one ends the detached shell idle longest. When every shell has a client, the host turns the new client away, and its session reports `full` while it keeps trying. While a client falls behind, it skips the shell's output and catches up with a replay.
