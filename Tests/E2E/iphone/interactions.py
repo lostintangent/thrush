@@ -336,8 +336,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True, help="A new or empty directory for captures and logs.")
     parser.add_argument("--build-runner-only", action="store_true", help="Compile the gesture runner without booting a simulator.")
     parser.add_argument("--links-only", action="store_true",
-                        help="Tap, long-press and open the links an rg search and Claude Code's trust prompt send, "
-                             "and the web address gh prints as plain text.")
+                        help="Long-press and open the web link Claude Code's trust prompt sends.")
     options = parser.parse_args()
     os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
     out = options.output.resolve()
@@ -393,7 +392,7 @@ def main():
             if failures:
                 raise harness.failed(failures)
     if options.links_only:
-        print("Verified that iPhone links open with a tap, show their menus and lift under a long press.")
+        print("Verified that an iPhone link shows its menu under a long press and opens with a tap.")
     else:
         print("Captured the iPhone terminal, selection, controls, scrolling and landscape.")
 
