@@ -28,14 +28,6 @@ import Testing
     return view.subviews.lazy.compactMap { metalView(in: $0) }.first
 }
 
-@MainActor private func waitForView(_ change: String, until condition: () -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(5)
-    while !condition() {
-        try #require(ContinuousClock.now < deadline, "Timed out waiting for \(change)")
-        try await Task.sleep(for: .milliseconds(10))
-    }
-}
-
 @MainActor @Test func remountedMacViewDisplaysOutputReadWhileRemoved() async throws {
     _ = NSApplication.shared
     let transport = ControlledTransport()
@@ -55,7 +47,7 @@ import Testing
     hostingView.layoutSubtreeIfNeeded()
 
     await transport.emit("first\r\n")
-    try await waitForView("the first native grid") { metalView(in: hostingView)?.snapshot?.rows.first?.text == "first" }
+    try await waitFor("the first native grid") { metalView(in: hostingView)?.snapshot?.rows.first?.text == "first" }
     let firstView = try #require(metalView(in: hostingView))
     let measured = try #require(firstView.gridSize)
     #expect(measured.columns > 1 && measured.rows > 1)
@@ -63,14 +55,14 @@ import Testing
 
     hostingView.rootView = SessionTestView(session: session, shown: false)
     hostingView.layoutSubtreeIfNeeded()
-    try await waitForView("native view removal") { firstView.window == nil && metalView(in: hostingView) == nil }
+    try await waitFor("native view removal") { firstView.window == nil && metalView(in: hostingView) == nil }
     await transport.emit("\u{1b}]2;Hidden title\u{7}second")
-    try await waitForView("output while unmounted") { session.title == "Hidden title" }
+    try await waitFor("output while unmounted") { session.title == "Hidden title" }
     #expect(await transport.closes == 0)
 
     hostingView.rootView = SessionTestView(session: session, shown: true)
     hostingView.layoutSubtreeIfNeeded()
-    try await waitForView("the new native grid") {
+    try await waitFor("the new native grid") {
         guard let view = metalView(in: hostingView), view !== firstView, let rows = view.snapshot?.rows else { return false }
         return rows.prefix(2).map(\.text) == ["first", "second"]
     }
@@ -94,9 +86,9 @@ import Testing
     defer { window.close() }
     hostingView.layoutSubtreeIfNeeded()
 
-    try await waitForView("the mounted view") { metalView(in: hostingView) != nil }
+    try await waitFor("the mounted view") { metalView(in: hostingView) != nil }
     let view = try #require(metalView(in: hostingView))
-    try await waitForView("the unfocused cursor") { !view.drawsFocused }
+    try await waitFor("the unfocused cursor") { !view.drawsFocused }
     await session.close()
 }
 
@@ -120,14 +112,14 @@ import Testing
     defer { window.close() }
     hostingView.layoutSubtreeIfNeeded()
 
-    try await waitForView("the transport request") { requested.withLock { $0 } }
+    try await waitFor("the transport request") { requested.withLock { $0 } }
     try await Task.sleep(for: .milliseconds(50))
     // The shell opens while the main actor stays busy past the spinner's 200 ms wait, so the
     // spinner's wakeup runs after the first screen has already cancelled it.
     opening.continuation.yield()
     usleep(400_000)
     let view = try #require(metalView(in: hostingView))
-    try await waitForView("the fresh shell") { view.snapshot != nil }
+    try await waitFor("the fresh shell") { view.snapshot != nil }
     try await Task.sleep(for: .milliseconds(100))
     #expect(view.cursorSpinnerFrameInWindow == nil)
     #expect(!view.subviews.contains { $0 is CursorSpinner })
@@ -149,7 +141,7 @@ import Testing
     defer { window.close() }
     hostingView.layoutSubtreeIfNeeded()
     await transport.emit("first")
-    try await waitForView("the first native grid") { metalView(in: hostingView)?.snapshot?.rows.first?.text == "first" }
+    try await waitFor("the first native grid") { metalView(in: hostingView)?.snapshot?.rows.first?.text == "first" }
     let view = try #require(metalView(in: hostingView))
     let first = try #require(view.gridSize)
 
@@ -161,13 +153,9 @@ import Testing
     let settled = try #require(view.gridSize)
     #expect(first != passing && passing != settled && settled != first)
 
-    let deadline = ContinuousClock.now + .seconds(5)
-    while await transport.resizes.last != settled {
-        try #require(ContinuousClock.now < deadline, "Timed out waiting for the settled grid")
-        try await Task.sleep(for: .milliseconds(10))
-    }
+    try await waitFor("the settled grid") { await transport.resizes.last == settled }
     #expect(await transport.resizes == [settled])
-    try await waitForView("the settled grid on screen") { view.snapshot?.size == settled }
+    try await waitFor("the settled grid on screen") { view.snapshot?.size == settled }
     await session.close()
 }
 
@@ -186,19 +174,15 @@ import Testing
     window.orderFront(nil)
     defer { window.close() }
     hostingView.layoutSubtreeIfNeeded()
-    try await waitForView("the mounted view") { metalView(in: hostingView) != nil }
+    try await waitFor("the mounted view") { metalView(in: hostingView) != nil }
     let view = try #require(metalView(in: hostingView))
-    try await waitForView("the live shell") { view.acceptsTerminalInput }
+    try await waitFor("the live shell") { view.acceptsTerminalInput }
 
     window.close()
     #expect(!view.acceptsTerminalInput)
     window.orderFront(nil)
     view.sendInput(.text("typed"))
-    let deadline = ContinuousClock.now + .seconds(5)
-    while await !transport.writes.contains(Data("typed".utf8)) {
-        try #require(ContinuousClock.now < deadline, "Timed out waiting for the keys typed as the window reopened")
-        try await Task.sleep(for: .milliseconds(10))
-    }
+    try await waitFor("the keys typed as the window reopened") { await transport.writes.contains(Data("typed".utf8)) }
     await session.close()
 }
 
@@ -219,9 +203,9 @@ import Testing
     window.orderFront(nil)
     defer { window.close() }
     hostingView.layoutSubtreeIfNeeded()
-    try await waitForView("the mounted view") { metalView(in: hostingView) != nil }
+    try await waitFor("the mounted view") { metalView(in: hostingView) != nil }
     let view = try #require(metalView(in: hostingView))
-    try await waitForView("the live shell") { view.acceptsTerminalInput }
+    try await waitFor("the live shell") { view.acceptsTerminalInput }
     #expect(view.active)
 
     // SwiftUI hides a window and shows it again as it reopens it, and its occlusion needn't change in between.

@@ -151,8 +151,7 @@ import UIKit
     // Exercise UIKit's paste coordinator without touching the user's system pasteboard.
     let provider = NSItemProvider(object: "a\nb" as NSString)
     view.phoneInput.paste(itemProviders: [provider])
-    let deadline = ContinuousClock.now + .seconds(3)
-    while sent.isEmpty && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+    try await waitFor("the paste") { !sent.isEmpty }
     #expect(sent == [Array("\u{1B}[200~a\rb\u{1B}[201~".utf8)])
 }
 

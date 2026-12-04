@@ -163,7 +163,7 @@ func fontRenditionsAndCombiningMarksReachTheAtlas() throws {
     func show(_ size: DynamicTypeSize, fontSize: CGFloat? = nil, drawsAt points: CGFloat) async throws {
         host.rootView = AnyView(TerminalView(session, fontSize: fontSize).dynamicTypeSize(size)
             .environment(\.terminalProbe, .init(metalView: metalView)))
-        let end = ContinuousClock.now.advanced(by: .seconds(5))
+        let end = ContinuousClock.now + hang
         while metalView.metrics?.pointSize != points {
             let drawn = metalView.metrics.map { "\($0.pointSize) pt" } ?? "nothing"
             try #require(ContinuousClock.now < end, "\(size) with \(String(describing: fontSize)) drew at \(drawn), not \(points) pt.")

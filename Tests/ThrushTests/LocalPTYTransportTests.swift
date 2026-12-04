@@ -79,11 +79,7 @@ private actor LocalShellPTY: TerminalTransport {
 }
 
 @MainActor private func waitForPTY(_ label: String, _ condition: () async -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(5)
-    while !(await condition()) {
-        try #require(ContinuousClock.now < deadline, "Timed out waiting for \(label)")
-        try await Task.sleep(for: .milliseconds(5))
-    }
+    try await waitFor(label, until: condition)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func localShellResizesAndContinuesWhileHidden() async throws {

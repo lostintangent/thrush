@@ -3,12 +3,6 @@ import Testing
 @testable import Thrush
 
 @MainActor @Test func visibleViewAnnouncesEachDelayedReconnectAndEndsOnlyOnce() async throws {
-    func waitFor(_ reason: Comment, until condition: () -> Bool) async throws {
-        // A fresh simulator can stall the first test it runs for several seconds.
-        let deadline = ContinuousClock.now + .seconds(30)
-        while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        try #require(condition(), reason)
-    }
     func label(in view: TerminalMetalView) -> String? {
         let spinner = view.subviews.compactMap { $0 as? CursorSpinner }.first
         #if os(macOS)

@@ -46,34 +46,27 @@ import ThrushCore
         host.rootView = VisibilityHost(session: session, shown: shown, selected: selected, visible: visible)
         host.layoutSubtreeIfNeeded()
     }
-    func waitFor(_ predicate: () async -> Bool) async throws {
-        let until = ContinuousClock.now.advanced(by: .seconds(5))
-        while !(await predicate()) {
-            try #require(ContinuousClock.now < until, "The view did not finish its visibility transition.")
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
 
     try await Task.sleep(for: .milliseconds(100))
     #expect(attachments().isEmpty)
     update(shown: true, selected: true)
-    try await waitFor { !attachments().isEmpty && attachments()[0].columns > 1 }
+    try await waitFor("the visibility transition") { !attachments().isEmpty && attachments()[0].columns > 1 }
     update(shown: true, selected: false)
-    try await waitFor { await session.actor.status == .idle }
+    try await waitFor("the visibility transition") { await session.actor.status == .idle }
     let first = attachments()
     try await Task.sleep(for: .milliseconds(350))
     #expect(attachments() == first)
     update(shown: true, selected: true)
-    try await waitFor { attachments().count > first.count }
+    try await waitFor("the visibility transition") { attachments().count > first.count }
     update(shown: true, selected: true, visible: false)
-    try await waitFor { await session.actor.status == .idle }
+    try await waitFor("the visibility transition") { await session.actor.status == .idle }
     let hidden = attachments()
     try await Task.sleep(for: .milliseconds(350))
     #expect(attachments() == hidden)
     update(shown: true, selected: true)
-    try await waitFor { attachments().count > hidden.count }
+    try await waitFor("the visibility transition") { attachments().count > hidden.count }
     update(shown: false, selected: true)
-    try await waitFor { await session.actor.status == .idle }
+    try await waitFor("the visibility transition") { await session.actor.status == .idle }
     let removed = attachments()
     try await Task.sleep(for: .milliseconds(350))
     #expect(attachments() == removed)
@@ -94,30 +87,23 @@ import ThrushCore
     window.contentView = NSHostingView(rootView: TerminalView(session))
     window.orderFront(nil)
     defer { window.close() }
-    func waitFor(_ predicate: () async -> Bool) async throws {
-        let until = ContinuousClock.now.advanced(by: .seconds(5))
-        while !(await predicate()) {
-            try #require(ContinuousClock.now < until, "The view did not finish its visibility transition.")
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
     func closeAndCount() async throws -> Int {
         window.close()
-        try await waitFor { await session.actor.status == .idle }
+        try await waitFor("the visibility transition") { await session.actor.status == .idle }
         let closed = attachments()
         try await Task.sleep(for: .milliseconds(350))
         #expect(attachments() == closed)
         return closed
     }
 
-    try await waitFor { attachments() > 0 }
+    try await waitFor("the visibility transition") { attachments() > 0 }
     var closed = try await closeAndCount()
     window.orderFront(nil)
-    try await waitFor { attachments() > closed }
+    try await waitFor("the visibility transition") { attachments() > closed }
     #expect(!window.isKeyWindow)
     closed = try await closeAndCount()
     window.order(.below, relativeTo: 0)
-    try await waitFor { attachments() > closed }
+    try await waitFor("the visibility transition") { attachments() > closed }
 }
 
 @MainActor @Test func probePreparesEachSessionBeforeTheViewAttachesIt() async throws {
@@ -144,18 +130,14 @@ import ThrushCore
     window.orderFront(nil)
     defer { window.close() }
     host.layoutSubtreeIfNeeded()
-    func waitFor(_ entry: String) async throws {
-        let until = ContinuousClock.now.advanced(by: .seconds(5))
-        while !log.withLock({ $0.contains(entry) }) {
-            try #require(ContinuousClock.now < until, "The view never logged \(entry).")
-            try await Task.sleep(for: .milliseconds(10))
-        }
+    func waitForLog(_ entry: String) async throws {
+        try await waitFor("the view to log \(entry)") { log.withLock { $0.contains(entry) } }
     }
 
-    try await waitFor("open first")
+    try await waitForLog("open first")
     host.rootView = root(second)
     host.layoutSubtreeIfNeeded()
-    try await waitFor("open second")
+    try await waitForLog("open second")
     let entries = log.withLock { $0 }
     for name in ["first", "second"] {
         let prepared = try #require(entries.firstIndex(of: "prepared " + name))

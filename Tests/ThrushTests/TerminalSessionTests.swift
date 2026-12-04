@@ -18,11 +18,7 @@ import ThrushCore
 @MainActor @Test func observingSessionMetadataAcrossAttachments() async throws {
     let peer = try ShellTestPeer()
     defer { peer.stop() }
-    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-    while peer.port == nil {
-        try #require(ContinuousClock.now < deadline, "The loopback peer did not start.")
-        try await Task.sleep(for: .milliseconds(10))
-    }
+    try await waitFor("the loopback peer to listen") { peer.port != nil }
     let port = try #require(peer.port)
     let url = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
     let urlSession = URLSession(configuration: .ephemeral)
@@ -308,12 +304,6 @@ private struct AppliedFrames: WebSocketFrameTrace {
     try await expectWrites([light, dark, "1", light, "2", light, "3"], through: "4")
 }
 
-@MainActor private func waitFor(_ expected: Comment, until condition: () async -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(5)
-    while await !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
-    try #require(await condition(), expected)
-}
-
 @MainActor private func endpoint(of peer: ShellTestPeer) async throws -> URL {
     try await waitFor("The loopback peer must be listening.") { peer.port != nil }
     let port = try #require(peer.port)
@@ -363,7 +353,9 @@ private struct AppliedFrames: WebSocketFrameTrace {
     let start = ContinuousClock.now
     await session.close()
     let elapsed = start.duration(to: .now)
-    #expect(elapsed >= .seconds(3) && elapsed < .seconds(5))
+    // It waits out the cap, and a loaded Mac can be slow to return after it, so the upper bound only rules out
+    // waiting for URLSession's 60 s timeout.
+    #expect(elapsed >= .seconds(3) && elapsed < .seconds(30))
     #expect(session.status == .closed)
     try await Task.sleep(for: .milliseconds(250))
     #expect(peer.opens == 1 && peer.closes == 0)
@@ -377,7 +369,8 @@ private struct AppliedFrames: WebSocketFrameTrace {
 
     let start = ContinuousClock.now
     await session.close()
-    #expect(start.duration(to: .now) < .seconds(1))
+    // Quicker than the cap, which it would wait out if it opened a socket.
+    #expect(start.duration(to: .now) < .seconds(3))
     #expect(session.status == .closed)
     try await Task.sleep(for: .milliseconds(250))
     #expect(peer.opens == 0)

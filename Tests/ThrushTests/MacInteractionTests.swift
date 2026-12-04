@@ -387,14 +387,11 @@ func appKitTouchOnTheTrackpadPresentsOneFrame() async throws {
     var terminal = Terminal(size: .init(columns: 20, rows: 4))
     _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
     host.view.display(terminal)
-    let deadline = ContinuousClock.now + .seconds(5)
-    while host.view.submissionCount == 0 {
-        try #require(ContinuousClock.now < deadline, "The terminal drew no frame")
-        try await Task.sleep(for: .milliseconds(10))
-    }
+    try await waitFor("the terminal's first frame") { host.view.submissionCount > 0 }
     try await Task.sleep(for: .milliseconds(200))
     let drawn = host.view.submissionCount
     try host.swipe(0, phase: .mayBegin)
+    try await waitFor("the touch's frame") { host.view.submissionCount > drawn }
     try await Task.sleep(for: .milliseconds(200))
     #expect(host.view.submissionCount == drawn + 1)
     try host.swipe(0, phase: .cancelled)
@@ -403,6 +400,7 @@ func appKitTouchOnTheTrackpadPresentsOneFrame() async throws {
 
     try host.swipe(0, phase: .mayBegin)
     host.view.updateViewport { _ = $0.scroll(by: -$0.rowHeight) }
+    try await waitFor("the scroll's frame") { host.view.submissionCount > drawn + 1 }
     try await Task.sleep(for: .milliseconds(200))
     #expect(host.view.submissionCount == drawn + 2)
 }
