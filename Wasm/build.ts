@@ -69,6 +69,7 @@ for (const entrypoint of ["src/index.ts", "src/core.ts"]) {
 await Bun.write("out/package/LICENSE", Bun.file("../LICENSE"));
 const manifest = await Bun.file("package.json").json();
 delete manifest.devDependencies;
+delete manifest.packageManager;
 await Bun.write("out/package/package.json", JSON.stringify({ ...manifest, version }, null, 4) + "\n");
 await $`tar -czf out/thrush-wasm.tgz -C out package`;
 

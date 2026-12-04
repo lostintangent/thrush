@@ -14,7 +14,6 @@ on:
       - Tests/Fixtures/reference/**
       - scripts/test-wasm.sh
       - scripts/test-browsers.sh
-      - .bun-version
       - .github/workflows/wasm.yml
   pull_request:
     paths:
@@ -25,7 +24,6 @@ on:
       - Tests/Fixtures/reference/**
       - scripts/test-wasm.sh
       - scripts/test-browsers.sh
-      - .bun-version
       - .github/workflows/wasm.yml
   release:
     types: [published]
@@ -58,8 +56,8 @@ jobs:
         with:
           node-version: 22
       - name: Install Bun
-        # setup-bun can't pin a dated canary, which the package's TypeScript tooling needs.
-        run: npm install --global "bun@$(cat .bun-version)"
+        # setup-bun can't pin a dated canary, which the package's TypeScript tooling needs for bun lint.
+        run: npm install --global "$(jq -r .packageManager Wasm/package.json)"
       - name: Install the Wasm SDK and wasm-opt
         run: |
           # swift sdk install can abort at exit after a finished install, so the listed SDK decides.
@@ -106,7 +104,7 @@ jobs:
         with:
           node-version: 22
       - name: Install Bun
-        run: npm install --global "bun@$(cat .bun-version)"
+        run: npm install --global "$(jq -r .packageManager Wasm/package.json)"
       - name: Find the Playwright the package pins
         id: playwright
         run: echo "version=$(jq -r '.devDependencies["playwright-core"]' Wasm/package.json)" >> "$GITHUB_OUTPUT"

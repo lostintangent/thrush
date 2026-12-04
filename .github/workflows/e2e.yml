@@ -100,7 +100,7 @@ jobs:
         with:
           node-version: 22
       - name: Install Bun
-        run: npm install --global "bun@$(cat .bun-version)"
+        run: npm install --global "$(jq -r .packageManager Wasm/package.json)"
       - name: Install the programs the test drives
         run: |
           case "$TEST" in
