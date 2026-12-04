@@ -5,6 +5,7 @@ import { start } from "./page.ts";
 
 start((echo) => {
     const view = new TerminalView({
+        element: document.getElementById("terminal")!,
         onInput: echo,
         onFit: () => view.resize(200, 60),
         fontFamily: "Menlo",
@@ -12,7 +13,6 @@ start((echo) => {
         blinksCursor: false,
     });
     view.resize(200, 60);
-    view.mount(document.getElementById("terminal")!);
     return {
         write(bytes, parsed) {
             view.write(bytes);

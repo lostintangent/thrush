@@ -51,20 +51,21 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         await tab.waitForFunction(() => window.TerminalView);
     };
     const expect = (what: string, actual: unknown, expected: unknown) => found.expect(what, actual, expected);
-    const make = (name: string, element: string, fits: boolean) =>
+    const make = (name: string, element: string, fits: boolean, autoFocus?: boolean) =>
         tab.evaluate(
-            ([name, element, fits]) => {
+            ([name, element, fits, autoFocus]) => {
                 const decoder = new TextDecoder();
                 const record = { sent: [] as string[], fits: [] as [number, number][] };
                 const view = new window.TerminalView({
+                    element: document.getElementById(element)!,
                     onInput: (bytes) => record.sent.push(decoder.decode(bytes)),
                     ...(fits ? { onFit: (columns: number, rows: number) => record.fits.push([columns, rows]) } : {}),
                     blinksCursor: false,
+                    autoFocus,
                 });
                 window.views[name] = { view, ...record };
-                view.mount(document.getElementById(element)!);
             },
-            [name, element, fits] as const,
+            [name, element, fits, autoFocus] as const,
         );
     const write = (text: string, name = "main") =>
         tab.evaluate(([name, text]) => window.views[name]!.view.write(new TextEncoder().encode(text)), [
@@ -228,14 +229,22 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         const second = await fit();
         await resize(second);
 
-        // A view without onFit resizes its terminal itself, and a reset view looks as a new one does.
+        // A view without onFit resizes its terminal itself, and a reset view looks as a new one does. A view made with
+        // autoFocus takes focus from the one that had it.
         await write("\x1b[1mhello\r\n");
-        await make("fresh", "fresh", false);
+        await make("fresh", "fresh", false, true);
+        expect(
+            "making a view with autoFocus",
+            [
+                await sent(),
+                await tab.evaluate(() => document.getElementById("fresh")!.contains(document.activeElement)),
+            ],
+            ["\x1b[O", true],
+        );
         await settled();
         await write(size, "fresh");
         expect("the grid a view fits itself", await sent("fresh"), `\x1b[${second[1]};${second[0]}R`);
         await tab.click("#other");
-        expect("focusing another element before the reset", await sent(), "\x1b[O");
         await tab.evaluate(() => window.views.main!.view.reset());
         await write(`\x1b[6n${size}`);
         expect("the cursor and grid after the reset", await sent(), `\x1b[1;1R\x1b[${second[1]};${second[0]}R`);
@@ -604,8 +613,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         await load(resting);
         const follows = await resting.evaluate(
             async ([text, more]) => {
-                const view = new window.TerminalView({ onInput() {} });
-                view.mount(document.getElementById("first")!);
+                const view = new window.TerminalView({ element: document.getElementById("first")!, onInput() {} });
                 const scroller = document.querySelector("#first > div > div")!;
                 const drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
                 const rest = (top: number) => {
@@ -642,13 +650,13 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             const drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
             let grid = [0, 0];
             const view = new window.TerminalView({
+                element: document.getElementById("first")!,
                 onInput() {},
                 onFit(columns, rows) {
                     grid = [columns, rows];
                     view.resize(columns, rows);
                 },
             });
-            view.mount(document.getElementById("first")!);
             await document.fonts.ready;
             await drawn();
             const [columns, rows] = grid as [number, number];
@@ -682,7 +690,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             const sheet = new CSSStyleSheet();
             sheet.replaceSync("#first * { scrollbar-width: auto } #first ::-webkit-scrollbar { width: 15px }");
             document.adoptedStyleSheets.push(sheet);
-            new window.TerminalView({ onInput() {}, blinksCursor: false }).mount(document.getElementById("first")!);
+            new window.TerminalView({ element: document.getElementById("first")!, onInput() {}, blinksCursor: false });
             await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         });
         const onPage = async (background: string) => {
@@ -704,11 +712,11 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             const decoder = new TextDecoder();
             const sent: string[] = [];
             const view = new window.TerminalView({
+                element: document.getElementById("first")!,
                 onInput: (bytes) => sent.push(decoder.decode(bytes)),
                 blinksCursor: false,
             });
             window.views.main = { view, sent, fits: [] };
-            view.mount(document.getElementById("first")!);
             view.write(new TextEncoder().encode("hello world\x1b[H\x1b[?2004h"));
             window.copied = "";
             document.addEventListener("copy", (event) => (window.copied = event.clipboardData!.getData("text/plain")));
@@ -765,12 +773,12 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
                 const decoder = new TextDecoder();
                 const record = { sent: [] as string[], fits: [] as [number, number][] };
                 const view = new window.TerminalView({
+                    element: document.getElementById("first")!,
                     onInput: (bytes) => record.sent.push(decoder.decode(bytes)),
                     onFit: (columns, rows) => record.fits.push([columns, rows]),
                     showsKeyRow,
                 });
                 window.views.main = { view, ...record };
-                view.mount(document.getElementById("first")!);
             }, showsKeyRow);
         await touchView();
         const touchFit = async () => {
@@ -888,8 +896,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         });
         await load(lost);
         const madeNone = await lost.evaluate(() => {
-            const view = new window.TerminalView({ onInput() {} });
-            view.mount(document.getElementById("second")!);
+            const view = new window.TerminalView({ element: document.getElementById("second")!, onInput() {} });
             view.write(new TextEncoder().encode("hello"));
             view.dispose();
             return window.lose !== undefined;
@@ -899,9 +906,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             const text = new TextEncoder().encode("\x1b[?25lhello");
             try {
                 for (const id of ["second", "fresh"]) {
-                    const view = new window.TerminalView({ onInput() {} });
-                    view.mount(document.getElementById(id)!);
-                    view.write(text);
+                    new window.TerminalView({ element: document.getElementById(id)!, onInput() {} }).write(text);
                 }
             } catch (error) {
                 return String(error);
@@ -930,11 +935,11 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             const fits = await scaled.evaluate(
                 () =>
                     new Promise((done) => {
-                        const view = new window.TerminalView({
+                        new window.TerminalView({
+                            element: document.getElementById("first")!,
                             onInput() {},
                             onFit: (columns, rows) => done([columns, rows]),
                         });
-                        view.mount(document.getElementById("first")!);
                     }),
             );
             expect("the grid in a page whose scale isn't its device pixels'", fits, first);

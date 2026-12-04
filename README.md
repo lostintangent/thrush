@@ -198,7 +198,7 @@ terminal.dispose();
 
 ## Show a terminal in a web page
 
-The same package draws a terminal in a browser with WebGL2. A `TerminalView` from `thrush` fills the element it's mounted in, and its module fetches `thrush.wasm` and `session.wasm` from beside it, so serve the package's files together. Without a theme, it follows the system's light and dark appearance. For your own colors, edit a copy of `TerminalTheme.dark` or `.light`, such as `{ ...TerminalTheme.dark, cursor: "#0a84ff" }`, and pass it as `theme`. The view draws outside the page's styles, so give it resolved colors, as `getComputedStyle` returns them, rather than a `var()`. It draws with the system's monospaced font unless you pass `fontFamily`, since Thrush ships no font. On Apple's systems ⌘C and ⌘V copy and paste. Elsewhere Control-Shift-C and Control-Shift-V do, as in other terminals there, so Control-C and Control-V reach the program. On a touch screen, it floats iPhone's key row of Esc, Ctrl, Tab and the arrows above the keyboard, and fits the grid above it.
+The same package draws a terminal in a browser with WebGL2. A `TerminalView` from `thrush` fills the element it's given, and its module fetches `thrush.wasm` and `session.wasm` from beside it, so serve the package's files together. Without a theme, it follows the system's light and dark appearance. For your own colors, edit a copy of `TerminalTheme.dark` or `.light`, such as `{ ...TerminalTheme.dark, cursor: "#0a84ff" }`, and pass it as `theme`. The view draws outside the page's styles, so give it resolved colors, as `getComputedStyle` returns them, rather than a `var()`. It draws with the system's monospaced font unless you pass `fontFamily`, since Thrush ships no font. On Apple's systems ⌘C and ⌘V copy and paste. Elsewhere Control-Shift-C and Control-Shift-V do, as in other terminals there, so Control-C and Control-V reach the program. On a touch screen, it floats iPhone's key row of Esc, Ctrl, Tab and the arrows above the keyboard, and fits the grid above it.
 
 For a shell on a server that speaks [the terminal protocol](docs/protocol.md), give the view a `TerminalSession`. Like a native session, it opens the shell at the grid that fits the view, reconnects and resumes, holds what a person types until the shell can take it, and gives the shell up to another client until a key takes it back.
 
@@ -212,13 +212,14 @@ const session = new TerminalSession({
     id: "shell-1",
     onStatus: (status) => render(status), // "connected", "disconnected", "full" or "closed"
 });
-const view = new TerminalView({ session });
-view.mount(document.getElementById("terminal")!);
+// autoFocus takes the keyboard as the view is made, as a page's autofocus does.
+const view = new TerminalView({ element: document.getElementById("terminal")!, session, autoFocus: true });
 
-// A session shows in one view at a time, so keep one view per session and move it with mount. Disposing the view
-// lets go of the socket, and the server keeps the shell for a while. Closing the session ends the shell.
+// A session shows in one view at a time, so keep one view per session and move it with mount. The view keeps its
+// session, so an app can keep only the view. Disposing the view lets go of the socket, and the server keeps the shell
+// for a while. Closing the session ends the shell.
 view.dispose();
-session.close();
+view.session?.close();
 ```
 
 For any other program, write its output to the view and send the program the view's input.
@@ -227,14 +228,13 @@ For any other program, write its output to the view and send the program the vie
 import { TerminalView } from "thrush";
 
 const view = new TerminalView({
+    element: document.getElementById("terminal")!,
     // Send what a person types and pastes, and the terminal's replies to the shell's queries, to the shell.
     onInput: (bytes) => shell.write(bytes),
     // Ask the shell's server to resize its PTY to the grid that fits the view. The first call comes once the
-    // mounted view is laid out, so start the shell then to open it at that size. Without onFit, the view
-    // resizes itself.
+    // element is laid out, so start the shell then to open it at that size. Without onFit, the view resizes itself.
     onFit: (columns, rows) => shell.resize(columns, rows),
 });
-view.mount(document.getElementById("terminal")!);
 shell.onOutput = (bytes) => view.write(bytes);
 // Resize the view when the server answers, in order with the output the shell draws for the new grid.
 shell.onResize = (columns, rows) => view.resize(columns, rows);

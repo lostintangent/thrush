@@ -120,6 +120,10 @@ export const TerminalTheme: { readonly dark: Readonly<TerminalTheme>; readonly l
     Object.freeze({ dark: builtIn(1), light: builtIn(0) });
 
 export interface TerminalViewOptions {
+    /** The element the view fills, which it shows in as it's made. `mount` moves it to another. */
+    element: HTMLElement;
+    /** Whether the view takes keyboard focus as it's made, as a page's `autofocus` does. It doesn't by default. */
+    autoFocus?: boolean;
     /**
      * The shell the view shows, on a protocol server. The session writes the shell's output to the view, sends its
      * input to the shell and keeps the two the same size, so the view takes no `onInput` or `onFit`, and its `write`,
@@ -133,8 +137,8 @@ export interface TerminalViewOptions {
      */
     onInput?(bytes: Uint8Array<ArrayBuffer>): void;
     /**
-     * Without a session, receives the grid that fits the view's element, once it's mounted and whenever that grid
-     * changes. The first comes after `mount` returns, when the element is laid out, so start the program then to
+     * Without a session, receives the grid that fits the view's element, once it's laid out and whenever that grid
+     * changes. The first comes after the view is made, when the element is laid out, so start the program then to
      * open it at that grid. Resize the program's PTY to it, then the view with `resize` where the program's output
      * takes the new grid. Without it, the view resizes itself at once.
      */
@@ -155,7 +159,7 @@ export interface TerminalViewOptions {
 }
 
 /**
- * A terminal and the view that shows it, which fills the element it's mounted in. Show a session in it, or write the
+ * A terminal and the view that shows it, which fills the element it's given. Show a session in it, or write the
  * program's output to it and send its input to the program.
  */
 export class TerminalView {
@@ -239,6 +243,7 @@ export class TerminalView {
     #gliding = 0;
 
     constructor(options: TerminalViewOptions) {
+        if (!(options.element instanceof HTMLElement)) throw new TypeError("A view takes the element it fills.");
         const driver = options.session && drivers.get(options.session);
         if (driver && (options.onInput || options.onFit)) {
             throw new TypeError("A view that shows a session takes no onInput or onFit.");
@@ -481,9 +486,11 @@ export class TerminalView {
             this.#renderer.remeasure();
             this.#layout();
         });
+        options.element.append(element);
+        if (options.autoFocus) this.focus();
     }
 
-    /** Shows the view in `element`, which it fills, or moves it there from the element it was in. */
+    /** Moves the view to `element`, which it fills, keeping its terminal and focus. */
     mount(element: HTMLElement) {
         this.#live();
         // Chrome blurs the textarea as it leaves its old element, and the view keeps its focus instead.
@@ -539,6 +546,11 @@ export class TerminalView {
             character = [...key].length === 1;
         if (!character && !keys.includes(key)) throw new TypeError(`${key} isn't a key the view sends.`);
         if (!this.#sendKey(key, modifiers(event), !!(ctrlKey || altKey)) && character) this.#text(key, false);
+    }
+
+    /** The session the view shows, or undefined for a view an app writes to. It stays after the view is disposed. */
+    get session(): TerminalSession | undefined {
+        return this.#options.session;
     }
 
     get theme(): TerminalTheme | undefined {

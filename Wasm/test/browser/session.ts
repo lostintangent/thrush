@@ -14,13 +14,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, Page } from "playwright-core";
 import { TerminalHost, type TerminalHostOptions } from "../../out/package/core.js";
-import type { TerminalSession, TerminalSessionStatus } from "../../src/index.ts";
+import type { TerminalSession, TerminalSessionStatus, TerminalView } from "../../src/index.ts";
 import { Findings } from "./failures.ts";
 
 declare global {
     interface Window {
         TerminalSession: typeof TerminalSession;
         session: TerminalSession;
+        /** The view that shows the page's session. */
+        view: TerminalView;
         /**
          * What the page did, "socket" as it made a WebSocket, "context" as a view asked for WebGL and "draw" as a view
          * cleared its canvas to draw.
@@ -164,8 +166,8 @@ export async function checkSession(browser: Browser, server: URL): Promise<Findi
                     }
                 };
                 window.session = new window.TerminalSession({ url, id });
-                const view = new window.TerminalView({ session: window.session, blinksCursor: false });
-                view.mount(document.getElementById("first")!);
+                const element = document.getElementById("first")!;
+                window.view = new window.TerminalView({ element, session: window.session, blinksCursor: false });
             },
             { id: shellID, url },
         );
@@ -260,7 +262,13 @@ export async function checkSession(browser: Browser, server: URL): Promise<Findi
         await first.mouse.click(x + 2, y + height / 2);
         await status(first, "connected");
         await status(second, "disconnected");
-        await first.evaluate(() => window.session.close());
+        // An app that keeps only the view closes its session through it, after disposing it too.
+        const closed = await first.evaluate(() => {
+            window.view.dispose();
+            window.view.session?.close();
+            return window.view.session === window.session;
+        });
+        expect("the session of a disposed view", closed, true);
         await until("The shell ending", () => shell().ended);
 
         // A second session finds the one-shell host full. It keeps its spinner and connects once the first closes.
