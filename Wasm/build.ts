@@ -34,10 +34,12 @@ for (const product of Object.keys(products)) {
 }
 rmSync("out", { recursive: true, force: true });
 mkdirSync("out/package", { recursive: true });
-// A browser skips the debug, producers and target features sections, so the modules leave them out.
+// A browser skips the debug, producers and target features sections, so the modules leave them out. The linker
+// starts the data at 4096 and puts the stack above it, so nothing lives below 1024, and wasm-opt may fold the constant
+// in each address, such as a field's offset, into its load or store.
 const features = ["bulk-memory", "sign-ext", "mutable-globals", "nontrapping-float-to-int", "simd"];
 for (const [product, output] of Object.entries(products)) {
-    await $`wasm-opt -Oz --strip-debug --strip-producers --strip-target-features \
+    await $`wasm-opt -Oz --low-memory-unused --strip-debug --strip-producers --strip-target-features \
         ${features.map((feature) => `--enable-${feature}`)} .build/wasm/release/${product}.wasm -o ${output}`;
 }
 
