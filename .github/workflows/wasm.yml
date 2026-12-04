@@ -116,7 +116,22 @@ jobs:
           path: ~/Library/Caches/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
       - name: Compare the browser view with the Mac view in Chromium and WebKit
-        run: scripts/test-browsers.sh
+        run: |
+          echo "BROWSERS_STARTED=$(date '+%Y-%m-%d %H:%M:%S')" >> "$GITHUB_ENV"
+          scripts/test-browsers.sh
+      # WebKit's GPU process logs why it fails to make a context or drops one, which a page only sees as a lost
+      # context. Its errors and faults and the web content process's go in the job log, and everything WebKit's
+      # processes logged goes beside the frames.
+      - name: Keep what WebKit's processes logged
+        if: failure() && env.BROWSERS_STARTED != ''
+        run: |
+          mkdir -p .build/browser/webkit
+          log show --start "$BROWSERS_STARTED" --style compact --info \
+            --predicate 'process BEGINSWITH "com.apple.WebKit" OR process == "Playwright"' \
+            > .build/browser/webkit/webkit-processes.log || true
+          errors=$(grep -E ' (E|Fa) +com\.apple\.WebKit\.(GPU|WebContent)' .build/browser/webkit/webkit-processes.log || true)
+          [[ -n "$errors" ]] || errors="WebKit's GPU and web content processes logged no errors."
+          echo "$errors" | tail -n 80
       - name: Save the frames that differ
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
