@@ -61,6 +61,8 @@ private extension CanvasView {
             metalView.draw(in: metalView)
             return metalView.submissionCount > drawn
         }
+        // The view draws no more while three frames are in flight, so the next check starts with none.
+        try await waitFor("the terminal's frames to finish") { metalView.inFlight == 0 }
     }
 
     /// A shell with history whose cursor waits on the grid's last row.
@@ -308,7 +310,9 @@ private extension CanvasView {
         state.host.metalView.display(state.terminal)
         state.host.metalView.layer.removeAllAnimations()
         CATransaction.flush()
-        try await waitFor("the restored frame") { state.host.metalView.snapshot?.size == state.tall }
+        try await waitFor("the restored frame") {
+            state.host.metalView.snapshot?.size == state.tall && state.host.metalView.snapshot?.rows[0].text == "Restored"
+        }
         #expect(state.host.metalView.snapshot?.size == state.tall)
         #expect(state.host.metalView.snapshot?.rows[0].text == "Restored")
     }
