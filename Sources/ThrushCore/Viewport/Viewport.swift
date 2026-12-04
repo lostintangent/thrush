@@ -111,7 +111,7 @@ package struct Viewport {
     /// The first drawn row, in absolute rows.
     package var top: Int { historyCount - offset }
     /// How many rows the drawing takes from its first: each that crosses the canvas less its padding.
-    var reach: Int { GridMetrics.rows(part: part, clip: max(0, height - 2 * padding), rowHeight: rowHeight).upperBound }
+    var reach: Int { metrics?.rows(part: part, height: height).upperBound ?? 0 }
     /// The whole rows that fit a canvas `height` pixels tall less its padding.
     private func rows(fitting height: Int) -> Int { max(1, (height - 2 * padding) / rowHeight) }
 
