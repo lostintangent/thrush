@@ -55,7 +55,7 @@ fetch_codex() {
 }
 
 case "$platform $test" in
-    "mac window-lifecycle") run=(python3 -B Tests/E2E/mac/window-lifecycle.py --sample-server) ;;
+    "mac window-lifecycle") run=(python3 -B Tests/E2E/mac/window-lifecycle.py) ;;
     "mac links") run=(python3 -B Tests/E2E/mac/ui-test.py "$test") ;;
     "mac benchmark") run=(scripts/benchmark-app.sh mac) ;;
     "iphone interactions") run=(python3 -B Tests/E2E/iphone/interactions.py) ;;

@@ -151,20 +151,6 @@ def capture(pid, path):
     subprocess.run(["xcrun", "swift", HERE / "mac/window-screenshot.swift", str(pid), path], check=True, timeout=60)
 
 
-def build_cover(scratch):
-    """Builds a second app whose window can cover or take the focus from the terminal's."""
-    cover = scratch / "Thrush Cover.app"
-    contents = cover / "Contents"
-    (contents / "MacOS").mkdir(parents=True)
-    with (contents / "Info.plist").open("wb") as f:
-        plistlib.dump(dict(CFBundleIdentifier="app.thrush.lifecycle-cover", CFBundleName="Thrush Cover",
-                           CFBundleExecutable="Cover", CFBundlePackageType="APPL"), f)
-    subprocess.run(["xcrun", "swiftc", "-parse-as-library", HERE / "mac/cover-window.swift",
-                    "-o", contents / "MacOS/Cover"], check=True)
-    subprocess.run(["codesign", "--force", "--sign", "-", cover], check=True)
-    return cover
-
-
 # The first line of an XCTest assertion, a Swift Testing issue, a compiler error or a Swift trap.
 # A hosted simulator's boot also logs a harmless "Data Migration Failed", so the patterns stay narrow.
 FAILURE = re.compile(r"^.*(?::\d+: error: |recorded an issue|Fatal error: ).*$", re.M)
