@@ -8,7 +8,7 @@ Thrush is a single emulator core, written in Swift with zero dependencies, that 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/thrush-dark.png">
-  <img src="docs/images/thrush-light.png" alt="Thrush running Codex in a Mac window and Vim on an iPhone with the software keyboard and its Esc, Ctrl, Tab and arrow key row">
+  <img src="docs/images/thrush-light.png" alt="Thrush running GitHub Copilot in a Mac window, btop in Chrome, and Vim on an iPhone with the software keyboard and its Esc, Ctrl, Tab and arrow key row">
 </picture>
 
 > Thrush was originally built for [Toy Box](https://github.com/lostintangent/toy-box), where it powers the web, macOS and iOS apps, as well as the server-side replay for all three clients.
