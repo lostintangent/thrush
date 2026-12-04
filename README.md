@@ -118,23 +118,15 @@ A `TerminalHost` serves `TerminalSession`s, native or in a browser, over [the te
 import { TerminalHost } from "thrush/core";
 
 // The host makes a terminal for each shell. Start the shell's program in a PTY for it, here Bun's, and write what
-// the PTY reads to the terminal. node-pty works too, with `encoding: null` for its output's bytes.
+// the PTY reads to the terminal. node-pty works too, with `encoding: null` for bytes and its `kill` as `close`.
 const host = new TerminalHost((terminal) => {
     const pty = Bun.spawn([process.env.SHELL ?? "/bin/bash", "-l"], {
         env: { ...process.env, TERM: "xterm-256color" },
         terminal: { cols: terminal.columns, rows: terminal.rows, data: (_, bytes) => terminal.write(bytes) },
     });
     pty.exited.then(() => terminal.close());
-    // The host writes what clients type to the PTY, resizes it and closes it.
-    return {
-        write: (bytes) => pty.terminal!.write(bytes),
-        resize: ({ columns, rows }) => pty.terminal!.resize(columns, rows),
-        // A hang-up, since an interactive shell ignores SIGTERM.
-        close: () => {
-            pty.kill("SIGHUP");
-            return pty.exited;
-        },
-    };
+    // The host writes what clients type to the PTY, resizes it and closes it, which hangs up the shell.
+    return pty.terminal!;
 });
 
 Bun.serve({

@@ -57,12 +57,8 @@ const options: TerminalHostOptions = {
                 record.input += input.decode(bytes, { stream: true });
                 pty.terminal!.write(bytes);
             },
-            resize: ({ columns, rows }) => pty.terminal!.resize(columns, rows),
-            close: () => {
-                // A hang-up, since an interactive Bash ignores the default SIGTERM. Bash passes it on to its jobs.
-                pty.kill("SIGHUP");
-                return pty.exited;
-            },
+            resize: (columns, rows) => pty.terminal!.resize(columns, rows),
+            close: () => pty.terminal!.close(),
         };
     },
 };

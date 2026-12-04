@@ -88,7 +88,7 @@ const options: TerminalHostOptions = {
         programs.push(program);
         return {
             write: (bytes) => program.written.push(decode(bytes)),
-            resize: ({ columns, rows }) => program.sizes.push(`${columns}x${rows}`),
+            resize: (columns, rows) => program.sizes.push(`${columns}x${rows}`),
             close: async () => void (program.closed = true),
         };
     },

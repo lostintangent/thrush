@@ -13,7 +13,7 @@ type Size = { columns: number; rows: number };
 /** The PTY an app starts a shell's program in. */
 type PTY = {
     write(bytes: Uint8Array): unknown;
-    resize(size: Size): unknown;
+    resize(columns: number, rows: number): unknown;
     /** Ends the program, as closing its PTY does. The host waits for a promise it returns when it's disposed. */
     close(): unknown;
 };
@@ -247,7 +247,7 @@ export class TerminalHost {
                 if (!shell) break;
                 shell.terminal.resize(y, z);
                 Object.assign(shell.size, { columns: y, rows: z });
-                use(shell, (pty) => pty.resize({ columns: y, rows: z }));
+                use(shell, (pty) => pty.resize(y, z));
                 break;
             case 4: {
                 // write
