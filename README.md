@@ -73,7 +73,7 @@ TerminalView(session)
 
 ### Connect over WebSocket
 
-The session opens a WebSocket at the server's `socket` path each time it attaches, and your server speaks the [Thrush terminal protocol](docs/protocol.md). Give each shell a stable ID, such as a UUID the app saves, so a reconnect or a relaunch comes back to the same shell. Pass your own `urlSession:` for the server's cookies, headers, proxy or certificate trust. [The sample's window](examples/swiftui/Sources/Sample/ShellWindow.swift)
+The session opens a WebSocket at `url` each time it attaches, and your server speaks the [Thrush terminal protocol](docs/protocol.md). Give each shell a stable ID, such as a UUID the app saves, so a reconnect or a relaunch comes back to the same shell. Pass your own `urlSession:` for the server's cookies, headers, proxy or certificate trust. [The sample's window](examples/swiftui/Sources/Sample/ShellWindow.swift)
 
 ### Bring your own transport
 
