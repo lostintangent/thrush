@@ -74,12 +74,14 @@ jobs:
         run: |
           if [ -n "$TAG" ]; then export VERSION="${TAG#v}"; fi
           scripts/test-wasm.sh
+      # One name for the whole run, so rerunning only a failed later job finds the package. A full rerun replaces it.
       - name: Save the package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: thrush-wasm-${{ github.run_id }}-${{ github.run_attempt }}
+          name: thrush-wasm-${{ github.run_id }}
           path: Wasm/out/thrush-wasm.tgz
           if-no-files-found: error
+          overwrite: true
 
   browsers:
     name: Browser view
@@ -94,7 +96,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: thrush-wasm-${{ github.run_id }}-${{ github.run_attempt }}
+          name: thrush-wasm-${{ github.run_id }}
           path: Wasm/out
       - name: Unpack the package, so the browsers draw with the module it ships
         run: tar -xzf Wasm/out/thrush-wasm.tgz -C Wasm/out
@@ -134,7 +136,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: thrush-wasm-${{ github.run_id }}-${{ github.run_attempt }}
+          name: thrush-wasm-${{ github.run_id }}
       - name: Attach the package to the release
         env:
           GH_TOKEN: ${{ github.token }}
