@@ -29,6 +29,8 @@ declare global {
         /** What lost the page's first WebGL context as it was made, and when the page heard it was lost. */
         lose: WEBGL_lose_context;
         contextLost: Promise<void>;
+        /** The view the page made last. */
+        last: TerminalView;
         /** What the page's Content Security Policy would have refused, by directive. */
         refused: string[];
     }
@@ -940,6 +942,34 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         );
         expect("a view made while WebGL is lost, once it's restored", [made, looksMade], ["made", true]);
         await lost.close();
+
+        // A disposed view shrinks its canvas to a pixel before it loses the context, since WebKit keeps a lost
+        // context's drawing buffer until it collects the canvas. A view made after 20 others are disposed draws what
+        // the first did.
+        const many = await browser.newPage({ deviceScaleFactor: 2 });
+        await load(many);
+        const show = () =>
+            many.evaluate(async () => {
+                await document.fonts.ready;
+                window.last = new window.TerminalView({ element: document.getElementById("second")!, onInput() {} });
+                window.last.write(new TextEncoder().encode("\x1b[?25lhello"));
+                await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+            });
+        await show();
+        const shown = await many.locator("#second").screenshot();
+        const sizes = new Set<string>();
+        for (let index = 0; index < 20; index++) {
+            const size = await many.evaluate(() => {
+                const canvas = document.querySelector<HTMLCanvasElement>("#second canvas")!;
+                window.last.dispose();
+                return `${canvas.width}×${canvas.height}`;
+            });
+            sizes.add(size);
+            await show();
+        }
+        const drawsFirst = (await many.locator("#second").screenshot()).equals(shown);
+        expect("disposed views' canvases, and a view made after them", [[...sizes], drawsFirst], [["1×1"], true]);
+        await many.close();
 
         if (browser.browserType().name() === "chromium") {
             // Chromium draws at 2× whatever scale a page emulates, and a view fits the grid it fits at 2×.

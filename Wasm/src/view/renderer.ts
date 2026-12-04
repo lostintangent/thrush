@@ -289,11 +289,14 @@ export class Renderer {
 
     /**
      * Removes the atlas's canvas from the document and loses the context, if it set one up. The renderer draws nothing
-     * afterward.
+     * afterward. WebKit keeps a lost context's drawing buffer until it collects the canvas, so the canvas shrinks to a
+     * pixel first, which frees the buffer at once.
      */
     dispose() {
-        this.gpu?.atlas.dispose();
-        this.gpu?.gl.getExtension("WEBGL_lose_context")?.loseContext();
+        if (!this.gpu) return;
+        this.gpu.atlas.dispose();
+        this.canvas.width = this.canvas.height = 1;
+        this.gpu.gl.getExtension("WEBGL_lose_context")?.loseContext();
     }
 }
 
