@@ -33,6 +33,7 @@ package actor SessionActor {
     /// Connects the session to its shell, over a WebSocket or the app's own transport, and reports what happens as
     /// ``SessionState`` events. Each transport runs on its session's actor.
     protocol Transport: AnyObject {
+        /// Connects for `attachment`. An `exit` connection only ends the shell, once it opens.
         func connect(attachment: Int, at size: Terminal.Size, exit: Bool, in session: isolated SessionActor)
         /// Lets go of the connection. Returns the work that finishes letting go, if any remains.
         func disconnect(in session: isolated SessionActor) -> Task<Void, Error>?

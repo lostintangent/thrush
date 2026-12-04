@@ -59,7 +59,6 @@ interface State {
 
 const enum Event {
     attach,
-    end,
     binary,
     resize,
     exit,
@@ -143,8 +142,7 @@ export class TerminalHost {
             return { message() {}, close() {} };
         }
         this.#connections.set(a, { socket, sent: 0 });
-        if (query.get("exit") === "1") this.#handle(Event.end, a, 0, 0, 0, undefined, id);
-        else this.#handle(Event.attach, a, 0, columns, rows, undefined, id);
+        this.#handle(Event.attach, a, 0, columns, rows, undefined, id);
         return {
             message: (data) => {
                 if (!this.#connections.has(a)) return;

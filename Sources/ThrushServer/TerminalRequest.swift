@@ -6,8 +6,6 @@ import ThrushProtocol
 struct TerminalRequest {
     let id: String
     let size: Terminal.Size
-    /// Whether the socket asks to end the shell without starting one.
-    let exit: Bool
 
     init?(_ header: String, port: NWEndpoint.Port) {
         var lines = header.components(separatedBy: "\r\n").makeIterator()
@@ -35,7 +33,6 @@ struct TerminalRequest {
               let columns = Int(query["cols"] ?? ""), let rows = Int(query["rows"] ?? "") else { return nil }
         self.id = id
         size = .clamped(columns: columns, rows: rows)
-        exit = query["exit"] == "1"
     }
 }
 

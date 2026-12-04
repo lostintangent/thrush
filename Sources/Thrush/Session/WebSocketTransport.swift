@@ -5,8 +5,8 @@ import ThrushProtocol
 /// Connects a session to a protocol server over a WebSocket on its session actor. It opens a socket for each
 /// attachment, turns each message into an event and writes the session's input and controls in order.
 final class WebSocketTransport: SessionActor.Transport {
-    /// Opens a socket at a grid. `exit` asks the server to end the shell without starting one.
-    typealias Factory = @Sendable (Terminal.Size, _ exit: Bool) throws -> URLSessionWebSocketTask
+    /// Opens a socket at a grid.
+    typealias Factory = @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask
 
     private struct ServerControl: Decodable {
         enum Kind: String, Decodable { case ready, resize, exit }
@@ -28,13 +28,14 @@ final class WebSocketTransport: SessionActor.Transport {
 
     deinit { socket?.cancel(with: .goingAway, reason: nil) }
 
-    func connect(attachment: Int, at size: Terminal.Size, exit: Bool, in session: isolated SessionActor) {
+    /// A socket that only ends the shell attaches as usual, and the session sends exit once it opens.
+    func connect(attachment: Int, at size: Terminal.Size, exit _: Bool, in session: isolated SessionActor) {
         session.socketAttempts += 1
         self.attachment = attachment
         number = session.socketAttempts
         exiting = false
         let next: URLSessionWebSocketTask
-        do { next = try makeSocket(size, exit) } catch {
+        do { next = try makeSocket(size) } catch {
             session.handle(.dropped(attachment: attachment, code: 1006))
             return
         }
@@ -158,7 +159,7 @@ extension SessionActor {
     nonisolated package init(size: Terminal.Size?, palette: Terminal.Palette = .default,
                              sleepForRetry: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
                              makeSocket: @escaping @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask) async {
-        self.init(transport: WebSocketTransport { size, _ in try makeSocket(size) }, size: size, palette: palette,
+        self.init(transport: WebSocketTransport(makeSocket: makeSocket), size: size, palette: palette,
                   sleepForRetry: sleepForRetry, observer: nil)
         guard let size else { return }
         await handle(.fit(size))

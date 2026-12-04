@@ -19,30 +19,28 @@ func start(orphanWindow: Int32, limit: Int32) {
 /// | Event | x | y | z | w |
 /// | --- | --- | --- | --- | --- |
 /// | 0 attach | attachment | shell | columns | rows |
-/// | 1 end | attachment | shell | | |
-/// | 2 binary | attachment | | | |
-/// | 3 resize | attachment | columns | rows | |
-/// | 4 exit | attachment | | | |
-/// | 5 malformed | attachment | | | |
-/// | 6 detach | attachment | | | |
-/// | 7 drained | attachment | | | |
-/// | 8 output | shell | queued bytes | | |
-/// | 9 finished | shell | | | |
-/// | 10 expire | shell | timer | | |
+/// | 1 binary | attachment | | | |
+/// | 2 resize | attachment | columns | rows | |
+/// | 3 exit | attachment | | | |
+/// | 4 malformed | attachment | | | |
+/// | 5 detach | attachment | | | |
+/// | 6 drained | attachment | | | |
+/// | 7 output | shell | queued bytes | | |
+/// | 8 finished | shell | | | |
+/// | 9 expire | shell | timer | | |
 @_expose(wasm, "handle")
 func handle(event: Int32, x: Int32, y: Int32, z: Int32, w: Int32) {
     let (x, y, z, w) = (Int(x), Int(y), Int(z), Int(w))
     let event: HostState<Int>.Event = switch event {
     case 0: .attach(x, y, .init(columns: z, rows: w))
-    case 1: .end(x, y)
-    case 2: .binary(x)
-    case 3: .resize(x, .init(columns: y, rows: z))
-    case 4: .exit(x)
-    case 5: .malformed(x)
-    case 6: .detach(x)
-    case 7: .drained(x)
-    case 8: .output(x, queued: y)
-    case 9: .finished(x)
+    case 1: .binary(x)
+    case 2: .resize(x, .init(columns: y, rows: z))
+    case 3: .exit(x)
+    case 4: .malformed(x)
+    case 5: .detach(x)
+    case 6: .drained(x)
+    case 7: .output(x, queued: y)
+    case 8: .finished(x)
     default: .expire(x, timer: y)
     }
     state.handle(event) { action in

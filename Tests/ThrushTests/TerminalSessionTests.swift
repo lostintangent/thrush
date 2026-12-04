@@ -168,8 +168,8 @@ import ThrushCore
 
 @Test func aSessionOpensTheAppsURLWithOnlyItsShellAndGridAdded() throws {
     let size = Terminal.Size(columns: 45, rows: 30)
-    func socket(_ url: String, exit: Bool = false) -> String? {
-        TerminalSession.socketURL(URL(string: url)!, id: "shell", size: size, exit: exit)?.absoluteString
+    func socket(_ url: String) -> String? {
+        TerminalSession.socketURL(URL(string: url)!, id: "shell", size: size)?.absoluteString
     }
     let attach = "id=shell&cols=45&rows=30"
     #expect(socket("http://127.0.0.1:9138") == "ws://127.0.0.1:9138/?" + attach)
@@ -178,7 +178,6 @@ import ThrushCore
     #expect(socket("wss://example.test/terminal/") == "wss://example.test/terminal/?" + attach)
     #expect(socket("WSS://example.test/socket?service=terminal&token=x%2By#top")
         == "wss://example.test/socket?service=terminal&token=x%2By&" + attach)
-    #expect(socket("http://127.0.0.1:9138/a", exit: true) == "ws://127.0.0.1:9138/a?" + attach + "&exit=1")
     #expect(socket("ftp://example.test") == nil)
     #expect(socket("http:/socket") == nil)
 

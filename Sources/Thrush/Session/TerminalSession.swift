@@ -50,16 +50,16 @@ import UIKit
         precondition(Self.socketURL(url, id: id, size: Terminal.Size(columns: 80, rows: 24)) != nil,
                      "A terminal socket's URL needs a host and an http, https, ws or wss scheme, not \(url)")
         self.init { observer in
-            SessionActor(observer: observer, sleepForRetry: { try await Task.sleep(for: $0) }) { size, exit in
-                urlSession.webSocketTask(with: TerminalSession.socketURL(url, id: id, size: size, exit: exit)!)
+            SessionActor(observer: observer, sleepForRetry: { try await Task.sleep(for: $0) }) { size in
+                urlSession.webSocketTask(with: TerminalSession.socketURL(url, id: id, size: size)!)
             }
         }
     }
 
     /// The URL a shell's socket opens, or nil when the app's URL can't reach a socket.
     /// The ID escapes every character but the unreserved ones, so a server reads it intact
-    /// whether it decodes a `+` in a query as a plus or as a space. An `exit` socket ends the shell without starting one.
-    nonisolated package static func socketURL(_ url: URL, id: String, size: Terminal.Size, exit: Bool = false) -> URL? {
+    /// whether it decodes a `+` in a query as a plus or as a space.
+    nonisolated package static func socketURL(_ url: URL, id: String, size: Terminal.Size) -> URL? {
         let schemes = ["http": "ws", "ws": "ws", "https": "wss", "wss": "wss"]
         let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
         guard var socket = URLComponents(url: url, resolvingAgainstBaseURL: true), socket.host != nil,
@@ -69,7 +69,6 @@ import UIKit
         socket.fragment = nil
         if socket.percentEncodedPath.isEmpty { socket.percentEncodedPath = "/" }
         var query = "id=\(id)&cols=\(size.columns)&rows=\(size.rows)"
-        if exit { query += "&exit=1" }
         if let own = socket.percentEncodedQuery, !own.isEmpty { query = own + "&" + query }
         socket.percentEncodedQuery = query
         return socket.url
@@ -79,7 +78,7 @@ import UIKit
     convenience init(sleepForRetry: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
                      makeSocket: @escaping @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask) {
         self.init { observer in
-            SessionActor(observer: observer, sleepForRetry: sleepForRetry) { size, _ in try makeSocket(size) }
+            SessionActor(observer: observer, sleepForRetry: sleepForRetry, makeSocket: makeSocket)
         }
     }
 

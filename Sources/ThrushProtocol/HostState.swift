@@ -9,8 +9,6 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
     package enum Event: Sendable {
         /// A socket asks for the shell `ID` at a size.
         case attach(Int, ID, Terminal.Size)
-        /// A socket asks to end the shell `ID`, without starting one.
-        case end(Int, ID)
         /// A binary message, which the driver keeps until an action says what to do with it.
         case binary(Int)
         case resize(Int, Terminal.Size)
@@ -102,15 +100,12 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
                     }
                     // 4001 tells the socket every shell has a client, so it tries again later.
                     guard let idlest else { return perform(.close(a, code: 4001)) }
-                    end(idlest, kill: true, announce: false, perform)
+                    end(idlest, perform)
                 }
                 shells.append(Shell(id: id, attachment: a))
                 perform(.spawn(id, size))
                 perform(.ready(a, resumed: false))
             }
-        case .end(let a, let id):
-            if let i = index(of: id) { end(i, kill: true, announce: true, perform) }
-            perform(.close(a, code: 1000))
         case .binary(let a):
             if let i = owner(a) { perform(.forward(shells[i].id)) }
         case .resize(let a, let size):
@@ -120,7 +115,7 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
             // The answer keeps its place in the output, even while the socket misses live output.
             perform(.answer(a, size))
         case .exit(let a):
-            if let i = owner(a) { end(i, kill: true, announce: false, perform) }
+            if let i = owner(a) { end(i, perform) }
         case .malformed(let a):
             perform(.close(a, code: 1002))
         case .detach(let a):
@@ -148,10 +143,10 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
             // With no socket hearing the output, the shell hears its terminal's reply instead.
             perform(.write(id, reply: true))
         case .finished(let id):
-            if let i = index(of: id) { end(i, kill: false, announce: true, perform) }
+            if let i = index(of: id) { end(i, finished: true, perform) }
         case .expire(let id, let timer):
             guard let i = index(of: id), shells[i].timer == timer, shells[i].attachment == nil else { return }
-            guard shells[i].stirred else { return end(i, kill: true, announce: false, perform) }
+            guard shells[i].stirred else { return end(i, perform) }
             // A shell that wrote output during the window gets another, until a whole window passes quietly.
             shells[i].stirred = false
             shells[i].timer += 1
@@ -176,13 +171,12 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
         perform(.replay(a, shells[i].id))
     }
 
-    /// Forgets a shell. A socket still attached hears exit when `announce`, caught up first so it shows the final
-    /// screen, and then closes. The shell is killed last, unless its program already ended, so its terminal is there
-    /// for the replay.
-    private mutating func end(_ i: Int, kill: Bool, announce: Bool, _ perform: (Action) -> Void) {
+    /// Forgets a shell, and closes a socket still attached. When its program `finished` by itself, the socket hears
+    /// exit first, caught up so it shows the final screen. Otherwise the shell is killed last.
+    private mutating func end(_ i: Int, finished: Bool = false, _ perform: (Action) -> Void) {
         let shell = shells.remove(at: i)
         if let a = shell.attachment {
-            if announce {
+            if finished {
                 if shell.behind {
                     perform(.ready(a, resumed: true))
                     perform(.replay(a, shell.id))
@@ -191,6 +185,6 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
             }
             perform(.close(a, code: 1000))
         }
-        if kill { perform(.kill(shell.id)) }
+        if !finished { perform(.kill(shell.id)) }
     }
 }

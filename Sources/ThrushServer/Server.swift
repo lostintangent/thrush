@@ -138,7 +138,7 @@ private final class Server: @unchecked Sendable {
             case .ready:
                 guard let request = Upgrade.take(socket.endpoint) else { socket.cancel(); return }
                 connection.request = request
-                handle(request.exit ? .end(a, request.id) : .attach(a, request.id, request.size))
+                handle(.attach(a, request.id, request.size))
                 read(a, connection)
             case .failed: socket.cancel(); disconnect(a)
             case .cancelled: disconnect(a)

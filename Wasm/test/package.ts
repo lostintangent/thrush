@@ -94,7 +94,7 @@ const options: TerminalHostOptions = {
     },
 };
 const host = new TerminalHost(options);
-const url = (id: string, exit = "") => `/terminal?id=${id}&cols=40&rows=10${exit}`;
+const url = (id: string) => `/terminal?id=${id}&cols=40&rows=10`;
 const check = (what: string, actual: unknown, expected: unknown) => {
     if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${what}: ${JSON.stringify(actual)}`);
 };
@@ -140,9 +140,9 @@ const fourth = socket();
 host.attach(fourth, "/terminal?cols=40&rows=10");
 check("A request without an ID", fourth.closed, 1008);
 const fifth = socket();
-host.attach(fifth, url("one", "&exit=1"));
+host.attach(fifth, url("one")).message('{"type":"exit"}');
 await settle();
-check("Ending a shell", [shell!.killed, fifth.sent, fifth.closed], [true, [], 1000]);
+check("Ending a shell", [shell!.killed, fifth.closed], [true, 1000]);
 
 // A socket that queues too much misses output, and catches up with a replay once it sends what it queued.
 const slow = socket();

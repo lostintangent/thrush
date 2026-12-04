@@ -57,8 +57,8 @@ package struct SessionState: Sendable {
     package enum Action: Equatable, Sendable {
         /// Opens a socket at `size` for attachment `attachment`.
         case connect(attachment: Int, Terminal.Size)
-        /// Opens a socket that asks the server to end the shell without starting one. It carries a size too, so a
-        /// server that predates the request attaches as usual and the exit control ends the shell.
+        /// Opens a socket only to end the shell. It attaches at `size` as usual, and the exit control ends the shell once
+        /// it opens. An app's transport has no shell to come back to, so it ends without opening.
         case exitShell(attachment: Int, Terminal.Size)
         /// Closes the current socket.
         case disconnect

@@ -23,8 +23,6 @@ If the WebSocket closes without an `exit` message, its attachment to the shell e
 
 A server that has every shell it allows open, each with a socket, closes a new socket with code 4001. The client keeps trying with its usual backoff, tells its app the server is full, and connects once a shell lets go. Both closes carry a reason a person can read in a browser's developer tools, "Another client took the shell" for 4000 and "The server is full" for 4001. A client acts on the code alone.
 
-To end a shell without starting one, as when an app closes a session that has no socket, add `exit=1` to the query. A server that has the shell ends it, and a socket attached to it gets `exit` and closes with 1000. Either way the server closes the asking socket with 1000 and never starts a shell for it. A server that predates `exit=1` attaches as usual, so the client also sends the exit control once the socket opens.
-
 On a resumed attachment, wait for the binary replay before sending a resize held during the handshake. Send held keystrokes once, using the input modes restored by the replay. This includes the first keystroke used to reclaim a displaced shell. A tap to reclaim sends no terminal input. If the replay leaves mode 2031 set, send the current dark or light appearance report once, since another client may have reported a different one while this one was away.
 
 A fresh ready on reattach starts a different shell on the same session. Keep the previous shell’s normal screen in history, discard its alternate screen and any held input, and reset the modes and title. The new shell starts at row one and accepts input immediately. The session stays connected. A later replay describes the current shell and keeps the history that previous shells left.

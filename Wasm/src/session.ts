@@ -110,7 +110,7 @@ export class Driver {
     #phase = Status.idle;
     /** The view that shows the session. */
     view: View | undefined;
-    readonly #socketURL: (columns: number, rows: number, exit: boolean) => string;
+    readonly #socketURL: (columns: number, rows: number) => string;
     readonly #onStatus: TerminalSessionOptions["onStatus"];
     #state: State | undefined;
     /** Events and the bytes they carry, in order, until the state can take them. */
@@ -133,8 +133,8 @@ export class Driver {
         socket.hash = "";
         const query = socket.search.length > 1 ? `${socket.search.slice(1)}&` : "";
         const shell = `id=${encodeURIComponent(id)}`;
-        this.#socketURL = (columns, rows, exit) => {
-            socket.search = `${query}${shell}&cols=${columns}&rows=${rows}${exit ? "&exit=1" : ""}`;
+        this.#socketURL = (columns, rows) => {
+            socket.search = `${query}${shell}&cols=${columns}&rows=${rows}`;
             return socket.href;
         };
         this.#onStatus = onStatus;
@@ -210,8 +210,8 @@ export class Driver {
         const view = this.view;
         switch (action) {
             case 0: // connect
-            case 1: // exitShell
-                this.#connect(x, this.#socketURL(y, z, action === 1));
+            case 1: // exitShell, which attaches as usual and sends exit once the socket opens
+                this.#connect(x, this.#socketURL(y, z));
                 break;
             case 2: // disconnect
                 this.#disconnect();
