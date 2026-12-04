@@ -1,6 +1,7 @@
 // What a group of view or session checks finds. Each failed expectation names its check. An error that stops the rest
 // names the last check that ran and where in the check files it came from, and what the pages logged as errors, such
-// as WebKit's "WebGL: context lost.", explains a failure the checks can't see.
+// as WebKit's "WebGL: context lost.", explains a failure the checks can't see. The pages serve a strict Content
+// Security Policy, and anything it refuses fails the group, since the view must need nothing it refuses.
 
 import type { Page } from "playwright-core";
 
@@ -30,11 +31,13 @@ export class Findings {
         if (found !== wanted) this.failures.push(`${what}: ${found}, not ${wanted}`);
     }
 
-    /** Keeps the errors `page` logs and throws, and closes it at the deadline. */
+    /** Keeps the errors `page` logs and throws, fails what its policy refuses, and closes it at the deadline. */
     listen(page: Page) {
         this.#pages.push(page);
         page.on("console", (message) => {
-            if (message.type() === "error") this.logged.push(message.text());
+            if (message.type() !== "error") return;
+            this.logged.push(message.text());
+            if (message.text().startsWith("The page's policy refused")) this.failures.push(message.text());
         });
         page.on("pageerror", (error) => this.logged.push(error.message));
     }
