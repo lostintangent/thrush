@@ -61,7 +61,7 @@ func statusBarContrastsWithTheCanvasOnlyBeneathIt(host: StatusBarHost, dark: Boo
     }
     // The view publishes its scheme to SwiftUI on a turn after layout reports it.
     try await Task.sleep(for: .milliseconds(500))
-    let end = ContinuousClock.now.advanced(by: .seconds(2))
+    let end = ContinuousClock.now + hang
     while answering().preferredStatusBarStyle != expected {
         try #require(ContinuousClock.now < end, "\(answering()) answers \(answering().preferredStatusBarStyle.rawValue).")
         window.layoutIfNeeded()
@@ -94,7 +94,7 @@ func statusBarContrastsWithTheCanvasOnlyBeneathIt(host: StatusBarHost, dark: Boo
         }
         return nil
     }
-    let end = ContinuousClock.now.advanced(by: .seconds(5))
+    let end = ContinuousClock.now + hang
     while true {
         if let match = descendant(in: window) { return match }
         try #require(ContinuousClock.now < end, "\(V.self) must mount in the window.")

@@ -160,11 +160,7 @@ func aFadeKeepsItsRate() async throws {
     var terminal = Terminal(size: try #require(view.gridSize))
     _ = terminal.write("\u{1B}[5mfading\u{1B}[0m".utf8)
     view.display(terminal)
-    let deadline = ContinuousClock.now + .seconds(5)
-    while !view.framePacer.changing {
-        try #require(ContinuousClock.now < deadline, "No fade began")
-        try await Task.sleep(for: .milliseconds(5))
-    }
+    try await waitFor("a fade to begin") { view.framePacer.changing }
     // Samples the link through the fade. A busy main thread can hold a frame back, and the frame it retries takes
     // a tick at output's rate, but the fade's own steps don't.
     let drawn = view.submissionCount
@@ -236,12 +232,8 @@ func aFrameThatDrawsEndsTheRetry() async throws {
     return (view, window)
 }
 
-@MainActor private func waitForFrame(of view: TerminalMetalView, _ change: Comment) async throws {
+@MainActor private func waitForFrame(of view: TerminalMetalView, _ change: String) async throws {
     let drawn = view.submissionCount
-    let deadline = ContinuousClock.now + .seconds(5)
-    while view.submissionCount == drawn {
-        try #require(ContinuousClock.now < deadline, "\(change) drew no frame")
-        try await Task.sleep(for: .milliseconds(10))
-    }
+    try await waitFor("a frame of \(change)") { view.submissionCount > drawn }
 }
 #endif

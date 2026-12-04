@@ -1,4 +1,5 @@
 import Foundation
+import Testing
 @testable import Thrush
 #if os(macOS)
 import AppKit
@@ -19,10 +20,25 @@ import UIKit
     return window
 }
 
-/// Runs the main run loop until `done`, so an animation ends, for at most two seconds.
+/// How long a test waits for a state before it calls the wait a hang. A loaded Mac or simulator can hold a test
+/// process for tens of seconds, so a test fails when what it waits for never comes, never because it came late.
+let hang = Duration.seconds(60)
+
+/// Waits until `condition` holds, letting the main run loop and other tasks run between looks, and fails the test
+/// as a hang if it never does.
+@MainActor func waitFor(_ what: String, sourceLocation: SourceLocation = #_sourceLocation,
+                        until condition: () async throws -> Bool) async throws {
+    let end = ContinuousClock.now + hang
+    while try await !condition() {
+        try #require(ContinuousClock.now < end, "Never happened in \(hang): \(what)", sourceLocation: sourceLocation)
+        try await Task.sleep(for: .milliseconds(10))
+    }
+}
+
+/// Runs the main run loop until `done`, so an animation ends, or until a wait would count as a hang.
 @MainActor func waitUntil(_ done: () -> Bool) {
-    let deadline = Date(timeIntervalSinceNow: 2)
-    while !done(), Date() < deadline { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
+    let end = ContinuousClock.now + hang
+    while !done(), ContinuousClock.now < end { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
 }
 
 /// Gives the view a canvas `rows` rows tall, so a terminal with that many rows is the grid it measures and no resize

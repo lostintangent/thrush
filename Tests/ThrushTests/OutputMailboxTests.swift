@@ -54,11 +54,7 @@ import ThrushCore
 @MainActor @Test func replayAndSynchronizedOutputWaitForEarlierShellMessages() async throws {
     let peer = try ShellTestPeer()
     defer { peer.stop() }
-    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-    while peer.port == nil {
-        try #require(ContinuousClock.now < deadline)
-        try await Task.sleep(for: .milliseconds(10))
-    }
+    try await waitFor("the loopback peer to listen") { peer.port != nil }
     let port = try #require(peer.port)
     let url = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
     let sockets = URLSession(configuration: .ephemeral)
@@ -103,11 +99,7 @@ import ThrushCore
 @MainActor @Test func anEchoAfterAResizeAnswerKeepsItsOwnReceipt() async throws {
     let peer = try ShellTestPeer()
     defer { peer.stop() }
-    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-    while peer.port == nil {
-        try #require(ContinuousClock.now < deadline)
-        try await Task.sleep(for: .milliseconds(10))
-    }
+    try await waitFor("the loopback peer to listen") { peer.port != nil }
     let port = try #require(peer.port)
     let url = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
     let sockets = URLSession(configuration: .ephemeral)

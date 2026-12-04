@@ -57,12 +57,10 @@ private extension CanvasView {
     /// first frame waits for the renderer, which prepares on the main actor.
     func drawFrame() async throws {
         let drawn = metalView.submissionCount
-        let deadline = ContinuousClock.now + .seconds(5)
-        while metalView.submissionCount == drawn, ContinuousClock.now < deadline {
+        try await waitFor("the terminal's next frame") {
             metalView.draw(in: metalView)
-            try await Task.sleep(for: .milliseconds(10))
+            return metalView.submissionCount > drawn
         }
-        try #require(metalView.submissionCount > drawn, "The terminal drew no frame")
     }
 
     /// A shell with history whose cursor waits on the grid's last row.
@@ -310,7 +308,7 @@ private extension CanvasView {
         state.host.metalView.display(state.terminal)
         state.host.metalView.layer.removeAllAnimations()
         CATransaction.flush()
-        try await Task.sleep(for: .milliseconds(20))
+        try await waitFor("the restored frame") { state.host.metalView.snapshot?.size == state.tall }
         #expect(state.host.metalView.snapshot?.size == state.tall)
         #expect(state.host.metalView.snapshot?.rows[0].text == "Restored")
     }
@@ -319,7 +317,7 @@ private extension CanvasView {
     do {
         let state = try await startHeldLift(liftWait: .milliseconds(50))
         defer { state.host.window.isHidden = true }
-        try await Task.sleep(for: .milliseconds(150))
+        try await waitFor("the backstop to release the lift") { state.host.metalView.snapshot?.size == state.short }
         #expect(state.host.metalView.snapshot?.size == state.short)
         #expect(state.host.metalView.layer.animationKeys()?.contains(where: { $0.hasPrefix("transform") }) != true)
     }
@@ -382,10 +380,9 @@ private extension CanvasView {
         _ = state.terminal.write("\u{1b}[2;1H\u{1b}[2KFinal update".utf8)
         let drawn = metalView.submissionCount
         let presentTask = Task { await metalView.presentFinal(state.terminal.snapshot()) }
-        let deadline = ContinuousClock.now + .seconds(5)
-        while metalView.submissionCount == drawn, ContinuousClock.now < deadline {
+        try await waitFor("the final frame") {
             metalView.draw(in: metalView)
-            try await Task.sleep(for: .milliseconds(10))
+            return metalView.submissionCount > drawn
         }
         await presentTask.value
         #expect(metalView.snapshot?.size == state.short)
@@ -557,8 +554,7 @@ private extension CanvasView {
     host.resize(to: host.landscape)
     controller.finishHold()
     #expect(metalView.holdsGridGeometry)
-    try await Task.sleep(for: PhoneCanvasController.frameWait * 2)
-    #expect(!metalView.holdsGridGeometry)
+    try await waitFor("the hold to end with no resized frame") { !metalView.holdsGridGeometry }
     #expect(metalView.bounds.size == host.canvas.viewportSize)
 }
 
@@ -659,10 +655,7 @@ private extension CanvasView {
 
     /// Waits until the hold ends, which it can do on its own after the turn's duration or frameWait.
     func waitForTheHoldToEnd() async throws {
-        let deadline = ContinuousClock.now + PhoneCanvasController.frameWait * 3
-        while metalView.holdsGridGeometry, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        try await waitFor("the hold to end") { !metalView.holdsGridGeometry }
     }
 }
 

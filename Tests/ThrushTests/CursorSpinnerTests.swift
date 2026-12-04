@@ -132,8 +132,7 @@ import UIKit
     input.mouseDown(with: try mouse(.leftMouseDown, 5))
     #expect(reclaims == 0)
     input.mouseUp(with: try mouse(.leftMouseUp, 5))
-    let deadline = ContinuousClock.now + .seconds(3)
-    while reclaims == 0 && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+    try await waitFor("the click to reclaim the shell") { reclaims > 0 }
     #expect(reclaims == 1 && writes == 0)
     #expect(!view.tapDisplacedGrid())
 }

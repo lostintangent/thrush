@@ -7,14 +7,6 @@ import UIKit
 @testable import Thrush
 
 @MainActor @Test func iPhoneSceneInterruptionKeepsItsSocketUntilBackground() async throws {
-    func waitFor(_ label: String, _ condition: () async -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-        while !(await condition()) {
-            try #require(ContinuousClock.now < deadline, "Timed out waiting for \(label).")
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
-
     let peer = try ShellTestPeer()
     defer { peer.stop() }
     try await waitFor("the loopback peer") { (peer.port ?? 0) > 0 }
@@ -105,14 +97,6 @@ import UIKit
 
 // With the keyboard down the terminal takes no typing, so its cursor draws hollow and holds steady.
 @MainActor @Test func iPhoneCursorDrawsFocusedOnlyWhileTheTerminalTakesTyping() async throws {
-    func waitFor(_ label: String, _ condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while !condition() {
-            try #require(ContinuousClock.now < deadline, "Timed out waiting for \(label).")
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
-
     let session = TerminalSession(openTransport: { _ in ControlledTransport() })
     let metalView = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 550))
     metalView.prefersNonBlinkingCursor = false

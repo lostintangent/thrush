@@ -20,13 +20,6 @@ import Testing
 }
 
 @MainActor @Test func switchingSessionsReusesTheMetalViewAndRoutesNewInput() async throws {
-    func waitFor(_ reason: Comment, until condition: () async -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
-        while !(await condition()) {
-            try #require(ContinuousClock.now < deadline, reason)
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
     func mountedCanvas(in view: PlatformView) -> CanvasView? {
         if let canvas = view as? CanvasView { return canvas }
         return view.subviews.lazy.compactMap { mountedCanvas(in: $0) }.first

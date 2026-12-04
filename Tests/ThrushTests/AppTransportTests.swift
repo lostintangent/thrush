@@ -15,7 +15,7 @@ private struct Acknowledgement: Sendable {
 
     func wait() async throws {
         let timeout = Task {
-            try await Task.sleep(for: .seconds(5))
+            try await Task.sleep(for: hang)
             signalStream.continuation.yield(false)
             signalStream.continuation.finish()
         }
