@@ -215,11 +215,13 @@ const session = new TerminalSession({
 // autoFocus takes the keyboard as the view is made, as a page's autofocus does.
 const view = new TerminalView({ element: document.getElementById("terminal")!, session, autoFocus: true });
 
-// A session shows in one view at a time, so keep one view per session and move it with mount. The view keeps its
-// session, so an app can keep only the view. Disposing the view lets go of the socket, and the server keeps the shell
-// for a while. Closing the session ends the shell.
+// A session shows in one view at a time, so keep one view per session and move it with mount. To end the shell for
+// good, as a Close button does, close the view's session, and its status turns "closed".
+closeButton.onclick = () => view.session?.close();
+
+// Disposing the view is all the cleanup it needs. A shell with an ID waits for a while, so a new view with the same
+// ID comes back to it, and a shell without one ends.
 view.dispose();
-view.session?.close();
 ```
 
 For any other program, write its output to the view and send the program the view's input.
