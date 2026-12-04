@@ -185,8 +185,11 @@ export class TerminalView {
     readonly #chooser: Element;
     /** The modifier armed for the next key, Shift 1, Alt 2 or Control 4, or none. */
     #armed = 0;
-    /** The CSS pixels at the canvas's bottom that the key row and the keyboard below it cover. */
-    #inset = 0;
+    /**
+     * The CSS pixels of the view a person can't see while the key row shows: at its top, above a visual viewport the
+     * browser panned, and at its bottom, under the key row and the keyboard below it.
+     */
+    #inset = { top: 0, bottom: 0 };
     readonly #observer = new ResizeObserver((entries) => this.#resized(entries.at(-1)!));
     readonly #listening = new AbortController();
     readonly #renderer: Renderer;
@@ -643,12 +646,15 @@ export class TerminalView {
         if (!width || !height) return;
         if (this.#canvas.width !== width) this.#canvas.width = width;
         if (this.#canvas.height !== height) this.#canvas.height = height;
-        this.#inset = this.#covered();
+        // The grid fits the part of the view a person sees, and starts at its top.
+        const { top, bottom } = (this.#inset = this.#covered());
+        this.#scroller.style.top = this.#textarea.style.top = `${top}px`;
+        if (this.#spinner) this.#spinner.style.top = `${top}px`;
         const { columns, rows, rowHeight, advance } = this.#renderer.layout(
             width,
             height,
             scale,
-            Math.round(this.#inset * scale),
+            Math.round((top + bottom) * scale),
         );
         this.#rowHeight = rowHeight;
         this.#advance = advance;
@@ -720,7 +726,7 @@ export class TerminalView {
         spinner.setAttribute("role", "status");
         spinner.setAttribute("aria-label", this.#reached ? "Reconnecting" : "Connecting");
         spinner.style.cssText =
-            "position: absolute; left: 0; top: 0; pointer-events: none; " +
+            `position: absolute; left: 0; top: ${this.#inset.top}px; pointer-events: none; ` +
             "stroke: currentColor; stroke-width: 18; stroke-linecap: round";
         spinner.innerHTML = trail
             .map(
@@ -1166,8 +1172,9 @@ export class TerminalView {
     }
 
     /**
-     * Floats the key row over the part of the page the keyboard leaves, and fits the grid above it. Where that leaves
-     * the grid no line, as in landscape under a browser's bars, the row stays away and the keyboard covers the grid.
+     * Floats the key row over the part of the page the keyboard leaves, and fits the grid between its top and the row,
+     * even where the browser pans the page up to reveal the cursor. Where that leaves the grid no line, as in landscape
+     * under a browser's bars, the row stays away and the keyboard covers the grid.
      */
     #placeKeys() {
         const keyRow = this.#keyRow,
@@ -1178,25 +1185,30 @@ export class TerminalView {
                 height: `${height}px`,
                 transform: `translate(${offsetLeft}px, ${offsetTop}px)`,
             });
-            if (this.#covered() > this.#canvas.clientHeight - this.#rowHeight / this.#pixels.scale) {
+            const { top, bottom } = this.#covered();
+            if (top + bottom > this.#canvas.clientHeight - this.#rowHeight / this.#pixels.scale) {
                 this.#arm(0);
                 keyRow.hidden = true;
                 keyRow.togglePopover?.(false);
             }
         }
-        if (this.#covered() !== this.#inset) this.#layout();
+        const { top, bottom } = this.#covered();
+        if (top !== this.#inset.top || bottom !== this.#inset.bottom) this.#layout();
     }
 
     /**
-     * The CSS pixels at the canvas's bottom that the key row, and any keyboard below it, cover, or the keyboard alone
-     * where the row has no keys.
+     * The CSS pixels of the view a person can't see while the key row shows. The row spans the part of the page the
+     * keyboard leaves, so the view's top is hidden above the row's top, and its bottom under the row's keys, or under
+     * the keyboard alone where the row has no keys.
      */
-    #covered(): number {
+    #covered(): { top: number; bottom: number } {
         const keyRow = this.#keyRow,
             row = this.#row;
-        if (keyRow.hidden) return 0;
-        const top = row.isConnected ? row.getBoundingClientRect().top : keyRow.getBoundingClientRect().bottom;
-        return Math.max(0, this.#canvas.getBoundingClientRect().bottom - top);
+        if (keyRow.hidden) return { top: 0, bottom: 0 };
+        const view = this.#element.getBoundingClientRect(),
+            seen = keyRow.getBoundingClientRect(),
+            keys = row.isConnected ? row.getBoundingClientRect().top : seen.bottom;
+        return { top: Math.max(0, seen.top - view.top), bottom: Math.max(0, view.bottom - keys) };
     }
 
     /** Sends the `count` bytes of input the core left in its output buffer, and how to encode typed input again. */

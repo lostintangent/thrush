@@ -873,6 +873,19 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         bare.push([aboveRow[1]! < aboveKeyboard[1]!, aboveKeyboard[1]! < grid[1]!]);
         bare.push(await touch.getByRole("button", { name: "Esc" }).count());
         expect("the grid above a keyboard without the key row", bare, [grid, [true, true], 0]);
+
+        // A browser that pans the page to keep the cursor above a keyboard leaves the grid the rows a person sees,
+        // from the visual viewport's top, with the cursor's textarea on its cell.
+        const panned = await touch.evaluate(() => {
+            const canvas = document.querySelector("#first canvas")!,
+                textarea = document.querySelector("#first textarea")!,
+                cursor = () => textarea.getBoundingClientRect().top - canvas.getBoundingClientRect().top,
+                before = cursor();
+            Object.defineProperty(visualViewport, "offsetTop", { value: 60 });
+            visualViewport!.dispatchEvent(new Event("scroll"));
+            return [window.views.main!.fits.splice(0), canvas.getBoundingClientRect().top, cursor() - before];
+        });
+        expect("the grid in a page the browser panned", panned, [[], 60, 0]);
         await touch.close();
 
         // A view sets up WebGL as it first draws, so one disposed before that makes no context. One whose context is
