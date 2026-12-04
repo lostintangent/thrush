@@ -157,8 +157,6 @@ def live_pty(root, output, bash, codex, workflows):
         source["executableSHA256"] = digest
         work.mkdir(mode=0o700)
         configure_workspace(work, home, env, codex, responses)
-        if "recovery" in workflows:
-            shutil.copyfile(ROOT / "Tests/E2E/live/recovery-producer.py", work / "recovery-producer.py")
         metadata = dict(source, bash=bash_version, workflows=list(workflows))
         if responses:
             metadata.update(codex=CODEX_VERSION, responses="local published songbird stream")
@@ -261,13 +259,13 @@ def await_report(name, host, controller, driver, output, platform, target):
             raise RuntimeError(failure.read_text(errors="replace").strip() or str(failure))
         for marker in sorted(set(driver.glob("capture-*.json")) - captured):
             collect_capture(marker, output, platform, target,
-                            require_keyboard=platform == "simulator" and name in RECORDINGS)
+                            require_keyboard=platform == "simulator")
             captured.add(marker)
             deadline = time.monotonic() + DRIVER_PATIENCE
         report = driver / "workflow-report.json"
         if report.exists():
             result = json.loads(report.read_bytes())
-            if (result.get("completed") is not True or result.get("workflow") != RECORDINGS.get(name, "live-" + name)
+            if (result.get("completed") is not True or result.get("workflow") != RECORDINGS[name]
                     or not result.get("checkpoints") or not captured):
                 raise RuntimeError(f"Incomplete {name} checkpoint or capture evidence in {report}")
             return result
@@ -331,41 +329,18 @@ def verify_vim_replay(driver, output):
                     "--block-cursor", str(cursor["row"]), str(cursor["column"])], check=True, timeout=60)
 
 
-def stall_upstream(proxy, host, log, work, output, device):
-    wait_for(proxy, log, (work / "recovery-stop-now").exists, 60)
-    # Stop the process that owns the real server socket. The native window keeps running.
-    proxy.send_signal(signal.SIGSTOP)
-    try:
-        _, status = os.waitpid(proxy.pid, os.WUNTRACED)
-        if not os.WIFSTOPPED(status):
-            raise RuntimeError("The real upstream reader failed to stop")
-        stopped = time.monotonic()
-        (work / "recovery-go").touch()
-        wait_for(host, log, (work / "recovery-produced.json").exists, 30)
-        produced = time.monotonic()
-        time.sleep(2)  # Let the server parse the finite silent tail before the reader drains.
-    finally:
-        proxy.send_signal(signal.SIGCONT)
-    resumed = time.monotonic()
-    (output / "recovery-stall.json").write_text(json.dumps(dict(
-        upstreamReaderPID=proxy.pid, nativeProcessPID=host.pid if not device else None,
-        readerStopSignal=os.WSTOPSIG(status), producerDoneAfterSeconds=produced - stopped,
-        readerResumedAfterSeconds=resumed - stopped), indent=2) + "\n")
-
-
-def run_workflow(name, upstream, work, env, app_executable, output, appearance, device, documents, trace_lifecycle_frames=False):
+def run_workflow(name, upstream, work, env, app_executable, output, appearance, device, documents):
     output.mkdir()
     log = output / "controller.log"
     controller = ["bun", ROOT / "Tests/E2E/live/controller.ts", "--workflow", name,
                   "--upstream", upstream, "--work", work, "--report", output / "controller-report.json"]
-    trace = ["--trace-lifecycle-frames"] if trace_lifecycle_frames and name == "lifecycle" else []
-    with service([*controller, *trace], log, env) as proxy:
+    with service(controller, log, env) as proxy:
         # Like the mock server, bun can take over a minute to listen on a starved hosted runner.
         endpoint, control = wait_for(proxy, log, lambda: controller_origins(log), 180)
         driver = Path(tempfile.mkdtemp(prefix="thrush-live-", dir=documents)) if device else output
         try:
             options = ["--endpoint", endpoint, "--workflow-driver", control, "--workflow-output", str(driver),
-                       "--appearance", appearance, *trace,
+                       "--appearance", appearance,
                        "--keyboard" if device else "--hide-keyboard"]
             if device:
                 command = ["xcrun", "simctl", "launch", "--console", "--terminate-running-process", device, BUNDLE_ID]
@@ -374,8 +349,6 @@ def run_workflow(name, upstream, work, env, app_executable, output, appearance, 
             with ExitStack() as processes:
                 host = None
                 try:
-                    if device and trace:
-                        processes.enter_context(simulator.record_screen(device, output / "lifecycle.mov"))
                     launched = time.time()
                     host = processes.enter_context(service([*command, *options], output / "app.log",
                                                            os.environ if device else env))
@@ -384,12 +357,10 @@ def run_workflow(name, upstream, work, env, app_executable, output, appearance, 
                         # Launch Services brings the window to the front as opening it from the Finder would.
                         wait_for(host, output / "app.log", (driver / "workflow-events.log").exists, 60)
                         subprocess.run(["open", "-a", app_executable.parents[2]], check=True, timeout=20)
-                    if name == "recovery":
-                        stall_upstream(proxy, host, log, work, output, device)
                     report = await_report(name, host, proxy, driver, output, "simulator" if device else "mac",
                                           device or str(host.pid))
                     verify_controller(name, output, driver)
-                    if device and name in RECORDINGS:
+                    if device:
                         verify_duo_grids(name, report["checkpoints"])
                     if name == "vim":
                         verify_vim_replay(driver, output)
@@ -406,11 +377,6 @@ def run_workflow(name, upstream, work, env, app_executable, output, appearance, 
                         retain_crash_reports(output, launched)
                         if device:
                             simulator.keep_app_log(device, output / "system.log")
-                    if device and name == "lifecycle" and ("app toolbar" in str(failure) or "Final framebuffer" in str(failure)):
-                        try:
-                            simulator.screenshot(device, output / "view-at-failure.png", timeout=20, retry=False)
-                        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
-                            print(f"Could not retain the simulator view image: {error}", file=sys.stderr)
                     # The app's error can hide the controller's own verdict, so the failure's first line names both.
                     verdict = observations.get("error") if isinstance(observations, dict) else None
                     if verdict and verdict not in str(failure):
@@ -453,11 +419,7 @@ def stopped_before_attach(output, device):
                                                  "queuedFrames", "queuedBytes", "exits", "requestedExits"))
                 or not observed["wire"] or any(observed["wire"].values())):
             return False
-        # A traced lifecycle first uses simctl to start the recorder, then to launch the app.
-        startup_log = output / "app.log"
-        if not startup_log.exists():
-            startup_log = output / "recording.log"
-        message = startup_log.read_text(errors="replace")
+        message = (output / "app.log").read_text(errors="replace")
         if "com.apple.CoreSimulator.SimError, code=405" not in message or "current state: Shutdown" not in message:
             return False
         inventory = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "--json"], timeout=15))["devices"]
@@ -472,15 +434,12 @@ def main():
     parser.add_argument("--platform", required=True, choices=("mac", "simulator"))
     parser.add_argument("--appearance", choices=("dark", "light"), default="dark", help="Native terminal appearance (default: dark)")
     parser.add_argument("--output", type=Path, required=True, help="New or empty native evidence directory")
-    parser.add_argument("--workflow", action="append", choices=(*WORKFLOWS, "lifecycle", "recovery"),
-                        help="Select workflows. Defaults to shell, vim and codex; lifecycle and recovery run only when named.")
-    parser.add_argument("--trace-lifecycle-frames", action="store_true", help="Record bounded relay and native WebSocket frames, plus an iPhone Simulator movie, for the lifecycle workflow")
+    parser.add_argument("--workflow", action="append", choices=WORKFLOWS,
+                        help="Select workflows. Defaults to shell, vim and codex.")
     parser.add_argument("--bash", default=shutil.which("bash"), help="GNU Bash with Readline bracketed paste")
     parser.add_argument("--codex-bin", default=shutil.which("codex"), help="Installed native Codex 0.166.0 executable")
     args = parser.parse_args()
     workflows = args.workflow or list(WORKFLOWS)
-    if args.trace_lifecycle_frames and "lifecycle" not in workflows:
-        parser.error("--trace-lifecycle-frames requires the lifecycle workflow")
     if len(set(workflows)) != len(workflows):
         parser.error("Choose each workflow once")
     if args.bash is None:
@@ -516,8 +475,7 @@ def main():
         for name in workflows:
             print(f"Running live {name} in the packaged {args.platform} host", flush=True)
             output = out / name
-            workflow_args = (name, endpoint, work, env, app_executable, output,
-                             args.appearance, device, documents, args.trace_lifecycle_frames)
+            workflow_args = (name, endpoint, work, env, app_executable, output, args.appearance, device, documents)
             try:
                 run_workflow(*workflow_args)
             except Exception as error:

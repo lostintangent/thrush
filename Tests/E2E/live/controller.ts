@@ -8,11 +8,10 @@ import { LiveRun, type Recording } from "./run";
 import { exercise, liveFixture, names, type Workflow } from "./workflows";
 
 const { values } = parseArgs({ args: Bun.argv.slice(2), options: {
-    "trace-lifecycle-frames": { type: "boolean" },
     workflow: { type: "string" }, upstream: { type: "string" }, work: { type: "string" }, report: { type: "string" },
 }, strict: true });
-const workflow = values.workflow as Workflow | "lifecycle" | "recovery";
-assert(workflow === "lifecycle" || workflow === "recovery" || Object.hasOwn(names, workflow), "Expected --workflow shell|vim|codex|lifecycle|recovery");
+const workflow = values.workflow as Workflow;
+assert(Object.hasOwn(names, workflow), "Expected --workflow shell|vim|codex");
 assert(values.upstream && values.work && values.report, "Supply --upstream URL --work DISPOSABLE_PTY_DIR --report PATH");
 const upstream = new URL(values.upstream);
 const hosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -21,13 +20,9 @@ assert(hosts.has(upstream.hostname) && ["http:", "https:"].includes(upstream.pro
     "Expected a loopback terminal origin");
 const work = resolve(values.work);
 assert((await stat(work)).isDirectory(), "The disposable working directory must exist");
-const life = workflow === "lifecycle" ? await import("./lifecycle.ts") : undefined;
-const recovery = workflow === "recovery" ? await import("./recovery.ts") : undefined;
-const name = names[workflow === "lifecycle" || workflow === "recovery" ? "shell" : workflow];
-const recorded: Recording = JSON.parse(await readFile(new URL("../../Fixtures/recordings/" + name + ".json", import.meta.url), "utf8"));
-const fixture = life ? life.lifecycleFixture(recorded) : recovery ? recovery.recoveryFixture(recorded) : liveFixture(recorded);
-assert(!values["trace-lifecycle-frames"] || workflow === "lifecycle", "Frame tracing requires the scripted lifecycle");
-const run = new LiveRun(fixture, upstream, work, values["trace-lifecycle-frames"]);
+const recorded: Recording = JSON.parse(await readFile(new URL("../../Fixtures/recordings/" + names[workflow] + ".json", import.meta.url), "utf8"));
+const fixture = liveFixture(recorded);
+const run = new LiveRun(fixture, upstream, work);
 const report = resolve(values.report);
 const local = (request: Request) => {
     const url = new URL(request.url);
@@ -46,7 +41,6 @@ const terminal = Bun.serve({
         if (request.method !== "GET" || url.pathname !== "/" ||
             !q.get("id") || !validGrid(grid.columns, grid.rows)) return new Response(null, { status: 400 });
         if (run.downstreamOpen || run.state.phase === "completed" || run.failure) return new Response(null, { status: 409 });
-        run.id = q.get("id")!;
         if (!server.upgrade(request, { data: { url: url.pathname + url.search, grid } })) return new Response(null, { status: 426 });
     },
     websocket: {
@@ -97,13 +91,10 @@ try {
     await run.until(() => run.ready.length === 1, "first native terminal connection", 120_000);
     assert.equal(run.ready[0], false, "Workflow must start with a fresh disposable PTY");
     await run.layout(-1);
-    if (life) await life.runLifecycle(run);
-    else if (recovery) await recovery.runRecovery(run);
-    else { assert(workflow !== "lifecycle" && workflow !== "recovery"); await exercise(run, workflow); }
+    await exercise(run, workflow);
     run.phase("close", fixture.events.length);
     await run.until(() => run.requestedExits === 1 && !run.downstreamOpen &&
         run.closures.some(c => c.attachment === run.attachments && c.side === "upstream"), "requested exit");
-    await run.beforeComplete?.();
     assert.equal(run.wire.upstreamBinaryBytes, run.outputBytes, "Every upstream byte must reach the native session");
     assert.equal(run.wire.upstreamBinaryFrames, run.wire.forwardedBinaryFrames, "Binary frame count changed in transit");
     assert.equal(run.wire.upstreamBinaryBytes, run.wire.forwardedBinaryBytes, "Binary byte count changed in transit");

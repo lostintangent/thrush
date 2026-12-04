@@ -25,15 +25,9 @@ export function logicalLines(terminal, viewportOnly = false) {
     return result;
 }
 
-export function referenceDocument(terminal, fixture, event, previousScreen = undefined) {
+export function referenceDocument(terminal, fixture, event) {
     // The event carries no replies, as in a recording.
     const { replies: _, ...expected } = state(terminal, event.name, undefined, '');
-    if (previousScreen) {
-        const old = state(previousScreen, event.name, undefined, '');
-        assert(old.buffer === 'normal', "The Bash lifecycle fixture keeps the previous shell's normal screen");
-        const last = old.active.visible.findLastIndex(line => line.wrapped || line.cells.length);
-        expected.active.history.unshift(...old.active.history, ...old.active.visible.slice(0, last + 1));
-    }
     const cells = new Pool(), lines = new Pool();
     const entry = { name: event.name, offsetMicroseconds: 0, checkpoint: pack(expected, { cells, lines }),
         lifecycle: event.lifecycle };

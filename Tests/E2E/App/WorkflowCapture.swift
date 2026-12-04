@@ -65,7 +65,6 @@ struct WorkflowCapture: Encodable {
     let appearance: String
     let windowSize, gridInWindow: [CGFloat]
     let keyboard: Keyboard?
-    let closed: Bool
     let inkMask: [String]
     let selection: [Int]?
     let copiedText: String?
@@ -73,8 +72,7 @@ struct WorkflowCapture: Encodable {
     let overlays: [[CGFloat]]
 
     /// `snapshot` is the drawing in the layout's frame, which can show rows above and below the grid.
-    init(name: String, eventIndex: Int, view: TerminalMetalView, snapshot: Terminal.Snapshot, layout: Layout, copied: String?, closed: Bool = false) {
-        self.closed = closed
+    init(name: String, eventIndex: Int, view: TerminalMetalView, snapshot: Terminal.Snapshot, layout: Layout, copied: String?) {
         self.name = name
         self.eventIndex = eventIndex
         columns = snapshot.size.columns

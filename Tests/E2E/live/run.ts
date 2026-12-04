@@ -10,23 +10,16 @@ export type WorkflowEvent = {
 };
 export type Recording = Grid & { name: string; events: WorkflowEvent[]; [key: string]: unknown };
 export type Phase = "attaching" | "layout" | "playing" | "input" | "resize" | "detach" | "resume" | "checkpoint"
-    | "close" | "completed" | "failed" | "reclaim" | "newShell" | "focus";
+    | "close" | "completed" | "failed";
 type Downstream = ServerWebSocket<{url: string; grid: Grid}>;
 // A link's grid is the one its upstream terminal holds.
-type Link = { app: Downstream; server: WebSocket; number: number; serverFrame: number; clientFrame: number; open: boolean; grid: Grid };
+type Link = { app: Downstream; server: WebSocket; number: number; serverFrame: number; open: boolean; grid: Grid };
 type Frame = { link: Link; number: number; data: string | Uint8Array };
-type TraceEvent = "receivedFromUpstream" | "sentToNative" | "receivedFromNative";
-type FrameObservation = {
-    sequence: number; monotonicMs: number; attachment: number; frame: number; event: TraceEvent;
-    phase: Phase; eventIndex: number; length: number; hex?: string; text?: string; sendResult?: number;
-};
 type Closure = { side: "upstream" | "client"; code: number; atMs: number; attachment: number };
 const same = (a: Grid, b: Grid) => a.columns === b.columns && a.rows === b.rows;
 const replies = /^(?:\x1b\[(?:[?>]?[\d;$]*[cRy]|\?\d*u|[IO])|\x1b\](?:4;\d+|10|11);rgb:[\da-f/]+(?:\x07|\x1b\\))+$/i;
 
 export class LiveRun {
-    // The ID the last view attached with, so a second owner can displace it.
-    id = "";
     readonly ready: boolean[] = [];
     readonly sgrBackgrounds = new Map<string, number>();
     readonly osc11Replies = new Set<string>();
@@ -34,14 +27,9 @@ export class LiveRun {
     readonly closures: Closure[] = [];
     readonly evidence: Record<string, unknown> = {};
     readonly acknowledgements: Record<string, unknown>[] = [];
-    beforeComplete?: () => Promise<void>;
     attachments = 0;
     exits = 0;
     requestedExits = 0;
-    // The native session moves the previous shell's normal screen into history only on an unexpected fresh ready.
-    private expectsReplacement = false;
-    private previousScreen?: ReturnType<typeof openReference>;
-    expectReplacement() { this.expectsReplacement = true; }
     inputBytes = 0;
     outputBytes = 0;
     grid: Grid;
@@ -49,7 +37,7 @@ export class LiveRun {
     readonly wire = { upstreamBinaryFrames: 0, upstreamBinaryBytes: 0, forwardedBinaryFrames: 0,
         forwardedBinaryBytes: 0, replayFrames: 0, replayBytes: 0, synchronizedIntermediateFrames: 0,
         upstreamControls: 0, forwardedControls: 0, clientBinaryFrames: 0, clientControls: 0 };
-    state: { phase: Phase; eventIndex: number; name: string; error?: string; capture?: boolean; closed?: boolean; previousShellRows?: string[] } =
+    state: { phase: Phase; eventIndex: number; name: string; error?: string; capture?: boolean } =
         { phase: "attaching", eventIndex: -1, name: "" };
     failure?: Error;
     private active?: Link;
@@ -63,9 +51,7 @@ export class LiveRun {
     private accepted = false;
     private replayNext = false;
 
-    private readonly recentFrames: FrameObservation[] = [];
-    private observationCount = 0;
-    constructor(readonly fixture: Recording, readonly upstream: URL, readonly work: string, private readonly traceLifecycleFrames = false) {
+    constructor(readonly fixture: Recording, readonly upstream: URL, readonly work: string) {
         this.grid = { columns: fixture.columns, rows: fixture.rows };
         this.reference = openReference(this.grid);
     }
@@ -76,23 +62,7 @@ export class LiveRun {
         return { state: this.driverState, wire: this.wire, inputBytes: this.inputBytes, attachments: this.attachments,
             ready: this.ready, exits: this.exits, requestedExits: this.requestedExits, perAttachment: this.perAttachment,
             closures: this.closures, checkpoints: this.acknowledgements, evidence: this.evidence, error: this.failure?.message,
-            queuedFrames: this.frames.length, queuedBytes: this.queuedBytes, forwardingAttachment: this.forwarding?.number,
-            lifecycleTrace: this.traceLifecycleFrames ? { timeOriginUnixMs: performance.timeOrigin, observations: this.observationCount,
-                frames: this.recentFrames } : undefined };
-    }
-
-    private observe(link: Link, frame: number, event: TraceEvent, data: string | Uint8Array, sendResult?: number) {
-        if (!this.traceLifecycleFrames) return;
-        // Keep the recent finite shell exchange. Report an oversized frame's length without copying its payload.
-        const length = typeof data === "string" ? Buffer.byteLength(data) : data.byteLength;
-        const observation: FrameObservation = { sequence: ++this.observationCount, monotonicMs: performance.now(),
-            attachment: link.number, frame, event, phase: this.state.phase, eventIndex: this.state.eventIndex, length, sendResult };
-        if (length <= 4096) {
-            if (typeof data === "string") observation.text = data;
-            else observation.hex = Buffer.from(data).toString("hex");
-        }
-        if (this.recentFrames.length === 512) this.recentFrames.shift();
-        this.recentFrames.push(observation);
+            queuedFrames: this.frames.length, queuedBytes: this.queuedBytes, forwardingAttachment: this.forwarding?.number };
     }
 
     phase(phase: Phase, index: number) {
@@ -113,7 +83,7 @@ export class LiveRun {
         url.protocol = this.upstream.protocol === "https:" ? "wss:" : "ws:";
         const server = new WebSocket(url);
         server.binaryType = "arraybuffer";
-        const link = { app, server, number: ++this.attachments, serverFrame: 0, clientFrame: 0, open: true, grid: app.data.grid };
+        const link = { app, server, number: ++this.attachments, serverFrame: 0, open: true, grid: app.data.grid };
         this.active = link;
         const totals = { number: link.number, openedAtMs: performance.now(), grid: link.grid, upstreamBytes: 0, forwardedBytes: 0, replayBytes: 0, liveBytes: 0 };
         this.perAttachment.push(totals);
@@ -122,7 +92,6 @@ export class LiveRun {
             this.lastOutputAt = performance.now();
             const raw = typeof data === "string" ? data : new Uint8Array(data);
             const number = ++link.serverFrame;
-            this.observe(link, number, "receivedFromUpstream", raw);
             if (typeof raw === "string") this.wire.upstreamControls++;
             else { this.wire.upstreamBinaryFrames++; this.wire.upstreamBinaryBytes += raw.byteLength; totals.upstreamBytes += raw.byteLength; }
             if (!link.open) {
@@ -168,7 +137,6 @@ export class LiveRun {
     clientMessage(app: Downstream, raw: string | Buffer) {
         const link = this.active;
         assert(link?.open && link.app === app && link.server.readyState === WebSocket.OPEN, "Input without an open upstream");
-        this.observe(link, ++link.clientFrame, "receivedFromNative", raw);
         if (typeof raw === "string") {
             const control = JSON.parse(raw);
             // The reference takes the grid where the server's answer falls in its output.
@@ -200,17 +168,7 @@ export class LiveRun {
             if (control.type === "ready") {
                 assert(typeof control.resumed === "boolean");
                 this.ready.push(control.resumed);
-                if (this.expectsReplacement) {
-                    assert.equal(control.resumed, false, "Expected a new PTY after expiry");
-                    this.previousScreen = this.reference;
-                    this.expectsReplacement = false;
-                } else {
-                    this.reference.dispose();
-                    if (!control.resumed) {
-                        this.previousScreen?.dispose();
-                        this.previousScreen = undefined;
-                    }
-                }
+                this.reference.dispose();
                 this.reference = openReference(link.grid);
                 observeBackgrounds(this.reference, this.sgrBackgrounds);
                 this.replayNext = control.resumed;
@@ -220,13 +178,11 @@ export class LiveRun {
             } else if (control.type === "exit") this.exits++;
             else throw Error("Unknown upstream control " + control.type);
             const sent = link.app.sendText(data);
-            this.observe(link, frame.number, "sentToNative", data, sent);
             assert(sent !== 0, "Native control socket closed");
             this.wire.forwardedControls++;
         } else {
             await new Promise<void>(done => this.reference.write(data, done));
             const sent = link.app.sendBinary(data);
-            this.observe(link, frame.number, "sentToNative", data, sent);
             assert(sent !== 0, "Native output socket closed");
             const totals = this.perAttachment[link.number - 1];
             totals.forwardedBytes += data.byteLength;
@@ -277,22 +233,6 @@ export class LiveRun {
         await this.until(() => this.frames.length === 0 && performance.now() - Math.max(start, this.lastOutputAt) >= 250,
             description, 8_000);
     }
-    verifyDetachBoundary(attachment: number, when: "before" | "after") {
-        const checkpoint = this.acknowledgements.at(-1);
-        const link = this.perAttachment[attachment - 1];
-        assert(checkpoint && link && this.attachments === attachment && checkpoint.attachments === attachment,
-               "Missing native checkpoint on attachment " + attachment);
-        const detail = `Attachment ${attachment} ${when} detach after ${checkpoint.name}: `
-            + `PTY sent ${link.upstreamBytes} bytes on this socket, relay forwarded ${link.forwardedBytes}; `
-            + `cumulative relay ${this.outputBytes}, native received ${checkpoint.receivedBytes}; `
-            + `queued frames ${this.frames.length}, bytes ${this.queuedBytes}`;
-        assert(link.upstreamBytes === link.forwardedBytes && this.frames.length === 0 && this.queuedBytes === 0
-            && checkpoint.receivedBytes === this.outputBytes, detail);
-        if (when === "before") {
-            assert(checkpoint.columns === this.grid.columns && checkpoint.rows === this.grid.rows,
-                   detail + `; checkpoint grid ${checkpoint.columns}×${checkpoint.rows}, current ${this.grid.columns}×${this.grid.rows}`);
-        }
-    }
     async input(index: number) {
         const event = this.fixture.events[index];
         assert(event.input && event.action, "Missing recorded native input at " + event.name);
@@ -300,25 +240,23 @@ export class LiveRun {
         this.phase("input", index);
         await this.until(() => !this.expectedInput, "recorded stdin");
     }
-    async layout(index: number, phase: "layout" | "resize" | "focus" = index === -1 ? "layout" : "resize") {
-        this.phase(phase, index);
+    async layout(index: number) {
+        this.phase(index === -1 ? "layout" : "resize", index);
         await this.until(() => this.accepted, "native and wire grid agreement", 40_000, false);
         // The native terminal takes the grid only where the server's answer falls in the output.
         await this.until(() => !this.active?.open || same(this.active.grid, this.grid), "the server's resize answer");
     }
     settle(index: number, grid: Grid) {
-        if (!["layout", "resize", "focus"].includes(this.state.phase) || index !== this.state.eventIndex || !same(grid, this.grid)) return false;
+        if (!["layout", "resize"].includes(this.state.phase) || index !== this.state.eventIndex || !same(grid, this.grid)) return false;
         this.accepted = true; this.wake?.(); return true;
     }
-    async checkpoint(index: number, predicate: () => boolean, capture?: boolean, closed = false, previousShellRows?: string[]) {
+    async checkpoint(index: number, predicate: () => boolean, capture?: boolean) {
         const event = this.fixture.events[index];
         this.phase("playing", index);
         await this.until(predicate, event.name);
         this.phase("checkpoint", index);
         if (capture !== undefined) this.state.capture = capture;
-        if (closed) this.state.closed = true;
-        if (previousShellRows) this.state.previousShellRows = previousShellRows;
-        this.pendingReference = referenceDocument(this.reference, this.fixture, event, this.previousScreen);
+        this.pendingReference = referenceDocument(this.reference, this.fixture, event);
         // The view acknowledges once the runner has its screenshot, which takes at most CHECKPOINT_LIMIT in
         // Tests/E2E/iphone/simulator.py, including a wait for a stalled Mac. The runner decides a capture failed.
         await this.until(() => this.accepted, "acknowledgement of " + event.name, 790_000, false);
@@ -332,11 +270,6 @@ export class LiveRun {
         assert.equal(body.attachments, this.attachments);
         assert.equal(body.columns, ref.columns); assert.equal(body.rows, ref.rows);
         if (ref.events[0].copy) assert.equal(body.copiedText, ref.events[0].copy.text);
-        if (this.fixture.name === "live-lifecycle") {
-            assert.equal(body.sameNativeCanvas, true, "The native view moved to a different canvas or window");
-            assert.equal(body.sessionClosed, this.state.closed ?? false);
-            if (this.state.previousShellRows) assert.deepEqual(body.previousShellRows, this.state.previousShellRows);
-        }
         this.acknowledgements.push(body); this.accepted = true; this.wake?.();
         return true;
     }

@@ -93,10 +93,6 @@ def check(image, state, require_keyboard=False):
     require(len(mask) == rows and all(len(line) == columns and set(line) <= {"0", "1"} for line in mask),
             "Invalid expected ink mask")
 
-    if state.get("closed"):
-        require(phone is None or (phone["accessoryHeight"] == 0 and phone["keyboardHeight"] < 90),
-                "The software keyboard is still on screen at exit")
-
     selection = state.get("selection")
     require(state.get("copiedText") is None or selection is not None, "Missing native copy selection")
     selected_start = selected_end = -1

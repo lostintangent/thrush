@@ -29,7 +29,6 @@ struct E2EOptions {
     let appearance: Appearance
     let keyboard: Bool
     let runsWorkflowDriver: Bool
-    let frameTraceURL: URL?
 
     init(_ arguments: [String] = CommandLine.arguments) {
         func value(after key: String) -> String? {
@@ -38,8 +37,6 @@ struct E2EOptions {
             return arguments[index + 1]
         }
         runsWorkflowDriver = value(after: "--workflow-driver") != nil && value(after: "--workflow-output") != nil
-        frameTraceURL = runsWorkflowDriver && arguments.contains("--trace-lifecycle-frames")
-            ? value(after: "--workflow-output").map { URL(fileURLWithPath: $0).appending(path: "native-wire.jsonl") } : nil
         let testName = value(after: "--test")
         test = testName.flatMap(Test.init(rawValue:)) ?? .shell
         // A test alone plays from the mock server on the sample's default port.
@@ -78,8 +75,6 @@ final class E2EHost: ObservableObject {
     private(set) var hasUsableSession = false
     var onReady: ((Bool) -> Void)?
     var onFirstUsable: (() -> Void)?
-    private let trace: WorkflowFrameTrace?
-    private var nextShellTrace: (any WebSocketFrameTrace)?
     #if os(macOS)
     /// Opens the terminal's window scene again once it has closed.
     var openWindow: (() -> Void)?
@@ -98,13 +93,6 @@ final class E2EHost: ObservableObject {
             arguments["server"] = endpoint.absoluteString
             defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
         }
-        do {
-            trace = try options.frameTraceURL.map(WorkflowFrameTrace.init)
-        } catch {
-            FileHandle.standardError.write(Data("Could not open the frame trace: \(error)\n".utf8))
-            exit(EXIT_FAILURE)
-        }
-        nextShellTrace = trace
     }
 
     var probe: TerminalView.Probe {
@@ -150,12 +138,8 @@ final class E2EHost: ObservableObject {
     }
     #endif
 
-    /// Runs before the sample's view first shows each session, so a trace hears its first attachment.
+    /// Runs before the sample's view first shows each session.
     private func prepare(_ next: TerminalSession) async {
-        if let trace = nextShellTrace {
-            nextShellTrace = nil
-            await next.actor.trace(with: trace)
-        }
         let first = session == nil
         session = next
         hasUsableSession = false
@@ -163,32 +147,15 @@ final class E2EHost: ObservableObject {
         onFirstUsable = { [weak self] in self?.view.focusInput() }
         #endif
         guard first else { return }
-        if options.runsWorkflowDriver { startWorkflowDriver(next) }
+        if options.runsWorkflowDriver {
+            WorkflowDriver.startIfRequested(view: view, session: next) { [weak self] in self?.isDetached = !$0 }
+        }
         #if os(macOS)
         while view.window == nil { try? await Task.sleep(for: .milliseconds(10)) }
         if let window = view.window {
             MacWindowLifecycleProbe.startIfRequested(host: self, window: window)
         }
         #endif
-    }
-
-    private func startWorkflowDriver(_ first: TerminalSession) {
-        WorkflowDriver.startIfRequested(view: view, session: first, trace: trace, setActive: { [weak self] in
-            self?.isDetached = !$0
-        }) { sockets, received, activate in
-            let previous = self.session
-            self.nextShellTrace = self.trace?.continuing(after: sockets, received: received)
-            defer { self.nextShellTrace = nil }
-            try activate()
-            let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-            while self.session === previous, .now < deadline {
-                try await Task.sleep(for: .milliseconds(10))
-            }
-            guard let next = self.session, next !== previous else {
-                throw URLError(.timedOut, userInfo: [NSLocalizedDescriptionKey: "The app’s New Shell button did not open a new session."])
-            }
-            return next
-        }
     }
 
     private func observe(_ event: TerminalView.Probe.Event) {
