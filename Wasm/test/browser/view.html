@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8" />
         <title>Thrush view</title>
-        <style>
+        <style nonce="checks">
             body {
                 margin: 0;
             }
@@ -20,9 +20,14 @@
                 width: 800px;
             }
         </style>
-        <!-- The page loads thrush as the package ships it. view.ts and session.ts make the views and sessions. -->
-        <script type="module">
+        <!-- The page loads thrush as the package ships it. view.ts and session.ts make the views and sessions. It
+             keeps what its strict Content Security Policy, which only reports, would refuse. -->
+        <script type="module" nonce="checks">
             import { TerminalSession, TerminalView } from "/package/index.js";
+            window.refused = [];
+            document.addEventListener("securitypolicyviolation", (event) =>
+                window.refused.push(`${event.effectiveDirective} ${event.sample || event.blockedURI}`),
+            );
             window.views = {};
             window.TerminalView = TerminalView;
             window.TerminalSession = TerminalSession;

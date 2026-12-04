@@ -67,7 +67,14 @@ const server = Bun.serve({
                 return new Response();
             },
         },
-        "/view": new Response(Bun.file(new URL("./view.html", import.meta.url))),
+        // A strict policy, where only the page's own style and script carry its nonce, reports what it would refuse.
+        "/view": new Response(Bun.file(new URL("./view.html", import.meta.url)), {
+            headers: {
+                "Content-Security-Policy-Report-Only":
+                    "default-src 'self'; script-src 'self' 'nonce-checks' 'report-sample' 'wasm-unsafe-eval'; " +
+                    "style-src 'self' 'nonce-checks' 'report-sample'",
+            },
+        }),
         "/package/*": (request) =>
             new Response(Bun.file(new URL(`../../out/package/${named(request, "/package/")}`, import.meta.url))),
         "/images/*": {

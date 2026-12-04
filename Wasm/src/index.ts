@@ -34,16 +34,17 @@ const trail = [1, 0.92, 0.82, 0.7, 0.57, 0.45, 0.34, 0.24];
 /** A key's symbol, drawn in its label's ink, and turned `turn` degrees. */
 const icon = (path: string, turn = 0) =>
     `<svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" ` +
-    `stroke-linejoin="round" style="rotate: ${turn}deg"><path d="${path}"/></svg>`;
+    `stroke-linejoin="round"><path d="${path}" transform="rotate(${turn} 12 12)"/></svg>`;
 const arrow = "M19 12H5m6-6-6 6 6 6";
 const key = (attributes: string, label: string) => `<button ${attributes}>${label}</button>`;
 /**
  * The key row floats 12 pixels above the keyboard in a 48-pixel glass capsule, and its modifier key raises the
  * chooser 8 pixels above that, its Ctrl over the key. Landscape, where every row counts, floats a 36-pixel capsule
- * 8 pixels above it. A pressed key fills the inside of its padding.
+ * 8 pixels above it. A pressed key fills the inside of its padding. A constructed style sheet, unlike a style element
+ * or attribute, needs nothing from a page's Content Security Policy.
  */
-const keyRowHTML =
-    `<style>
+const keyRowStyle = new CSSStyleSheet();
+keyRowStyle.replaceSync(`
 :host { position: fixed; inset: 0; margin: 0; padding: 0; border: 0; background: none; pointer-events: none;
   direction: ltr; font: 500 15px system-ui; -webkit-user-select: none; -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent; touch-action: manipulation; --width: min(100% - 32px, 380px) }
@@ -63,7 +64,9 @@ button:active { opacity: 0.3 }
 i { align-self: center; width: 1px; height: 42%; margin: 0 -0.5px; background: currentColor; opacity: 0.3 }
 @media (max-height: 500px) { div { bottom: 8px; height: 36px } div + div { bottom: 52px } button { padding: 4px 2px } }
 @media (prefers-reduced-motion: reduce) { [inert] { scale: none } }
-</style><div>` +
+`);
+const keyRowHTML =
+    "<div>" +
     key(`data-key="10"`, "Esc") +
     key(`aria-label="Control" aria-pressed="false"`, "Ctrl") +
     key(`data-key="12"`, "Tab") +
@@ -263,10 +266,10 @@ export class TerminalView {
         scroller.append(canvas, this.#extent, anchor);
         const keyRow = this.#keyRow,
             keys = keyRow.attachShadow({ mode: "open" });
+        keys.adoptedStyleSheets = [keyRowStyle];
         keys.innerHTML = keyRowHTML;
-        // After its style, the row and the chooser.
-        this.#row = keys.children[1]!;
-        this.#chooser = keys.children[2]!;
+        this.#row = keys.children[0]!;
+        this.#chooser = keys.children[1]!;
         keyRow.popover = "manual";
         keyRow.hidden = true;
         element.append(scroller, textarea);

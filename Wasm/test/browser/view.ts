@@ -24,6 +24,8 @@ declare global {
         filled: number;
         /** Whether the view cancelled the last key. */
         cancelled: boolean;
+        /** What the page's Content Security Policy would have refused, by directive. */
+        refused: string[];
     }
 }
 
@@ -614,10 +616,11 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         // Chromium keeps that room for a scroll bar the page styles, and WebKit on a Mac floats its own over the view.
         const classic = await browser.newPage({ deviceScaleFactor: 2 });
         await load(classic);
-        await classic.addStyleTag({
-            content: "#first * { scrollbar-width: auto } #first ::-webkit-scrollbar { width: 15px }",
-        });
         await classic.evaluate(async () => {
+            // The page's policy refuses a style element, as a strict app's would, so the page constructs its sheet.
+            const sheet = new CSSStyleSheet();
+            sheet.replaceSync("#first * { scrollbar-width: auto } #first ::-webkit-scrollbar { width: 15px }");
+            document.adoptedStyleSheets.push(sheet);
             new window.TerminalView({ onInput() {}, blinksCursor: false }).mount(document.getElementById("first")!);
             await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         });
@@ -687,7 +690,7 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         // On a touch screen, the key row floats at the bottom of the page while the view has focus, and the grid fits
         // above it. Its keys type into the view without taking focus, and its modifier arms for the next key, until
         // it's used or focus leaves. Where the row would leave the grid no line, it stays away. With no keyboard
-        // rising, as here, the row shows a moment after focus.
+        // rising, as here, the row shows a moment after focus. It puts nothing inline that a strict policy refuses.
         const touch = await browser.newPage({
             deviceScaleFactor: 2,
             hasTouch: true,
@@ -743,6 +746,7 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         await touched("Control");
         await touch.focus("#other");
         expect("the key row once focus leaves", [await typed(), await touchFit()], [["", false], grid]);
+        expect("what a strict policy refuses", await touch.evaluate(() => window.refused), []);
 
         // A tap on a web link opens it, once, without the program, and leaves the keyboard as it was, unless the
         // program tracks taps.
