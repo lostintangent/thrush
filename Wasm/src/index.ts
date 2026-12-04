@@ -747,8 +747,9 @@ export class TerminalView {
         }
         this.#theme = theme;
         this.#scroller.style.colorScheme = isDark(colors[1]!) ? "dark" : "light";
+        // The background fills the room a scroll bar keeps beside the canvas too.
+        this.#element.style.background = this.#textarea.style.background = hex(colors[1]!);
         this.#textarea.style.color = hex(colors[0]!);
-        this.#textarea.style.background = hex(colors[1]!);
         for (const [name, index] of [
             ["color", 0],
             ["--background", 1],

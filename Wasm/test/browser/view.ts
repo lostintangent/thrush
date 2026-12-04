@@ -531,6 +531,24 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         expect("drawing screens of new ideographs as the page fills", drawn, Array(drawn.length).fill(glyphs));
         await filling.close();
 
+        // The theme fills the room a classic scroll bar keeps beside the canvas, so the page never shows through.
+        // Chromium keeps that room for a scroll bar the page styles, and WebKit on a Mac floats its own over the view.
+        const classic = await browser.newPage({ deviceScaleFactor: 2 });
+        await load(classic);
+        await classic.addStyleTag({
+            content: "#first * { scrollbar-width: auto } #first ::-webkit-scrollbar { width: 15px }",
+        });
+        await classic.evaluate(async () => {
+            new window.TerminalView({ onInput() {}, blinksCursor: false }).mount(document.getElementById("first")!);
+            await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        });
+        const onPage = async (background: string) => {
+            await classic.evaluate((background) => (document.body.style.background = background), background);
+            return classic.locator("#first").screenshot();
+        };
+        expect("a view on pages of two colors", (await onPage("red")).equals(await onPage("blue")), true);
+        await classic.close();
+
         // Off Apple, Control-Shift-C and Control-Insert copy and keep the selection, and Control-Shift-V and
         // Shift-Insert leave the paste to the browser. Chromium pastes on Shift-Insert even on a Mac, and the check sets
         // that paste aside. Control-C and Control-V go to the program, selection or not.
