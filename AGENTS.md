@@ -24,18 +24,19 @@ ThrushCore holds the parser, terminal, screen, input and replay, and the viewpor
   - [`Input/`](Sources/ThrushCore/Input) turns a key, paste or click into the bytes a program expects, from the modes its output set.
   - [`Replay.swift`](Sources/ThrushCore/Replay.swift) turns a terminal into the bytes that redraw it exactly.
   - [`Viewport/`](Sources/ThrushCore/Viewport) is a reader's window onto the grid, the layout and hit testing behind every renderer. It lays out which rows show over history, where the grid falls in a canvas's pixels and the quads each row draws, box drawing and the theme's colors included, and when a blink or held synchronized output next changes the picture. It hit-tests points against that layout, so a press finds a cell or a link, URLs found in plain text included, and becomes a selection, a link to open or a report for a program that tracks the pointer. It keeps the reader's scroll, selection and press, and reads the emulator only through a snapshot. [Scrolling](docs/design/scrolling.md) explains the viewport.
+- [`Sources/ThrushProtocol`](Sources/ThrushProtocol) holds both ends of [the protocol](docs/protocol.md) as state machines, `SessionState` for a client's session and `HostState` for a server's shells. Each hears an event and returns the actions to perform, and touches no socket, timer or terminal, so the native and browser sessions, `ThrushServer` and `TerminalHost` all decide the same way.
 - [`Sources/Thrush`](Sources/Thrush) is the library an app imports.
   - [`Session/`](Sources/Thrush/Session) attaches a terminal to a program through the app's transport or a WebSocket, and resumes it when a WebSocket reattaches. [The protocol](docs/protocol.md) and [the session lifecycle](docs/design/lifecycle.md) explain it.
   - [`Renderer/`](Sources/Thrush/Renderer) draws the core's quads with Metal, from measuring the font and rasterizing glyphs to frame pacing and measurement. [Rendering](docs/rendering.md) explains it.
   - [`View/`](Sources/Thrush/View) holds `TerminalView`, its canvas and the Metal view, which shows the terminal through the core's viewport.
   - [`macOS/`](Sources/Thrush/macOS) and [`iOS/`](Sources/Thrush/iOS) adapt each platform. Their native views turn keys, text, gestures and scrolls into the terminal's input and the viewport's scrolls, and give VoiceOver its text. [Thrush on Mac and iPhone](docs/design/README.md) shows them.
 - [`Sources/ThrushServer`](Sources/ThrushServer) runs each shell in a pseudoterminal and serves it over [the protocol](docs/protocol.md).
-- [`Wasm`](Wasm) packages ThrushCore for JavaScript servers, and [`examples/swiftui`](examples/swiftui) is the sample app.
+- [`Wasm`](Wasm) packages ThrushCore and ThrushProtocol as WebAssembly, with the browser's WebGL `TerminalView` and its `TerminalSession`, and a `TerminalHost` for JavaScript servers. [`examples/swiftui`](examples/swiftui) is the sample app.
 - [`Tests`](Tests) and [`Benchmarks`](Benchmarks) hold the checks [Testing Thrush](docs/testing.md) describes.
 
 ## Principles
 
-- The `ThrushCore` target uses only the Swift standard library. No Foundation, Darwin or third-party code. The Wasm build keeps it that way, because Embedded Swift for WASI has no Foundation or Darwin.
+- The `ThrushCore` and `ThrushProtocol` targets use only the Swift standard library. No Foundation, Darwin or third-party code. The Wasm build keeps it that way, because Embedded Swift for WASI has no Foundation or Darwin.
 - Add terminal behavior only when a named workflow or its recording needs it.
 - Every new operation lands with its correctness checkpoint and its `ThrushBench` workload in the same change.
 - ThrushCore is fast, correct and simple, and none of them is traded for another. The simplest, clearest design is the goal, and code that plain is also code people can learn from. Get speed from structure a reader would recognize, such as text runs, flat rows, a ring buffer and a table-driven parser, never from awkward or surprising code. Keep the few low-level techniques in the files [the emulator design](docs/emulator.md) names, explained where they live.
