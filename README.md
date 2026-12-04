@@ -112,7 +112,7 @@ A server keeps a terminal for each shell, so a client that attaches later sees t
 bun add https://github.com/lostintangent/thrush/releases/download/v0.8.0/thrush-wasm.tgz
 ```
 
-A `TerminalHost` serves `TerminalSession`s, native or in a browser, over [the terminal protocol](docs/protocol.md), with the same rules as the `ThrushServer` the sample connects to. It starts each shell with your `spawn`, resumes a client that drops, gives a shell to the client that asked for it last, and ends a shell no client shows once it's written nothing for the orphan window, 30 seconds by default. Past its limit of 16 shells, a new one ends the detached shell idle longest. When every shell has a client, the host turns the new client away, and its session reports `full` while it keeps trying. While a client falls behind, it skips the shell's output and catches up with a replay.
+A `TerminalHost` serves `TerminalSession`s, native or in a browser, over [the terminal protocol](docs/protocol.md), with the same rules as the `ThrushServer` the sample connects to. It starts each shell with your `spawn`, resumes a client that drops, gives a shell to the client that asked for it last, and ends a shell no client shows once it's written nothing for the idle timeout, 30 seconds by default. A shell with a client never times out. Past its limit of 16 shells, a new one ends the detached shell idle longest. When every shell has a client, the host turns the new client away, and its session reports `full` while it keeps trying. While a client falls behind, it skips the shell's output and catches up with a replay.
 
 ```ts
 import { TerminalHost } from "thrush/core";
@@ -168,7 +168,7 @@ socket.on("message", attachment.message);
 message: (peer, message) => attachment.message(message.rawData),
 ```
 
-Pass `orphanWindow` in milliseconds and `limit` to change the defaults.
+Pass `idleTimeout` in milliseconds and `limit` to change the defaults.
 
 For a protocol of your own, keep a `Terminal` for each shell. Its replay redraws the screen on any VT client, such as Thrush or xterm.js.
 

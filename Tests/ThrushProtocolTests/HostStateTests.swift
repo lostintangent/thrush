@@ -4,11 +4,11 @@ import ThrushProtocol
 
 private func size(_ columns: Int, _ rows: Int) -> Terminal.Size { .init(columns: columns, rows: rows) }
 
-/// A host state with a 30-second orphan window that answers each event with the actions it performed.
+/// A host state with a 30-second idle timeout that answers each event with the actions it performed.
 private struct Host {
     var state: HostState<String>
 
-    init(limit: Int = 16) { state = HostState(orphanWindow: 30_000, limit: limit) }
+    init(limit: Int = 16) { state = HostState(idleTimeout: 30_000, limit: limit) }
 
     mutating func callAsFunction(_ event: HostState<String>.Event) -> [HostState<String>.Action] {
         var actions: [HostState<String>.Action] = []
@@ -50,7 +50,7 @@ struct HostStateTests {
         #expect(host(.output("a", queued: 0)) == [.write("a", reply: false), .send(1)])
     }
 
-    @Test func keepsAnOrphanUntilAWholeWindowPassesQuietly() {
+    @Test func keepsADetachedShellUntilAWholeIdleTimeoutPassesQuietly() {
         var host = Host()
         _ = host(.attach(1, "a", size(80, 24)))
         #expect(host(.detach(1)) == [.schedule("a", timer: 1, milliseconds: 30_000)])
@@ -63,7 +63,7 @@ struct HostStateTests {
         #expect(host(.attach(2, "a", size(80, 24))) == [.spawn("a", size(80, 24)), .ready(2, resumed: false)])
     }
 
-    @Test func reattachingKeepsAnOrphan() {
+    @Test func reattachingKeepsADetachedShell() {
         var host = Host()
         _ = host(.attach(1, "a", size(80, 24)))
         _ = host(.detach(1))

@@ -150,7 +150,7 @@ extension Integration {
         await second.close()
     }
 
-    /// A session with no ID gets a shell that ends once its socket closes, long before an orphan window would end it,
+    /// A session with no ID gets a shell that ends once its socket closes, long before an idle timeout would end it,
     /// and closing the session afterwards opens nothing.
     private static func runWithNoID(at endpoint: URL, token: String, directory: URL) async throws {
         let session = await TerminalSession(url: endpoint)

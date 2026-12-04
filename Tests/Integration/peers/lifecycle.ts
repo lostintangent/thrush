@@ -1,5 +1,5 @@
 // Serves the integration client ten attachments through fresh shells, detach and return, takeover, reclaim,
-// orphan expiry, in-band replay, recovery, explicit close and exit.
+// the idle timeout, in-band replay, recovery, explicit close and exit.
 import assert from "node:assert/strict";
 import type { ServerWebSocket } from "bun";
 
@@ -79,10 +79,10 @@ const attachments: Attachment[] = [
 
 type State = { script: Attachment; received: number; acceptsInput: boolean };
 type Socket = ServerWebSocket<State>;
-type Shell = { owner?: Socket; orphanedAt?: number };
+type Shell = { owner?: Socket; detachedAt?: number };
 const encoder = new TextEncoder();
 const id = "thrush lifecycle";
-const orphanLifetime = 30_000;
+const idleTimeout = 30_000;
 let now = 0;
 let shell: Shell | undefined;
 let attachmentCount = 0;
@@ -101,7 +101,7 @@ const closedSockets = new Set<string>();
 
 function advanceClock(milliseconds: number) {
     now += milliseconds;
-    if (shell?.orphanedAt !== undefined && now - shell.orphanedAt >= orphanLifetime) shell = undefined;
+    if (shell?.detachedAt !== undefined && now - shell.detachedAt >= idleTimeout) shell = undefined;
 }
 
 // Test-driver barriers use HTTP so synchronization adds no terminal frames. The first socket's
@@ -129,10 +129,10 @@ async function checkpoint(path: string) {
     }
     case "/checkpoint/expire":
         await leftAfterReclaim.promise;
-        advanceClock(orphanLifetime - 1);
-        assert(shell && !shell.owner, "Orphan should still exist before its deadline");
+        advanceClock(idleTimeout - 1);
+        assert(shell && !shell.owner, "A detached shell should still exist before its idle timeout");
         advanceClock(1);
-        assert.equal(shell, undefined, "Orphan should expire at its deadline");
+        assert.equal(shell, undefined, "A detached shell should end at its idle timeout");
         break;
     case "/checkpoint/ready":
         assert(checkpoints.has("/checkpoint/expire"), "Expiry must precede the fresh handshake");
@@ -257,7 +257,7 @@ const server = Bun.serve({
                 if (state.received === state.script.exchanges.length) {
                     if (state.script.end === "exit") shellExited(socket);
                     if (state.script.name === "user restart") {
-                        shell = { orphanedAt: now };
+                        shell = { detachedAt: now };
                         socket.close(1011, "connection lost");
                     }
                 }
@@ -272,11 +272,11 @@ const server = Bun.serve({
                 closedSockets.add(script.name);
                 if (script.name === "before outage") {
                     assert.equal(shell?.owner, socket);
-                    shell = { orphanedAt: now };
+                    shell = { detachedAt: now };
                     interruptedSocketClosed.resolve();
                 } else if (shell?.owner === socket) {
                     assert.equal(script.end, "detach", script.name + " unexpectedly lost ownership");
-                    shell = { orphanedAt: now };
+                    shell = { detachedAt: now };
                     if (script.name === "fresh") {
                         detached.resolve();
                     } else {

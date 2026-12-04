@@ -16,8 +16,8 @@ const steps = {
     retained: { name: "Foreground preserved the shell variable", checkpoint: true },
     reclaim: { name: "Tap the displaced terminal grid" },
     reclaimed: { name: "A grid tap restored the other owner's output", checkpoint: true },
-    orphan: { name: "Leave the shell beyond orphan expiry" },
-    returnAfterExpiry: { name: "Return after orphan expiry" },
+    timeout: { name: "Leave the shell beyond its idle timeout" },
+    returnAfterExpiry: { name: "Return after the idle timeout" },
     replaced: { name: "The replacement prompt starts above an empty grid", checkpoint: true },
     identifyReplacement: { name: "Identify the replacement shell", text: "echo FRESH:${TAG-unset}:$$" },
     runIdentifyReplacement: { name: "Run the replacement identity command", enter: true },
@@ -156,7 +156,7 @@ export async function runLifecycle(run: LiveRun) {
         await run.input(index(text));
         await run.input(index(enter));
     };
-    const background = async (key: "background" | "orphan", attachment: number) => {
+    const background = async (key: "background" | "timeout", attachment: number) => {
         run.verifyDetachBoundary(attachment, "before");
         run.phase("detach", index(key));
         const closed = () => run.closures.find(item => item.attachment === attachment && item.side === "upstream");
@@ -198,10 +198,10 @@ export async function runLifecycle(run: LiveRun) {
         if (owner.socket.readyState < WebSocket.CLOSING) owner.socket.close();
     }
 
-    const detachedAt = await background("orphan", 3);
+    const detachedAt = await background("timeout", 3);
     await waitForDeath(original, 40_000);
-    const orphanMs = performance.now() - detachedAt;
-    assert(orphanMs >= 29_000, "The real PTY expired before its 30-second orphan window");
+    const idleMs = performance.now() - detachedAt;
+    assert(idleMs >= 29_000, "The real PTY ended before its 30-second idle timeout");
     run.expectReplacement();
     run.phase("resume", index("returnAfterExpiry"));
     await waitReady(4, false);
@@ -212,7 +212,7 @@ export async function runLifecycle(run: LiveRun) {
     await screen("fresh", fresh);
     const replacement = pidOnScreen(run, fresh);
     assert.notEqual(replacement, original);
-    assert(!matchingRow(run, start), "New shell inherited the orphan's old screen");
+    assert(!matchingRow(run, start), "New shell inherited the expired shell's old screen");
 
     await command("quit", "runQuit");
     await run.until(() => run.exits === 1, "terminal sent natural exit");
@@ -237,7 +237,7 @@ export async function runLifecycle(run: LiveRun) {
         await waitForDeath(restarted, 5_000);
         assert.equal(run.requestedExits, 1, "The final shell needs one requested exit");
         run.evidence.lifecycle = { originalPID: original, replacementPID: replacement, restartedPID: restarted,
-            observedOrphanLifetimeMs: Math.round(orphanMs), reclaimTapInputBytes: reclaimBytes, newSessionInputBytes: restartBytes,
+            observedIdleTimeoutMs: Math.round(idleMs), reclaimTapInputBytes: reclaimBytes, newSessionInputBytes: restartBytes,
             focusGrids: [newShellFocus],
             displacedCloseCode: 4000, finalRowBeforeNewShell: "FINAL:" + replacement, explicitlyClosedPIDDead: true };
     };

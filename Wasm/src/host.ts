@@ -40,8 +40,11 @@ export interface TerminalHostOptions {
         size: Size,
         shell: { readonly id?: string; output(bytes: Uint8Array): void; exit(): void },
     ): Process | Promise<Process>;
-    /** How long a shell no socket shows lives on once it stops writing output, in milliseconds, 30 seconds by default. */
-    orphanWindow?: number;
+    /**
+     * How long a shell no client shows lives on once it writes nothing, in milliseconds, 30 seconds by default. A shell
+     * with a client never times out.
+     */
+    idleTimeout?: number;
     /**
      * How many shells the host keeps, 16 by default. A new one past that ends the detached shell idle longest, or
      * turns the new socket away with 4001 when every shell has a client, and the session that opened it keeps trying.
@@ -53,7 +56,7 @@ export interface TerminalHostOptions {
 interface State {
     readonly memory: WebAssembly.Memory;
     _initialize(): void;
-    start(orphanWindow: number, limit: number): void;
+    start(idleTimeout: number, limit: number): void;
     handle(event: number, x: number, y: number, z: number, w: number): void;
     attachment(shell: number): number;
 }
@@ -94,8 +97,9 @@ let module: WebAssembly.Module | undefined;
 /**
  * The shells a JavaScript server keeps for `TerminalSession`s, which speaks the terminal protocol on the sockets the
  * server accepts. Each socket asks for a shell by ID, and the host starts it with the app's `spawn` or attaches the
- * socket to it again. A shell no socket shows lives on for the orphan window, and its terminal redraws what the
- * client missed when one comes back. A socket with no ID gets a shell of its own, which ends when the socket closes.
+ * socket to it again. A shell no socket shows lives on until it has written nothing for the idle timeout, and its
+ * terminal redraws what the client missed when one comes back. A socket with no ID gets a shell of its own, which ends
+ * when the socket closes.
  */
 export class TerminalHost {
     readonly #spawn: TerminalHostOptions["spawn"];
@@ -112,16 +116,16 @@ export class TerminalHost {
     #count = 0;
     #disposed = false;
 
-    constructor({ spawn, orphanWindow = 30_000, limit = 16 }: TerminalHostOptions) {
+    constructor({ spawn, idleTimeout = 30_000, limit = 16 }: TerminalHostOptions) {
         const fits = (value: number, least: number) => Number.isInteger(value) && value >= least && value < 2 ** 31;
-        if (!fits(orphanWindow, 0) || !fits(limit, 1)) {
-            throw new RangeError(`A host's orphan window is whole milliseconds and its limit at least one shell.`);
+        if (!fits(idleTimeout, 0) || !fits(limit, 1)) {
+            throw new RangeError(`A host's idle timeout is whole milliseconds and its limit at least one shell.`);
         }
         this.#spawn = spawn;
         module ??= compile(base64);
         const perform = (action: number, x: number, y: number, z: number) => this.#actions.push([action, x, y, z]);
         this.#state = start<State>(module, { thrush: { perform } });
-        this.#state.start(orphanWindow, limit);
+        this.#state.start(idleTimeout, limit);
     }
 
     /**

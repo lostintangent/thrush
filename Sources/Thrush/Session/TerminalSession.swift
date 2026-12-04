@@ -114,7 +114,7 @@ import UIKit
     ///
     /// For a WebSocket, Thrush asks the server to end the shell, opening a socket to ask when it has none.
     /// If the server can't be reached, the session closes locally and the server ends the shell once its
-    /// orphan window expires.
+    /// idle timeout passes.
     ///
     /// Either way, ``status`` is ``Status/closed`` once this returns. It returns once the shell has been told,
     /// or after 3 seconds when the server or transport doesn't answer, and the request keeps trying after that.

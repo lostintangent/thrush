@@ -2,7 +2,7 @@ import Foundation
 import Synchronization
 import Thrush
 
-/// Two apps share a shell ID. The peer controls orphan time and acknowledges each
+/// Two apps share a shell ID. The peer controls the idle timeout and acknowledges each
 /// expected write on the socket that owns the shell.
 struct Lifecycle {
     let endpoint: URL
@@ -70,11 +70,11 @@ struct Lifecycle {
         await first.hide()
         try await first.sendResize(to: size)
         try await checkpoint("expire")
-        guard await first.show() else { throw Failure("Could not attach after orphan expiry") }
+        guard await first.show() else { throw Failure("Could not attach after the idle timeout") }
         // The peer withholds ready. The old session may hold this input only for its original shell.
         try await first.send(.text("stale"))
         try await checkpoint("ready")
-        try await expectEqual(first.nextEvent(), .replaced, "The event after orphan expiry")
+        try await expectEqual(first.nextEvent(), .replaced, "The event after the idle timeout")
         try await expectEqual(first.status, .connected, "The state after replacement")
         guard await tab.status != .closed else { throw Failure("The open tab closed instead of adopting the replacement shell") }
         let previousShell = ["history", "one", "two", "shell$"]

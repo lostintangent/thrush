@@ -170,7 +170,7 @@ class Run {
     private abort = new AbortController();
     private expiry?: ReturnType<typeof setTimeout>;
     private socket?: Socket;
-    private phase: "attached" | "expectDetach" | "orphan" | "done" | "closed" = "attached";
+    private phase: "attached" | "expectDetach" | "detached" | "done" | "closed" = "attached";
     private attachments = 1;
     private at = "initial attachment";
     private grid: Grid;
@@ -185,7 +185,7 @@ class Run {
         void this.play().catch(error => this.fail(error));
     }
     resume(socket: Socket) {
-        if ((this.phase !== "orphan" && this.phase !== "expectDetach") || !sameGrid(this.grid, socket.data.grid))
+        if ((this.phase !== "detached" && this.phase !== "expectDetach") || !sameGrid(this.grid, socket.data.grid))
             throw Error("Expected an explicitly detached workflow at " + gridLabel(this.grid));
         if (this.phase === "expectDetach") {
             // URLSession cancellation can reach the peer after its replacement socket's
@@ -227,7 +227,7 @@ class Run {
         if (this.socket !== socket || this.phase === "closed") return;
         this.socket = undefined;
         if (this.phase !== "expectDetach") { this.fail(Error("Unexpected detach")); return; }
-        this.phase = "orphan";
+        this.phase = "detached";
         this.inbox.push({ kind: "detach" });
         this.expiry = setTimeout(() => this.fail(Error("30-second reattach window expired")), 30_000);
     }

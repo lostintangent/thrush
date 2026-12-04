@@ -24,7 +24,7 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
         case output(ID, queued: Int)
         /// The shell's program ended by itself.
         case finished(ID)
-        /// The orphan timer `timer` ended.
+        /// The idle timeout `timer` ended.
         case expire(ID, timer: Int)
     }
 
@@ -58,16 +58,17 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
         var endsWithSocket = false
         /// Whether its socket missed output, which a replay catches it up on.
         var behind = false
-        /// The orphan timer that counts, so an earlier one's end does nothing.
+        /// The idle timeout that counts, so an earlier one's end does nothing.
         var timer = 0
-        /// Whether it wrote output since its orphan timer began.
+        /// Whether it wrote output since its idle timeout began.
         var stirred = false
         /// When it last had a socket or wrote output, on the host's own clock.
         var idleSince = 0
     }
 
-    /// How long a shell no socket shows lives on once it stops writing, in milliseconds.
-    package let orphanWindow: Int
+    /// How long a shell no socket shows lives on once it writes nothing, in milliseconds. A shell with a socket never
+    /// times out.
+    package let idleTimeout: Int
     /// How many shells the server keeps. A new one past that ends the detached shell idle longest, or is turned away
     /// when every shell has a socket.
     package let limit: Int
@@ -78,8 +79,8 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
     /// Counts events, to tell which detached shell has been idle longest.
     private var clock = 0
 
-    package init(orphanWindow: Int, limit: Int) {
-        self.orphanWindow = orphanWindow
+    package init(idleTimeout: Int, limit: Int) {
+        self.idleTimeout = idleTimeout
         self.limit = limit
     }
 
@@ -128,7 +129,7 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
             shells[i].stirred = false
             shells[i].idleSince = clock
             shells[i].timer += 1
-            perform(.schedule(shells[i].id, timer: shells[i].timer, milliseconds: orphanWindow))
+            perform(.schedule(shells[i].id, timer: shells[i].timer, milliseconds: idleTimeout))
         case .drained(let a):
             if let i = owner(a), shells[i].behind { restore(i, perform) }
         case .output(let id, let queued):
@@ -151,10 +152,10 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
         case .expire(let id, let timer):
             guard let i = index(of: id), shells[i].timer == timer, shells[i].attachment == nil else { return }
             guard shells[i].stirred else { return end(i, perform) }
-            // A shell that wrote output during the window gets another, until a whole window passes quietly.
+            // A shell that wrote output during the timeout gets another, until a whole idle timeout passes quietly.
             shells[i].stirred = false
             shells[i].timer += 1
-            perform(.schedule(id, timer: shells[i].timer, milliseconds: orphanWindow))
+            perform(.schedule(id, timer: shells[i].timer, milliseconds: idleTimeout))
         }
     }
 
