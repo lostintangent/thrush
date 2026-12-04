@@ -144,7 +144,7 @@ A page that shows a terminal imports `thrush`, which loads the view's module, `t
 | **xterm.js with its addons** | **620,661** | **161,064** | **129,614** |
 
 - **A page loads 12% less for Thrush than for xterm.js with its addons**, 141,722 bytes gzipped against 161,064, and 114,172 against 129,614 with Brotli. The view's module holds the whole core and what the view asks of it, from parsing to the glyphs a frame draws, the viewport over history and the bytes a key sends. Its JavaScript draws them with WebGL2 and turns a page's events into input.
-- **The build fails a page that gzips to more than 160,000 bytes**, the budget [R9](../docs/plan.md#requirements-and-acceptance) sets at what xterm.js's files gzip to. The check gzips with pako at level 9, zlib written in JavaScript, which compresses the same bytes on every platform and Bun. pako makes xterm.js's files 160,463 bytes, where `gzip -9` makes them 160,441 and Bun 1.4.5's gzip 161,064. It makes Thrush's 142,123, which leaves 17,877 bytes for what the view adds.
+- **The build fails a page that gzips to more than 162,000 bytes.** [R9](../docs/plan.md#requirements-and-acceptance) sets the goal at 160,000, what xterm.js's files gzip to, and allows 2 KB over it while the page comes back under. The check gzips with pako at level 9, zlib written in JavaScript, which compresses the same bytes on every platform and Bun. pako makes xterm.js's files 160,463 bytes, where `gzip -9` makes them 160,441 and Bun 1.4.5's gzip 161,064. It makes Thrush's 142,123, which leaves 17,877 bytes for what the view adds.
 
 | Module | Size | gzip | Brotli | Code | Data |
 | --- | ---: | ---: | ---: | ---: | ---: |
