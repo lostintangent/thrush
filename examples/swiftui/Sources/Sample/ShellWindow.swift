@@ -15,7 +15,7 @@ import Thrush
     func open(_ id: String) {
         guard id != self.id else { return }
         self.id = id
-        session = TerminalSession(server: Self.server, id: id)
+        session = TerminalSession(url: Self.server, id: id)
     }
 }
 

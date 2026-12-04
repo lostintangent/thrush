@@ -94,7 +94,7 @@ private struct ResettableShellWindow: View {
     }
 
     private static func newSession() -> TerminalSession {
-        TerminalSession(server: WindowModel.server, id: UUID().uuidString)
+        TerminalSession(url: WindowModel.server, id: UUID().uuidString)
     }
 }
 #endif

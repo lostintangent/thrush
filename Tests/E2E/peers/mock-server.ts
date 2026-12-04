@@ -253,9 +253,9 @@ const server = Bun.serve({
         }
         if (url.pathname === "/opened" && request.method === "GET") return Response.json(opened);
         const cols = Number(query.get("cols")), rows = Number(query.get("rows")), id = query.get("id");
-        // Each test is its endpoint's path, so its terminal attaches at /<test>/socket.
-        const path = /^(?:\/([a-z-]+))?\/socket$/.exec(url.pathname);
-        if (!path || query.get("service") !== "terminal" || !id ||
+        // Each test is its endpoint's path, and its terminal's socket opens there.
+        const path = /^\/([a-z-]*)$/.exec(url.pathname);
+        if (!path || !id ||
             !Number.isSafeInteger(cols) || !Number.isSafeInteger(rows) || cols < 2 || rows < 1)
             return new Response("Expected a terminal attachment", { status: 400 });
         const candidate = path[1] as Test;

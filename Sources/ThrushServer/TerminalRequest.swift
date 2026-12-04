@@ -13,8 +13,8 @@ struct TerminalRequest {
         var lines = header.components(separatedBy: "\r\n").makeIterator()
         let request = lines.next()?.split(separator: " ") ?? []
         guard request.count == 3, request[0] == "GET", request[2] == "HTTP/1.1",
-              request[1].hasPrefix("/socket?"), let url = URLComponents(string: String(request[1])),
-              url.path == "/socket", url.fragment == nil else { return nil }
+              request[1].hasPrefix("/"), let url = URLComponents(string: String(request[1])), url.fragment == nil
+        else { return nil }
         var fields: [String: String] = [:]
         while let line = lines.next(), !line.isEmpty {
             guard !line.hasPrefix(" "), !line.hasPrefix("\t"), let colon = line.firstIndex(of: ":") else { return nil }
@@ -31,7 +31,7 @@ struct TerminalRequest {
             guard let value = item.value, query[item.name] == nil else { return nil }
             query[item.name] = value
         }
-        guard query["service"] == "terminal", let id = query["id"], !id.isEmpty, id.utf8.count <= 128,
+        guard let id = query["id"], !id.isEmpty, id.utf8.count <= 128,
               let columns = Int(query["cols"] ?? ""), let rows = Int(query["rows"] ?? "") else { return nil }
         self.id = id
         size = .clamped(columns: columns, rows: rows)

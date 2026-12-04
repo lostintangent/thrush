@@ -4,9 +4,9 @@ A shell occupies a pseudoterminal on the server. The WebSocket transport carries
 
 ## Attach
 
-Open a WebSocket at `/socket?service=terminal&id=ID&cols=C&rows=R`, under the server's base path. Percent-encode every character of the ID except letters, digits, `-`, `.`, `_` and `~`, so a server reads it the same way whether it decodes `+` as a plus or as a space. The size is in character cells. In a hosted service, scope IDs to the authenticated user. A UUID works well for a new session.
+Open a WebSocket at the URL the app gives, with `id=ID&cols=C&rows=R` added to its query. The path and anything already in the query are the app's, so a server takes the socket wherever it routes it and reads its own parameters, such as a token. The bundled server takes it at any path. Percent-encode every character of the ID except letters, digits, `-`, `.`, `_` and `~`, so a server reads it the same way whether it decodes `+` as a plus or as a space. The size is in character cells. In a hosted service, scope IDs to the authenticated user. A UUID works well for a new session.
 
-`TerminalSession(server:id:urlSession:)` opens this socket from the server's URL. An http or https server is reached over ws or wss, and the server URL's own path and query come before `/socket` and the attach query.
+`TerminalSession(url:id:urlSession:)` on Mac and iPhone and `new TerminalSession({ url, id })` in a browser open this socket from the app's URL. An http or https URL is reached over ws or wss, a URL with no path opens `/`, and the URL's own query comes before the attach query.
 
 | Sender | Message | Receiver action |
 | --- | --- | --- |

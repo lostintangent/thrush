@@ -166,21 +166,24 @@ import ThrushCore
     #expect(made.withLock { $0.map(\.maximumMessageSize) } == [64 << 20, 128 << 20])
 }
 
-@Test func aServerURLAndShellIDOpenTheProtocolSocket() throws {
+@Test func aSessionOpensTheAppsURLWithOnlyItsShellAndGridAdded() throws {
     let size = Terminal.Size(columns: 45, rows: 30)
-    func socket(_ server: String, id: String = "shell") -> String? {
-        TerminalSession.socketURL(server: URL(string: server)!, id: id, size: size)?.absoluteString
+    func socket(_ url: String, exit: Bool = false) -> String? {
+        TerminalSession.socketURL(URL(string: url)!, id: "shell", size: size, exit: exit)?.absoluteString
     }
-    let attach = "service=terminal&id=shell&cols=45&rows=30"
-    #expect(socket("http://127.0.0.1:9138") == "ws://127.0.0.1:9138/socket?" + attach)
-    #expect(socket("ws://127.0.0.1:9138/") == "ws://127.0.0.1:9138/socket?" + attach)
-    #expect(socket("https://example.test/deploy%20root/") == "wss://example.test/deploy%20root/socket?" + attach)
-    #expect(socket("WSS://example.test/a/b?token=x%2By#top") == "wss://example.test/a/b/socket?token=x%2By&" + attach)
+    let attach = "id=shell&cols=45&rows=30"
+    #expect(socket("http://127.0.0.1:9138") == "ws://127.0.0.1:9138/?" + attach)
+    #expect(socket("ws://127.0.0.1:9138/") == "ws://127.0.0.1:9138/?" + attach)
+    #expect(socket("https://example.test/apps/shell%20one") == "wss://example.test/apps/shell%20one?" + attach)
+    #expect(socket("wss://example.test/terminal/") == "wss://example.test/terminal/?" + attach)
+    #expect(socket("WSS://example.test/socket?service=terminal&token=x%2By#top")
+        == "wss://example.test/socket?service=terminal&token=x%2By&" + attach)
+    #expect(socket("http://127.0.0.1:9138/a", exit: true) == "ws://127.0.0.1:9138/a?" + attach + "&exit=1")
     #expect(socket("ftp://example.test") == nil)
     #expect(socket("http:/socket") == nil)
 
     for id in ["a+b c", "a/b&c=d", "100%", "café ☕️", "A-z.0_9~"] {
-        let url = try #require(TerminalSession.socketURL(server: URL(string: "http://example.test")!, id: id, size: size))
+        let url = try #require(TerminalSession.socketURL(URL(string: "http://example.test")!, id: id, size: size))
         let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
         // ThrushServer reads query items, which keep a plus.
         #expect(query.queryItems?.filter { $0.name == "id" }.map(\.value) == [id])

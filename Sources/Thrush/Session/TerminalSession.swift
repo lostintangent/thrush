@@ -39,40 +39,38 @@ import UIKit
     /// Creates a session on a shell from a server that speaks the
     /// [Thrush terminal protocol](https://github.com/lostintangent/thrush/blob/main/docs/protocol.md).
     ///
-    /// Each attachment opens a WebSocket at the server's `socket` path with the shell's ID and the
-    /// measured grid. An http or https server is reached over ws or wss, and the server URL's own path
-    /// and query stay. Pass the same ID to come back to the same shell, after a relaunch too. Configure
+    /// `url` is where the server takes terminal sockets, and each attachment opens it as given, with the shell's ID
+    /// and the measured grid added to its query. An http or https URL is reached over ws or wss, and the URL's own
+    /// path and query stay. Pass the same ID to come back to the same shell, after a relaunch too. Configure
     /// `urlSession` for the server's cookies, headers, proxy and certificate trust.
     ///
-    /// The server URL needs a host and an http, https, ws or wss scheme, since no other URL can
-    /// connect, and any other URL traps. Check a server URL a person enters before passing it.
-    public convenience init(server: URL, id: String, urlSession: URLSession = .shared) {
-        precondition(Self.socketURL(server: server, id: id, size: Terminal.Size(columns: 80, rows: 24)) != nil,
-                     "A terminal server's URL needs a host and an http, https, ws or wss scheme, not \(server)")
+    /// The URL needs a host and an http, https, ws or wss scheme, since no other URL can connect, and any other URL
+    /// traps. Check a URL a person enters before passing it.
+    public convenience init(url: URL, id: String, urlSession: URLSession = .shared) {
+        precondition(Self.socketURL(url, id: id, size: Terminal.Size(columns: 80, rows: 24)) != nil,
+                     "A terminal socket's URL needs a host and an http, https, ws or wss scheme, not \(url)")
         self.init { observer in
             SessionActor(observer: observer, sleepForRetry: { try await Task.sleep(for: $0) }) { size, exit in
-                urlSession.webSocketTask(with: TerminalSession.socketURL(server: server, id: id, size: size, exit: exit)!)
+                urlSession.webSocketTask(with: TerminalSession.socketURL(url, id: id, size: size, exit: exit)!)
             }
         }
     }
 
-    /// Where a shell's socket opens on a protocol server, or nil when the server's URL can't reach one.
+    /// The URL a shell's socket opens, or nil when the app's URL can't reach a socket.
     /// The ID escapes every character but the unreserved ones, so a server reads it intact
     /// whether it decodes a `+` in a query as a plus or as a space. An `exit` socket ends the shell without starting one.
-    nonisolated package static func socketURL(server: URL, id: String, size: Terminal.Size, exit: Bool = false) -> URL? {
+    nonisolated package static func socketURL(_ url: URL, id: String, size: Terminal.Size, exit: Bool = false) -> URL? {
         let schemes = ["http": "ws", "ws": "ws", "https": "wss", "wss": "wss"]
         let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-        guard var socket = URLComponents(url: server, resolvingAgainstBaseURL: true), socket.host != nil,
+        guard var socket = URLComponents(url: url, resolvingAgainstBaseURL: true), socket.host != nil,
               let scheme = socket.scheme.flatMap({ schemes[$0.lowercased()] }),
               let id = id.addingPercentEncoding(withAllowedCharacters: unreserved) else { return nil }
         socket.scheme = scheme
         socket.fragment = nil
-        var path = socket.percentEncodedPath
-        while path.hasSuffix("/") { path.removeLast() }
-        socket.percentEncodedPath = path + "/socket"
-        var query = "service=terminal&id=\(id)&cols=\(size.columns)&rows=\(size.rows)"
+        if socket.percentEncodedPath.isEmpty { socket.percentEncodedPath = "/" }
+        var query = "id=\(id)&cols=\(size.columns)&rows=\(size.rows)"
         if exit { query += "&exit=1" }
-        if let server = socket.percentEncodedQuery, !server.isEmpty { query = server + "&" + query }
+        if let own = socket.percentEncodedQuery, !own.isEmpty { query = own + "&" + query }
         socket.percentEncodedQuery = query
         return socket.url
     }

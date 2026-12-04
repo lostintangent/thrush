@@ -58,7 +58,7 @@ struct Reconnect {
             let attempt = attempts.withLock { $0 += 1; return $0 }
             // Each keystroke while waiting tries at once, and the server is out of reach for both.
             if (2...3).contains(attempt) { throw URLError(.notConnectedToInternet) }
-            guard let address = TerminalSession.socketURL(server: endpoint, id: "thrush lifecycle", size: size) else {
+            guard let address = TerminalSession.socketURL(endpoint, id: "thrush lifecycle", size: size) else {
                 throw Failure("Invalid reconnect endpoint")
             }
             let task = urlSession.webSocketTask(with: address)

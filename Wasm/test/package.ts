@@ -94,7 +94,7 @@ const options: TerminalHostOptions = {
     },
 };
 const host = new TerminalHost(options);
-const url = (id: string, exit = "") => `/socket?service=terminal&id=${id}&cols=40&rows=10${exit}`;
+const url = (id: string, exit = "") => `/terminal?id=${id}&cols=40&rows=10${exit}`;
 const check = (what: string, actual: unknown, expected: unknown) => {
     if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${what}: ${JSON.stringify(actual)}`);
 };
@@ -137,7 +137,7 @@ check(
     [4000, "Another client took the shell", 1002],
 );
 const fourth = socket();
-host.attach(fourth, "/socket?cols=40&rows=10");
+host.attach(fourth, "/terminal?cols=40&rows=10");
 check("A request without an ID", fourth.closed, 1008);
 const fifth = socket();
 host.attach(fifth, url("one", "&exit=1"));

@@ -35,10 +35,11 @@ const server = Bun.serve({
     fetch(request, server) {
         try {
             const url = new URL(request.url);
-            assert.equal(url.pathname, "/socket");
+            // The client opens the app's own path and query as given, and adds only the shell and its grid.
+            assert.equal(url.pathname, "/apps/terminal");
             const items = url.searchParams;
-            assert.deepEqual([...items.keys()].sort(), ["cols", "id", "rows", "service"]);
-            assert.equal(items.get("service"), "terminal");
+            assert.deepEqual([...items.keys()], ["token", "id", "cols", "rows"]);
+            assert.equal(items.get("token"), "first+bytes");
             const minimumGrid = attachmentCount === 1;
             assert.equal(items.get("cols"), String(minimumGrid ? 2 : fixture.columns));
             assert.equal(items.get("rows"), String(minimumGrid ? 2 : fixture.rows));
@@ -114,7 +115,8 @@ const server = Bun.serve({
     },
 });
 
-const client = Bun.spawn([command, server.url.origin], { stdout: "inherit", stderr: "inherit" });
+const socketURL = new URL("/apps/terminal?token=first%2Bbytes", server.url).href;
+const client = Bun.spawn([command, socketURL], { stdout: "inherit", stderr: "inherit" });
 const timeout = setTimeout(() => finished.reject(new Error("Timed out waiting for the first-bytes exchange")), 15_000);
 try {
     // Both sides must finish: client exit alone does not prove its last write reached the peer.

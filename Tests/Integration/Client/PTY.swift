@@ -132,10 +132,10 @@ extension Integration {
     /// A server that keeps one shell turns a second tab away. That tab reports that the server is full while it keeps
     /// trying, and connects once the first tab closes its shell.
     private static func runFull(at endpoint: URL) async throws {
-        let first = await TerminalSession(server: endpoint, id: UUID().uuidString)
+        let first = await TerminalSession(url: endpoint, id: UUID().uuidString)
         guard await first.actor.show() else { throw Failure("The first tab did not open its shell") }
         try await expectEqual(first.actor.nextEvent(), .ready(resumed: false), "The first tab's first event")
-        let second = await TerminalSession(server: endpoint, id: UUID().uuidString)
+        let second = await TerminalSession(url: endpoint, id: UUID().uuidString)
         guard await second.actor.show() else { throw Failure("The second tab did not try to open its shell") }
         try await expectEqual(second.actor.nextEvent(), .reconnecting, "The second tab's first event")
         // The app hears each status from the main actor, a moment after the session changes it.

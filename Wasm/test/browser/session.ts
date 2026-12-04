@@ -3,8 +3,9 @@
 // before the replay arrives waits for it, so the modes the replay restores, here Vim's application cursor keys,
 // decide its bytes, and a spinner covers the cursor while the session waits. Then a click in the page that lost the
 // shell takes it back, though a double click there only selects a word. A host that keeps one shell turns away a
-// second session, which reports that the server is full until the first closes. test/package.ts checks the rest of
-// the host, and the protocol's state tests check every branch.
+// second session, which reports that the server is full until the first closes. Each session opens the path and
+// query its page gives, as an app's own route. test/package.ts checks the rest of the host, and the protocol's state
+// tests check every branch.
 
 import type { Server, ServerWebSocket } from "bun";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -68,14 +69,18 @@ const options: TerminalHostOptions = {
     },
 };
 const host = new TerminalHost(options);
-/** A host that keeps one shell, which sessions reach under `/full/`. */
+/** A host that keeps one shell, which sessions reach at `/full`. */
 const full = new TerminalHost({ ...options, limit: 1 });
 
-/** Opens the protocol's socket for a session's request, on the host its path names. */
+/**
+ * Opens the protocol's socket for a session's request, on the host its path names. Like an app's token, the query
+ * the page gave must reach the server along with the session's own.
+ */
 export function upgrade(request: Request, server: Server<Data>) {
     const url = new URL(request.url);
+    if (url.searchParams.get("token") !== "checks") return new Response(null, { status: 403 });
     const id = url.searchParams.get("id") ?? "";
-    const data = { url: request.url, id, host: url.pathname.startsWith("/full/") ? full : host };
+    const data = { url: request.url, id, host: url.pathname === "/full" ? full : host };
     return server.upgrade(request, { data }) ? undefined : new Response(null, { status: 400 });
 }
 
@@ -122,20 +127,20 @@ export async function checkSession(browser: Browser, server: URL): Promise<Findi
     const status = (tab: Page, status: TerminalSessionStatus) =>
         tab.waitForFunction((status) => window.session.status === status, status, { timeout: 10_000 });
     const tabs: Page[] = [];
-    /** Opens a page with a session on a shell, Vim's unless named, at `base`, and focuses its view. */
-    const open = async (shellID = id, base = "/") => {
+    /** Opens a page with a session on a shell, Vim's unless named, at `url`, and focuses its view. */
+    const open = async (shellID = id, url = "/terminal?token=checks") => {
         const tab = await browser.newPage();
         found.listen(tab);
         tabs.push(tab);
         await tab.goto(new URL("/view", server).href);
         await tab.waitForFunction(() => window.TerminalSession);
         await tab.evaluate(
-            ({ id, base }) => {
-                window.session = new window.TerminalSession({ server: base, id });
+            ({ id, url }) => {
+                window.session = new window.TerminalSession({ url, id });
                 const view = new window.TerminalView({ session: window.session, blinksCursor: false });
                 view.mount(document.getElementById("first")!);
             },
-            { id: shellID, base },
+            { id: shellID, url },
         );
         await tab.click("#first");
         return tab;
@@ -227,9 +232,9 @@ export async function checkSession(browser: Browser, server: URL): Promise<Findi
         await until("The shell ending", () => shell().ended);
 
         // A second session finds the one-shell host full. It keeps its spinner and connects once the first closes.
-        const holder = await open(`${id}-holder`, "/full/");
+        const holder = await open(`${id}-holder`, "/full?token=checks");
         await status(holder, "connected");
-        const turnedAway = await open(`${id}-turned-away`, "/full/");
+        const turnedAway = await open(`${id}-turned-away`, "/full?token=checks");
         await status(turnedAway, "full");
         const spinner = await turnedAway.waitForSelector("svg[role=status]", { timeout: 10_000 });
         expect("the spinner while the server is full", await spinner.getAttribute("aria-label"), "Connecting");

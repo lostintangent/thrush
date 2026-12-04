@@ -42,7 +42,8 @@ const terminal = Bun.serve({
         if (!local(request)) return new Response(null, { status: 403 });
         const url = new URL(request.url), q = url.searchParams;
         const grid = { columns: Number(q.get("cols")), rows: Number(q.get("rows")) };
-        if (request.method !== "GET" || url.pathname !== "/socket" || q.get("service") !== "terminal" ||
+        // The app passes the controller's origin, and the session must open it with nothing added but its query.
+        if (request.method !== "GET" || url.pathname !== "/" ||
             !q.get("id") || !validGrid(grid.columns, grid.rows)) return new Response(null, { status: 400 });
         if (run.downstreamOpen || run.state.phase === "completed" || run.failure) return new Response(null, { status: 409 });
         run.id = q.get("id")!;

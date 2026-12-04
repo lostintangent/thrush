@@ -7,8 +7,11 @@
 export type TerminalSessionStatus = "disconnected" | "full" | "connected" | "closed";
 
 export interface TerminalSessionOptions {
-    /** The protocol server's URL, http, https, ws or wss, which may be relative to the page. */
-    server: string | URL;
+    /**
+     * Where the server takes terminal sockets, http, https, ws or wss, which may be relative to the page. The session
+     * opens it as given, with the shell's ID and grid added to its query.
+     */
+    url: string | URL;
     /** The shell's ID. Pass the same ID to come back to the same shell, after the page reloads too. */
     id: string;
     /** Receives the session's status each time it changes. */
@@ -119,21 +122,20 @@ export class Driver {
     #socket: WebSocket | undefined;
     #retry: { attachment: number; timer: ReturnType<typeof setTimeout> } | undefined;
 
-    constructor({ server, id, onStatus }: TerminalSessionOptions) {
-        // The socket opens at the server's `socket` path, with the server URL's own path and query kept, as a
-        // native session's does. The ID escapes `+` and `&`, so a server reads it intact however it decodes a query.
-        const url = new URL(server, location.href);
-        if (!/^(http|ws)s?:$/.test(url.protocol)) {
-            throw new TypeError(`A terminal server's URL is http, https, ws or wss, not ${url.href}.`);
+    constructor({ url, id, onStatus }: TerminalSessionOptions) {
+        // The socket opens at the URL as given, with its own path and query kept, as a native session's does. The ID
+        // escapes `+` and `&`, so a server reads it intact however it decodes a query.
+        const socket = new URL(url, location.href);
+        if (!/^(http|ws)s?:$/.test(socket.protocol)) {
+            throw new TypeError(`A terminal socket's URL is http, https, ws or wss, not ${socket.href}.`);
         }
-        url.protocol = url.protocol.replace("http", "ws");
-        url.hash = "";
-        url.pathname = url.pathname.replace(/\/+$/, "") + "/socket";
-        const query = url.search.length > 1 ? `${url.search.slice(1)}&` : "";
-        const shell = `service=terminal&id=${encodeURIComponent(id)}`;
+        socket.protocol = socket.protocol.replace("http", "ws");
+        socket.hash = "";
+        const query = socket.search.length > 1 ? `${socket.search.slice(1)}&` : "";
+        const shell = `id=${encodeURIComponent(id)}`;
         this.#socketURL = (columns, rows, exit) => {
-            url.search = `${query}${shell}&cols=${columns}&rows=${rows}${exit ? "&exit=1" : ""}`;
-            return url.href;
+            socket.search = `${query}${shell}&cols=${columns}&rows=${rows}${exit ? "&exit=1" : ""}`;
+            return socket.href;
         };
         this.#onStatus = onStatus;
         module ??= WebAssembly.compileStreaming(fetch(new URL("./session.wasm", import.meta.url)));

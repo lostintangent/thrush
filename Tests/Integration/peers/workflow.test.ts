@@ -2,11 +2,9 @@ import { expect, test } from "bun:test";
 import { serveWorkflow } from "./workflow";
 
 function client(base: URL, columns: number, rows: number) {
-    const url = new URL("/socket", base);
+    const url = new URL(base);
     url.protocol = "ws:";
-    url.search = new URLSearchParams({
-        service: "terminal", id: "fixture session", cols: String(columns), rows: String(rows),
-    }).toString();
+    url.search = new URLSearchParams({ id: "fixture session", cols: String(columns), rows: String(rows) }).toString();
     const socket = new WebSocket(url);
     socket.binaryType = "arraybuffer";
     let received = 0;

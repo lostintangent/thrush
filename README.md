@@ -35,10 +35,12 @@ Create a `TerminalSession` and show it in a `TerminalView`. Keep the session in 
 ```swift
 import Thrush
 
-let session = TerminalSession(server: URL(string: "https://example.com")!, id: shellID)
+let session = TerminalSession(url: URL(string: "https://example.com/terminal")!, id: shellID)
 
 TerminalView(session)
 ```
+
+The session opens `url` as you give it, with the shell's ID and grid added to its query, so your server takes the socket at whatever path and query you choose.
 
 The view fits its grid to the space it's given and runs under bars and the home indicator on its own, with no `.ignoresSafeArea()`. Links open through SwiftUI's `openURL`, so your app decides where they go. Each argument after the session is optional.
 
@@ -136,8 +138,8 @@ const host = new TerminalHost({
 
 Bun.serve({
     routes: {
-        // A session opens its socket at /socket. Check who may reach the shell before you upgrade.
-        "/socket": (request, server) =>
+        // Sessions open the URL your app gives them, here /terminal. Check who may reach the shell before you upgrade.
+        "/terminal": (request, server) =>
             server.upgrade(request, { data: { url: request.url } }) ? undefined : new Response(null, { status: 400 }),
     },
     websocket: {
@@ -200,9 +202,9 @@ For a shell on a server that speaks [the terminal protocol](docs/protocol.md), g
 ```ts
 import { TerminalSession, TerminalView } from "thrush";
 
-// The server's URL may be relative to the page. The same ID comes back to the same shell, after a reload too.
+// The URL may be relative to the page. The same ID comes back to the same shell, after a reload too.
 const session = new TerminalSession({
-    server: "/",
+    url: "/terminal",
     id: "shell-1",
     onStatus: (status) => render(status), // "connected", "disconnected", "full" or "closed"
 });

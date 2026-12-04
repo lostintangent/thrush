@@ -188,9 +188,8 @@ const server = Bun.serve({
                 await checkpoint(pathname);
                 return new Response(null, { status: 204 });
             }
-            assert.equal(pathname, "/socket");
-            assert.deepEqual([...searchParams.keys()].sort(), ["cols", "id", "rows", "service"]);
-            assert.equal(searchParams.get("service"), "terminal");
+            assert.equal(pathname, "/");
+            assert.deepEqual([...searchParams.keys()].sort(), ["cols", "id", "rows"]);
             assert.equal(searchParams.get("id"), id);
             assert.equal(searchParams.get("cols"), "16");
             assert.equal(searchParams.get("rows"), "3");

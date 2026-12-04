@@ -51,7 +51,7 @@ struct Integration {
             return
         }
         guard arguments.count == 2, let endpoint = URL(string: arguments[1]) else {
-            throw Failure("Usage: ThrushIntegration [--lifecycle | --workflow NAME] SERVER_BASE_URL or ThrushIntegration --pty SERVER_BASE_URL TOKEN SCENARIO DIRECTORY")
+            throw Failure("Usage: ThrushIntegration [--lifecycle | --workflow NAME] URL or ThrushIntegration --pty URL TOKEN SCENARIO DIRECTORY")
         }
 
         let fixture = try Recording.load(named: "first-bytes")

@@ -309,7 +309,7 @@ export async function serveWorkflow(workflow: string) {
             const query = url.searchParams;
             const id = query.get("id");
             const grid = { columns: Number(query.get("cols")), rows: Number(query.get("rows")) };
-            if (url.pathname !== "/socket" || query.get("service") !== "terminal" || !id || !validGrid(grid))
+            if (!id || !validGrid(grid))
                 return new Response("Expected terminal attachment with id, cols and rows", { status: 400 });
             if (!runs.has(id) && !sameGrid(grid, fixture))
                 return new Response("Start this workflow at " + gridLabel(fixture), { status: 400 });
