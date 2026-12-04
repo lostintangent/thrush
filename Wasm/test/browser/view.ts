@@ -345,9 +345,9 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             return text.length > 0 && !text.replaceAll(step, "");
         };
         /**
-         * Swipes a finger down the main view from the third cell, first along its row and then by 3.5 rows over six
-         * frames, and touches there again 100 ms after it lifts. Returns whether the view cancelled each touch event,
-         * then what it sent during the swipe, in the 100 ms after it and after the second touch.
+         * Swipes a finger down the main view from the third cell, first along its row and then by 3.5 rows over 96 ms,
+         * and touches there again once the view sends after the lift. Returns whether the view cancelled each touch
+         * event, then what it sent during the swipe, after it and after the second touch.
          */
         const swipe = () =>
             tab.evaluate(
@@ -360,27 +360,37 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
                         createTouchList?: (...touches: Touch[]) => TouchList;
                     };
                     const list = (...touches: Touch[]) => (older.createTouchList?.(...touches) ?? touches) as Touch[];
-                    const touch = (type: string, y: number, along = 0) => {
+                    const touch = (type: string, y: number, time: number, along = 0) => {
                         const point =
                             older.createTouch?.(window, canvas, 0, x + along, y, x + along, y) ??
                             new Touch({ identifier: 0, target: canvas, clientX: x + along, clientY: y });
                         const touches = type === "touchend" ? list() : list(point);
                         const init = { touches, changedTouches: list(point), cancelable: true, bubbles: true };
-                        return !canvas.dispatchEvent(new TouchEvent(type, init));
+                        // The view takes a swipe's speed from its events' times. A made event's time is when it was
+                        // made, so the check gives each the finger's time, and the speed doesn't depend on frames.
+                        const event = Object.defineProperty(new TouchEvent(type, init), "timeStamp", { value: time });
+                        return !canvas.dispatchEvent(event);
                     };
-                    const wait = (time: number) => new Promise((done) => setTimeout(done, time));
-                    const cancelled = [touch("touchstart", y), touch("touchmove", y, 4)];
+                    /**
+                     * What the view sends next. A glide at the swipe's speed passes a row well within 100 ms, so this
+                     * gives up at the first frame after that, however long frames take.
+                     */
+                    const sends = async () => {
+                        const until = performance.now() + 100;
+                        while (!sent.length && (await new Promise<number>(requestAnimationFrame)) < until);
+                        return sent.splice(0).join("");
+                    };
+                    const lift = performance.now();
+                    const cancelled = [touch("touchstart", y, lift - 96), touch("touchmove", y, lift - 96, 4)];
                     for (let step = 1; step <= 6; step++) {
-                        await new Promise(requestAnimationFrame);
-                        cancelled.push(touch("touchmove", y + (row * 7 * step) / 12));
+                        cancelled.push(touch("touchmove", y + (row * 7 * step) / 12, lift - 96 + step * 16));
                     }
-                    cancelled.push(touch("touchend", y + (row * 7) / 2));
+                    cancelled.push(touch("touchend", y + (row * 7) / 2, lift));
                     const swiped = sent.splice(0).join("");
-                    await wait(100);
-                    const glided = sent.splice(0).join("");
-                    cancelled.push(touch("touchstart", y), touch("touchend", y));
-                    await wait(100);
-                    return [cancelled, swiped, glided, sent.splice(0).join("")] as const;
+                    const glided = await sends();
+                    const time = performance.now();
+                    cancelled.push(touch("touchstart", y, time), touch("touchend", y, time));
+                    return [cancelled, swiped, glided, await sends()] as const;
                 },
                 [...at(0.5, 2.5), (bottom - top) / 2] as const,
             );
