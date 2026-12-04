@@ -4,7 +4,7 @@
 
 ## Controls
 
-![Dark and Light comparisons of the native Mac title bar and the Latest button, with an opaque alternative](glass-controls.png)
+![Dark and Light comparisons of the native Mac title bar and the Latest button, with its opaque Reduce Transparency backing](glass-controls.png)
 
 ![The iPhone key row in Dark and Light, in portrait and landscape above the keyboard, at rest and under Reduce Transparency](keyboard-capsule.png)
 
