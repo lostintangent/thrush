@@ -24,8 +24,9 @@ struct TerminalRequest {
         }
         guard let host = fields["host"], ["127.0.0.1:\(port)", "localhost:\(port)"].contains(host),
               fields["origin"] == nil || fields["origin"] == "http://" + host else { return nil }
+        // The rest of the query is the app's, so only the attach parameters must appear once.
         var query: [String: String] = [:]
-        for item in url.queryItems ?? [] {
+        for item in url.queryItems ?? [] where ["id", "cols", "rows"].contains(item.name) {
             guard let value = item.value, query[item.name] == nil else { return nil }
             query[item.name] = value
         }

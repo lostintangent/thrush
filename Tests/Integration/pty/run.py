@@ -197,7 +197,9 @@ def main():
         shell.chmod(0o700)
         log = root / "server.log"
         try:
-            with server(binary.with_name("ThrushServer"), root / "data", shell, log) as endpoint:
+            with server(binary.with_name("ThrushServer"), root / "data", shell, log) as address:
+                # An app's own path and query, with an item that has no value and one that repeats.
+                endpoint = address + "/apps/terminal?debug&tag=a&tag=b"
                 shutil.copyfile(Path(__file__).with_name("producer.py"), work / "producer.py")
                 source = read_json(root / "data" / "source.json")
                 runs = []
