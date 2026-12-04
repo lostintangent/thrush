@@ -587,6 +587,67 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         ]);
         await windows.close();
 
+        // On a touch screen, the key row floats at the bottom of the page while the view has focus, and the grid fits
+        // above it. Its keys type into the view without taking focus, and its modifier arms for the next key, until
+        // it's used or focus leaves. Where the row would leave the grid no line, it stays away. With no keyboard
+        // rising, as here, the row shows a moment after focus.
+        const touch = await browser.newPage({
+            deviceScaleFactor: 2,
+            hasTouch: true,
+            viewport: { width: 640, height: 420 },
+        });
+        await load(touch);
+        await touch.evaluate(() => {
+            const decoder = new TextDecoder();
+            const record = { sent: [] as string[], fits: [] as [number, number][] };
+            const view = new window.TerminalView({
+                onInput: (bytes) => record.sent.push(decoder.decode(bytes)),
+                onFit: (columns, rows) => record.fits.push([columns, rows]),
+            });
+            window.views.main = { view, ...record };
+            view.mount(document.getElementById("first")!);
+        });
+        const touchFit = async () => {
+            await touch.waitForFunction(() => window.views.main!.fits.length > 0);
+            return touch.evaluate(() => window.views.main!.fits.splice(0).at(-1)!);
+        };
+        const touched = (name: string) => touch.getByRole("button", { name, exact: true }).tap();
+        /** What the view sent since the last time this asked, and whether its modifier is armed. */
+        const typed = async () => [
+            await touch.evaluate(() => window.views.main!.sent.splice(0).join("")),
+            (await touch.locator("[aria-pressed=true]").count()) > 0,
+        ];
+        const grid = await touchFit();
+        await touch.touchscreen.tap(100, 100);
+        await touch.getByRole("button", { name: "Esc" }).waitFor();
+        const raised = await touchFit();
+        expect("the grid above the key row", [raised[0], raised[1] < grid[1]], [grid[0], true]);
+        await touched("Esc");
+        await touched("Up arrow");
+        await touched("Control");
+        await touch.keyboard.insertText("c");
+        const tapped = [await typed()];
+        await touched("Control");
+        await touched("Option");
+        tapped.push(await typed());
+        await touch.keyboard.insertText("f");
+        tapped.push(await typed());
+        expect("tapping the key row", tapped, [
+            ["\x1b\x1b[A\x03", false],
+            ["", true],
+            ["\x1bf", false],
+        ]);
+        await touch.setViewportSize({ width: 640, height: 50 });
+        const away = [await touchFit(), await touch.getByRole("button", { name: "Esc" }).isVisible()];
+        expect("a key row with no room for the grid", away, [grid, false]);
+        await touch.setViewportSize({ width: 640, height: 420 });
+        await touch.getByRole("button", { name: "Esc" }).waitFor();
+        await touchFit();
+        await touched("Control");
+        await touch.focus("#other");
+        expect("the key row once focus leaves", [await typed(), await touchFit()], [["", false], grid]);
+        await touch.close();
+
         if (browser.browserType().name() === "chromium") {
             // Chromium draws at 2× whatever scale a page emulates, and a view fits the grid it fits at 2×.
             const scaled = await browser.newPage({ deviceScaleFactor: 3 });

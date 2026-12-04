@@ -31,6 +31,61 @@ const painter = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently:
 /** How brightly each of the spinner's spokes draws, from the one it turns toward back around the trail. */
 const trail = [1, 0.92, 0.82, 0.7, 0.57, 0.45, 0.34, 0.24];
 
+/** A key's symbol, drawn in its label's ink, and turned `turn` degrees. */
+const icon = (path: string, turn = 0) =>
+    `<svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" ` +
+    `stroke-linejoin="round" style="rotate: ${turn}deg"><path d="${path}"/></svg>`;
+const arrow = "M19 12H5m6-6-6 6 6 6";
+const key = (attributes: string, label: string) => `<button ${attributes}>${label}</button>`;
+/**
+ * The key row floats 12 pixels above the keyboard in a 48-pixel glass capsule, and its modifier key raises the
+ * chooser 8 pixels above that, its Ctrl over the key. Landscape, where every row counts, floats a 36-pixel capsule
+ * 8 pixels above it. A pressed key fills the inside of its padding.
+ */
+const keyRowHTML =
+    `<style>
+:host { position: fixed; inset: 0; margin: 0; padding: 0; border: 0; background: none; pointer-events: none;
+  direction: ltr; font: 500 15px system-ui; -webkit-user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation; --width: min(100% - 32px, 380px) }
+div { position: absolute; bottom: 12px; box-sizing: border-box; display: flex; height: 48px; padding: 0 6px;
+  border-radius: 99px; pointer-events: auto; background: color-mix(in srgb, currentColor 5%, var(--background) 70%);
+  -webkit-backdrop-filter: blur(16px) saturate(1.8); backdrop-filter: blur(16px) saturate(1.8);
+  box-shadow: 0 0 0 0.5px #8884, 0 4px 16px #0002 }
+div:first-of-type { left: calc(50% - var(--width) / 2); width: var(--width) }
+div + div { bottom: 68px; left: calc(50% - var(--width) / 2 + (var(--width) - 12px) * 3 / 16 - 30px); width: 200px;
+  transform-origin: 36px calc(100% + 32px); transition: opacity 0.2s, scale 0.3s cubic-bezier(0.3, 1.4, 0.6, 1) }
+[inert] { opacity: 0; scale: 0.4; pointer-events: none }
+button { all: unset; display: flex; flex: 1; align-items: center; justify-content: center; min-width: 44px;
+  padding: 8px 2px; box-sizing: border-box; border-radius: 99px; background-clip: content-box }
+div + div button { flex: auto }
+[aria-pressed=true] { background-color: var(--selection); color: var(--selection-ink) }
+button:active { opacity: 0.3 }
+i { align-self: center; width: 1px; height: 42%; margin: 0 -0.5px; background: currentColor; opacity: 0.3 }
+@media (max-height: 500px) { div { bottom: 8px; height: 36px } div + div { bottom: 52px } button { padding: 4px 2px } }
+@media (prefers-reduced-motion: reduce) { [inert] { scale: none } }
+</style><div>` +
+    key(`data-key="10"`, "Esc") +
+    key(`aria-label="Control" aria-pressed="false"`, "Ctrl") +
+    key(`data-key="12"`, "Tab") +
+    "<i></i>" +
+    key(`aria-label="Left arrow" data-key="3"`, icon(arrow)) +
+    key(`aria-label="Up arrow" data-key="0"`, icon(arrow, 90)) +
+    key(`aria-label="Down arrow" data-key="1"`, icon(arrow, 270)) +
+    key(`aria-label="Right arrow" data-key="2"`, icon(arrow, 180)) +
+    "<i></i>" +
+    key(
+        `aria-label="Hide Keyboard"`,
+        icon(
+            "M5 3.5h14a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5H5A2.5 2.5 0 0 1 2.5 13V6A2.5 2.5 0 0 1 5 3.5Zm1.5 4h0m3 " +
+                "0h0m3 0h0m3 0h0m3 0h0m-12 3h0m3 0h0m3 0h0m3 0h0m3 0h0M8.5 13h7m-6 6 2.5 2 2.5-2",
+        ),
+    ) +
+    `</div><div inert>` +
+    key(`data-flag="4" aria-pressed="false"`, "Ctrl") +
+    key(`data-flag="2" aria-pressed="false"`, "Option") +
+    key(`data-flag="1" aria-pressed="false"`, "Shift") +
+    "</div>";
+
 /** The colors a view draws with, each a CSS color. */
 export interface Theme {
     foreground: string;
@@ -91,6 +146,19 @@ export class TerminalView {
     readonly #canvas = document.createElement("canvas");
     readonly #textarea = document.createElement("textarea");
     readonly #anchor = document.createElement("a");
+    /**
+     * On a touch screen, the keys a soft keyboard lacks, in a glass capsule that floats above it while the view has
+     * focus. Its modifier key arms Control for the next key and raises a chooser that offers Option or Shift instead.
+     * It lives in the page's body, outside the view, so the view never takes its taps, and in the top layer, so nothing
+     * that clips or covers the view hides it.
+     */
+    readonly #keyRow = document.createElement("div");
+    readonly #row: Element;
+    readonly #chooser: Element;
+    /** The modifier armed for the next key, Shift 1, Alt 2 or Control 4, or none. */
+    #armed = 0;
+    /** The CSS pixels at the canvas's bottom that the key row and the keyboard below it cover. */
+    #inset = 0;
     readonly #observer = new ResizeObserver((entries) => this.#resized(entries.at(-1)!));
     readonly #listening = new AbortController();
     #renderer: Renderer;
@@ -120,6 +188,7 @@ export class TerminalView {
     #opens = false;
     #frame = 0;
     #timer: ReturnType<typeof setTimeout> | undefined;
+    #rising: ReturnType<typeof setTimeout> | undefined;
     #ending: ReturnType<typeof setTimeout> | undefined;
     /** The spinner over the cursor while a session waits for its shell, and the moment it waits before it shows. */
     #spinner: SVGSVGElement | undefined;
@@ -179,7 +248,16 @@ export class TerminalView {
         anchor.hidden = true;
         anchor.style.cssText = "position: absolute; cursor: inherit";
         scroller.append(canvas, this.#extent, anchor);
+        const keyRow = this.#keyRow,
+            keys = keyRow.attachShadow({ mode: "open" });
+        keys.innerHTML = keyRowHTML;
+        // After its style, the row and the chooser.
+        this.#row = keys.children[1]!;
+        this.#chooser = keys.children[2]!;
+        keyRow.popover = "manual";
+        keyRow.hidden = true;
         element.append(scroller, textarea);
+        document.body.append(keyRow);
         this.#renderer = new Renderer(core, this.#handle, canvas, this.#font);
         this.#applyTheme(options.theme);
         if (driver) {
@@ -301,6 +379,23 @@ export class TerminalView {
         textarea.addEventListener("blur", (event) => event.relatedTarget === scroller || this.#focus(false), {
             signal,
         });
+        // A tap on the key row keeps the textarea's focus, and with it the keyboard.
+        keyRow.addEventListener("mousedown", (event) => event.preventDefault(), { signal });
+        keys.addEventListener(
+            "click",
+            (event) => {
+                const button = (event.target as Element).closest("button"),
+                    { key, flag } = button?.dataset ?? {},
+                    flags = this.#armed;
+                if (key) this.#keyed(() => core.thrush_key(this.#handle, +key, flags));
+                else if (flag) this.#arm(flags === +flag ? 0 : +flag);
+                else if (button === this.#row.children[1]) this.#arm(flags ? 0 : 4);
+                else if (button) textarea.blur();
+            },
+            { signal },
+        );
+        visualViewport!.addEventListener("resize", () => this.#showKeys(), { signal });
+        visualViewport!.addEventListener("scroll", () => this.#placeKeys(), { signal });
         dark.addEventListener("change", () => this.#theme ?? this.#applyTheme(undefined), { signal });
         reducedMotion.addEventListener("change", () => this.#placeSpinner(), { signal });
         // A lost context starts over with a new renderer once the browser restores it.
@@ -388,8 +483,10 @@ export class TerminalView {
         this.#listening.abort();
         this.#observer.disconnect();
         cancelAnimationFrame(this.#frame);
-        for (const timer of [this.#timer, this.#ending, this.#waiting, this.#reclaiming]) clearTimeout(timer);
+        for (const timer of [this.#timer, this.#ending, this.#waiting, this.#reclaiming, this.#rising])
+            clearTimeout(timer);
         this.#element.remove();
+        this.#keyRow.remove();
         this.#renderer.dispose();
         this.#canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
         core.thrush_dispose(this.#handle);
@@ -457,7 +554,13 @@ export class TerminalView {
         if (!width || !height) return;
         if (this.#canvas.width !== width) this.#canvas.width = width;
         if (this.#canvas.height !== height) this.#canvas.height = height;
-        const { columns, rows, rowHeight, advance } = this.#renderer.layout(width, height, scale);
+        this.#inset = this.#covered();
+        const { columns, rows, rowHeight, advance } = this.#renderer.layout(
+            width,
+            height,
+            scale,
+            Math.round(this.#inset * scale),
+        );
         this.#rowHeight = rowHeight;
         this.#advance = advance;
         this.#textarea.style.height = this.#textarea.style.lineHeight = `${rowHeight / scale}px`;
@@ -644,6 +747,14 @@ export class TerminalView {
         this.#scroller.style.colorScheme = isDark(colors[1]!) ? "dark" : "light";
         this.#textarea.style.color = hex(colors[0]!);
         this.#textarea.style.background = hex(colors[1]!);
+        for (const [name, index] of [
+            ["color", 0],
+            ["--background", 1],
+            ["--selection", 20],
+            ["--selection-ink", 21],
+        ] as const) {
+            this.#keyRow.style.setProperty(name, hex(colors[index]!));
+        }
         input(core, new Uint8Array(colors.buffer));
         this.#send(core.thrush_theme(this.#handle));
         this.#requestFrame();
@@ -666,28 +777,49 @@ export class TerminalView {
             if (shiftKey && keyCode === (ctrlKey ? 86 : 45)) return;
         }
         const named = keys.indexOf(key),
-            flags = modifiers(event);
+            flags = modifiers(event) | this.#armed;
         let encode: () => number;
         if (named >= 0) {
             encode = () => core.thrush_key(this.#handle, named, flags);
         } else {
             // A character arrives as text, unless Control, or Alt where it doesn't type characters, makes its key a
-            // chord. Some keyboards type characters with AltGr, which holds both.
+            // chord. Some keyboards type characters with AltGr, which holds both. Text takes an armed modifier.
             const chord = (ctrlKey || (altKey && !apple)) && !event.getModifierState("AltGraph");
             if (!chord || [...key].length !== 1) return;
             const scalar = key.codePointAt(0)!;
             encode = () => core.thrush_character_key(this.#handle, scalar, flags);
         }
+        if (this.#keyed(encode)) event.preventDefault();
+    }
+
+    /**
+     * Sends a key that `encode` encodes, which uses up an armed modifier, and returns whether the core took it.
+     * Shift-Page Up and Shift-Page Down page through history.
+     */
+    #keyed(encode: () => number): boolean {
         const count = encode();
-        if (!count) return;
-        event.preventDefault();
-        // Shift-Page Up and Shift-Page Down page through history.
+        if (!count) return false;
+        this.#arm(0);
         if (count < 0) {
             this.#resting = false;
             this.#requestFrame();
         } else {
             this.#typed(count, encode);
         }
+        return true;
+    }
+
+    /** Arms one modifier for the next key, or none, and raises the chooser while one is armed. */
+    #arm(flags: number) {
+        if (flags === this.#armed) return;
+        this.#armed = flags;
+        const chosen = [4, 2, 1].indexOf(flags),
+            modifier = this.#row.children[1]!;
+        modifier.setAttribute("aria-label", ["Option", "Shift"][chosen - 1] ?? "Control");
+        modifier.setAttribute("aria-pressed", `${flags > 0}`);
+        modifier.textContent = ["Opt", "Shift"][chosen - 1] ?? "Ctrl";
+        [...this.#chooser.children].forEach((chip, index) => chip.setAttribute("aria-pressed", `${index === chosen}`));
+        this.#chooser.toggleAttribute("inert", !flags);
     }
 
     /** Sends the text the textarea took, which waits for a composition to end. */
@@ -699,6 +831,16 @@ export class TerminalView {
 
     #text(text: string, paste: boolean) {
         if (!text) return;
+        const flags = this.#armed,
+            [character = "", ...rest] = text,
+            shifted = character.toUpperCase();
+        if (flags && !paste && !rest.length) {
+            // An armed Shift types what the keyboard's own Shift would.
+            const scalar = (flags === 1 && [...shifted].length === 1 ? shifted : character).codePointAt(0)!;
+            this.#keyed(() => core.thrush_character_key(this.#handle, scalar, flags));
+            return;
+        }
+        this.#arm(0);
         const bytes = encoder.encode(text);
         const encode = () => {
             input(core, bytes);
@@ -831,9 +973,56 @@ export class TerminalView {
     #focus(focused: boolean) {
         if (this.#moving) return;
         this.#focused = focused;
+        if (!focused) this.#arm(0);
+        this.#showKeys();
         this.#send(core.thrush_focus(this.#handle, focused ? 1 : 0));
         if (focused) core.thrush_restart_cursor_blink(this.#handle, performance.now() / 1000);
         this.#requestFrame();
+    }
+
+    /**
+     * Shows the key row while the view has focus on a touch screen. A keyboard that rises resizes the visual viewport
+     * once it lands, and the row waits to show there, or a moment for a hardware keyboard, which doesn't.
+     */
+    #showKeys(landed = false) {
+        const keyRow = this.#keyRow,
+            shows = this.#focused && !hovers.matches;
+        clearTimeout(this.#rising);
+        if (shows && keyRow.hidden && !landed && visualViewport!.height > innerHeight * 0.8) {
+            this.#rising = setTimeout(() => this.#showKeys(true), 1000);
+            return;
+        }
+        keyRow.hidden = !shows;
+        keyRow.togglePopover?.(shows);
+        this.#placeKeys();
+    }
+
+    /**
+     * Floats the key row over the part of the page the keyboard leaves, and fits the grid above it. Where that leaves
+     * the grid no line, as in landscape under a browser's bars, the row stays away and the keyboard covers the grid.
+     */
+    #placeKeys() {
+        const keyRow = this.#keyRow,
+            { width, height, offsetLeft, offsetTop } = visualViewport!;
+        if (!keyRow.hidden) {
+            Object.assign(keyRow.style, {
+                width: `${width}px`,
+                height: `${height}px`,
+                transform: `translate(${offsetLeft}px, ${offsetTop}px)`,
+            });
+            if (this.#covered() > this.#canvas.clientHeight - this.#rowHeight / this.#pixels.scale) {
+                this.#arm(0);
+                keyRow.hidden = true;
+                keyRow.togglePopover?.(false);
+            }
+        }
+        if (this.#covered() !== this.#inset) this.#layout();
+    }
+
+    /** The CSS pixels at the canvas's bottom that the key row, and any keyboard below it, cover. */
+    #covered(): number {
+        if (this.#keyRow.hidden) return 0;
+        return Math.max(0, this.#canvas.getBoundingClientRect().bottom - this.#row.getBoundingClientRect().top);
     }
 
     /** Sends the `count` bytes of input the core left in its output buffer, and how to encode typed input again. */
