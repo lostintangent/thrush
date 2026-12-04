@@ -109,6 +109,22 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         refresh()
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: nil)
+        guard let window else { return }
+        NotificationCenter.default.addObserver(self, selector: #selector(takeUnclaimedKeyboard),
+                                               name: NSWindow.didBecomeKeyNotification, object: window)
+        takeUnclaimedKeyboard()
+    }
+
+    /// The terminal takes the keyboard as its window opens or becomes key while no view in it holds the keyboard, as
+    /// a terminal window's does. A field the app focused keeps it, and of two terminals in a window the first takes it.
+    @objc private func takeUnclaimedKeyboard() {
+        guard let window, window.firstResponder === window, isInOpenWindow, !isHiddenOrHasHiddenAncestor else { return }
+        window.makeFirstResponder(self)
+    }
+
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
         metalView.inputFocusDidChange()

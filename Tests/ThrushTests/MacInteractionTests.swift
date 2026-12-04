@@ -62,6 +62,36 @@ private struct MacInputFixture {
     }
 }
 
+// A terminal whose window opens or becomes key with no view holding the keyboard takes it, so the person can type
+// and a program that tracks focus hears it. A field the app focused keeps it, and so does the first of two terminals.
+@MainActor
+@Test func appKitTerminalTakesTheKeyboardOnlyWhileNoViewHoldsIt() {
+    _ = NSApplication.shared
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 640, height: 180), styleMask: .titled,
+                          backing: .buffered, defer: false)
+    let content = NSView(frame: CGRect(x: 0, y: 0, width: 640, height: 180))
+    window.contentView = content
+    let first = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 320, height: 180))
+    let second = TerminalMetalView(frame: CGRect(x: 320, y: 0, width: 320, height: 180))
+    content.addSubview(first)
+    content.addSubview(second)
+    #expect(first.hasInputFocus && !second.hasInputFocus)
+
+    // A test process can't make its window key, so the check posts what AppKit does.
+    func becomeKey() { NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window) }
+    let field = NSTextField(frame: CGRect(x: 0, y: 0, width: 100, height: 20))
+    content.addSubview(field)
+    window.makeFirstResponder(field)
+    becomeKey()
+    #expect(!first.hasInputFocus && !second.hasInputFocus)
+
+    field.removeFromSuperview()
+    second.removeFromSuperview()
+    window.makeFirstResponder(nil)
+    becomeKey()
+    #expect(first.hasInputFocus)
+}
+
 @MainActor
 @Test func appKitKeepsCompositionLocalAndCommitsExactlyOnce() throws {
     let host = try MacInputFixture()
