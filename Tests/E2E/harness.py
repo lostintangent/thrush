@@ -409,11 +409,11 @@ def server(executable, data, shell, log):
 
 # Independent reference from the approved theme specifications and the Vim recording.
 COLORS = {
-    "dark": dict(background="131D27", ink="E3EAF0", cursor="FD9A01", cursor_ink="131D27",
-                 selection="466B85", selected_ink="F8FBFE", stage="A9CFFF", passed="74D392",
+    "dark": dict(background="131D27", ink="E3EAF0", cursor="FD9A01", cursor_ink="000000",
+                 selection="466B85", selected_ink="FFFFFF", stage="A9CFFF", passed="74D392",
                  syntax="6EE8EF", number="FFD476"),
     "light": dict(background="FBFDFE", ink="233442", cursor="995500", cursor_ink="FFFFFF",
-                  selection="7391A6", selected_ink="101C25", stage="0069A2", passed="00672C",
+                  selection="7391A6", selected_ink="000000", stage="0069A2", passed="00672C",
                   syntax="006971", number="AF5F00"),
 }
 

@@ -294,18 +294,23 @@ func layout(handle: Int32, width: Int32, height: Int32, inset: Int32, scale: Dou
 
 /// Sets the app's theme from the first 22 words of the input buffer, each `0xrrggbb`: the foreground, the
 /// background, the 16 ANSI colors, the cursor, the cursor foreground, the selection and the selection foreground.
-/// Its background decides whether the theme is dark or light. Leaves the report a program asked for with mode 2031
-/// in the output buffer when that changes, and returns its length shifted left 1, plus 1 when the theme is dark.
+/// A cursor or selection foreground past `0xffffff` is left for the core to derive. The background decides whether
+/// the theme is dark or light. Leaves the report a program asked for with mode 2031 in the output buffer when that
+/// changes, and returns its length shifted left 1, plus 1 when the theme is dark.
 @_expose(wasm, "thrush_theme")
 func theme(handle: Int32) -> Int32 {
-    let colors = (0..<22).map { index in
+    func color(_ index: Int) -> Terminal.RGB {
         let word = UnsafeRawPointer(input.base).loadUnaligned(fromByteOffset: index * 4, as: UInt32.self)
         return Terminal.RGB(red: UInt8(truncatingIfNeeded: word >> 16), green: UInt8(truncatingIfNeeded: word >> 8),
                             blue: UInt8(truncatingIfNeeded: word))
     }
+    func derived(_ index: Int) -> Terminal.RGB? {
+        let word = UnsafeRawPointer(input.base).loadUnaligned(fromByteOffset: index * 4, as: UInt32.self)
+        return word > 0xffffff ? nil : color(index)
+    }
     let theme = TerminalTheme(
-        palette: .init(foreground: colors[0], background: colors[1], ansi: Array(colors[2..<18])),
-        cursor: colors[18], cursorForeground: colors[19], selection: colors[20], selectionForeground: colors[21]
+        palette: .init(foreground: color(0), background: color(1), ansi: (2..<18).map(color)),
+        cursor: color(18), cursorForeground: derived(19), selection: color(20), selectionForeground: derived(21)
     )
     let index = Int(handle)
     if views[index] == nil { views[index] = View() }
@@ -319,9 +324,19 @@ func theme(handle: Int32) -> Int32 {
 @_expose(wasm, "thrush_default_theme")
 func defaultTheme(dark: Bool) -> Int32 {
     let theme = dark ? TerminalTheme.dark : TerminalTheme.light
-    let colors = [theme.palette.foreground, theme.palette.background] + theme.palette.ansi
-        + [theme.cursor, theme.cursorForeground, theme.selection, theme.selectionForeground]
-    return output.store(words: colors.map { UInt32($0.red) << 16 | UInt32($0.green) << 8 | UInt32($0.blue) })
+    let palette = ([theme.palette.foreground, theme.palette.background] + theme.palette.ansi).map(word)
+    return output.store(words: palette + [word(theme.cursor), theme.cursorForeground.map(word) ?? .max,
+                                          word(theme.selection), theme.selectionForeground.map(word) ?? .max])
+}
+
+/// Returns the color of the view's selected text, `0xrrggbb`, which the key row's chosen modifier takes too.
+@_expose(wasm, "thrush_selection_foreground")
+func selectionForeground(handle: Int32) -> UInt32 {
+    word(views[Int(handle)]!.theme.resolvedSelectionForeground)
+}
+
+private func word(_ color: Terminal.RGB) -> UInt32 {
+    UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue)
 }
 
 /// Takes the terminal's latest output into the view and draws it at `time`, in seconds on the clock the browser

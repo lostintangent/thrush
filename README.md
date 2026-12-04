@@ -56,7 +56,7 @@ TerminalView(
 )
 ```
 
-For your own colors, edit a copy of `TerminalTheme.dark` or `.light` and pass it as `theme:`.
+For your own colors, edit a copy of `TerminalTheme.dark` or `.light` and pass it as `theme:`. Text under the cursor and in the selection takes black or white, whichever reads better, unless the theme sets `cursorForeground` or `selectionForeground`.
 
 ### Show the session's status
 
@@ -198,7 +198,7 @@ terminal.dispose();
 
 ## Show a terminal in a web page
 
-The same package draws a terminal in a browser with WebGL2. A `TerminalView` from `thrush` fills the element it's given, and its module fetches `thrush.wasm` and `session.wasm` from beside it, so serve the package's files together. Without a theme, it follows the system's light and dark appearance. For your own colors, edit a copy of `TerminalTheme.dark` or `.light`, such as `{ ...TerminalTheme.dark, cursor: "#0a84ff" }`, and pass it as `theme`. The view draws outside the page's styles, so give it resolved colors, as `getComputedStyle` returns them, rather than a `var()`. It draws with the system's monospaced font unless you pass `fontFamily`, since Thrush ships no font. On Apple's systems ⌘C and ⌘V copy and paste. Elsewhere Control-Shift-C and Control-Shift-V do, as in other terminals there, so Control-C and Control-V reach the program. On a touch screen, it floats iPhone's key row of Esc, Ctrl, Tab and the arrows above the keyboard, and fits the grid above it.
+The same package draws a terminal in a browser with WebGL2. A `TerminalView` from `thrush` fills the element it's given, and its module fetches `thrush.wasm` and `session.wasm` from beside it, so serve the package's files together. Without a theme, it follows the system's light and dark appearance. For your own colors, edit a copy of `TerminalTheme.dark` or `.light`, such as `{ ...TerminalTheme.dark, background: "#1e1e1e", cursor: "#0a84ff" }`, and pass it as `theme`. As in Swift, text under the cursor and in the selection takes black or white unless the theme sets `cursorForeground` or `selectionForeground`. The view draws outside the page's styles, so give it resolved colors, as `getComputedStyle` returns them, rather than a `var()`. It draws with the system's monospaced font unless you pass `fontFamily`, since Thrush ships no font. On Apple's systems ⌘C and ⌘V copy and paste. Elsewhere Control-Shift-C and Control-Shift-V do, as in other terminals there, so Control-C and Control-V reach the program. On a touch screen, it floats iPhone's key row of Esc, Ctrl, Tab and the arrows above the keyboard, and fits the grid above it.
 
 For a shell on a server that speaks [the terminal protocol](docs/protocol.md), give the view a `TerminalSession`. Like a native session, it opens the shell at the grid that fits the view, reconnects and resumes, holds what a person types until the shell can take it, and gives the shell up to another client until a key takes it back.
 

@@ -41,6 +41,7 @@ export interface ViewExports extends Exports {
     ): number;
     thrush_theme(handle: number): number;
     thrush_default_theme(dark: number): number;
+    thrush_selection_foreground(handle: number): number;
     thrush_draw(
         handle: number,
         showsCursor: number,

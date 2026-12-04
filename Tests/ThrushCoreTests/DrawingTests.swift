@@ -50,6 +50,35 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     #expect(light.rowsBuilt == 0 && light.colors == Paint.table(.light, .init()))
 }
 
+@Test func aThemeWithOnlyABackgroundAndACursorDrawsTheirTextInBlackOrWhite() throws {
+    let black = Terminal.RGB(red: 0, green: 0, blue: 0), white = Terminal.RGB(red: 255, green: 255, blue: 255)
+    let dark = TerminalTheme.dark.palette
+    var theme = TerminalTheme(
+        palette: .init(foreground: dark.foreground, background: .init(red: 0x1e, green: 0x1e, blue: 0x1e), ansi: dark.ansi),
+        cursor: .init(red: 0x7e, green: 0xe7, blue: 0x87), selection: .init(red: 0x46, green: 0x6b, blue: 0x85))
+    var terminal = Terminal(size: .init(columns: 4, rows: 1))
+    _ = terminal.write(("ab" + escape + "H").utf8)
+    // The colors of the block cursor's glyph and of the selected glyph beside it.
+    func inks() throws -> [Terminal.RGB] {
+        var builder = RowBuilder()
+        let drawing = draw(&builder, terminal, theme: theme,
+                           selection: Selection(anchorRow: 0, anchorColumn: 1, headRow: 0, headColumn: 1))
+        let colors = try #require(drawing.colors)
+        let cursor = try #require(drawing.cursor?.quads.first { $0.material == Material.glyph })
+        let selected = try #require(drawing.rows[0].quads?.first { $0.material == Material.glyph && $0.x == metrics.x(1) })
+        return [colors[Int(cursor.paint)], colors[Int(selected.paint)]]
+    }
+    #expect(try inks() == [black, white])
+
+    // A color the theme sets wins, except under a cursor the program sets, which takes its own black or white.
+    let gray = Terminal.RGB(red: 0x30, green: 0x30, blue: 0x30), gold = Terminal.RGB(red: 0xff, green: 0xd4, blue: 0x76)
+    theme.cursorForeground = gray
+    theme.selectionForeground = gold
+    #expect(try inks() == [gray, gold])
+    _ = terminal.write("\u{1b}]12;#1f3a5f\u{7}".utf8)
+    #expect(try inks() == [white, gold])
+}
+
 @Test func rowsWithTheSameCellsAndMarksShareOneId() {
     var builder = RowBuilder()
     let drawing = draw(&builder, Terminal(size: .init(columns: 4, rows: 3)),

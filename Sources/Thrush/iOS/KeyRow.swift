@@ -342,7 +342,7 @@ final class KeyRow: UIView {
         config.cornerStyle = .capsule
         let inset: CGFloat = compact ? 4 : 8
         config.background.backgroundInsets = .init(top: inset, leading: 2, bottom: inset, trailing: 2)
-        config.baseForegroundColor = UIColor(terminal: filled ? theme.selectionForeground : theme.palette.foreground)
+        config.baseForegroundColor = UIColor(terminal: filled ? theme.resolvedSelectionForeground : theme.palette.foreground)
         config.background.backgroundColor = filled ? UIColor(terminal: theme.selection) : .clear
         return config
     }

@@ -17,9 +17,9 @@ The canvas continues to the iPhone safe areas. With the keyboard down, the grid'
 | Mac grid padding | 12 pt horizontally, 10 pt vertically |
 | iPhone grid padding | 10 pt horizontally, 8 pt vertically |
 | Default foreground / background | `#E3EAF0` / `#131D27` |
-| Cursor / glyph under block | `#FD9A01` / `#131D27` |
-| Selected background / text | `#466B85` / `#F8FBFE` |
-| Contrast, default / selected text | 14.03 / 5.46 to 1 |
+| Cursor / glyph under block | `#FD9A01` / `#000000`, derived |
+| Selected background / text | `#466B85` / `#FFFFFF`, derived |
+| Contrast, default / block glyph / selected text | 14.03 / 9.80 / 5.67 to 1 |
 | Opaque backing | `#1D2934` |
 | Key row dividers | `#E3EAF0` at 30% opacity, 2.23:1 on the glass and 2.41:1 on the opaque backing |
 | iPhone Duo grid | 45 × 36 portrait and 71 × 25 landscape, with the keyboard up or down. The keyboard and key row cover the bottom rows and never change the grid. Derive the live grid from the safe areas. |
@@ -33,8 +33,8 @@ Blue-gray text sits on a cool white canvas. The amber cursor deepens to ochre so
 | Token | sRGB value | Contrast |
 | --- | --- | --- |
 | Default foreground / background | `#233442` / `#FBFDFE` | 12.54:1 |
-| Cursor / glyph under block | `#995500` / `#FFFFFF` | Cursor on canvas 5.63:1, block glyph 5.75:1 |
-| Selected background / text | `#7391A6` / `#101C25` | Selected text 5.21:1, highlight against canvas 3.25:1 |
+| Cursor / glyph under block | `#995500` / `#FFFFFF`, derived | Cursor on canvas 5.63:1, block glyph 5.75:1 |
+| Selected background / text | `#7391A6` / `#000000`, derived | Selected text 6.33:1, highlight against canvas 3.25:1 |
 | Opaque backing | `#E8EEF1` | |
 | Key row dividers | `#233442` at 30% opacity | 1.78:1 on the glass and 1.76:1 on the opaque backing |
 
@@ -53,7 +53,7 @@ The ratios below use WCAG relative luminance for opaque sRGB against `#FBFDFE`. 
 
 ### Theme values and appearance changes
 
-Each resolved terminal theme exposes **22 opaque sRGB colors**. `TerminalTheme` carries one `Terminal.Palette` for the 18 core colors and four `Terminal.RGB` values, `cursor`, `cursorForeground`, `selection` and `selectionForeground`. Each RGB component is an 8-bit sRGB value.
+Each resolved terminal theme exposes **22 opaque sRGB colors**. `TerminalTheme` carries one `Terminal.Palette` for the 18 core colors and four `Terminal.RGB` values, `cursor`, `cursorForeground`, `selection` and `selectionForeground`. Each RGB component is an 8-bit sRGB value. The two foregrounds are optional. A theme that leaves one out gets black or white, whichever contrasts more with its cursor or selection, so a theme that changes only its background and cursor keeps both readable. The built-in themes leave both out.
 
 | Values | Use |
 | --- | --- |
@@ -68,7 +68,7 @@ The opaque backing serves the key row and Latest under Reduce Transparency. The 
 
 A program can replace the default foreground, background, cursor and any of the 256 indexed colors with OSC 4, 10, 11 and 12. Its colors replace the theme's in drawing and in query replies until it restores them, and the theme supplies the rest. The program's background fills the view's whole frame, including the safe areas, the space below the last full row and an IME preview. Text in the IME preview uses the program's foreground. Selection, the key row and Latest stay on the theme, so the view's own controls look the same under any program.
 
-A block cursor redraws its glyph in the theme's cursor foreground. Once a program sets the cursor color, the glyph takes whichever of the effective foreground and background contrasts more with that cursor.
+A block cursor redraws its glyph in the theme's cursor foreground. Once a program sets the cursor color, the glyph takes black or white, whichever contrasts more with that cursor.
 
 When an inline navigation bar overlaps the terminal view, the view sets the bar's color scheme to match the canvas below it, so its title stays readable over either background. A bar over the app's own background keeps the app's scheme. While the canvas runs along the window's top edge beneath the status bar, as it does when the sample app hides its navigation bar while the shell runs, the view asks for the status bar style that contrasts with the canvas, so the clock stays readable over either background, including the iPhone Duo's vertical bar beside the grid. Otherwise the status bar belongs to the app. Under a navigation bar it follows the bar's scheme, and below an app's own header it keeps the app's style. A full-size Mac window toolbar over the view takes the canvas's appearance the same way, so the program's canvas runs beneath its title, window buttons and items. Beside a split view's sidebar, the sidebar's toolbar items keep the window's appearance. Where AppKit keeps the title over the canvas on the window's appearance, as a SwiftUI window's split view does under its default toolbar background, or carries the canvas's appearance onto the sidebar's items, the toolbar keeps the window's appearance and the canvas stops beneath it. The strip under the bar then takes the theme's background, or the window's when the theme matches the canvas.
 

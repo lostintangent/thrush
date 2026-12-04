@@ -351,7 +351,7 @@ func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async t
     let selection = Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 0)
     let selected = try host.draw(program, theme: theme, selection: selection)
     #expect(selected[Probe.edges[0], Probe.top + 1] == pack(theme.selection))
-    #expect(selected.colors(in: 0..<1).contains(pack(theme.selectionForeground)))
+    #expect(selected.colors(in: 0..<1).contains(0xffffff))
 
     _ = terminal.write((osc + "111\u{7}").utf8)
     let restored = terminal.snapshot()
@@ -429,13 +429,14 @@ func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async t
 func aBlockKeepsItsGlyphReadableUnderAProgramCursor() async throws {
     let host = try await OffscreenTerminal()
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    // The light theme's white cursor foreground suits its ochre cursor, not a pale one a program sets.
+    // A theme's white cursor foreground suits its ochre cursor, not a pale one a program sets.
     _ = terminal.write(("H" + escape + "1;1H" + "\u{1b}]12;#f0f0f0\u{7}").utf8)
-    let theme = TerminalTheme.light
+    var theme = TerminalTheme.light
+    theme.cursorForeground = .init(red: 255, green: 255, blue: 255)
     let block = try host.draw(terminal.snapshot(), theme: theme)
     #expect(block[Probe.edges[0], Probe.top] == 0xf0f0f0)
-    #expect(block.colors(in: 0..<1).contains(pack(theme.palette.foreground)))
-    #expect(!block.colors(in: 0..<1).contains(pack(theme.cursorForeground)))
+    #expect(block.colors(in: 0..<1).contains(0x000000))
+    #expect(!block.colors(in: 0..<1).contains(0xffffff))
 }
 
 @MainActor
@@ -476,7 +477,7 @@ func boxDrawingCharactersMeetTheirNeighborsWithNoSeam() async throws {
     #expect(!light.isEmpty)
     #expect(inked(drawn, column: 1, y: Probe.top + Probe.height + half).count == 2 * light.count)
     #expect(drawn[Probe.edges[2] + 1, Probe.top + Probe.height + 1] == pack(theme.cursor))
-    #expect(drawn[Probe.edges[2] + 1, Probe.top + 2 * Probe.height - 1] == pack(theme.cursorForeground))
+    #expect(drawn[Probe.edges[2] + 1, Probe.top + 2 * Probe.height - 1] == 0x000000)
 }
 
 @MainActor
@@ -532,7 +533,7 @@ func wideCellsAndSelectionCoverTheirPhysicalColumns() async throws {
     #expect(selected[Probe.edges[1], y] == 0x466b85)
     #expect(selected[Probe.edges[3] - 1, y] == 0x466b85)
     #expect(selected[Probe.edges[3], y] == 0x131d27)
-    #expect(selected.colors(in: 1..<3).contains(0xf8fbfe))
+    #expect(selected.colors(in: 1..<3).contains(0xffffff))
     #expect(selected.colors(in: 3..<5) == bird)
 
     var hostTheme = TerminalTheme.light
@@ -613,7 +614,7 @@ func unfocusedBlockCursorOutlinesItsCellAndLeavesTheGlyphsColors() async throws 
     // Inside a selection the ring takes the selection foreground, as bars and underlines do.
     let selection = Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 0)
     let selected = try host.draw(block, theme: theme, selection: selection, focused: false)
-    #expect(selected[Probe.edges[0], Probe.top] == 0xf8fbfe)
+    #expect(selected[Probe.edges[0], Probe.top] == 0xffffff)
     #expect(selected[Probe.edges[0] + 4, Probe.top + 4] == 0x466b85)
 
     // Bars and underlines draw the same either way.
@@ -692,7 +693,7 @@ func underlineStylesDrawInTheirOwnColorAndRunOnAcrossCells() async throws {
     let ink: UInt32 = 0xe3eaf0
     let struck = rows(ink, x: Probe.edges[0] + 1, row: 2)
     #expect(struck.first! < Probe.height / 4 && runs((0..<Probe.height).map(struck.contains)) == 2)
-    #expect(shot.colors(in: 1..<2, row: 2).contains(0xf8fbfe) && !shot.colors(in: 1..<2, row: 2).contains(red))
+    #expect(shot.colors(in: 1..<2, row: 2).contains(0xffffff) && !shot.colors(in: 1..<2, row: 2).contains(red))
 }
 
 @MainActor

@@ -105,11 +105,17 @@ export interface TerminalTheme {
     /** The 16 ANSI colors, from black to bright white. */
     ansi: readonly string[];
     cursor: string;
-    /** The color of the text a block cursor covers. */
-    cursorForeground: string;
+    /**
+     * The color of the text a block cursor covers. Without one, the text takes black or white, whichever contrasts
+     * more with the cursor.
+     */
+    cursorForeground?: string;
     selection: string;
-    /** The color of selected text. */
-    selectionForeground: string;
+    /**
+     * The color of selected text. Without one, the text takes black or white, whichever contrasts more with the
+     * selection.
+     */
+    selectionForeground?: string;
 }
 
 /**
@@ -896,27 +902,31 @@ export class TerminalView {
         if (theme) {
             const { foreground, background, ansi, cursor, cursorForeground, selection, selectionForeground } = theme;
             if (ansi.length !== 16) throw new RangeError(`A theme has 16 ANSI colors, not ${ansi.length}.`);
-            colors = Uint32Array.from(
-                [foreground, background, ...ansi, cursor, cursorForeground, selection, selectionForeground],
-                rgb,
-            );
+            // The core derives a foreground the theme leaves out.
+            const derived = (color?: string) => (color === undefined ? -1 : rgb(color));
+            colors = Uint32Array.from([
+                ...[foreground, background, ...ansi, cursor].map(rgb),
+                derived(cursorForeground),
+                rgb(selection),
+                derived(selectionForeground),
+            ]);
         } else {
             colors = words(core, core.thrush_default_theme(dark.matches ? 1 : 0)).slice();
         }
         this.#theme = theme;
+        input(core, new Uint8Array(colors.buffer));
+        const result = core.thrush_theme(this.#handle);
         // The background fills the room a scroll bar keeps beside the canvas too.
         this.#element.style.background = this.#textarea.style.background = hex(colors[1]!);
         this.#textarea.style.color = hex(colors[0]!);
-        for (const [name, index] of [
-            ["color", 0],
-            ["--background", 1],
-            ["--selection", 20],
-            ["--selection-foreground", 21],
+        for (const [name, color] of [
+            ["color", colors[0]!],
+            ["--background", colors[1]!],
+            ["--selection", colors[20]!],
+            ["--selection-foreground", core.thrush_selection_foreground(this.#handle)],
         ] as const) {
-            this.#keyRow.style.setProperty(name, hex(colors[index]!));
+            this.#keyRow.style.setProperty(name, hex(color));
         }
-        input(core, new Uint8Array(colors.buffer));
-        const result = core.thrush_theme(this.#handle);
         this.#scroller.style.colorScheme = result & 1 ? "dark" : "light";
         this.#send(result >> 1);
         this.#requestFrame();
@@ -1243,9 +1253,7 @@ function builtIn(dark: number): Readonly<TerminalTheme> {
         background: color(1),
         ansi: Object.freeze(Array.from(colors.subarray(2, 18), hex)),
         cursor: color(18),
-        cursorForeground: color(19),
         selection: color(20),
-        selectionForeground: color(21),
     });
 }
 
