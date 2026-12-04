@@ -13,6 +13,7 @@ import { join } from "node:path";
 import type { Browser, Page } from "playwright-core";
 import { TerminalHost, type TerminalHostOptions } from "../../out/package/core.js";
 import type { TerminalSession, TerminalSessionStatus } from "../../src/index.ts";
+import { Findings } from "./failures.ts";
 
 declare global {
     interface Window {
@@ -107,12 +108,9 @@ export async function stopShells() {
 }
 
 /** Runs the checks in pages of `browser` that `server` serves, and returns those that failed. */
-export async function checkSession(browser: Browser, server: URL): Promise<string[]> {
-    const failures: string[] = [];
-    const expect = (what: string, actual: unknown, expected: unknown) => {
-        const [found, wanted] = [JSON.stringify(actual), JSON.stringify(expected)];
-        if (found !== wanted) failures.push(`${what}: ${found}, not ${wanted}`);
-    };
+export async function checkSession(browser: Browser, server: URL): Promise<Findings> {
+    const found = new Findings();
+    const expect = (what: string, actual: unknown, expected: unknown) => found.expect(what, actual, expected);
     const id = `vim-${browser.browserType().name()}`;
     const shell = () => shells.get(id) ?? { input: "", output: "", ended: false };
     const until = async (what: string, condition: () => boolean) => {
@@ -127,6 +125,7 @@ export async function checkSession(browser: Browser, server: URL): Promise<strin
     /** Opens a page with a session on a shell, Vim's unless named, at `base`, and focuses its view. */
     const open = async (shellID = id, base = "/") => {
         const tab = await browser.newPage();
+        found.listen(tab);
         tabs.push(tab);
         await tab.goto(new URL("/view", server).href);
         await tab.waitForFunction(() => window.TerminalSession);
@@ -238,9 +237,9 @@ export async function checkSession(browser: Browser, server: URL): Promise<strin
         await status(turnedAway, "connected");
         await turnedAway.evaluate(() => window.session.close());
     } catch (error) {
-        failures.push(error instanceof Error ? error.message : String(error));
+        found.stop(error);
     } finally {
         for (const tab of tabs) await tab.close();
     }
-    return failures;
+    return found.finish();
 }

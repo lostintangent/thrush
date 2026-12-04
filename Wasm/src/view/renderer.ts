@@ -110,7 +110,7 @@ const keptRow = 0xffffffff;
 /** Draws one terminal's view into a canvas. */
 export class Renderer {
     private readonly gl: WebGL2RenderingContext;
-    private readonly program: WebGLProgram;
+    private readonly program: WebGLProgram | null;
     private readonly uniforms: Record<"viewport" | "line", WebGLUniformLocation | null>;
     private readonly atlas: GlyphAtlas;
     private readonly palette: WebGLTexture;
@@ -133,18 +133,18 @@ export class Renderer {
         const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
         if (!gl) throw new Error("WebGL2 is unavailable");
         this.gl = gl;
+        // A context that's already lost links no program, so this renderer draws nothing. The view makes a new one
+        // once the browser restores the context.
         this.program = link(gl);
-        this.uniforms = {
-            viewport: gl.getUniformLocation(this.program, "viewport"),
-            line: gl.getUniformLocation(this.program, "line"),
-        };
+        const uniform = (name: string) => this.program && gl.getUniformLocation(this.program, name);
+        this.uniforms = { viewport: uniform("viewport"), line: uniform("line") };
         gl.useProgram(this.program);
         for (const [name, unit] of [
             ["atlas", 0],
             ["palette", 1],
             ["tiles", 2],
         ] as const) {
-            gl.uniform1i(gl.getUniformLocation(this.program, name), unit);
+            gl.uniform1i(uniform(name), unit);
         }
         this.atlas = new GlyphAtlas(gl);
         this.palette = gl.createTexture()!;
@@ -336,19 +336,24 @@ export class Renderer {
 
 type Measured = [number, number, number, number, number, number, number, number, number, number, number];
 
-function link(gl: WebGL2RenderingContext): WebGLProgram {
+/** Compiles and links the view's shaders, or returns null once the context is lost, which gives null for each. */
+function link(gl: WebGL2RenderingContext): WebGLProgram | null {
     const program = gl.createProgram();
-    for (const [type, source] of [
-        [gl.VERTEX_SHADER, vertexShader],
-        [gl.FRAGMENT_SHADER, fragmentShader],
+    if (!program) return null;
+    for (const [type, source, name] of [
+        [gl.VERTEX_SHADER, vertexShader, "vertex"],
+        [gl.FRAGMENT_SHADER, fragmentShader, "fragment"],
     ] as const) {
-        const shader = gl.createShader(type)!;
+        const shader = gl.createShader(type);
+        if (!shader) return null;
         gl.shaderSource(shader, source);
         gl.compileShader(shader);
-        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) ?? "");
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost())
+            throw new Error(`The view's ${name} shader didn't compile: ${gl.getShaderInfoLog(shader)}`);
         gl.attachShader(program, shader);
     }
     gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "");
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost())
+        throw new Error(`The view's shaders didn't link: ${gl.getProgramInfoLog(program)}`);
     return program;
 }

@@ -105,6 +105,9 @@ for (const name of browsers) {
     );
     const tab = await browser.newPage();
     tab.on("pageerror", (error) => console.error(`${name}: ${error.message}`));
+    tab.on("console", (message) => {
+        if (message.type() === "warning") console.log(`${name}: ${message.text()}`);
+    });
     await tab.goto(server.url.href);
     const compare = (comparison: Comparison): Promise<Frame[]> =>
         tab.evaluate(([share, comparison]) => window.compare(share, comparison), [
@@ -122,9 +125,13 @@ for (const name of browsers) {
         );
     }
     drawn.push(name);
-    const failures = [...(await checkView(browser, server.url)), ...(await checkSession(browser, server.url))];
+    const findings = [await checkView(browser, server.url), await checkSession(browser, server.url)];
+    const failures = findings.flatMap((found) => found.failures);
     console.log(`${version}'s view and session: ${failures.length ? failures.length : "no"} checks failed`);
     for (const failure of failures) console.log(`  ${failure}`);
+    // What the pages logged explains a failure the checks can't see, such as a GPU that lost a page's WebGL.
+    const logged = new Set(findings.flatMap((found) => found.logged));
+    if (failures.length && logged.size) console.log(`  The pages logged:\n    ${[...logged].join("\n    ")}`);
     failed ||= failures.length > 0;
     await browser.close();
 }

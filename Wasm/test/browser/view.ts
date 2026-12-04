@@ -8,6 +8,7 @@
 
 import type { Browser, Page } from "playwright-core";
 import type { TerminalTheme, TerminalView } from "../../src/index.ts";
+import { Findings } from "./failures.ts";
 
 declare global {
     interface Window {
@@ -25,6 +26,9 @@ declare global {
         filled: number;
         /** Whether the view cancelled the last key. */
         cancelled: boolean;
+        /** What lost the page's first WebGL context as it was made, and when the page heard it was lost. */
+        lose: WEBGL_lose_context;
+        contextLost: Promise<void>;
         /** What the page's Content Security Policy would have refused, by directive. */
         refused: string[];
     }
@@ -37,18 +41,16 @@ const size = "\x1b[999;999H\x1b[6n\x1b[H";
 const lines = (from: number, to: number) =>
     Array.from({ length: to - from + 1 }, (_, index) => `line ${from + index}`).join("\r\n");
 
-/** Runs the checks in a page of `browser` that `server` serves, and returns those that failed. */
-export async function checkView(browser: Browser, server: URL): Promise<string[]> {
+/** Runs the checks in pages of `browser` that `server` serves, and returns those that failed. */
+export async function checkView(browser: Browser, server: URL): Promise<Findings> {
+    const found = new Findings();
     const tab = await browser.newPage({ deviceScaleFactor: 2, colorScheme: "light" });
     const load = async (tab: Page) => {
+        found.listen(tab);
         await tab.goto(new URL("/view", server).href);
         await tab.waitForFunction(() => window.TerminalView);
     };
-    const failures: string[] = [];
-    const expect = (what: string, actual: unknown, expected: unknown) => {
-        const [found, wanted] = [JSON.stringify(actual), JSON.stringify(expected)];
-        if (found !== wanted) failures.push(`${what}: ${found}, not ${wanted}`);
-    };
+    const expect = (what: string, actual: unknown, expected: unknown) => found.expect(what, actual, expected);
     const make = (name: string, element: string, fits: boolean) =>
         tab.evaluate(
             ([name, element, fits]) => {
@@ -855,6 +857,53 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         expect("the grid above a keyboard without the key row", bare, [grid, [true, true], 0]);
         await touch.close();
 
+        // A view made while the page's WebGL is lost, as a busy GPU can leave it, waits for the browser to restore the
+        // context, then draws what a view made with one draws.
+        const lost = await browser.newPage({ deviceScaleFactor: 2 });
+        await lost.addInitScript(() => {
+            const getContext = HTMLCanvasElement.prototype.getContext;
+            HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, id: string, options?: unknown) {
+                const context = getContext.call(this, id, options);
+                if (context instanceof WebGL2RenderingContext && !window.lose) {
+                    window.lose = context.getExtension("WEBGL_lose_context")!;
+                    // The browser takes the view's leave to restore it once the lost event's dispatch has finished.
+                    window.contextLost = new Promise((done) =>
+                        this.addEventListener("webglcontextlost", () => setTimeout(done)),
+                    );
+                    window.lose.loseContext();
+                }
+                return context;
+            } as typeof getContext;
+        });
+        await load(lost);
+        const made = await lost.evaluate(async () => {
+            const text = new TextEncoder().encode("\x1b[?25lhello");
+            try {
+                for (const id of ["second", "fresh"]) {
+                    const view = new window.TerminalView({ onInput() {} });
+                    view.mount(document.getElementById(id)!);
+                    view.write(text);
+                }
+            } catch (error) {
+                return String(error);
+            }
+            /** Whether `event` happens within 5 seconds. */
+            const within = (event: Promise<void>) =>
+                Promise.race([event.then(() => true), new Promise<boolean>((done) => setTimeout(done, 5_000, false))]);
+            if (!(await within(window.contextLost))) return "never lost";
+            const canvas = document.querySelector("#second canvas")!;
+            const restored = new Promise<void>((done) => canvas.addEventListener("webglcontextrestored", () => done()));
+            window.lose.restoreContext();
+            if (!(await within(restored))) return "never restored";
+            await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+            return "made";
+        });
+        const looksMade = (await lost.locator("#second").screenshot()).equals(
+            await lost.locator("#fresh").screenshot(),
+        );
+        expect("a view made while WebGL is lost, once it's restored", [made, looksMade], ["made", true]);
+        await lost.close();
+
         if (browser.browserType().name() === "chromium") {
             // Chromium draws at 2× whatever scale a page emulates, and a view fits the grid it fits at 2×.
             const scaled = await browser.newPage({ deviceScaleFactor: 3 });
@@ -873,9 +922,9 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
             await scaled.close();
         }
     } catch (error) {
-        failures.push(String(error));
+        found.stop(error);
     } finally {
         await tab.close();
     }
-    return failures;
+    return found.finish();
 }
