@@ -55,49 +55,10 @@ struct E2EWindow: View {
         if host.showsBareView {
             RendererSurface(view: host.view)
         } else {
-            #if os(macOS)
-            if host.options.checksWindowLifecycle {
-                ResettableShellWindow(shell: host.resettableShell)
-            } else {
-                ShellWindow()
-            }
-            #else
             ShellWindow()
-            #endif
         }
     }
 }
-
-#if os(macOS)
-/// A terminal window with a Reset, as an app shapes one. Resetting hands the same view a new session while the old
-/// one is still connected, and the caller closes the old one once the view shows the new one.
-private struct ResettableShellWindow: View {
-    @ObservedObject var shell: ResettableShell
-
-    var body: some View {
-        NavigationStack {
-            TerminalView(shell.session)
-                .navigationTitle("Terminal")
-                .toolbar(removing: .title)
-        }
-    }
-}
-
-@MainActor final class ResettableShell: ObservableObject {
-    @Published private(set) var session = ResettableShell.newSession()
-
-    /// Starts a new shell in the window and returns the one it replaced, which is still connected.
-    func reset() -> TerminalSession {
-        let previous = session
-        session = Self.newSession()
-        return previous
-    }
-
-    private static func newSession() -> TerminalSession {
-        TerminalSession(url: WindowModel.server, id: UUID().uuidString)
-    }
-}
-#endif
 
 /// The app benchmark draws on the Metal view before the sample opens a session on it.
 #if os(macOS)
