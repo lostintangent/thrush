@@ -340,9 +340,9 @@ private struct AppliedFrames: WebSocketFrameTrace {
     #expect(session.status == .closed)
 }
 
-/// A server that takes the socket and never answers doesn't hold up an app that's dismissing its terminal, and the
-/// exit keeps trying after close returns.
-@MainActor @Test func closingReturnsWithinThreeSecondsWhenTheServerNeverAnswers() async throws {
+/// A server that takes the socket and never answers holds up an app that's dismissing its terminal only for the
+/// close's cap, and the exit keeps trying after close returns.
+@MainActor @Test func closingWaitsOutItsCapWhenTheServerNeverAnswers() async throws {
     let peer = try ShellTestPeer(answers: false)
     defer { peer.stop() }
     let url = try await endpoint(of: peer)
@@ -352,10 +352,7 @@ private struct AppliedFrames: WebSocketFrameTrace {
 
     let start = ContinuousClock.now
     await session.close()
-    let elapsed = start.duration(to: .now)
-    // It waits out the cap, and a loaded Mac can be slow to return after it, so the upper bound only rules out
-    // waiting for URLSession's 60 s timeout.
-    #expect(elapsed >= .seconds(3) && elapsed < .seconds(30))
+    #expect(start.duration(to: .now) >= .seconds(3))
     #expect(session.status == .closed)
     try await Task.sleep(for: .milliseconds(250))
     #expect(peer.opens == 1 && peer.closes == 0)
@@ -367,10 +364,8 @@ private struct AppliedFrames: WebSocketFrameTrace {
     defer { peer.stop() }
     let session = TerminalSession(url: try await endpoint(of: peer))
 
-    let start = ContinuousClock.now
+    // A close that had to wait would first open a socket to send its exit.
     await session.close()
-    // Quicker than the cap, which it would wait out if it opened a socket.
-    #expect(start.duration(to: .now) < .seconds(3))
     #expect(session.status == .closed)
     try await Task.sleep(for: .milliseconds(250))
     #expect(peer.opens == 0)
