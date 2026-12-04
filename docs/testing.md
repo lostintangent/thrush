@@ -16,6 +16,8 @@ Run everything from the repository root with the full Xcode toolchain, `export D
 
 `scripts/test-browsers.sh`, `scripts/test-ios.sh` and `scripts/test-e2e.sh` each take the whole Mac, so they run one at a time. A second one waits for the first and says so, rather than both starving for cores and timing out. The lock goes with the run that held it, however it ends.
 
+CI and the WebAssembly package workflow also run when dispatched, such as `gh workflow run ci.yml --ref main`, which checks a commit again without a push. A check passes only on Thrush's behavior when it passes run after run on the same commit, so that's how a flake fix is proven.
+
 ## Unit tests
 
 `swift test` runs four targets on the Mac. The two core targets test the same emulator and differ in who writes the expected state. A person writes it in `ThrushCoreTests`, and the reference writes it in `ThrushConformanceTests`.

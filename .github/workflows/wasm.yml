@@ -29,6 +29,8 @@ on:
       - .github/workflows/wasm.yml
   release:
     types: [published]
+  # Checks a branch again without a push, as when counting whether its checks pass run after run.
+  workflow_dispatch:
 
 # A newer push supersedes a running build.
 concurrency:
