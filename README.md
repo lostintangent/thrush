@@ -121,7 +121,7 @@ import { TerminalHost } from "thrush/core";
 // the PTY reads to the terminal. node-pty works too, with `encoding: null` for bytes and its `kill` as `close`.
 const host = new TerminalHost((terminal) => {
     const pty = Bun.spawn([process.env.SHELL ?? "/bin/bash", "-l"], {
-        env: { ...process.env, TERM: "xterm-256color" },
+        env: { ...process.env, TERM: "xterm-256color", COLORTERM: "truecolor" },
         terminal: { cols: terminal.columns, rows: terminal.rows, data: (_, bytes) => terminal.write(bytes) },
     });
     pty.exited.then(() => terminal.close());
