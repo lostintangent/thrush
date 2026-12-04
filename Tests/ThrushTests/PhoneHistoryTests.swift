@@ -283,6 +283,29 @@ func phoneGlideToTheLatestStaysThroughOutput(lines: Int, rowsPastTheAim: CGFloat
     #expect(scroll.showsVerticalScrollIndicator)
 }
 
+/// A swipe in a full-screen program, or one that reports the mouse, begins through the scroll view's delegate and
+/// reaches the program as a wheel's rows at the cell where the finger went down.
+@MainActor
+@Test(arguments: [("\u{1b}[?1049h", "\u{1b}[B\u{1b}[B"), ("\u{1b}[?1000h\u{1b}[?1006h", "\u{1b}[<65;5;3M\u{1b}[<65;5;3M")])
+func swipesInProgramsThatTakeScrollingReachThem(modes: String, rows: String) throws {
+    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
+    let window = mountTestView(view)
+    defer { withExtendedLifetime(window) {} }
+    fit(view, rows: 6)
+    var terminal = Terminal(size: .init(columns: 24, rows: 6))
+    _ = terminal.write(modes.utf8)
+    view.display(terminal)
+    let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
+    let scroll = try #require(history.subviews.compactMap { $0 as? UIScrollView }.first)
+    var sent = ""
+    view.onInput = { sent += String(decoding: terminal.encode($0), as: UTF8.self) }
+    let cell = view.cellRect(row: 2, column: 4)
+    // A finger moving up, toward newer lines.
+    history.scrollViewWillBeginDragging(PannedScrollView(CGPoint(x: cell.midX, y: cell.midY), travel: -cell.height))
+    scroll.contentOffset.y += 2 * cell.height
+    #expect(sent == rows)
+}
+
 /// A program that starts taking scrolling while someone reads history leaves the history's extent and indicator
 /// alone until the reader is back on the screen, and a keyboard taller than the pane never makes the extent shorter
 /// than the pane.
@@ -353,6 +376,27 @@ private final class PointTap: UITapGestureRecognizer {
         super.init(target: nil, action: nil)
     }
     override func location(in view: UIView?) -> CGPoint { point }
+}
+
+/// A scroll view whose pan has a finger at one point that has moved, as UIKit hands it to the scroll view's delegate.
+private final class PannedScrollView: UIScrollView {
+    final class Pan: UIPanGestureRecognizer {
+        let point: CGPoint
+        let travel: CGFloat
+        init(_ point: CGPoint, travel: CGFloat) {
+            (self.point, self.travel) = (point, travel)
+            super.init(target: nil, action: nil)
+        }
+        override func location(in view: UIView?) -> CGPoint { point }
+        override func translation(in view: UIView?) -> CGPoint { CGPoint(x: 0, y: travel) }
+    }
+    let pan: Pan
+    init(_ point: CGPoint, travel: CGFloat) {
+        pan = Pan(point, travel: travel)
+        super.init(frame: .zero)
+    }
+    required init?(coder: NSCoder) { nil }
+    override var panGestureRecognizer: UIPanGestureRecognizer { pan }
 }
 
 /// A hover or a touch at one point, in one state, as UIKit hands it to the history's actions.
