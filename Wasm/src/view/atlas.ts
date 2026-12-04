@@ -33,7 +33,7 @@ const tableWidth = 1024,
 export class GlyphAtlas {
     page!: WebGLTexture;
     readonly tiles: WebGLTexture;
-    dimension: number;
+    dimension = 2048;
     private readonly table = new Uint16Array(tableWidth * tableRows * 4);
     private readonly entries = new Map<string, Tile>();
     private readonly context = rasterContext();
@@ -41,11 +41,7 @@ export class GlyphAtlas {
     private nextY = 0;
     private shelf = 0;
 
-    constructor(
-        private readonly gl: WebGL2RenderingContext,
-        dimension = 2048,
-    ) {
-        this.dimension = dimension;
+    constructor(private readonly gl: WebGL2RenderingContext) {
         this.tiles = texture(gl, gl.RGBA16UI, tableWidth, tableRows);
         this.clear();
     }
