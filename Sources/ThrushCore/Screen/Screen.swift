@@ -24,7 +24,8 @@ extension Terminal {
 
         var previousShellCount: Int { Swift.max(0, previousShellEnd - evictedRows) }
 
-        var currentShellCount: Int { count - previousShellCount }
+        /// The rows this shell added, which a taller grid can pull back onto the screen.
+        package var currentShellCount: Int { count - previousShellCount }
 
         func retainingPreviousShells() -> Self {
             if previousShellCount == count { return self }
@@ -77,8 +78,6 @@ extension Terminal {
         package private(set) var rows: [Row]
         package let history: History
         package let normalHistoryCount: Int
-        /// Rows that a taller viewport can pull from this shell's active history.
-        package var currentShellHistoryCount: Int { history.currentShellCount }
         package private(set) var cursorRow: Int
         package let cursorColumn: Int
         package private(set) var cursorVisible: Bool

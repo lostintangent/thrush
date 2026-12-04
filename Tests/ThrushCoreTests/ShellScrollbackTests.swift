@@ -15,7 +15,7 @@ func newShellMovesTheNormalScreenIntoHistory(inAlternateScreen: Bool) throws {
     terminal.startNewShell(at: terminal.size)
     let first = terminal.snapshot()
     try #require(first.history.map(\.text) == ["one", "two", "", "red", " "])
-    #expect(first.currentShellHistoryCount == 0)
+    #expect(first.history.currentShellCount == 0)
     #expect(first.history[3][0].style.bold && first.history[3][0].style.foreground == .indexed(1))
     #expect(first.rows.map(\.text) == ["", "", "", ""])
     #expect(!first.isAlternate && first.cursorRow == 0 && first.cursorColumn == 0)
@@ -84,7 +84,7 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
     #expect(local.replay() == replay)
     for _ in 0..<2 {
         #expect(local.snapshot().history.map(\.text) == ["old", "a", "b"])
-        #expect(local.snapshot().currentShellHistoryCount == 2)
+        #expect(local.snapshot().history.currentShellCount == 2)
         local.prepareForReplay(at: size)
         #expect(local.snapshot().history.map(\.text) == ["old"])
         #expect(local.snapshot().rows.allSatisfy { $0.text.isEmpty })
