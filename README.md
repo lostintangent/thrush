@@ -2,14 +2,16 @@
 
 # Thrush
 
-Thrush is a terminal for Mac, iPhone and web apps. Add one view, in SwiftUI or a web page, connect it to a shell, and your app gets a terminal that's fast, correct and at home on each platform, from a quick `ls` to a full Vim or Codex session.
+Thrush is an embeddable terminal emulator for macOS, iOS and web apps. All you need to do is import a single view and connect it to a PTY, and you get a terminal that's fast, feature-rich and feels native to each platform.
 
-It's one emulator, written in Swift with no dependencies, that runs natively and as WebAssembly. Metal draws it on Mac and iPhone and WebGL draws it in the browser, so a terminal looks the same in each. [Toy Box](https://github.com/lostintangent/toy-box) is the first app to use it.
+Thrush is a single emulator core, written in Swift with zero dependencies, that runs natively and as WebAssembly. It has renderers for Metal on macOS and iOS and WebGL on the web, so the terminal looks and behaves exactly the same wherever you use it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/thrush-dark.png">
   <img src="docs/images/thrush-light.png" alt="Thrush running Codex in a Mac window and Vim on an iPhone with the software keyboard and its Esc, Ctrl, Tab and arrow key row">
 </picture>
+
+> Thrush was originally built for [Toy Box](https://github.com/lostintangent/toy-box), where it powers the web, macOS and iOS apps, as well as the server-side replay for all three clients.
 
 ## Features
 
