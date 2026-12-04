@@ -375,7 +375,7 @@ private func expected(_ rows: Terminal.Snapshot, on size: Terminal.Size? = nil, 
     #expect(viewport.top == 2 && viewport.shown?.rows.count == 4)
 }
 
-@Test func theSpinnerTakesTheCursorsColorUnlessItsCellHidesIt() {
+@Test func theSpinnerTakesTheCursorsColorWhereverItIs() {
     var terminal = Terminal(size: .init(columns: 8, rows: 3))
     var viewport = Viewport()
     viewport.layout(height: metrics.canvas(for: terminal.size).height, metrics: metrics, inset: 0)
@@ -387,13 +387,12 @@ private func expected(_ rows: Terminal.Snapshot, on size: Terminal.Size? = nil, 
         return viewport.spinner(theme: theme)
     }
     #expect(spinner("\r\n  ") == (1, 2, theme.cursor))
-    #expect(spinner("\u{1b}]12;#93cba2\u{7}") == (1, 2, Terminal.RGB(red: 0x93, green: 0xcb, blue: 0xa2)))
-    // The program paints the cursor's cell in precisely its cursor color.
-    #expect(spinner(escape + "48;2;147;203;162m " + escape + "D") == (1, 2, Terminal.RGB(red: 0, green: 0, blue: 0)))
-    #expect(spinner(escape + "0m" + escape + "2J\u{1b}]12;#131d27\u{7}") == (1, 2, .white))
-    // On the selection, it takes the selection foreground.
+    let green = Terminal.RGB(red: 0x93, green: 0xcb, blue: 0xa2)
+    #expect(spinner("\u{1b}]12;#93cba2\u{7}") == (1, 2, green))
+    // The program paints the cursor's cell close to its cursor color.
+    #expect(spinner(escape + "48;2;150;200;160m " + escape + "D") == (1, 2, green))
     viewport.selection = Selection(anchorRow: 1, anchorColumn: 0, headRow: 1, headColumn: 4)
-    #expect(viewport.spinner(theme: theme) == (1, 2, theme.selectionForeground))
+    #expect(viewport.spinner(theme: theme) == (1, 2, green))
     viewport.selection = nil
     // A hidden cursor's spinner goes on the first cell.
     #expect(spinner("\u{1b}]112\u{7}" + escape + "?25l") == (0, 0, theme.cursor))
