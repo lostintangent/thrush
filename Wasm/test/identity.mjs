@@ -87,7 +87,7 @@ let clock = 0;
 const draw = (terminal, focused = true) => {
     drawings += 1;
     clock += 0.1;
-    return record(thrush.thrush_draw(terminal, focused ? 1 : 0, clock, 1, 0), true);
+    return record(thrush.thrush_draw(terminal, 1, focused ? 1 : 0, clock, 1, 0), true);
 };
 /**
  * Keys that type no character, as `thrush_key` counts them, and the characters of chords, each with its

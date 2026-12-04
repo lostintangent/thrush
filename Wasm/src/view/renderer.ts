@@ -14,8 +14,9 @@ export interface Layout {
     /** The canvas the terminal's grid takes. */
     width: number;
     height: number;
-    /** How tall each row is. */
+    /** How tall each row is, and how wide each column. */
     rowHeight: number;
+    advance: number;
 }
 
 /** Where a drawing sits in the terminal's lines, in device pixels from the oldest line's top. */
@@ -26,6 +27,8 @@ export interface Place {
     latest: number;
     /** The top left of the cursor's cell on the canvas, which is NaN while its row isn't shown. */
     cursor: { x: number; y: number };
+    /** The top left of the cell the spinner covers, and the ink that stands out there, `0xrrggbb`. */
+    spinner: { x: number; y: number; ink: number };
 }
 
 const vertexShader = `#version 300 es
@@ -184,20 +187,35 @@ export class Renderer {
             boxStroke: record[6]!,
         };
         this.line = [floats[8]!, floats[9]!, floats[7]!, floats[10]!];
-        return { columns: record[0]!, rows: record[1]!, width: record[2]!, height: record[3]!, rowHeight: record[4]! };
+        return {
+            columns: record[0]!,
+            rows: record[1]!,
+            width: record[2]!,
+            height: record[3]!,
+            rowHeight: record[4]!,
+            advance: floats[7]!,
+        };
     }
 
     /**
      * Takes the terminal's latest output and draws it at `time`, in seconds on the clock the page draws by. Unless
      * `focused`, a block cursor outlines its cell. With `blinksCursor`, a focused cursor blinks unless the program
-     * chose a steady one, and unless the page `reducesMotion`, blinking text fades. Returns where the drawing sits in
-     * the terminal's lines, as the viewport's position and its latest in device pixels.
+     * chose a steady one, and unless the page `reducesMotion`, blinking text fades. Unless `showsCursor`, as while a
+     * spinner covers it, the cursor doesn't draw. Returns where the drawing sits in the terminal's lines, as the
+     * viewport's position and its latest in device pixels.
      */
-    draw(focused = true, time = 0, blinksCursor = false, reducesMotion = false): Place | undefined {
+    draw(focused = true, time = 0, blinksCursor = false, reducesMotion = false, showsCursor = true): Place | undefined {
         const { core, gl, atlas } = this;
         if (gl.isContextLost()) return;
         const fresh = atlas.empty;
-        const count = core.thrush_draw(this.handle, focused ? 1 : 0, time, blinksCursor ? 1 : 0, reducesMotion ? 1 : 0);
+        const count = core.thrush_draw(
+            this.handle,
+            showsCursor ? 1 : 0,
+            focused ? 1 : 0,
+            time,
+            blinksCursor ? 1 : 0,
+            reducesMotion ? 1 : 0,
+        );
         if (count === 0) return;
         // The drawing stays in the module's memory until the next call into it, and its quads go to the GPU from
         // there.
@@ -206,9 +224,14 @@ export class Renderer {
         const [flags, clipTop, clipBottom, firstGlyph, glyphCount, rowCount] = drawing;
         const cursorTop = floats[6]!,
             cursorCount = drawing[7]!,
-            place = { position: drawing[8]!, latest: drawing[9]!, cursor: { x: floats[11]!, y: floats[12]! } },
+            place = {
+                position: drawing[8]!,
+                latest: drawing[9]!,
+                cursor: { x: floats[11]!, y: floats[12]! },
+                spinner: { x: floats[13]!, y: floats[14]!, ink: drawing[15]! },
+            },
             opacity = floats[10]!;
-        let at = 13;
+        let at = 16;
         if (flags! & 1) {
             const table = new Uint8Array(262 * 4);
             for (let index = 0; index < 262; index++) {
@@ -248,7 +271,7 @@ export class Renderer {
             // drawing's glyphs, a larger one starts in its place.
             atlas.clear(fresh);
             core.thrush_reset_rows(this.handle);
-            return this.draw(focused, time, blinksCursor, reducesMotion);
+            return this.draw(focused, time, blinksCursor, reducesMotion, showsCursor);
         }
 
         const { width, height } = this.canvas;

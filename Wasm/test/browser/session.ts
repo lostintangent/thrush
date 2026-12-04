@@ -1,10 +1,12 @@
 // Checks the package's TerminalSession in a page against its TerminalHost, which keeps a real bash, as a page and a
 // server use them. A session whose socket drops resumes, and another page takes its shell over. In each, a key pressed
 // before the replay arrives waits for it, so the modes the replay restores, here Vim's application cursor keys,
-// decide its bytes. test/package.ts checks the rest of the host, and the protocol's state tests check every branch.
+// decide its bytes, and a spinner covers the cursor while the session waits. Then a click in the page that lost the
+// shell takes it back, though a double click there only selects a word. test/package.ts checks the rest of the host,
+// and the protocol's state tests check every branch.
 
 import type { Server, ServerWebSocket } from "bun";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, Page } from "playwright-core";
@@ -132,9 +134,25 @@ export async function checkSession(browser: Browser, server: URL): Promise<strin
         await tab.click("#first");
         return tab;
     };
+    /** The cursor's cell in a page, where the view keeps its textarea. */
+    const cursor = async (tab: Page) => (await tab.locator("#first textarea").boundingBox())!;
+    /** What ⌘C copies in a page. */
+    const copied = async (tab: Page) => {
+        const copy = tab.evaluate(
+            () =>
+                new Promise<string>((done) =>
+                    document.addEventListener("copy", (event) => done(event.clipboardData!.getData("text/plain")), {
+                        once: true,
+                    }),
+                ),
+        );
+        await tab.keyboard.press("Meta+c");
+        return copy;
+    };
     /**
-     * Holds what the host sends to the next socket a page opens for the shell, presses Up in that page, then lets the
-     * host's ready and replay go, and returns the page and what the shell got.
+     * Holds what the host sends to the next socket a page opens for the shell, presses Up in that page, waits for the
+     * spinner, then lets the host's ready and replay go. Returns the page, what the shell got, and the spinner's label
+     * and whether it sat on the cursor's cell.
      */
     const pressBeforeReplay = async (connect: () => Promise<Page>) => {
         const last = sockets.get(id);
@@ -144,11 +162,17 @@ export async function checkSession(browser: Browser, server: URL): Promise<strin
             await until("A new socket", () => sockets.get(id) !== last);
             const before = shell().input.length;
             await tab.keyboard.press("ArrowUp");
+            const spinner = await tab.waitForSelector("svg[role=status]", { timeout: 10_000 });
+            const [box, cell] = [(await spinner.boundingBox())!, await cursor(tab)];
+            const [x, y] = [box.x + box.width / 2 - cell.x, box.y + box.height / 2 - cell.y];
+            const label = await spinner.getAttribute("aria-label");
+            const shown = [label, x > 0 && x < 16 && Math.abs(y - cell.height / 2) < 1];
             held.splice(0).forEach((send) => send());
             held = undefined;
             await status(tab, "connected");
+            await tab.waitForSelector("svg[role=status]", { state: "detached", timeout: 10_000 });
             await until("Up reaching the shell", () => shell().input.length > before);
-            return [tab, shell().input.slice(before)] as const;
+            return [tab, shell().input.slice(before), shown] as const;
         } finally {
             held?.forEach((send) => send());
             held = undefined;
@@ -158,24 +182,42 @@ export async function checkSession(browser: Browser, server: URL): Promise<strin
     try {
         const first = await open();
         await status(first, "connected");
-        await first.keyboard.type("vim -u NONE -i NONE -N");
+        writeFileSync(join(home, "greeting.txt"), "hello world\n");
+        await first.keyboard.type("vim -u NONE -i NONE -N greeting.txt");
         await first.keyboard.press("Enter");
         await until("Vim's application cursor keys", () => shell().output.includes("\x1b[?1h"));
-        const [, resumed] = await pressBeforeReplay(async () => {
+        await until("Vim showing the file", () => shell().output.includes("hello"));
+        const [, resumed, reconnecting] = await pressBeforeReplay(async () => {
             sockets.get(id)!.terminate();
             return first;
         });
         expect("Up while a dropped socket resumes", resumed.includes("\x1bOA"), true);
+        expect("the spinner while a dropped socket resumes", reconnecting, ["Reconnecting", true]);
 
         // The second page's terminal is blank until the replay, so it would send Up in the normal cursor mode.
-        const [second, taken] = await pressBeforeReplay(open);
+        const [second, taken, connecting] = await pressBeforeReplay(open);
         expect(
             "Up before the replay of a shell another page had",
             [taken.includes("\x1bOA"), taken.includes("\x1b[A")],
             [true, false],
         );
+        expect("the spinner while a page takes a shell over", connecting, ["Connecting", true]);
         expect("the page that had it", await first.evaluate(() => window.session.status), "disconnected");
-        await second.evaluate(() => window.session.close());
+
+        // The page that had the shell still shows Vim, with its cursor on the first word.
+        const taker = sockets.get(id);
+        const { x, y, height } = await cursor(first);
+        await first.mouse.dblclick(x + 2, y + height / 2);
+        await Bun.sleep(1_000);
+        expect(
+            "double-clicking a word in the page that lost the shell",
+            [await copied(first), sockets.get(id) === taker],
+            ["hello", true],
+        );
+        await first.mouse.click(x + 2, y + height / 2);
+        await status(first, "connected");
+        await status(second, "disconnected");
+        await first.evaluate(() => window.session.close());
         await until("The shell ending", () => shell().ended);
     } catch (error) {
         failures.push(error instanceof Error ? error.message : String(error));

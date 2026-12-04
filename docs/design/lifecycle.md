@@ -10,7 +10,7 @@ An app-supplied transport keeps reading the same shell while the view is hidden 
 
 ## Opening and reconnecting
 
-A small spinner at the terminal cursor is the only visual indication of opening or reconnecting. Before the first prompt it occupies the initial cursor cell. On a lost WebSocket it uses the last confirmed cursor position. Show the spinner after 200 ms. Its spokes use the cursor color in active and inactive windows, with a contrasting fallback against the cell beneath it. It stays still with Reduce Motion and is labeled “Connecting” or “Reconnecting” for VoiceOver. Announce “Reconnecting” once when an interruption reaches that delay. Keep the grid, selection, keyboard focus and VoiceOver reading position in place.
+A small spinner at the terminal cursor is the only visual indication of opening or reconnecting. Before the first prompt it occupies the initial cursor cell. On a lost WebSocket it uses the last confirmed cursor position. Show the spinner after 200 ms. Its spokes use the cursor color in active and inactive windows, with a contrasting fallback against the cell beneath it. It stays still with Reduce Motion and is labeled “Connecting” or “Reconnecting” for VoiceOver, and in the browser as a status for screen readers. Announce “Reconnecting” once when an interruption reaches that delay. Keep the grid, selection, keyboard focus and VoiceOver reading position in place.
 
 The WebSocket transport opens and releases a socket for each attachment. While the view is active, an ordinary WebSocket failure retries after 250 ms, doubling to a maximum of 4 s. Ready resets the delay, and so does showing the view again. A keystroke while the session waits tries again at once.
 
@@ -20,7 +20,7 @@ Recovery holds at most 256 typed inputs and 64 KiB of UTF-8, charging character 
 
 ## Another window takes the shell
 
-When another WebSocket attachment takes ownership, keep the last screen and stop automatic retries. Discard callbacks from the displaced socket. A deliberate tap in the terminal requests ownership without sending terminal bytes. A keystroke also requests ownership, starts a new queue for that attempt and is held until the same shell resumes. Further input follows it in order. Scrolling, selection, copying, focus changes and foreground return leave the other window in control.
+When another WebSocket attachment takes ownership, keep the last screen and stop automatic retries. Discard callbacks from the displaced socket. A deliberate tap in the terminal requests ownership without sending terminal bytes. A click does once the double-click interval passes, so a double click only selects a word. The program hears no pointer until the shell is back. A keystroke also requests ownership, starts a new queue for that attempt and is held until the same shell resumes. Further input follows it in order. Scrolling, selection, copying, focus changes and foreground return leave the other window in control.
 
 ## The server starts a replacement shell
 

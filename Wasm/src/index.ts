@@ -3,7 +3,7 @@
 // compiles from thrush.wasm while it downloads.
 
 import { checkSize, input, output, start, type ViewExports, words } from "./wasm.ts";
-import { type Driver, drivers, type TerminalSession } from "./session.ts";
+import { type Driver, drivers, Status, type TerminalSession } from "./session.ts";
 import { css, type Font, macFont } from "./view/font.ts";
 import { type Place, Renderer } from "./view/renderer.ts";
 
@@ -28,6 +28,8 @@ const keys = [
     ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`),
 ];
 const painter = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
+/** How brightly each of the spinner's spokes draws, from the one it turns toward back around the trail. */
+const trail = [1, 0.92, 0.82, 0.7, 0.57, 0.45, 0.34, 0.24];
 
 /** The colors a view draws with, each a CSS color. */
 export interface Theme {
@@ -97,8 +99,9 @@ export class TerminalView {
     #pixels = { width: 0, height: 0, scale: 1 };
     #fits = { columns: 0, rows: 0 };
     /** Where the last drawing sat. */
-    #place: Place = { position: 0, latest: 0, cursor: { x: NaN, y: NaN } };
+    #place: Place = { position: 0, latest: 0, cursor: { x: NaN, y: NaN }, spinner: { x: 0, y: 0, ink: 0 } };
     #rowHeight = 0;
+    #advance = 0;
     /** The scroller's offset as the view last left it or took it, so a scroll event that reports it moved nothing. */
     #top = 0;
     /** Whether the scroller is carrying a scroll that stopped near the latest the rest of the way. */
@@ -118,6 +121,16 @@ export class TerminalView {
     #frame = 0;
     #timer: ReturnType<typeof setTimeout> | undefined;
     #ending: ReturnType<typeof setTimeout> | undefined;
+    /** The spinner over the cursor while a session waits for its shell, and the moment it waits before it shows. */
+    #spinner: SVGSVGElement | undefined;
+    #waiting: ReturnType<typeof setTimeout> | undefined;
+    /** Whether the session reached its shell in this view, so a later wait reconnects. */
+    #reached = false;
+    /** Whether another client took the session's shell, which a click takes back once no second click follows. */
+    #displaced = false;
+    #reclaiming: ReturnType<typeof setTimeout> | undefined;
+    /** When the last press began. */
+    #pressed = 0;
 
     constructor(options: TerminalViewOptions) {
         const driver = options.session && drivers.get(options.session);
@@ -182,6 +195,7 @@ export class TerminalView {
                 prepareReplay: grid(core.thrush_prepare_replay),
                 startNewShell: grid(core.thrush_start_new_shell),
                 report: () => this.#output(core.thrush_report(handle)),
+                status: (status) => this.#status(status),
             };
         }
 
@@ -215,8 +229,12 @@ export class TerminalView {
             "mouseup",
             (event) => {
                 if (!this.#pressing) return;
-                this.#pointer(2, event, event.button);
+                const result = this.#pointer(2, event, event.button);
                 this.#pressing = event.buttons !== 0;
+                // A double click selects a word instead, as a press while it waits says.
+                if (this.#displaced && (result & 7) === 5 && event.timeStamp - this.#pressed < 500) {
+                    this.#reclaiming = setTimeout(() => this.#driver!.reclaim(), 500);
+                }
             },
             { signal },
         );
@@ -284,6 +302,7 @@ export class TerminalView {
             signal,
         });
         dark.addEventListener("change", () => this.#theme ?? this.#applyTheme(undefined), { signal });
+        reducedMotion.addEventListener("change", () => this.#placeSpinner(), { signal });
         // A lost context starts over with a new renderer once the browser restores it.
         canvas.addEventListener("webglcontextlost", (event) => event.preventDefault(), { signal });
         canvas.addEventListener(
@@ -369,8 +388,7 @@ export class TerminalView {
         this.#listening.abort();
         this.#observer.disconnect();
         cancelAnimationFrame(this.#frame);
-        clearTimeout(this.#timer);
-        clearTimeout(this.#ending);
+        for (const timer of [this.#timer, this.#ending, this.#waiting, this.#reclaiming]) clearTimeout(timer);
         this.#element.remove();
         this.#renderer.dispose();
         this.#canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
@@ -439,8 +457,9 @@ export class TerminalView {
         if (!width || !height) return;
         if (this.#canvas.width !== width) this.#canvas.width = width;
         if (this.#canvas.height !== height) this.#canvas.height = height;
-        const { columns, rows, rowHeight } = this.#renderer.layout(width, height, scale);
+        const { columns, rows, rowHeight, advance } = this.#renderer.layout(width, height, scale);
         this.#rowHeight = rowHeight;
+        this.#advance = advance;
         this.#textarea.style.height = this.#textarea.style.lineHeight = `${rowHeight / scale}px`;
         if (columns !== this.#fits.columns || rows !== this.#fits.rows) {
             // A session opens at the first grid that fits.
@@ -466,6 +485,7 @@ export class TerminalView {
             time,
             this.#options.blinksCursor ?? true,
             reducedMotion.matches,
+            !this.#spinner,
         );
         if (place) {
             this.#place = place;
@@ -473,12 +493,71 @@ export class TerminalView {
             if (this.#extent.style.height !== height) this.#extent.style.height = height;
             this.#follow(place.position);
             this.#placeTextarea();
+            this.#placeSpinner();
             if (this.#over) {
                 const { x, y } = this.#point(this.#over);
                 this.#cover(x, y);
             }
         }
         this.#schedule(time);
+    }
+
+    /**
+     * Shows where the session is. The program hears the pointer only while the session reaches its shell, and once
+     * the session has waited a moment for it, a spinner covers the cursor.
+     */
+    #status(status: Status) {
+        core.thrush_program_listens(this.#handle, status === Status.connected ? 1 : 0);
+        clearTimeout(this.#reclaiming);
+        this.#displaced = status === Status.displaced;
+        this.#reached ||= status === Status.connected;
+        if (status === Status.connecting || status === Status.resuming || status === Status.waiting) {
+            // Most attachments finish before a spinner would help.
+            this.#waiting ??= setTimeout(() => this.#spin(), 200);
+            return;
+        }
+        clearTimeout(this.#waiting);
+        this.#waiting = undefined;
+        this.#spinner?.remove();
+        this.#spinner = undefined;
+        this.#requestFrame();
+    }
+
+    /** Shows the spinner, with the label a screen reader reads. Its spokes turn one at a time. */
+    #spin() {
+        const spinner = (this.#spinner = document.createElementNS("http://www.w3.org/2000/svg", "svg"));
+        spinner.setAttribute("viewBox", "-50 -50 100 100");
+        spinner.setAttribute("role", "status");
+        spinner.setAttribute("aria-label", this.#reached ? "Reconnecting" : "Connecting");
+        spinner.style.cssText =
+            "position: absolute; left: 0; top: 0; pointer-events: none; " +
+            "stroke: currentColor; stroke-width: 18; stroke-linecap: round";
+        spinner.innerHTML = trail
+            .map(
+                (opacity, spoke) => `<line y1="-23" y2="-39" transform="rotate(${-45 * spoke})" opacity="${opacity}"/>`,
+            )
+            .join("");
+        spinner.animate({ rotate: ["0deg", "360deg"] }, { duration: 800, iterations: Infinity, easing: "steps(8)" });
+        this.#element.append(spinner);
+        this.#placeSpinner();
+        this.#requestFrame();
+    }
+
+    /**
+     * Keeps the spinner on the cell the drawing gives it, in the ink that stands out there, and still while the page
+     * reduces motion.
+     */
+    #placeSpinner() {
+        const spinner = this.#spinner;
+        if (!spinner) return;
+        const { x, y, ink } = this.#place.spinner,
+            scale = this.#pixels.scale,
+            [width, height] = [this.#advance / scale, this.#rowHeight / scale],
+            side = Math.min(16, width, height);
+        spinner.style.width = spinner.style.height = `${side}px`;
+        spinner.style.translate = `${x / scale + (width - side) / 2}px ${y / scale + (height - side) / 2}px`;
+        spinner.style.color = hex(ink);
+        for (const turn of spinner.getAnimations()) reducedMotion.matches ? turn.pause() : turn.play();
     }
 
     /** Draws again when blinking or held synchronized output next changes the view. */
@@ -642,9 +721,11 @@ export class TerminalView {
 
     /** A press in the view focuses it, unless it holds a link down. A press on the scroll bar drags it. */
     #press(event: MouseEvent) {
+        clearTimeout(this.#reclaiming);
         if (event.target === this.#scroller || event.button > 2) return;
         event.preventDefault();
         this.#pressing = true;
+        this.#pressed = event.timeStamp;
         this.#controlClick = apple && event.button === 0 && event.ctrlKey;
         const result = this.#pointer(0, event, event.button);
         this.#reported = (result & 7) === 1;

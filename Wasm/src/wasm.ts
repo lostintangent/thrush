@@ -41,7 +41,14 @@ export interface ViewExports extends Exports {
     ): number;
     thrush_theme(handle: number): number;
     thrush_default_theme(dark: number): number;
-    thrush_draw(handle: number, focused: number, time: number, blinksCursor: number, reducesMotion: number): number;
+    thrush_draw(
+        handle: number,
+        showsCursor: number,
+        focused: number,
+        time: number,
+        blinksCursor: number,
+        reducesMotion: number,
+    ): number;
     thrush_next_draw(handle: number, time: number): number;
     thrush_restart_cursor_blink(handle: number, time: number): number;
     thrush_reset(handle: number): void;
@@ -57,6 +64,7 @@ export interface ViewExports extends Exports {
     thrush_character_key(handle: number, scalar: number, modifiers: number): number;
     thrush_text(handle: number, count: number, paste: number): number;
     thrush_focus(handle: number, focused: number): number;
+    thrush_program_listens(handle: number, listens: number): void;
     thrush_pointer(
         handle: number,
         event: number,

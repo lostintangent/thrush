@@ -113,6 +113,13 @@ func focus(handle: Int32, focused: Bool) -> Int32 {
     terminals[Int(handle)]!.setFocused(focused).map { encode(handle, $0) } ?? 0
 }
 
+/// Records whether the program hears input. While it doesn't, as while a session waits for its shell, the pointer
+/// and every scroll are the reader's.
+@_expose(wasm, "thrush_program_listens")
+func programListens(handle: Int32, listens: Bool) {
+    views[Int(handle)]?.viewport.programListens = listens
+}
+
 // Out of line, so the exports that send input share one copy.
 @inline(never)
 private func encode(_ handle: Int32, _ action: Terminal.Input) -> Int32 {
@@ -140,7 +147,8 @@ private func type(_ handle: Int32, _ action: Terminal.Input) -> Int32 {
 /// 2 releases it, where 0 is the left button, 1 the middle and 2 the right. 3 moves the pointer with no button down,
 /// and 4 rests it where the link modifier changed or the pointer left. Leaves a report for the program in the
 /// output buffer, and returns its length shifted left 5, then 16 while a link is engaged, 8 when the selection or the
-/// engaged link changed, and what follows: 1 a report, 2 a selection, 3 the menu and 4 opening a link.
+/// engaged link changed, and what follows: 1 a report, 2 a selection, 3 the menu, 4 opening a link and 5 a plain
+/// click that did none of those.
 @_expose(wasm, "thrush_pointer")
 func pointer(handle: Int32, event: Int32, button: Int32, clicks: Int32, modifiers: Int32, x: Double,
              y: Double) -> Int32 {
@@ -166,7 +174,8 @@ func pointer(handle: Int32, event: Int32, button: Int32, clicks: Int32, modifier
         case .select: result |= 2
         case .menu: result |= 3
         case .open: result |= 4
-        case .none, .click: break
+        case .click: result |= 5
+        case .none: break
         }
         return result
     } ?? 0
@@ -313,16 +322,17 @@ func defaultTheme(dark: Bool) -> Int32 {
 
 /// Takes the terminal's latest output into the view and draws it at `time`, in seconds on the clock the browser
 /// draws by. Leaves the drawing in the output buffer as words, as `View.draw` lays them out, and returns their count,
-/// which is 0 until the view has something to show. Unless `focused`, a block cursor outlines its cell. With
-/// `blinksCursor`, a focused cursor blinks unless the program chose a steady one, and unless the view
-/// `reducesMotion`, blinking text fades.
+/// which is 0 until the view has something to show. Unless `showsCursor`, as while a spinner covers it, the cursor
+/// doesn't draw. Unless `focused`, a block cursor outlines its cell. With `blinksCursor`, a focused cursor blinks
+/// unless the program chose a steady one, and unless the view `reducesMotion`, blinking text fades.
 @_expose(wasm, "thrush_draw")
-func draw(handle: Int32, focused: Bool, time: Double, blinksCursor: Bool, reducesMotion: Bool) -> Int32 {
+func draw(handle: Int32, showsCursor: Bool, focused: Bool, time: Double, blinksCursor: Bool,
+          reducesMotion: Bool) -> Int32 {
     let index = Int(handle)
     guard views[index]?.metrics != nil else { return 0 }
     views[index]!.display(terminals[index]!.snapshot(), at: time)
-    return output.store(words: views[index]!.draw(focused: focused, at: time, blinksCursor: blinksCursor,
-                                                   reducesMotion: reducesMotion))
+    return output.store(words: views[index]!.draw(showsCursor: showsCursor, focused: focused, at: time,
+                                                   blinksCursor: blinksCursor, reducesMotion: reducesMotion))
 }
 
 /// How many seconds after `time` the view next changes on its own, as blinking or held synchronized output makes
@@ -459,11 +469,13 @@ private final class View {
     /// The drawing at the viewport's position, packed into words for JavaScript. Floats are their bit patterns,
     /// and text is UTF-8, padded with zeros to a whole word.
     ///
-    /// It starts with 13 words: flags, where 1 means the color table follows, 2 that the cursor draws and 4
+    /// It starts with 16 words: flags, where 1 means the color table follows, 2 that the cursor draws and 4
     /// that a row blinks, then the clip's top and bottom, the first new glyph number and how many there are,
     /// how many rows follow, the cursor's top as a float and its quad count, the position, the latest, the
     /// opacity blinking text draws at, and the left and top of the cursor's cell, all three as floats. The cell's
-    /// are NaN while its row isn't shown, and it's there whether or not the cursor draws.
+    /// are NaN while its row isn't shown, and it's there whether or not the cursor draws. Then come the left and
+    /// top of the cell the spinner covers while the session waits, as floats, and its ink as `0xrrggbb`, as
+    /// `Viewport.spinner` gives them.
     /// Then come the color table's 262 `0xrrggbb` words, each row's id, top as a float, quad count and quads,
     /// the cursor's quads and each new glyph's key. A quad is `Quad`'s 8 fields in order. A kept row's quad
     /// count is `0xffffffff`, and it draws the quads it last had. A key starts with its kind, 0 for text and 1
@@ -473,14 +485,15 @@ private final class View {
     /// count, then each fill as 0, its x and y ranges and its alpha as a float, and each stroke as 1 and its
     /// step count, then each step as 0 to move or 1 to draw a line to x and y, or 2 for an arc's x1, y1, x2, y2
     /// and radius, all floats.
-    func draw(focused: Bool, at time: Double, blinksCursor: Bool, reducesMotion: Bool) -> [UInt32] {
+    func draw(showsCursor: Bool, focused: Bool, at time: Double, blinksCursor: Bool,
+              reducesMotion: Bool) -> [UInt32] {
         guard let metrics,
-              let drawing = viewport.draw(width: width, height: height, theme: theme,
+              let drawing = viewport.draw(width: width, height: height, theme: theme, showsCursor: showsCursor,
                                           focused: focused, at: time, blinksCursor: blinksCursor,
                                           reducesMotion: reducesMotion)
         else { return [] }
         var words: [UInt32] = []
-        words.reserveCapacity(16 + drawing.rows.count * 3)
+        words.reserveCapacity(19 + drawing.rows.count * 3)
         let flags = (drawing.colors == nil ? 0 : 1) | (drawing.cursor == nil ? 0 : 2) | (drawing.blinks ? 4 : 0)
         var cell = (x: Float.nan, y: Float.nan)
         if let shown = viewport.shown, shown.rows.indices.contains(shown.cursorRow) {
@@ -492,6 +505,9 @@ private final class View {
                   (drawing.cursor?.top ?? 0).bitPattern, UInt32(drawing.cursor?.quads.count ?? 0),
                   UInt32(viewport.position), UInt32(viewport.latest), drawing.blinkOpacity.bitPattern,
                   cell.x.bitPattern, cell.y.bitPattern]
+        let spinner = viewport.spinner(theme: theme)
+        words += [metrics.x(spinner.column).bitPattern, (metrics.y(spinner.row) - Float(viewport.part)).bitPattern,
+                  UInt32(spinner.ink.red) << 16 | UInt32(spinner.ink.green) << 8 | UInt32(spinner.ink.blue)]
         for color in drawing.colors ?? [] {
             words.append(UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue))
         }

@@ -53,6 +53,8 @@ export interface View {
     startNewShell(columns: number, rows: number): void;
     /** The theme's appearance, for a program that asked to hear it, if any. */
     report(): Uint8Array<ArrayBuffer> | undefined;
+    /** Shows where the session is, as each time it changes, and as it is when the view starts to show it. */
+    status(status: Status): void;
 }
 
 /** Encodes what a person typed again, under the modes the program set by now. */
@@ -81,7 +83,7 @@ const enum Event {
 }
 
 /** SessionState's statuses, in its order. */
-const enum Status {
+export const enum Status {
     idle,
     connecting,
     resuming,
@@ -100,6 +102,8 @@ export const drivers = new WeakMap<TerminalSession, Driver>();
 
 export class Driver {
     status: TerminalSessionStatus = "disconnected";
+    /** SessionState's status, which the view shows. */
+    #phase = Status.idle;
     /** The view that shows the session. */
     view: View | undefined;
     readonly #socketURL: (columns: number, rows: number, exit: boolean) => string;
@@ -143,6 +147,7 @@ export class Driver {
 
     /** Shows the session in its view at the grid that fits, which opens it there. */
     show(columns: number, rows: number) {
+        this.view?.status(this.#phase);
         this.#handle(Event.fit, columns, rows);
         this.#handle(Event.show);
     }
@@ -154,6 +159,11 @@ export class Driver {
 
     fit(columns: number, rows: number) {
         this.#handle(Event.fit, columns, rows);
+    }
+
+    /** Takes a shell another client took back, as a person's click does. */
+    reclaim() {
+        this.#handle(Event.show, 1);
     }
 
     /** Input for the program, and for what a person typed, how to encode it again. */
@@ -300,6 +310,8 @@ export class Driver {
             this.#retry = undefined;
             document.removeEventListener("visibilitychange", this.#visible);
         }
+        this.#phase = next;
+        this.view?.status(next);
         const status = next === Status.connected ? "connected" : next >= Status.closing ? "closed" : "disconnected";
         if (status === this.status) return;
         this.status = status;
