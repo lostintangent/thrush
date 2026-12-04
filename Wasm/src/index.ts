@@ -765,8 +765,6 @@ export class TerminalView {
 
     #key(event: KeyboardEvent) {
         if (event.isComposing || this.#composing) return;
-        // The menu leaves the selected text in the textarea, which a key that types would add to.
-        if (this.#textarea.value) this.#textarea.value = "";
         if (event.keyCode === 229 || event.metaKey) return;
         const { key, keyCode, altKey, ctrlKey, shiftKey } = event;
         // Off Apple, Control-Shift-C and Control-Insert copy, and Control-Shift-V and Shift-Insert paste, as in other
@@ -941,9 +939,10 @@ export class TerminalView {
     }
 
     /**
-     * The browser's menu, unless the program took the press. The textarea holds the selected text, which also takes
-     * back the page's selection from where a right-click moved it. Over a link the menu is the link's, and elsewhere
-     * the textarea moves under the pointer so the menu edits it and its Copy copies the selection.
+     * The browser's menu, unless the program took the press. The textarea holds the selected text while the browser
+     * builds the menu, which also takes back the page's selection from where a right-click moved it. Over a link the
+     * menu is the link's, and elsewhere the textarea moves under the pointer so the menu edits it. Its Copy copies the
+     * selection as ⌘C does, so the text goes once the menu's event is done, before anything could send it as input.
      */
     #menu(event: MouseEvent) {
         if (this.#reported) return event.preventDefault();
@@ -951,6 +950,7 @@ export class TerminalView {
             box = this.#canvas.getBoundingClientRect();
         textarea.value = this.#selectedText();
         textarea.select();
+        setTimeout(() => (textarea.value = ""));
         if (event.target === this.#anchor) return;
         textarea.style.transform = `translate(${event.clientX - box.left - 0.5}px, ${event.clientY - box.top - 0.5}px)`;
     }

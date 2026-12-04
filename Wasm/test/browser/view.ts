@@ -332,6 +332,12 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         expect("double-clicking a word", await copied(), "world");
         await tab.mouse.click(...at(1.5, 2.5), { button: "right" });
         expect("the menu's Copy", await tab.evaluate(() => window.menus.splice(0)), ["world"]);
+        // Once the browser has built the menu, the text leaves the textarea, so nothing sends it to the program.
+        await settled();
+        const kept = await tab.evaluate(
+            () => (document.querySelector("#second textarea") as HTMLTextAreaElement).value,
+        );
+        expect("the textarea after the menu, and ⌘C", [kept, await copied()], ["", "world"]);
         await tab.keyboard.type("x");
         expect("typing lets go of the selection", [await sent(), await copied()], ["x", ""]);
 
