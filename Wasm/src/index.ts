@@ -185,7 +185,7 @@ export class TerminalView {
     #inset = 0;
     readonly #observer = new ResizeObserver((entries) => this.#resized(entries.at(-1)!));
     readonly #listening = new AbortController();
-    #renderer: Renderer;
+    readonly #renderer: Renderer;
     #theme: TerminalTheme | undefined;
     /** The canvas's size in device pixels, and the device pixels in a CSS pixel. */
     #pixels = { width: 0, height: 0, scale: 1 };
@@ -296,14 +296,13 @@ export class TerminalView {
         keyRow.hidden = true;
         element.append(scroller, textarea);
         document.body.append(keyRow);
-        // A lost context starts over with a new renderer once the browser restores it, including one that's lost
-        // before the first renderer is made.
+        // The renderer sets up a lost context again once the browser restores it, including one lost as the renderer
+        // first sets it up.
         canvas.addEventListener("webglcontextlost", (event) => event.preventDefault(), { signal });
         canvas.addEventListener(
             "webglcontextrestored",
             () => {
-                this.#renderer.dispose();
-                this.#renderer = new Renderer(core, this.#handle, canvas, this.#font);
+                this.#renderer.restore();
                 this.#layout();
             },
             { signal },
@@ -567,7 +566,6 @@ export class TerminalView {
         this.#element.remove();
         this.#keyRow.remove();
         this.#renderer.dispose();
-        this.#canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
         core.thrush_dispose(this.#handle);
         this.#handle = -1;
     }

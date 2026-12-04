@@ -867,25 +867,34 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         expect("the grid above a keyboard without the key row", bare, [grid, [true, true], 0]);
         await touch.close();
 
-        // A view made while the page's WebGL is lost, as a busy GPU can leave it, waits for the browser to restore the
-        // context, then draws what a view made with one draws.
+        // A view sets up WebGL as it first draws, so one disposed before that makes no context. One whose context is
+        // lost as it's made, as a busy GPU can leave it, waits for the browser to restore the context, then draws
+        // what a view made with one draws.
         const lost = await browser.newPage({ deviceScaleFactor: 2 });
         await lost.addInitScript(() => {
             const getContext = HTMLCanvasElement.prototype.getContext;
+            let heard: () => void;
+            window.contextLost = new Promise((done) => (heard = done));
             HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, id: string, options?: unknown) {
                 const context = getContext.call(this, id, options);
                 if (context instanceof WebGL2RenderingContext && !window.lose) {
                     window.lose = context.getExtension("WEBGL_lose_context")!;
                     // The browser takes the view's leave to restore it once the lost event's dispatch has finished.
-                    window.contextLost = new Promise((done) =>
-                        this.addEventListener("webglcontextlost", () => setTimeout(done)),
-                    );
+                    this.addEventListener("webglcontextlost", () => setTimeout(heard));
                     window.lose.loseContext();
                 }
                 return context;
             } as typeof getContext;
         });
         await load(lost);
+        const madeNone = await lost.evaluate(() => {
+            const view = new window.TerminalView({ onInput() {} });
+            view.mount(document.getElementById("second")!);
+            view.write(new TextEncoder().encode("hello"));
+            view.dispose();
+            return window.lose !== undefined;
+        });
+        expect("whether a view disposed before it draws made a WebGL context", madeNone, false);
         const made = await lost.evaluate(async () => {
             const text = new TextEncoder().encode("\x1b[?25lhello");
             try {

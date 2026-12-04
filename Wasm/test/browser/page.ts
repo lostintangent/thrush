@@ -92,7 +92,6 @@ async function draw(
     const canvas = document.createElement("canvas");
     document.body.append(canvas);
     const renderer = new Renderer(core, handle, canvas, font);
-    const gl = canvas.getContext("webgl2")!;
     const fit = () => {
         // The first layout finds the grid's canvas, and the second lays the view out on it.
         const { width, height } = renderer.layout(0, 0, 2);
@@ -126,7 +125,9 @@ async function draw(
                 theme(dark);
                 renderer.draw(true, (time += 6));
                 const { width, height } = canvas;
-                // Read in the same task as the draw, before the page composites the canvas and clears it.
+                // Read in the same task as the draw, before the page composites the canvas and clears it, from the
+                // context the renderer made as it first drew.
+                const gl = canvas.getContext("webgl2")!;
                 const drawn = new Uint8Array(width * height * 4);
                 gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, drawn);
                 if (gl.isContextLost()) return undefined;
@@ -146,7 +147,7 @@ async function draw(
         }
         return frames;
     } finally {
-        gl.getExtension("WEBGL_lose_context")?.loseContext();
+        renderer.dispose();
         canvas.remove();
         core.thrush_dispose(handle);
     }

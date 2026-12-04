@@ -107,16 +107,13 @@ interface Row {
 const quadWords = 8;
 const keptRow = 0xffffffff;
 
-/** Draws one terminal's view into a canvas. */
+/**
+ * Draws one terminal's view into a canvas. It sets up WebGL as it first draws, so a view's first layout, which opens
+ * its session's socket, waits on no shader.
+ */
 export class Renderer {
-    private readonly gl: WebGL2RenderingContext;
-    private readonly program: WebGLProgram | null;
-    private readonly uniforms: Record<"viewport" | "line", WebGLUniformLocation | null>;
-    private readonly atlas: GlyphAtlas;
-    private readonly palette: WebGLTexture;
-    private readonly cursor: Row;
-    private rows = new Map<number, Row>();
-    private spares: Row[] = [];
+    /** What it draws with on the canvas's context, once it has drawn. */
+    private gpu: ReturnType<typeof setUp> | undefined;
     private fontNumbers: number[];
     private scale = 0;
     private line = [0, 0, 0, 0];
@@ -130,38 +127,13 @@ export class Renderer {
         readonly canvas: HTMLCanvasElement,
         private readonly font: Font,
     ) {
-        const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
-        if (!gl) throw new Error("WebGL2 is unavailable");
-        this.gl = gl;
-        // A context that's already lost links no program, so this renderer draws nothing. The view makes a new one
-        // once the browser restores the context.
-        this.program = link(gl);
-        const uniform = (name: string) => this.program && gl.getUniformLocation(this.program, name);
-        this.uniforms = { viewport: uniform("viewport"), line: uniform("line") };
-        gl.useProgram(this.program);
-        for (const [name, unit] of [
-            ["atlas", 0],
-            ["palette", 1],
-            ["tiles", 2],
-        ] as const) {
-            gl.uniform1i(uniform(name), unit);
-        }
-        this.atlas = new GlyphAtlas(gl);
-        this.palette = gl.createTexture()!;
-        gl.bindTexture(gl.TEXTURE_2D, this.palette);
-        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 262, 1);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        this.cursor = this.makeRow();
         this.fontNumbers = measure(font);
     }
 
     /** Measures the font again once its faces have loaded, and starts the atlas over. Lay the view out after it. */
     remeasure(): void {
         this.fontNumbers = measure(this.font);
-        this.atlas.clear();
+        this.gpu?.atlas.clear();
         this.core.thrush_reset_rows(this.handle);
     }
 
@@ -177,7 +149,7 @@ export class Renderer {
         if (scale !== this.scale) {
             // Every tile was drawn at the old scale, so the atlas and the core's rows start over.
             this.scale = scale;
-            this.atlas.clear();
+            this.gpu?.atlas.clear();
             core.thrush_reset_rows(handle);
         }
         this.style = {
@@ -205,9 +177,7 @@ export class Renderer {
      * viewport's position and its latest in device pixels.
      */
     draw(focused = true, time = 0, blinksCursor = false, reducesMotion = false, showsCursor = true): Place | undefined {
-        const { core, gl, atlas } = this;
-        if (gl.isContextLost()) return;
-        const fresh = atlas.empty;
+        const core = this.core;
         const count = core.thrush_draw(
             this.handle,
             showsCursor ? 1 : 0,
@@ -216,7 +186,13 @@ export class Renderer {
             blinksCursor ? 1 : 0,
             reducesMotion ? 1 : 0,
         );
+        // A view has nothing to draw before its first layout, and sets up nothing.
         if (count === 0) return;
+        const gpu = (this.gpu ??= setUp(this.canvas)),
+            { gl, atlas } = gpu;
+        // A lost context draws nothing, and once the browser restores it, `restore` has the core build every row.
+        if (gl.isContextLost()) return;
+        const fresh = atlas.empty;
         // The drawing stays in the module's memory until the next call into it, and its quads go to the GPU from
         // there.
         const drawing = words(core, count);
@@ -239,7 +215,7 @@ export class Renderer {
                 table.set([color >>> 16, (color >>> 8) & 255, color & 255, 255], index * 4);
             }
             this.background = [table[257 * 4]!, table[257 * 4 + 1]!, table[257 * 4 + 2]!];
-            gl.bindTexture(gl.TEXTURE_2D, this.palette);
+            gl.bindTexture(gl.TEXTURE_2D, gpu.palette);
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 262, 1, gl.RGBA, gl.UNSIGNED_BYTE, table);
             at += 262;
         }
@@ -250,20 +226,20 @@ export class Renderer {
                 top = floats[at + 1]!,
                 quads = drawing[at + 2]!;
             at += 3;
-            let row = next.get(id) ?? this.rows.get(id);
+            let row = next.get(id) ?? gpu.rows.get(id);
             if (quads !== keptRow) {
-                row ??= this.spares.pop() ?? this.makeRow();
-                this.upload(row, drawing, at, quads);
+                row ??= gpu.spares.pop() ?? makeRow(gl);
+                upload(gl, row, drawing, at, quads);
                 at += quads * quadWords;
             }
             if (!row) continue;
-            this.rows.delete(id);
+            gpu.rows.delete(id);
             next.set(id, row);
             visible.push([row, top]);
         }
-        this.spares.push(...this.rows.values());
-        this.rows = next;
-        if (cursorCount) this.upload(this.cursor, drawing, at, cursorCount);
+        gpu.spares.push(...gpu.rows.values());
+        gpu.rows = next;
+        if (cursorCount) upload(gl, gpu.cursor, drawing, at, cursorCount);
         at += cursorCount * quadWords;
         if (!atlas.add(firstGlyph!, firstGlyph! + glyphCount!, drawing, at, this.style)) {
             // The page can't hold the drawing's new glyphs, so it starts over before drawing any. The core numbers
@@ -285,53 +261,100 @@ export class Renderer {
             gl.enable(gl.SCISSOR_TEST);
             gl.scissor(0, height - clipBottom!, width, clipBottom! - clipTop!);
         }
-        gl.useProgram(this.program);
+        gl.useProgram(gpu.program);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, atlas.page);
         gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, this.palette);
+        gl.bindTexture(gl.TEXTURE_2D, gpu.palette);
         gl.activeTexture(gl.TEXTURE2);
         gl.bindTexture(gl.TEXTURE_2D, atlas.tiles);
-        gl.uniform4fv(this.uniforms.line, this.line);
+        gl.uniform4fv(gpu.uniforms.line, this.line);
         const drawRow = (row: Row, top: number) => {
-            gl.uniform4f(this.uniforms.viewport, width, height, top, opacity);
+            gl.uniform4f(gpu.uniforms.viewport, width, height, top, opacity);
             gl.bindVertexArray(row.vertices);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, row.count);
         };
         for (const [row, top] of visible) if (row.count) drawRow(row, top);
-        if (flags! & 2 && cursorCount) drawRow(this.cursor, cursorTop);
+        if (flags! & 2 && cursorCount) drawRow(gpu.cursor, cursorTop);
         gl.bindVertexArray(null);
         return place;
     }
 
-    /** Removes the atlas's canvas from the document. The renderer draws nothing afterward. */
+    /** Sets up the context again once the browser restores it, and has the core build every row for it. */
+    restore() {
+        this.gpu?.atlas.dispose();
+        this.gpu = setUp(this.canvas);
+        this.core.thrush_reset_rows(this.handle);
+    }
+
+    /**
+     * Removes the atlas's canvas from the document and loses the context, if it set one up. The renderer draws nothing
+     * afterward.
+     */
     dispose() {
-        this.atlas.dispose();
+        this.gpu?.atlas.dispose();
+        this.gpu?.gl.getExtension("WEBGL_lose_context")?.loseContext();
     }
+}
 
-    private makeRow(): Row {
-        const gl = this.gl;
-        const vertices = gl.createVertexArray()!,
-            buffer = gl.createBuffer()!;
-        gl.bindVertexArray(vertices);
-        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 4, gl.FLOAT, false, quadWords * 4, 0);
-        gl.vertexAttribDivisor(0, 1);
-        gl.enableVertexAttribArray(1);
-        gl.vertexAttribIPointer(1, 4, gl.UNSIGNED_INT, quadWords * 4, 16);
-        gl.vertexAttribDivisor(1, 1);
-        gl.bindVertexArray(null);
-        return { vertices, buffer, count: 0 };
+/**
+ * Sets up the canvas's context to draw a view, with the shaders, the glyph atlas, the palette, the cursor's row and
+ * the rows it keeps. A context that's already lost links no program, and the renderer draws nothing until the
+ * browser restores it.
+ */
+function setUp(canvas: HTMLCanvasElement) {
+    const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
+    if (!gl) throw new Error("WebGL2 is unavailable");
+    const program = link(gl);
+    const uniform = (name: string) => program && gl.getUniformLocation(program, name);
+    gl.useProgram(program);
+    for (const [name, unit] of [
+        ["atlas", 0],
+        ["palette", 1],
+        ["tiles", 2],
+    ] as const) {
+        gl.uniform1i(uniform(name), unit);
     }
+    const atlas = new GlyphAtlas(gl);
+    const palette = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, palette);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 262, 1);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    return {
+        gl,
+        program,
+        uniforms: { viewport: uniform("viewport"), line: uniform("line") },
+        atlas,
+        palette,
+        cursor: makeRow(gl),
+        rows: new Map<number, Row>(),
+        spares: [] as Row[],
+    };
+}
 
-    private upload(row: Row, drawing: Uint32Array, start: number, count: number) {
-        const gl = this.gl;
-        row.count = count;
-        if (!count) return;
-        gl.bindBuffer(gl.ARRAY_BUFFER, row.buffer);
-        gl.bufferData(gl.ARRAY_BUFFER, drawing, gl.STATIC_DRAW, start, count * quadWords);
-    }
+function makeRow(gl: WebGL2RenderingContext): Row {
+    const vertices = gl.createVertexArray()!,
+        buffer = gl.createBuffer()!;
+    gl.bindVertexArray(vertices);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, quadWords * 4, 0);
+    gl.vertexAttribDivisor(0, 1);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribIPointer(1, 4, gl.UNSIGNED_INT, quadWords * 4, 16);
+    gl.vertexAttribDivisor(1, 1);
+    gl.bindVertexArray(null);
+    return { vertices, buffer, count: 0 };
+}
+
+function upload(gl: WebGL2RenderingContext, row: Row, drawing: Uint32Array, start: number, count: number) {
+    row.count = count;
+    if (!count) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, row.buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, drawing, gl.STATIC_DRAW, start, count * quadWords);
 }
 
 type Measured = [number, number, number, number, number, number, number, number, number, number, number];

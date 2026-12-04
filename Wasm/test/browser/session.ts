@@ -1,13 +1,12 @@
 // Checks the package's TerminalSession in a page against its TerminalHost, which keeps a real bash, as a page and a
-// server use them. A session's state exists as it's made, so the view's first fit opens its socket before the view
-// first draws. A session whose socket drops resumes, and another page takes its shell over. In each, a key pressed
-// before the replay arrives waits for it, so the modes the replay restores, here Vim's application cursor keys,
+// server use them. A session's state exists as it's made, so the view's first fit opens its socket before the view sets
+// up WebGL and first draws. A session whose socket drops resumes, and another page takes its shell over. In each, a key
+// pressed before the replay arrives waits for it, so the modes the replay restores, here Vim's application cursor keys,
 // decide its bytes, and a spinner covers the cursor while the session waits. Then a click in the page that lost the
-// shell takes it back, though a double click there only selects a word. A host that keeps one shell turns away a
-// second session, which reports that the server is full until the first closes. A session with no ID has no shell to
-// end before it shows, so closing it opens nothing. Each session opens the path and query its page gives, as an app's
-// own route. test/package.ts checks the rest of the host, and the protocol's state
-// tests check every branch.
+// shell takes it back, though a double click there only selects a word. A host that keeps one shell turns away a second
+// session, which reports that the server is full until the first closes. A session with no ID has no shell to end
+// before it shows, so closing it opens nothing. Each session opens the path and query its page gives, as an app's own
+// route. test/package.ts checks the rest of the host, and the protocol's state tests check every branch.
 
 import type { Server, ServerWebSocket } from "bun";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -22,7 +21,10 @@ declare global {
     interface Window {
         TerminalSession: typeof TerminalSession;
         session: TerminalSession;
-        /** What the page did, "socket" as it made a WebSocket and "draw" as a view cleared its canvas to draw. */
+        /**
+         * What the page did, "socket" as it made a WebSocket, "context" as a view asked for WebGL and "draw" as a view
+         * cleared its canvas to draw.
+         */
         order: string[];
     }
 }
@@ -141,6 +143,15 @@ export async function checkSession(browser: Browser, server: URL): Promise<Findi
         await tab.evaluate(
             ({ id, url }) => {
                 const order: string[] = (window.order = []);
+                const { getContext } = HTMLCanvasElement.prototype;
+                HTMLCanvasElement.prototype.getContext = function (
+                    this: HTMLCanvasElement,
+                    kind: string,
+                    options?: unknown,
+                ) {
+                    if (kind === "webgl2") order.push("context");
+                    return getContext.call(this, kind, options);
+                } as typeof getContext;
                 const { clear } = WebGL2RenderingContext.prototype;
                 WebGL2RenderingContext.prototype.clear = function (mask) {
                     order.push("draw");
@@ -209,8 +220,9 @@ export async function checkSession(browser: Browser, server: URL): Promise<Findi
     try {
         const first = await open();
         await status(first, "connected");
-        expect("what a session's page does first", await first.evaluate(() => window.order.slice(0, 2)), [
+        expect("what a session's page does first", await first.evaluate(() => window.order.slice(0, 3)), [
             "socket",
+            "context",
             "draw",
         ]);
         writeFileSync(join(home, "greeting.txt"), "hello world\n");
