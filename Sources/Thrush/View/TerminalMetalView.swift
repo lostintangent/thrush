@@ -736,7 +736,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     #endif
     private(set) var active = true
     private var dirty = true
-    private var inFlight = 0
+    /// The frames the GPU hasn't finished, counted down on the main actor. The view draws no more while three are.
+    private(set) var inFlight = 0
     private var renderer: MetalRenderer?
     private var preparingDeviceID: UInt64?
     private var prepareTask: Task<Void, Never>?
