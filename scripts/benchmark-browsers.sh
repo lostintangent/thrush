@@ -5,5 +5,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/../Benchmarks/browser"
 bun install --frozen-lockfile --silent
-bunx playwright-core install chromium webkit
+bunx playwright-core install --only-shell chromium webkit
 bun run.ts "$@"

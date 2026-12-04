@@ -103,6 +103,16 @@ jobs:
           node-version: 22
       - name: Install Bun
         run: npm install --global "bun@$(cat .bun-version)"
+      - name: Find the Playwright the package pins
+        id: playwright
+        run: echo "version=$(jq -r '.devDependencies["playwright-core"]' Wasm/package.json)" >> "$GITHUB_OUTPUT"
+      # Each Playwright release pins its own browser builds, so its version names them. The script's install then
+      # finds them and returns.
+      - name: Restore Playwright's browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
       - name: Compare the browser view with the Mac view in Chromium and WebKit
         run: scripts/test-browsers.sh
       - name: Save the frames that differ

@@ -12,5 +12,5 @@ rm -rf "$references"
 THRUSH_BROWSER_REFERENCES="$references" swift test --filter writesTheBrowserViewsReferences
 cd Wasm
 bun install --frozen-lockfile --silent
-bunx playwright-core install chromium webkit
+bunx playwright-core install --only-shell chromium webkit
 bun test/browser/run.ts "$references" "$@"
