@@ -6,8 +6,8 @@ export interface Font {
     size: number;
     /** Each row's height as a multiple of the size. */
     lineHeight: number;
-    /** The space around the grid, in CSS pixels. */
-    padding: { x: number; y: number };
+    /** The space around the grid in CSS pixels, at the sides, the top and the bottom. */
+    padding: { x: number; top: number; bottom: number };
 }
 
 /** The Mac's font and layout, the system's monospaced font at 13 points. */
@@ -15,7 +15,7 @@ export const macFont: Font = {
     family: 'ui-monospace, "SF Mono", Menlo, monospace',
     size: 13,
     lineHeight: 18 / 14,
-    padding: { x: 12, y: 10 },
+    padding: { x: 12, top: 10, bottom: 10 },
 };
 
 /** The CSS font that draws text at `scale` device pixels for each CSS pixel. */
@@ -52,7 +52,8 @@ export function measure(font: Font): number[] {
         font.size,
         font.lineHeight,
         font.padding.x,
-        font.padding.y,
+        font.padding.top,
+        font.padding.bottom,
         digit.width / large,
         digit.fontBoundingBoxAscent / large,
         xHeight,

@@ -30,9 +30,9 @@ extension GridMetrics {
 
     init(scale: CGFloat, pointSize size: CGFloat = defaultPointSize) {
         #if os(macOS)
-        let padding = (x: 12.0, y: 10.0)
+        let padding = (x: 12.0, top: 10.0, bottom: 10.0)
         #else
-        let padding = (x: 10.0, y: 8.0)
+        let padding = (x: 10.0, top: 8.0, bottom: 8.0)
         #endif
         let font = Self.font(ofSize: size)
         func glyph(_ character: Character) -> CGGlyph {

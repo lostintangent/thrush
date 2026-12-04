@@ -261,10 +261,12 @@ export class TerminalView {
         this.#handle = core.thrush_new(80, 24);
         this.#options = options;
         this.#driver = driver;
+        // The Mac's layout, with the grid as far below the top as it is from the sides.
         this.#font = {
             ...macFont,
             family: options.fontFamily ?? macFont.family,
             size: options.fontSize ?? macFont.size,
+            padding: { ...macFont.padding, top: macFont.padding.x },
         };
         const signal = this.#listening.signal;
         const [element, scroller, canvas, textarea, anchor] = [

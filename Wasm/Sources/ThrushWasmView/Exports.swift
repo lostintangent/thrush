@@ -265,12 +265,12 @@ private func withViewport(_ handle: Int32, _ body: (inout Viewport) -> Int32) ->
 /// - 10: the grid's left edge, where curly and dotted underlines start their pattern, as a float
 @_expose(wasm, "thrush_layout")
 func layout(handle: Int32, width: Int32, height: Int32, inset: Int32, scale: Double, pointSize: Double,
-            lineHeight: Double, paddingX: Double, paddingY: Double, advance: Double, ascent: Double,
-            xHeight: Double, ascender: Double, underlinePosition: Double, underlineThickness: Double,
-            boxStroke: Double) -> Int32 {
+            lineHeight: Double, paddingX: Double, paddingTop: Double, paddingBottom: Double, advance: Double,
+            ascent: Double, xHeight: Double, ascender: Double, underlinePosition: Double,
+            underlineThickness: Double, boxStroke: Double) -> Int32 {
     let metrics = GridMetrics(scale: scale, pointSize: pointSize, lineHeight: lineHeight,
-                              padding: (paddingX, paddingY), advance: advance, ascent: ascent, xHeight: xHeight,
-                              ascender: ascender,
+                              padding: (paddingX, paddingTop, paddingBottom), advance: advance, ascent: ascent,
+                              xHeight: xHeight, ascender: ascender,
                               underline: underlinePosition.isNaN || underlineThickness.isNaN
                                   ? nil : (underlinePosition, underlineThickness),
                               boxStroke: boxStroke.isNaN ? nil : boxStroke)

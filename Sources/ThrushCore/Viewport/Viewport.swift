@@ -31,7 +31,6 @@ package struct Viewport {
     package private(set) var rowHeight = 1
     /// The canvas's height, which the grid and its padding fill.
     package private(set) var height = 0
-    private var padding = 0
     /// Whether the drawing rests on the rows at rest and the terminal view lifts from them to the position, as on
     /// iPhone. On Mac the drawing starts at the position.
     package let lifts: Bool
@@ -112,8 +111,7 @@ package struct Viewport {
     package var top: Int { historyCount - offset }
     /// How many rows the drawing takes from its first: each that crosses the canvas less its padding.
     var reach: Int { metrics?.rows(part: part, height: height).upperBound ?? 0 }
-    /// The whole rows that fit a canvas `height` pixels tall less its padding.
-    private func rows(fitting height: Int) -> Int { max(1, (height - 2 * padding) / rowHeight) }
+    private func rows(fitting height: Int) -> Int { metrics?.rows(fitting: height) ?? 1 }
 
     /// Where a scroll can move the position: the content down to the latest, or while the program takes
     /// scrolling the latest alone, where the whole screen shows.
@@ -128,7 +126,7 @@ package struct Viewport {
     /// terminal, so the next drawing builds every row and the links are read again.
     package mutating func reset() {
         var next = Viewport(lifts: lifts)
-        (next.height, next.metrics, next.rowHeight, next.padding, next.inset) = (height, metrics, rowHeight, padding, inset)
+        (next.height, next.metrics, next.rowHeight, next.inset) = (height, metrics, rowHeight, inset)
         (next.programListens, next.heldHeight, next.rowsAround) = (programListens, heldHeight, rowsAround)
         (next.rows, next.finder) = (rows, finder)
         next.rows.reset()
@@ -144,7 +142,7 @@ package struct Viewport {
         let holds = holdsPlace
         position = position * metrics.rowHeightPixels / rowHeight
         (self.height, self.metrics, self.inset) = (height, metrics, inset)
-        (rowHeight, padding) = (metrics.rowHeightPixels, Int(metrics.y(0)))
+        rowHeight = metrics.rowHeightPixels
         settle(holdingPlace: holds)
     }
 

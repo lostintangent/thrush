@@ -1,8 +1,8 @@
 import Testing
 @testable import ThrushCore
 
-private let metrics = GridMetrics(scale: 2, pointSize: 13, lineHeight: 1.3, padding: (x: 6, y: 4), advance: 7.8,
-                                  ascent: 12, xHeight: 6, ascender: 9.5)
+private let metrics = GridMetrics(scale: 2, pointSize: 13, lineHeight: 1.3, padding: (x: 6, top: 5, bottom: 4),
+                                  advance: 7.8, ascent: 12, xHeight: 6, ascender: 9.5)
 private let escape = "\u{1b}["
 
 private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: GridMetrics = metrics,
@@ -17,7 +17,7 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
 @Test func theCanvasAGridNeedsFitsThatGridAndNoMore() {
     for advance in [7.2, 7.8, 7.83, 8.4] {
         for scale in [1.0, 2.0, 3.0] {
-            let metrics = GridMetrics(scale: scale, pointSize: 13, lineHeight: 1.3, padding: (x: 6, y: 4),
+            let metrics = GridMetrics(scale: scale, pointSize: 13, lineHeight: 1.3, padding: (x: 6, top: 5, bottom: 4),
                                       advance: advance, ascent: 12, xHeight: 6, ascender: 9.5)
             for columns in 2...240 {
                 let size = Terminal.Size(columns: columns, rows: columns % 70 + 1)
@@ -110,7 +110,7 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     #expect(again.glyphs == 0..<4 && again.colors != nil && again.rowsBuilt == 1)
     #expect(again.rows[0].id != drawing.rows[0].id)
 
-    let other = GridMetrics(scale: 3, pointSize: 13, lineHeight: 1.3, padding: (x: 6, y: 4), advance: 7.8,
+    let other = GridMetrics(scale: 3, pointSize: 13, lineHeight: 1.3, padding: (x: 6, top: 5, bottom: 4), advance: 7.8,
                             ascent: 12, xHeight: 6, ascender: 9.5)
     let sharper = draw(&builder, terminal, metrics: other)
     #expect(sharper.glyphs == 0..<4 && sharper.colors != nil && sharper.rowsBuilt == 1)

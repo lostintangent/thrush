@@ -396,7 +396,7 @@ function upload(gl: WebGL2RenderingContext, row: Row, drawing: Uint32Array, star
     gl.bufferData(gl.ARRAY_BUFFER, drawing, gl.STATIC_DRAW, start, count * quadWords);
 }
 
-type Measured = [number, number, number, number, number, number, number, number, number, number, number];
+type Measured = [number, number, number, number, number, number, number, number, number, number, number, number];
 
 /** Compiles and links the view's shaders, or returns null once the context is lost, which gives null for each. */
 function link(gl: WebGL2RenderingContext): WebGLProgram | null {

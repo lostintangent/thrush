@@ -64,9 +64,9 @@ const check = (module, count, expected, words = false) => {
 };
 /** Compares the view module's output buffer with NativeReplay's next record. */
 const record = (count, words = false) => check(thrush, count, next(), words);
-// The font numbers of a browser's 13-point monospaced font at 2×, which can't measure the underline.
-const font = [2, 13, 18 / 14, 12, 10, 7.8271484375, 12.3720703125, 6.8310546875, 9.4248046875, NaN, NaN, 1.0947265625];
-const layout = (terminal, width, height) => record(thrush.thrush_layout(terminal, width, height, 0, ...font), true);
+// The view's layout at 2× with a browser's 13-point monospaced font, which can't measure the underline.
+const font = [13, 18 / 14, 12, 12, 10, 7.8271484375, 12.3720703125, 6.8310546875, 9.4248046875, NaN, NaN, 1.0947265625];
+const layout = (terminal, width, height) => record(thrush.thrush_layout(terminal, width, height, 0, 2, ...font), true);
 const setTheme = (terminal, dark) => {
     const count = thrush.thrush_default_theme(dark ? 1 : 0);
     const colors = new Uint8Array(thrush.memory.buffer, thrush.thrush_output(), count * 4).slice();

@@ -11,14 +11,17 @@ package struct GridMetrics: Equatable {
     /// A light box-drawing line's width in whole pixels.
     package let boxStrokePixels: Int
     private let paddingX: Double
-    private let paddingY: Double
+    private let paddingTop: Int
+    private let paddingBottom: Int
 
-    /// The font's numbers are in points: a digit's advance, the ascent, the x-height and the top of `l`.
+    /// The numbers are in points: the padding at the sides, the top and the bottom, then the font's, which are a
+    /// digit's advance, the ascent, the x-height and the top of `l`.
     /// The underline's position below the baseline and its thickness are optional, because a browser can't
     /// measure them. So is the width of the font's own `│`, which box-drawing lines take, and without it they
     /// take the underline's thickness. Each row is `lineHeight` times the point size tall.
-    package init(scale: Double, pointSize size: Double, lineHeight: Double, padding: (x: Double, y: Double),
-                 advance: Double, ascent: Double, xHeight: Double, ascender: Double,
+    package init(scale: Double, pointSize size: Double, lineHeight: Double,
+                 padding: (x: Double, top: Double, bottom: Double), advance: Double, ascent: Double,
+                 xHeight: Double, ascender: Double,
                  underline: (position: Double, thickness: Double)? = nil, boxStroke: Double? = nil) {
         precondition(scale.isFinite && scale > 0)
         precondition(size.isFinite && size > 0)
@@ -33,7 +36,8 @@ package struct GridMetrics: Equatable {
                                   baseline: Double(baselinePixels), row: Double(rowHeightPixels))
         boxStrokePixels = max(1, Int(((boxStroke ?? underline.thickness) * scale).rounded()))
         paddingX = (padding.x * scale).rounded()
-        paddingY = (padding.y * scale).rounded()
+        paddingTop = Int((padding.top * scale).rounded())
+        paddingBottom = Int((padding.bottom * scale).rounded())
     }
 
     /// Lines drawn with text, in whole pixels from the row's top. Underlines take the font's own position
@@ -75,13 +79,13 @@ package struct GridMetrics: Equatable {
     }
 
     package func y(_ row: Int) -> Float {
-        Float(paddingY) + Float(row * rowHeightPixels)
+        Float(paddingTop) + Float(row * rowHeightPixels)
     }
 
     /// The pixel rows between the top and bottom padding of a canvas `height` pixels tall. Rows clip
     /// here, so the padding looks the same wherever the rows sit.
     package func clip(height: Int) -> Range<Int> {
-        Int(paddingY)..<max(Int(paddingY), height - Int(paddingY))
+        paddingTop..<max(paddingTop, height - paddingBottom)
     }
 
     /// The rows that cross the clip while each sits `part` pixels above its place, including one partly
@@ -97,15 +101,19 @@ package struct GridMetrics: Equatable {
     /// The grid that fits a canvas `width` by `height` pixels above the `inset` that covers its bottom.
     package func size(width: Int, height: Int, inset: Int = 0) -> Terminal.Size {
         let width = max(0, Double(width) - 2 * paddingX)
-        let height = max(0, Double(height) - Double(inset) - 2 * paddingY)
         // Count the same rounded edges the renderer uses. A subpixel remainder can
         // still fit the next edge when the cumulative advance rounds down.
         let columns = Int(((width + 0.5) / advancePixels).rounded(.up)) - 1
-        return Terminal.Size(columns: max(2, columns), rows: max(1, Int(height) / rowHeightPixels))
+        return Terminal.Size(columns: max(2, columns), rows: rows(fitting: height - inset))
+    }
+
+    /// The whole rows that fit a canvas `height` pixels tall less its padding.
+    package func rows(fitting height: Int) -> Int {
+        max(1, (height - paddingTop - paddingBottom) / rowHeightPixels)
     }
 
     /// The smallest canvas, in pixels, where `size` is the grid that fits.
     package func canvas(for size: Terminal.Size) -> (width: Int, height: Int) {
-        (Int(x(size.columns)) + Int(paddingX), Int(y(size.rows)) + Int(paddingY))
+        (Int(x(size.columns)) + Int(paddingX), Int(y(size.rows)) + paddingBottom)
     }
 }
