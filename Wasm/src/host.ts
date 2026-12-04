@@ -41,8 +41,8 @@ export interface TerminalHostOptions {
         shell: { readonly id?: string; output(bytes: Uint8Array): void; exit(): void },
     ): Process | Promise<Process>;
     /**
-     * How long a shell no client shows lives on once it writes nothing, in milliseconds, 30 seconds by default. A shell
-     * with a client never times out.
+     * How long a shell no client shows lives on once it writes nothing, in whole minutes, 30 by default. A shell with a
+     * client never times out.
      */
     idleTimeout?: number;
     /**
@@ -116,16 +116,17 @@ export class TerminalHost {
     #count = 0;
     #disposed = false;
 
-    constructor({ spawn, idleTimeout = 30_000, limit = 16 }: TerminalHostOptions) {
-        const fits = (value: number, least: number) => Number.isInteger(value) && value >= least && value < 2 ** 31;
-        if (!fits(idleTimeout, 0) || !fits(limit, 1)) {
-            throw new RangeError(`A host's idle timeout is whole milliseconds and its limit at least one shell.`);
+    constructor({ spawn, idleTimeout = 30, limit = 16 }: TerminalHostOptions) {
+        const fits = (value: number, least: number, scale = 1) =>
+            Number.isInteger(value) && value >= least && value * scale < 2 ** 31;
+        if (!fits(idleTimeout, 0, 60_000) || !fits(limit, 1)) {
+            throw new RangeError(`A host's idle timeout is whole minutes and its limit at least one shell.`);
         }
         this.#spawn = spawn;
         module ??= compile(base64);
         const perform = (action: number, x: number, y: number, z: number) => this.#actions.push([action, x, y, z]);
         this.#state = start<State>(module, { thrush: { perform } });
-        this.#state.start(idleTimeout, limit);
+        this.#state.start(idleTimeout * 60_000, limit);
     }
 
     /**

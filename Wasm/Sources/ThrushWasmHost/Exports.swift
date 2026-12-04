@@ -5,7 +5,7 @@ import ThrushProtocol
 // value and needs no handles. Events and actions cross as small integers, and bytes and strings never cross. The
 // driver numbers its sockets and shells, keeps each message and output, and an action says what to do with it.
 
-nonisolated(unsafe) private var state = HostState<Int>(idleTimeout: 30_000, limit: 16)
+nonisolated(unsafe) private var state = HostState<Int>(idleTimeout: 30 * 60_000, limit: 16)
 
 /// Starts the host over, with its idle timeout in milliseconds and how many shells it keeps.
 @_expose(wasm, "start")

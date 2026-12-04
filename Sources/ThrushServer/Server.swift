@@ -82,7 +82,7 @@ private final class Server: @unchecked Sendable {
     private var signals: [DispatchSourceSignal] = []
 
     init(port: UInt16, shellPath: String, directory: URL, environment: [String: String], limit: Int) throws {
-        host = Host(idleTimeout: 30_000, limit: limit)
+        host = Host(idleTimeout: 30 * 60_000, limit: limit)
         self.shellPath = shellPath
         self.directory = directory
         self.environment = environment
