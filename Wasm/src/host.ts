@@ -41,7 +41,7 @@ export interface TerminalHostOptions {
         shell: { readonly id?: string; output(bytes: Uint8Array): void; exit(): void },
     ): Process | Promise<Process>;
     /**
-     * How long a shell no client shows lives on once it writes nothing, in whole minutes, 30 by default. A shell with a
+     * How long a shell no client shows lives on once it writes nothing, in whole minutes, 5 by default. A shell with a
      * client never times out.
      */
     idleTimeout?: number;
@@ -116,7 +116,7 @@ export class TerminalHost {
     #count = 0;
     #disposed = false;
 
-    constructor({ spawn, idleTimeout = 30, limit = 16 }: TerminalHostOptions) {
+    constructor({ spawn, idleTimeout = 5, limit = 16 }: TerminalHostOptions) {
         const fits = (value: number, least: number, scale = 1) =>
             Number.isInteger(value) && value >= least && value * scale < 2 ** 31;
         if (!fits(idleTimeout, 0, 60_000) || !fits(limit, 1)) {
