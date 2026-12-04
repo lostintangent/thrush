@@ -73,7 +73,7 @@ const setTheme = (terminal, dark) => {
     // Making room can grow the memory, which replaces its buffer.
     const input = thrush.thrush_input(count * 4);
     new Uint8Array(thrush.memory.buffer, input, count * 4).set(colors);
-    record(thrush.thrush_theme(terminal));
+    record(thrush.thrush_theme(terminal) >> 1);
 };
 const encoder = new TextEncoder();
 const store = (text) => {

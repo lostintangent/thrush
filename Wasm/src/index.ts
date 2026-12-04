@@ -904,7 +904,6 @@ export class TerminalView {
             colors = words(core, core.thrush_default_theme(dark.matches ? 1 : 0)).slice();
         }
         this.#theme = theme;
-        this.#scroller.style.colorScheme = isDark(colors[1]!) ? "dark" : "light";
         // The background fills the room a scroll bar keeps beside the canvas too.
         this.#element.style.background = this.#textarea.style.background = hex(colors[1]!);
         this.#textarea.style.color = hex(colors[0]!);
@@ -917,7 +916,9 @@ export class TerminalView {
             this.#keyRow.style.setProperty(name, hex(colors[index]!));
         }
         input(core, new Uint8Array(colors.buffer));
-        this.#send(core.thrush_theme(this.#handle));
+        const result = core.thrush_theme(this.#handle);
+        this.#scroller.style.colorScheme = result & 1 ? "dark" : "light";
+        this.#send(result >> 1);
         this.#requestFrame();
     }
 
@@ -1231,16 +1232,6 @@ function modifiers(event: { shiftKey?: boolean; altKey?: boolean; ctrlKey?: bool
 /** A color, `0xrrggbb`, in CSS. */
 function hex(color: number): string {
     return `#${color.toString(16).padStart(6, "0")}`;
-}
-
-/** Whether white text reads better than black on a color, `0xrrggbb`, as the core decides a theme's appearance. */
-function isDark(color: number): boolean {
-    const [red, green, blue] = [color >> 16, (color >> 8) & 255, color & 255].map((component) => {
-        const value = component / 255;
-        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-    });
-    const luminance = 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
-    return (luminance + 0.05) ** 2 < 1.05 * 0.05;
 }
 
 /** Thrush's own dark or light theme, as the core keeps it. */

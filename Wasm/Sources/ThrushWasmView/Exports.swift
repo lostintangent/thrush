@@ -295,7 +295,7 @@ func layout(handle: Int32, width: Int32, height: Int32, inset: Int32, scale: Dou
 /// Sets the app's theme from the first 22 words of the input buffer, each `0xrrggbb`: the foreground, the
 /// background, the 16 ANSI colors, the cursor, the cursor foreground, the selection and the selection foreground.
 /// Its background decides whether the theme is dark or light. Leaves the report a program asked for with mode 2031
-/// in the output buffer when that changes, and returns its length.
+/// in the output buffer when that changes, and returns its length shifted left 1, plus 1 when the theme is dark.
 @_expose(wasm, "thrush_theme")
 func theme(handle: Int32) -> Int32 {
     let colors = (0..<22).map { index in
@@ -310,7 +310,8 @@ func theme(handle: Int32) -> Int32 {
     let index = Int(handle)
     if views[index] == nil { views[index] = View() }
     views[index]!.theme = theme
-    return terminals[index]!.setPalette(theme.palette, cursor: theme.cursor).map { encode(handle, $0) } ?? 0
+    let report = terminals[index]!.setPalette(theme.palette, cursor: theme.cursor).map { encode(handle, $0) } ?? 0
+    return report << 1 | (terminals[index]!.appearance == .dark ? 1 : 0)
 }
 
 /// Leaves the built-in dark or light theme in the output buffer as the 22 words `thrush_theme` takes, and

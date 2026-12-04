@@ -40,7 +40,7 @@ func layout(_ terminal: Int32, _ width: UInt32, _ height: UInt32) -> [UInt32] {
 func setTheme(_ terminal: Int32, dark: Bool) {
     let count = defaultTheme(dark: dark)
     inputBuffer(count: count * 4).update(from: outputBuffer(), count: Int(count) * 4)
-    record(theme(handle: terminal))
+    record(theme(handle: terminal) >> 1)
 }
 
 func store(_ text: String) -> Int32 {
