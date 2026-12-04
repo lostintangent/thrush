@@ -291,7 +291,6 @@ export class Renderer {
             gl.enable(gl.SCISSOR_TEST);
             gl.scissor(0, height - clipBottom!, width, clipBottom! - clipTop!);
         }
-        gl.useProgram(gpu.program);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, atlas.page);
         gl.activeTexture(gl.TEXTURE1);
@@ -306,7 +305,6 @@ export class Renderer {
         };
         for (const [row, top] of visible) if (row.count) drawRow(row, top);
         if (flags! & 2 && cursorCount) drawRow(gpu.cursor, cursorTop);
-        gl.bindVertexArray(null);
         return place;
     }
 
@@ -388,7 +386,6 @@ function makeRow(gl: WebGL2RenderingContext): Row {
     gl.enableVertexAttribArray(1);
     gl.vertexAttribIPointer(1, 4, gl.UNSIGNED_INT, quadWords * 4, 16);
     gl.vertexAttribDivisor(1, 1);
-    gl.bindVertexArray(null);
     return { vertices, buffer, count: 0 };
 }
 
