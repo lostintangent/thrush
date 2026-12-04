@@ -19,15 +19,16 @@ extension Viewport {
 
     /// The rows the drawing shows, from ``top``. Rows above the screen push its last rows down, so away from the
     /// screen's top it takes as many more as cross the canvas, down to the screen's last.
-    package var shown: Terminal.Snapshot? {
-        mutating get {
-            guard let source, offset > 0 else { return source }
-            let below = self.below
-            if let taken, taken.offset == offset, taken.below == below { return taken.rows }
-            let rows = source.viewport(rowsFromBottom: offset, below: below)
-            taken = (offset, below, rows)
-            return rows
-        }
+    package var shown: Terminal.Snapshot? { mutating get { shown(around: 0) } }
+
+    /// The shown rows with `around` more above and below them, as the drawing takes them while a turn holds it.
+    private mutating func shown(around: Int) -> Terminal.Snapshot? {
+        guard let source, offset > 0 || around > 0 else { return source }
+        let below = self.below + around
+        if let taken, taken.offset == offset, taken.around == around, taken.below == below { return taken.rows }
+        let rows = source.viewport(rowsFromBottom: offset, above: around, below: below)
+        taken = (offset, around, below, rows)
+        return rows
     }
 
     /// The rows past the screen's top rows that the drawing takes, while rows above the screen push them down.
@@ -109,14 +110,10 @@ extension Viewport {
     package mutating func draw(width: Int, height: Int, theme: TerminalTheme,
                                showsCursor: Bool = true, focused: Bool = true, at time: Double = 0,
                                blinksCursor: Bool = false, reducesMotion: Bool = false) -> Drawing? {
-        guard let source, let shown, let metrics else {
+        guard let drawn = shown(around: rowsAround), let metrics else {
             rows.stopBlinking()
             return nil
         }
-        let drawn = rowsAround > 0
-            ? source.viewport(rowsFromBottom: offset, above: rowsAround,
-                              below: rowsAround + shown.rows.count - shown.size.rows)
-            : shown
         let first = top - rowsAround
         let links = links(in: drawn, from: first)
         return rows.draw(drawn, width: width, height: height, metrics: metrics, theme: theme, part: part,

@@ -56,8 +56,8 @@ package struct Viewport {
     /// What each row draws, which keeps the rows a renderer already has.
     package var rows = RowBuilder()
     var finder = LinkFinder()
-    /// The rows last taken from the content, while the position sits above the screen.
-    var taken: (offset: Int, below: Int, rows: Terminal.Snapshot)?
+    /// The rows last taken from the content, while the position sits above the screen or a turn holds the drawing.
+    var taken: (offset: Int, around: Int, below: Int, rows: Terminal.Snapshot)?
     /// The URLs last found in the shown rows.
     var found: (top: Int, count: Int, links: [LinkFinder.Found])?
     /// Whether the program hears input. While it doesn't, the pointer and every scroll are the reader's, and when it

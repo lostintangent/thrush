@@ -245,6 +245,8 @@ extension Viewport {
         return wheel(rows, modifiers: modifiers, at: cell)
     }
 
+    // Out of line, so a pointer's wheel and a page of scrolling share one copy.
+    @inline(never)
     private func wheel(_ rows: Int, modifiers: Terminal.Input.Modifiers, at cell: Cell) -> [Terminal.Input.Pointer] {
         guard programTakesScrolling, !modifiers.contains(.shift), rows != 0 else { return [] }
         let step = Terminal.Input.Pointer(.press, button: rows < 0 ? .wheelUp : .wheelDown,

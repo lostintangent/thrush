@@ -370,4 +370,7 @@ private func expected(_ rows: Terminal.Snapshot, on size: Terminal.Size? = nil, 
     #expect(pictured(drawing).count == 4)
     viewport.endHold()
     #expect(viewport.rowsAround == 0)
+    // The turn ends on a canvas that takes as many rows below as the held drawing did, without the row above.
+    viewport.layout(height: metrics.canvas(for: .init(columns: 16, rows: 4)).height, metrics: metrics, inset: 0)
+    #expect(viewport.top == 2 && viewport.shown?.rows.count == 4)
 }
