@@ -67,7 +67,8 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
 
     /// How long a shell no socket shows lives on once it stops writing, in milliseconds.
     package let orphanWindow: Int
-    /// How many shells the server keeps.
+    /// How many shells the server keeps. A new one past that ends the detached shell idle longest, or is turned away
+    /// when every shell has a socket.
     package let limit: Int
     /// How many bytes a socket can have queued before it misses output.
     package static var backlog: Int { 1_048_576 }
@@ -99,7 +100,8 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
                     for i in shells.indices where shells[i].attachment == nil {
                         if idlest.map({ shells[i].idleSince < shells[$0].idleSince }) ?? true { idlest = i }
                     }
-                    guard let idlest else { return perform(.close(a, code: 1008)) }
+                    // 4001 tells the socket every shell has a client, so it tries again later.
+                    guard let idlest else { return perform(.close(a, code: 4001)) }
                     end(idlest, kill: true, announce: false, perform)
                 }
                 shells.append(Shell(id: id, attachment: a))

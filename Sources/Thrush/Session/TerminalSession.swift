@@ -23,6 +23,9 @@ import UIKit
         /// The shell is out of reach for now. The session is connecting or reconnecting, its WebSocket
         /// detached while the view was hidden, or another attachment took the shell.
         case disconnected
+        /// The server has every shell it allows open, each with a client. The session keeps trying and connects
+        /// once one lets go.
+        case full
         /// Input, a resize and ``close()`` reach the shell.
         case connected
         /// The shell exited, ``close()`` finished or an app-supplied transport reached EOF or failed. A closed session
@@ -164,11 +167,11 @@ extension TerminalSession {
 }
 
 extension TerminalSession.Status {
-    init(_ status: SessionState.Status) {
+    init(_ status: SessionState.Status, full: Bool) {
         switch status {
         case .connected: self = .connected
         case .closing, .closed: self = .closed
-        case .idle, .connecting, .resuming, .waiting, .displaced: self = .disconnected
+        case .idle, .connecting, .resuming, .waiting, .displaced: self = full ? .full : .disconnected
         }
     }
 }

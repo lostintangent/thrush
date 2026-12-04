@@ -90,11 +90,14 @@ package struct SessionState: Sendable {
         case report
         /// Hands back `retry(attachment:)` after `milliseconds`.
         case wait(milliseconds: Int, attachment: Int)
-        /// The session's status changed.
-        case status(Status)
+        /// The session's status changed. `full` says the server turned the last socket away because it has every
+        /// shell it allows open, which holds while the session tries again.
+        case status(Status, full: Bool = false)
     }
 
     package private(set) var status = Status.idle
+    /// Whether the server was full at the last try. It holds while the next try connects, so the status stays put.
+    private var full = false
     private var attachment = 0
     private var opened = false
     /// The grid the view wants.
@@ -184,7 +187,8 @@ package struct SessionState: Sendable {
             } else {
                 perform(.wait(milliseconds: retryDelay, attachment: attachment))
                 retryDelay = min(retryDelay * 2, 4_000)
-                enter(.waiting, perform)
+                // 4001 means the server is full, and the next try finds room once another client lets go.
+                enter(.waiting, full: code == 4001, perform)
             }
         case .malformed(let a):
             if a == attachment { park(.idle, perform) }
@@ -220,7 +224,7 @@ package struct SessionState: Sendable {
         newAttachment()
         sent = requested
         perform(.connect(attachment: attachment, sent))
-        enter(.connecting, perform)
+        enter(.connecting, full: full, perform)
     }
 
     /// Brings a shell the server just readied up to date, then lets input through.
@@ -264,9 +268,10 @@ package struct SessionState: Sendable {
         enter(next, perform)
     }
 
-    private mutating func enter(_ next: Status, _ perform: (Action) -> Void) {
-        guard next != status else { return }
+    private mutating func enter(_ next: Status, full: Bool = false, _ perform: (Action) -> Void) {
+        guard next != status || full != self.full else { return }
         status = next
-        perform(.status(next))
+        self.full = full
+        perform(.status(next, full: full))
     }
 }

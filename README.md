@@ -57,7 +57,7 @@ For your own colors, edit a copy of `TerminalTheme.dark` or `.light` and pass it
 
 ### Show the session's status
 
-SwiftUI observes `session.title` and `session.status` directly. The status is `.connected`, `.disconnected` or `.closed`. A closed session keeps its last screen and history readable, and passing a new `TerminalSession` to the same view starts over. [Session lifecycle](docs/design/lifecycle.md)
+SwiftUI observes `session.title` and `session.status` directly. The status is `.connected`, `.disconnected`, `.full` or `.closed`. A session is `.full` while the server has every shell it allows open. It keeps trying and connects once one lets go. A closed session keeps its last screen and history readable, and passing a new `TerminalSession` to the same view starts over. [Session lifecycle](docs/design/lifecycle.md)
 
 ```swift
 TerminalView(session)
@@ -109,7 +109,7 @@ A server keeps a terminal for each shell, so a client that attaches later sees t
 bun add https://github.com/lostintangent/thrush/releases/download/v0.8.0/thrush-wasm.tgz
 ```
 
-A `TerminalHost` serves `TerminalSession`s, native or in a browser, over [the terminal protocol](docs/protocol.md), with the same rules as the `ThrushServer` the sample connects to. It starts each shell with your `spawn`, resumes a client that drops, gives a shell to the client that asked for it last, and ends a shell no client shows once it's written nothing for the orphan window, 30 seconds by default. Past its limit of 16 shells, a new one ends the shell idle longest. While a client falls behind, it skips the shell's output and catches up with a replay.
+A `TerminalHost` serves `TerminalSession`s, native or in a browser, over [the terminal protocol](docs/protocol.md), with the same rules as the `ThrushServer` the sample connects to. It starts each shell with your `spawn`, resumes a client that drops, gives a shell to the client that asked for it last, and ends a shell no client shows once it's written nothing for the orphan window, 30 seconds by default. Past its limit of 16 shells, a new one ends the detached shell idle longest. When every shell has a client, the host turns the new client away, and its session reports `full` while it keeps trying. While a client falls behind, it skips the shell's output and catches up with a replay.
 
 ```ts
 import { TerminalHost } from "thrush/core";
@@ -204,7 +204,7 @@ import { TerminalSession, TerminalView } from "thrush";
 const session = new TerminalSession({
     server: "/",
     id: "shell-1",
-    onStatus: (status) => render(status), // "connected", "disconnected" or "closed"
+    onStatus: (status) => render(status), // "connected", "disconnected", "full" or "closed"
 });
 const view = new TerminalView({ session });
 view.mount(document.getElementById("terminal")!);

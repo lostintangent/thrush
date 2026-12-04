@@ -66,10 +66,11 @@ private struct PTYResult: Encodable {
 extension Integration {
     /// Runs one numbered log through a real shell and writes the wire capture beside the producer's report.
     static func runPTY(at endpoint: URL, token: String, scenario: String, directory: URL) async throws {
-        guard UUID(uuidString: token) != nil, ["paced", "live", "suspended", "resize"].contains(scenario) else {
+        guard UUID(uuidString: token) != nil, ["paced", "live", "suspended", "resize", "full"].contains(scenario) else {
             throw Failure("Run scripts/test-integration.sh pty")
         }
         if scenario == "resize" { return try await runResize(at: endpoint, token: token, directory: directory) }
+        if scenario == "full" { return try await runFull(at: endpoint) }
         let capture = WireCapture(), id = UUID().uuidString
         let size = Terminal.Size(columns: 80, rows: 24)
         let socket = terminalSocket(at: endpoint, id: id)
@@ -126,6 +127,27 @@ extension Integration {
         try captureResult.bytes.write(to: directory.appending(path: "wire.bin"))
         try JSONEncoder().encode(captureResult.samples).write(to: directory.appending(path: "frames.json"))
         try JSONEncoder().encode(result).write(to: directory.appending(path: "client.json"))
+    }
+
+    /// A server that keeps one shell turns a second tab away. That tab reports that the server is full while it keeps
+    /// trying, and connects once the first tab closes its shell.
+    private static func runFull(at endpoint: URL) async throws {
+        let first = await TerminalSession(server: endpoint, id: UUID().uuidString)
+        guard await first.actor.show() else { throw Failure("The first tab did not open its shell") }
+        try await expectEqual(first.actor.nextEvent(), .ready(resumed: false), "The first tab's first event")
+        let second = await TerminalSession(server: endpoint, id: UUID().uuidString)
+        guard await second.actor.show() else { throw Failure("The second tab did not try to open its shell") }
+        try await expectEqual(second.actor.nextEvent(), .reconnecting, "The second tab's first event")
+        // The app hears each status from the main actor, a moment after the session changes it.
+        let deadline = ContinuousClock.now + .seconds(5)
+        while await second.status != .full, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try await expectEqual(second.status, .full, "The second tab's status while the first holds the only shell")
+        await first.close()
+        var event = try await second.actor.nextEvent()
+        while event == .reconnecting { event = try await second.actor.nextEvent() }
+        try expectEqual(event, .ready(resumed: false), "The second tab's event once the first closes")
+        try await expectEqual(second.actor.status, .connected, "The second tab's session once it connects")
+        await second.close()
     }
 
     /// Rotates a program that paints only when asked, leaving its latest frame unread at each resize.

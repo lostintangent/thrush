@@ -81,7 +81,7 @@ struct HostStateTests {
         var host = Host(limit: 2)
         _ = host(.attach(1, "a", size(80, 24)))
         _ = host(.attach(2, "b", size(80, 24)))
-        #expect(host(.attach(3, "c", size(80, 24))) == [.close(3, code: 1008)])
+        #expect(host(.attach(3, "c", size(80, 24))) == [.close(3, code: 4001)])
         _ = host(.detach(1))
         _ = host(.detach(2))
         // Output counts as activity, so "b" has been idle longer than "a", which wrote after "b" detached.

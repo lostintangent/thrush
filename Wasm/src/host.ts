@@ -24,7 +24,7 @@ type Process = {
  */
 type Socket = {
     send(data: Uint8Array | string): unknown;
-    close(code: number): unknown;
+    close(code: number, reason?: string): unknown;
     readonly bufferedAmount?: number;
     getBufferedAmount?(): number;
 };
@@ -41,7 +41,10 @@ export interface TerminalHostOptions {
     ): Process | Promise<Process>;
     /** How long a shell no socket shows lives on once it stops writing output, in milliseconds, 30 seconds by default. */
     orphanWindow?: number;
-    /** How many shells the host keeps, 16 by default. A new one past that ends the shell idle longest. */
+    /**
+     * How many shells the host keeps, 16 by default. A new one past that ends the detached shell idle longest, or
+     * turns the new socket away with 4001 when every shell has a client, and the session that opened it keeps trying.
+     */
     limit?: number;
 }
 
@@ -334,7 +337,7 @@ export class TerminalHost {
         if (!connection) return;
         this.#connections.delete(a);
         clearInterval(connection.poll);
-        if (code) attempt(() => connection.socket.close(code));
+        if (code) attempt(() => connection.socket.close(code, reasons[code]));
         // A socket that's gone hears no more output, so the shell's terminal answers in its place.
         this.#handle(Event.detach, a);
     }
@@ -359,6 +362,9 @@ export class TerminalHost {
         }, 100);
     }
 }
+
+/** The reasons the protocol's own close codes carry, the same bytes ThrushServer sends. */
+const reasons: Record<number, string> = { 4000: "Another client took the shell", 4001: "The server is full" };
 
 /** Calls a shell's program once it has started, if it did, and settles once the call does. */
 function use(shell: Shell, call: (process: Process) => unknown): Promise<unknown> {

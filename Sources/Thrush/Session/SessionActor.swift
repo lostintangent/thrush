@@ -65,9 +65,10 @@ package actor SessionActor {
             case .closed: emit(.closed)
             case .idle, .connecting, .connected, .closing: break
             }
-            if TerminalSession.Status(status) != TerminalSession.Status(oldValue) { publishStatus() }
         }
     }
+    /// Whether the server was full at the last try, which the app hears as ``TerminalSession/Status/full``.
+    private var full = false
     package internal(set) var terminal: Terminal
     // A native action may still be queued for the screen displayed before a replacement.
     var shellRevision: UInt64 = 0
@@ -314,8 +315,11 @@ package actor SessionActor {
                 do { try await sleepForRetry(.milliseconds(milliseconds)) } catch { return }
                 await self?.handle(.retry(attachment: attachment))
             }
-        case .status(let next):
+        case .status(let next, let full):
+            let reported = TerminalSession.Status(status, full: self.full)
+            self.full = full
             status = next
+            if TerminalSession.Status(next, full: full) != reported { publishStatus() }
         }
     }
 
@@ -374,7 +378,7 @@ package actor SessionActor {
     func publishMetadata() async {
         guard let observer else { return }
         let title = terminal.title
-        let status = TerminalSession.Status(status)
+        let status = TerminalSession.Status(status, full: full)
         let copiedText = terminal.copiedText.take()
         guard title != reportedTitle || status != reportedStatus || copiedText != nil else { return }
         reportedTitle = title
@@ -387,7 +391,7 @@ package actor SessionActor {
     private func publishStatus() {
         guard let observer else { return }
         metadataRevision &+= 1
-        let title = reportedTitle, status = TerminalSession.Status(status), revision = metadataRevision
+        let title = reportedTitle, status = TerminalSession.Status(status, full: full), revision = metadataRevision
         Task { @MainActor in observer.apply(title: title, status: status, copiedText: nil, revision: revision) }
     }
 

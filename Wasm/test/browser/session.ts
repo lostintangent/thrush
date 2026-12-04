@@ -2,15 +2,16 @@
 // server use them. A session whose socket drops resumes, and another page takes its shell over. In each, a key pressed
 // before the replay arrives waits for it, so the modes the replay restores, here Vim's application cursor keys,
 // decide its bytes, and a spinner covers the cursor while the session waits. Then a click in the page that lost the
-// shell takes it back, though a double click there only selects a word. test/package.ts checks the rest of the host,
-// and the protocol's state tests check every branch.
+// shell takes it back, though a double click there only selects a word. A host that keeps one shell turns away a
+// second session, which reports that the server is full until the first closes. test/package.ts checks the rest of
+// the host, and the protocol's state tests check every branch.
 
 import type { Server, ServerWebSocket } from "bun";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, Page } from "playwright-core";
-import { TerminalHost } from "../../out/package/core.js";
+import { TerminalHost, type TerminalHostOptions } from "../../out/package/core.js";
 import type { TerminalSession, TerminalSessionStatus } from "../../src/index.ts";
 
 declare global {
@@ -20,7 +21,7 @@ declare global {
     }
 }
 
-type Data = { url: string; id: string; attachment?: ReturnType<TerminalHost["attach"]> };
+type Data = { url: string; id: string; host: TerminalHost; attachment?: ReturnType<TerminalHost["attach"]> };
 
 /** Each shell's input and output so far, and whether it has ended, by ID. */
 const shells = new Map<string, { input: string; output: string; ended: boolean }>();
@@ -30,7 +31,7 @@ const sockets = new Map<string, ServerWebSocket<Data>>();
 let held: (() => void)[] | undefined;
 const home = mkdtempSync(join(tmpdir(), "thrush-session-"));
 
-const host = new TerminalHost({
+const options: TerminalHostOptions = {
     spawn({ columns, rows }, shell) {
         const record = { input: "", output: "", ended: false };
         shells.set(shell.id, record);
@@ -64,14 +65,17 @@ const host = new TerminalHost({
             },
         };
     },
-});
+};
+const host = new TerminalHost(options);
+/** A host that keeps one shell, which sessions reach under `/full/`. */
+const full = new TerminalHost({ ...options, limit: 1 });
 
-/** Opens the protocol's socket for a session's request. */
+/** Opens the protocol's socket for a session's request, on the host its path names. */
 export function upgrade(request: Request, server: Server<Data>) {
-    const id = new URL(request.url).searchParams.get("id") ?? "";
-    return server.upgrade(request, { data: { url: request.url, id } })
-        ? undefined
-        : new Response(null, { status: 400 });
+    const url = new URL(request.url);
+    const id = url.searchParams.get("id") ?? "";
+    const data = { url: request.url, id, host: url.pathname.startsWith("/full/") ? full : host };
+    return server.upgrade(request, { data }) ? undefined : new Response(null, { status: 400 });
 }
 
 export const websocket = {
@@ -83,8 +87,8 @@ export const websocket = {
             const copy = typeof data === "string" ? data : new Uint8Array(data);
             held.push(() => ws.send(copy));
         };
-        ws.data.attachment = host.attach(
-            { send, close: (code) => ws.close(code), getBufferedAmount: () => ws.getBufferedAmount() },
+        ws.data.attachment = ws.data.host.attach(
+            { send, close: (code, reason) => ws.close(code, reason), getBufferedAmount: () => ws.getBufferedAmount() },
             ws.data.url,
         );
     },
@@ -98,7 +102,7 @@ export const websocket = {
 
 /** Ends every shell, once every browser's checks are done. */
 export async function stopShells() {
-    await host.dispose();
+    await Promise.all([host.dispose(), full.dispose()]);
     rmSync(home, { recursive: true, force: true });
 }
 
@@ -120,17 +124,20 @@ export async function checkSession(browser: Browser, server: URL): Promise<strin
     const status = (tab: Page, status: TerminalSessionStatus) =>
         tab.waitForFunction((status) => window.session.status === status, status, { timeout: 10_000 });
     const tabs: Page[] = [];
-    /** Opens a page with a session on the shell, and focuses its view. */
-    const open = async () => {
+    /** Opens a page with a session on a shell, Vim's unless named, at `base`, and focuses its view. */
+    const open = async (shellID = id, base = "/") => {
         const tab = await browser.newPage();
         tabs.push(tab);
         await tab.goto(new URL("/view", server).href);
         await tab.waitForFunction(() => window.TerminalSession);
-        await tab.evaluate((id) => {
-            window.session = new window.TerminalSession({ server: "/", id });
-            const view = new window.TerminalView({ session: window.session, blinksCursor: false });
-            view.mount(document.getElementById("first")!);
-        }, id);
+        await tab.evaluate(
+            ({ id, base }) => {
+                window.session = new window.TerminalSession({ server: base, id });
+                const view = new window.TerminalView({ session: window.session, blinksCursor: false });
+                view.mount(document.getElementById("first")!);
+            },
+            { id: shellID, base },
+        );
         await tab.click("#first");
         return tab;
     };
@@ -195,7 +202,7 @@ export async function checkSession(browser: Browser, server: URL): Promise<strin
         expect("the spinner while a dropped socket resumes", reconnecting, ["Reconnecting", true]);
 
         // The second page's terminal is blank until the replay, so it would send Up in the normal cursor mode.
-        const [second, taken, connecting] = await pressBeforeReplay(open);
+        const [second, taken, connecting] = await pressBeforeReplay(() => open());
         expect(
             "Up before the replay of a shell another page had",
             [taken.includes("\x1bOA"), taken.includes("\x1b[A")],
@@ -219,6 +226,17 @@ export async function checkSession(browser: Browser, server: URL): Promise<strin
         await status(second, "disconnected");
         await first.evaluate(() => window.session.close());
         await until("The shell ending", () => shell().ended);
+
+        // A second session finds the one-shell host full. It keeps its spinner and connects once the first closes.
+        const holder = await open(`${id}-holder`, "/full/");
+        await status(holder, "connected");
+        const turnedAway = await open(`${id}-turned-away`, "/full/");
+        await status(turnedAway, "full");
+        const spinner = await turnedAway.waitForSelector("svg[role=status]", { timeout: 10_000 });
+        expect("the spinner while the server is full", await spinner.getAttribute("aria-label"), "Connecting");
+        await holder.evaluate(() => window.session.close());
+        await status(turnedAway, "connected");
+        await turnedAway.evaluate(() => window.session.close());
     } catch (error) {
         failures.push(error instanceof Error ? error.message : String(error));
     } finally {

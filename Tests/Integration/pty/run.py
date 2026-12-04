@@ -29,9 +29,9 @@ def wait_for(description, check, process, seconds=45):
 
 
 @contextmanager
-def server(root, shell, log, executable):
+def server(executable, data, shell, log, *options):
     with log.open("w") as output, subprocess.Popen(
-        [executable, "--port", "0", "--data-dir", root / "data", "--shell", shell],
+        [executable, "--port", "0", "--data-dir", data, "--shell", shell, *options],
         stdout=output, stderr=subprocess.STDOUT,
         start_new_session=True,
     ) as process:
@@ -197,7 +197,7 @@ def main():
         shell.chmod(0o700)
         log = root / "server.log"
         try:
-            with server(root, shell, log, binary.with_name("ThrushServer")) as endpoint:
+            with server(binary.with_name("ThrushServer"), root / "data", shell, log) as endpoint:
                 shutil.copyfile(Path(__file__).with_name("producer.py"), work / "producer.py")
                 source = read_json(root / "data" / "source.json")
                 runs = []
@@ -207,6 +207,11 @@ def main():
                     runs.append(result)
                 resize = rotate(binary, endpoint, token, work)
                 print(json.dumps(resize), flush=True)
+            # A server that keeps one shell turns a second client away until the first closes its shell.
+            log = root / "full.log"
+            with server(binary.with_name("ThrushServer"), root / "full", "/bin/sh", log, "--limit", "1") as endpoint:
+                subprocess.run([binary, "--pty", endpoint, token, "full", root], check=True, timeout=60)
+                print("A full server turned a client away until a shell closed", flush=True)
         except BaseException:
             if log.exists():
                 print(log.read_text()[-4000:], file=sys.stderr)

@@ -49,10 +49,10 @@ private final class Connection: @unchecked Sendable {
         })
     }
 
-    func close(_ code: WS.CloseCode) {
+    func close(_ code: WS.CloseCode, reason: String = "") {
         guard !closing else { return }
         closing = true
-        send(.close, Data(), closeCode: code)
+        send(.close, Data(reason.utf8), closeCode: code)
     }
 }
 
@@ -66,7 +66,7 @@ private final class Server: @unchecked Sendable {
     let environment: [String: String]
     var failure: NWError?
     /// Decides what happens to every shell and socket, and names each socket by the attachment number it gets here.
-    private var host = Host(orphanWindow: 30_000, limit: 16)
+    private var host: Host
     private var connections: [Int: Connection] = [:]
     private var shells: [String: Shell] = [:]
     private var attachments = 0
@@ -78,7 +78,8 @@ private final class Server: @unchecked Sendable {
     private var output = Data()
     private var signals: [DispatchSourceSignal] = []
 
-    init(port: UInt16, shellPath: String, directory: URL, environment: [String: String]) throws {
+    init(port: UInt16, shellPath: String, directory: URL, environment: [String: String], limit: Int) throws {
+        host = Host(orphanWindow: 30_000, limit: limit)
         self.shellPath = shellPath
         self.directory = directory
         self.environment = environment
@@ -181,9 +182,9 @@ private final class Server: @unchecked Sendable {
         if connections.removeValue(forKey: a) != nil { handle(.detach(a)) }
     }
 
-    private func close(_ a: Int, _ code: WS.CloseCode) {
+    private func close(_ a: Int, _ code: WS.CloseCode, reason: String = "") {
         guard let connection = connections[a], !connection.closing else { return }
-        connection.close(code)
+        connection.close(code, reason: reason)
         // A closing socket hears no more output, so the shell's terminal answers in its place.
         handle(.detach(a))
     }
@@ -250,9 +251,9 @@ private final class Server: @unchecked Sendable {
             connections[a]?.send(.text, Data(#"{"type":"exit"}"#.utf8))
         case .close(let a, let code):
             switch code {
-            case 4000: close(a, .applicationCode(4000))
+            case 4000: close(a, .privateCode(4000), reason: "Another client took the shell")
+            case 4001: close(a, .privateCode(4001), reason: "The server is full")
             case 1002: close(a, .protocolCode(.protocolError))
-            case 1008: close(a, .protocolCode(.policyViolation))
             default: close(a, .protocolCode(.normalClosure))
             }
         case .schedule(let id, let timer, let milliseconds):
@@ -263,8 +264,8 @@ private final class Server: @unchecked Sendable {
     }
 }
 
-func startServer(port: UInt16, shell: String, directory: URL, environment: [String: String]) throws {
-    let server = try Server(port: port, shellPath: shell, directory: directory, environment: environment)
+func startServer(port: UInt16, shell: String, directory: URL, environment: [String: String], limit: Int) throws {
+    let server = try Server(port: port, shellPath: shell, directory: directory, environment: environment, limit: limit)
     server.run()
     if let error = server.failure { throw error }
 }

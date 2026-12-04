@@ -136,6 +136,23 @@ struct SessionStateTests {
         #expect(typing(.dropped(attachment: 3, code: 4000)) == [.discard, .status(.displaced)])
     }
 
+    @Test func reportsAFullServerWhileItKeepsTrying() {
+        var session = Session()
+        _ = session(.show(reclaim: false))
+        #expect(session(.dropped(attachment: 1, code: 4001)) == [.wait(milliseconds: 250, attachment: 2), .status(.waiting, full: true)])
+        #expect(session(.retry(attachment: 2)) == [.connect(attachment: 3, size(80, 24)), .status(.connecting, full: true)])
+        #expect(session(.dropped(attachment: 3, code: 4001)) == [.wait(milliseconds: 500, attachment: 4), .status(.waiting, full: true)])
+        _ = session(.retry(attachment: 4))
+        #expect(session(.ready(attachment: 5, resumed: false)) == [.reset(size(80, 24)), .report, .status(.connected)])
+
+        // Any other drop means the server isn't known to be full anymore.
+        var dropped = Session()
+        _ = dropped(.show(reclaim: false))
+        _ = dropped(.dropped(attachment: 1, code: 4001))
+        _ = dropped(.retry(attachment: 2))
+        #expect(dropped(.dropped(attachment: 3, code: 1006)) == [.wait(milliseconds: 500, attachment: 4), .status(.waiting)])
+    }
+
     @Test func startsANewShellWhenTheServerReplacedOne() {
         var session = Session.connected()
         _ = session(.dropped(attachment: 1, code: 1006))

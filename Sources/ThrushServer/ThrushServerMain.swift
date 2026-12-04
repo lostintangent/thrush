@@ -16,8 +16,9 @@ enum ThrushServerMain {
         var port: UInt16 = 9138
         var shell = "/bin/zsh"
         var dataDirectory: URL?
+        var limit = 16
         var arguments = CommandLine.arguments.dropFirst().makeIterator()
-        let usage = "Usage: swift run ThrushServer [--port PORT] [--shell EXECUTABLE] [--data-dir EMPTY_DIRECTORY]"
+        let usage = "Usage: swift run ThrushServer [--port PORT] [--shell EXECUTABLE] [--data-dir EMPTY_DIRECTORY] [--limit SHELLS]"
         while let option = arguments.next() {
             if option == "--help" { print(usage); return }
             guard let value = arguments.next() else { throw ServerOptionError(usage) }
@@ -27,6 +28,9 @@ enum ThrushServerMain {
                 port = number
             case "--shell": shell = URL(filePath: value).standardizedFileURL.path
             case "--data-dir": dataDirectory = URL(filePath: value).standardizedFileURL
+            case "--limit":
+                guard let number = Int(value), number > 0 else { throw ServerOptionError(usage) }
+                limit = number
             default: throw ServerOptionError(usage)
             }
         }
@@ -52,7 +56,7 @@ enum ThrushServerMain {
             "TERM": "xterm-256color", "COLORTERM": "truecolor",
         ]
         print("Shell directory: \(data.appending(path: "work").path)")
-        try startServer(port: port, shell: shell, directory: data.appending(path: "work"), environment: environment)
+        try startServer(port: port, shell: shell, directory: data.appending(path: "work"), environment: environment, limit: limit)
     }
 }
 

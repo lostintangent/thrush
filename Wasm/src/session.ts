@@ -4,7 +4,7 @@
 // hands it each event and performs the actions it returns with the socket, a timer and the view's terminal.
 
 /** Whether a session can reach its shell. */
-export type TerminalSessionStatus = "disconnected" | "connected" | "closed";
+export type TerminalSessionStatus = "disconnected" | "full" | "connected" | "closed";
 
 export interface TerminalSessionOptions {
     /** The protocol server's URL, http, https, ws or wss, which may be relative to the page. */
@@ -30,7 +30,8 @@ export class TerminalSession {
 
     /**
      * Whether the session can reach its shell. It's disconnected while it connects or reconnects, while no view
-     * shows it and after another client takes the shell. A closed session never reconnects.
+     * shows it and after another client takes the shell. It's full while the server has every shell it allows open,
+     * and it keeps trying and connects once one lets go. A closed session never reconnects.
      */
     get status(): TerminalSessionStatus {
         return this.#driver.status;
@@ -255,7 +256,7 @@ export class Driver {
                 this.#wait(x, y);
                 break;
             case 17: // status
-                this.#enter(x);
+                this.#enter(x, y === 1);
         }
     }
 
@@ -304,7 +305,8 @@ export class Driver {
         if (document.visibilityState === "visible" && this.#retry) this.#handle(Event.retry, this.#retry.attachment);
     };
 
-    #enter(next: Status) {
+    /** Enters a status, `full` when the server turned the last socket away because it has every shell it allows. */
+    #enter(next: Status, full: boolean) {
         if (next !== Status.waiting && this.#retry) {
             clearTimeout(this.#retry.timer);
             this.#retry = undefined;
@@ -312,7 +314,8 @@ export class Driver {
         }
         this.#phase = next;
         this.view?.status(next);
-        const status = next === Status.connected ? "connected" : next >= Status.closing ? "closed" : "disconnected";
+        const reach = next === Status.connected ? "connected" : next >= Status.closing ? "closed" : "disconnected";
+        const status = full ? "full" : reach;
         if (status === this.status) return;
         this.status = status;
         this.#onStatus?.(status);

@@ -84,6 +84,7 @@ const server = Bun.serve({
             },
         },
         "/socket": upgrade,
+        "/full/socket": upgrade,
     },
     websocket,
 });

@@ -1,5 +1,5 @@
 import type { TerminalView, TerminalViewOptions } from "thrush";
-import { Terminal, TerminalHost } from "thrush/core";
+import { Terminal, TerminalHost, type TerminalHostOptions } from "thrush/core";
 
 // Checks the installed package as Bun, Node and a Bun-compiled binary run it, and as TypeScript
 // reads its declarations.
@@ -65,12 +65,14 @@ const settle = (milliseconds = 0) => new Promise((resolve) => setTimeout(resolve
 const socket = () => ({
     sent: [] as (string | Uint8Array)[],
     closed: 0,
+    reason: undefined as string | undefined,
     bufferedAmount: 0,
     send(data: string | Uint8Array) {
         this.sent.push(data);
     },
-    close(code: number) {
+    close(code: number, reason?: string) {
         this.closed = code;
+        this.reason = reason;
     },
 });
 const programs: {
@@ -80,7 +82,7 @@ const programs: {
     sizes: string[];
     killed: boolean;
 }[] = [];
-const host = new TerminalHost({
+const options: TerminalHostOptions = {
     spawn({ columns, rows }, shell) {
         const program = { ...shell, written: [] as string[], sizes: [`${columns}x${rows}`], killed: false };
         programs.push(program);
@@ -90,7 +92,8 @@ const host = new TerminalHost({
             kill: async () => void (program.killed = true),
         };
     },
-});
+};
+const host = new TerminalHost(options);
 const url = (id: string, exit = "") => `/socket?service=terminal&id=${id}&cols=40&rows=10${exit}`;
 const check = (what: string, actual: unknown, expected: unknown) => {
     if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${what}: ${JSON.stringify(actual)}`);
@@ -128,7 +131,11 @@ check(
 );
 const third = socket();
 host.attach(third, url("one")).message("{");
-check("A takeover and a malformed message", [second.closed, third.closed], [4000, 1002]);
+check(
+    "A takeover and a malformed message",
+    [second.closed, second.reason, third.closed],
+    [4000, "Another client took the shell", 1002],
+);
 const fourth = socket();
 host.attach(fourth, "/socket?cols=40&rows=10");
 check("A request without an ID", fourth.closed, 1008);
@@ -154,6 +161,14 @@ const last = socket();
 host.attach(last, url("three"));
 await host.dispose();
 check("Disposing the host", [last.closed, programs[2]!.killed], [1001, true]);
+
+// A host with every shell it allows in use turns a new socket away, and the session that opened it keeps trying.
+const full = new TerminalHost({ ...options, limit: 1 });
+full.attach(socket(), url("one"));
+const turnedAway = socket();
+full.attach(turnedAway, url("two"));
+check("A full host", [turnedAway.closed, turnedAway.reason, programs.length], [4001, "The server is full", 4]);
+await full.dispose();
 console.log(`thrush works in ${navigator.userAgent}`);
 
 /** What a page does with thrush, whose module needs a page, so this only type-checks it. */
