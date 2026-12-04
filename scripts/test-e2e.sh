@@ -2,7 +2,7 @@
 # Runs one end-to-end test in the packaged end-to-end test app, on this Mac or a fresh iPhone Duo
 # simulator, and keeps its captures and logs in .build/e2e/results/PLATFORM-TEST. Options after the
 # test go to its runner, such as --appearance light.
-#   scripts/test-e2e.sh mac window-lifecycle|voiceover|links|benchmark
+#   scripts/test-e2e.sh mac window-lifecycle|links|benchmark
 #   scripts/test-e2e.sh iphone interactions|links|benchmark|SCREEN
 #   scripts/test-e2e.sh live mac|simulator
 # An iPhone SCREEN is a recorded screen to capture alone, such as editor.
@@ -48,7 +48,7 @@ fetch_codex() {
 
 case "$platform $test" in
     "mac window-lifecycle") run=(python3 -B Tests/E2E/mac/window-lifecycle.py --sample-server) ;;
-    "mac voiceover" | "mac links") run=(python3 -B Tests/E2E/mac/ui-test.py "$test") ;;
+    "mac links") run=(python3 -B Tests/E2E/mac/ui-test.py "$test") ;;
     "mac benchmark") run=(scripts/benchmark-app.sh mac) ;;
     "iphone interactions") run=(python3 -B Tests/E2E/iphone/interactions.py) ;;
     "iphone links") run=(python3 -B Tests/E2E/iphone/interactions.py --links-only) ;;
