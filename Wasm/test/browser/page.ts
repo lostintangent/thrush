@@ -2,7 +2,7 @@
 // pixel by pixel with the Mac view's, or with another browser's drawn the same way. run.ts serves this page and
 // calls `compare`.
 
-import { css, macFont } from "../../src/view/font.ts";
+import { css, type Font, macFont } from "../../src/view/font.ts";
 import { Renderer } from "../../src/view/renderer.ts";
 import { input, start, type ViewExports, words } from "../../src/wasm.ts";
 
@@ -64,29 +64,52 @@ window.compare = async (share, comparison) => {
     for (const style of [0, 1, 2, 3]) await document.fonts.load(css(font, 2, (style & 1) > 0, style > 1));
     const captures: Capture[] = await (await fetch("/captures")).json();
     const frames: Frame[] = [];
+    // A busy GPU can take a canvas's context away mid-capture, and a lost context reads as black. That's the GPU's
+    // failure rather than the view's, so the capture draws once more on a new canvas, and fails if it's lost again.
     for (const capture of captures) {
         if (comparison.captures && !comparison.captures.includes(capture.path)) continue;
-        const handle = core.thrush_new(capture.columns, capture.rows);
-        const canvas = document.createElement("canvas");
-        document.body.append(canvas);
-        const renderer = new Renderer(core, handle, canvas, font);
-        const gl = canvas.getContext("webgl2")!;
-        const fit = () => {
-            // The first layout finds the grid's canvas, and the second lays the view out on it.
-            const { width, height } = renderer.layout(0, 0, 2);
-            [canvas.width, canvas.height] = [width, height];
-            renderer.layout(width, height, 2);
-        };
-        const theme = (dark: boolean) => {
-            const colors = words(core, core.thrush_default_theme(dark ? 1 : 0)).slice();
-            input(core, new Uint8Array(colors.buffer));
-            core.thrush_theme(handle);
-        };
-        fit();
-        theme(true);
-        // The page's clock runs 6 seconds a draw, five cycles of blinking text and longer than synchronized output
-        // holds the view, so each frame shows the screen with blinking text at full strength, as the Mac's do.
-        let time = 0;
+        let drawn = await draw(core, capture, font, share, comparison);
+        if (!drawn) {
+            console.warn(`WebGL lost its context drawing ${capture.path}, so it draws again on a new canvas.`);
+            drawn = await draw(core, capture, font, share, comparison);
+        }
+        if (!drawn) throw new Error(`WebGL lost its context twice drawing ${capture.path}.`);
+        frames.push(...drawn);
+    }
+    return frames;
+};
+
+/** Draws a capture on a new canvas and compares each frame, or returns nothing once WebGL loses the context. */
+async function draw(
+    core: ViewExports,
+    capture: Capture,
+    font: Font,
+    share: number,
+    comparison: Comparison,
+): Promise<Frame[] | undefined> {
+    const frames: Frame[] = [];
+    const handle = core.thrush_new(capture.columns, capture.rows);
+    const canvas = document.createElement("canvas");
+    document.body.append(canvas);
+    const renderer = new Renderer(core, handle, canvas, font);
+    const gl = canvas.getContext("webgl2")!;
+    const fit = () => {
+        // The first layout finds the grid's canvas, and the second lays the view out on it.
+        const { width, height } = renderer.layout(0, 0, 2);
+        [canvas.width, canvas.height] = [width, height];
+        renderer.layout(width, height, 2);
+    };
+    const theme = (dark: boolean) => {
+        const colors = words(core, core.thrush_default_theme(dark ? 1 : 0)).slice();
+        input(core, new Uint8Array(colors.buffer));
+        core.thrush_theme(handle);
+    };
+    fit();
+    theme(true);
+    // The page's clock runs 6 seconds a draw, five cycles of blinking text and longer than synchronized output
+    // holds the view, so each frame shows the screen with blinking text at full strength, as the Mac's do.
+    let time = 0;
+    try {
         for (const [index, event] of capture.events.entries()) {
             if (event.resize) {
                 core.thrush_resize(handle, event.resize.columns, event.resize.rows);
@@ -106,6 +129,7 @@ window.compare = async (share, comparison) => {
                 // Read in the same task as the draw, before the page composites the canvas and clears it.
                 const drawn = new Uint8Array(width * height * 4);
                 gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, drawn);
+                if (gl.isContextLost()) return undefined;
                 const name = `${capture.path}/${index}-${dark ? "dark" : "light"}`;
                 const image = { width, height, rgb: rgb(drawn, width, height) };
                 if (comparison.keep)
@@ -120,12 +144,13 @@ window.compare = async (share, comparison) => {
             }
             theme(true);
         }
+        return frames;
+    } finally {
         gl.getExtension("WEBGL_lose_context")?.loseContext();
         canvas.remove();
         core.thrush_dispose(handle);
     }
-    return frames;
-};
+}
 
 /** Starts the core, and adds the Mac's font faces. */
 async function startCore(): Promise<ViewExports> {

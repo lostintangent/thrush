@@ -286,6 +286,18 @@ export class TerminalView {
         keyRow.hidden = true;
         element.append(scroller, textarea);
         document.body.append(keyRow);
+        // A lost context starts over with a new renderer once the browser restores it, including one that's lost
+        // before the first renderer is made.
+        canvas.addEventListener("webglcontextlost", (event) => event.preventDefault(), { signal });
+        canvas.addEventListener(
+            "webglcontextrestored",
+            () => {
+                this.#renderer.dispose();
+                this.#renderer = new Renderer(core, this.#handle, canvas, this.#font);
+                this.#layout();
+            },
+            { signal },
+        );
         this.#renderer = new Renderer(core, this.#handle, canvas, this.#font);
         this.#applyTheme(options.theme);
         if (driver) {
@@ -451,17 +463,6 @@ export class TerminalView {
         visualViewport!.addEventListener("scroll", () => this.#placeKeys(), { signal });
         dark.addEventListener("change", () => this.#theme ?? this.#applyTheme(undefined), { signal });
         reducedMotion.addEventListener("change", () => this.#placeSpinner(), { signal });
-        // A lost context starts over with a new renderer once the browser restores it.
-        canvas.addEventListener("webglcontextlost", (event) => event.preventDefault(), { signal });
-        canvas.addEventListener(
-            "webglcontextrestored",
-            () => {
-                this.#renderer.dispose();
-                this.#renderer = new Renderer(core, this.#handle, canvas, this.#font);
-                this.#layout();
-            },
-            { signal },
-        );
         this.#observe();
         this.#watchScale();
         // The font was measured as it is now. A web font that loads later changes its numbers.
