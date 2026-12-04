@@ -132,11 +132,11 @@ extension TerminalMetalView {
         #endif
     }
 
+    /// The spinner is the font's size, centered on its cell, so it spills a little into the cells beside it.
     func updateCursorSpinner() {
         guard let spinner = cursorSpinner else { return }
         let (cell, ink) = spinnerCell
-        let side = min(16, cell.width, cell.height)
-        guard side > 0, bounds.contains(cell), active, isInOpenWindow else {
+        guard let side = metrics?.pointSize, !cell.isEmpty, bounds.contains(cell), active, isInOpenWindow else {
             spinner.setAnimating(false)
             spinner.isHidden = true
             return
