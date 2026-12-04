@@ -157,13 +157,15 @@ Bun.serve({
 process.on("SIGTERM", () => host.dispose().then(() => process.exit()));
 ```
 
-`attach` takes a socket from Bun, `ws` or crossws and the URL of the request that opened it. Its attachment takes each message the socket receives, with text as a string, since text carries the protocol's controls and binary carries the keys. Bun hands text over as a string already, and `ws` and crossws need a line each.
+`attach` takes a socket from Bun, `ws` or crossws and the URL of the request that opened it. Its attachment takes each message the socket receives as the library hands it over, and tells the protocol's controls from keys itself.
 
 ```ts
-// ws, which hands over every message as a Buffer
-socket.on("message", (data, isBinary) => attachment.message(isBinary ? (data as Buffer) : data.toString()));
+// Bun
+message: (socket, data) => socket.data.attachment?.message(data),
+// ws, whose second argument says whether the message was binary
+socket.on("message", attachment.message);
 // crossws, whose peer is the socket
-attachment.message(typeof message.rawData === "string" ? message.text() : message.uint8Array());
+message: (peer, message) => attachment.message(message.rawData),
 ```
 
 Pass `orphanWindow` in milliseconds and `limit` to change the defaults.

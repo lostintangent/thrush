@@ -127,12 +127,10 @@ export class TerminalHost {
     /**
      * Attaches a socket the server accepted to the shell its request URL asks for, which `TerminalSession` writes,
      * with the shell's ID and grid. Check who may reach the shell before attaching. Hand the attachment each message
-     * the socket receives, text as a string, and call its `close` when the socket closes.
+     * the socket receives as its library hands it over, with whether the message was binary when the library says so
+     * beside it, as `ws` does, and call its `close` when the socket closes.
      */
-    attach(
-        socket: Socket,
-        url: string | URL,
-    ): { message(data: string | ArrayBuffer | ArrayBufferView): void; close(): void } {
+    attach(socket: Socket, url: string | URL): { message(data: unknown, isBinary?: boolean): void; close(): void } {
         const a = ++this.#attachments;
         const base = "http://host";
         const query = URL.canParse(String(url), base) ? new URL(url, base).searchParams : new URLSearchParams();
@@ -146,16 +144,13 @@ export class TerminalHost {
         this.#connections.set(a, { socket, sent: 0 });
         this.#handle(id === undefined ? Event.attachWithNoID : Event.attach, a, 0, columns, rows, undefined, id);
         return {
-            message: (data) => {
+            message: (data, isBinary) => {
                 if (!this.#connections.has(a)) return;
-                if (typeof data !== "string") {
-                    const bytes =
-                        data instanceof ArrayBuffer
-                            ? new Uint8Array(data)
-                            : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-                    return this.#handle(Event.binary, a, 0, 0, 0, bytes);
-                }
-                const { type, cols, rows } = parse(data);
+                // Binary carries typing and text carries controls. Anything else is malformed.
+                const bytes = view(data);
+                if (bytes && isBinary !== false) return this.#handle(Event.binary, a, 0, 0, 0, bytes);
+                const text = typeof data === "string" && isBinary !== true ? data : bytes && decoder.decode(bytes);
+                const { type, cols, rows } = text === undefined ? {} : parse(text);
                 if (type === "exit") this.#handle(Event.exit, a);
                 else if (type === "resize" && Number.isInteger(cols) && Number.isInteger(rows)) {
                     this.#handle(Event.resize, a, clamp(cols as number), clamp(rows as number));
@@ -398,6 +393,14 @@ function count(text: string | null): number | undefined {
 /** Keeps a count within what crosses to the module. The state clamps it to a grid both ends accept. */
 function clamp(value: number): number {
     return Math.min(Math.max(value, 0), 65_535);
+}
+
+const decoder = new TextDecoder();
+
+/** A message's bytes, or nothing for text or anything else. */
+function view(data: unknown): Uint8Array | undefined {
+    if (data instanceof ArrayBuffer) return new Uint8Array(data);
+    if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
 }
 
 /** A control the client sent, or nothing for one that isn't JSON. */

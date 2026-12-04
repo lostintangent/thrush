@@ -121,7 +121,9 @@ await settle();
 check("A detached shell's reply", shell!.written, ["ls\r", "\x1b[1;3R"]);
 const second = socket();
 const resumed = host.attach(second, url("one"));
-resumed.message('{"type":"resize","cols":50,"rows":12}');
+// ws hands over a text message as bytes, here at an offset in a larger buffer, and says it isn't binary.
+const pooled = text('..{"type":"resize","cols":50,"rows":12}..');
+resumed.message(pooled.subarray(2, pooled.length - 2), false);
 await settle();
 const [readied, replay, answer] = second.sent;
 same(new Terminal(40, 10).write(replay as Uint8Array), undefined, "A replay gets no reply");
@@ -137,6 +139,10 @@ check(
     [second.closed, second.reason, third.closed],
     [4000, "Another client took the shell", 1002],
 );
+// A message that is neither text nor bytes, such as the fragments ws can hand over, is malformed.
+const fragments = socket();
+host.attach(fragments, url("one")).message([text("ls\r")]);
+check("A message of fragments", fragments.closed, 1002);
 // A socket with no ID gets a shell of its own, which ends when the socket closes.
 const fourth = socket();
 host.attach(fourth, "/terminal?cols=40&rows=10").close();
