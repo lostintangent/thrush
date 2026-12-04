@@ -335,13 +335,23 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
         await tab.keyboard.type("x");
         expect("typing lets go of the selection", [await sent(), await copied()], ["x", ""]);
 
-        // The link under the pointer engages while ⌘ is held, and the pointing hand shows it.
+        // The link under the pointer engages while ⌘ is held, and the pointing hand shows it. Output that moves the rows
+        // under the resting pointer engages the link that's under it then.
         const pointer = () => tab.evaluate(() => (document.querySelector("#second > div") as HTMLElement).style.cursor);
         await tab.mouse.move(...at(1.5, 10.5));
         await tab.keyboard.down("Meta");
-        const engaged = await pointer();
+        const engaged = [await pointer()];
+        for (const edit of ["\x1b[L", "\x1b[M"]) {
+            await write(`\x1b7\x1b[H${edit}\x1b8`);
+            await settled();
+            engaged.push(await pointer());
+        }
         await tab.keyboard.up("Meta");
-        expect("holding ⌘ over a link, then letting go", [engaged, await pointer()], ["pointer", "text"]);
+        expect(
+            "holding ⌘ over a link as output moves it away and back, then letting go",
+            [...engaged, await pointer()],
+            ["pointer", "text", "pointer", "text"],
+        );
 
         // A web link under the mouse is a link of the page's over its cells, so the browser shows where it goes and
         // offers its menu, and it follows output under the pointer. A click opens it only with ⌘, once, on release
@@ -398,16 +408,21 @@ export async function checkView(browser: Browser, server: URL): Promise<string[]
             [[changed], "x"],
         );
 
-        // A wheel scrolls history without the program.
+        // A wheel scrolls history without the program, and lets go of the link it moves from under the pointer.
         const ended = tab.evaluate(
             () =>
                 new Promise((done) =>
                     document.querySelector("#second > div > div")!.addEventListener("scrollend", done, { once: true }),
                 ),
         );
+        await tab.keyboard.down("Meta");
+        const held = await pointer();
         await tab.mouse.wheel(0, -200);
         await ended;
+        await settled();
         expect("a wheel on the screen", [await sent(), (await above()) > 0], ["", true]);
+        expect("a wheel over a link while ⌘ is held", [held, await pointer()], ["pointer", "text"]);
+        await tab.keyboard.up("Meta");
         await tab.keyboard.type("x");
         expect("typing after the wheel", [await sent(), await atLatest()], ["x", true]);
 

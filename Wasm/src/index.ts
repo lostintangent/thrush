@@ -179,6 +179,8 @@ export class TerminalView {
     #composing = false;
     /** The last mouse event over the view, where the pointer rests. */
     #over: MouseEvent | undefined;
+    /** The last event the pointer took, which says whether the link key is held. */
+    #held: MouseEvent | KeyboardEvent = new KeyboardEvent("keyup");
     /** Whether a press in the view holds a button, and whether it was a Control-click, the secondary click on Apple's platforms. */
     #pressing = false;
     #controlClick = false;
@@ -599,10 +601,8 @@ export class TerminalView {
             this.#follow(place.position);
             this.#placeTextarea();
             this.#placeSpinner();
-            if (this.#over) {
-                const { x, y } = this.#point(this.#over);
-                this.#cover(x, y);
-            }
+            // Output or a scroll moves the rows under a resting pointer, which engages the link under it now instead.
+            if (this.#over) this.#pointer(4, this.#held);
         }
         this.#schedule(time);
     }
@@ -889,6 +889,7 @@ export class TerminalView {
     #pointer(type: number, event: MouseEvent | KeyboardEvent, button = 0): number {
         const at = event instanceof MouseEvent ? event : this.#over;
         if (!at) return 0;
+        this.#held = event;
         const { x, y } = this.#point(at);
         // A Control-click's button is the secondary one until it comes up, and the Control that made it isn't held.
         const secondary = button === 0 && this.#pressing && this.#controlClick;
