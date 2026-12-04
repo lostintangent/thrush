@@ -57,9 +57,8 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         latest.translatesAutoresizingMaskIntoConstraints = false
         addSubview(latest)
         NSLayoutConstraint.activate([
-            latest.widthAnchor.constraint(equalToConstant: 104), latest.heightAnchor.constraint(equalToConstant: 44),
             latest.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
-            latest.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
+            latest.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
         ])
     }
     required init?(coder: NSCoder) { nil }

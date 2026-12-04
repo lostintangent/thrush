@@ -323,16 +323,26 @@ private struct MacInputFixture {
     waitUntil { !host.view.viewport.isScrolling }
     #expect(host.view.viewport.isAtLatest)
     host.view.setHistoryOffset(2)
-    let target = try #require(host.input.subviews.compactMap { $0 as? MacLatestControl }.first)
-    let button = try #require(target.subviews.compactMap { $0 as? NSButton }.first)
-    #expect(target.bounds.size == CGSize(width: 104, height: 44))
-    #expect(button.frame.size == CGSize(width: 104, height: 36))
+    let latest = try #require(host.input.subviews.compactMap { $0 as? MacLatestControl }.first)
+    host.input.layoutSubtreeIfNeeded()
     // The glass stays in a window that isn't key, as the toolbar's buttons do.
-    #expect(button.borderShape == .capsule && button.bezelStyle == .glass
-        && button.isBordered != NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
-    button.performClick(nil)
+    #expect(latest.borderShape == .capsule && latest.bezelStyle == .glass && latest.controlSize == .extraLarge
+        && latest.isBordered != NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
+    // AppKit sizes the glass from its label, 16 pt from the trailing and bottom edges.
+    let glass = latest.frame.size
+    let bordered = NSButton(title: latest.title, image: try #require(latest.image), target: nil, action: nil)
+    bordered.bezelStyle = .glass
+    bordered.controlSize = .extraLarge
+    #expect(glass == bordered.intrinsicContentSize)
+    #expect(host.input.bounds.maxX - latest.frame.maxX == 16 && host.input.bounds.maxY - latest.frame.maxY == 16)
+    // The opaque backing keeps the glass's size.
+    latest.isBordered.toggle()
+    host.input.layoutSubtreeIfNeeded()
+    #expect(latest.frame.size == glass)
+    latest.isBordered.toggle()
+    latest.performClick(nil)
     waitUntil { !host.view.viewport.isScrolling }
-    #expect(host.view.viewport.isAtLatest && target.isHidden)
+    #expect(host.view.viewport.isAtLatest && latest.isHidden)
     #expect(host.input.accessibilityString(for: host.input.accessibilityRange(forLine: 0)) == "Line 8\n")
 }
 
@@ -593,9 +603,8 @@ func appKitTouchOnTheTrackpadPresentsOneFrame() async throws {
     host.view.setHistoryOffset(10)
     // Latest glides only with motion, and a hosted Mac can ship with Reduce Motion on.
     host.view.reducesMotion = false
-    let target = try #require(host.input.subviews.compactMap { $0 as? MacLatestControl }.first)
-    let button = try #require(target.subviews.compactMap { $0 as? NSButton }.first)
-    button.performClick(nil)
+    let latest = try #require(host.input.subviews.compactMap { $0 as? MacLatestControl }.first)
+    latest.performClick(nil)
     try host.key(116, characters: "\u{F72C}", flags: .shift)
     let paged = host.view.viewport.offset
     host.wait(0.3)
