@@ -146,10 +146,10 @@ func fontRenditionsAndCombiningMarksReachTheAtlas() throws {
     #expect(rasters[5] != rasters[6]) // The CJK fallback produced a defined glyph.
 }
 
+
 #if os(iOS)
-// With no font size, the text scales the way body text does and stops at the largest standard size.
-// An app's own size wins at any Dynamic Type size, and each new size changes the grid like any resize.
-@MainActor @Test func defaultTextFollowsDynamicTypeAndAnAppSizeWins() async throws {
+// With no font size the text draws at 13 pt, and an app's own size wins.
+@MainActor @Test func textDrawsAtThirteenPointsUnlessTheAppGivesASize() async throws {
     let host = UIHostingController(rootView: AnyView(EmptyView()))
     let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first.map(UIWindow.init(windowScene:))
         ?? UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
@@ -158,28 +158,17 @@ func fontRenditionsAndCombiningMarksReachTheAtlas() throws {
     defer { window.isHidden = true }
     let metalView = TerminalMetalView(frame: .zero)
     let session = TerminalSession { _ in URLSession.shared.webSocketTask(with: URL(string: "ws://127.0.0.1:1/socket")!) }
-    var grids: [Terminal.Size] = []
 
-    func show(_ size: DynamicTypeSize, fontSize: CGFloat? = nil, drawsAt points: CGFloat) async throws {
-        host.rootView = AnyView(TerminalView(session, fontSize: fontSize).dynamicTypeSize(size)
+    func show(fontSize: CGFloat? = nil, drawsAt points: CGFloat) async throws {
+        host.rootView = AnyView(TerminalView(session, fontSize: fontSize).dynamicTypeSize(.large)
             .environment(\.terminalProbe, .init(metalView: metalView)))
-        let end = ContinuousClock.now + hang
-        while metalView.metrics?.pointSize != points {
-            let drawn = metalView.metrics.map { "\($0.pointSize) pt" } ?? "nothing"
-            try #require(ContinuousClock.now < end, "\(size) with \(String(describing: fontSize)) drew at \(drawn), not \(points) pt.")
+        try await waitFor("text at \(points) pt") {
             host.view.layoutIfNeeded()
-            try await Task.sleep(for: .milliseconds(25))
+            return metalView.metrics?.pointSize == points
         }
-        grids.append(try #require(metalView.gridSize))
     }
 
-    try await show(.large, drawsAt: 13)
-    try await show(.xSmall, drawsAt: 34 / 3)
-    try await show(.xxxLarge, drawsAt: 17)
-    try await show(.accessibility5, drawsAt: 17)
-    try await show(.accessibility5, fontSize: 15, drawsAt: 15)
-    try await show(.xSmall, fontSize: 15, drawsAt: 15)
-    #expect(grids[0].columns < grids[1].columns && grids[2].columns < grids[0].columns, "\(grids)")
-    #expect(grids[3] == grids[2] && grids[5] == grids[4], "\(grids)")
+    try await show(drawsAt: 13)
+    try await show(fontSize: 15, drawsAt: 15)
 }
 #endif

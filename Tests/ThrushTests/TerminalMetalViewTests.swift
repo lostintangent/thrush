@@ -103,33 +103,6 @@ import UIKit
     #expect(view.linkRect(at: center(0, 2)) == nil)
 }
 
-/// The view holds blinking text steady while the system reduces motion. It reads the setting as it starts and again
-/// each time the system says it changed, and the core draws from that answer.
-@Test func reduceMotionFollowsTheSystemsSetting() async {
-    #if os(macOS)
-    // The notification reaches every view in the process and resets any that another test holds in motion, so on the
-    // Mac, which can run an exit test, it's posted in a process of its own.
-    await #expect(processExitsWith: .success) { await viewFollowsTheSystemsReduceMotion() }
-    #else
-    await viewFollowsTheSystemsReduceMotion()
-    #endif
-}
-
-@MainActor private func viewFollowsTheSystemsReduceMotion() {
-    #if os(macOS)
-    let system = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-    let changed = (NSWorkspace.shared.notificationCenter, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)
-    #else
-    let system = UIAccessibility.isReduceMotionEnabled
-    let changed = (NotificationCenter.default, UIAccessibility.reduceMotionStatusDidChangeNotification)
-    #endif
-    let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 720, height: 454))
-    #expect(view.reducesMotion == system)
-    view.reducesMotion = !system
-    changed.0.post(name: changed.1, object: nil)
-    #expect(view.reducesMotion == system)
-}
-
 #if os(macOS)
 /// SwiftUI reopens a `Window` scene in the same window it closed, with the view still in it. A scroll and a blink
 /// each draw there as they did before the window closed.

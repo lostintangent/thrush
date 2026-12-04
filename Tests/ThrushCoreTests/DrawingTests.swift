@@ -222,9 +222,6 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
             #expect(draw(&jumping, terminal, at: time).blinkOpacity == 0, "At \(time)")
         }
     }
-    var steady = RowBuilder()
-    let held = draw(&steady, terminal, at: 86_400 + hiddenFrom + 0.1, reducesMotion: true)
-    #expect(held.blinks && held.blinkOpacity == 1 && held.nextDraw == nil)
 }
 
 @Test func aFocusedCursorBlinksEachHalfSecondAndShowsWhenItMovesOrAKeyGoesToTheProgram() {
