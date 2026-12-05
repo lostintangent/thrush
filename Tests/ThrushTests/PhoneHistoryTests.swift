@@ -536,4 +536,71 @@ private final class PointGesture: UIHoverGestureRecognizer {
     view.removeFromSuperview()
     #expect(log.accessibilityActivate() && view.engagedLink == nil)
 }
+
+/// Each letter typed in the find navigator finds from the newest match without stepping, the navigator's up arrow
+/// goes up to older matches, and output keeps the count right. Ending find selects the current match quietly and
+/// gives the terminal back the keyboard the navigator's field had.
+@MainActor
+@Test func phoneFindNavigatorFindsAsThePersonTypesAndGoesUpTheScreen() throws {
+    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
+    let window = try #require(mountTestView(view) as? UIWindow)
+    defer { withExtendedLifetime(window) {} }
+    window.makeKeyAndVisible()
+    var terminal = Terminal(size: .init(columns: 12, rows: 4))
+    // The first error is far up in history, out of the canvas.
+    _ = terminal.write(("error one\r\n" + String(repeating: "ok\r\n", count: 60) + "error two").utf8)
+    view.display(terminal)
+    let navigator = view.findNavigator
+    let session = try #require(navigator.findInteraction(navigator.interaction, sessionFor: view))
+    navigator.present()
+    for query in ["e", "er", "error"] {
+        session.performSearch(query: query, options: nil)
+        session.highlightNextResult(in: .forward)
+    }
+    #expect(session.resultCount == 2 && session.highlightedResultIndex == 0 && view.viewport.isAtLatest)
+    session.highlightNextResult(in: .backward)
+    #expect(session.highlightedResultIndex == 1 && !view.viewport.isAtLatest)
+    // Presenting the navigator again searches for the same query, which keeps the current match.
+    session.performSearch(query: "error", options: nil)
+    session.highlightNextResult(in: .forward)
+    #expect(session.highlightedResultIndex == 1)
+    _ = terminal.write("\r\nerror three".utf8)
+    view.display(terminal)
+    #expect(session.resultCount == 3 && session.highlightedResultIndex == 2)
+
+    navigator.findInteraction(navigator.interaction, didEnd: session)
+    #expect(view.selection?.anchorRow == 0 && view.selectedText == "error")
+    #expect(view.viewport.matches.isEmpty && view.hasInputFocus)
+    let handles = view.historyScrollView.subviews.flatMap(\.subviews).filter { $0 is any UITextSelectionHandleView }
+    #expect(handles.allSatisfy { $0.superview?.isHidden != false })
+}
+
+/// The edit menu offers Find Selection for a selection on one line, and ⌘E makes it the query. A selection across
+/// lines can't be a query.
+@MainActor
+@Test func phoneEditMenuAndUseSelectionFindTheSelection() throws {
+    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
+    let window = mountTestView(view)
+    defer { withExtendedLifetime(window) {} }
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write("Error\r\nerror\r\nERROR".utf8)
+    view.display(terminal)
+    let edit = try #require(view.historyScrollView.interactions.compactMap { $0 as? UIEditMenuInteraction }.first)
+    func offersFind() -> Bool {
+        let menu = edit.delegate?.editMenuInteraction?(edit, menuFor: UIEditMenuConfiguration(identifier: nil, sourcePoint: .zero),
+                                                       suggestedActions: [])
+        return menu?.children.contains { $0.title == "Find Selection" } == true
+    }
+    let useSelection = #selector(UIResponderStandardEditActions.useSelectionForFind(_:))
+    #expect(!offersFind() && !view.phoneInput.canPerformAction(useSelection, withSender: nil))
+    #expect(view.phoneInput.canPerformAction(#selector(UIResponderStandardEditActions.find(_:)), withSender: nil))
+
+    view.selectWord(row: 1, column: 1)
+    #expect(offersFind() && view.phoneInput.canPerformAction(useSelection, withSender: nil))
+    view.phoneInput.useSelectionForFind(nil)
+    #expect(view.findNavigator.interaction.searchText == "error" && view.viewport.matches.isEmpty)
+
+    view.selection = Selection(anchorRow: 0, anchorColumn: 0, headRow: 1, headColumn: 2)
+    #expect(!offersFind() && !view.phoneInput.canPerformAction(useSelection, withSender: nil))
+}
 #endif

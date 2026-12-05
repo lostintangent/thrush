@@ -12,15 +12,15 @@ What the person sees, grouped by who causes the change.
 
 | Scenario | What the person sees |
 | --- | --- |
-| Opening find | ⌘F on the Mac shows the find bar at the canvas's top trailing corner, with the last query selected. On iPhone, ⌘F on a hardware keyboard or Find in the view's edit menu shows the find navigator above the keyboard. On the web, the app's own control opens its bar. Nothing on the canvas moves, and the grid keeps its size. |
+| Opening find | ⌘F on the Mac shows the find bar at the canvas's top trailing corner, with the last query selected. On iPhone, ⌘F on a hardware keyboard or Find Selection in the view's edit menu shows the find navigator above the keyboard. On the web, the app's own control opens its bar. Nothing on the canvas moves, and the grid keeps its size. |
 | Typing a query | Every match on the canvas is highlighted as each letter lands, and the count reads, say, "1 of 12". The current match starts at the newest match the person can see, or the nearest one above it, so at the latest find starts from the bottom of the screen and goes up. While a longer query still matches the current match's text, it stays current. |
 | Next and previous | Next goes to the next older match, up the screen, and previous to the newer one, down. Both wrap around at the ends. On the Mac, Return and ⌘G go to the next match, ⇧Return and ⌘⇧G to the previous, and the up and down arrows go up and down. On iPhone, the navigator's arrows go up and down too, and the keyboard's Search key lowers the keyboard, as it does in Safari. |
 | A match off the canvas | The view jumps so the match's first row sits in the middle of what the canvas shows, or as close as history allows. A match the person can already see moves nothing. |
 | Match Case | Off by default, so "error" finds "Error" and "ERROR". The search field's menu turns it on, on the Mac and on iPhone. |
-| Use Selection for Find | ⌘E on the Mac, and Find in the edit menu on iPhone, make the selected text the query. |
+| Use Selection for Find | ⌘E on the Mac, and Find Selection in the edit menu or ⌘E on iPhone, make the selected text the query. |
 | A query with no matches | The count reads "Not found" and nothing is highlighted. A query with a line break never matches. |
 | Scrolling with find open | The highlights scroll with their text. Find never pulls the view back to the current match. |
-| Selecting or typing with find open | A click in the terminal gives it the keyboard, and keys, Esc included, go to the program. The highlights stay until find ends. The selection draws over the highlights. |
+| Selecting or typing with find open | A click in the terminal gives it the keyboard, and keys, Esc included, go to the program. The highlights stay until find ends. The selection draws over the highlights. On iPhone, a tap that gives the terminal the keyboard ends find, as UIKit ends it whenever another view takes the keyboard. |
 | Ending find | Esc in the search field, Done, the navigator's close button, or the app's own close ends find. The highlights go, the current match becomes the selection, so ⌘C copies it, and the terminal takes the keyboard back. On iPhone the selection shows without handles or a menu, and the terminal takes the keyboard back only if the search field had it. |
 | The cursor while the search field has focus | It draws hollow, as it does whenever the terminal doesn't have the keyboard, so it isn't mistaken for the current match. |
 | VoiceOver | The count is announced as it changes, and moving to a match reads its line. |
@@ -203,15 +203,17 @@ The Thrush bar keeps everything a person expects from the system, the shortcuts,
 
 ### iPhone
 
-The view has a `UIFindInteraction` whose session is Thrush's own `UIFindSession`. It reports the count and the current match, shows "2 of 6", offers Match Case as the navigator's only option and doesn't replace. Output calls `updateResultCount()`.
+The view's history scroll view has a `UIFindInteraction` whose session is Thrush's own `UIFindSession`. The scroll view never takes the keyboard, so UIKit leaves the keyboard to the navigator's field and the terminal. On a view that can, UIKit gives that view the keyboard when Done ends a find whose Search key had lowered it. It reports the count and the current match, shows "2 of 6", offers Match Case as the navigator's only option and doesn't replace. Output calls `updateResultCount()`.
 
 - Each keystroke in the navigator's field calls `performSearch(query:options:)` and then `highlightNextResult(in: .forward)`, even when a result is already highlighted. So `performSearch` only keeps the query, and the highlight that follows calls the viewport's find. With a new query, the core picks the current match from where the person is looking in either direction, so typing doesn't step.
 - The navigator's up arrow sends `.backward` and its down arrow `.forward`. So the up arrow finds next and the down arrow previous, which keeps them spatial.
 - The Search key asks for no result. It lowers the keyboard and leaves the navigator at the bottom, as Safari does.
 - UIKit's options include case and diacritic insensitivity by default. Only the case flag counts, and `optionsMenuProvider` trims the menu to Match Case.
-- ⌘F on a hardware keyboard, and the Find item in the view's own edit menu when there's a selection, present the navigator. ⌘G and ⌘⇧G find next and previous, and Use Selection for Find makes the selection the query. ⌘G can come through `findInteraction.findNext()`, which sends `.forward`, so the view maps it to next.
+- ⌘F on a hardware keyboard, and Find Selection in the view's own edit menu when the selection is on one line, present the navigator, which finds from where the person is looking. ⌘E makes the selection the query.
+- In the navigator's field, ⌘G and ⌘⇧G reach UIKit's own Find Next and Find Previous, which send `.forward` and `.backward` as the down and up arrows do. So on iPhone ⌘G goes down, to the newer match, as Safari's does, and the view can't tell it from the down arrow. The terminal never has the keyboard while find is open, so its own ⌘G and ⌘⇧G only open the navigator.
 - The navigator sits above the keyboard where the key row was, 63 points against the key row's 60. While it's presented, the keyboard's frame passes through two heights before it settles, so the inset follows the settled frame. The grid keeps its rows when the two cover the same height, and otherwise changes once, as [the inset](scrolling.md#the-inset) says.
-- The navigator's xmark close button, at its leading edge, ends find. The current match becomes the selection quietly, with no handles or menu, and a tap on it brings them up as on any selection. If the search field had the keyboard, the terminal takes it back, so the keyboard and the key row stay up. If the Search key already lowered it, it stays down.
+- The navigator's close button ends find, and so does a tap that gives the terminal the keyboard. The current match becomes the selection quietly, with no handles or menu, and a tap on it brings them up as on any selection. If the search field had the keyboard, the terminal takes it back, so the keyboard and the key row stay up. If the Search key already lowered it, it stays down. UIKit ends find before the field stops editing, so the view can still tell.
+- UIKit searches for the field's query as the navigator shows, before find begins, and once more after it ends, and it can end find twice. The view finds only from when it presents the navigator until find first ends.
 
 An app that wants a Find button of its own, with the keyboard down, has no way to start find in this design. The view can add one when an app asks, likely as a SwiftUI modifier on `TerminalView`.
 
@@ -240,6 +242,6 @@ The folding table gzips to about 570 bytes on its own, and the rest is code. It 
 - [CaseFolding.swift](../../Sources/ThrushCore/Viewport/CaseFolding.swift) holds the table, which [generate-case-folding.swift](../../scripts/generate-case-folding.swift) writes from Unicode 17.0.0's `CaseFolding.txt`.
 - `Snapshot+Lines.swift` holds where a row's text ends, which find and `LinkFinder.swift` share.
 - `RowBuilder.swift` and `TerminalTheme.swift` draw matches and add the four colors.
-- The views call the viewport. Nothing in the terminal, the screen, the parser or replay changes.
+- The views call the viewport. [MacFindBar.swift](../../Sources/Thrush/macOS/MacFindBar.swift) and [PhoneFindNavigator.swift](../../Sources/Thrush/iOS/PhoneFindNavigator.swift) hold each Apple platform's control, over what [TerminalMetalView+Find.swift](../../Sources/Thrush/View/TerminalMetalView+Find.swift) shares. Nothing in the terminal, the screen, the parser or replay changes.
 
 Unit tests in ThrushCore prove the scan over soft wraps, wide cells, clusters and folding, the update through output, eviction, clearing history, a switch of screens, a reset and a resize, the order, the start and wrapping, the reveal, and the drawing's precedence and row keys. Each expectation is written from the text the test writes, not from Thrush. The offscreen pixel tests draw one frame with matches, so Metal and WebGL agree on their colors. The browser check and the Mac's and iPhone's end-to-end smoke tests each add find's happy path: open, type, next, end.

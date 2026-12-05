@@ -22,8 +22,8 @@ from iphone import simulator
 
 # The appearance is a theme, which the renderer and core tests prove, so the gestures run in one.
 APPEARANCES = ("dark",)
-PICS = ("typing-{}", "turned-{}", "control-{}-armed", "word-{}-menu", "history-{}-latest")
-CLIPS = ("turn", "control", "select", "history")
+PICS = ("typing-{}", "turned-{}", "control-{}-armed", "word-{}-menu", "find-{}-navigator", "history-{}-latest")
+CLIPS = ("turn", "control", "select", "find", "history")
 
 
 def export_clip(name, video_start, out, work):
@@ -228,6 +228,8 @@ def check_images(out):
                 raise ValueError(f"{path.name} has insufficient terminal background.")
             if template.startswith("word-") and capture.count("selection") < 100:
                 raise ValueError(f"{path.name} lacks the Metal selection.")
+            if template.startswith("find-") and capture.count("current_match") < 100:
+                raise ValueError(f"{path.name} lacks the current match.")
 
 
 def main():

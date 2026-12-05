@@ -272,8 +272,26 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
         }
     }
 
+    // ⌘F, ⌘G, ⌘⇧G and ⌘E, and the Find items of an app's own menus, reach UIKit's find navigator over the viewport.
+    override func find(_ sender: Any?) { metalView?.findNavigator.present() }
+    override func findNext(_ sender: Any?) { metalView?.findNavigator.step(next: true) }
+    override func findPrevious(_ sender: Any?) { metalView?.findNavigator.step(next: false) }
+    override func useSelectionForFind(_ sender: Any?) {
+        if let query = findableSelection { metalView?.findNavigator.use(query) }
+    }
+
+    /// The selection as a query, which can't hold a line break.
+    private var findableSelection: String? {
+        guard let text = metalView?.selectedText, !text.isEmpty, !text.contains("\n") else { return nil }
+        return text
+    }
+
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if action == #selector(terminalKey(_:)) { return acceptsInput && markedTextRange == nil }
+        if action == #selector(find(_:)) || action == #selector(findNext(_:)) || action == #selector(findPrevious(_:)) {
+            return metalView?.snapshot != nil
+        }
+        if action == #selector(useSelectionForFind(_:)) { return findableSelection != nil }
         if action == #selector(copy(_:)) { return metalView?.selectedText?.isEmpty == false }
         if action == #selector(paste(_:)) { return acceptsInput && UIPasteboard.general.hasStrings }
         if action == #selector(cut(_:)) { return false }
@@ -311,7 +329,14 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
         }
         let navigation = Self.navigation.keys.flatMap { key in modifiers.map { command(key, $0) } }
         let control = "abcdefghijklmnopqrstuvwxyz".map { command(String($0), .control) }
-        return navigation + control
+        let find = [
+            UIKeyCommand(title: "Find", action: #selector(find(_:)), input: "f", modifierFlags: .command),
+            UIKeyCommand(title: "Find Next", action: #selector(findNext(_:)), input: "g", modifierFlags: .command),
+            UIKeyCommand(title: "Find Previous", action: #selector(findPrevious(_:)), input: "g", modifierFlags: [.command, .shift]),
+            UIKeyCommand(title: "Use Selection for Find", action: #selector(useSelectionForFind(_:)), input: "e",
+                         modifierFlags: .command),
+        ]
+        return navigation + control + find
     }
 
     override var keyCommands: [UIKeyCommand]? {

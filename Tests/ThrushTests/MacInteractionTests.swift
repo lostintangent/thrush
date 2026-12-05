@@ -685,4 +685,70 @@ func appKitTouchOnTheTrackpadPresentsOneFrame() async throws {
     #expect(opened.count == 2)
     #expect(host.input.accessibilityChildren()?.contains { ($0 as AnyObject) === element } == true)
 }
+
+/// ⌘F opens find with the field holding the keyboard, typing finds the newest match, Return goes up to older ones,
+/// and Esc ends find with the match selected and the keyboard back in the terminal.
+@MainActor
+@Test func appKitFindGoesUpThroughHistoryAndEndsOnTheMatch() throws {
+    let host = try MacInputFixture()
+    host.input.findPasteboard = NSPasteboard.withUniqueName()
+    fit(host.view, rows: 4)
+    var terminal = Terminal(size: .init(columns: 12, rows: 4))
+    _ = terminal.write((1...10).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
+    host.view.display(terminal)
+    let bar = try #require(host.input.subviews.compactMap { $0 as? MacFindBar }.first)
+    #expect(bar.isHidden)
+
+    try host.key(3, characters: "f", flags: .command)
+    let editor = try #require(host.window.firstResponder as? FindFieldEditor)
+    #expect(!bar.isHidden && bar.field.currentEditor() === editor)
+    // The bar floats in the top trailing corner, clear of the scroller, and moves nothing until the person types.
+    #expect(bar.frame.minY == 8 && host.input.bounds.maxX - bar.frame.maxX == 16)
+    #expect(host.view.viewport.matches.isEmpty && bar.status.isEmpty)
+
+    editor.insertText("line 1", replacementRange: NSRange(location: NSNotFound, length: 0))
+    #expect(bar.status == "1 of 2" && host.view.viewport.isAtLatest)
+    editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+    #expect(bar.status == "2 of 2" && !host.view.viewport.isAtLatest)
+    #expect(host.input.accessibilityString(for: host.input.accessibilityRange(forLine: 0)) == "Line 1\n")
+    #expect(host.input.findPasteboard.string(forType: .string) == "line 1")
+
+    editor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+    #expect(bar.isHidden && host.view.hasInputFocus)
+    #expect(host.view.selectedText == "Line 1" && host.view.viewport.matches.isEmpty)
+    #expect(host.input.accessibilityString(for: host.input.accessibilityRange(forLine: 0)) == "Line 1\n")
+}
+
+/// ⌘E puts the selection on the find pasteboard and ⌘G finds it with the bar closed, leaving the keyboard with the
+/// terminal. The Find menu's items reach the terminal through the field, and Match Case narrows the matches.
+@MainActor
+@Test func appKitFindSharesTheQueryAndAnswersTheFindMenu() throws {
+    let host = try MacInputFixture()
+    host.input.findPasteboard = NSPasteboard.withUniqueName()
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write("Error\r\nerror\r\nERROR".utf8)
+    host.view.display(terminal)
+    let bar = try #require(host.input.subviews.compactMap { $0 as? MacFindBar }.first)
+    try host.mouse(.leftMouseDown, row: 1, column: 1, clicks: 2)
+    try host.mouse(.leftMouseUp, row: 1, column: 1, clicks: 2)
+    try host.key(14, characters: "e", flags: .command)
+    #expect(host.input.findPasteboard.string(forType: .string) == "error" && bar.isHidden)
+    try host.key(5, characters: "g", flags: .command)
+    #expect(!bar.isHidden && host.view.hasInputFocus && bar.status == "1 of 3")
+
+    func menu(_ action: NSTextFinder.Action) -> NSMenuItem {
+        let item = NSMenuItem(title: "", action: #selector(NSResponder.performTextFinderAction(_:)), keyEquivalent: "")
+        item.tag = action.rawValue
+        return item
+    }
+    try host.key(3, characters: "f", flags: .command)
+    let editor = try #require(host.window.firstResponder as? FindFieldEditor)
+    #expect(host.input.validateMenuItem(menu(.previousMatch)) && !host.input.validateMenuItem(menu(.replace)))
+    #expect(editor.tryToPerform(#selector(NSResponder.performTextFinderAction(_:)), with: menu(.previousMatch)))
+    #expect(bar.status == "3 of 3" && host.window.firstResponder === editor)
+
+    let matchCase = try #require(bar.field.searchMenuTemplate?.items.first)
+    #expect(NSApp.sendAction(try #require(matchCase.action), to: matchCase.target, from: matchCase))
+    #expect(bar.matchesCase && bar.status == "1 of 1")
+}
 #endif

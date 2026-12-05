@@ -204,6 +204,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         let style: UIScrollView.IndicatorStyle = metalView.color(.background).isDark ? .white : .black
         if scroll.indicatorStyle != style { scroll.indicatorStyle = style }
         selectionControls.update()
+        metalView.findNavigator.update()
         layoutLatest()
         reading.invalidate()
         if let page = pageSentToProgram, metalView.snapshot?.generation != page.generation {
@@ -413,6 +414,12 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         animation = .latest
         let y = endless ? scroll.contentOffset.y + points(target - viewport.position) : points(target)
         scroll.setContentOffset(CGPoint(x: 0, y: y), animated: true)
+    }
+
+    /// Shows a selection find made, with no handles or menu until a tap on it brings them up.
+    func selectionDidChangeQuietly() {
+        selectionControls.endSelection()
+        reading.invalidate()
     }
 
     func selectAccessibleLine(_ row: Int) {

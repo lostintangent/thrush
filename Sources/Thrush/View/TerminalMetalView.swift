@@ -166,6 +166,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     lazy var phoneInput = PhoneTerminalInput(metalView: self)
     /// The canvas mounts it beside the terminal, so it stays put while the terminal lifts.
     lazy var historyScrollView = PhoneHistoryScrollView(metalView: self)
+    lazy var findNavigator = PhoneFindNavigator(metalView: self)
     #endif
     var inputAvailability: InputAvailability = .live
     /// The link the renderer draws engaged, while ⌘ is held over a link, one is pressed or a menu holds one.

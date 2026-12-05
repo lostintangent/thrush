@@ -34,6 +34,7 @@ jobs:
             iphone interactions
             iphone links
             mac links
+            mac find
             mac window-lifecycle
             live simulator --appearance dark
             live mac --appearance dark
@@ -42,7 +43,7 @@ jobs:
           # the simulator host crashed still fits. A test not listed here gets 40.
           MINUTES: >-
             {"iphone interactions": 35, "iphone links": 30, "live simulator": 35,
-            "mac window-lifecycle": 15, "mac links": 10, "live mac": 10}
+            "mac window-lifecycle": 15, "mac links": 10, "mac find": 10, "live mac": 10}
           # The longest tests, which ask for runners first. The other phone tests ask next and the Mac tests, which take
           # a third as long, ask last, so a release waiting on busy runners ends soon after its longest test does
           # rather than starting a phone test last.

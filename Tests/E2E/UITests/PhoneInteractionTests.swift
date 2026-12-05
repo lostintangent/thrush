@@ -3,8 +3,8 @@ import XCTest
 
 /// Drives the installed end-to-end test app through its UIKit accessibility tree and real screen coordinates, along
 /// the paths a person takes with the keyboard up: typing at a prompt above the key row, a turn, a Ctrl chord from the
-/// key row, selecting and copying a word, and scrolling back through history. The runner saves the app's framebuffer
-/// at each reviewed state and the intervals of motion.
+/// key row, selecting and copying a word, finding a word, and scrolling back through history. The runner saves the app's
+/// framebuffer at each reviewed state and the intervals of motion.
 @MainActor
 final class PhoneInteractionTests: XCTestCase {
     private let app = XCUIApplication(bundleIdentifier: "app.thrush.e2e")
@@ -23,6 +23,7 @@ final class PhoneInteractionTests: XCTestCase {
         try turn(keeping: prompt)
         let chord = try control()
         try select(in: chord)
+        try find(above: chord)
         try scrollHistory(back: chord)
     }
 
@@ -95,6 +96,48 @@ final class PhoneInteractionTests: XCTestCase {
         try screenshot("word-dark-menu")
         copy.tap()
         try finishClip("select-dark", since: start)
+    }
+
+    /// A long press on "compile" in a log line two rows up shows the edit menu, whose Find Selection, on its second
+    /// page, opens the find navigator above the keyboard on the newest match. Its up arrow goes up to the next, and
+    /// Done ends find with that match selected and gives the terminal back the keyboard the navigator's field had.
+    private func find(above line: XCUIElement) throws {
+        let rows = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '  compile '")).allElementsBoundByIndex
+        let row = try XCTUnwrap(rows.last { $0.frame.maxY <= line.frame.minY - line.frame.height }, app.debugDescription)
+        let start = Date.now.timeIntervalSince1970
+        // "compile" takes the row's 7th to 13th cells.
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: row.frame.minX + 72, dy: row.frame.midY)).press(forDuration: 1.0)
+        let selected = app.staticTexts["Selected text"]
+        let compile = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == 'compile'"), object: selected)
+        XCTAssertEqual(XCTWaiter.wait(for: [compile], timeout: 6), .completed, "\(selected.value ?? "nothing") isn't compile")
+        XCTAssertTrue(app.menuItems["Copy"].waitForExistence(timeout: 6), app.debugDescription)
+        // The edit menu shows a page of actions at a time, and Find Selection follows Copy and Select Line.
+        let findSelection = app.menuItems["Find Selection"]
+        let nextPage = app.buttons["Next Page"]
+        for _ in 0..<3 where !findSelection.exists && nextPage.exists {
+            nextPage.tap()
+            _ = findSelection.waitForExistence(timeout: 3)
+        }
+        XCTAssertTrue(findSelection.exists, app.debugDescription)
+        findSelection.tap()
+        let count = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ of [0-9]+'")).firstMatch
+        XCTAssertTrue(count.waitForExistence(timeout: 10), app.debugDescription)
+        let total = try XCTUnwrap(count.label.split(separator: " ").last.flatMap { Int($0) })
+        XCTAssertEqual(count.label, "1 of \(total)", "Find should start on the newest match, on the last log line.")
+        XCTAssertGreaterThan(total, 2, "Every log line holds compile.")
+        XCTAssertFalse(app.buttons["Esc"].exists, "The navigator should take the key row's place.")
+        try screenshot("find-dark-navigator")
+        app.buttons["find.previousButton"].tap()
+        let next = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "2 of \(total)"), object: count)
+        XCTAssertEqual(XCTWaiter.wait(for: [next], timeout: 6), .completed, "The up arrow should go up to the next match.")
+        app.buttons["find.doneButton"].tap()
+        XCTAssertTrue(count.waitForNonExistence(timeout: 10), "Done should close the navigator.")
+        XCTAssertEqual(selected.value as? String, "compile", "Ending find should select the current match.")
+        XCTAssertTrue(app.buttons["Esc"].waitForExistence(timeout: 10),
+                      "The terminal should take back the keyboard the navigator's field had.")
+        try assertKeyboard()
+        try finishClip("find-dark", since: start)
     }
 
     /// A drag down scrolls back through history and shows Latest, whose tap returns to the latest line.

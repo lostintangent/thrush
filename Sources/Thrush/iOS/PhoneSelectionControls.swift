@@ -48,12 +48,7 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
 
     func update() {
         guard active else { return }
-        guard let selection = metalView.selection else {
-            active = false
-            visibleButtons.forEach { $0.isHidden = true }
-            dismissMenu()
-            return
-        }
+        guard let selection = metalView.selection else { return endSelection() }
         let edges = metalView.viewport.selectionEdges()
         // Rows clip at the canvas's padding, and so do the handles that mark them.
         let clipTop = metalView.superview.map { scrollView.convert($0.bounds, from: $0).minY } ?? -.infinity
@@ -83,6 +78,13 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
             if lastSelection != selection { menu.reloadVisibleMenu() }
         }
         lastSelection = selection
+    }
+
+    /// Hides the handles and the menu, leaving the selection drawn.
+    func endSelection() {
+        active = false
+        visibleButtons.forEach { $0.isHidden = true }
+        dismissMenu()
     }
 
     @objc private func dragged(_ gesture: UIPanGestureRecognizer) {
@@ -151,6 +153,13 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
                 self?.metalView.updateViewport { viewport in
                     if let selection = viewport.selection { viewport.selectLine(throughAbsoluteRow: selection.headRow) }
                 }
+            })
+        }
+        if let query = metalView.selectedText, !query.isEmpty, !query.contains("\n") {
+            // The selection stays drawn while find runs, and its handles go, as the navigator takes the screen's bottom.
+            actions.append(UIAction(title: "Find Selection", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
+                self?.endSelection()
+                self?.metalView.findNavigator.present(query: query)
             })
         }
         if metalView.acceptsTerminalInput && UIPasteboard.general.hasStrings {
