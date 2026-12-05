@@ -125,6 +125,7 @@ final class MetalRenderer {
                 enc.setScissorRect(MTLScissorRect(x: 0, y: clip.lowerBound, width: target.width, height: clip.count))
             }
             enc.setVertexBuffer(colorTable, offset: 0, index: 2)
+            atlas.smoothing.withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 3) }
             let decorations = metrics.decorations
             var line = SIMD4(decorations.thickness, decorations.curl, Float(metrics.advancePixels), 0)
             enc.setFragmentBytes(&line, length: MemoryLayout.size(ofValue: line), index: 0)

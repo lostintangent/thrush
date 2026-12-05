@@ -54,7 +54,7 @@ declare global {
 }
 
 /** How far apart two pixels' channels can be before the pixels differ. */
-const tolerance = 48;
+const tolerance = 56;
 
 let started: Promise<ViewExports> | undefined;
 

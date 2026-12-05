@@ -77,11 +77,11 @@ export function measure(font: Font): number[] {
 }
 
 /**
- * A 2D context for drawing glyphs, in a canvas in the document. On macOS a browser smooths the text a canvas
+ * A 2D context for measuring a font, in a canvas in the document. On macOS a browser smooths the text a canvas
  * outside the document draws, which thickens strokes by an amount that depends on the ink's color. A canvas in
- * the document takes its style's smoothing, so this one draws plain coverage, as Core Text draws the Mac's.
+ * the document takes its style's smoothing, so this one draws plain coverage, as Core Text measures the Mac's.
  */
-export function rasterContext(): CanvasRenderingContext2D {
+function rasterContext(): CanvasRenderingContext2D {
     const canvas = document.createElement("canvas");
     canvas.style.cssText = "display: none; -webkit-font-smoothing: antialiased";
     document.body.append(canvas);

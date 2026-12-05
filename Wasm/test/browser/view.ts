@@ -3,20 +3,22 @@
 // types, presses, pastes and composes, and typing draws nothing before the program's echo unless it lets go of a
 // selection or returns to the latest. A wheel scrolls its history until typing returns to the latest, a drag selects
 // and ⌘C copies, the app reads the selection and the latest lines, ⌘-click and a middle click hand a link to the app,
-// the app finds text in history, and it's gone once the app disposes it. On a touch screen, a tap focuses it and raises the key row with the grid
-// above it, a Ctrl chord comes from the row, a tap opens a link, and output that reaches the bottom stays above the row
-// as the keyboard rises and the browser pans the page.
+// the app finds text in history, it's gone once the app disposes it, and its text carries the page's own ink. On a
+// touch screen, a tap focuses it and raises the key row with the grid above it, a Ctrl chord comes from the row, a tap
+// opens a link, and output that reaches the bottom stays above the row as the keyboard rises and the browser pans the
+// page.
 // The page serves a strict Content Security Policy, so every check runs under it. The core's tests prove what the
 // terminal answers, such as each key's encoding under a program's modes. The bytes each check expects come from the
 // xterm protocol.
 
 import type { Browser, Page } from "playwright-core";
-import type { TerminalView } from "../../src/index.ts";
+import type { TerminalTheme, TerminalView } from "../../src/index.ts";
 import { Findings } from "./failures.ts";
 
 declare global {
     interface Window {
         TerminalView: typeof TerminalView;
+        TerminalTheme: typeof TerminalTheme;
         /**
          * The views the checks made, with the input each sent, the grids it fit and what it told the app of the
          * title, working directory, progress and find's matches, by name.
@@ -377,6 +379,85 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             }
         });
         expect("a disposed view", disposed, [0, "Error: This terminal view was disposed."]);
+
+        // Text carries the ink of the page's own text in the same font and colors, within 1% in both themes. The ink
+        // is how far each pixel goes from the background to the foreground, summed.
+        /** The ink of what the page shows in `region`, drawn in `colors`, the foreground then the background. */
+        const ink = async (region: string, colors: readonly [string, string]) => {
+            const png = (await tab.locator(region).screenshot()).toString("base64");
+            return tab.evaluate(
+                async ([png, foreground, background]) => {
+                    const bitmap = await createImageBitmap(
+                        new Blob([Uint8Array.from(atob(png), (character) => character.charCodeAt(0))]),
+                    );
+                    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")!;
+                    context.drawImage(bitmap, 0, 0);
+                    const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+                    const [to, from] = [foreground, background].map((color) =>
+                        [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16)),
+                    );
+                    let ink = 0;
+                    for (let at = 0; at < data.length; at += 4) {
+                        for (let channel = 0; channel < 3; channel++) {
+                            const share = (data[at + channel]! - from![channel]!) / (to![channel]! - from![channel]!);
+                            ink += Math.min(1, Math.max(0, share)) / 3;
+                        }
+                    }
+                    return ink;
+                },
+                [png, ...colors] as const,
+            );
+        };
+        for (const scheme of ["dark", "light"] as const) {
+            const colors = await tab.evaluate(async (scheme) => {
+                const theme = window.TerminalTheme[scheme];
+                const text = [
+                    "The quick brown fox jumps over the lazy dog 0123456789",
+                    "~/src main $ git log -3 | cat -A",
+                ];
+                const [element, own] = [document.createElement("div"), document.createElement("pre")];
+                own.textContent = text.join("\n");
+                Object.assign(own.style, {
+                    margin: "0",
+                    padding: "10px 12px",
+                    font: "13px Menlo",
+                    color: theme.foreground,
+                });
+                for (const [index, region] of [element, own].entries()) {
+                    Object.assign(region.style, { width: "480px", height: "64px", boxSizing: "border-box" });
+                    region.style.background = theme.background;
+                    region.id = `ink${index}`;
+                    document.body.append(region);
+                }
+                await new Promise<void>((done) => {
+                    const view = new window.TerminalView({
+                        element,
+                        theme,
+                        fontFamily: "Menlo",
+                        fontSize: 13,
+                        onInput: () => {},
+                        onFit: (columns, rows) => {
+                            view.resize(columns, rows);
+                            view.write(new TextEncoder().encode(`\x1b[?25l${text.join("\r\n")}`));
+                            done();
+                        },
+                    });
+                    window.views.ink = { view, sent: [], fits: [], told: [] };
+                });
+                await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+                return [theme.foreground, theme.background] as const;
+            }, scheme);
+            const change = ((await ink("#ink0", colors)) / (await ink("#ink1", colors)) - 1) * 100;
+            expect(
+                `the ink of text in the ${scheme} theme, against the page's own`,
+                Math.abs(change) < 1 ? "within 1%" : `${change.toFixed(1)}%`,
+                "within 1%",
+            );
+            await tab.evaluate(() => {
+                window.views.ink!.view.dispose();
+                for (const region of document.querySelectorAll("[id^=ink]")) region.remove();
+            });
+        }
 
         // On a touch screen, a tap focuses the view and floats the key row at the bottom of the page, and the grid
         // fits above it. With no keyboard rising, as here, the row shows a moment after focus.

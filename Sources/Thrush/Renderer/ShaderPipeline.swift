@@ -17,13 +17,15 @@ struct Raster {
     float4 position [[position]];
     float2 uv;
     float4 ink;
+    float light [[flat]];
     uint material [[flat]];
 };
 
 vertex Raster terminalVertex(uint corner [[vertex_id]], uint instance [[instance_id]],
                              const device Quad *quads [[buffer(0)]],
                              constant float4 &viewport [[buffer(1)]],  // drawable size, row top, blink opacity
-                             constant float4 *palette [[buffer(2)]]) {
+                             constant float4 *palette [[buffer(2)]],
+                             constant float *smoothing [[buffer(3)]]) {
     float2 unit = float2(corner & 1, corner >> 1);
     Quad q = quads[instance];
     float2 pixel = q.rect.xy + q.rect.zw * unit + float2(0, viewport.z);
@@ -36,6 +38,9 @@ vertex Raster terminalVertex(uint corner [[vertex_id]], uint instance [[instance
     if (q.paint.z & 2) out.ink.a *= viewport.w;
     if (q.paint.z & 4) out.ink.a *= 0.5;
     if (q.paint.z & 8) out.ink.a *= 0.16;
+    // How far text in this ink thickens toward light ink, from the atlas's smoothing at the ink's luminance.
+    float gray = pow(dot(pow(out.ink.rgb, 2.2), float3(0.2126, 0.7152, 0.0722)), 1 / 2.2) * 15;
+    out.light = mix(smoothing[int(gray)], smoothing[min(int(gray) + 1, 15)], fract(gray));
     out.material = q.paint.y;
     return out;
 }
@@ -66,7 +71,8 @@ fragment float4 terminalFragment(Raster in [[stage_in]], texture2d<float> atlas 
     constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::nearest);
     float4 glyph = atlas.sample(s, in.uv);
     if (in.material == 4) return glyph * in.ink.a;
-    float coverage = glyph.a * in.ink.a;
+    // A text tile holds what dark ink covers in green and what light ink covers in alpha.
+    float coverage = mix(glyph.g, glyph.a, in.light) * in.ink.a;
     return float4(in.ink.rgb * coverage, coverage);
 }
 """#

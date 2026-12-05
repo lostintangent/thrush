@@ -198,6 +198,66 @@ func rowsDrawPartWayUpAndClipAtThePadding() async throws {
     #expect(scrolled[Probe.edges[1] + 1, clip.upperBound - 1] == 0xfd9a01)
 }
 
+#if os(macOS)
+/// Text carries the ink an app's own text does, as Core Text smooths it onto an opaque view, within 1% in both themes
+/// at either scale. The ink is how far each pixel goes from the background to the foreground, summed.
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func textCarriesTheInkOfAnAppsOwnText() async throws {
+    let lines = ["The quick brown fox jumps over the lazy dog 0123456789", "~/src main $ git log --oneline -3 | cat -A"]
+    var terminal = Terminal(size: .init(columns: 56, rows: 2))
+    _ = terminal.write(lines.joined(separator: "\r\n").utf8)
+    let host = try await OffscreenTerminal()
+    for scale in [1.0, 2.0] {
+        let metrics = GridMetrics(scale: scale)
+        let (width, height) = (Int(480 * scale), Int(64 * scale))
+        for theme in [TerminalTheme.dark, .light] {
+            let (foreground, background) = (theme.palette.foreground, theme.palette.background)
+            func color(_ color: Terminal.RGB) -> CGColor {
+                CGColor(srgbRed: CGFloat(color.red) / 255, green: CGFloat(color.green) / 255,
+                        blue: CGFloat(color.blue) / 255, alpha: 1)
+            }
+            /// The ink of BGRA pixels.
+            func ink(_ bytes: [UInt8]) -> Double {
+                let ends = [(foreground.blue, background.blue), (foreground.green, background.green),
+                            (foreground.red, background.red)].map { (Double($0), Double($1)) }
+                return stride(from: 0, to: bytes.count, by: 4).reduce(0) { sum, pixel in
+                    sum + ends.enumerated().reduce(0) { sum, end in
+                        let (channel, (to, from)) = end
+                        return sum + min(1, max(0, (Double(bytes[pixel + channel]) - from) / (to - from))) / 3
+                    }
+                }
+            }
+            let drawn = try host.draw(terminal.snapshot(), theme: theme, metrics: metrics, width: width,
+                                      height: height, showsCursor: false)
+            var own = [UInt8](repeating: 0, count: width * height * 4)
+            try own.withUnsafeMutableBytes { bytes in
+                let context = try #require(CGContext(
+                    data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue))
+                context.setFillColor(color(background))
+                context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+                context.setShouldSmoothFonts(true)
+                context.scaleBy(x: scale, y: scale)
+                context.setFillColor(color(foreground))
+                let attributes: [NSAttributedString.Key: Any] = [
+                    .font: metrics.font,
+                    NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
+                ]
+                for (index, line) in lines.enumerated() {
+                    context.textPosition = CGPoint(x: 12, y: 40 - Double(index) * 18)
+                    CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: line, attributes: attributes)),
+                               context)
+                }
+            }
+            let change = ink(drawn.bytes) / ink(own) - 1
+            #expect(abs(change) < 0.01, "\(theme == .dark ? "Dark" : "Light") text at \(scale)× is \(change * 100)% off")
+        }
+    }
+}
+#endif
+
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
 func dimInkMaintainsContrastOnCodexComposerBackgrounds() async throws {

@@ -1,5 +1,3 @@
-import { rasterContext } from "./font.ts";
-
 /** What a glyph's key needs from the layout to draw its tile: the CSS fonts and the row's pixels. */
 export interface GlyphStyle {
     font(bold: boolean, italic: boolean): string;
@@ -27,8 +25,11 @@ interface Placed {
 const tableWidth = 1024,
     tableRows = 32;
 
-/** The canvas every atlas draws its new glyphs on, made as the first one does. */
-let raster: CanvasRenderingContext2D | undefined;
+/**
+ * The canvas every atlas draws its new glyphs on, made as the first one does. It's outside the document, where a browser
+ * smooths text as it does the page's own.
+ */
+let raster: OffscreenCanvasRenderingContext2D | undefined;
 
 /** A view's tile table, the tile of each of its glyph numbers, for the shader and as it's built here. */
 export type TileTable = ReturnType<typeof tileTable>;
@@ -41,12 +42,13 @@ export function tileTable(gl: WebGL2RenderingContext) {
 }
 
 /**
- * One RGBA page of glyph tiles on shelves, each a row tall, in premultiplied color, which every view in a font shares.
- * A text tile keeps its coverage in alpha, and a color glyph such as an emoji keeps its own colors. Each view's tile
- * table tells the shader where its glyph numbers' tiles are.
+ * One RGBA page of glyph tiles on shelves, each a row tall, which every view in a font shares. Smoothing thickens light
+ * ink more than dark, so a text tile keeps what light ink covers in alpha and what dark ink covers in green, and the
+ * shader mixes the two by `smoothing`. A color glyph such as an emoji keeps its own colors, premultiplied. Each view's
+ * tile table tells the shader where its glyph numbers' tiles are.
  *
- * New glyphs draw on a canvas a shelf tall, each at its tile's place across the page, and go to the page a shelf at a
- * time. So the canvas is read back once for a shelf of glyphs, only to find the color ones, and uploads as it is.
+ * New glyphs draw on a canvas two shelves tall, each at its tile's place across the page, in light ink on the top shelf
+ * and dark ink below. A shelf of them is read back at once and goes to the page as one tile row.
  */
 export class GlyphAtlas {
     page!: WebGLTexture;
@@ -54,14 +56,20 @@ export class GlyphAtlas {
     /** How many times the page has started over, which tells a view its tiles are gone. */
     generation = 0;
     private readonly entries = new Map<string, Tile>();
-    private readonly context = (raster ??= rasterContext());
+    private readonly context = (raster ??= new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!);
     private nextX = 0;
     private nextY = 0;
     private shelf = 0;
     private readonly largest: number;
+    /** How much smoothing thickens text in 16 grays from black to white, as a share of how much it thickens white. */
+    readonly smoothing: Float32Array;
 
-    constructor(private readonly gl: WebGL2RenderingContext) {
+    constructor(
+        private readonly gl: WebGL2RenderingContext,
+        style: GlyphStyle,
+    ) {
         this.largest = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+        this.smoothing = smoothing(style);
         this.clear();
     }
 
@@ -128,14 +136,14 @@ export class GlyphAtlas {
         }
 
         const canvas = this.context.canvas;
-        if (canvas.width < this.dimension || canvas.height < height) {
+        if (canvas.width < this.dimension || canvas.height < 2 * height) {
             canvas.width = Math.max(canvas.width, this.dimension);
-            canvas.height = Math.max(canvas.height, height);
+            canvas.height = Math.max(canvas.height, 2 * height);
         }
         for (let from = 0, index = 0; from < placed.length; from = index) {
             const [left, y] = placed[from]!.tile;
             while (placed[index]?.tile[1] === y) this.draw(placed[index++]!, left, words, style);
-            this.upload(placed.slice(from, index), words, height);
+            this.upload(placed.slice(from, index), height);
         }
         tiles.forEach((tile, index) => table.entries.set(tile, (first + index) * 4));
         this.commit(table, first, last);
@@ -143,43 +151,60 @@ export class GlyphAtlas {
     }
 
     /**
-     * Draws a new glyph on the canvas, as far from its left as its tile is from the shelf's first new tile at `left`,
-     * and nowhere outside its tile.
+     * Draws a new glyph on both of the canvas's shelves, as far from their left as its tile is from the shelf's first
+     * new tile at `left`, and nowhere outside its tile.
      */
     private draw({ tile, width, start, end }: Placed, left: number, words: Uint32Array, style: GlyphStyle) {
         const context = this.context,
             x = tile[0] - left,
             height = style.rowHeight;
-        context.save();
-        context.beginPath();
-        context.rect(x, 0, width, height);
-        context.clip();
-        context.clearRect(x, 0, width, height);
-        context.translate(x, 0);
-        if (words[start]! & 255) box(context, words, start + 3, end, style.boxStroke);
-        else text(context, words, start, style);
-        context.restore();
+        for (const [y, ink] of [
+            [0, "#fff"],
+            [height, "#000"],
+        ] as const) {
+            context.save();
+            context.beginPath();
+            context.rect(x, y, width, height);
+            context.clip();
+            context.clearRect(x, y, width, height);
+            context.translate(x, y);
+            context.fillStyle = context.strokeStyle = ink;
+            if (words[start]! & 255) box(context, words, start + 3, end, style.boxStroke);
+            else text(context, words, start, style);
+            context.restore();
+        }
     }
 
     /**
-     * Sends the canvas's glyphs `placed`, side by side on one shelf, to their tiles in the page, and marks the text
-     * keys that drew in their own colors.
+     * Sends the canvas's glyphs `placed`, side by side on one shelf, to their tiles in the page, and marks the ones
+     * that drew in their own colors.
      */
-    private upload(placed: Placed[], words: Uint32Array, height: number) {
+    private upload(placed: Placed[], height: number) {
         const [left, y] = placed[0]!.tile,
             last = placed.at(-1)!,
             width = last.tile[0] + last.width - left,
-            text = placed.filter((glyph) => !(words[glyph.start]! & 255));
-        if (text.length) {
-            const pixels = this.context.getImageData(0, 0, width, height).data;
-            for (const glyph of text) if (colored(pixels, width, glyph.tile[0] - left, glyph.width)) glyph.tile[2] = 2;
+            drawn = this.context.getImageData(0, 0, width, 2 * height).data,
+            dark = width * height * 4,
+            pixels = new Uint8Array(dark);
+        for (const glyph of placed) {
+            const x = glyph.tile[0] - left;
+            if (colored(drawn, width, height, x, glyph.width)) glyph.tile[2] = 2;
+            for (let row = x * 4; row < dark; row += width * 4) {
+                for (let index = row; index < row + glyph.width * 4; index += 4) {
+                    const alpha = drawn[index + 3]!;
+                    if (glyph.tile[2] === 2) {
+                        // The canvas gives its colors back unpremultiplied, and the shader blends them premultiplied.
+                        for (let channel = index; channel < index + 3; channel++) {
+                            pixels[channel] = (drawn[channel]! * alpha + 127) / 255;
+                        }
+                    } else pixels[index + 1] = drawn[dark + index + 3]!;
+                    pixels[index + 3] = alpha;
+                }
+            }
         }
-        // The canvas keeps its colors premultiplied, as the shader blends them, so they upload as they are.
         const gl = this.gl;
         gl.bindTexture(gl.TEXTURE_2D, this.page);
-        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, left, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, this.context.canvas);
-        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, left, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
     }
 
     /** Sends a tile table's entries for glyph numbers `first` up to `end` to the GPU. */
@@ -205,31 +230,33 @@ export class GlyphAtlas {
 }
 
 /**
- * Whether the tile `width` wide at `x` in `pixels`, rows `stride` wide, has any green or blue. Text draws in pure red,
- * so only a color glyph does.
+ * Whether the glyph `width` wide at `x` in `pixels`, rows `stride` wide, drew in its own colors. Light ink's `height`
+ * rows are above dark ink's, and only a color glyph draws a pixel the same in both.
  */
-function colored(pixels: Uint8ClampedArray, stride: number, x: number, width: number): boolean {
-    for (let row = x * 4; row < pixels.length; row += stride * 4) {
+function colored(pixels: Uint8ClampedArray, stride: number, height: number, x: number, width: number): boolean {
+    const dark = stride * height * 4;
+    for (let row = x * 4; row < dark; row += stride * 4) {
         for (let index = row; index < row + width * 4; index += 4) {
-            if (pixels[index + 1]! > 0 || pixels[index + 2]! > 0) return true;
+            if (pixels[index + 3]! && pixels[dark + index + 3]! && pixels[index + 1] === pixels[dark + index + 1]) {
+                return true;
+            }
         }
     }
     return false;
 }
 
 /**
- * Draws a text key in red on the baseline, centered in the width its columns take. A glyph wider than its columns
+ * Draws a text key on the baseline, centered in the width its columns take. A glyph wider than its columns
  * keeps its size while its ink fits its tile, as near their middle as the tile allows, and otherwise shrinks about the
  * row's middle until its ink fits.
  */
-function text(context: CanvasRenderingContext2D, words: Uint32Array, start: number, style: GlyphStyle) {
+function text(context: OffscreenCanvasRenderingContext2D, words: Uint32Array, start: number, style: GlyphStyle) {
     const kind = words[start]!,
         room = words[start + 1]!,
         width = words[start + 2]!;
     const bytes = new Uint8Array(words.buffer, words.byteOffset + (start + 4) * 4, words[start + 3]!);
     const characters = decoder.decode(bytes);
     context.font = style.font((kind & 256) !== 0, (kind & 512) !== 0);
-    context.fillStyle = "#f00";
     const advance = context.measureText(characters).width;
     if (advance <= width) {
         // Core Text on a Retina screen puts a glyph on the half pixel at or before its origin, and browsers round
@@ -269,10 +296,15 @@ function ink(font: string, characters: string, advance: number, style: GlyphStyl
     return right > left ? [left - margin, right - margin] : [0, advance];
 }
 
-/** Draws a box-drawing key's shapes in white, from the words between `start` and `end`. */
-function box(context: CanvasRenderingContext2D, words: Uint32Array, start: number, end: number, stroke: number) {
+/** Draws a box-drawing key's shapes, from the words between `start` and `end`. */
+function box(
+    context: OffscreenCanvasRenderingContext2D,
+    words: Uint32Array,
+    start: number,
+    end: number,
+    stroke: number,
+) {
     const floats = new Float32Array(words.buffer, words.byteOffset, words.length);
-    context.fillStyle = context.strokeStyle = "#fff";
     context.lineWidth = stroke;
     context.lineCap = "butt";
     for (let at = start; at < end;) {
@@ -298,6 +330,30 @@ function box(context: CanvasRenderingContext2D, words: Uint32Array, start: numbe
         }
         context.stroke();
     }
+}
+
+/**
+ * How much smoothing thickens text in 16 grays from black to white, as a share of how much it thickens white, from the
+ * digits drawn a row apart in each.
+ */
+function smoothing(style: GlyphStyle): Float32Array {
+    const font = style.font(false, false),
+        height = style.rowHeight;
+    scratch.font = font;
+    const width = Math.ceil(scratch.measureText("0123456789").width);
+    // A new size clears the canvas and its state.
+    [scratch.canvas.width, scratch.canvas.height] = [width, 16 * height];
+    scratch.font = font;
+    for (let step = 0; step < 16; step++) {
+        scratch.fillStyle = `rgb(${step * 17} ${step * 17} ${step * 17})`;
+        scratch.fillText("0123456789", 0, step * height + style.baseline);
+    }
+    const pixels = scratch.getImageData(0, 0, width, 16 * height).data,
+        inks = new Float32Array(16);
+    for (let index = 3; index < pixels.length; index += 4)
+        inks[Math.floor(index / (width * height * 4))]! += pixels[index]!;
+    const white = inks[15]! - inks[0]!;
+    return inks.map((ink) => (white > 0 ? (ink - inks[0]!) / white : 0));
 }
 
 export function texture(gl: WebGL2RenderingContext, format: number, width: number, height: number): WebGLTexture {

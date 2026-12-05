@@ -33,6 +33,8 @@ export interface Place {
     matches: [count: number, current: number];
 }
 
+// A text tile holds what light ink covers in alpha and what dark ink covers in green. The vertex shader finds how far
+// its ink is toward light on the atlas's smoothing, at the ink's luminance, and the fragment shader mixes the two.
 const vertexShader = `#version 300 es
 layout(location = 0) in vec4 rect;
 layout(location = 1) in uvec4 paint;  // color token, material (solid, glyph, curl, dots), effects, glyph
@@ -40,8 +42,10 @@ uniform vec4 viewport;  // drawable size, row top, blink opacity
 uniform vec4 line;  // stroke, curl, advance, the grid's left edge
 uniform highp sampler2D palette;
 uniform highp usampler2D tiles;
+uniform float smoothing[16];
 out vec2 uv;
 out vec4 ink;
+flat out float light;
 flat out uint material;
 void main() {
     vec2 unit = vec2(gl_VertexID & 1, gl_VertexID >> 1);
@@ -54,6 +58,8 @@ void main() {
     if ((paint.z & 2u) != 0u) ink.a *= viewport.w;
     if ((paint.z & 4u) != 0u) ink.a *= 0.5;
     if ((paint.z & 8u) != 0u) ink.a *= 0.16;
+    float gray = pow(dot(pow(ink.rgb, vec3(2.2)), vec3(0.2126, 0.7152, 0.0722)), 1.0 / 2.2) * 15.0;
+    light = mix(smoothing[int(gray)], smoothing[min(int(gray) + 1, 15)], fract(gray));
     material = paint.y;
     if (material == 1u) {
         // A glyph samples its tile one texel for each pixel, and a color tile draws as the atlas holds it. A glyph
@@ -72,6 +78,7 @@ const fragmentShader = `#version 300 es
 precision highp float;
 in vec2 uv;
 in vec4 ink;
+flat in float light;
 flat in uint material;
 uniform sampler2D atlas;
 uniform vec4 line;
@@ -96,7 +103,7 @@ void main() {
         color = vec4(ink.rgb * coverage, coverage);
     } else {
         vec4 glyph = texelFetch(atlas, ivec2(uv), 0);
-        float coverage = glyph.a * ink.a;
+        float coverage = mix(glyph.g, glyph.a, light) * ink.a;
         color = material == 4u ? glyph * ink.a : vec4(ink.rgb * coverage, coverage);
     }
 }`;
@@ -214,7 +221,7 @@ export class Renderer {
         // A lost context draws nothing, and the view keeps its last frame until the browser restores it.
         if (gl.isContextLost()) return;
         let atlas = atlases.get(this.key);
-        if (!atlas) atlases.set(this.key, (atlas = new GlyphAtlas(gl)));
+        if (!atlas) atlases.set(this.key, (atlas = new GlyphAtlas(gl, this.style)));
         const gpu = (this.gpu ??= objects(gl));
         if (gpu.generation !== atlas.generation) {
             // The view's tiles are gone, so the core numbers its glyphs from 0 again and builds every row.
@@ -313,6 +320,7 @@ export class Renderer {
         gl.activeTexture(gl.TEXTURE2);
         gl.bindTexture(gl.TEXTURE_2D, gpu.tiles.texture);
         gl.uniform4fv(context.uniforms.line, this.line);
+        gl.uniform1fv(context.uniforms.smoothing, atlas.smoothing);
         const drawRow = (row: Row, top: number) => {
             gl.uniform4f(context!.uniforms.viewport, width, height, top, opacity);
             gl.bindVertexArray(row.vertices);
@@ -404,7 +412,7 @@ function setUp(canvas = new OffscreenCanvas(1, 1)) {
     return {
         gl,
         lose: gl.getExtension("WEBGL_lose_context"),
-        uniforms: { viewport: uniform("viewport"), line: uniform("line") },
+        uniforms: { viewport: uniform("viewport"), line: uniform("line"), smoothing: uniform("smoothing") },
         atlases: new Map<string, GlyphAtlas>(),
     };
 }

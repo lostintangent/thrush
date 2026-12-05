@@ -41,6 +41,9 @@ final class GlyphAtlas {
     private var uploads: [Upload] = []
     private(set) var pageGeneration: UInt64 = 0
     private(set) var uploadCount = 0
+    /// How much smoothing thickens text in 16 grays from black to white, as a share of how much it thickens white.
+    /// The shader looks up its ink's luminance here to mix a text tile's coverages.
+    let smoothing: [Float]
     var residentGlyphCount: Int { entries.count }
     var residentBytes: Int { dimension * dimension * 4 }
 
@@ -57,6 +60,28 @@ final class GlyphAtlas {
         fonts = [[], [.traitBold], [.traitItalic], [.traitBold, .traitItalic]].map { traits in
             CTFontCreateCopyWithSymbolicTraits(font, 0, nil, traits, traits) ?? font
         }
+        #if os(macOS)
+        // The digits in each gray, each in a bitmap a row tall.
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: "0123456789", attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true
+        ]))
+        let width = Int((CTLineGetTypographicBounds(line, nil, nil, nil) * metrics.scale).rounded(.up))
+        let inks = try (0...15).map { step in
+            let white = CGFloat(step) / 15
+            let pixels = try Self.bitmap(width: width, height: metrics.rowHeightPixels) { context in
+                context.setFillColor(red: white, green: white, blue: white, alpha: 1)
+                context.scaleBy(x: metrics.scale, y: metrics.scale)
+                context.textPosition = CGPoint(x: 0, y: CGFloat(metrics.rowHeightPixels - metrics.baselinePixels) / metrics.scale)
+                CTLineDraw(line, context)
+            }
+            return Float(stride(from: 3, to: pixels.count, by: 4).reduce(0) { $0 + Int(pixels[$1]) })
+        }
+        let white = inks[15] - inks[0]
+        smoothing = inks.map { white > 0 ? ($0 - inks[0]) / white : 0 }
+        #else
+        smoothing = Array(repeating: 0, count: 16)
+        #endif
     }
 
     /// The atlas the renderers on `device` share for `metrics`. It lives while a renderer holds it.
@@ -102,7 +127,7 @@ final class GlyphAtlas {
         case .box(let character, _):
             guard (1...dimension).contains(width), height <= dimension else { throw GlyphAtlasError.invalidDimensions }
             let shapes = boxDrawing.shapes(character, width: width, height: height)
-            let pixels = try bitmap(width: width, height: height) { context in
+            let pixels = try Self.bitmap(width: width, height: height) { context in
                 draw(shapes, in: context, height: height)
             }
             tile = try place(pixels, width: width, height: height, isColor: false)
@@ -187,9 +212,8 @@ final class GlyphAtlas {
             let runFont = attributes[kCTFontAttributeName] as! CTFont
             return CTFontGetSymbolicTraits(runFont).contains(.traitColorGlyphs)
         }
-        let pixels = try bitmap(width: room, height: height) { context in
-            context.setShouldSmoothFonts(false)
-            context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+        func draw(in context: CGContext, white: CGFloat) {
+            context.setFillColor(red: white, green: white, blue: white, alpha: 1)
             context.textMatrix = .identity
             context.scaleBy(x: metrics.scale, y: metrics.scale)
             let advance = CTLineGetTypographicBounds(line, nil, nil, nil)
@@ -207,6 +231,16 @@ final class GlyphAtlas {
             context.textPosition = CGPoint(x: origin, y: CGFloat(height - metrics.baselinePixels) / metrics.scale)
             CTLineDraw(line, context)
         }
+        var pixels = try Self.bitmap(width: room, height: height) { draw(in: $0, white: 1) }
+        #if os(macOS)
+        // The Mac smooths text as it draws its own, which thickens light ink more than dark. So a text tile keeps
+        // what light ink covers in alpha and what dark ink covers in green, and the shader mixes the two by
+        // `smoothing`. The iPhone never smooths text, so there the two are the same.
+        if !isColor {
+            let dark = try Self.bitmap(width: room, height: height) { draw(in: $0, white: 0) }
+            for index in stride(from: 1, to: pixels.count, by: 4) { pixels[index] = dark[index + 2] }
+        }
+        #endif
         return (pixels, isColor)
     }
 
@@ -241,7 +275,7 @@ final class GlyphAtlas {
     }
 
     /// Premultiplied RGBA pixels from a cleared, antialiased context, top row first.
-    private func bitmap(width: Int, height: Int, draw: (CGContext) -> Void) throws -> [UInt8] {
+    private static func bitmap(width: Int, height: Int, draw: (CGContext) -> Void) throws -> [UInt8] {
         let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         try pixels.withUnsafeMutableBytes { bytes in

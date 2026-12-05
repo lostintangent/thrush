@@ -68,12 +68,13 @@ const server = Bun.serve({
             },
         },
         // A strict policy, where only the page's own style and script carry its nonce, so every view and session
-        // check runs under what a strict app allows.
+        // check runs under what a strict app allows. The hash lets the empty style WebKit's screenshots add to settle
+        // animations.
         "/view": new Response(Bun.file(new URL("./view.html", import.meta.url)), {
             headers: {
                 "Content-Security-Policy":
                     "default-src 'self'; script-src 'self' 'nonce-checks' 'report-sample' 'wasm-unsafe-eval'; " +
-                    "style-src 'self' 'nonce-checks' 'report-sample'",
+                    "style-src 'self' 'nonce-checks' 'sha256-YjaKGiklmzC6wjXA513HAMmzus8VE61XCOT+SmwNZWA=' 'report-sample'",
             },
         }),
         "/package/*": (request) =>
