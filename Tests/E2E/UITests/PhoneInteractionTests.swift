@@ -98,8 +98,8 @@ final class PhoneInteractionTests: XCTestCase {
         try finishClip("select-dark", since: start)
     }
 
-    /// A long press on "compile" in a log line two rows up shows the edit menu, whose Find Selection, on its second
-    /// page, opens the find navigator above the keyboard on the newest match. Its up arrow goes up to the next, and
+    /// A long press on "compile" in a log line two rows up shows the edit menu, whose Find Selection, behind its
+    /// chevron, opens the find navigator above the keyboard on the newest match. Its up arrow goes up to the next, and
     /// Done ends find with that match selected and gives the terminal back the keyboard the navigator's field had.
     private func find(above line: XCUIElement) throws {
         let rows = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '  compile '")).allElementsBoundByIndex
@@ -112,14 +112,11 @@ final class PhoneInteractionTests: XCTestCase {
         let compile = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == 'compile'"), object: selected)
         XCTAssertEqual(XCTWaiter.wait(for: [compile], timeout: 6), .completed, "\(selected.value ?? "nothing") isn't compile")
         XCTAssertTrue(app.menuItems["Copy"].waitForExistence(timeout: 6), app.debugDescription)
-        // The edit menu shows a page of actions at a time, and Find Selection follows Copy and Select Line.
-        let findSelection = app.menuItems["Find Selection"]
-        let nextPage = app.buttons["Next Page"]
-        for _ in 0..<3 where !findSelection.exists && nextPage.exists {
-            nextPage.tap()
-            _ = findSelection.waitForExistence(timeout: 3)
-        }
-        XCTAssertTrue(findSelection.exists, app.debugDescription)
+        // The edit menu's row shows Copy and Select Line, and its chevron opens every action in a list.
+        let findSelection = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Find Selection'"))
+            .firstMatch
+        if !findSelection.exists { app.buttons["Next Page"].tap() }
+        XCTAssertTrue(findSelection.waitForExistence(timeout: 6), app.debugDescription)
         findSelection.tap()
         let count = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ of [0-9]+'")).firstMatch
         XCTAssertTrue(count.waitForExistence(timeout: 10), app.debugDescription)
