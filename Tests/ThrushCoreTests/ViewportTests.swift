@@ -971,6 +971,17 @@ private extension Viewport {
     #expect(viewport.isAtLatest && viewport.selection == nil)
 }
 
+@Test func inputSaysWhetherGoingToTheLatestChangesWhatShows() {
+    var viewport = mac(shell(rows: 11))
+    var changes = [viewport.prepareForInput()]
+    viewport.scrollPage(by: -1)
+    changes.append(viewport.prepareForInput())
+    viewport.selection = viewport.source?.line(through: viewport.top)
+    changes.append(viewport.prepareForInput())
+    changes.append(viewport.prepareForInput())
+    #expect(changes == [false, true, true, false])
+}
+
 // MARK: Long presses, handles and holds
 
 @Test func aLongPressKeepsItsWordAndExtendsByCellEitherWayWhileOutputScrolls() {

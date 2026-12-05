@@ -133,7 +133,7 @@ private func type(_ handle: Int32, _ action: Terminal.Input) -> Int32 {
         return -1
     }
     let count = encode(handle, action)
-    if count > 0 { view?.viewport.prepareForInput() }
+    if count > 0, let view { view.redraws = view.viewport.prepareForInput() || view.redraws }
     return count
 }
 
@@ -371,10 +371,13 @@ func nextDraw(handle: Int32, time: Double) -> Double {
 }
 
 /// Shows a blinking cursor and starts its cycle again at `time`, as a keystroke does. Returns 1 when the cursor was
-/// hidden, so the view draws again at once.
+/// hidden, or input since the last restart took the view to the latest or let go of the selection, so the view
+/// draws again at once. Otherwise the picture is the one already drawn.
 @_expose(wasm, "thrush_restart_cursor_blink")
 func restartCursorBlink(handle: Int32, time: Double) -> Int32 {
-    views[Int(handle)]?.viewport.rows.restartCursorBlink(at: time) == true ? 1 : 0
+    guard let view = views[Int(handle)] else { return 0 }
+    defer { view.redraws = false }
+    return view.viewport.rows.restartCursorBlink(at: time) || view.redraws ? 1 : 0
 }
 
 /// Starts over with a blank terminal for a replay or a new shell, which keeps the app's theme, its focus and the
@@ -477,6 +480,9 @@ private final class View {
     var replaces: Replacement?
     /// The progress, title and working directory `thrush_changes` last reported.
     var report: [UInt8] = []
+    /// Whether input since the cursor's blink last restarted took the view to the latest or let go of the selection,
+    /// so the view draws again.
+    var redraws = false
     private var generation: UInt64?
 
     enum Replacement {

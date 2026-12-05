@@ -275,10 +275,13 @@ extension Viewport {
         return wheel(rows, modifiers: [], at: Cell(row: historyCount + size.rows / 2, column: size.columns / 2))
     }
 
-    /// Input goes to the program from the latest, and lets go of the selection.
-    package mutating func prepareForInput() {
+    /// Input goes to the program from the latest, and lets go of the selection. Returns whether that changes what shows.
+    @discardableResult
+    package mutating func prepareForInput() -> Bool {
+        let changes = isScrolling || selection != nil || position != latest
         scrollToLatest()
         selection = nil
+        return changes
     }
 
     // MARK: Rules

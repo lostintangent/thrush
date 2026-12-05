@@ -1023,6 +1023,13 @@ export class TerminalView {
         // A character arrives as text, unless Control, or Alt where it doesn't type characters, makes its key a
         // chord. Some keyboards type characters with AltGr, which holds both.
         const chord = (ctrlKey || (altKey && !apple)) && !event.getModifierState("AltGraph");
+        // A hardware keyboard's plain character types from its keydown, so its echo needn't wait for the frame a
+        // change to the textarea takes. Dead keys, Option's characters and a touch screen's keyboard, which corrects
+        // and predicts, type through the textarea.
+        if (hovers.matches && !chord && !altKey && [...key].length === 1) {
+            event.preventDefault();
+            return this.#text(key, false);
+        }
         if (this.#sendKey(key, modifiers(event), chord)) event.preventDefault();
     }
 
@@ -1098,15 +1105,15 @@ export class TerminalView {
 
     /**
      * Sends a person's input, which took the view to the latest and let go of the selection, and shows a blinking
-     * cursor again. A session that waits for its shell holds it, and encodes it again for the shell's modes.
+     * cursor again. A session that waits for its shell holds it, and encodes it again for the shell's modes. The view
+     * draws only when that changed the picture, so the echo's frame is the next one.
      */
     #typed(count: number, encode: () => number) {
+        this.#send(count, encode);
         this.#resting = false;
         this.#stopGlide();
         this.#follow(this.#place.latest);
-        this.#send(count, encode);
-        core.thrush_restart_cursor_blink(this.#handle, performance.now() / 1000);
-        this.#requestFrame();
+        if (core.thrush_restart_cursor_blink(this.#handle, performance.now() / 1000)) this.#requestFrame();
     }
 
     /**

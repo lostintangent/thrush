@@ -1,6 +1,7 @@
 // Checks the package's TerminalView in a page as an app uses it, along the paths a person takes. On a desktop, the view
 // fits its element and the grid the app resizes it to, and fits again as the element grows. It sends what a person
-// types, presses, pastes and composes, a wheel scrolls its history until typing returns to the latest, a drag selects
+// types, presses, pastes and composes, and typing draws nothing before the program's echo unless it lets go of a
+// selection or returns to the latest. A wheel scrolls its history until typing returns to the latest, a drag selects
 // and ⌘C copies, the app reads the selection and the latest lines, ⌘-click and a middle click hand a link to the app,
 // and it's gone once the app disposes it. On a touch screen, a tap focuses it and raises the key row with the grid
 // above it, a Ctrl chord comes from the row, a tap opens a link, and output that reaches the bottom stays above the row
@@ -23,6 +24,8 @@ declare global {
         views: Record<string, { view: TerminalView; sent: string[]; fits: [number, number][]; told: unknown[][] }>;
         /** The text the last copy put on the clipboard. */
         copied: string;
+        /** Whether the page asked for a frame since the checks last cleared it. */
+        drew: boolean;
         /**
          * What each click on a link opens: how it was clicked and the link where the main view hands it to the app,
          * then the link the browser would open, or "" where the view cancelled it.
@@ -79,6 +82,13 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
     /** Waits for the views to draw. */
     const settled = () =>
         tab.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    /** Types `text` once the views have drawn, and returns what the main view sent and whether it asked to draw. */
+    const typeWatching = async (text: string) => {
+        await settled();
+        await tab.evaluate(() => (window.drew = false));
+        await tab.keyboard.type(text);
+        return [await sent(), await tab.evaluate(() => window.drew)];
+    };
     const paste = (text: string) =>
         tab.evaluate((text) => {
             const clipboardData = new DataTransfer();
@@ -109,6 +119,11 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
 
     try {
         await load(tab);
+        // The view asks for each frame it draws, so the checks see when typing would draw.
+        await tab.evaluate(() => {
+            const request = window.requestAnimationFrame;
+            window.requestAnimationFrame = (callback) => ((window.drew = true), request(callback));
+        });
 
         // The terminal keeps its grid until the app resizes it, where the program's output takes the new one.
         await make();
@@ -136,6 +151,8 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         await tab.keyboard.type("ls -a");
         await tab.keyboard.insertText("é🐦");
         expect("typing", await sent(), "ls -aé🐦");
+        // The echo draws in the next frame, so typing at the latest draws nothing before it.
+        expect("typing at the latest", await typeWatching("x"), ["x", false]);
         const keys = [
             ["Enter", "\r"],
             ["Backspace", "\x7f"],
@@ -218,8 +235,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         expect("the last two lines", latest, `line ${rows * 2 - 1}\nline ${rows * 2}`);
         const screen = ["hello world", "see https://example.com/a here", "new", lines(rows + 4, rows * 2)];
         expect("every line", every, [lines(1, rows), ...screen].join("\n").replaceAll("\r", ""));
-        await tab.keyboard.type("x");
-        expect("typing after a selection", await sent(), "x");
+        expect("typing after a selection", await typeWatching("x"), ["x", true]);
 
         // ⌘-click and a middle click hand the link under the pointer to the app in the browser's place, with how each
         // was clicked, and the program hears nothing of them.
@@ -255,8 +271,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         await ended;
         await settled();
         expect("a wheel on the screen", [await sent(), (await above()) > 0], ["", true]);
-        await tab.keyboard.type("x");
-        expect("typing after the wheel", [await sent(), await atLatest()], ["x", true]);
+        expect("typing after the wheel", [...(await typeWatching("x")), await atLatest()], ["x", true, true]);
 
         // A composition shows at the cursor as it's composed, and goes to the program once it's done.
         await tab.evaluate(() => {
