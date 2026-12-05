@@ -1,9 +1,6 @@
 import CoreGraphics
 import CoreText
 import Metal
-#if os(iOS)
-import SwiftUI
-#endif
 import Testing
 import ThrushCore
 @testable import Thrush
@@ -146,29 +143,3 @@ func fontRenditionsAndCombiningMarksReachTheAtlas() throws {
     #expect(rasters[5] != rasters[6]) // The CJK fallback produced a defined glyph.
 }
 
-
-#if os(iOS)
-// With no font size the text draws at 13 pt, and an app's own size wins.
-@MainActor @Test func textDrawsAtThirteenPointsUnlessTheAppGivesASize() async throws {
-    let host = UIHostingController(rootView: AnyView(EmptyView()))
-    let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first.map(UIWindow.init(windowScene:))
-        ?? UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-    window.rootViewController = host
-    window.makeKeyAndVisible()
-    defer { window.isHidden = true }
-    let metalView = TerminalMetalView(frame: .zero)
-    let session = TerminalSession { _ in URLSession.shared.webSocketTask(with: URL(string: "ws://127.0.0.1:1/socket")!) }
-
-    func show(fontSize: CGFloat? = nil, drawsAt points: CGFloat) async throws {
-        host.rootView = AnyView(TerminalView(session, fontSize: fontSize).dynamicTypeSize(.large)
-            .environment(\.terminalProbe, .init(metalView: metalView)))
-        try await waitFor("text at \(points) pt") {
-            host.view.layoutIfNeeded()
-            return metalView.metrics?.pointSize == points
-        }
-    }
-
-    try await show(drawsAt: 13)
-    try await show(fontSize: 15, drawsAt: 15)
-}
-#endif

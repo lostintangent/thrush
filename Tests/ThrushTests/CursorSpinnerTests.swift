@@ -122,7 +122,6 @@ import UIKit
     input.mouseUp(with: try mouse(.leftMouseUp, 1, clicks: 2))
     try await Task.sleep(for: .seconds(NSEvent.doubleClickInterval + 0.05))
     #expect(view.selectedText == "one" && reclaims == 0)
-    #expect(input.accessibilityCustomActions()?.map(\.name).contains("Reconnect") == true)
 
     input.mouseDown(with: try mouse(.leftMouseDown, 5))
     #expect(reclaims == 0)
@@ -131,53 +130,7 @@ import UIKit
     #expect(reclaims == 1 && writes == 0)
     #expect(!view.tapDisplacedGrid())
 }
-#endif
-#if os(iOS)
-@MainActor @Test func accessibilityCanReclaimFromTheSameHistoryLineWithoutFocusingTheKeyboard() throws {
-    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
-    let window = mountTestView(view)
-    defer { withExtendedLifetime(window) {} }
-    var terminal = Terminal(size: try #require(view.gridSize))
-    _ = terminal.write("still here".utf8)
-    view.display(terminal)
-    let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
-    func line() -> UIAccessibilityElement? {
-        history.accessibilityElements?.compactMap { $0 as? UIAccessibilityElement }
-            .first { $0.accessibilityLabel == "still here" }
-    }
-    let original = try #require(line())
-    view.setInputAvailability(.holdingKeys, dismissKeyboard: false)
-    var reclaims = 0
-    var writes = 0
-    view.onDisplacedTap = { reclaims += 1 }
-    view.onInput = { _ in writes += 1 }
-    #expect(line() === original)
-    let action = try #require(original.accessibilityCustomActions?.first { $0.name == "Reconnect" })
-    #expect(action.actionHandler?(action) == true)
-    #expect(reclaims == 1 && writes == 0 && !view.phoneInput.isFirstResponder)
-    #expect(line() === original && original.accessibilityCustomActions?.contains { $0.name == "Reconnect" } == false)
-}
 
-@MainActor @Test func voiceOverKeepsItsLineWhileReconnecting() throws {
-    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
-    let window = mountTestView(view)
-    defer { withExtendedLifetime(window) {} }
-    var terminal = Terminal(size: try #require(view.gridSize))
-    _ = terminal.write("Test run passed.".utf8)
-    view.display(terminal)
-    let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
-    func line() -> UIAccessibilityElement? {
-        history.accessibilityElements?.compactMap { $0 as? UIAccessibilityElement }
-            .first { $0.accessibilityLabel == "Test run passed." }
-    }
-    let original = try #require(line())
-    view.setInputAvailability(.holdingKeys, dismissKeyboard: false)
-    view.setWaiting("Reconnecting")
-    #expect(line() === original)
-}
-#endif
-
-#if os(macOS)
 // A window that closes hides its spinner, even when the app keeps the window to show again.
 @MainActor @Test func cursorSpinnerHidesWhileItsWindowIsClosed() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 400))

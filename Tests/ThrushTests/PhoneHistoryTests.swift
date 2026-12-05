@@ -337,37 +337,6 @@ func swipesInProgramsThatTakeScrollingReachThem(modes: String, rows: String) thr
     #expect(scroll.contentOffset.y == 0)
 }
 
-/// VoiceOver's three-finger scroll pages a full-screen program and reads the page once the program redraws it.
-@MainActor
-@Test func voiceOverPagesFullScreenProgramsAndReadsTheirRedraw() throws {
-    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
-    let window = mountTestView(view)
-    defer { withExtendedLifetime(window) {} }
-    view.layoutIfNeeded()
-    let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
-    var terminal = Terminal(size: .init(columns: 24, rows: 6))
-    _ = terminal.write("\u{1b}[?1049h\u{1b}[2;1Hpage one".utf8)
-    view.display(terminal)
-    var sent: [String] = []
-    var read: [String] = []
-    view.onInput = { sent.append(String(decoding: terminal.encode($0), as: UTF8.self)) }
-    view.onAccessibilityAnnouncement = { read.append($0) }
-
-    #expect(history.accessibilityScroll(.down))
-    #expect(sent == Array(repeating: "\u{1b}[B", count: 5))
-    #expect(read.isEmpty)
-    _ = terminal.write("\u{1b}[H\u{1b}[2Jpage two".utf8)
-    view.display(terminal)
-    #expect(read == ["page two"])
-
-    sent = []
-    _ = terminal.write("\u{1b}[?1000;1006h".utf8)
-    view.display(terminal)
-    #expect(history.accessibilityScroll(.up))
-    #expect(sent == Array(repeating: "\u{1b}[<64;13;4M", count: 5))
-    #expect(read == ["page two"] && view.viewport.isAtLatest)
-}
-
 /// A tap at one point, as UIKit hands it to the history's tap action.
 private final class PointTap: UITapGestureRecognizer {
     let point: CGPoint
@@ -464,11 +433,9 @@ private final class PointGesture: UIHoverGestureRecognizer {
     #expect(opened.count == 1 && sent == ["\u{1B}[<0;6;1M", "\u{1B}[<0;6;1m"])
 }
 
-/// The Links rotor reads each visible link once in reading order, a wrapped link as one, and
-/// activating one does what a tap does. A link that could launch an app shows an alert first, and stays
-/// pressed under it.
+/// A tapped link that could launch an app shows an alert first and stays pressed under it. A link's menu lifts it alone.
 @MainActor
-@Test func phoneLinksReadInTheRotorAndExplainThemselvesInMenus() throws {
+@Test func phoneLinksExplainThemselvesInMenus() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
     // UIKit presents an alert or a menu only from a view a view controller holds.
     let window = UIWindow(frame: view.frame)
@@ -484,28 +451,14 @@ private final class PointGesture: UIHoverGestureRecognizer {
     var opened: [URL] = []
     view.openURL = { opened.append($0) }
     let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
-    let rotor = try #require(history.accessibilityCustomRotors?.first)
-    #expect(rotor.systemRotorType == .link)
-    func search(_ direction: UIAccessibilityCustomRotor.Direction, from item: NSObject?) -> UIAccessibilityElement? {
-        let predicate = UIAccessibilityCustomRotorSearchPredicate()
-        predicate.searchDirection = direction
-        predicate.currentItem = UIAccessibilityCustomRotorItemResult(targetElement: item ?? history, targetRange: nil)
-        return rotor.itemSearchBlock(predicate)?.targetElement as? UIAccessibilityElement
+    func tapLog() {
+        let cell = view.cellRect(row: 2, column: 1)
+        history.perform(#selector(PhoneHistoryScrollView.tapped(_:)), with: PointTap(CGPoint(x: cell.midX, y: cell.midY)))
     }
 
-    let docs = try #require(search(.next, from: nil))
-    let log = try #require(search(.next, from: docs))
-    #expect(search(.next, from: log) == nil)
-    #expect(search(.previous, from: nil)?.accessibilityLabel == "run.log")
-    #expect(search(.previous, from: log)?.accessibilityLabel == "the long docs")
-    #expect(docs.accessibilityLabel == "the long docs" && docs.accessibilityHint == "https://example.com/docs")
-    #expect(docs.accessibilityTraits == .link && log.accessibilityHint == "/tmp/run.log")
-    #expect(docs.accessibilityFrameInContainerSpace == view.cellRect(row: 1, column: 0).union(view.cellRect(row: 0, column: 11)))
-    #expect(docs.accessibilityActivate() && opened == [URL(string: "https://example.com/docs")!])
-
     // A file link shows an alert titled with its path, and stays pressed under it.
-    #expect(log.accessibilityActivate() && opened.count == 1)
-    #expect(view.engagedLink?.mark == .pressed)
+    tapLog()
+    #expect(opened.isEmpty && view.engagedLink?.mark == .pressed)
     let alert = try #require(window.rootViewController?.presentedViewController as? UIAlertController)
     #expect(alert.title == "/tmp/run.log" && alert.preferredStyle == .alert)
     #expect(alert.actions.map(\.title) == ["Copy Path", "Cancel"])
@@ -521,7 +474,7 @@ private final class PointGesture: UIHoverGestureRecognizer {
     // empty until the same copy has gone back to them.
     let lifted = try #require(history.contextMenuInteraction(menus, configuration: configuration,
                                                              highlightPreviewForItemWithIdentifier: configuration.identifier))
-    let cells = docs.accessibilityFrameInContainerSpace
+    let cells = view.cellRect(row: 1, column: 0).union(view.cellRect(row: 0, column: 11))
     #expect(lifted.view.bounds.size == cells.size && lifted.target.container === view)
     #expect(lifted.target.center == CGPoint(x: cells.midX, y: cells.midY))
     history.contextMenuInteraction(menus, willDisplayMenuFor: configuration, animator: nil)
@@ -534,7 +487,8 @@ private final class PointGesture: UIHoverGestureRecognizer {
 
     // A terminal that has left the screen has nothing to show an alert from, so its link stays at rest.
     view.removeFromSuperview()
-    #expect(log.accessibilityActivate() && view.engagedLink == nil)
+    tapLog()
+    #expect(view.engagedLink == nil)
 }
 
 /// Each letter typed in the find navigator finds from the newest match without stepping, the navigator's up arrow

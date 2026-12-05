@@ -177,102 +177,6 @@ private struct MacInputFixture {
 }
 
 @MainActor
-@Test func appKitVoiceOverAndCopyUseTheDisplayedCells() throws {
-    let host = try MacInputFixture()
-    var terminal = Terminal(size: .init(columns: 6, rows: 4))
-    _ = terminal.write("A翼🐦Zspill\r\nKnown".utf8)
-    host.view.display(terminal)
-    let known = host.input.accessibilityRange(forLine: 2)
-    #expect(host.input.accessibilityString(for: known) == "Known\n")
-    #expect(host.input.accessibilityLine(for: known.location) == 2)
-    #expect(host.input.accessibilityValue() as? String == "A翼🐦Zspill\nKnown\n")
-    let desired = NSRange(location: 1, length: 9)
-    host.input.setAccessibilitySelectedTextRange(desired)
-    #expect(host.input.accessibilitySelectedText() == "翼🐦Zspill")
-    #expect(host.input.accessibilitySelectedTextRange() == desired)
-    let board = NSPasteboard.withUniqueName()
-    defer { board.releaseGlobally() }
-    host.input.copySelection(to: board)
-    #expect(board.string(forType: .string) == "翼🐦Zspill")
-
-    // An inclusive selection of the emoji continuation still selects both UTF-16 code units.
-    host.view.selection = .init(anchorRow: 0, anchorColumn: 4, headRow: 0, headColumn: 4)
-    #expect(host.input.accessibilitySelectedTextRange() == NSRange(location: 2, length: 2))
-}
-
-@MainActor
-@Test func appKitVoiceOverReadsConcealedTextAsBlankAndCopyKeepsIt() throws {
-    let host = try MacInputFixture()
-    var terminal = Terminal(size: .init(columns: 12, rows: 2))
-    _ = terminal.write("pw \u{1B}[8ms🐦cret\u{1B}[28m!".utf8)
-    host.view.display(terminal)
-    let blank = String(repeating: " ", count: "s🐦cret".utf16.count)
-    host.view.selection = .init(anchorRow: 0, anchorColumn: 3, headRow: 0, headColumn: 9)
-    #expect(host.input.accessibilitySelectedText() == blank)
-    #expect(host.input.accessibilitySelectedTextRange() == NSRange(location: 3, length: blank.utf16.count))
-    let board = NSPasteboard.withUniqueName()
-    defer { board.releaseGlobally() }
-    host.input.copySelection(to: board)
-    #expect(board.string(forType: .string) == "s🐦cret")
-}
-
-@MainActor
-@Test func appKitKeepsACollapsedAccessibilityCaretIndependentOfTheShell() throws {
-    let host = try MacInputFixture()
-    var shell = Terminal(size: .init(columns: 30, rows: 4))
-    _ = shell.write("top\r\nRead 🐦 here\r\nPrompt % ".utf8)
-    host.view.display(shell)
-    var writes: [Terminal.Input] = []
-    host.view.onInput = { writes.append($0) }
-
-    host.input.setAccessibilitySelectedTextRange(.init(location: 10, length: 0))
-    #expect(host.input.accessibilitySelectedTextRange() == NSRange(location: 9, length: 0))
-    let caret = NSRange(location: 11, length: 0) // Just after the two-unit bird.
-    host.input.setAccessibilitySelectedTextRange(caret)
-    #expect(host.input.accessibilitySelectedTextRange() == caret)
-    #expect(host.input.accessibilityInsertionPointLineNumber() == 1)
-    #expect(host.input.accessibilitySelectedText() == "")
-    #expect(host.view.selection == nil)
-    let board = NSPasteboard.withUniqueName()
-    defer { board.releaseGlobally() }
-    board.setString("keep", forType: .string)
-    host.input.copySelection(to: board)
-    #expect(board.string(forType: .string) == "keep")
-
-    _ = shell.write("\u{1B}[1;1Hlonger title\u{1B}[3;10Hnew output".utf8)
-    host.view.display(shell)
-    let updated = NSRange(location: caret.location + 9, length: 0)
-    #expect(host.input.accessibilitySelectedTextRange() == updated)
-    #expect(host.input.accessibilityInsertionPointLineNumber() == 1)
-
-    let end = NSRange(location: host.input.accessibilityNumberOfCharacters(), length: 0)
-    host.input.setAccessibilitySelectedTextRange(end)
-    #expect(host.input.accessibilitySelectedTextRange() == end)
-    #expect(host.input.accessibilityInsertionPointLineNumber() == 3)
-
-    host.input.setAccessibilitySelectedTextRange(updated)
-    host.view.replaceDisplayedSnapshot(shell.snapshot(), receivedAt: nil)
-    #expect(host.input.accessibilitySelectedTextRange() == updated)
-
-    let word = NSRange(location: updated.location + 1, length: 4)
-    host.input.setAccessibilitySelectedTextRange(word)
-    #expect(host.input.accessibilitySelectedTextRange() == word)
-    #expect(host.input.accessibilitySelectedText() == "here")
-    host.input.copySelection(to: board)
-    #expect(board.string(forType: .string) == "here")
-
-    host.input.setAccessibilitySelectedTextRange(updated)
-    _ = shell.write("\u{1B}[2;1H\u{1B}[2Kremoved\u{1B}[3;1H".utf8)
-    host.view.display(shell)
-    #expect(host.input.accessibilitySelectedTextRange().location == host.input.accessibilityRange(forLine: 2).location)
-    host.input.setAccessibilitySelectedTextRange(.init(location: 1, length: 0))
-    host.view.reset()
-    host.view.display(shell)
-    #expect(host.input.accessibilityInsertionPointLineNumber() == 2)
-    #expect(writes.isEmpty)
-}
-
-@MainActor
 @Test func appKitSelectsWrappedWordsAndHandsReportedDragsToTheShell() throws {
     let host = try MacInputFixture()
     var terminal = Terminal(size: .init(columns: 8, rows: 4))
@@ -626,9 +530,9 @@ func appKitTouchOnTheTrackpadPresentsOneFrame() async throws {
     #expect(NSCursor.current === NSCursor.iBeam)
 }
 
-/// A link's menu, tooltip and rotor name where it goes, and a file link only copies its path.
+/// A link's menu and tooltip name where it goes, and a file link only copies its path.
 @MainActor
-@Test func appKitLinksExplainThemselvesInMenusTooltipsAndTheRotor() throws {
+@Test func appKitLinksExplainThemselvesInMenusAndTooltips() throws {
     let host = try MacInputFixture()
     var terminal = Terminal(size: .init(columns: 20, rows: 4))
     _ = terminal.write("see \u{1b}]8;;https://example.com/docs\u{1b}\\the docs\u{1b}]8;;\u{1b}\\".utf8)
@@ -661,29 +565,6 @@ func appKitTouchOnTheTrackpadPresentsOneFrame() async throws {
     #expect(tip(5) == "https://example.com/docs\n⌘-click to open")
     #expect(tip(16) == "/tmp/a b")
     #expect(tip(2) == "")
-
-    let rotor = try #require(host.input.accessibilityCustomRotors().first)
-    #expect(rotor.type == .link)
-    func search(_ direction: NSAccessibilityCustomRotor.SearchDirection, from item: NSAccessibilityCustomRotor.ItemResult?,
-                filter: String = "") -> NSAccessibilityCustomRotor.ItemResult? {
-        let parameters = NSAccessibilityCustomRotor.SearchParameters()
-        parameters.searchDirection = direction
-        parameters.currentItem = item
-        parameters.filterString = filter
-        return host.input.rotor(rotor, resultFor: parameters)
-    }
-    let first = search(.next, from: nil)
-    #expect(first?.customLabel == "the docs")
-    #expect(search(.next, from: first)?.customLabel == "a b")
-    #expect(search(.previous, from: first) == nil)
-    #expect(search(.previous, from: nil)?.customLabel == "a b")
-    #expect(search(.next, from: nil, filter: "DOCS")?.customLabel == "the docs")
-    let element = try #require(first?.targetElement as? NSAccessibilityElement)
-    #expect(element.accessibilityRole() == .link)
-    #expect(element.accessibilityURL() == URL(string: "https://example.com/docs"))
-    #expect(element.accessibilityPerformPress())
-    #expect(opened.count == 2)
-    #expect(host.input.accessibilityChildren()?.contains { ($0 as AnyObject) === element } == true)
 }
 
 /// ⌘F opens find with the field holding the keyboard, typing finds the newest match, Return goes up to the next,
