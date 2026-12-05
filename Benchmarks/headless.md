@@ -36,7 +36,7 @@ Resizing the normal screen can reflow its history even while Vim’s alternate s
 
 ## Recorded interaction measurements
 
-Each recording first passes an independent reference check for cells, attributes, wraps, cursor, history and modes. The runner then drains 25 passes through the same queue, checking reply bytes and encoded input. All **64 reference checkpoints** passed. Every recording sustained more than twice its largest recorded one-second output volume. [Recording fixtures](../Tests/Fixtures/recordings)
+Each recording first passes an independent reference check for cells, attributes, wraps, cursor, history and modes. The runner then drains 25 passes through the same queue, checking reply bytes and encoded input. All **71 reference checkpoints** passed. Every recording sustained more than twice its largest recorded one-second output volume. [Recording fixtures](../Tests/Fixtures/recordings)
 
 | Recording | Output bytes per pass | Checkpoints | Receive (MiB/s) | Burst drain p95 (µs) |
 | --- | ---: | ---: | ---: | ---: |
@@ -47,6 +47,9 @@ Each recording first passes an independent reference check for cells, attributes
 | Vim editing (`vim-edit`) | 8,720 | 8 | 578.55 | 27.000 |
 | Swift source in Vim (`vim-swift-dark`) | 7,818 | 7 | 334.47 | 31.542 |
 | Swift source in Vim (`vim-swift-light`) | 7,428 | 7 | 327.27 | 29.750 |
+| Claude Code emoji (`claude-emoji`) | 22,021 | 7 | 199.61 | 132.166 |
+
+The `claude-emoji` row comes from `62e8feb`, the commit that added it, in one Release run on the Mac above with a one-minute load near 82, so its times are rough.
 
 Receive throughput times `Terminal.write` alone over 25 samples and reports the median. Each sample plays the recording on enough fresh terminals to apply at least 8 KiB, so every sample spans tens of microseconds, far longer than the clock’s 42 ns tick. The clock stops while the terminals resize or change palette. Burst drain timing includes queue handling, parsing, input encoding, resizes and reply checks. The queue holds at most 16 events and 8 KiB of output at once. It drains in order and finishes empty on every pass. The report includes each recording’s peak byte rate and queue occupancy.
 
