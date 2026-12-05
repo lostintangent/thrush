@@ -117,12 +117,12 @@ struct FindTiming: Encodable {
                 }
                 guard finding else { continue }
                 if pass >= warmups, retired > 0 { fewest = min(fewest, retired / UInt64(lines.count)) }
-                // The matches that followed every line are the ones a new search finds.
+                // The matches that followed every line are the ones a new viewport finds.
                 var fresh = Self.viewport(showing: terminal.snapshot())
                 fresh.findNext(query, matchCase: false)
                 guard viewport.matches == fresh.matches, !fresh.matches.isEmpty else {
                     throw BenchmarkError("Find's matches after the shell-log streamed at \(grid) must be the "
-                                         + "\(fresh.matches.count) a new search finds, not \(viewport.matches.count).")
+                                         + "\(fresh.matches.count) a new viewport finds, not \(viewport.matches.count).")
                 }
                 matches = fresh.matches.count
             }

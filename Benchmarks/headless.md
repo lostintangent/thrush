@@ -99,10 +99,10 @@ The times come from the commit that added find, on the Mac above with a one-minu
 
 ## Finding
 
-[Find](../docs/design/find.md) searches the content each time the query changes, and with find open each frame updates the matches as output arrives. The runner plays the compiler output recording, `shell-log`, line by line into a 200 × 60 terminal until history holds 1,000 rows, and finds "unit", which each compile line holds twice, through a viewport at 2× scale.
+[Find](../docs/design/find.md) scans the content each time the query changes, and with find open each frame updates the matches as output arrives. The runner plays the compiler output recording, `shell-log`, line by line into a 200 × 60 terminal until history holds 1,000 rows, and finds "unit", which each compile line holds twice, through a viewport at 2× scale.
 
 - **Typing** finds next after each of the query's four letters and draws the frame, with and without Match Case. Each pass must find every match a copy of the whole content holds, more than history's rows, and start from the newest. The table gives p50 and p95 for one keystroke over 25 passes after three warmups.
-- **Output streams** plays the recording again, 1,709 lines one frame a line, as at the latest, and each frame takes the new snapshot and draws, with find open and then the same frames with find closed. The matches that followed every line must be the ones a new search finds. The table gives p50 and p95 for one frame over five passes after one warmup.
+- **Output streams** plays the recording again, 1,709 lines one frame a line, as at the latest, and each frame takes the new snapshot and draws, with find open and then the same frames with find closed. The matches that followed every line must be the ones a new viewport finds. The table gives p50 and p95 for one frame over five passes after one warmup.
 
 Instructions are what a keystroke, or a frame with find open, retired on average over the pass that retired fewest. These come from the commit that counted them, on the Mac above with a one-minute load near 300, so the times are rough, and the instructions aren't.
 
@@ -122,7 +122,7 @@ A screen reader moves through the rows on the canvas as one text, and the viewpo
 
 ## Run the benchmark
 
-From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection didn't change, or find misses a match a copy holds or its matches after output differ from a new search's, or the log's accessible text doesn't read as a copy of it does.
+From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection didn't change, or find misses a match a copy holds or its matches after output differ from a new viewport's, or the log's accessible text doesn't read as a copy of it does.
 
 To record a result, build the Release executable once and collect five consecutive runs.
 

@@ -118,6 +118,7 @@ package struct Viewport {
     package var top: Int { historyCount - offset }
     /// How many rows the drawing takes from its first: each that crosses the canvas less its padding.
     var reach: Int { metrics?.rows(part: part, height: height).upperBound ?? 0 }
+    /// Out of line, so its callers share one copy.
     @inline(never)
     private func rows(fitting height: Int) -> Int { metrics?.rows(fitting: height) ?? 1 }
 
@@ -187,7 +188,7 @@ package struct Viewport {
                 }
                 currentMatchStart = currentMatchStart.flatMap(find)
             }
-            searchAgain()
+            findMatches()
         } else {
             let discarded = max(0, next.history.evictedRows - old.history.evictedRows)
             row -= discarded
@@ -230,7 +231,7 @@ package struct Viewport {
             }
             if let start = currentMatchStart, start.row >= next.history.count { currentMatchStart = nil }
             // History can lose those rows without evicting any, so the matches can't follow from what it evicted.
-            return searchAgain()
+            return findMatches()
         }
         // Serialized replay has its own history indexes. Identify surviving rows by their logical text.
         let holds = holdsPlace
@@ -246,7 +247,7 @@ package struct Viewport {
         selection = nil
         restore(place, at: after.row(of: place.row, from: before, nearest: false), holdingPlace: holds, from: old)
         currentMatchStart = currentMatchStart.flatMap(find)
-        searchAgain()
+        findMatches()
 
         guard let previous, let a = find(previous.anchor), let b = find(previous.head),
               (previous.anchor <= previous.head) == (a <= b) else { return }
@@ -384,7 +385,7 @@ package struct Viewport {
         source = next
         selection = nil
         currentMatchStart = nil
-        searchAgain()
+        findMatches()
         menuLink = nil
         endPress()
         engagedLink = nil

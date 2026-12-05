@@ -82,22 +82,24 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
 @Test func findsMatchesDrawUnderTheSelectionOverTheProgramsColorsAndRebuildOnlyTheRowsTheyChange() throws {
     var terminal = Terminal(size: .init(columns: 6, rows: 3))
     _ = terminal.write((escape + "41mabab" + escape + "0m\r\nabab\r\nab").utf8)
-    let row0 = [Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 1),
-                Selection(anchorRow: 0, anchorColumn: 2, headRow: 0, headColumn: 3)]
-    let row1 = Selection(anchorRow: 1, anchorColumn: 0, headRow: 1, headColumn: 1)
+    // The rows count from 4, as if history held 4 more, and the first match starts on the row above the snapshot's.
+    let row4 = [Selection(anchorRow: 3, anchorColumn: 4, headRow: 4, headColumn: 1),
+                Selection(anchorRow: 4, anchorColumn: 2, headRow: 4, headColumn: 3)]
+    let row5 = Selection(anchorRow: 5, anchorColumn: 0, headRow: 5, headColumn: 1)
     var builder = RowBuilder()
     func drawing(current: Selection) -> Drawing {
         let canvas = metrics.canvas(for: terminal.snapshot().size)
         return builder.draw(terminal.snapshot(), width: canvas.width, height: canvas.height, metrics: metrics,
-                            theme: .dark, selection: Selection(anchorRow: 0, anchorColumn: 2, headRow: 0, headColumn: 2),
-                            matches: row0 + [row1], currentMatch: current, showsCursor: false)
+                            theme: .dark, firstRow: 4,
+                            selection: Selection(anchorRow: 4, anchorColumn: 2, headRow: 4, headColumn: 2),
+                            matches: row4 + [row5], currentMatch: current, showsCursor: false)
     }
     // Each cell's paper and its glyph's ink, by column.
     func paints(_ quads: [Quad]?) -> [Int: [UInt32]] {
         Dictionary(grouping: (quads ?? []).filter { $0.material != Material.solid || $0.height > 4 },
                    by: { quad in (0..<6).last { metrics.x($0) <= quad.x }! }).mapValues { $0.map(\.paint) }
     }
-    let first = drawing(current: row1)
+    let first = drawing(current: row5)
     let black = Terminal.RGB(red: 0, green: 0, blue: 0), white = Terminal.RGB(red: 255, green: 255, blue: 255)
     // The dark theme's yellow, and it mixed 35% over the background, each with the ink that reads on it.
     #expect(Array(first.colors?[262...265] ?? []) == [.init(red: 0x60, green: 0x53, blue: 0x2f), white,
@@ -107,8 +109,8 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
                                             3: [Paint.match, Paint.match + 1]])
     #expect(paints(first.rows[1].quads) == [0: [Paint.currentMatch, Paint.currentMatch + 1],
                                             1: [Paint.currentMatch, Paint.currentMatch + 1], 2: [Paint.foreground], 3: [Paint.foreground]])
-    #expect(drawing(current: row1).rowsBuilt == 0)
-    #expect(drawing(current: row0[0]).rowsBuilt == 2)
+    #expect(drawing(current: row5).rowsBuilt == 0)
+    #expect(drawing(current: row4[0]).rowsBuilt == 2)
 }
 
 @Test func rowsWithTheSameCellsAndMarksShareOneId() {

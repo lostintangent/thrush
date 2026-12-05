@@ -13,7 +13,7 @@ What the person sees, grouped by who causes the change.
 | Scenario | What the person sees |
 | --- | --- |
 | Opening find | ⌘F on the Mac shows the find bar at the canvas's top trailing corner, with the last query selected. On iPhone, ⌘F on a hardware keyboard or Find in the view's edit menu shows the find navigator above the keyboard. On the web, the app's own control opens its bar. Nothing on the canvas moves, and the grid keeps its size. |
-| Typing a query | Every match on the canvas is highlighted as each letter lands, and the count reads, say, "1 of 12". The current match starts at the newest match the person can see, or the nearest one above it, so at the latest the search starts from the bottom of the screen and goes up. While a longer query still matches the current match's text, it stays current. |
+| Typing a query | Every match on the canvas is highlighted as each letter lands, and the count reads, say, "1 of 12". The current match starts at the newest match the person can see, or the nearest one above it, so at the latest find starts from the bottom of the screen and goes up. While a longer query still matches the current match's text, it stays current. |
 | Next and previous | Next goes to the next older match, up the screen, and previous to the newer one, down. Both wrap around at the ends. On the Mac, Return and ⌘G go to the next match, ⇧Return and ⌘⇧G to the previous, and the up and down arrows go up and down. On iPhone, the navigator's arrows go up and down too, and the keyboard's Search key lowers the keyboard, as it does in Safari. |
 | A match off the canvas | The view jumps so the match's first row sits in the middle of what the canvas shows, or as close as history allows. A match the person can already see moves nothing. |
 | Match Case | Off by default, so "error" finds "Error" and "ERROR". The search field's menu turns it on, on the Mac and on iPhone. |
@@ -37,7 +37,7 @@ What the person sees, grouped by who causes the change.
 | A long line that wraps | A match that crosses a soft wrap is one match, highlighted on both rows. A hard line break ends a line. |
 | Wide characters and emoji | A match covers whole cells, so "漢字" highlights both wide cells, and an emoji matches the cells it takes. |
 | Concealed text | It matches as it copies, and its match draws without its glyphs, as its selection does. |
-| Entering or leaving a full-screen program | Find searches the screen that shows. The matches are found again on the new screen, and nothing is current until next or previous. |
+| Entering or leaving a full-screen program | Find reads the screen that shows. The matches are found again on the new screen, and nothing is current until next or previous. |
 | A reset | The same as switching screens. |
 | A replay after reconnecting | The matches are found again in the replayed screen and history. |
 
@@ -68,7 +68,7 @@ What the person sees, grouped by who causes the change.
 
 **Matches follow the text, and only find moves the view.** The matches are the query's places in the content as it is now, through output, eviction, reflow and replay. The view moves only when find reveals a current match the canvas doesn't show, never for output, which follows [scrolling's rule](scrolling.md#the-rule).
 
-## 3. Search
+## 3. Finding
 
 ### Reading a line
 
@@ -90,18 +90,18 @@ The scan reads each cell once, as a copy does, into the line's scalars, folding 
 
 [ThrushBench](../../Benchmarks/headless.md#finding) times it on the compiler output recording at 200 × 60 with 1,000 rows of history, about 212,000 cells, finding "unit" as a person types it, on an M1 Max under a one-minute load near 300, so the times are rough, and the instructions aren't:
 
-| Search | Matches | p50 | p95 | Instructions |
+| Workload | Matches | p50 | p95 | Instructions |
 | --- | ---: | ---: | ---: | ---: |
 | A keystroke, folding case | 2,114 | 0.92 ms | 1.00 ms | 12.8 million |
 | A keystroke, Match Case | 2,114 | 0.81 ms | 0.90 ms | 11.6 million |
 | A frame of output, find open | 2,114 | 94 µs | 102 µs | 1.19 million |
 | The same frame, find closed | | 48 µs | 51 µs | |
 
-A keystroke searches everything and draws the frame. ThrushCore built for WebAssembly runs at 65 to 89% of native speed, as [the comparison](../../Benchmarks/comparison.md) shows, so a browser searches all of history in about 1.5 ms. A search only runs when the query changes, so typing a query costs one search a keystroke.
+A keystroke scans everything and draws the frame. ThrushCore built for WebAssembly runs at 65 to 89% of native speed, as [the comparison](../../Benchmarks/comparison.md) shows, so a browser scans all of history in about 1.5 ms. The whole scan runs only when the query changes, so typing a query costs one scan a keystroke.
 
 ## 4. Matches follow the content
 
-The matches are kept sorted, each as the selection ending find would make, from the cell where it starts to the cell where it ends. That's four integers, 16 bytes in the browser and 32 natively. Rows count from the oldest line history keeps, as the selection's do. There's no cap. Searching that build log for "e" keeps 12,277 matches in 196 KB in the browser, and a query that matched each of its 212,000 cells would keep 3.4 MB.
+The matches are kept sorted, each as the selection ending find would make, from the cell where it starts to the cell where it ends. That's four integers, 16 bytes in the browser and 32 natively. Rows count from the oldest line history keeps, as the selection's do. There's no cap. Finding "e" in that build log keeps 12,277 matches in 196 KB in the browser, and a query that matched each of its 212,000 cells would keep 3.4 MB.
 
 When the viewport takes a new snapshot, it updates the matches from what can have changed. A program can't change a row once it's in history, only push rows into it and evict them. So with the same grid size and screen, and no reset:
 
@@ -109,9 +109,9 @@ When the viewport takes a new snapshot, it updates the matches from what can hav
 2. Matches that end before the old screen's first row stay, because their text hasn't changed.
 3. The rest go, and the scan runs again from the old screen's first row to the end. It starts earlier by twice as many columns as the query has scalars, the most a match can span, so it finds a match that crosses into the old screen. It never starts before the end of the last match kept, or before the start of the line that holds the old screen's first row.
 
-That finds exactly what searching everything again would. A whole search would find the kept matches again, since their text hasn't changed, and resume after the last of them. Between there and where the scan starts, any match would lie wholly in unchanged text, where the last search would have found and kept it, so there's none. The one exception is a line whose first rows were evicted, which keeps the matches it had, where a whole search would read it from its first remaining row. So the update costs a search of the screen and the rows that scrolled into history since the last frame, about 49 µs a frame with the 200 × 60 screen. A frame whose snapshot hasn't changed costs nothing.
+That finds exactly what scanning everything again would. A whole scan would find the kept matches again, since their text hasn't changed, and resume after the last of them. Between there and where the scan starts, any match would lie wholly in unchanged text, where the last scan would have found and kept it, so there's none. The one exception is a line whose first rows were evicted, which keeps the matches it had, where a whole scan would read it from its first remaining row. So the update costs a scan of the screen and the rows that scrolled into history since the last frame, about 49 µs a frame with the 200 × 60 screen. A frame whose snapshot hasn't changed costs nothing.
 
-A new query or Match Case, a resize, a switch of screens, a reset or a replay searches the whole content again. Through a resize or a replay, the current match follows its text the way the selection does, through the same mapping of lines. A switch or a reset leaves nothing current.
+A new query or Match Case, a resize, a switch of screens, a reset or a replay scans the whole content again. Through a resize or a replay, the current match follows its text the way the selection does, through the same mapping of lines. A switch or a reset leaves nothing current.
 
 The current match is kept as its place in the content, so the update moves it like any match. When the text there no longer matches, nothing is current, and the place stays so next and previous continue from it. When its row is evicted, the place goes with it, and find starts again from what the canvas shows, as it does with a new query.
 
@@ -119,7 +119,7 @@ The current match is kept as its place in the content, so the update moves it li
 
 ### Next goes up
 
-Output grows down and a person reads back up from the prompt, so matches are numbered from the newest, and next goes older, up the screen. ⌘G and Return go to the next match, as they do in iTerm2 and Ghostty, which both search up from the bottom. The arrows are spatial: up goes to the next match, down to the previous.
+Output grows down and a person reads back up from the prompt, so matches are numbered from the newest, and next goes older, up the screen. ⌘G and Return go to the next match, as they do in iTerm2 and Ghostty, which both go up from the bottom. The arrows are spatial: up goes to the next match, down to the previous.
 
 The alternative is document order, where next goes down, as in a browser, xterm.js's search addon and VS Code's terminal. VS Code binds Enter to previous so it goes up anyway, which shows how a terminal is read. A web app that ports a bar from xterm.js swaps its arrows.
 
@@ -195,7 +195,7 @@ A find bar made of AppKit's own controls floats at the canvas's top trailing cor
 
 AppKit's own find bar, `NSTextFinder`, doesn't fit a terminal drawn with Metal:
 
-- It searches a string the view hands it, so the Mac would find different matches, in a different order, from the web and iPhone, and history would be copied into a string on every change.
+- It finds text in a string the view hands it, so the Mac would find different matches, in a different order, from the web and iPhone, and history would be copied into a string on every change.
 - It draws its highlights and the current match's indicator itself, in overlay views that ask the view to draw the found characters, where Metal draws everything else.
 - Its bar takes room above the content in a scroll view, which would resize the grid and send the program a resize each time find opens or closes, unless the view hosted the bar itself.
 
@@ -226,13 +226,13 @@ The core keeps everything about find except the matching itself: reading lines, 
 Two workloads land with find, on the compiler output recording, `shell-log`, played at 200 × 60 until history holds 1,000 rows. The recording holds no "error", so they find "unit", which each compile line holds twice. [The headless benchmark](../../Benchmarks/headless.md#finding) gives their numbers.
 
 - **Typing** types "u", "un", "uni" and "unit", finding next after each letter and drawing the frame, with and without Match Case. It reports each keystroke's p50 and p95, and the number of matches, which must equal what a copy of the content holds. The budget is 2 ms a keystroke on the reference Mac.
-- **Output streams** plays the recording's lines into full history with find open on "unit", one frame a line, and reports each frame's update and drawing beside the same frames with find closed. The matches after every line must equal a new search's. The budget is 100 µs a frame above find closed.
+- **Output streams** plays the recording's lines into full history with find open on "unit", one frame a line, and reports each frame's update and drawing beside the same frames with find closed. The matches after every line must equal a whole scan's. The budget is 100 µs a frame above find closed.
 
 ## 10. Page bytes
 
-Find adds 4,485 bytes to what a page that shows a terminal loads, gzipped as the check gzips: 4,314 in the view's module and 171 in its script. [R9](../plan.md#requirements-and-acceptance) counts @xterm/addon-search in the page's goal, since an xterm.js app loads it for find, and its ESM build at the pinned beta gzips to 4,549 bytes, so find costs less than the addon it replaces.
+Find adds 4,343 bytes to what a page that shows a terminal loads, gzipped as the check gzips: 4,178 in the view's module, 162 in its script and 3 in the session's module. [R9](../plan.md#requirements-and-acceptance) counts @xterm/addon-search in the page's goal, since an xterm.js app loads it for find, and its ESM build at the pinned beta gzips to 4,549 bytes, so find costs less than the addon it replaces.
 
-The folding table gzips to about 570 bytes on its own, and the rest is code. It stays small through a few helpers that the search, the update and the drawing share out of line, each marked where it lives.
+The folding table gzips to about 570 bytes on its own, and the rest is code. It stays small through a few helpers that the scan, the update and the drawing share out of line, each marked where it lives.
 
 ## 11. Code
 
@@ -242,4 +242,4 @@ The folding table gzips to about 570 bytes on its own, and the rest is code. It 
 - `RowBuilder.swift` and `TerminalTheme.swift` draw matches and add the four colors.
 - The views call the viewport. Nothing in the terminal, the screen, the parser or replay changes.
 
-Unit tests in ThrushCore prove the search over soft wraps, wide cells, clusters and folding, the update through output, eviction, clearing history, a switch of screens, a reset and a resize, the order, the start and wrapping, the reveal, and the drawing's precedence and row keys. Each expectation is written from the text the test writes, not from Thrush. The offscreen pixel tests draw one frame with matches, so Metal and WebGL agree on their colors. The browser check and the Mac's and iPhone's end-to-end smoke tests each add find's happy path: open, type, next, end.
+Unit tests in ThrushCore prove the scan over soft wraps, wide cells, clusters and folding, the update through output, eviction, clearing history, a switch of screens, a reset and a resize, the order, the start and wrapping, the reveal, and the drawing's precedence and row keys. Each expectation is written from the text the test writes, not from Thrush. The offscreen pixel tests draw one frame with matches, so Metal and WebGL agree on their colors. The browser check and the Mac's and iPhone's end-to-end smoke tests each add find's happy path: open, type, next, end.

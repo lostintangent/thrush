@@ -31,13 +31,15 @@ extension Viewport {
         (query, matches, currentMatchStart) = ([], [], nil)
     }
 
-    package mutating func find(_ text: String, matchCase: Bool, older: Bool, barHeight: Int = 0) {
+    /// Finds `text` and makes the match one older or one newer current, as ``findNext(_:matchCase:barHeight:)``
+    /// describes.
+    private mutating func find(_ text: String, matchCase: Bool, older: Bool, barHeight: Int) {
         var query: [UInt32] = []
         Self.appendScalars(of: text, foldingCase: !matchCase, to: &query)
         let isNew = query != self.query || matchCase != matchesCase
         if isNew {
             (self.query, matchesCase) = (query, matchCase)
-            searchAgain()
+            findMatches()
         }
         guard !matches.isEmpty else { return }
         // The matches that start at or before the current match's start, or the end of the last row shown.
@@ -52,9 +54,10 @@ extension Viewport {
         reveal(matches[index].anchorRow...matches[index].headRow, barHeight: barHeight)
     }
 
-    /// Searches the whole content again. Out of line, so the changes that search again share one copy.
+    /// Finds the query's matches in the whole content again. Out of line, so the changes that find them all again
+    /// share one copy.
     @inline(never)
-    mutating func searchAgain() {
+    mutating func findMatches() {
         matches.removeAll()
         guard let source, !query.isEmpty else { return }
         source.appendMatches(of: query, foldingCase: !matchesCase, from: Cell(row: 0, column: 0), to: &matches)
@@ -62,7 +65,7 @@ extension Viewport {
 
     /// Updates the matches after output on the same grid and screen, from `old` and the rows evicted since. A row in
     /// history never changes, so the matches that end before the old screen's first row stay where they were, and
-    /// only the rest are searched again. That finds what searching everything would, except in a line that eviction
+    /// only the rest are found again. That finds what finding them all again would, except in a line that eviction
     /// cut, which keeps the matches it had.
     mutating func updateMatches(from old: Terminal.Snapshot, discarded: Int) {
         guard let source, !query.isEmpty else { return }
@@ -79,7 +82,7 @@ extension Viewport {
         while kept > 0, matches[kept - 1].headRow >= screen { kept -= 1 }
         while matches.count > kept { matches.removeLast() }
         // A match can cross into the old screen from as many columns before it as twice the query's scalars, when
-        // each is a wide character, so the search starts that far back along the line, or at its start.
+        // each is a wide character, so the scan starts that far back along the line, or at its start.
         // Each row a line wraps from gives it at least all its columns but one.
         var row = screen
         while row > 0, (screen - row) * (source.size.columns - 1) < 2 * query.count,
@@ -146,7 +149,7 @@ extension [Selection] {
 extension Terminal.Snapshot {
     /// Appends the matches of `query`'s scalars that start at or after `start`, reading each line from `start`'s
     /// row to the end of the content as a copy does. A blank cell reads as a space, a wide cell's second column adds
-    /// nothing and a cluster adds each of its scalars. A match starts and ends on cell boundaries, and the search
+    /// nothing and a cluster adds each of its scalars. A match starts and ends on cell boundaries, and the scan
     /// resumes after it, so matches never overlap.
     func appendMatches(of query: [UInt32], foldingCase: Bool, from start: Viewport.Cell,
                        to matches: inout [Selection]) {

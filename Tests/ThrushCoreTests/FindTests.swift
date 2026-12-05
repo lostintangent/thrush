@@ -105,7 +105,7 @@ private func fourErrors() -> Terminal {
     #expect(currentLine(viewport) == "error c")
     viewport.findNext("error d", matchCase: false)
     #expect(currentLine(viewport) == "error d")
-    // Match Case changed searches again from the same place, and previous with a new query starts at the same match.
+    // Changing Match Case finds again from the same place, and previous with a new query starts at the same match.
     viewport.findPrevious("ERROR", matchCase: false)
     #expect(currentLine(viewport) == "error d")
     viewport.findPrevious("ERROR", matchCase: true)
@@ -213,22 +213,4 @@ private func fourErrors() -> Terminal {
     // Nothing is current, so find starts again from the last row the canvas shows whole, row 5.
     viewport.findNext("error", matchCase: false)
     #expect(currentLine(viewport) == "error c")
-}
-
-@Test func theDrawingShowsTheMatchesOnTheCanvasAndTheCurrentOneApart() throws {
-    var viewport = mac(fourErrors())
-    viewport.findNext("error", matchCase: false)
-    viewport.findNext("error", matchCase: false)
-    viewport.scroll(by: 15)
-    // Rows 4 to 7 show, with the current match on the first and none on the others.
-    let shown = viewport.draw(width: 200, height: 40, theme: .dark)
-    let drawing = try #require(shown)
-    let papers = drawing.rows.flatMap { row in
-        (row.quads ?? []).filter { $0.material == Material.solid && $0.height == 10 }.map { ($0.y + row.top, $0.paint) }
-    }
-    #expect(papers.allSatisfy { $0 == (0, Paint.currentMatch) } && papers.count == 5)
-    viewport.scroll(by: 20)
-    let lower = viewport.draw(width: 200, height: 40, theme: .dark)
-    let below = try #require(lower)
-    #expect(below.rows.contains { $0.quads?.contains { $0.paint == Paint.match } == true })
 }
