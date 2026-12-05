@@ -347,10 +347,10 @@ export class TerminalView {
             this.#anchor,
         ];
         // The view takes its element's padding, and margins as wide lay it over that padding, so the padding shows the
-        // terminal and takes its clicks and scrolls.
+        // terminal and takes its clicks and scrolls. A flex container would shrink it until the margins are set.
         element.style.cssText =
-            "position: relative; box-sizing: content-box; width: 100%; height: 100%; padding: inherit; " +
-            "overflow: hidden; cursor: text";
+            "position: relative; box-sizing: content-box; flex-shrink: 0; width: 100%; height: 100%; " +
+            "padding: inherit; overflow: hidden; cursor: text";
         // The page's own scroller moves the view through history, and the canvas stays at its top. Its scroll bar
         // keeps its room while there's no history, so the grid doesn't change as history starts.
         scroller.style.cssText =

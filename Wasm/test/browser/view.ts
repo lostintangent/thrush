@@ -1,12 +1,12 @@
 // Checks the package's TerminalView in a page as an app uses it, along the paths a person takes. On a desktop, the view
-// fits its element and the grid the app resizes it to, and fits again as the element grows. It sends what a person
-// types, presses, pastes and composes, and typing draws nothing before the program's echo unless it lets go of a
-// selection or returns to the latest. A wheel scrolls its history until typing returns to the latest, a drag selects
-// and ⌘C copies, the app reads the selection and the latest lines, ⌘-click and a middle click hand a link to the app,
-// the app finds text in history, it's gone once the app disposes it, and its text carries the page's own ink. On a
-// touch screen, a tap focuses it and raises the key row with the grid above it, a Ctrl chord comes from the row, a tap
-// opens a link, and output that reaches the bottom stays above the row as the keyboard rises and the browser pans the
-// page.
+// fits its grid inside a flex container's padding from its first layout, keeps the grid the app resizes it to, and fits
+// again as the element grows. It sends what a person types, presses, pastes and composes, and typing draws nothing
+// before the program's echo unless it lets go of a selection or returns to the latest. A wheel scrolls its history
+// until typing returns to the latest, a drag selects and ⌘C copies, the app reads the selection and the latest lines,
+// ⌘-click and a middle click hand a link to the app, the app finds text in history, it's gone once the app disposes it,
+// and its text carries the page's own ink. On a touch screen, a tap focuses it and raises the key row with the grid
+// above it, a Ctrl chord comes from the row, a tap opens a link, and output that reaches the bottom stays above the row
+// as the keyboard rises and the browser pans the page.
 // The page serves a strict Content Security Policy, so every check runs under it. The core's tests prove what the
 // terminal answers, such as each key's encoding under a program's modes. The bytes each check expects come from the
 // xterm protocol.
@@ -130,17 +130,29 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             window.requestAnimationFrame = (callback) => ((window.drew = true), request(callback));
         });
 
-        // The terminal keeps its grid until the app resizes it, where the program's output takes the new one.
+        // The grid lies inside a flex container's padding from the view's first layout, so the view fits one grid.
+        await tab.evaluate(() => {
+            Object.assign(document.getElementById("first")!.style, { display: "flex", padding: "8px 12px 10px 8px" });
+        });
         await make();
+        await tab.waitForFunction(() => window.views.main!.fits.length > 0);
+        await settled();
+        const corner = await tab.evaluate(() => {
+            const element = document.getElementById("first")!.getBoundingClientRect(),
+                cell = document.querySelector("#first textarea")!.getBoundingClientRect();
+            return [cell.left - element.left, cell.top - element.top, window.views.main!.fits.length].map(Math.round);
+        });
+        expect("the grid's corner in a padded flex container, and the grids the view fits", corner, [8, 8, 1]);
+        // The terminal keeps its grid until the app resizes it, where the program's output takes the new one.
         const first = await fit();
         await write(size);
         expect("the grid before the app resizes it", await sent(), "\x1b[24;80R");
         await resize(first);
         await write(size);
         expect("the grid the view fits", await sent(), `\x1b[${first[1]};${first[0]}R`);
-        // The view pads the grid by 12 CSS pixels at each side and 10 above and below, so this doubles its room.
+        // The element's padding lies outside its size, so this doubles the grid's room.
         await tab.evaluate(() => {
-            Object.assign(document.getElementById("first")!.style, { width: "1256px", height: "780px" });
+            Object.assign(document.getElementById("first")!.style, { width: "1280px", height: "800px" });
         });
         const doubled = await fit();
         const twice = first.map((count, index) => doubled[index]! - count * 2);
