@@ -152,7 +152,8 @@ package struct RowBuilder {
     }
 
     /// The drawing of `snapshot` on a canvas `width` × `height` pixels, with every row, its cursor, selection,
-    /// find's matches and links `part` pixels above its place. `links` holds each row's found addresses and engaged
+    /// find's matches and links `part` pixels above its place. The rows of `selection`, `matches` and `currentMatch`
+    /// count from `firstRow`, the snapshot's first. `links` holds each row's found addresses and engaged
     /// link, which its cells' styles don't carry. `matches` are in order and include `currentMatch`. Each cell takes
     /// the first colors that cover it of the cursor, the selection, the current match, a match and its own. Unless
     /// `focused`, a block cursor outlines its cell and leaves the glyph's colors.
@@ -161,7 +162,7 @@ package struct RowBuilder {
     /// unless the view `reducesMotion`. With `blinksCursor`, a focused cursor blinks unless the program chose a
     /// steady one.
     package mutating func draw(_ snapshot: Terminal.Snapshot, width: Int, height: Int, metrics: GridMetrics,
-                               theme: TerminalTheme, part: Int = 0, selection: Selection? = nil,
+                               theme: TerminalTheme, part: Int = 0, firstRow: Int = 0, selection: Selection? = nil,
                                links: [RowLinks] = [], matches: [Selection] = [], currentMatch: Selection? = nil,
                                showsCursor: Bool = true, focused: Bool = true,
                                at time: Double = 0, blinksCursor: Bool = false, reducesMotion: Bool = false) -> Drawing {
@@ -189,18 +190,20 @@ package struct RowBuilder {
             marks.mark(at: column, inProgramLink: style.link != 0 && snapshot.link(for: style) != nil)
         }
         var next: [Key: Built] = [:]
-        var firstMatch = 0
+        // Matches don't overlap, so only the one before the first that starts in the drawn rows can reach into them.
+        let firstDrawn = Viewport.Cell(row: firstRow + drawn.lowerBound, column: 0)
+        var firstMatch = max(0, matches.count(startingBefore: firstDrawn) - 1)
         for y in drawn {
-            let row = snapshot.rows[y]
-            let range = selection?.columns(in: y, width: count)
+            let row = snapshot.rows[y], line = firstRow + y
+            let range = selection?.columns(in: line, width: count)
             let marks = links.indices.contains(y) ? links[y] : RowLinks()
-            while firstMatch < matches.count, matches[firstMatch].headRow < y { firstMatch += 1 }
+            while firstMatch < matches.count, matches[firstMatch].headRow < line { firstMatch += 1 }
             var found: [Range<Int>] = []
             for match in matches[firstMatch...] {
-                guard match.anchorRow <= y else { break }
-                if let columns = match.columns(in: y, width: count) { found.append(columns) }
+                guard match.anchorRow <= line else { break }
+                if let columns = match.columns(in: line, width: count) { found.append(columns) }
             }
-            let current = currentMatch?.columns(in: y, width: count)
+            let current = currentMatch?.columns(in: line, width: count)
             let key = Key(generation: row.generation, columns: count, selection: range, links: marks, matches: found,
                           currentMatch: current)
             let top = metrics.y(y) - Float(part)

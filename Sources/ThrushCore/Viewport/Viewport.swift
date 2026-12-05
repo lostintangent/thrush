@@ -118,6 +118,7 @@ package struct Viewport {
     package var top: Int { historyCount - offset }
     /// How many rows the drawing takes from its first: each that crosses the canvas less its padding.
     var reach: Int { metrics?.rows(part: part, height: height).upperBound ?? 0 }
+    @inline(never)
     private func rows(fitting height: Int) -> Int { metrics?.rows(fitting: height) ?? 1 }
 
     /// Where a scroll can move the position: the content down to the latest, or while the program takes
@@ -233,7 +234,8 @@ package struct Viewport {
         }
         // Serialized replay has its own history indexes. Identify surviving rows by their logical text.
         let holds = holdsPlace
-        guard let old = source, old.isAlternate == next.isAlternate, holds || selection != nil || currentMatchStart != nil
+        guard let old = source, old.isAlternate == next.isAlternate,
+              holds || selection != nil || currentMatchStart != nil
         else { return switchScreen(to: next) }
 
         let before = Lines(old), after = Lines(next, numberedLike: before)
@@ -323,27 +325,23 @@ package struct Viewport {
     /// and puts the first of them in the middle of that band at once, as far as the content goes. The alternate
     /// screen has no history to scroll through.
     mutating func reveal(_ rows: ClosedRange<Int>, barHeight: Int) {
-        guard let metrics, source?.isAlternate == false else { return }
-        let band = shownBand(barHeight: barHeight)
-        func top(_ row: Int) -> Int { Int(metrics.y(row)) - position }
-        guard top(rows.lowerBound) < band.lowerBound || top(rows.upperBound) + rowHeight > band.upperBound else { return }
+        guard let band = shownBand(barHeight: barHeight), source?.isAlternate == false,
+              rows.lowerBound * rowHeight < band.top || (rows.upperBound + 1) * rowHeight > band.bottom
+        else { return }
         (isScrolling, passes) = (false, false)
-        let middle = (band.lowerBound + band.upperBound) / 2
-        position = clamp(Int(metrics.y(rows.lowerBound)) + rowHeight / 2 - middle, to: range(programTakesScrolling: false))
-        settle(holdingPlace: !isAtLatest)
+        position = resting(at: position + rows.lowerBound * rowHeight + rowHeight / 2 - (band.top + band.bottom) / 2)
+        holdRowsAround()
     }
 
     /// The last row that shows whole above the inset, where find starts with nothing current.
-    var lastShownRow: Int {
-        guard let metrics, let source else { return 0 }
-        let row = (shownBand(barHeight: 0).upperBound + position - Int(metrics.y(0))) / rowHeight - 1
-        return min(max(0, row), source.count - 1)
-    }
+    var lastShownRow: Int { lineAtTop.row + rows(fitting: height - inset) - 1 }
 
-    /// The pixels of the canvas that show rows, between its top `barHeight` pixels and the inset.
-    private func shownBand(barHeight: Int) -> Range<Int> {
-        let clip = metrics?.clip(height: height - inset) ?? 0..<height
-        return max(clip.lowerBound, barHeight)..<max(clip.upperBound, barHeight)
+    /// The content's pixels that show between the canvas's top `barHeight` pixels and the inset, where row `r` takes
+    /// those from `r` × ``rowHeight`` up to the next row's, or nil before a layout.
+    private func shownBand(barHeight: Int) -> (top: Int, bottom: Int)? {
+        guard let clip = metrics?.clip(height: height - inset) else { return nil }
+        return (position + max(0, barHeight - clip.lowerBound),
+                position + max(clip.upperBound, barHeight) - clip.lowerBound)
     }
 
     // MARK: Rules

@@ -23,27 +23,36 @@ while let line = readLine() {
     runs.append((from, 1, 1, offset))
 }
 
-func hex(_ word: UInt32) -> String {
-    let digits = String(word, radix: 16, uppercase: true)
-    return "0x" + String(repeating: "0", count: max(0, 8 - digits.count)) + digits
+func hex(_ byte: UInt8) -> String {
+    let digits = String(byte, radix: 16, uppercase: true)
+    return "0x" + String(repeating: "0", count: 2 - digits.count) + digits
 }
 
-var words: [UInt32] = []
+// Seven bits to a byte, highest first, with the high bit set when more follow.
+func bytes(of number: UInt32, last: Bool = true) -> [UInt8] {
+    let byte = UInt8(number & 127) | (last ? 0 : 128)
+    return number < 128 ? [byte] : bytes(of: number >> 7, last: false) + [byte]
+}
+
+var stream: [UInt8] = [], previous: UInt32 = 0
 for run in runs {
-    precondition(run.count < 128 && run.first < 1 << 21)
-    words += [run.first << 8 | run.count << 1 | (run.stride - 1), UInt32(bitPattern: run.offset)]
+    let offset = UInt32(bitPattern: run.offset << 1 ^ run.offset >> 31)
+    stream += bytes(of: run.first - previous) + bytes(of: run.count << 1 | (run.stride - 1)) + bytes(of: offset)
+    previous = run.first
 }
 
 print("""
 // Unicode \(version)'s simple case folding past ASCII, which find matches without case by.
 // Regenerate with curl -s https://www.unicode.org/Public/\(version)/ucd/CaseFolding.txt | swift scripts/generate-case-folding.swift > Sources/ThrushCore/Viewport/CaseFolding.swift
 extension Viewport {
-    /// Two words for each run of scalars that fold by the same offset: the run's first scalar shifted left by 8, with
-    /// its length shifted left by 1 and 1 when its scalars are two apart, then the offset.
-    static let foldRuns: [UInt32] = [
+    /// Three numbers for each run of scalars that fold by the same offset: how far its first scalar is past the
+    /// first scalar of the run before it, its length shifted left by 1 with 1 when its scalars are two apart, and
+    /// its offset shifted left by 1 with every bit flipped when it's negative. Each takes seven bits to a byte,
+    /// highest first, with the high bit set when more follow, so the table is under a third the size of its words.
+    static let foldRunBytes: [UInt8] = [
 """)
-for start in stride(from: 0, to: words.count, by: 8) {
-    print("        " + words[start..<min(start + 8, words.count)].map(hex).joined(separator: ", ") + ",")
+for start in stride(from: 0, to: stream.count, by: 16) {
+    print("        " + stream[start..<min(start + 16, stream.count)].map(hex).joined(separator: ", ") + ",")
 }
 print("""
     ]

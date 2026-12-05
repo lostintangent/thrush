@@ -104,8 +104,12 @@ package extension Terminal.RGB {
     /// Black or white, whichever contrasts more with this color, for text drawn on it.
     var ink: Terminal.RGB { isDark ? .init(red: 255, green: 255, blue: 255) : .init(red: 0, green: 0, blue: 0) }
 
-    /// Whether white text contrasts more than black on this color.
-    var isDark: Bool { contrast(with: .init(red: 255, green: 255, blue: 255)) > contrast(with: .init(red: 0, green: 0, blue: 0)) }
+    /// Whether white text contrasts more than black on this color. Out of line, so the inks share one copy.
+    var isDark: Bool {
+        @inline(never) get {
+            contrast(with: .init(red: 255, green: 255, blue: 255)) > contrast(with: .init(red: 0, green: 0, blue: 0))
+        }
+    }
 }
 
 /// Each 8-bit sRGB component's linear value, `c / 12.92` up to 0.04045 and `((c + 0.055) / 1.055)^2.4` above,
