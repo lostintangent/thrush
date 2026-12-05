@@ -77,11 +77,12 @@ private func write(_ text: String, to terminal: inout Terminal) {
     #expect(terminal.text(inRow: 0).isEmpty)
 }
 
-@Test func aResetKeepsTheWorkingDirectoryAndProgressAndANewShellStartsWithout() {
+@Test func aResetKeepsTheWorkingDirectoryButEndsTheProgressAndANewShellStartsWithout() {
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
     write("\(esc)]7;file://mac/Users/me\u{07}\(esc)]9;4;3\u{07}\(esc)c", to: &terminal)
     #expect(terminal.workingDirectory == "file://mac/Users/me")
-    #expect(terminal.progress == .init(state: .indeterminate, percent: 0))
+    #expect(terminal.progress == nil)
+    write("\(esc)]9;4;1;40\u{07}", to: &terminal)
     terminal.startNewShell(at: terminal.size)
     #expect(terminal.workingDirectory.isEmpty && terminal.progress == nil)
 }

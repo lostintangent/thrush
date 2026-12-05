@@ -686,11 +686,13 @@ public struct Terminal: Sendable {
         screen.saved = SavedCursor()
     }
 
-    /// RIS also resets mouse reporting and starts both screens over, without history. It keeps the title, working
-    /// directory and progress, and the colors, including those the program set.
+    /// RIS also resets mouse reporting and starts both screens over, without history. It keeps the title, the
+    /// working directory and the colors, including those the program set, which are all still true. It ends the
+    /// progress, since a program that resets has stopped the task, and one still working sends it again.
     private mutating func fullReset() {
         resetModes()
         screen.reset()
+        progress = nil
     }
 
     /// Both resets return the modes, the pen and the character sets to their defaults. LNM and the blink

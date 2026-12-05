@@ -172,7 +172,7 @@ export interface TerminalViewOptions {
     onWorkingDirectory?(url: string): void;
     /**
      * Receives how far a program says a long task has come whenever it changes, such as cargo's build, or undefined
-     * once the program removes it. A program that exits can leave it in place.
+     * once the program removes it or resets the terminal. A program that exits can leave it in place.
      */
     onProgress?(progress: TerminalProgress | undefined): void;
     /** The view's colors. Without them, it follows the system's dark or light appearance with `TerminalTheme`'s. */

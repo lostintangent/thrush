@@ -18,8 +18,8 @@ import UIKit
     /// The directory the shell last reported it's in, a file URL whose host names the shell's computer. It's nil
     /// until the shell reports one, which fish does on its own and other shells do once they're set up to.
     public private(set) var workingDirectory: URL?
-    /// How far a program last said a long task has come, such as cargo's build. It's nil without one, and stays
-    /// as the program left it, even after the program exits.
+    /// How far a program last said a long task has come, such as cargo's build. It's nil without one or once the
+    /// terminal resets, and otherwise stays as the program left it, even after the program exits.
     public private(set) var progress: TerminalProgress?
     /// Whether the session can reach its shell, or has closed. A new session starts disconnected.
     public private(set) var status = Status.disconnected
