@@ -2,8 +2,8 @@ import CoreGraphics
 import ThrushCore
 
 extension TerminalMetalView {
-    /// Finds `query` and makes the next match current, one older, or else the previous, one newer, then reveals it
-    /// below the canvas's top `barHeight` points, as ``Viewport/findNext(_:matchCase:barHeight:)`` does.
+    /// Finds `query` and makes the next match current, or else the previous, then reveals it below the canvas's top
+    /// `barHeight` points, as ``Viewport/findNext(_:matchCase:barHeight:)`` does.
     func find(_ query: String, matchCase: Bool, next: Bool, barHeight: CGFloat = 0) {
         let pixels = Int((barHeight * (metrics?.scale ?? 1)).rounded(.up))
         updateViewport {

@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 
 /// Finds in the log test's history with real keys in the packaged Mac end-to-end test app. ⌘F opens the find bar
-/// with its field holding the keyboard, typing reveals the newest match up in history, Return goes to an older one,
+/// with its field holding the keyboard, typing reveals the newest match up in history, Return goes up to the next,
 /// and Esc ends find with that match selected and the keyboard back in the terminal, so ⌘C copies the match.
 @MainActor final class MacFindTests: XCTestCase {
     private static let query = "unit-042"

@@ -686,7 +686,7 @@ func appKitTouchOnTheTrackpadPresentsOneFrame() async throws {
     #expect(host.input.accessibilityChildren()?.contains { ($0 as AnyObject) === element } == true)
 }
 
-/// ⌘F opens find with the field holding the keyboard, typing finds the newest match, Return goes up to older ones,
+/// ⌘F opens find with the field holding the keyboard, typing finds the newest match, Return goes up to the next,
 /// and Esc ends find with the match selected and the keyboard back in the terminal.
 @MainActor
 @Test func appKitFindGoesUpThroughHistoryAndEndsOnTheMatch() throws {

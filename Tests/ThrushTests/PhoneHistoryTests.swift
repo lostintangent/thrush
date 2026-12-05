@@ -538,7 +538,7 @@ private final class PointGesture: UIHoverGestureRecognizer {
 }
 
 /// Each letter typed in the find navigator finds from the newest match without stepping, the navigator's up arrow
-/// goes up to older matches, and output keeps the count right. Ending find selects the current match quietly and
+/// goes up to the next match, and output keeps the count right. Ending find selects the current match quietly and
 /// gives the terminal back the keyboard the navigator's field had.
 @MainActor
 @Test func phoneFindNavigatorFindsAsThePersonTypesAndGoesUpTheScreen() throws {
@@ -560,7 +560,7 @@ private final class PointGesture: UIHoverGestureRecognizer {
     #expect(session.resultCount == 2 && session.highlightedResultIndex == 0 && view.viewport.isAtLatest)
     session.highlightNextResult(in: .backward)
     #expect(session.highlightedResultIndex == 1 && !view.viewport.isAtLatest)
-    // Presenting the navigator again searches for the same query, which keeps the current match.
+    // Presenting the navigator again enters the same query, which keeps the current match.
     session.performSearch(query: "error", options: nil)
     session.highlightNextResult(in: .forward)
     #expect(session.highlightedResultIndex == 1)

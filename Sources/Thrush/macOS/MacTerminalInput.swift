@@ -17,7 +17,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private let latest = MacLatestControl()
     private let findBar = MacFindBar()
     /// The query and Match Case the viewport last found, until find ends.
-    private var searched: (query: String, matchesCase: Bool)?
+    private var found: (query: String, matchesCase: Bool)?
     /// Where find shares its query with Safari, Xcode and the other apps that find.
     var findPasteboard = NSPasteboard(name: .find)
     private var scrollExtent = CGSize.zero
@@ -66,7 +66,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             latest.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
         ])
         findBar.isHidden = true
-        findBar.onChange = { [weak self] in self?.search() }
+        findBar.onChange = { [weak self] in self?.findQuery() }
         findBar.onStep = { [weak self] in self?.step(next: $0) }
         findBar.onDone = { [weak self] in self?.endFind() }
         findBar.onCommandKey = { [weak self] in self?.findKey($0) ?? false }
@@ -405,7 +405,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         }
     }
 
-    /// The older Find menu's items, whose tags number the same actions.
+    /// The Find menu items from before `NSTextFinder`, whose tags number the same actions.
     @objc func performFindPanelAction(_ sender: Any?) { performTextFinderAction(sender) }
 
     /// ⌘F, ⌘G, ⌘⇧G and ⌘E, when no menu item claims them.
@@ -447,7 +447,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             guard let text = metalView.selectedText, !text.isEmpty else { return }
             findBar.query = text
             share(text)
-            if !findBar.isHidden { search() }
+            if !findBar.isHidden { findQuery() }
         case .hideFindInterface: endFind()
         default: break
         }
@@ -465,20 +465,20 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
 
     /// Finds the query as it changes, from where the person is looking.
-    private func search() {
+    private func findQuery() {
         let query = (findBar.query, findBar.matchesCase)
         // The field sends its action again as it ends editing, after find ends.
-        guard !findBar.isHidden, searched.map({ $0 != query }) ?? true else { return }
-        searched = query
+        guard !findBar.isHidden, found.map({ $0 != query }) ?? true else { return }
+        found = query
         metalView.find(query.0, matchCase: query.1, next: true, barHeight: findBar.frame.maxY)
         showMatches()
         if !query.0.isEmpty { metalView.announce(findBar.status) }
     }
 
-    /// Goes to the next match, older, or the previous one, newer.
+    /// Goes to the next match or the previous one.
     private func step(next: Bool) {
         guard !findBar.query.isEmpty else { return }
-        searched = (findBar.query, findBar.matchesCase)
+        found = (findBar.query, findBar.matchesCase)
         metalView.find(findBar.query, matchCase: findBar.matchesCase, next: next, barHeight: findBar.frame.maxY)
         share(findBar.query)
         showMatches()
@@ -488,11 +488,11 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// Ends find: the current match becomes the selection, and the terminal takes the keyboard back.
     private func endFind() {
         guard !findBar.isHidden else { return }
-        if searched != nil {
+        if found != nil {
             metalView.endFind()
             selectionDidChange()
         }
-        searched = nil
+        found = nil
         share(findBar.query)
         findBar.isHidden = true
         window?.makeFirstResponder(self)
@@ -500,7 +500,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     private func showMatches() {
         findBar.apply(metalView.resolvedTheme)
-        findBar.status = searched.map { metalView.matchStatus(query: $0.query) } ?? ""
+        findBar.status = found.map { metalView.matchStatus(query: $0.query) } ?? ""
     }
 
     /// Puts the query on the find pasteboard, where Safari and Xcode find it.

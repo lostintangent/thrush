@@ -8,7 +8,7 @@ import ThrushCore
 final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
     /// The query or Match Case changed.
     var onChange: (() -> Void)?
-    /// The person asked for the next match, older, or else the previous one.
+    /// The person asked for the next match, or else the previous one.
     var onStep: ((_ next: Bool) -> Void)?
     var onDone: (() -> Void)?
     /// A ⌘ key the field editor got because no menu item claimed it. Returns whether find took it.
