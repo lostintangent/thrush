@@ -27,13 +27,13 @@ At `Copy soft-wrapped compiler path`, xterm selected from absolute buffer row 3,
 | `Vim first live output after replay` | Apply Vim’s response to `:wq` after the replay |
 | `Returned to shell` | Read the eight default-colored cells of the original `thrush$ ` prompt. The cursor follows the trailing space. |
 
-The wide and iPhone replays are part of their recordings. A PTY server's scrollback serializer produced the wide one, from the reviewed source `scrollback.ts` with SHA-256 `f524554edbd7c721e42fb22536fb3faa6556f132e4029e8b17ac804d9e226641`. Its reset before entering the alternate screen and absolute cursor placement add ten bytes to the serialized replay. On iPhone the restored frame is 1,011 bytes at 45 × 18. Thrush's own serializer produced it, the one `ThrushServer` sends a resuming client, and [ThrushCore's replay tests](../../../ThrushCoreTests/TerminalReplayTests.swift) check that the serializer restores every checkpoint of the iPhone recording. [Serializer](../../../../Sources/ThrushCore/Replay.swift) Through the reference, `vim-resume.mjs` checks that each replay restores Vim's exact screen and that the later live output lands as it does on the uninterrupted terminal. `--replay FILE` substitutes another server's serialized bytes.
+The wide and iPhone replays are part of their recordings. A PTY server's scrollback serializer produced the wide one. Thrush's own serializer, the one `ThrushServer` sends a resuming client, produced the iPhone one, and [ThrushCore's replay tests](../../../ThrushCoreTests/TerminalReplayTests.swift) check that it restores every checkpoint of the iPhone recording. [Serializer](../../../../Sources/ThrushCore/Replay.swift) Through the reference, `vim-resume.mjs` checks that each replay restores Vim's exact screen and that the later live output lands as it does on the uninterrupted terminal. `--replay FILE` substitutes another server's serialized bytes.
 
 ## Codex transcript
 
 The captured response came from OpenAI’s GPT-6.1-Sol through the installed Codex CLI. The recording includes the submitted prompt, the working indicator, a partial numbered answer, the twelfth answer, the earlier transcript page and the return to the shell. ThrushBench, CI and the end-to-end tests play these captured bytes and make no model request. The public trace replaces the resumable thread UUID with a sample of identical length, preserving every read boundary. [Codex capture procedure and checkpoints](codex-readme.md)
 
-Codex uses synchronized output while drawing its interface. The core continues parsing and answering queries in each batch. The screen snapshot carries the active batch identifier so the view can delay presentation until the reset or xterm’s one-second presentation timeout.
+Codex draws its interface in synchronized output. The terminal keeps parsing and answering queries, and the viewport holds what the view shows until the program ends the update or a second passes.
 
 ## Reproduction
 
@@ -63,4 +63,4 @@ bun Tests/Fixtures/reference/generate.mjs pointer-input
 
 ## iPhone recordings
 
-The phone recordings use real Vim, its server's serializer and the installed Codex CLI at the iPhone Duo's grids. The narrow Codex recording uses a localhost Responses endpoint that streams the existing published twelve-line answer into the CLI. The wide capture retains the original external provider response. Both recorded Codex sessions received white foreground and black background in their OSC 10 and 11 replies. [Handset recording procedure](phone/README.md)
+The phone recordings use real Vim, its server's serializer and the installed Codex CLI at the iPhone Duo's grids. The narrow Codex recording uses a localhost Responses endpoint that streams the wide recording's twelve-line answer into the CLI. The wide capture retains the original external provider response. Both recorded Codex sessions received white foreground and black background in their OSC 10 and 11 replies. [Handset recording procedure](phone/README.md)

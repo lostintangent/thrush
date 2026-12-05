@@ -45,7 +45,7 @@ To record a new local shell and Vim session, run `python3 Tests/Fixtures/referen
 
 Each version-1 JSON file contains its initial grid, ordered events, and two tables of reference cells and lines. An event can supply a grid size, base64 PTY output, semantic input with its expected wire bytes, replies, or a checkpoint. Apply a resize, consume the PTY output and compare any reply before inspecting the checkpoint. Key and paste events go to the encoder. The captured PTY supplies the echo. A nonempty `reply` in a capture is the exact automatic reply the live reference wrote to the PTY, with its own `replyOffsetMicroseconds`, and the generator checks the reply it regenerates against it. Each generated real recording records the SHA-256 of its capture file.
 
-The reference doesn't know the kitty keyboard protocol, so the generator follows each screen's keyboard flags itself. Where a program pushes them, as Codex does, a recording carries Thrush's answer to the flags query and the key reports Thrush sends, such as `CSI 116 ; 5 u` for Control-T. Captures that predate this sent the reference's bytes and never received an answer, so the checks against them leave both out.
+The reference doesn't know the kitty keyboard protocol, so the generator follows each screen's keyboard flags itself. Where a program pushes them, as Codex does, a recording carries Thrush's answer to the flags query and the key reports Thrush sends, such as `CSI 116 ; 5 u` for Control-T. When a capture's program never received that answer, the generator checks the capture's replies without it and its keys as the reference encodes them.
 
 `normalHistoryRowsBefore` and `historyRowsBefore` record the normal-buffer and active-buffer counts immediately before each resize.
 
