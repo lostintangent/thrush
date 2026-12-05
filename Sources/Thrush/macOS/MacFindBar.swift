@@ -13,7 +13,7 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
     var onDone: (() -> Void)?
     /// A ⌘ key the field editor got because no menu item claimed it. Returns whether find took it.
     var onCommandKey: ((NSEvent) -> Bool)?
-    let field: FindField
+    let field: Field
     private(set) var matchesCase = false
     private let glass = NSGlassEffectView()
     private let content: NSStackView
@@ -37,7 +37,7 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
     }
 
     init() {
-        let field = FindField()
+        let field = Field()
         self.field = field
         let next = Self.arrow("chevron.up", "Next Match")
         let previous = Self.arrow("chevron.down", "Previous Match")
@@ -56,7 +56,7 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
         field.sendsSearchStringImmediately = true
         field.placeholderString = "Find"
         field.setAccessibilityIdentifier("terminal.find.field")
-        field.editor.onCommandKey = { [weak self] in self?.onCommandKey?($0) ?? false }
+        (field.cell as! FieldCell).editor.onCommandKey = { [weak self] in self?.onCommandKey?($0) ?? false }
         let menu = NSMenu()
         menu.addItem(withTitle: "Match Case", action: #selector(toggleMatchCase), keyEquivalent: "").target = self
         field.searchMenuTemplate = menu
@@ -171,68 +171,69 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
     }
 }
 
-/// A search field that reads the count at its trailing end, before the clear button, as Safari's does.
-final class FindField: NSSearchField {
-    let count = NSTextField(labelWithString: "")
-    var editor: FindFieldEditor { (cell as! FindFieldCell).editor }
+extension MacFindBar {
+    /// A search field that reads the count at its trailing end, before the clear button, as Safari's does.
+    final class Field: NSSearchField {
+        let count = NSTextField(labelWithString: "")
 
-    init() {
-        super.init(frame: .zero)
-        count.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
-        count.textColor = .secondaryLabelColor
-        count.setAccessibilityElement(false)
-        addSubview(count)
-    }
-
-    required init?(coder: NSCoder) { nil }
-    override class var cellClass: AnyClass? { get { FindFieldCell.self } set {} }
-
-    override func layout() {
-        let cell = cell as! FindFieldCell
-        let size = count.intrinsicContentSize
-        cell.reserved = count.stringValue.isEmpty ? 0 : size.width + 4
-        super.layout()
-        let end = cell.cancelButtonRect(forBounds: bounds).minX
-        count.frame = NSRect(x: end - size.width - 2, y: (bounds.height - size.height) / 2, width: size.width,
-                             height: size.height)
-        currentEditor()?.frame = cell.searchTextRect(forBounds: bounds)
-    }
-
-    override func accessibilityValueDescription() -> String? { count.stringValue.isEmpty ? nil : count.stringValue }
-}
-
-final class FindFieldCell: NSSearchFieldCell {
-    let editor: FindFieldEditor = {
-        let editor = FindFieldEditor(frame: .zero)
-        editor.isFieldEditor = true
-        return editor
-    }()
-    /// The width the count takes from the end of the text.
-    var reserved: CGFloat = 0
-    override func fieldEditor(for controlView: NSView) -> NSTextView? { editor }
-
-    override func searchTextRect(forBounds rect: NSRect) -> NSRect {
-        var text = super.searchTextRect(forBounds: rect)
-        text.size.width = max(0, text.width - reserved)
-        return text
-    }
-}
-
-/// The field's own editor, which leaves the find menu's actions to the terminal behind it, so the app's Find Next
-/// finds in the terminal while the field has the keyboard.
-final class FindFieldEditor: NSTextView {
-    var onCommandKey: ((NSEvent) -> Bool)?
-
-    override func responds(to selector: Selector!) -> Bool {
-        if selector == #selector(performTextFinderAction(_:)) || selector == #selector(performFindPanelAction(_:)) {
-            return false
+        init() {
+            super.init(frame: .zero)
+            count.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+            count.textColor = .secondaryLabelColor
+            count.setAccessibilityElement(false)
+            addSubview(count)
         }
-        return super.responds(to: selector)
+
+        required init?(coder: NSCoder) { nil }
+        override class var cellClass: AnyClass? { get { FieldCell.self } set {} }
+
+        override func layout() {
+            let cell = cell as! FieldCell
+            let size = count.intrinsicContentSize
+            cell.reserved = count.stringValue.isEmpty ? 0 : size.width + 4
+            super.layout()
+            let end = cell.cancelButtonRect(forBounds: bounds).minX
+            count.frame = NSRect(x: end - size.width - 2, y: (bounds.height - size.height) / 2, width: size.width,
+                                 height: size.height)
+            currentEditor()?.frame = cell.searchTextRect(forBounds: bounds)
+        }
+
+        override func accessibilityValueDescription() -> String? { count.stringValue.isEmpty ? nil : count.stringValue }
     }
 
-    override func keyDown(with event: NSEvent) {
-        if event.modifierFlags.contains(.command), onCommandKey?(event) == true { return }
-        super.keyDown(with: event)
+    private final class FieldCell: NSSearchFieldCell {
+        let editor: FieldEditor = {
+            let editor = FieldEditor(frame: .zero)
+            editor.isFieldEditor = true
+            return editor
+        }()
+        /// The width the count takes from the end of the text.
+        var reserved: CGFloat = 0
+        override func fieldEditor(for controlView: NSView) -> NSTextView? { editor }
+
+        override func searchTextRect(forBounds rect: NSRect) -> NSRect {
+            var text = super.searchTextRect(forBounds: rect)
+            text.size.width = max(0, text.width - reserved)
+            return text
+        }
+    }
+
+    /// The field's own editor, which leaves the find menu's actions to the terminal behind it, so the app's Find Next
+    /// finds in the terminal while the field has the keyboard.
+    private final class FieldEditor: NSTextView {
+        var onCommandKey: ((NSEvent) -> Bool)?
+
+        override func responds(to selector: Selector!) -> Bool {
+            if selector == #selector(performTextFinderAction(_:)) || selector == #selector(performFindPanelAction(_:)) {
+                return false
+            }
+            return super.responds(to: selector)
+        }
+
+        override func keyDown(with event: NSEvent) {
+            if event.modifierFlags.contains(.command), onCommandKey?(event) == true { return }
+            super.keyDown(with: event)
+        }
     }
 }
 #endif

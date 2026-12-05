@@ -700,7 +700,7 @@ func appKitTouchOnTheTrackpadPresentsOneFrame() async throws {
     #expect(bar.isHidden)
 
     try host.key(3, characters: "f", flags: .command)
-    let editor = try #require(host.window.firstResponder as? FindFieldEditor)
+    let editor = try #require(host.window.firstResponder as? NSTextView)
     #expect(!bar.isHidden && bar.field.currentEditor() === editor)
     // The bar floats in the top trailing corner, clear of the scroller, and moves nothing until the person types.
     #expect(bar.frame.minY == 8 && host.input.bounds.maxX - bar.frame.maxX == 16)
@@ -746,7 +746,7 @@ func appKitTouchOnTheTrackpadPresentsOneFrame() async throws {
         return item
     }
     try host.key(3, characters: "f", flags: .command)
-    let editor = try #require(host.window.firstResponder as? FindFieldEditor)
+    let editor = try #require(host.window.firstResponder as? NSTextView)
     #expect(host.input.validateMenuItem(menu(.previousMatch)) && !host.input.validateMenuItem(menu(.replace)))
     #expect(editor.tryToPerform(#selector(NSResponder.performTextFinderAction(_:)), with: menu(.previousMatch)))
     #expect(bar.status == "3 of 3" && host.window.firstResponder === editor)
