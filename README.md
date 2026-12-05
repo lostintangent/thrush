@@ -144,6 +144,8 @@ const view = new TerminalView({
 
 For your own colors, edit a copy of `TerminalTheme.dark` or `.light`, such as `{ ...TerminalTheme.dark, background: "#1e1e1e" }`. The view draws outside the page's styles, so give it resolved colors, as `getComputedStyle` returns them, rather than a `var()`.
 
+A ⌘-click on a link opens it in a new tab, as a Control-click does off Apple's systems and a tap does on a touch screen. An app that opens links itself passes `onLink`, such as `onLink: (url, event) => openPane(url, event.shiftKey)`, which gets each link and its click in the new tab's place.
+
 On Apple's systems ⌘C and ⌘V copy and paste. Elsewhere Control-Shift-C and Control-Shift-V do, so Control-C and Control-V reach the program.
 
 An app that draws keys of its own on a touch screen passes `showsKeyRow: false`, and each of its keys calls `sendKey`, such as `view.sendKey({ key: "c", ctrlKey: true })`. The program gets what that key would type under the modes it set.

@@ -1,11 +1,12 @@
-// Checks the package's TerminalView in a page as an app uses it, along the paths a person takes. On a desktop, the
-// view fits its element and the grid the app resizes it to, and fits again as the element grows. It sends what a person
+// Checks the package's TerminalView in a page as an app uses it, along the paths a person takes. On a desktop, the view
+// fits its element and the grid the app resizes it to, and fits again as the element grows. It sends what a person
 // types, presses, pastes and composes, a wheel scrolls its history until typing returns to the latest, a drag selects
-// and ⌘C copies, ⌘-click opens a link, and it's gone once the app disposes it. On a touch screen, a tap focuses it and
-// raises the key row with the grid above it, a Ctrl chord comes from the row, a tap opens a link, and output that
-// reaches the bottom stays above the row as the keyboard rises and the browser pans the page. The page serves a strict
-// Content Security Policy, so every check runs under it. The core's tests prove what the terminal answers, such as
-// each key's encoding under a program's modes. The bytes each check expects come from the xterm protocol.
+// and ⌘C copies, ⌘-click and a middle click hand a link to the app, and it's gone once the app disposes it. On a touch
+// screen, a tap focuses it and raises the key row with the grid above it, a Ctrl chord comes from the row, a tap opens
+// a link, and output that reaches the bottom stays above the row as the keyboard rises and the browser pans the page.
+// The page serves a strict Content Security Policy, so every check runs under it. The core's tests prove what the
+// terminal answers, such as each key's encoding under a program's modes. The bytes each check expects come from the
+// xterm protocol.
 
 import type { Browser, Page } from "playwright-core";
 import type { TerminalView } from "../../src/index.ts";
@@ -18,7 +19,10 @@ declare global {
         views: Record<string, { view: TerminalView; sent: string[]; fits: [number, number][] }>;
         /** The text the last copy put on the clipboard. */
         copied: string;
-        /** What each click on the page's link would open, or "" where the view cancelled it. */
+        /**
+         * What each click on a link opens: how it was clicked and the link where the main view hands it to the app,
+         * then the link the browser would open, or "" where the view cancelled it.
+         */
         opens: string[];
     }
 }
@@ -40,7 +44,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         await tab.waitForFunction(() => window.TerminalView);
     };
     const expect = (what: string, actual: unknown, expected: unknown) => found.expect(what, actual, expected);
-    /** Makes the main view in #first, which tells the page each grid it fits. */
+    /** Makes the main view in #first, which tells the page each grid it fits and opens links itself. */
     const make = () =>
         tab.evaluate(() => {
             const decoder = new TextDecoder();
@@ -49,6 +53,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
                 element: document.getElementById("first")!,
                 onInput: (bytes) => record.sent.push(decoder.decode(bytes)),
                 onFit: (columns, rows) => record.fits.push([columns, rows]),
+                onLink: (url, event) => window.opens.push(`${event.metaKey ? "⌘" : "middle"} ${url}`),
                 blinksCursor: false,
             });
             window.views.main = { view, ...record };
@@ -180,23 +185,27 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         await tab.keyboard.type("x");
         expect("typing after a selection", await sent(), "x");
 
-        // ⌘-click opens the link under the pointer, and the program hears nothing of it.
+        // ⌘-click and a middle click hand the link under the pointer to the app in the browser's place, with how each
+        // was clicked, and the program hears nothing of them.
         await tab.evaluate(() => {
             window.opens = [];
-            document.addEventListener("click", (event) => {
-                if (!(event.target instanceof HTMLAnchorElement)) return;
-                window.opens.push(event.defaultPrevented ? "" : event.target.href);
-                event.preventDefault();
-            });
+            for (const type of ["click", "auxclick"]) {
+                document.addEventListener(type, (event) => {
+                    if (!(event.target instanceof HTMLAnchorElement)) return;
+                    window.opens.push(event.defaultPrevented ? "" : event.target.href);
+                    event.preventDefault();
+                });
+            }
         });
         await tab.mouse.move(...at(1.5, 10.5));
         await tab.keyboard.down("Meta");
         await tab.mouse.click(...at(1.5, 10.5));
         await tab.keyboard.up("Meta");
+        await tab.mouse.click(...at(1.5, 10.5), { button: "middle" });
         expect(
-            "⌘-clicking a link",
+            "⌘-clicking and middle-clicking a link",
             [await tab.evaluate(() => window.opens.splice(0)), await sent()],
-            [["https://example.com/a"], ""],
+            [["⌘ https://example.com/a", "", "middle https://example.com/a", ""], ""],
         );
 
         // A wheel scrolls history without the program, and typing returns to the latest.

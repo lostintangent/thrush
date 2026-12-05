@@ -162,6 +162,12 @@ export interface TerminalViewOptions {
      * the view has focus. It does by default. Without it, the grid fits above the keyboard itself.
      */
     showsKeyRow?: boolean;
+    /**
+     * Opens a link a person clicks or taps, in place of the browser opening it in a new tab. Receives the link and the
+     * click, whose button and modifiers say how it was clicked. A tap's click holds none. The browser's own menu over
+     * a link still opens it itself.
+     */
+    onLink?(url: string, event: MouseEvent): void;
 }
 
 /**
@@ -392,8 +398,10 @@ export class TerminalView {
         window.addEventListener("blur", () => this.#over && this.#pointer(4, new KeyboardEvent("keyup")), { signal });
         element.addEventListener("contextmenu", (event) => this.#menu(event), { signal });
         // A click opens the link only where the core's rule does, and a middle click unless the program takes it.
-        anchor.addEventListener("click", (event) => this.#opens || event.preventDefault(), { signal });
-        anchor.addEventListener("auxclick", (event) => this.#reported && event.preventDefault(), { signal });
+        anchor.addEventListener("click", (event) => this.#openLink(event, this.#opens), { signal });
+        anchor.addEventListener("auxclick", (event) => event.button === 1 && this.#openLink(event, !this.#reported), {
+            signal,
+        });
         element.addEventListener("wheel", (event) => this.#wheel(event), { signal });
         // A swipe goes to the program as a wheel does, and glides on once the finger lifts. A touch during the glide
         // stops it and joins its scroll. A swipe follows its first finger until a finger lifts.
@@ -1104,6 +1112,14 @@ export class TerminalView {
             width: `${width / scale}px`,
             height: `${height / scale}px`,
         });
+    }
+
+    /** Lets a click on the anchor open its link, through the app's onLink when it has one, or cancels it. */
+    #openLink(event: MouseEvent, opens: boolean) {
+        const onLink = this.#options.onLink;
+        if (opens && !onLink) return;
+        event.preventDefault();
+        if (opens) onLink!(this.#anchor.getAttribute("href")!, event);
     }
 
     /** Where a mouse event is on the canvas, in device pixels. */
