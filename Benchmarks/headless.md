@@ -4,7 +4,7 @@ Thrush sustained **1,595.59 MiB/s** at 80 × 24 and resized a grid with 1,000 hi
 
 ## Recorded Mac measurements
 
-Five consecutive Release runs used clean revision `a849ccd` on a 10-core Apple M1 Max with macOS 27.2.1 and Swift 6.4.2. The Mac was on AC power with low-power mode off. Thermal state stayed nominal. None of the five runs reported contention on the Mac, with one-minute load averages from 4.38 to 4.43. The timings measure elapsed time in the emulator at the listed grid sizes.
+The runner made five consecutive Release runs on a 10-core Apple M1 Max with macOS 27.2.1 and Swift 6.4.2. The Mac was on AC power with low-power mode off. Thermal state stayed nominal. None of the five runs reported contention on the Mac, with one-minute load averages from 4.38 to 4.43. The timings measure elapsed time in the emulator at the listed grid sizes.
 
 Run 3 had the median 80 × 24 ASCII throughput. The workload tables use that complete run. Across the five runs, throughput ranged from 1,580.33 to 1,642.47 MiB/s, a spread of 62.15 MiB/s (3.89% of the median).
 
@@ -49,13 +49,13 @@ Each recording first passes an independent reference check for cells, attributes
 | Swift source in Vim (`vim-swift-light`) | 7,428 | 7 | 327.27 | 29.750 |
 | Claude Code emoji (`claude-emoji`) | 22,021 | 7 | 199.61 | 132.166 |
 
-The `claude-emoji` row comes from `62e8feb`, the commit that added it, in one Release run on the Mac above with a one-minute load near 82, so its times are rough.
+The `claude-emoji` row comes from one Release run on the Mac above with a one-minute load near 82, so its times are rough.
 
 Receive throughput times `Terminal.write` alone over 25 samples and reports the median. Each sample plays the recording on enough fresh terminals to apply at least 8 KiB, so every sample spans tens of microseconds, far longer than the clock’s 42 ns tick. The clock stops while the terminals resize or change palette. Burst drain timing includes queue handling, parsing, input encoding, resizes and reply checks. The queue holds at most 16 events and 8 KiB of output at once. It drains in order and finishes empty on every pass. The report includes each recording’s peak byte rate and queue occupancy.
 
 ## Starting a new shell and preparing a replay
 
-The current runner also measures two session actions at 80 × 24. The previous shell prints 1,016 numbered lines, leaving 992 in history and 24 on screen. Starting a new shell moves lines 17 through 1,016 into history in order. Its first PTY read is the bracketed-paste enable and `thrush$ ` prompt from the recorded `shell-workflow`. After eight rows from this shell have entered history, preparing for replay retains exactly lines 25 through 1,016 from the previous shell. Each action must leave a blank grid and a visible cursor at row zero, column zero. Applying the recorded prompt must place the cursor in column eight and enable bracketed paste.
+The runner also measures two session actions at 80 × 24. The previous shell prints 1,016 numbered lines, leaving 992 in history and 24 on screen. Starting a new shell moves lines 17 through 1,016 into history in order. Its first PTY read is the bracketed-paste enable and `thrush$ ` prompt from the recorded `shell-workflow`. After eight rows from this shell have entered history, preparing for replay retains exactly lines 25 through 1,016 from the previous shell. Each action must leave a blank grid and a visible cursor at row zero, column zero. Applying the recorded prompt must place the cursor in column eight and enable bracketed paste.
 
 The table and generated JSON give p50 and p95 over 25 passes after one warmup. The timers cover only the two synchronous session calls. Preparing input, applying the prompt and checking every retained row happen outside the timers.
 
@@ -66,7 +66,7 @@ A reader who attaches, reconnects or falls behind gets a replay, the bytes that 
 - **links** prints 1,100 lines of `ls --hyperlink` listings and compiler diagnostics at 80 × 24 and 40 × 32, leaving 1,000 rows of history. Every file name and diagnostic links to its file without an id, so the replay writes an id for each one. Each diagnostic's link runs past the 80th column, so it wraps.
 - **shell-log** plays the compiler-output recording to its end and holds it to the reference's last checkpoint. Its final screen keeps 487 rows of history.
 
-Before any timing, a fresh terminal resumes from each replay and must match the live one, history included. The table and generated JSON give the replay's bytes, p50 and p95 over 25 passes, and the fewest instructions one pass retired. These come from `a915ff6` on the Mac above with a one-minute load near 590, so the times are rough, and the instructions aren't.
+Before any timing, a fresh terminal resumes from each replay and must match the live one, history included. The table and generated JSON give the replay's bytes, p50 and p95 over 25 passes, and the fewest instructions one pass retired. These ran on the Mac above with a one-minute load near 590, so the times are rough, and the instructions aren't.
 
 | Screen | Grid | History rows | Replay bytes | p50 (ms) | p95 (ms) | Instructions |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -78,7 +78,7 @@ Before any timing, a fresh terminal resumes from each replay and must match the 
 
 Every renderer draws the rows ThrushCore builds. [Rendering](../docs/rendering.md#row-buffers) explains them. The runner draws a 200 × 60 screen of source code, listings and links in every style a program sets, with wide characters, emoji and box drawing, at 2× scale. It draws a 200 × 60 screen of a command's output, short lines with a colored count, a wide character and a combining accent that end far from the right edge, as most lines a shell prints do. It also draws a 200 × 60 build log through a viewport, as every view draws, with 150 plain URLs to find, one of them across each line's soft wrap. A cold drawing builds every row and numbers every glyph, as after a resize or a new font, and for the log it first finds the URLs. A warm drawing finds nothing changed, as when the cursor blinks, so it only lists the rows the renderer kept. Each pass must build every row and then none, every row of the styled screen must reach the last column, and the log must find all its URLs.
 
-The table gives p50 and p95 over 25 passes after three warmups, and the fewest instructions a cold drawing retired. These come from the commit that added find, on the Mac above with a one-minute load near 29, so the times are rough, and the instructions aren't. Before `ce52dfd`, the styled screen took 0.885 ms and 12.7 million instructions for a cold drawing, when every cell built a string and every glyph hashed one. Before `01df67ab`, a row drew every blank past its stored cells, and the shell output took 0.28 ms and 4.6 million instructions for a cold drawing. Before find, a row's key hashed its links as well as its generation and width, and a warm drawing took 17 µs, or 39 µs for the log.
+The table gives p50 and p95 over 25 passes after three warmups, and the fewest instructions a cold drawing retired. These ran on the Mac above with a one-minute load near 29, so the times are rough, and the instructions aren't.
 
 | Screen | Grid | Quads | Glyphs | Links | Cold p50 (ms) | Cold p95 (ms) | Cold instructions | Warm p50 (µs) | Warm p95 (µs) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -93,7 +93,7 @@ A drag moves the selection's head to what's under the pointer or finger at every
 - **Double click** selects the log's first word and drags by word to its last cell, asking the viewport for the word under the pointer at every move. Each pass must select the first word, then the whole log, and a move's drawing must rebuild no more than the row the selection's head left and the one it reached.
 - **Long press** holds the first word with history full and drags by cell to the last cell, while the program prints a line each time the finger reaches another row. Each line drops history's oldest row, so the press moves up with its word. Then the selection's end handle drags back to the first cell. The press must keep its word through all 59 lines, and a move must rebuild no more than the three rows a head crosses when output moves it up before the finger reaches the next row.
 
-The times come from the commit that added find, on the Mac above with a one-minute load near 29, so they're rough. Before it, a double click's move took 52 µs and a long press's 28 µs, when a row's key hashed its links.
+These ran on the Mac above with a one-minute load near 29, so the times are rough.
 
 | Gesture | Grid | Moves | Drawn | Most rows built | Move p50 (µs) | Move p95 (µs) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -107,7 +107,7 @@ The times come from the commit that added find, on the Mac above with a one-minu
 - **Typing** finds next after each of the query's four letters and draws the frame, with and without Match Case. Each pass must find every match a copy of the whole content holds, more than history's rows, and start from the newest. The table gives p50 and p95 for one keystroke over 25 passes after three warmups.
 - **Output streams** plays the recording again, 1,709 lines one frame a line, as at the latest, and each frame takes the new snapshot and draws, with find open and then the same frames with find closed. The matches that followed every line must be the ones a new viewport finds. The table gives p50 and p95 for one frame over five passes after one warmup.
 
-Instructions are what a keystroke, or a frame with find open, retired on average over the pass that retired fewest. These come from the commit that counted them, on the Mac above with a one-minute load near 300, so the times are rough, and the instructions aren't.
+Instructions are what a keystroke, or a frame with find open, retired on average over the pass that retired fewest. These ran on the Mac above with a one-minute load near 300, so the times are rough, and the instructions aren't.
 
 | Workload | Grid | Matches | p50 (µs) | p95 (µs) | Instructions | Closed p50 (µs) | Closed p95 (µs) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -117,7 +117,7 @@ Instructions are what a keystroke, or a frame with find open, retired on average
 
 ## Reading the screen
 
-A screen reader moves through the rows on the canvas as one text, and the viewport lays it out, with where each cell's text lies in it, when VoiceOver asks after a change. The runner reads the 200 × 60 build log above, whose 30 lines each wrap once, so it reads as 30 lines. The text must match a copy of the whole screen, which joins each wrap the same way. The table gives p50 and p95 over 50 passes after three warmups, and the fewest instructions one pass retired. These come from the commit that added it, on the Mac above with a one-minute load near 900, so the times are rough, and the instructions aren't.
+A screen reader moves through the rows on the canvas as one text, and the viewport lays it out, with where each cell's text lies in it, when VoiceOver asks after a change. The runner reads the 200 × 60 build log above, whose 30 lines each wrap once, so it reads as 30 lines. The text must match a copy of the whole screen, which joins each wrap the same way. The table gives p50 and p95 over 50 passes after three warmups, and the fewest instructions one pass retired. These ran on the Mac above with a one-minute load near 900, so the times are rough, and the instructions aren't.
 
 | Screen | Grid | Lines | UTF-16 units | p50 (µs) | p95 (µs) | Instructions |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -165,7 +165,7 @@ Two kinds of noise decide whether a difference belongs to the change.
 }
 ```
 
-The layout band is how far placement alone spreads each workload. It comes from v0.7.2 (`7f7a715`) as released and eight padded builds that put `Terminal.write` at seven of the eight 8-byte offsets in a 64-byte cache line, measured on the Mac above with Swift 6.4.2 and a one-minute load of 10 to 35. A difference inside its workload's band is placement. A difference outside it gets a second run, and if it holds, it belongs to the change.
+The layout band is how far placement alone spreads each workload. It comes from an unpadded build and eight padded builds that put `Terminal.write` at seven of the eight 8-byte offsets in a 64-byte cache line, measured on the Mac above with Swift 6.4.2 and a one-minute load of 10 to 35. A difference inside its workload's band is placement. A difference outside it gets a second run, and if it holds, it belongs to the change.
 
 | Workload | Cycles, 80 × 24 | Cycles, 240 × 60 | Instructions, 80 × 24 | Instructions, 240 × 60 |
 | --- | ---: | ---: | ---: | ---: |
