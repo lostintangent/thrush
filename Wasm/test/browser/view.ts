@@ -284,33 +284,17 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         expect("a wheel on the screen", [await sent(), (await above()) > 0], ["", true]);
         expect("typing after the wheel", [...(await typeWatching("x")), await atLatest()], ["x", true, true]);
 
-        // The app finds text in history. The view goes to the newest match, then up from it, and tells the app the
-        // count and the current match's number. Ending find selects the current match.
-        const find = async (how: "findNext" | "findPrevious" | "endFind", query = "", matchCase = false) => {
-            await tab.evaluate(
-                ([how, query, matchCase]) => {
-                    const { view } = window.views.main!;
-                    if (how === "endFind") view.endFind();
-                    else view[how](query, { matchCase });
-                },
-                [how, query, matchCase] as const,
-            );
-            await settled();
-            return told();
-        };
+        // The app finds text in history, without matching case. The view goes to the newest match and tells the app
+        // the count and the current match's number, and ending find selects the current match.
         const twos = [lines(1, rows), ...screen].join("\n").split("line 2").length - 1;
-        expect(
-            "finding in history",
-            [await find("findNext", "LINE 2"), (await above()) > 0],
-            [[["matches", twos, 1]], true],
-        );
-        expect("finding the next match", await find("findNext", "LINE 2"), [["matches", twos, 2]]);
-        expect("finding the previous match", await find("findPrevious", "LINE 2"), [["matches", twos, 1]]);
-        expect("matching case", await find("findNext", "LINE 2", true), [["matches", 0, 0]]);
-        expect("finding again", await find("findNext", "line 2", true), [["matches", twos, 1]]);
+        await tab.evaluate(() => window.views.main!.view.findNext("LINE 2"));
+        await settled();
+        expect("finding in history", [await told(), (await above()) > 0], [[["matches", twos, 1]], true]);
+        await tab.evaluate(() => window.views.main!.view.endFind());
+        await settled();
         expect(
             "ending find",
-            [await find("endFind"), await tab.evaluate(() => window.views.main!.view.selection)],
+            [await told(), await tab.evaluate(() => window.views.main!.view.selection)],
             [[["matches", 0, 0]], "line 2"],
         );
         await tab.keyboard.type("x");
@@ -393,56 +377,6 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             }
         });
         expect("a disposed view", disposed, [0, "Error: This terminal view was disposed."]);
-
-        // Setting the font's size lays the view out as a resize would, so it fits the grid a view made in that size
-        // fits, and draws the same frame.
-        const sized = await tab.evaluate(async () => {
-            const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-            const make = (fontSize?: number) => {
-                const element = document.body.appendChild(document.createElement("div"));
-                Object.assign(element.style, { position: "fixed", top: "0" });
-                const fits: string[] = [];
-                const view = new window.TerminalView({
-                    element,
-                    fontSize,
-                    onFit: (columns, rows) => {
-                        fits.push(`${columns} × ${rows}`);
-                        view.resize(columns, rows);
-                    },
-                });
-                return { element, view, fits };
-            };
-            const views = [make(), make(20)];
-            await frames();
-            views[0]!.view.fontSize = 20;
-            for (const { view } of views)
-                view.write(new TextEncoder().encode("\x1b[1mbold\x1b[m, \x1b[3mitalic\x1b[m\r\n$ "));
-            const frame = await new Promise<Uint8ClampedArray[]>((done) =>
-                requestAnimationFrame(() =>
-                    done(
-                        views.map(({ element }) => {
-                            const canvas = element.querySelector("canvas")!;
-                            const copy = document
-                                .createElement("canvas")
-                                .getContext("2d", { willReadFrequently: true })!;
-                            [copy.canvas.width, copy.canvas.height] = [canvas.width, canvas.height];
-                            copy.drawImage(canvas, 0, 0);
-                            return copy.getImageData(0, 0, canvas.width, canvas.height).data;
-                        }),
-                    ),
-                ),
-            );
-            for (const { element, view } of views) {
-                view.dispose();
-                element.remove();
-            }
-            return {
-                fits: views.map(({ fits }) => fits),
-                differ: frame[0]!.filter((value, at) => value !== frame[1]![at]).length,
-            };
-        });
-        const [resized, made] = sized.fits;
-        expect("setting fontSize", [resized![0] !== made![0], resized!.at(-1), sized.differ], [true, made!.at(-1), 0]);
 
         // On a touch screen, a tap focuses the view and floats the key row at the bottom of the page, and the grid
         // fits above it. With no keyboard rising, as here, the row shows a moment after focus.

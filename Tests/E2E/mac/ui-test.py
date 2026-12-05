@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run one Mac UI test against the packaged end-to-end test app. `links` opens the links test's links with
-⌘-clicks, tooltips and menus, and `find` finds in the log test's history, driving this Mac's pointer and keyboard."""
+⌘-clicks, tooltips and menus, then finds a word in it, driving this Mac's pointer and keyboard."""
 import argparse
 import os
 from pathlib import Path
@@ -11,7 +11,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import harness
 
-TESTS = {"links": "MacLinkTests", "find": "MacFindTests"}
+TESTS = {"links": "MacLinkTests"}
 
 
 def main():

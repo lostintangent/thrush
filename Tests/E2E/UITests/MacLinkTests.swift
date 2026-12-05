@@ -3,7 +3,7 @@ import XCTest
 
 /// Opens a web link Claude Code's trust prompt sends through real clicks in the packaged Mac end-to-end test app.
 /// ⌘ engages the link under the pointer, a ⌘-click opens it in the default browser, and its right-click menu
-/// copies it.
+/// copies it. Then it finds a word in the prompt with real keys.
 @MainActor final class MacLinkTests: XCTestCase {
     private static let guide = "Security guide"
     private static let destination = "https://code.claude.com/docs/en/security"
@@ -48,6 +48,20 @@ import XCTest
         save(XCUIScreen.main.screenshot(), "link-menu", appearance)
         copyLink.click()
         XCTAssertEqual(NSPasteboard.general.string(forType: .string), Self.destination)
+
+        // ⌘F gives the find bar's field the keyboard, and Esc ends find with the match selected and the keyboard
+        // back in the terminal, so ⌘C copies the match.
+        app.typeKey("f", modifierFlags: .command)
+        let field = app.searchFields["terminal.find.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+        app.typeText("trust")
+        XCTAssertEqual(field.value as? String, "trust", "⌘F should give the find field the keyboard.")
+        save(app.windows.firstMatch.screenshot(), "find", appearance)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Esc should close the find bar.")
+        NSPasteboard.general.clearContents()
+        app.typeKey("c", modifierFlags: .command)
+        XCTAssertEqual(NSPasteboard.general.string(forType: .string), "trust", "Ending find should select the match.")
     }
 
     /// Waits for the system cursor to become `expected`, failing only after 30 s. A still of the window doesn't show
