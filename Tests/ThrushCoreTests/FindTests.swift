@@ -90,6 +90,12 @@ private func fourErrors() -> Terminal {
     #expect(currentLine(viewport) == "error a")
     viewport.findPrevious("error", matchCase: false)
     #expect(currentLine(viewport) == "error b")
+    // A find before the view shows anything starts on the first content.
+    var early = Viewport()
+    early.layout(height: 40, metrics: cells, inset: 0)
+    early.findNext("error", matchCase: false)
+    early.display(fourErrors().snapshot())
+    #expect(currentLine(early) == "error d")
 }
 
 @Test func aLongerQueryKeepsTheCurrentMatchWhileItsTextStillMatches() {

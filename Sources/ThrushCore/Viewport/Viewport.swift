@@ -380,8 +380,9 @@ package struct Viewport {
 
     /// The other screen, or a reset one, replaces the content and your place with it, so any scroll ends and the view
     /// goes to the latest from its top. The selection, the current match, the press, the engaged link and the link a
-    /// menu holds were in the content.
+    /// menu holds were in the content. A find before the view showed anything starts on the first content.
     private mutating func switchScreen(to next: Terminal.Snapshot) {
+        let isFirst = source == nil
         source = next
         selection = nil
         currentMatchStart = nil
@@ -392,6 +393,7 @@ package struct Viewport {
         unpassed = 0
         position = screenTop
         scrollToLatest()
+        if isFirst { showMatch(older: nil) }
     }
 
     private func clamp(_ value: Int, to range: ClosedRange<Int>) -> Int {

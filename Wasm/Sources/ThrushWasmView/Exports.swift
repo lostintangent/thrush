@@ -260,8 +260,8 @@ private func withViewport(_ handle: Int32, _ body: (inout Viewport) -> Int32) ->
 
 // MARK: Finding
 
-// Find works on what the view shows, so it does nothing until `thrush_layout` gives the terminal its view. Each
-// drawing reports the matches, and docs/design/find.md describes the rest.
+// A find before the view's first drawing keeps its query, and that drawing makes a match current. Each drawing
+// reports the matches, and docs/design/find.md describes the rest.
 
 /// Finds the first `count` bytes of the input buffer as UTF-8 and makes the next match current, or with `flags` 2
 /// the previous one, matching case with `flags` 1. The view shows it at the next drawing.
@@ -325,8 +325,8 @@ func layout(handle: Int32, width: Int32, height: Int32, inset: Int32, scale: Dou
 /// Sets the app's theme from the first 24 words of the input buffer, each `0xrrggbb`: the foreground, the
 /// background, the 16 ANSI colors, the cursor, the cursor foreground, the selection, the selection foreground, the
 /// match and the current match. A foreground or match color past `0xffffff` is left for the core to derive. The
-/// background decides whether the theme is dark or light. Leaves the report a program asked for with mode 2031 in the output buffer when that
-/// changes, and returns its length shifted left 1, plus 1 when the theme is dark.
+/// background decides whether the theme is dark or light. Leaves the report a program asked for with mode 2031 in
+/// the output buffer when that changes, and returns its length shifted left 1, plus 1 when the theme is dark.
 @_expose(wasm, "thrush_theme")
 func theme(handle: Int32) -> Int32 {
     func color(_ index: Int) -> Terminal.RGB {

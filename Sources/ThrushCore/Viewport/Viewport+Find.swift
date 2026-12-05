@@ -44,12 +44,19 @@ extension Viewport {
             (self.query, matchesCase) = (query, matchCase)
             findMatches()
         }
+        showMatch(older: isNew ? nil : older, barHeight: barHeight)
+    }
+
+    /// Makes a match current and shows it below the canvas's top `barHeight` pixels: the one `older` or newer than
+    /// the current match, or with `older` nil the newest that starts at or before the current match's start, or
+    /// else the end of the last row shown.
+    mutating func showMatch(older: Bool?, barHeight: Int = 0) {
         guard !matches.isEmpty else { return }
         // The matches that start at or before the current match's start, or the end of the last row shown.
         let before = matches.count(startingBefore: currentMatchStart.map { Cell(row: $0.row, column: $0.column + 1) }
             ?? Cell(row: lastShownRow + 1, column: 0))
         var index = max(0, before - 1)
-        if let start = currentMatchStart, !isNew {
+        if let start = currentMatchStart, let older {
             let isCurrent = before > 0 && matches[before - 1].anchor == start
             index = ((older ? before - 1 - (isCurrent ? 1 : 0) : before) + matches.count) % matches.count
         }
