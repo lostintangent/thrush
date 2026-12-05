@@ -104,7 +104,7 @@ These ran on the Mac above with a one-minute load near 29, so the times are roug
 
 [Find](../docs/design/find.md) scans the content each time the query changes, and with find open each frame updates the matches as output arrives. The runner plays the compiler output recording, `shell-log`, line by line into a 200 × 60 terminal until history holds 1,000 rows, and finds "unit", which each compile line holds twice, through a viewport at 2× scale.
 
-- **Typing** finds next after each of the query's four letters and draws the frame, with and without Match Case. Each pass must find every match a copy of the whole content holds, more than history's rows, and start from the newest. The table gives p50 and p95 for one keystroke over 25 passes after three warmups.
+- **Typing** finds next after each of the query's four letters and draws the frame. Each pass must find every match a copy of the whole content holds, more than history's rows, and start from the newest. The table gives p50 and p95 for one keystroke over 25 passes after three warmups.
 - **Output streams** plays the recording again, 1,709 lines one frame a line, as at the latest, and each frame takes the new snapshot and draws, with find open and then the same frames with find closed. The matches that followed every line must be the ones a new viewport finds. The table gives p50 and p95 for one frame over five passes after one warmup.
 
 Instructions are what a keystroke, or a frame with find open, retired on average over the pass that retired fewest. These ran on the Mac above with a one-minute load near 300, so the times are rough, and the instructions aren't.
@@ -112,7 +112,6 @@ Instructions are what a keystroke, or a frame with find open, retired on average
 | Workload | Grid | Matches | p50 (µs) | p95 (µs) | Instructions | Closed p50 (µs) | Closed p95 (µs) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Typing | 200 × 60 | 2,114 | 918.500 | 1,003.458 | 12,811,308 | | |
-| Typing, Match Case | 200 × 60 | 2,114 | 809.500 | 903.208 | 11,610,575 | | |
 | Output streams | 200 × 60 | 2,114 | 93.709 | 101.708 | 1,192,464 | 47.958 | 50.750 |
 
 ## Reading the screen

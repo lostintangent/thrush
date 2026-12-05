@@ -4,15 +4,14 @@ import ThrushFixtures
 
 /// A person finds in the compiler-output recording, `shell-log`, played line by line at 200 × 60 until history holds
 /// 1,000 rows, with the query "unit", which each of its compile lines holds twice. Typing finds next after each letter
-/// and draws the frame, with and without Match Case, and the report gives each keystroke's p50 and p95. Then the
-/// recording plays on through the full history, one frame a line, and the report gives each frame's update and
-/// drawing with find open beside the same frames with find closed. Each also gives the instructions a keystroke or a
+/// and draws the frame, and the report gives each keystroke's p50 and p95. Then the recording plays on through the
+/// full history, one frame a line, and the report gives each frame's update and drawing with find open beside the
+/// same frames with find closed. Each also gives the instructions a keystroke or a
 /// frame with find open retired, on average over the pass that retired fewest.
 struct FindTiming: Encodable {
     let workload: String
     let grid: BenchmarkGrid
     let query: String
-    let matchCase: Bool
     /// The matches after the last keystroke or frame.
     let matches: Int
     let measuredPasses: Int
@@ -32,8 +31,7 @@ struct FindTiming: Encodable {
             played += 1
         }
         let more = (0..<lines.count).map { lines[(played + $0) % lines.count] }
-        return [try typing(log.snapshot(), matchCase: false), try typing(log.snapshot(), matchCase: true),
-                try streaming(more, into: log)]
+        return [try typing(log.snapshot()), try streaming(more, into: log)]
     }
 
     private static let grid = DrawingTiming.grid, metrics = DrawingTiming.metrics, query = "unit"
@@ -60,7 +58,7 @@ struct FindTiming: Encodable {
         return viewport
     }
 
-    private static func typing(_ log: Terminal.Snapshot, matchCase: Bool) throws -> FindTiming {
+    private static func typing(_ log: Terminal.Snapshot) throws -> FindTiming {
         let (width, height) = metrics.canvas(for: grid.size)
         // A copy holds each line once, so the query's count in it is what find must find.
         let text = log.text(in: Selection(anchorRow: 0, anchorColumn: 0, headRow: log.history.count + grid.rows - 1,
@@ -73,7 +71,7 @@ struct FindTiming: Encodable {
             let before = instructionsRetired()
             for letters in 1...query.count {
                 let start = DispatchTime.now().uptimeNanoseconds
-                viewport.findNext(String(query.prefix(letters)), matchCase: matchCase)
+                viewport.findNext(String(query.prefix(letters)), matchCase: false)
                 _ = viewport.draw(width: width, height: height, theme: .dark)
                 let time = DispatchTime.now().uptimeNanoseconds - start
                 if pass >= warmups { samples.append(time) }
@@ -87,9 +85,8 @@ struct FindTiming: Encodable {
                                      + "matches and start from the newest, not \(viewport.matches.count).")
             }
         }
-        return FindTiming(workload: matchCase ? "Typing, Match Case" : "Typing", grid: grid, query: query,
-                          matchCase: matchCase, matches: expected, measuredPasses: measured, find: Timing(samples),
-                          closed: nil, instructions: fewest == .max ? nil : fewest)
+        return FindTiming(workload: "Typing", grid: grid, query: query, matches: expected, measuredPasses: measured,
+                          find: Timing(samples), closed: nil, instructions: fewest == .max ? nil : fewest)
     }
 
     private static func streaming(_ lines: [[UInt8]], into log: Terminal) throws -> FindTiming {
@@ -127,7 +124,7 @@ struct FindTiming: Encodable {
                 matches = fresh.matches.count
             }
         }
-        return FindTiming(workload: "Output streams", grid: grid, query: query, matchCase: false, matches: matches,
+        return FindTiming(workload: "Output streams", grid: grid, query: query, matches: matches,
                           measuredPasses: measured, find: Timing(open), closed: Timing(closed),
                           instructions: fewest == .max ? nil : fewest)
     }
