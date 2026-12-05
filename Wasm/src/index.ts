@@ -116,6 +116,10 @@ export interface TerminalTheme {
      * selection.
      */
     selectionForeground?: string;
+    /** The background of find's matches. Without one, matches draw on `ansi[3]` mixed 35% over the background. */
+    match?: string;
+    /** The background of find's current match. Without one, it draws on `ansi[3]`. */
+    currentMatch?: string;
 }
 
 /**
@@ -1117,15 +1121,14 @@ export class TerminalView {
     #applyTheme(theme: TerminalTheme | undefined) {
         let colors: Uint32Array;
         if (theme) {
-            const { foreground, background, ansi, cursor, cursorForeground, selection, selectionForeground } = theme;
-            if (ansi.length !== 16) throw new RangeError(`A theme has 16 ANSI colors, not ${ansi.length}.`);
-            // The core derives a foreground the theme leaves out.
+            if (theme.ansi.length !== 16) throw new RangeError(`A theme has 16 ANSI colors, not ${theme.ansi.length}.`);
+            // The core derives a foreground or match color the theme leaves out.
             const derived = (color?: string) => (color === undefined ? -1 : rgb(color));
             colors = Uint32Array.from([
-                ...[foreground, background, ...ansi, cursor].map(rgb),
-                derived(cursorForeground),
-                rgb(selection),
-                derived(selectionForeground),
+                ...[theme.foreground, theme.background, ...theme.ansi, theme.cursor].map(rgb),
+                derived(theme.cursorForeground),
+                rgb(theme.selection),
+                ...[theme.selectionForeground, theme.match, theme.currentMatch].map(derived),
             ]);
         } else {
             colors = words(core, core.thrush_default_theme(dark.matches ? 1 : 0)).slice();

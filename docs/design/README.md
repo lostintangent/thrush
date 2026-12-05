@@ -53,7 +53,7 @@ The ratios below use WCAG relative luminance for opaque sRGB against `#FBFDFE`. 
 
 ### Theme values and appearance changes
 
-Each resolved terminal theme exposes **22 opaque sRGB colors**. `TerminalTheme` carries one `Terminal.Palette` for the 18 core colors and four `Terminal.RGB` values, `cursor`, `cursorForeground`, `selection` and `selectionForeground`. Each RGB component is an 8-bit sRGB value. The two foregrounds are optional. A theme that leaves one out gets black or white, whichever contrasts more with its cursor or selection, so a theme that changes only its background and cursor keeps both readable. The built-in themes leave both out.
+Each resolved terminal theme exposes **24 opaque sRGB colors**. `TerminalTheme` carries one `Terminal.Palette` for the 18 core colors and six `Terminal.RGB` values, `cursor`, `cursorForeground`, `selection`, `selectionForeground`, `match` and `currentMatch`. Each RGB component is an 8-bit sRGB value. The two foregrounds are optional. A theme that leaves one out gets black or white, whichever contrasts more with its cursor or selection, so a theme that changes only its background and cursor keeps both readable. The two match colors are optional too, and [find](find.md#colors) derives each one a theme leaves out from its yellow. The built-in themes leave all four out.
 
 | Values | Use |
 | --- | --- |
@@ -61,8 +61,9 @@ Each resolved terminal theme exposes **22 opaque sRGB colors**. `TerminalTheme` 
 | 16 ANSI colors in index order | Slots 0–7 supply normal colors and 8–15 supply bright colors. Use each slot for indexed foreground, indexed background and the corresponding OSC 4 reply. |
 | Cursor and cursor foreground | Fill block, bar and underline cursors and an unfocused block's outline with the cursor color. Redraw a monochrome glyph under a block in the cursor foreground. |
 | Selection and selection foreground | Cover whole selected cells in the selection color and draw selected text in the selection foreground. Inside a selection, use the selection foreground for the cursor and the selection color for a block’s glyph. This keeps the cursor visible where the two highlights meet. |
+| Match and current match | Cover find's matches and its current match, with black or white text, whichever contrasts more. |
 
-The opaque backing serves the key row and Latest under Reduce Transparency. The key row’s dividers take the default foreground at 30% opacity, so they keep their contrast on whatever the glass shows. The terminal view uses the same 22-color contract in every app.
+The opaque backing serves the key row and Latest under Reduce Transparency. The key row’s dividers take the default foreground at 30% opacity, so they keep their contrast on whatever the glass shows. The terminal view uses the same 24-color contract in every app.
 
 ### Colors a program sets
 

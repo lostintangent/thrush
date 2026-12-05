@@ -1,4 +1,4 @@
-/// The terminal's palette and the colors used to draw its cursor and selection.
+/// The terminal's palette and the colors used to draw its cursor, selection and find's matches.
 /// To customize the built-in themes, edit a copy of `dark` or `light` and pass it to the terminal view.
 public struct TerminalTheme: Equatable, Sendable {
     /// The default text, background and ANSI colors. The terminal view uses this palette for OSC color replies.
@@ -13,15 +13,24 @@ public struct TerminalTheme: Equatable, Sendable {
     /// The text color of selected cells. Without one, the text takes black or white, whichever contrasts more with
     /// the selection.
     public var selectionForeground: Terminal.RGB?
+    /// The background color of find's matches. Without one, matches draw on the palette's yellow mixed 35% over its
+    /// background. Their text takes black or white, whichever contrasts more.
+    public var match: Terminal.RGB?
+    /// The background color of find's current match. Without one, it draws on the palette's yellow. Its text takes
+    /// black or white, whichever contrasts more.
+    public var currentMatch: Terminal.RGB?
 
-    /// Creates a theme from a terminal palette and the cursor and selection colors.
+    /// Creates a theme from a terminal palette and the cursor, selection and match colors.
     public init(palette: Terminal.Palette, cursor: Terminal.RGB, cursorForeground: Terminal.RGB? = nil,
-                selection: Terminal.RGB, selectionForeground: Terminal.RGB? = nil) {
+                selection: Terminal.RGB, selectionForeground: Terminal.RGB? = nil, match: Terminal.RGB? = nil,
+                currentMatch: Terminal.RGB? = nil) {
         self.palette = palette
         self.cursor = cursor
         self.cursorForeground = cursorForeground
         self.selection = selection
         self.selectionForeground = selectionForeground
+        self.match = match
+        self.currentMatch = currentMatch
     }
 
     /// The default terminal theme for a dark system appearance.
@@ -69,7 +78,6 @@ package enum Paint {
     }
 
     /// The program's colors replace the theme's where it set them. Selection and find's matches stay on the theme.
-    /// The current match draws on the theme's yellow, and other matches on the yellow mixed 35% over the background.
     package static func table(_ theme: TerminalTheme, _ program: Terminal.ProgramColors) -> [Terminal.RGB] {
         func color(_ slot: Terminal.ColorSlot) -> Terminal.RGB {
             program.resolve(slot, palette: theme.palette, cursor: theme.cursor)
@@ -82,9 +90,11 @@ package enum Paint {
                    theme.resolvedSelectionForeground]
         let yellow = theme.palette.ansi[3], background = theme.palette.background
         func mix(_ a: UInt8, _ b: UInt8) -> UInt8 { UInt8((Int(a) * 35 + Int(b) * 65 + 50) / 100) }
-        let tint = Terminal.RGB(red: mix(yellow.red, background.red), green: mix(yellow.green, background.green),
-                                blue: mix(yellow.blue, background.blue))
-        colors += [tint, tint.ink, yellow, yellow.ink]
+        let match = theme.match ?? Terminal.RGB(red: mix(yellow.red, background.red),
+                                                green: mix(yellow.green, background.green),
+                                                blue: mix(yellow.blue, background.blue))
+        let current = theme.currentMatch ?? yellow
+        colors += [match, match.ink, current, current.ink]
         return colors
     }
 }

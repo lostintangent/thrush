@@ -58,7 +58,7 @@ TerminalView(
 )
 ```
 
-For your own colors, edit a copy of `TerminalTheme.dark` or `.light` and pass it as `theme:`. Text under the cursor and in the selection takes black or white, whichever reads better, unless the theme sets `cursorForeground` or `selectionForeground`.
+For your own colors, edit a copy of `TerminalTheme.dark` or `.light` and pass it as `theme:`. Text under the cursor and in the selection takes black or white, whichever reads better, unless the theme sets `cursorForeground` or `selectionForeground`. Find's matches draw on the palette's yellow unless it sets `match` or `currentMatch`.
 
 ### Show the session's status
 

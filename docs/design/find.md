@@ -132,7 +132,7 @@ Each cell takes the first of these that covers it: the cursor, the selection, th
 
 ### Colors
 
-The colors come from the theme alone, as the selection's do, and need no theme field. They start from the theme's own yellow, `palette.ansi[3]`, never a color the program sets with OSC 4.
+The colors come from the theme alone, as the selection's do. A theme can set `match` and `currentMatch`, and each one it leaves out starts from the theme's own yellow, `palette.ansi[3]`, never a color the program sets with OSC 4.
 
 - **The current match** draws on the yellow, with black or white text, whichever contrasts more.
 - **Other matches** draw on the yellow mixed 35% over the background, in sRGB, with black or white text the same way.

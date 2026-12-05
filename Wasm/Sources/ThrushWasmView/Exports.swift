@@ -322,10 +322,10 @@ func layout(handle: Int32, width: Int32, height: Int32, inset: Int32, scale: Dou
     ])
 }
 
-/// Sets the app's theme from the first 22 words of the input buffer, each `0xrrggbb`: the foreground, the
-/// background, the 16 ANSI colors, the cursor, the cursor foreground, the selection and the selection foreground.
-/// A cursor or selection foreground past `0xffffff` is left for the core to derive. The background decides whether
-/// the theme is dark or light. Leaves the report a program asked for with mode 2031 in the output buffer when that
+/// Sets the app's theme from the first 24 words of the input buffer, each `0xrrggbb`: the foreground, the
+/// background, the 16 ANSI colors, the cursor, the cursor foreground, the selection, the selection foreground, the
+/// match and the current match. A foreground or match color past `0xffffff` is left for the core to derive. The
+/// background decides whether the theme is dark or light. Leaves the report a program asked for with mode 2031 in the output buffer when that
 /// changes, and returns its length shifted left 1, plus 1 when the theme is dark.
 @_expose(wasm, "thrush_theme")
 func theme(handle: Int32) -> Int32 {
@@ -340,7 +340,8 @@ func theme(handle: Int32) -> Int32 {
     }
     let theme = TerminalTheme(
         palette: .init(foreground: color(0), background: color(1), ansi: (2..<18).map(color)),
-        cursor: color(18), cursorForeground: derived(19), selection: color(20), selectionForeground: derived(21)
+        cursor: color(18), cursorForeground: derived(19), selection: color(20), selectionForeground: derived(21),
+        match: derived(22), currentMatch: derived(23)
     )
     let index = Int(handle)
     if views[index] == nil { views[index] = View() }
@@ -349,14 +350,15 @@ func theme(handle: Int32) -> Int32 {
     return report << 1 | (terminals[index]!.appearance == .dark ? 1 : 0)
 }
 
-/// Leaves the built-in dark or light theme in the output buffer as the 22 words `thrush_theme` takes, and
+/// Leaves the built-in dark or light theme in the output buffer as the 24 words `thrush_theme` takes, and
 /// returns their count.
 @_expose(wasm, "thrush_default_theme")
 func defaultTheme(dark: Bool) -> Int32 {
     let theme = dark ? TerminalTheme.dark : TerminalTheme.light
     let palette = ([theme.palette.foreground, theme.palette.background] + theme.palette.ansi).map(word)
     return output.store(words: palette + [word(theme.cursor), theme.cursorForeground.map(word) ?? .max,
-                                          word(theme.selection), theme.selectionForeground.map(word) ?? .max])
+                                          word(theme.selection), theme.selectionForeground.map(word) ?? .max,
+                                          theme.match.map(word) ?? .max, theme.currentMatch.map(word) ?? .max])
 }
 
 /// Returns the color of the view's selected text, `0xrrggbb`, which the key row's chosen modifier takes too.
