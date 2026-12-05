@@ -74,7 +74,7 @@ What the person sees, grouped by who causes the change.
 
 Find reads each line the way a copy does. A soft-wrapped row runs to the edge of the grid, and the line's last row runs to its last character, so trailing blanks never match. A blank cell reads as a space, a wide cell's second column adds nothing, and a cell with a cluster reads all of its scalars. A match starts and ends on cell boundaries, so "e" doesn't match the first scalar of a decomposed "é".
 
-[LinkFinder](../../Sources/ThrushCore/Viewport/LinkFinder.swift) reads lines much the same way to find URLs, but it reads only each cell's first scalar. Find reads all of a cluster's and keeps each scalar's cell, so it has its own reader.
+[LinkFinder](../../Sources/ThrushCore/Viewport/LinkFinder.swift) reads lines much the same way to find URLs, but it reads only each cell's first scalar. Find reads all of a cluster's and keeps each scalar's cell, so it has its own reader. The two share where a row's text ends, `textEnd(of:before:)` in [Snapshot+Lines.swift](../../Sources/ThrushCore/Viewport/Snapshot+Lines.swift).
 
 ### Matching
 
@@ -86,16 +86,18 @@ Find doesn't normalize, so a decomposed "é", as some macOS file names list, doe
 
 ### Cost
 
-A prototype of the scan, timed in a Release build on an M1 Max over 1,060 lines of a build log at 200 columns, about 212,000 cells:
+The scan reads each row once and carries it forward, so one fetch answers both whether the next row continues the line and where this row's text ends. A row's clusters are sorted once and walked beside its cells, rather than looked up cell by cell.
 
-| Search | Matches | p50 |
-| --- | ---: | ---: |
-| "error", folding case | 888 | 0.83 ms |
-| "e", folding case | 12,277 | 1.0 ms |
-| "zzz", no matches | 0 | 0.85 ms |
-| The screen's 60 rows only | | 48 µs |
+[ThrushBench](../../Benchmarks/headless.md#finding) times it on the compiler output recording at 200 × 60 with 1,000 rows of history, about 212,000 cells, finding "unit" as a person types it, on an M1 Max under a one-minute load near 29:
 
-A whole search costs about 3.2 ns a cell plus a fixed cost a row, whatever the query. ThrushCore built for WebAssembly runs at 65 to 89% of native speed, as [the comparison](../../Benchmarks/comparison.md) shows, so a browser searches all of history in about 1.5 ms. A search only runs when the query changes, so typing a query costs one search a keystroke.
+| Search | Matches | p50 | p95 |
+| --- | ---: | ---: | ---: |
+| A keystroke, folding case | 2,114 | 0.93 ms | 1.03 ms |
+| A keystroke, Match Case | 2,114 | 0.85 ms | 1.00 ms |
+| A frame of output, find open | 2,114 | 96 µs | 104 µs |
+| The same frame, find closed | | 47 µs | 51 µs |
+
+A keystroke searches everything and draws the frame. ThrushCore built for WebAssembly runs at 65 to 89% of native speed, as [the comparison](../../Benchmarks/comparison.md) shows, so a browser searches all of history in about 1.5 ms. A search only runs when the query changes, so typing a query costs one search a keystroke.
 
 ## 4. Matches follow the content
 
@@ -107,7 +109,7 @@ When the viewport takes a new snapshot, it updates the matches from what can hav
 2. Matches that end before the old screen's first row stay, because their text hasn't changed.
 3. The rest go, and the scan runs again from the old screen's first row to the end. It starts earlier by twice as many columns as the query has scalars, the most a match can span, so it finds a match that crosses into the old screen. It never starts before the end of the last match kept, or before the start of the line that holds the old screen's first row.
 
-That finds exactly what searching everything again would. A whole search would find the kept matches again, since their text hasn't changed, and resume after the last of them. Between there and where the scan starts, any match would lie wholly in unchanged text, where the last search would have found and kept it, so there's none. The one exception is a line whose first rows were evicted, which keeps the matches it had, where a whole search would read it from its first remaining row. So the update costs a search of the screen and the rows that scrolled into history since the last frame, about 50 µs with the 200 × 60 screen. A frame whose snapshot hasn't changed costs nothing.
+That finds exactly what searching everything again would. A whole search would find the kept matches again, since their text hasn't changed, and resume after the last of them. Between there and where the scan starts, any match would lie wholly in unchanged text, where the last search would have found and kept it, so there's none. The one exception is a line whose first rows were evicted, which keeps the matches it had, where a whole search would read it from its first remaining row. So the update costs a search of the screen and the rows that scrolled into history since the last frame, about 49 µs a frame with the 200 × 60 screen. A frame whose snapshot hasn't changed costs nothing.
 
 A new query or Match Case, a resize, a switch of screens, a reset or a replay searches the whole content again. Through a resize or a replay, the current match follows its text the way the selection does, through the same mapping of lines. A switch or a reset leaves nothing current.
 
@@ -157,7 +159,9 @@ The color table grows by four entries after the selection's, from 262 to 266: a 
 
 ### Rows
 
-Each row's cache key gains the columns its matches cover and the current match's, as it holds its links today, so a row rebuilds only when its highlights change. Drawing a frame looks up the first match that ends on or after the canvas's top row by binary search, then walks the matches until one starts below its bottom row, so a frame costs the matches it shows, not all of them.
+Each row's cache key gains the columns its matches cover and the current match's, as it holds its links, so a row rebuilds only when its highlights change. The key hashes only the row's generation and width, since rows that differ only in what draws over them are rare, and equality tells them apart. Drawing a frame looks up the first match that ends on or after the canvas's top row by binary search, then walks the matches until one starts below its bottom row, so a frame costs the matches it shows, not all of them.
+
+A row builds its cells in stretches that share one highlight, the stretch before a match and then the match, so the loop over a stretch's cells never asks whether a cell is in a match. A cell under a highlight takes its paper from the table and its ink from the entry after it.
 
 ## 7. Platforms
 
@@ -219,10 +223,10 @@ The core keeps everything about find except the matching itself: reading lines, 
 
 ## 9. ThrushBench
 
-Two workloads land with find, on the compiler-output recording, `shell-log`, played at 200 × 60 until history holds 1,000 rows.
+Two workloads land with find, on the compiler output recording, `shell-log`, played at 200 × 60 until history holds 1,000 rows. The recording holds no "error", so they find "unit", which each compile line holds twice. [The headless benchmark](../../Benchmarks/headless.md#finding) gives their numbers.
 
-- **Find in history** types "e", "er", "err", "erro" and "error", finding next after each letter and drawing the frame, with and without Match Case. It reports each keystroke's p50 and p95, and the number of matches. The budget is 2 ms a keystroke on the reference Mac.
-- **Find while output streams** plays the recording's lines into full history with find open on "error", one frame a line, and reports each frame's update and drawing beside the same frames with find closed. The budget is 100 µs a frame above find closed.
+- **Typing** types "u", "un", "uni" and "unit", finding next after each letter and drawing the frame, with and without Match Case. It reports each keystroke's p50 and p95, and the number of matches, which must equal what a copy of the content holds. The budget is 2 ms a keystroke on the reference Mac.
+- **Output streams** plays the recording's lines into full history with find open on "unit", one frame a line, and reports each frame's update and drawing beside the same frames with find closed. The matches after every line must equal a new search's. The budget is 100 µs a frame above find closed.
 
 ## 10. Page bytes
 
@@ -241,9 +245,9 @@ The estimate comes from the prototype, whose scan and export added 869 bytes, ab
 
 ## 11. Code
 
-- `Viewport+Find.swift` holds the query, the matches and the current match, with `findNext`, `findPrevious`, `endFind` and the update the viewport runs as it takes each snapshot.
-- `CaseFolding.swift` holds the generated table and the fold.
-- `LinkFinder.swift` shares its line reader with find.
+- [Viewport+Find.swift](../../Sources/ThrushCore/Viewport/Viewport+Find.swift) holds `findNext`, `findPrevious`, `endFind`, the fold, the scan and the update the viewport runs as it takes each snapshot. The query, the matches and the current match live with the rest of the reader's state in `Viewport.swift`.
+- [CaseFolding.swift](../../Sources/ThrushCore/Viewport/CaseFolding.swift) holds the table, which [generate-case-folding.swift](../../scripts/generate-case-folding.swift) writes from Unicode 17.0.0's `CaseFolding.txt`.
+- `Snapshot+Lines.swift` holds where a row's text ends, which find and `LinkFinder.swift` share.
 - `RowBuilder.swift` and `TerminalTheme.swift` draw matches and add the four colors.
 - The views call the viewport. Nothing in the terminal, the screen, the parser or replay changes.
 

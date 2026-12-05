@@ -17,10 +17,13 @@ extension Terminal.Snapshot {
     /// copy of its row lookups.
     @inline(never)
     package func textEnd(in index: Int) -> Int {
-        let line = row(atAbsoluteIndex: index)
-        guard index + 1 < count, row(atAbsoluteIndex: index + 1).isWrapped else { return line.trimmedLength }
-        if line.trimmedLength < size.columns && row(atAbsoluteIndex: index + 1)[0].width == 2 { return size.columns - 1 }
-        return size.columns
+        textEnd(of: row(atAbsoluteIndex: index), before: index + 1 < count ? row(atAbsoluteIndex: index + 1) : nil)
+    }
+
+    /// The columns `line` gives its logical line, as ``textEnd(in:)`` counts them, from the row after it.
+    func textEnd(of line: Terminal.Row, before next: Terminal.Row?) -> Int {
+        guard let next, next.isWrapped else { return line.trimmedLength }
+        return line.trimmedLength < size.columns && next[0].width == 2 ? size.columns - 1 : size.columns
     }
 
     /// The last `count` lines, as a copy of them reads, where a line the program wrapped counts once. Blank rows

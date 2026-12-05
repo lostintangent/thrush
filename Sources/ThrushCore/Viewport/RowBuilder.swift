@@ -93,6 +93,13 @@ package struct RowBuilder {
         let links: RowLinks
         let matches: [Range<Int>]
         let currentMatch: Range<Int>?
+
+        // Rows that differ only in what draws over them are rare, so the hash leaves that out and equality tells
+        // them apart.
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(generation)
+            hasher.combine(columns)
+        }
     }
 
     private struct Built {
@@ -208,31 +215,37 @@ package struct RowBuilder {
             // Past its stored cells a row is blank in the default style, which draws nothing unless selected or
             // matched.
             let end = range == nil && found.isEmpty ? min(count, row.length) : count
-            // The paper of the match that covers `columns`, if any, from the first match that doesn't end before them.
-            var nextFound = 0
-            func paper(_ columns: Range<Int>) -> UInt32? {
-                if current?.overlaps(columns) == true { return Paint.currentMatch }
-                while nextFound < found.count, found[nextFound].upperBound <= columns.lowerBound { nextFound += 1 }
-                return nextFound < found.count && found[nextFound].overlaps(columns) ? Paint.match : nil
-            }
-            var column = 0
+            var column = 0, nextFound = 0
             while column < end {
-                let cell = row.stored(at: column)
-                let span = column..<(column + max(1, cell.width))
-                let spills = spills(cell, of: row, into: span.upperBound, count: count)
-                let match = found.isEmpty ? nil : paper(span)
-                // A glyph that draws across the blank cell after it goes after that cell, over its background.
-                if spills {
-                    let blank = row.stored(at: span.upperBound)
-                    add(blank, of: row, column: span.upperBound, available: count - span.upperBound,
-                        selected: range?.contains(span.upperBound) == true,
-                        match: found.isEmpty ? nil : paper(span.upperBound..<span.upperBound + 1),
-                        link: mark(row.style(of: blank), column: span.upperBound, in: marks), to: &quads)
+                // The cells up to `stop` share `match`, the paper of the match that covers them, if any.
+                var stop = end, match: UInt32?
+                if nextFound < found.count {
+                    let next = found[nextFound]
+                    if column < next.lowerBound {
+                        stop = min(end, next.lowerBound)
+                    } else {
+                        (stop, match) = (min(end, next.upperBound), next == current ? Paint.currentMatch : Paint.match)
+                        nextFound += 1
+                    }
                 }
-                add(cell, of: row, column: column, available: count - column, spills: spills,
-                    selected: range?.overlaps(span) == true, match: match,
-                    link: mark(row.style(of: cell), column: column, in: marks), to: &quads)
-                column = span.upperBound + (spills ? 1 : 0)
+                while column < stop {
+                    let cell = row.stored(at: column)
+                    let span = column..<(column + max(1, cell.width))
+                    let spills = spills(cell, of: row, into: span.upperBound, count: count)
+                    // A glyph that draws across the blank cell after it goes after that cell, over its background.
+                    if spills {
+                        let blank = row.stored(at: span.upperBound)
+                        let match = found.first { $0.contains(span.upperBound) }
+                        add(blank, of: row, column: span.upperBound, available: count - span.upperBound,
+                            highlight: range?.contains(span.upperBound) == true ? Paint.selection
+                                : match.map { $0 == current ? Paint.currentMatch : Paint.match },
+                            link: mark(row.style(of: blank), column: span.upperBound, in: marks), to: &quads)
+                    }
+                    add(cell, of: row, column: column, available: count - column, spills: spills,
+                        highlight: range?.overlaps(span) == true ? Paint.selection : match,
+                        link: mark(row.style(of: cell), column: column, in: marks), to: &quads)
+                    column = span.upperBound + (spills ? 1 : 0)
+                }
             }
             let id = nextRow
             nextRow &+= 1
@@ -272,7 +285,8 @@ package struct RowBuilder {
                 let cell = row.stored(at: x)
                 add(cell, of: row, column: x, available: count - x,
                     spills: spills(cell, of: row, into: span.upperBound, count: count), underCursor: true,
-                    selected: selected, link: mark(row.style(of: cell), column: x, in: marks), to: &quads)
+                    highlight: selected ? Paint.selection : nil, link: mark(row.style(of: cell), column: x, in: marks),
+                    to: &quads)
             case .bar:
                 quads.fill(x: left, y: 0, width: min(thickness, right - left), height: height, paint: paint)
             case .underline:
@@ -316,12 +330,12 @@ package struct RowBuilder {
 
     /// A cell's quads: its background, its glyph, then the lines drawn with its text. When the glyph `spills`, its
     /// quad crosses the next cell too, except under the cursor, which keeps its copy in the cell's own columns. A
-    /// `match` is the paper of the match that covers the cell, whose text takes the paint after it. Kept out of line,
-    /// a drawing retires fewer instructions and the browser view's module is smaller.
+    /// `highlight` is the paper of the selection or the match that covers the cell, whose text takes the paint after
+    /// it. Kept out of line, a drawing retires fewer instructions and the browser view's module is smaller.
     @inline(never)
     private mutating func add(_ cell: Terminal.StoredCell, of row: Terminal.Row, column: Int, available: Int,
-                              spills: Bool = false, underCursor: Bool = false, selected: Bool, match: UInt32? = nil,
-                              link: LinkMark, to quads: inout Quads) {
+                              spills: Bool = false, underCursor: Bool = false, highlight: UInt32?, link: LinkMark,
+                              to quads: inout Quads) {
         let metrics = quads.metrics
         let x = metrics.x(column)
         let columns = min(max(1, cell.width), available)
@@ -332,14 +346,14 @@ package struct RowBuilder {
         var paper = Paint.token(style.background, default: Paint.background)
         if style.inverse { swap(&ink, &paper) }
         var underline = Paint.token(style.underlineColor, default: ink)
-        if let match { (ink, paper) = (match + 1, match) }
-        if selected { ink = Paint.selectionForeground; paper = Paint.selection }
+        if let highlight { (ink, paper) = (highlight &+ 1, highlight) }
         if underCursor {
+            let selected = highlight == Paint.selection
             ink = selected ? Paint.selection : Paint.cursorForeground
             paper = selected ? Paint.selectionForeground : Paint.cursor
         }
         let engaged = link == .engaged || link == .pressed
-        if selected || match != nil || underCursor || engaged { underline = ink }
+        if highlight != nil || underCursor || engaged { underline = ink }
         if paper != Paint.background {
             quads.fill(x: x, y: 0, width: width, height: height, paint: paper)
         }

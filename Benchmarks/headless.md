@@ -75,13 +75,13 @@ Before any timing, a fresh terminal resumes from each replay and must match the 
 
 Every renderer draws the rows ThrushCore builds. [Rendering](../docs/rendering.md#row-buffers) explains them. The runner draws a 200 × 60 screen of source code, listings and links in every style a program sets, with wide characters, emoji and box drawing, at 2× scale. It draws a 200 × 60 screen of a command's output, short lines with a colored count, a wide character and a combining accent that end far from the right edge, as most lines a shell prints do. It also draws a 200 × 60 build log through a viewport, as every view draws, with 150 plain URLs to find, one of them across each line's soft wrap. A cold drawing builds every row and numbers every glyph, as after a resize or a new font, and for the log it first finds the URLs. A warm drawing finds nothing changed, as when the cursor blinks, so it only lists the rows the renderer kept. Each pass must build every row and then none, every row of the styled screen must reach the last column, and the log must find all its URLs.
 
-The table gives p50 and p95 over 25 passes after three warmups, and the fewest instructions a cold drawing retired. These come from `b8affd0` on the Mac above with a one-minute load near 9, so the times are rough, and the instructions aren't. Before `ce52dfd`, the styled screen took 0.885 ms and 12.7 million instructions for a cold drawing, when every cell built a string and every glyph hashed one. The shell output row comes from `01df67ab` under a one-minute load near 300. Before it, a row drew every blank past its stored cells, and the shell output took 0.28 ms and 4.6 million instructions for a cold drawing.
+The table gives p50 and p95 over 25 passes after three warmups, and the fewest instructions a cold drawing retired. These come from the commit that added find, on the Mac above with a one-minute load near 29, so the times are rough, and the instructions aren't. Before `ce52dfd`, the styled screen took 0.885 ms and 12.7 million instructions for a cold drawing, when every cell built a string and every glyph hashed one. Before `01df67ab`, a row drew every blank past its stored cells, and the shell output took 0.28 ms and 4.6 million instructions for a cold drawing. Before find, a row's key hashed its links as well as its generation and width, and a warm drawing took 17 µs, or 39 µs for the log.
 
 | Screen | Grid | Quads | Glyphs | Links | Cold p50 (ms) | Cold p95 (ms) | Cold instructions | Warm p50 (µs) | Warm p95 (µs) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Styled screen | 200 × 60 | 18,240 | 106 | 0 | 0.388 | 0.452 | 6,432,688 | 16.542 | 19.167 |
-| Shell output | 200 × 60 | 2,331 | 31 | 0 | 0.136 | 0.137 | 1,790,101 | 17.209 | 17.584 |
-| Linked log | 200 × 60 | 23,784 | 49 | 150 | 0.960 | 0.977 | 17,106,552 | 38.917 | 39.667 |
+| Styled screen | 200 × 60 | 18,240 | 110 | 0 | 0.413 | 0.430 | 6,670,603 | 12.209 | 13.125 |
+| Shell output | 200 × 60 | 2,331 | 31 | 0 | 0.132 | 0.139 | 1,830,518 | 11.875 | 13.250 |
+| Linked log | 200 × 60 | 23,784 | 49 | 150 | 0.757 | 0.888 | 13,215,691 | 23.542 | 30.500 |
 
 ## Dragging a selection
 
@@ -90,12 +90,27 @@ A drag moves the selection's head to what's under the pointer or finger at every
 - **Double click** selects the log's first word and drags by word to its last cell, asking the viewport for the word under the pointer at every move. Each pass must select the first word, then the whole log, and a move's drawing must rebuild no more than the row the selection's head left and the one it reached.
 - **Long press** holds the first word with history full and drags by cell to the last cell, while the program prints a line each time the finger reaches another row. Each line drops history's oldest row, so the press moves up with its word. Then the selection's end handle drags back to the first cell. The press must keep its word through all 59 lines, and a move must rebuild no more than the three rows a head crosses when output moves it up before the finger reaches the next row.
 
-The double click's times come from the commit that added it, on the Mac above with a one-minute load near 7, and the long press's from the commit that added it, with a one-minute load near 700, so the times are rough.
+The times come from the commit that added find, on the Mac above with a one-minute load near 29, so they're rough. Before it, a double click's move took 52 µs and a long press's 28 µs, when a row's key hashed its links.
 
 | Gesture | Grid | Moves | Drawn | Most rows built | Move p50 (µs) | Move p95 (µs) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Double click | 200 × 60 | 1,501 | 757 | 2 | 51.542 | 59.250 |
-| Long press | 200 × 60 | 3,002 | 3,000 | 3 | 28.500 | 48.083 |
+| Double click | 200 × 60 | 1,501 | 757 | 2 | 36.375 | 41.791 |
+| Long press | 200 × 60 | 3,002 | 3,000 | 3 | 17.959 | 29.875 |
+
+## Finding
+
+[Find](../docs/design/find.md) searches the content each time the query changes, and with find open each frame updates the matches as output arrives. The runner plays the compiler output recording, `shell-log`, line by line into a 200 × 60 terminal until history holds 1,000 rows, and finds "unit", which each compile line holds twice, through a viewport at 2× scale.
+
+- **Typing** finds next after each of the query's four letters and draws the frame, with and without Match Case. Each pass must find every match a copy of the whole content holds, more than history's rows, and start from the newest. The table gives p50 and p95 for one keystroke over 25 passes after three warmups.
+- **Output streams** plays the recording again, 1,709 lines one frame a line, as at the latest, and each frame takes the new snapshot and draws, with find open and then the same frames with find closed. The matches that followed every line must be the ones a new search finds. The table gives p50 and p95 for one frame over five passes after one warmup.
+
+These come from the commit that added find, on the Mac above with a one-minute load near 29, so the times are rough.
+
+| Workload | Grid | Matches | p50 (µs) | p95 (µs) | Closed p50 (µs) | Closed p95 (µs) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Typing | 200 × 60 | 2,114 | 925.959 | 1,033.625 | | |
+| Typing, Match Case | 200 × 60 | 2,114 | 845.917 | 1,003.584 | | |
+| Output streams | 200 × 60 | 2,114 | 95.958 | 104.375 | 46.917 | 51.292 |
 
 ## Reading the screen
 
@@ -107,7 +122,7 @@ A screen reader moves through the rows on the canvas as one text, and the viewpo
 
 ## Run the benchmark
 
-From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection didn't change, or the log's accessible text doesn't read as a copy of it does.
+From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection didn't change, or find misses a match a copy holds or its matches after output differ from a new search's, or the log's accessible text doesn't read as a copy of it does.
 
 To record a result, build the Release executable once and collect five consecutive runs.
 

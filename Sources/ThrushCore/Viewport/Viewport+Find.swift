@@ -122,18 +122,24 @@ extension Terminal.Snapshot {
         guard let first = query.first else { return }
         // Each scalar of a line, and its place: its row in the line shifted left by 16, and its cell's column.
         var text: [UInt32] = [], places: [UInt32] = []
-        var row = start.row
-        while row < count {
+        var row = start.row, next = row < count ? self.row(atAbsoluteIndex: row) : nil
+        while next != nil {
             let line = row
             text.removeAll(keepingCapacity: true)
             places.removeAll(keepingCapacity: true)
             repeat {
-                let cells = self.row(atAbsoluteIndex: row), end = textEnd(in: row), place = UInt32(row - line) << 16
-                var column = 0
+                let cells = next!, place = UInt32(row - line) << 16
+                row += 1
+                next = row < count ? self.row(atAbsoluteIndex: row) : nil
+                let end = textEnd(of: cells, before: next)
+                // The row's clusters in column order, so a cell finds its own without a lookup.
+                let clustered = cells.clusters.isEmpty ? [] : cells.clusters.keys.sorted()
+                var cluster = 0, column = 0
                 while column < end {
                     let cell = cells.stored(at: column)
-                    if !cells.clusters.isEmpty, let cluster = cells.clusters[column] {
-                        for scalar in cluster.unicodeScalars {
+                    while cluster < clustered.count, clustered[cluster] < column { cluster += 1 }
+                    if cluster < clustered.count, clustered[cluster] == column {
+                        for scalar in cells.clusters[column]!.unicodeScalars {
                             text.append(foldingCase ? Viewport.fold(scalar.value) : scalar.value)
                             places.append(place | UInt32(column))
                         }
@@ -144,8 +150,7 @@ extension Terminal.Snapshot {
                     }
                     column += max(1, cell.width)
                 }
-                row += 1
-            } while row < count && self.row(atAbsoluteIndex: row).isWrapped
+            } while next?.isWrapped == true
             var index = line == start.row ? places.firstIndex { $0 >= UInt32(start.column) } ?? places.count : 0
             while index + query.count <= text.count {
                 let end = index + query.count
