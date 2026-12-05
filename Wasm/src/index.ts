@@ -557,13 +557,7 @@ export class TerminalView {
         reducedMotion.addEventListener("change", () => this.#placeSpinner(), { signal });
         this.#observe();
         this.#watchScale();
-        // The font was measured as it is now. A web font that loads later changes its numbers.
-        const loads = [0, 1, 2, 3].map((style) => document.fonts.load(css(this.#font, 1, (style & 1) > 0, style > 1)));
-        Promise.all(loads).then((faces) => {
-            if (this.#handle < 0 || !faces.some((loaded) => loaded.length)) return;
-            this.#renderer.remeasure();
-            this.#layout();
-        });
+        this.#loadFont();
         options.element.append(element);
         if (options.autoFocus) this.focus();
     }
@@ -681,6 +675,22 @@ export class TerminalView {
         this.#applyTheme(theme);
     }
 
+    get fontFamily(): string {
+        return this.#font.family;
+    }
+
+    set fontFamily(family: string) {
+        this.#setFont({ family });
+    }
+
+    get fontSize(): number {
+        return this.#font.size;
+    }
+
+    set fontSize(size: number) {
+        this.#setFont({ size });
+    }
+
     /**
      * Removes the view and frees its terminal. Its other methods throw afterward. A session it showed lets go of its
      * socket, and the server keeps the shell for a while.
@@ -787,6 +797,26 @@ export class TerminalView {
             this.#near.observe(this.#element);
         }
         this.#layout();
+    }
+
+    /** Measures the font again and lays the view out in it, as a resize would. */
+    #setFont(font: Partial<Font>) {
+        this.#live();
+        Object.assign(this.#font, font);
+        this.#textarea.style.font = css(this.#font, 1);
+        this.#renderer.remeasure();
+        this.#layout();
+        this.#loadFont();
+    }
+
+    /** The font was measured as it is now. A web font that loads later changes its numbers. */
+    #loadFont() {
+        const loads = [0, 1, 2, 3].map((style) => document.fonts.load(css(this.#font, 1, (style & 1) > 0, style > 1)));
+        Promise.all(loads).then((faces) => {
+            if (this.#handle < 0 || !faces.some((loaded) => loaded.length)) return;
+            this.#renderer.remeasure();
+            this.#layout();
+        });
     }
 
     /** Draws the view as it comes near the screen, and as it leaves, gives up the context it draws with. */

@@ -367,6 +367,56 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         });
         expect("a disposed view", disposed, [0, "Error: This terminal view was disposed."]);
 
+        // Setting the font's size lays the view out as a resize would, so it fits the grid a view made in that size
+        // fits, and draws the same frame.
+        const sized = await tab.evaluate(async () => {
+            const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+            const make = (fontSize?: number) => {
+                const element = document.body.appendChild(document.createElement("div"));
+                Object.assign(element.style, { position: "fixed", top: "0" });
+                const fits: string[] = [];
+                const view = new window.TerminalView({
+                    element,
+                    fontSize,
+                    onFit: (columns, rows) => {
+                        fits.push(`${columns} × ${rows}`);
+                        view.resize(columns, rows);
+                    },
+                });
+                return { element, view, fits };
+            };
+            const views = [make(), make(20)];
+            await frames();
+            views[0]!.view.fontSize = 20;
+            for (const { view } of views)
+                view.write(new TextEncoder().encode("\x1b[1mbold\x1b[m, \x1b[3mitalic\x1b[m\r\n$ "));
+            const frame = await new Promise<Uint8ClampedArray[]>((done) =>
+                requestAnimationFrame(() =>
+                    done(
+                        views.map(({ element }) => {
+                            const canvas = element.querySelector("canvas")!;
+                            const copy = document
+                                .createElement("canvas")
+                                .getContext("2d", { willReadFrequently: true })!;
+                            [copy.canvas.width, copy.canvas.height] = [canvas.width, canvas.height];
+                            copy.drawImage(canvas, 0, 0);
+                            return copy.getImageData(0, 0, canvas.width, canvas.height).data;
+                        }),
+                    ),
+                ),
+            );
+            for (const { element, view } of views) {
+                view.dispose();
+                element.remove();
+            }
+            return {
+                fits: views.map(({ fits }) => fits),
+                differ: frame[0]!.filter((value, at) => value !== frame[1]![at]).length,
+            };
+        });
+        const [resized, made] = sized.fits;
+        expect("setting fontSize", [resized![0] !== made![0], resized!.at(-1), sized.differ], [true, made!.at(-1), 0]);
+
         // On a touch screen, a tap focuses the view and floats the key row at the bottom of the page, and the grid
         // fits above it. With no keyboard rising, as here, the row shows a moment after focus.
         const touch = await browser.newPage({
