@@ -95,9 +95,12 @@ def build_ghostty(tools):
     cache = tools / "zig-cache"
     shutil.rmtree(cache, ignore_errors=True)
     log(f"Building libghostty-vt {version} with Zig {zig_version}")
+    # Ghostty's build asks git for its version, and git stops at the tools, so a Thrush release tag isn't read as
+    # Ghostty's.
     subprocess.run([tools / zig_name.removesuffix(".tar.xz") / "zig", "build", "--prefix", prefix,
                     "--system", tools / f"libghostty-vt-{version}-deps", "-Doptimize=ReleaseFast"],
-                   cwd=tools / f"libghostty-vt-{version}", env={**os.environ, "ZIG_GLOBAL_CACHE_DIR": str(cache)},
+                   cwd=tools / f"libghostty-vt-{version}",
+                   env={**os.environ, "ZIG_GLOBAL_CACHE_DIR": str(cache), "GIT_CEILING_DIRECTORIES": str(tools)},
                    check=True)
     return prefix
 
