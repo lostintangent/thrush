@@ -245,6 +245,7 @@ export class TerminalView {
     /** Whether the view is hidden, as in a tab that isn't chosen or far from the screen, where it draws nothing. */
     #hidden = false;
     readonly #listening = new AbortController();
+    readonly #canvas = document.createElement("canvas");
     readonly #renderer: Renderer;
     #theme: TerminalTheme | undefined;
     /** The canvas's size in device pixels, and the device pixels in a CSS pixel. */
@@ -323,7 +324,7 @@ export class TerminalView {
             size: options.fontSize ?? macFont.size,
             padding: { ...macFont.padding, top: macFont.padding.x },
         };
-        this.#renderer = new Renderer(core, this.#handle, document.createElement("canvas"), this.#font);
+        this.#renderer = new Renderer(core, this.#handle, this.#canvas, this.#font, () => this.#requestFrame());
         const signal = this.#listening.signal;
         const [element, scroller, canvas, textarea, anchor] = [
             this.#element,
@@ -368,25 +369,6 @@ export class TerminalView {
         keyRow.hidden = true;
         element.append(scroller, textarea);
         document.body.append(keyRow);
-        // The renderer takes back a context the browser loses and sets it up again once the browser restores it,
-        // including one lost as the renderer first sets it up. The scroller hears both from whichever canvas the
-        // renderer draws on, and nothing from one it released.
-        scroller.addEventListener(
-            "webglcontextlost",
-            (event) => {
-                event.preventDefault();
-                this.#renderer.lost();
-            },
-            { capture: true, signal },
-        );
-        scroller.addEventListener(
-            "webglcontextrestored",
-            () => {
-                this.#renderer.restore();
-                this.#layout();
-            },
-            { capture: true, signal },
-        );
         this.#applyTheme(options.theme);
         if (driver) {
             // The session's actions change the terminal through these, as the view's public methods would for an app.
@@ -757,11 +739,6 @@ export class TerminalView {
         }
     }
 
-    /** The canvas the view draws on, which the renderer replaces as the view hides. */
-    get #canvas() {
-        return this.#renderer.canvas;
-    }
-
     /** Measures the canvas again when the page's scale changes, such as on another display or as it zooms. */
     #watchScale() {
         matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener(
@@ -812,17 +789,17 @@ export class TerminalView {
         const loads = [0, 1, 2, 3].map((style) => document.fonts.load(css(this.#font, 1, (style & 1) > 0, style > 1)));
         Promise.all(loads).then((faces) => {
             if (this.#handle < 0 || !faces.some((loaded) => loaded.length)) return;
-            this.#renderer.remeasure();
+            this.#renderer.remeasure(true);
             this.#layout();
         });
     }
 
-    /** Draws the view as it comes near the screen, and as it leaves, gives up the context it draws with. */
+    /** Draws the view as it comes near the screen, and as it leaves, gives up what it draws with. */
     #show(near: boolean) {
         if (near !== this.#hidden) return;
         this.#hidden = !near;
         if (near) this.#layout();
-        else if (this.#renderer.release()) this.#observe();
+        else this.#renderer.release();
     }
 
     /** Lays the view out on its canvas and draws it at once, since sizing the canvas cleared it. */

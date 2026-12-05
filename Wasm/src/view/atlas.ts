@@ -8,7 +8,7 @@ export interface GlyphStyle {
     boxStroke: number;
 }
 
-/** A tile's x and y in the page, and 1 when it keeps its own colors. The tile table holds one for each glyph number. */
+/** A tile's x and y in the page, and 1 when it keeps its own colors. A tile table holds one for each glyph number. */
 type Tile = [number, number, number];
 
 /** A glyph new to the page: its tile, its width, and where its key starts and ends in a drawing's words. */
@@ -22,33 +22,45 @@ interface Placed {
 const tableWidth = 1024,
     tableRows = 32;
 
+/** The canvas every atlas draws its new glyphs on, made as the first one does. */
+let raster: CanvasRenderingContext2D | undefined;
+
+/** A view's tile table, the tile of each of its glyph numbers, for the shader and as it's built here. */
+export type TileTable = ReturnType<typeof tileTable>;
+
+export function tileTable(gl: WebGL2RenderingContext) {
+    return {
+        texture: texture(gl, gl.RGBA16UI, tableWidth, tableRows),
+        entries: new Uint16Array(tableWidth * tableRows * 4),
+    };
+}
+
 /**
- * One RGBA page of glyph tiles on shelves, each a row tall, in premultiplied color. A text tile keeps its
- * coverage in alpha, and a color glyph such as an emoji keeps its own colors. The tile table tells the shader
- * where each glyph number's tile is.
+ * One RGBA page of glyph tiles on shelves, each a row tall, in premultiplied color, which every view in a font shares.
+ * A text tile keeps its coverage in alpha, and a color glyph such as an emoji keeps its own colors. Each view's tile
+ * table tells the shader where its glyph numbers' tiles are.
  *
  * New glyphs draw on a canvas a shelf tall, each at its tile's place across the page, and go to the page a shelf at a
  * time. So the canvas is read back once for a shelf of glyphs, only to find the color ones, and uploads as it is.
  */
 export class GlyphAtlas {
     page!: WebGLTexture;
-    readonly tiles: WebGLTexture;
     dimension = 512;
-    private readonly table = new Uint16Array(tableWidth * tableRows * 4);
+    /** How many times the page has started over, which tells a view its tiles are gone. */
+    generation = 0;
     private readonly entries = new Map<string, Tile>();
-    private readonly context = rasterContext();
+    private readonly context = (raster ??= rasterContext());
     private nextX = 0;
     private nextY = 0;
     private shelf = 0;
 
     constructor(private readonly gl: WebGL2RenderingContext) {
-        this.tiles = texture(gl, gl.RGBA16UI, tableWidth, tableRows);
         this.clear();
     }
 
-    /** Removes the canvas glyphs are drawn in from the document. */
+    /** Frees the page. */
     dispose() {
-        this.context.canvas.remove();
+        this.gl.deleteTexture(this.page);
     }
 
     /** Whether nothing has been drawn on the page since it was cleared. */
@@ -66,14 +78,15 @@ export class GlyphAtlas {
         }
         this.entries.clear();
         this.nextX = this.nextY = this.shelf = 0;
+        this.generation++;
     }
 
     /**
-     * Gives glyph numbers `first` up to `end` the tiles for the keys in `words` from `start`, and sends their table
-     * entries to the GPU. Returns false, having drawn none of them, when the page or the table can't hold them all,
-     * and then the page must start over.
+     * Gives a view's glyph numbers `first` up to `end` the tiles for the keys in `words` from `start`, and sends their
+     * entries in its tile `table` to the GPU. Returns false, having drawn none of them, when the page or the table
+     * can't hold them all, and then the page must start over.
      */
-    add(first: number, end: number, words: Uint32Array, start: number, style: GlyphStyle): boolean {
+    add(first: number, end: number, words: Uint32Array, start: number, style: GlyphStyle, table: TileTable): boolean {
         if (end > tableWidth * tableRows) return false;
         const height = style.rowHeight,
             tiles: Tile[] = [],
@@ -112,8 +125,8 @@ export class GlyphAtlas {
             while (placed[index]?.tile[1] === y) this.draw(placed[index++]!, left, words, style);
             this.upload(placed.slice(from, index), words, height);
         }
-        tiles.forEach((tile, index) => this.table.set(tile, (first + index) * 4));
-        this.commit(first, end);
+        tiles.forEach((tile, index) => table.entries.set(tile, (first + index) * 4));
+        this.commit(table, first, end);
         return true;
     }
 
@@ -157,13 +170,13 @@ export class GlyphAtlas {
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     }
 
-    /** Sends the table's entries for glyph numbers `first` up to `end` to the GPU. */
-    private commit(first: number, end: number) {
+    /** Sends a tile table's entries for glyph numbers `first` up to `end` to the GPU. */
+    private commit(table: TileTable, first: number, end: number) {
         if (end <= first) return;
         const gl = this.gl,
             top = Math.floor(first / tableWidth),
             rows = Math.ceil(end / tableWidth) - top;
-        gl.bindTexture(gl.TEXTURE_2D, this.tiles);
+        gl.bindTexture(gl.TEXTURE_2D, table.texture);
         gl.texSubImage2D(
             gl.TEXTURE_2D,
             0,
@@ -173,7 +186,7 @@ export class GlyphAtlas {
             rows,
             gl.RGBA_INTEGER,
             gl.UNSIGNED_SHORT,
-            this.table,
+            table.entries,
             top * tableWidth * 4,
         );
     }
@@ -275,7 +288,7 @@ function box(context: CanvasRenderingContext2D, words: Uint32Array, start: numbe
     }
 }
 
-function texture(gl: WebGL2RenderingContext, format: number, width: number, height: number): WebGLTexture {
+export function texture(gl: WebGL2RenderingContext, format: number, width: number, height: number): WebGLTexture {
     const texture = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texStorage2D(gl.TEXTURE_2D, 1, format, width, height);

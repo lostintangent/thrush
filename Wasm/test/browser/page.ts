@@ -64,13 +64,15 @@ window.compare = async (share, comparison) => {
     for (const style of [0, 1, 2, 3]) await document.fonts.load(css(font, 2, (style & 1) > 0, style > 1));
     const captures: Capture[] = await (await fetch("/captures")).json();
     const frames: Frame[] = [];
-    // A busy GPU can take a canvas's context away mid-capture, and a lost context reads as black. That's the GPU's
-    // failure rather than the view's, so the capture draws once more on a new canvas, and fails if it's lost again.
+    // A busy GPU can take the context away mid-capture, and a lost context draws nothing. That's the GPU's failure
+    // rather than the view's, so once the browser restores it, the capture draws once more, and fails if it's lost
+    // again.
     for (const capture of captures) {
         if (comparison.captures && !comparison.captures.includes(capture.path)) continue;
         let drawn = await draw(core, capture, font, share, comparison);
         if (!drawn) {
-            console.warn(`WebGL lost its context drawing ${capture.path}, so it draws again on a new canvas.`);
+            console.warn(`WebGL lost its context drawing ${capture.path}, so it draws again once it's restored.`);
+            await new Promise((done) => setTimeout(done, 1000));
             drawn = await draw(core, capture, font, share, comparison);
         }
         if (!drawn) throw new Error(`WebGL lost its context twice drawing ${capture.path}.`);
@@ -91,7 +93,7 @@ async function draw(
     const handle = core.thrush_new(capture.columns, capture.rows);
     const canvas = document.createElement("canvas");
     document.body.append(canvas);
-    const renderer = new Renderer(core, handle, canvas, font);
+    const renderer = new Renderer(core, handle, canvas, font, () => {});
     const fit = () => {
         // The first layout finds the grid's canvas, and the second lays the view out on it.
         const { width, height } = renderer.layout(0, 0, 2);
@@ -123,14 +125,10 @@ async function draw(
             if (!event.checkpoint) continue;
             for (const dark of [true, false]) {
                 theme(dark);
-                renderer.draw(true, (time += 6));
+                // A new theme always draws, unless the context is lost.
+                if (!renderer.draw(true, (time += 6))) return undefined;
                 const { width, height } = canvas;
-                // Read in the same task as the draw, before the page composites the canvas and clears it, from the
-                // context the renderer made as it first drew.
-                const gl = canvas.getContext("webgl2")!;
-                const drawn = new Uint8Array(width * height * 4);
-                gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, drawn);
-                if (gl.isContextLost()) return undefined;
+                const drawn = canvas.getContext("2d")!.getImageData(0, 0, width, height).data;
                 const name = `${capture.path}/${index}-${dark ? "dark" : "light"}`;
                 const image = { width, height, rgb: rgb(drawn, width, height) };
                 if (comparison.keep)
@@ -168,15 +166,10 @@ interface Image {
     rgb: Uint8Array<ArrayBuffer>;
 }
 
-/** A drawing's pixels from the top row down, as RGB. GL reads them as RGBA from the bottom row up. */
-function rgb(drawn: Uint8Array, width: number, height: number): Uint8Array<ArrayBuffer> {
+/** A drawing's RGBA pixels as RGB. */
+function rgb(drawn: Uint8ClampedArray, width: number, height: number): Uint8Array<ArrayBuffer> {
     const rgb = new Uint8Array(width * height * 3);
-    for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-            const a = ((height - 1 - y) * width + x) * 4;
-            rgb.set(drawn.subarray(a, a + 3), (y * width + x) * 3);
-        }
-    }
+    for (let pixel = 0; pixel < width * height; pixel++) rgb.set(drawn.subarray(pixel * 4, pixel * 4 + 3), pixel * 3);
     return rgb;
 }
 

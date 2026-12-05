@@ -3,7 +3,7 @@
 // each row at its top with the same shader.
 
 import { type ViewExports, words } from "../wasm.ts";
-import { GlyphAtlas } from "./atlas.ts";
+import { GlyphAtlas, texture, tileTable } from "./atlas.ts";
 import { css, type Font, measure } from "./font.ts";
 
 /** A view's layout, in device pixels, from thrush_layout. */
@@ -112,53 +112,49 @@ const keptRow = 0xffffffff;
 const colors = 266;
 
 /**
- * The contexts of the renderers that have drawn and aren't disposed, in the order they last drew. WebKit keeps 16
- * contexts at most, and for a new one it loses the one drawn least recently and never restores it. So before a
- * renderer makes or takes back a context, it marks every live one as just drawn, in this order, and WebKit loses a
- * disposed view's, which it keeps until the canvas is collected, or one of the app's, and only then the live one that
- * drew least recently. A live view that loses its context anyway takes it back, at once while WebKit can keep every
- * live view's, and otherwise as it next draws, so past 16 views an idle one gives its context to a busy one.
+ * The one context every view draws with, on a canvas outside the document, with the shaders and an atlas for each
+ * font a view draws in. It's set up as the first view draws, so a view's first layout, which opens its session's
+ * socket, waits on no shader.
  */
-const live = new Set<WebGL2RenderingContext>();
+let context: ReturnType<typeof setUp> | undefined;
+/** The renderers that aren't disposed, which draw again once the browser restores the context it lost. */
+const renderers = new Set<Renderer>();
 
-const pixel = new Uint8Array(4);
-
-/** Marks every live context as just drawn. Reading a pixel does, and unlike a draw, it shows the browser no new frame. */
-function touch() {
-    for (const gl of live) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-}
-
-/**
- * Draws one terminal's view into a canvas. It sets up WebGL as it first draws, so a view's first layout, which opens
- * its session's socket, waits on no shader.
- */
+/** Draws one terminal's view through the page's one context, and copies it onto the view's canvas. */
 export class Renderer {
-    /** What it draws with on the canvas's context, once it has drawn. */
-    private gpu: ReturnType<typeof setUp> | undefined;
+    /** What the view draws with in the context, once it has drawn, which it gives up as it hides. */
+    private gpu: ReturnType<typeof objects> | undefined;
+    /** The font and scale the view draws in, which names its atlas. */
+    key = "";
     private fontNumbers: number[];
-    private scale = 0;
     private line = [0, 0, 0, 0];
     private background = [0, 0, 0];
     private style = { font: (_bold: boolean, _italic: boolean) => "", rowHeight: 0, baseline: 0, boxStroke: 0 };
+    private readonly output: CanvasRenderingContext2D;
 
     /**
-     * The renderer measures the font as it is now, and again when `remeasure` says its faces have loaded. It draws on
-     * `canvas` until `release` puts another in its place.
+     * The renderer measures the font as it is now, and again when `remeasure` says it changed. It draws on
+     * `canvas`, and calls `redraw` when the view must draw again, as after the browser restores the context.
      */
     constructor(
         private readonly core: ViewExports,
         private readonly handle: number,
-        public canvas: HTMLCanvasElement,
+        private readonly canvas: HTMLCanvasElement,
         private readonly font: Font,
+        private readonly redraw: () => void,
     ) {
         this.fontNumbers = measure(font);
+        this.output = canvas.getContext("2d", { alpha: false })!;
+        renderers.add(this);
     }
 
-    /** Measures the font again once its faces have loaded, and starts the atlas over. Lay the view out after it. */
-    remeasure(): void {
+    /**
+     * Measures the font again once it changes. Once its faces have `loaded`, which changes the glyphs of every view in
+     * the font, their atlas starts over. Lay the view out after it, which moves it to another atlas if it needs one.
+     */
+    remeasure(loaded?: boolean): void {
         this.fontNumbers = measure(this.font);
-        this.gpu?.atlas.clear();
-        this.core.thrush_reset_rows(this.handle);
+        if (loaded) context?.atlases.get(this.key)?.clear();
     }
 
     /**
@@ -170,18 +166,17 @@ export class Renderer {
         const count = core.thrush_layout(handle, width, height, inset, scale, ...(this.fontNumbers as Measured));
         const record = words(core, count);
         const floats = new Float32Array(record.buffer, record.byteOffset, count);
-        if (scale !== this.scale) {
-            // Every tile was drawn at the old scale, so the atlas and the core's rows start over.
-            this.scale = scale;
-            this.gpu?.atlas.clear();
+        const font = (bold: boolean, italic: boolean) => css(this.font, scale, bold, italic);
+        this.style = { font, rowHeight: record[4]!, baseline: record[5]!, boxStroke: record[6]! };
+        const key = `${font(false, false)}/${record.subarray(4, 7)}`;
+        if (key !== this.key) {
+            // Every tile was drawn in the old font or scale, so the view moves to another atlas and the core's rows
+            // start over.
+            const old = this.key;
+            this.key = key;
+            free(old);
             core.thrush_reset_rows(handle);
         }
-        this.style = {
-            font: (bold, italic) => css(this.font, scale, bold, italic),
-            rowHeight: record[4]!,
-            baseline: record[5]!,
-            boxStroke: record[6]!,
-        };
         this.line = [floats[8]!, floats[9]!, floats[7]!, floats[10]!];
         return {
             columns: record[0]!,
@@ -202,6 +197,20 @@ export class Renderer {
      */
     draw(focused = true, time = 0, blinksCursor = false, reducesMotion = false, showsCursor = true): Place | undefined {
         const core = this.core;
+        // A view has nothing to draw before its first layout, and sets up nothing.
+        if (!this.key) return;
+        context ??= setUp();
+        const { gl, atlases } = context;
+        // A lost context draws nothing, and the view keeps its last frame until the browser restores it.
+        if (gl.isContextLost()) return;
+        let atlas = atlases.get(this.key);
+        if (!atlas) atlases.set(this.key, (atlas = new GlyphAtlas(gl)));
+        const gpu = (this.gpu ??= objects(gl));
+        if (gpu.generation !== atlas.generation) {
+            // The view's tiles are gone, so the core numbers its glyphs from 0 again and builds every row.
+            core.thrush_reset_rows(this.handle);
+            gpu.generation = atlas.generation;
+        }
         const count = core.thrush_draw(
             this.handle,
             showsCursor ? 1 : 0,
@@ -210,22 +219,7 @@ export class Renderer {
             blinksCursor ? 1 : 0,
             reducesMotion ? 1 : 0,
         );
-        // A view has nothing to draw before its first layout, and sets up nothing.
         if (count === 0) return;
-        if (!this.gpu) {
-            touch();
-            this.gpu = setUp(this.canvas);
-        }
-        const gpu = this.gpu,
-            { gl, atlas } = gpu;
-        live.delete(gl);
-        live.add(gl);
-        // A lost context draws nothing. The renderer asks for it back, and once the browser restores it, `restore` has
-        // the core build every row.
-        if (gl.isContextLost()) {
-            this.takeBack();
-            return;
-        }
         const fresh = atlas.empty;
         // The drawing stays in the module's memory until the next call into it, and its quads go to the GPU from
         // there.
@@ -276,17 +270,20 @@ export class Renderer {
         gpu.rows = next;
         if (cursorCount) upload(gl, gpu.cursor, drawing, at, cursorCount);
         at += cursorCount * quadWords;
-        if (!atlas.add(firstGlyph!, firstGlyph! + glyphCount!, drawing, at, this.style)) {
-            // The page can't hold the drawing's new glyphs, so it starts over before drawing any. The core numbers
-            // glyphs from 0 again and builds every row. A page starts small, since most views show few glyphs, and
-            // a larger one starts in its place until it's 2048 pixels on a side, and after that only when a page
-            // that just started over can't hold one drawing's glyphs.
+        if (!atlas.add(firstGlyph!, firstGlyph! + glyphCount!, drawing, at, this.style, gpu.tiles)) {
+            // The page can't hold the drawing's new glyphs, so it starts over before drawing any, and every view in
+            // the font builds its rows again. A page starts small, since most views show few glyphs, and a larger one
+            // starts in its place until it's 2048 pixels on a side, and after that only when a page that just started
+            // over can't hold one drawing's glyphs.
             atlas.clear(fresh || atlas.dimension < 2048);
-            core.thrush_reset_rows(this.handle);
             return this.draw(focused, time, blinksCursor, reducesMotion, showsCursor);
         }
 
         const { width, height } = this.canvas;
+        // The view draws at the shared canvas's bottom left, where GL counts its rows from, and the canvas grows to
+        // fit the largest view.
+        if (gl.canvas.width < width) gl.canvas.width = width;
+        if (gl.canvas.height < height) gl.canvas.height = height;
         gl.viewport(0, 0, width, height);
         gl.disable(gl.SCISSOR_TEST);
         const [red, green, blue] = this.background;
@@ -302,76 +299,84 @@ export class Renderer {
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, gpu.palette);
         gl.activeTexture(gl.TEXTURE2);
-        gl.bindTexture(gl.TEXTURE_2D, atlas.tiles);
-        gl.uniform4fv(gpu.uniforms.line, this.line);
+        gl.bindTexture(gl.TEXTURE_2D, gpu.tiles.texture);
+        gl.uniform4fv(context.uniforms.line, this.line);
         const drawRow = (row: Row, top: number) => {
-            gl.uniform4f(gpu.uniforms.viewport, width, height, top, opacity);
+            gl.uniform4f(context!.uniforms.viewport, width, height, top, opacity);
             gl.bindVertexArray(row.vertices);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, row.count);
         };
         for (const [row, top] of visible) if (row.count) drawRow(row, top);
         if (flags! & 2 && cursorCount) drawRow(gpu.cursor, cursorTop);
+        this.output.drawImage(gl.canvas, 0, gl.canvas.height - height, width, height, 0, 0, width, height);
         return place;
     }
 
-    /** Sets up the context again once the browser restores it, and has the core build every row for it. */
+    /** Forgets what the view drew with in a context the browser lost, and draws again in the one it restored. */
     restore() {
-        this.gpu?.atlas.dispose();
-        this.gpu = setUp(this.canvas);
-        this.core.thrush_reset_rows(this.handle);
-    }
-
-    /** Hears that the browser lost the canvas's context, and takes it back while the browser can keep every live one. */
-    lost() {
-        if (live.size <= 16) setTimeout(() => this.takeBack());
-    }
-
-    /**
-     * Gives up the context and the memory it draws with, as while the view is hidden, and puts a new canvas in the
-     * canvas's place, which sets up a context as it next draws. The browser gives a lost context back only in a later
-     * task, and a new canvas's at once, so a view that shows again draws before the page paints it. Returns whether it
-     * gave one up.
-     */
-    release(): boolean {
-        if (!this.gpu) return false;
-        this.dispose();
-        const canvas = this.canvas.cloneNode() as HTMLCanvasElement;
-        this.canvas.replaceWith(canvas);
-        this.canvas = canvas;
         this.gpu = undefined;
         this.core.thrush_reset_rows(this.handle);
-        return true;
-    }
-
-    /** Asks for a live context back that the browser lost and won't restore itself, as WebKit won't one it recycled. */
-    private takeBack() {
-        if (!this.gpu || !live.has(this.gpu.gl)) return;
-        touch();
-        this.gpu.lose?.restoreContext();
+        this.redraw();
     }
 
     /**
-     * Removes the atlas's canvas from the document and loses the context, if it set one up. The renderer draws nothing
-     * afterward. WebKit keeps a lost context's drawing buffer until it collects the canvas, so the canvas shrinks to a
-     * pixel first, which frees the buffer at once.
+     * Gives up what the view draws with and its canvas's frame, as while the view is hidden. It sets them up again as
+     * it next draws.
+     */
+    release() {
+        const gpu = this.gpu;
+        if (!gpu) return;
+        const gl = context!.gl;
+        for (const row of [gpu.cursor, ...gpu.rows.values(), ...gpu.spares]) {
+            gl.deleteVertexArray(row.vertices);
+            gl.deleteBuffer(row.buffer);
+        }
+        gl.deleteTexture(gpu.palette);
+        gl.deleteTexture(gpu.tiles.texture);
+        this.gpu = undefined;
+        this.core.thrush_reset_rows(this.handle);
+        this.canvas.width = this.canvas.height = 0;
+        // Once no view draws, as after the views that show have drawn, the shared canvas gives up its pixels too.
+        setTimeout(() => {
+            if (![...renderers].some((renderer) => renderer.gpu)) gl.canvas.width = gl.canvas.height = 1;
+        });
+    }
+
+    /**
+     * Gives up what the view draws with, and its atlas once no other view draws in it. It draws nothing afterward.
      */
     dispose() {
-        if (!this.gpu) return;
-        live.delete(this.gpu.gl);
-        this.gpu.atlas.dispose();
-        this.canvas.width = this.canvas.height = 1;
-        if (!this.gpu.gl.isContextLost()) this.gpu.lose?.loseContext();
+        this.release();
+        renderers.delete(this);
+        free(this.key);
     }
 }
 
+/** Frees the atlas for `key` once no renderer draws in it. */
+function free(key: string) {
+    if ([...renderers].some((renderer) => renderer.key === key)) return;
+    context?.atlases.get(key)?.dispose();
+    context?.atlases.delete(key);
+}
+
 /**
- * Sets up the canvas's context to draw a view, with the shaders, the glyph atlas, the palette, the cursor's row, the
- * rows it keeps and what loses it, which a context has only until it's lost. A context that's already lost links no
- * program, and the renderer draws nothing until the browser restores it.
+ * Sets up the context every view draws with, with the shaders, and sets it up again once the browser restores it,
+ * when every view draws again. A context that's already lost links no program, and draws nothing until then.
  */
-function setUp(canvas: HTMLCanvasElement) {
+function setUp(canvas = new OffscreenCanvas(1, 1)) {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
     if (!gl) throw new Error("WebGL2 is unavailable");
+    if (!context) {
+        canvas.addEventListener("webglcontextlost", (event) => {
+            event.preventDefault();
+            // WebKit takes a context back for a page that makes too many, and gives it back only when asked.
+            setTimeout(() => context!.lose?.restoreContext());
+        });
+        canvas.addEventListener("webglcontextrestored", () => {
+            context = setUp(canvas);
+            for (const renderer of renderers) renderer.restore();
+        });
+    }
     const program = link(gl);
     const uniform = (name: string) => program && gl.getUniformLocation(program, name);
     gl.useProgram(program);
@@ -382,24 +387,26 @@ function setUp(canvas: HTMLCanvasElement) {
     ] as const) {
         gl.uniform1i(uniform(name), unit);
     }
-    const atlas = new GlyphAtlas(gl);
-    const palette = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D, palette);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, colors, 1);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     return {
         gl,
         lose: gl.getExtension("WEBGL_lose_context"),
-        program,
         uniforms: { viewport: uniform("viewport"), line: uniform("line") },
-        atlas,
-        palette,
+        atlases: new Map<string, GlyphAtlas>(),
+    };
+}
+
+/** Sets up what one view draws with in the context: its palette, tile table, cursor's row and the rows it keeps. */
+function objects(gl: WebGL2RenderingContext) {
+    return {
+        palette: texture(gl, gl.RGBA8, colors, 1),
+        tiles: tileTable(gl),
         cursor: makeRow(gl),
         rows: new Map<number, Row>(),
         spares: [] as Row[],
+        /** The atlas's generation the view's tiles belong to. */
+        generation: 0,
     };
 }
 

@@ -319,9 +319,9 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         });
         expect("composing", await sent(), "日本");
 
-        // A hidden view gives up its drawing and takes output without drawing it. It comes back where it was in
-        // history, and it draws that output in the frame it shows again, before the browser paints. A screen of spaces
-        // in reverse video stands out from the view's background.
+        // A hidden view gives up its frame and what it draws with, and takes output without drawing it. It comes back
+        // where it was in history, and it draws that output in the frame it shows again, before the browser paints. A
+        // screen of spaces in reverse video stands out from the view's background.
         const hiding = await tab.evaluate(async (screen) => {
             const element = document.getElementById("first")!;
             const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -336,7 +336,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             };
             window.views.main!.view.write(new TextEncoder().encode(`\x1b[H\x1b[7m${" ".repeat(screen)}\x1b[m`));
             await frames();
-            const hidden = [element.querySelector("canvas") !== before, draws];
+            const hidden = [before!.width === 0, draws];
             const contrast = await new Promise<number>((done) => {
                 element.style.display = "";
                 // Observers hear of a resize in the order they were made, so this one hears after the view's.
