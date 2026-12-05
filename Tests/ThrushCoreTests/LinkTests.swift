@@ -225,13 +225,22 @@ private extension Viewport {
 }
 
 @Test func aURLAProgramMayHaveCutShortIsNotFound() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 10))
-    _ = terminal.write("https://a.example/xy\r\nz\r\n".utf8)
+    let full = "http://example.com/xxxxxxxxxx\r\nhttp://example.com/\(String(repeating: "x", count: 39))\r\n"
+    var terminal = Terminal(size: .init(columns: 29, rows: 12))
+    _ = terminal.write(full.utf8)
     _ = terminal.write("https://b.ex/c│more\r\nhttps://c.ex/d… ok\r\nhttps://d.ex/e|ok\r\n".utf8)
     _ = terminal.write("“https://e.ex/f” ok\r\nhttps://f.ex/é ok\r\n⟨https://g.ex/h⟩ ok\r\n".utf8)
     _ = terminal.write("https://h.ex/i\u{1FB00} ok\r\nhttps://0x7f.1/ ok".utf8)
     var viewport = Viewport(showing: terminal)
-    #expect(viewport.visibleLinks().map(\.link.uri) == ["https://e.ex/f", "https://f.ex/é", "https://g.ex/h"])
+    #expect(viewport.visibleLinks().map(\.link.uri) == [
+        "http://example.com/xxxxxxxxxx", "http://example.com/" + String(repeating: "x", count: 39),
+        "https://e.ex/f", "https://f.ex/é", "https://g.ex/h",
+    ])
+
+    // A full-screen program breaks its own long lines, so a URL that fills its row may go on past it.
+    _ = terminal.write("\(esc)[?1049h\(esc)[H\(full)".utf8)
+    viewport.display(terminal.snapshot())
+    #expect(viewport.visibleLinks().isEmpty)
 }
 
 @Test func aFoundURLWithAUnicodeHostIsNotALink() {

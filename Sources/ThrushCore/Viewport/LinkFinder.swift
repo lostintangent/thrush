@@ -8,8 +8,9 @@
 /// link is the program's, so a URL that touches one isn't found.
 ///
 /// A link opens only where the program meant, so a URL a program may have cut short isn't found: one
-/// that fills its row without wrapping on, as when a pager or a split pane breaks a long line itself,
-/// or one that runs into a border, an ellipsis or another symbol.
+/// that runs into a border, an ellipsis or another symbol, or on the alternate screen, one that fills its
+/// row without wrapping on, as when a pager or a split pane breaks a long line itself. On the normal
+/// screen the terminal wraps output, so a line break after a full row is where the program ended the line.
 ///
 /// A found URL is a link only when its ``Terminal/Link/destination`` is a web page. It has no program's link to
 /// copy, so a URL in a form that only copies, such as one with a user or a Unicode host, isn't found.
@@ -96,7 +97,8 @@ package struct LinkFinder {
             }
         }
         var matches: [Found] = []
-        urls: for range in Self.urls(in: scalars, cut: rows[rows.count - 1].trimmedLength == columns) {
+        let cut = transcript.isAlternate && rows[rows.count - 1].trimmedLength == columns
+        urls: for range in Self.urls(in: scalars, cut: cut) {
             var uri = ""
             var runs: [LinkRun] = []
             for place in places[range] {
