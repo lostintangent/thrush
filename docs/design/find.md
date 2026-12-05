@@ -88,14 +88,14 @@ Find doesn't normalize, so a decomposed "é", as some macOS file names list, doe
 
 The scan reads each cell once, as a copy does, into the line's scalars, folding each as it reads it, and compares the query along them. A row looks up only the cells that hold its clusters, so a row without one never looks one up.
 
-[ThrushBench](../../Benchmarks/headless.md#finding) times it on the compiler output recording at 200 × 60 with 1,000 rows of history, about 212,000 cells, finding "unit" as a person types it, on an M1 Max under a one-minute load near 29:
+[ThrushBench](../../Benchmarks/headless.md#finding) times it on the compiler output recording at 200 × 60 with 1,000 rows of history, about 212,000 cells, finding "unit" as a person types it, on an M1 Max under a one-minute load near 300, so the times are rough, and the instructions aren't:
 
-| Search | Matches | p50 | p95 |
-| --- | ---: | ---: | ---: |
-| A keystroke, folding case | 2,114 | 0.93 ms | 1.03 ms |
-| A keystroke, Match Case | 2,114 | 0.85 ms | 1.00 ms |
-| A frame of output, find open | 2,114 | 96 µs | 104 µs |
-| The same frame, find closed | | 47 µs | 51 µs |
+| Search | Matches | p50 | p95 | Instructions |
+| --- | ---: | ---: | ---: | ---: |
+| A keystroke, folding case | 2,114 | 0.92 ms | 1.00 ms | 12.8 million |
+| A keystroke, Match Case | 2,114 | 0.81 ms | 0.90 ms | 11.6 million |
+| A frame of output, find open | 2,114 | 94 µs | 102 µs | 1.19 million |
+| The same frame, find closed | | 48 µs | 51 µs | |
 
 A keystroke searches everything and draws the frame. ThrushCore built for WebAssembly runs at 65 to 89% of native speed, as [the comparison](../../Benchmarks/comparison.md) shows, so a browser searches all of history in about 1.5 ms. A search only runs when the query changes, so typing a query costs one search a keystroke.
 

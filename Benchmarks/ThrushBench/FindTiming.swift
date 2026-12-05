@@ -6,7 +6,8 @@ import ThrushFixtures
 /// 1,000 rows, with the query "unit", which each of its compile lines holds twice. Typing finds next after each letter
 /// and draws the frame, with and without Match Case, and the report gives each keystroke's p50 and p95. Then the
 /// recording plays on through the full history, one frame a line, and the report gives each frame's update and
-/// drawing with find open beside the same frames with find closed.
+/// drawing with find open beside the same frames with find closed. Each also gives the instructions a keystroke or a
+/// frame with find open retired, on average over the pass that retired fewest.
 struct FindTiming: Encodable {
     let workload: String
     let grid: BenchmarkGrid
@@ -19,6 +20,8 @@ struct FindTiming: Encodable {
     let find: Timing
     /// The same frames with find closed, where output streams.
     let closed: Timing?
+    /// Absent where the processor doesn't count instructions for the process.
+    let instructions: UInt64?
 
     static func measure() throws -> [FindTiming] {
         let lines = try recordedLines()
@@ -64,15 +67,19 @@ struct FindTiming: Encodable {
                                           headColumn: grid.columns - 1))
         let expected = text.split(separator: query, omittingEmptySubsequences: false).count - 1
         let warmups = 3, measured = 25
-        var samples: [UInt64] = []
+        var samples: [UInt64] = [], fewest = UInt64.max
         for pass in 0..<(warmups + measured) {
             var viewport = viewport(showing: log)
+            let before = instructionsRetired()
             for letters in 1...query.count {
                 let start = DispatchTime.now().uptimeNanoseconds
                 viewport.findNext(String(query.prefix(letters)), matchCase: matchCase)
                 _ = viewport.draw(width: width, height: height, theme: .dark)
                 let time = DispatchTime.now().uptimeNanoseconds - start
                 if pass >= warmups { samples.append(time) }
+            }
+            if pass >= warmups, let before, let after = instructionsRetired() {
+                fewest = min(fewest, (after - before) / UInt64(query.count))
             }
             guard viewport.matches.count == expected, expected > log.history.count,
                   viewport.currentMatch == expected - 1 else {
@@ -82,30 +89,34 @@ struct FindTiming: Encodable {
         }
         return FindTiming(workload: matchCase ? "Typing, Match Case" : "Typing", grid: grid, query: query,
                           matchCase: matchCase, matches: expected, measuredPasses: measured, find: Timing(samples),
-                          closed: nil)
+                          closed: nil, instructions: fewest == .max ? nil : fewest)
     }
 
     private static func streaming(_ lines: [[UInt8]], into log: Terminal) throws -> FindTiming {
         let (width, height) = metrics.canvas(for: grid.size)
         let warmups = 1, measured = 5
-        var open: [UInt64] = [], closed: [UInt64] = [], matches = 0
+        var open: [UInt64] = [], closed: [UInt64] = [], matches = 0, fewest = UInt64.max
         for pass in 0..<(warmups + measured) {
             for finding in [false, true] {
                 var terminal = log
                 var viewport = viewport(showing: terminal.snapshot())
                 if finding { viewport.findNext(query, matchCase: false) }
+                var retired: UInt64 = 0
                 for line in lines {
                     _ = terminal.write(line)
                     let snapshot = terminal.snapshot()
+                    let before = instructionsRetired()
                     let start = DispatchTime.now().uptimeNanoseconds
                     viewport.display(snapshot)
                     _ = viewport.draw(width: width, height: height, theme: .dark)
                     let time = DispatchTime.now().uptimeNanoseconds - start
+                    if let before, let after = instructionsRetired() { retired += after - before }
                     if pass >= warmups {
                         if finding { open.append(time) } else { closed.append(time) }
                     }
                 }
                 guard finding else { continue }
+                if pass >= warmups, retired > 0 { fewest = min(fewest, retired / UInt64(lines.count)) }
                 // The matches that followed every line are the ones a new search finds.
                 var fresh = Self.viewport(showing: terminal.snapshot())
                 fresh.findNext(query, matchCase: false)
@@ -117,6 +128,7 @@ struct FindTiming: Encodable {
             }
         }
         return FindTiming(workload: "Output streams", grid: grid, query: query, matchCase: false, matches: matches,
-                          measuredPasses: measured, find: Timing(open), closed: Timing(closed))
+                          measuredPasses: measured, find: Timing(open), closed: Timing(closed),
+                          instructions: fewest == .max ? nil : fewest)
     }
 }

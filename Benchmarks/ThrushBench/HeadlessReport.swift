@@ -136,11 +136,13 @@ struct HeadlessReport: Encodable {
                        Double(accessibleText.build.p50Nanoseconds) / 1e3,
                        Double(accessibleText.build.p95Nanoseconds) / 1e3)
               + (accessibleText.instructions.map { String(format: "%14llu", $0) } ?? "     uncounted"))
-        print("\nFind in shell-log    Grid       Matches   p50 µs   p95 µs   Closed p50 µs   Closed p95 µs")
+        print("\nFind in shell-log    Grid       Matches   p50 µs   p95 µs   Instructions"
+              + "   Closed p50 µs   Closed p95 µs")
         for find in finds {
             print(columns(find.workload, find.grid)
-                  + String(format: "%9d %8.3f %8.3f", find.matches, Double(find.find.p50Nanoseconds) / 1e3,
+                  + String(format: "%9d %8.3f %8.3f ", find.matches, Double(find.find.p50Nanoseconds) / 1e3,
                            Double(find.find.p95Nanoseconds) / 1e3)
+                  + (find.instructions.map { String(format: "%14llu", $0) } ?? "     uncounted")
                   + (find.closed.map { String(format: "%16.3f %15.3f", Double($0.p50Nanoseconds) / 1e3,
                                               Double($0.p95Nanoseconds) / 1e3) } ?? ""))
         }
