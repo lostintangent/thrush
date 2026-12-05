@@ -177,7 +177,7 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
 private let keyboard = 190
 
 /// Cells 10 px square, from the canvas's top-left corner.
-private let cells = GridMetrics(scale: 1, pointSize: 10, lineHeight: 1, padding: (0, 0, 0), advance: 10, ascent: 8,
+private let cells = GridMetrics(scale: 1, pointSize: 10, lineHeight: 1, padding: (0, 0, 0, 0), advance: 10, ascent: 8,
                                 xHeight: 5, ascender: 7)
 
 /// An iPhone's viewport onto `terminal`, whose grid fits above `inset` unless `height` says otherwise.
@@ -649,14 +649,14 @@ private extension Viewport {
     #expect(viewport.link(at: (5, 25)) == nil && viewport.link(at: (-1, 5)) == nil)
 
     // New metrics with the same rows move the columns.
-    viewport.layout(height: 20, metrics: GridMetrics(scale: 1, pointSize: 10, lineHeight: 1, padding: (0, 0, 0),
+    viewport.layout(height: 20, metrics: GridMetrics(scale: 1, pointSize: 10, lineHeight: 1, padding: (0, 0, 0, 0),
                                                      advance: 20, ascent: 8, xHeight: 5, ascender: 7), inset: 0)
     #expect(viewport.cell(at: (19.9, 10)) == .init(row: 1, column: 0))
 }
 
 @Test func aPointFindsItsCellThroughThePartAndAtEverySnappedEdge() {
     // A font's advance is fractional, so the columns' edges round to whole pixels either side of it.
-    let metrics = GridMetrics(scale: 2, pointSize: 6.5, lineHeight: 1.2, padding: (4, 5, 3), advance: 3.65, ascent: 6,
+    let metrics = GridMetrics(scale: 2, pointSize: 6.5, lineHeight: 1.2, padding: (5, 4, 3, 4), advance: 3.65, ascent: 6,
                               xHeight: 3.5, ascender: 5)
     var terminal = Terminal(size: .init(columns: 30, rows: 8))
     for i in 0..<16 { _ = terminal.write("row \(i)\r\n".utf8) }

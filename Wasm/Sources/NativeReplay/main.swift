@@ -29,12 +29,13 @@ func record(_ count: Int32, words: Bool = false) -> [UInt32] {
     return Array(UnsafeRawBufferPointer(start: outputBuffer(), count: length / 4 * 4).bindMemory(to: UInt32.self))
 }
 
-// The view's layout at 2× with a browser's 13-point monospaced font, which can't measure the underline.
+// The view's layout at 2× with the Mac's padding and a browser's 13-point monospaced font, which can't measure the
+// underline.
 func layout(_ terminal: Int32, _ width: UInt32, _ height: UInt32) -> [UInt32] {
-    record(layout(handle: terminal, width: Int32(width), height: Int32(height), inset: 0, scale: 2, pointSize: 13,
-                  lineHeight: 18.0 / 14, paddingX: 12, paddingTop: 12, paddingBottom: 10, advance: 7.8271484375,
-                  ascent: 12.3720703125, xHeight: 6.8310546875, ascender: 9.4248046875, underlinePosition: .nan,
-                  underlineThickness: .nan, boxStroke: 1.0947265625), words: true)
+    record(layout(handle: terminal, width: Int32(width), height: Int32(height), inset: 0, scale: 2, paddingTop: 10,
+                  paddingRight: 12, paddingBottom: 10, paddingLeft: 12, pointSize: 13, lineHeight: 18.0 / 14,
+                  advance: 7.8271484375, ascent: 12.3720703125, xHeight: 6.8310546875, ascender: 9.4248046875,
+                  underlinePosition: .nan, underlineThickness: .nan, boxStroke: 1.0947265625), words: true)
 }
 
 func setTheme(_ terminal: Int32, dark: Bool) {

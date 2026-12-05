@@ -1,21 +1,18 @@
 // The font numbers thrush_layout takes, measured in a browser as Core Text measures them on the Mac.
 
-/** A CSS font family at a size in CSS pixels, and the row height and padding a view lays it out with. */
+/** A CSS font family at a size in CSS pixels, and the row height a view lays it out with. */
 export interface Font {
     family: string;
     size: number;
     /** Each row's height as a multiple of the size. */
     lineHeight: number;
-    /** The space around the grid in CSS pixels, at the sides, the top and the bottom. */
-    padding: { x: number; top: number; bottom: number };
 }
 
-/** The Mac's font and layout, the system's monospaced font at 13 points. */
+/** The Mac's font, the system's monospaced font at 13 points. */
 export const macFont: Font = {
     family: 'ui-monospace, "SF Mono", Menlo, monospace',
     size: 13,
     lineHeight: 18 / 14,
-    padding: { x: 12, top: 10, bottom: 10 },
 };
 
 /** Throws unless a view can draw in `font`, 6 to 96 pixels, as on the Mac, with rows 1 to 3 times its size. */
@@ -31,7 +28,7 @@ export function css(font: Font, scale: number, bold = false, italic = false): st
 }
 
 /**
- * The numbers thrush_layout takes after the scale: the size, line height and padding, then a digit's advance,
+ * The numbers thrush_layout takes after the padding: the size and line height, then a digit's advance,
  * the ascent, the x-height, the top of `l`, the underline's position and thickness, and the width of `│`.
  * A canvas can't measure the underline, so it's NaN and the core takes the system font's.
  *
@@ -63,9 +60,6 @@ export function measure(font: Font): number[] {
     return [
         font.size,
         lineHeight,
-        font.padding.x,
-        font.padding.top,
-        font.padding.bottom,
         digit.width / large,
         Math.min(ascent, Math.floor(font.size * lineHeight - descent)),
         xHeight,

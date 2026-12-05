@@ -114,7 +114,7 @@ The same terminal runs in a web page, drawn with WebGL2, and needs Safari 26.2 o
 bun add https://github.com/lostintangent/thrush/releases/download/v0.11.0/thrush-wasm.tgz
 ```
 
-Create a `TerminalSession` and show it in a `TerminalView`. The view fills the element you give it and draws its own padding, so give the element none.
+Create a `TerminalSession` and show it in a `TerminalView`. The view fills the element you give it, padding included, and lays its grid inside the element's padding, which shows the terminal's background. An element with no padding gets the Mac's, 12 px at the sides and 10 px at the top and bottom.
 
 ```ts
 import { TerminalSession, TerminalView } from "thrush";

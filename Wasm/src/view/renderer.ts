@@ -168,11 +168,20 @@ export class Renderer {
 
     /**
      * Lays the view out on a canvas `width` × `height` device pixels, at `scale` device pixels for each CSS pixel,
-     * whose bottom `inset` pixels something covers.
+     * whose bottom `inset` pixels something covers, with the grid `padding` CSS pixels in from the canvas's top,
+     * right, bottom and left. The Mac's padding is the default.
      */
-    layout(width: number, height: number, scale: number, inset = 0): Layout {
+    layout(width: number, height: number, scale: number, inset = 0, padding: Padding = [10, 12, 10, 12]): Layout {
         const { core, handle } = this;
-        const count = core.thrush_layout(handle, width, height, inset, scale, ...(this.fontNumbers as Measured));
+        const count = core.thrush_layout(
+            handle,
+            width,
+            height,
+            inset,
+            scale,
+            ...padding,
+            ...(this.fontNumbers as Measured),
+        );
         const record = words(core, count);
         const floats = new Float32Array(record.buffer, record.byteOffset, count);
         const font = (bold: boolean, italic: boolean) => css(this.font, scale, bold, italic);
@@ -451,7 +460,8 @@ function upload(gl: WebGL2RenderingContext, row: Row, drawing: Uint32Array, star
     gl.bufferData(gl.ARRAY_BUFFER, drawing, gl.STATIC_DRAW, start, count * quadWords);
 }
 
-type Measured = [number, number, number, number, number, number, number, number, number, number, number, number];
+export type Padding = [top: number, right: number, bottom: number, left: number];
+type Measured = [number, number, number, number, number, number, number, number, number];
 
 /** Compiles and links the view's shaders, or returns null once the context is lost, which gives null for each. */
 function link(gl: WebGL2RenderingContext): WebGLProgram | null {

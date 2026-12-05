@@ -2,7 +2,7 @@ import Testing
 @testable import ThrushCore
 
 /// Cells 10 px square, from the canvas's top-left corner.
-private let cells = GridMetrics(scale: 1, pointSize: 10, lineHeight: 1, padding: (0, 0, 0), advance: 10, ascent: 8,
+private let cells = GridMetrics(scale: 1, pointSize: 10, lineHeight: 1, padding: (0, 0, 0, 0), advance: 10, ascent: 8,
                                 xHeight: 5, ascender: 7)
 
 /// A Mac's viewport onto `terminal`, whose canvas fits its grid.

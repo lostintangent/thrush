@@ -286,7 +286,8 @@ func endFind(handle: Int32) {
 // `thrush_layout` gives a terminal its view, and until then the calls below do nothing.
 
 /// Lays out a view of the terminal on a canvas `width` × `height` device pixels, whose bottom `inset` pixels
-/// something covers, with the font numbers `GridMetrics` takes. A number the browser can't measure is NaN.
+/// something covers, with the padding and font numbers `GridMetrics` takes. A number the browser can't measure is
+/// NaN.
 /// Leaves the layout in the output buffer as words, and returns their count:
 /// - 0, 1: the columns and rows of the grid that fits
 /// - 2, 3: the canvas width and height the terminal's grid takes
@@ -294,13 +295,13 @@ func endFind(handle: Int32) {
 /// - 7, 8, 9: the advance, a line's thickness and how far a curly underline swings, as floats
 /// - 10: the grid's left edge, where curly and dotted underlines start their pattern, as a float
 @_expose(wasm, "thrush_layout")
-func layout(handle: Int32, width: Int32, height: Int32, inset: Int32, scale: Double, pointSize: Double,
-            lineHeight: Double, paddingX: Double, paddingTop: Double, paddingBottom: Double, advance: Double,
-            ascent: Double, xHeight: Double, ascender: Double, underlinePosition: Double,
+func layout(handle: Int32, width: Int32, height: Int32, inset: Int32, scale: Double, paddingTop: Double,
+            paddingRight: Double, paddingBottom: Double, paddingLeft: Double, pointSize: Double, lineHeight: Double,
+            advance: Double, ascent: Double, xHeight: Double, ascender: Double, underlinePosition: Double,
             underlineThickness: Double, boxStroke: Double) -> Int32 {
     let metrics = GridMetrics(scale: scale, pointSize: pointSize, lineHeight: lineHeight,
-                              padding: (paddingX, paddingTop, paddingBottom), advance: advance, ascent: ascent,
-                              xHeight: xHeight, ascender: ascender,
+                              padding: (paddingTop, paddingRight, paddingBottom, paddingLeft), advance: advance,
+                              ascent: ascent, xHeight: xHeight, ascender: ascender,
                               underline: underlinePosition.isNaN || underlineThickness.isNaN
                                   ? nil : (underlinePosition, underlineThickness),
                               boxStroke: boxStroke.isNaN ? nil : boxStroke)

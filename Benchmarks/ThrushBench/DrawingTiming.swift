@@ -21,7 +21,7 @@ struct DrawingTiming: Encodable {
 
     /// A wide desktop window at 2× scale.
     static let grid = BenchmarkGrid(columns: 200, rows: 60)
-    static let metrics = GridMetrics(scale: 2, pointSize: 13, lineHeight: 1.3, padding: (x: 6, top: 4, bottom: 4),
+    static let metrics = GridMetrics(scale: 2, pointSize: 13, lineHeight: 1.3, padding: (4, 6, 4, 6),
                                      advance: 7.83, ascent: 12.4, xHeight: 6.8, ascender: 9.6)
 
     static func measure() throws -> [DrawingTiming] {

@@ -10,17 +10,18 @@ package struct GridMetrics: Equatable {
     package let decorations: Decorations
     /// A light box-drawing line's width in whole pixels.
     package let boxStrokePixels: Int
-    private let paddingX: Double
     private let paddingTop: Int
+    private let paddingRight: Double
     private let paddingBottom: Int
+    private let paddingLeft: Double
 
-    /// The numbers are in points: the padding at the sides, the top and the bottom, then the font's, which are a
-    /// digit's advance, the ascent, the x-height and the top of `l`.
+    /// The numbers are in points: the padding at the top, right, bottom and left, as CSS orders them, then the
+    /// font's, which are a digit's advance, the ascent, the x-height and the top of `l`.
     /// The underline's position below the baseline and its thickness are optional, because a browser can't
     /// measure them. So is the width of the font's own `│`, which box-drawing lines take, and without it they
     /// take the underline's thickness. Each row is `lineHeight` times the point size tall.
     package init(scale: Double, pointSize size: Double, lineHeight: Double,
-                 padding: (x: Double, top: Double, bottom: Double), advance: Double, ascent: Double,
+                 padding: (top: Double, right: Double, bottom: Double, left: Double), advance: Double, ascent: Double,
                  xHeight: Double, ascender: Double,
                  underline: (position: Double, thickness: Double)? = nil, boxStroke: Double? = nil) {
         precondition(scale.isFinite && scale > 0)
@@ -35,9 +36,10 @@ package struct GridMetrics: Equatable {
         decorations = Decorations(underline: underline, xHeight: xHeight, ascender: ascender, scale: scale,
                                   baseline: Double(baselinePixels), row: Double(rowHeightPixels))
         boxStrokePixels = max(1, Int(((boxStroke ?? underline.thickness) * scale).rounded()))
-        paddingX = (padding.x * scale).rounded()
         paddingTop = Int((padding.top * scale).rounded())
+        paddingRight = (padding.right * scale).rounded()
         paddingBottom = Int((padding.bottom * scale).rounded())
+        paddingLeft = (padding.left * scale).rounded()
     }
 
     /// Lines drawn with text, in whole pixels from the row's top. Underlines take the font's own position
@@ -75,7 +77,7 @@ package struct GridMetrics: Equatable {
     }
 
     package func x(_ column: Int) -> Float {
-        Float(paddingX + (Double(column) * advancePixels).rounded())
+        Float(paddingLeft + (Double(column) * advancePixels).rounded())
     }
 
     package func y(_ row: Int) -> Float {
@@ -100,7 +102,7 @@ package struct GridMetrics: Equatable {
 
     /// The grid that fits a canvas `width` by `height` pixels above the `inset` that covers its bottom.
     package func size(width: Int, height: Int, inset: Int = 0) -> Terminal.Size {
-        let width = max(0, Double(width) - 2 * paddingX)
+        let width = max(0, Double(width) - paddingLeft - paddingRight)
         // Count the same rounded edges the renderer uses. A subpixel remainder can
         // still fit the next edge when the cumulative advance rounds down.
         let columns = Int(((width + 0.5) / advancePixels).rounded(.up)) - 1
@@ -114,6 +116,6 @@ package struct GridMetrics: Equatable {
 
     /// The smallest canvas, in pixels, where `size` is the grid that fits.
     package func canvas(for size: Terminal.Size) -> (width: Int, height: Int) {
-        (Int(x(size.columns)) + Int(paddingX), Int(y(size.rows)) + paddingBottom)
+        (Int(x(size.columns)) + Int(paddingRight), Int(y(size.rows)) + paddingBottom)
     }
 }

@@ -37,7 +37,7 @@ import ThrushCore
     for size: CGFloat in [11, 13, 15.5, 21] {
         let font = GridMetrics.font(ofSize: size)
         func metrics(underline: (position: Double, thickness: Double)?) -> GridMetrics {
-            GridMetrics(scale: 2, pointSize: size, lineHeight: 1.3, padding: (0, 0, 0), advance: size * 0.6,
+            GridMetrics(scale: 2, pointSize: size, lineHeight: 1.3, padding: (0, 0, 0, 0), advance: size * 0.6,
                         ascent: size, xHeight: size / 2, ascender: size * 0.75, underline: underline)
         }
         let measured = metrics(underline: (Double(CTFontGetUnderlinePosition(font)), Double(CTFontGetUnderlineThickness(font))))

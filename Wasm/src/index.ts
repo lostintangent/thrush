@@ -5,7 +5,7 @@
 import { checkSize, input, output, start, type ViewExports, words } from "./wasm.ts";
 import { compiled, type Driver, drivers, Status, type TerminalSession } from "./session.ts";
 import { checkFont, css, type Font, macFont } from "./view/font.ts";
-import { type Place, Renderer } from "./view/renderer.ts";
+import { type Padding, type Place, Renderer } from "./view/renderer.ts";
 
 export { TerminalSession, type TerminalSessionOptions, type TerminalSessionStatus } from "./session.ts";
 
@@ -138,7 +138,10 @@ export interface TerminalProgress {
 }
 
 export interface TerminalViewOptions {
-    /** The element the view fills, which it shows in as it's made. `mount` moves it to another. */
+    /**
+     * The element the view fills, padding included, which it shows in as it's made. The grid lies inside the element's
+     * padding, or the Mac's where it has none. `mount` moves it to another.
+     */
     element: HTMLElement;
     /** Whether the view takes keyboard focus as it's made, as a page's `autofocus` does. It doesn't by default. */
     autoFocus?: boolean;
@@ -242,7 +245,9 @@ export class TerminalView {
      * browser panned, and at its bottom, under the key row and the keyboard below it.
      */
     #inset = { top: 0, bottom: 0 };
-    readonly #observer = new ResizeObserver((entries) => this.#resized(entries.at(-1)!));
+    readonly #observer = new ResizeObserver((entries) =>
+        this.#resized(entries.find((entry) => entry.target === this.#canvas)),
+    );
     /**
      * Hears whether the view is within a screen's length of what a person sees in each scroller it lies in, the page
      * included, so it draws before a scroll brings it into sight. A root margin as well would compound with it, and
@@ -326,13 +331,10 @@ export class TerminalView {
         this.#handle = core.thrush_new(80, 24);
         this.#options = options;
         this.#driver = driver;
-        // The Mac's layout, with the grid as far below the top as it is from the sides.
         this.#font = {
-            ...macFont,
             family: options.fontFamily ?? macFont.family,
             size: options.fontSize ?? macFont.size,
             lineHeight: options.lineHeight ?? macFont.lineHeight,
-            padding: { ...macFont.padding, top: macFont.padding.x },
         };
         checkFont(this.#font);
         this.#renderer = new Renderer(core, this.#handle, this.#canvas, this.#font, () => this.#requestFrame());
@@ -344,7 +346,11 @@ export class TerminalView {
             this.#textarea,
             this.#anchor,
         ];
-        element.style.cssText = "position: relative; width: 100%; height: 100%; overflow: hidden; cursor: text";
+        // The view takes its element's padding, and margins as wide lay it over that padding, so the padding shows the
+        // terminal and takes its clicks and scrolls.
+        element.style.cssText =
+            "position: relative; box-sizing: content-box; width: 100%; height: 100%; padding: inherit; " +
+            "overflow: hidden; cursor: text";
         // The page's own scroller moves the view through history, and the canvas stays at its top. Its scroll bar
         // keeps its room while there's no history, so the grid doesn't change as history starts.
         scroller.style.cssText =
@@ -766,8 +772,10 @@ export class TerminalView {
     }
 
     #observe() {
-        // Safari measures only CSS pixels, which the view rounds to device pixels.
+        // Safari measures only CSS pixels, which the view rounds to device pixels. A change to the element's padding
+        // that keeps its size resizes the view's content.
         this.#observer.disconnect();
+        this.#observer.observe(this.#element);
         try {
             this.#observer.observe(this.#canvas, { box: "device-pixel-content-box" });
         } catch {
@@ -787,7 +795,8 @@ export class TerminalView {
         );
     }
 
-    #resized(entry: ResizeObserverEntry) {
+    #resized(entry?: ResizeObserverEntry) {
+        if (!entry) return this.#layout();
         const { width, height } = entry.contentRect,
             device = entry.devicePixelContentBoxSize?.[0];
         // The device pixels can be at another scale than the page's ratio, as where a browser emulates a device.
@@ -857,6 +866,10 @@ export class TerminalView {
             if (this.#canvas.width !== width) this.#canvas.width = width;
             if (this.#canvas.height !== height) this.#canvas.height = height;
         }
+        // The grid lies in the element's padding, or the Mac's where it has none.
+        const style = getComputedStyle(this.#element),
+            padding = [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(parseFloat);
+        this.#element.style.margin = padding.map((side) => `${-side}px`).join(" ");
         // The grid fits the part of the view a person sees, and starts at its top.
         const { top, bottom } = (this.#inset = this.#covered());
         this.#scroller.style.top = this.#textarea.style.top = `${top}px`;
@@ -866,6 +879,7 @@ export class TerminalView {
             height,
             scale,
             Math.round((top + bottom) * scale),
+            padding.some(Boolean) ? (padding as Padding) : undefined,
         );
         this.#rowHeight = rowHeight;
         this.#advance = advance;
