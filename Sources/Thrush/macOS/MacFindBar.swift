@@ -30,7 +30,9 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
         set {
             guard newValue != field.count.stringValue else { return }
             field.count.stringValue = newValue
+            // The count's frame follows its text before the window next draws, or the label clips the new text.
             field.needsLayout = true
+            field.layoutSubtreeIfNeeded()
         }
     }
 
@@ -176,7 +178,7 @@ final class FindField: NSSearchField {
 
     init() {
         super.init(frame: .zero)
-        count.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        count.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         count.textColor = .secondaryLabelColor
         count.setAccessibilityElement(false)
         addSubview(count)

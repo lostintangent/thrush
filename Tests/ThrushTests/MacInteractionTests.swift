@@ -706,8 +706,12 @@ func appKitTouchOnTheTrackpadPresentsOneFrame() async throws {
     #expect(bar.frame.minY == 8 && host.input.bounds.maxX - bar.frame.maxX == 16)
     #expect(host.view.viewport.matches.isEmpty && bar.status.isEmpty)
 
-    editor.insertText("line 1", replacementRange: NSRange(location: NSNotFound, length: 0))
+    editor.insertText("line", replacementRange: NSRange(location: NSNotFound, length: 0))
+    #expect(bar.status == "1 of 10")
+    editor.insertText(" 1", replacementRange: NSRange(location: NSNotFound, length: 0))
     #expect(bar.status == "1 of 2" && host.view.viewport.isAtLatest)
+    // The count's frame follows its text before the window next draws, so the field never clips it.
+    #expect(bar.field.count.frame.width == bar.field.count.intrinsicContentSize.width)
     editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
     #expect(bar.status == "2 of 2" && !host.view.viewport.isAtLatest)
     #expect(host.input.accessibilityString(for: host.input.accessibilityRange(forLine: 0)) == "Line 1\n")
