@@ -59,6 +59,13 @@ package struct Viewport {
     var taken: (offset: Int, around: Int, below: Int, rows: Terminal.Snapshot)?
     /// The URLs last found in the shown rows.
     var found: (top: Int, count: Int, links: [LinkFinder.Found])?
+    /// What find looks for, as scalars folded unless it matches case. It's empty when find has no query.
+    var query: [UInt32] = []
+    var matchesCase = false
+    /// The query's matches in the content, oldest first, each as the cells ending find selects.
+    package internal(set) var matches: [Selection] = []
+    /// Where the current match starts. It stays when the text there no longer matches, so find goes on from it.
+    var currentMatchStart: Cell?
     /// Whether the program hears input. While it doesn't, the pointer and every scroll are the reader's, and when it
     /// hears again no button is down.
     package var programListens = true {
@@ -122,12 +129,13 @@ package struct Viewport {
 
     // MARK: Changes
 
-    /// Another terminal replaces the content. The canvas and the inset stay. Row generations count within one
-    /// terminal, so the next drawing builds every row and the links are read again.
+    /// Another terminal replaces the content. The canvas, the inset and find's query stay. Row generations count
+    /// within one terminal, so the next drawing builds every row and the links are read again.
     package mutating func reset() {
         var next = Viewport(lifts: lifts)
         (next.height, next.metrics, next.rowHeight, next.inset) = (height, metrics, rowHeight, inset)
         (next.programListens, next.heldHeight, next.rowsAround) = (programListens, heldHeight, rowsAround)
+        (next.query, next.matchesCase) = (query, matchesCase)
         (next.rows, next.finder) = (rows, finder)
         next.rows.reset()
         next.finder.reset()
@@ -169,14 +177,16 @@ package struct Viewport {
         var row = place.row
         if old.size != next.size {
             endPress()
-            if holds || selection != nil {
+            if holds || selection != nil || currentMatchStart != nil {
                 let before = Lines(old), after = Lines(next, numberedLike: before)
                 func find(_ cell: Cell) -> Cell? { after.cell(of: cell, from: before, nearest: true) }
                 row = after.row(of: row, from: before, nearest: true)
                 if let range = selection {
                     selection = find(range.anchor).flatMap { a in find(range.head).map { .init(anchor: a, head: $0) } }
                 }
+                currentMatchStart = currentMatchStart.flatMap(find)
             }
+            searchAgain()
         } else {
             let discarded = max(0, next.history.evictedRows - old.history.evictedRows)
             row -= discarded
@@ -185,6 +195,7 @@ package struct Viewport {
                 selection = min(shifted.headRow, shifted.anchorRow) >= 0 ? shifted : nil
             }
             if discarded > 0 { shiftPress(by: -discarded) }
+            updateMatches(from: old, discarded: discarded)
         }
         restore(place, at: row, holdingPlace: holds, from: old)
     }
@@ -216,13 +227,14 @@ package struct Viewport {
             if let range = selection, max(range.anchorRow, range.headRow) >= next.history.count {
                 selection = nil // The old screen's unused trailing rows were discarded.
             }
-            return
+            if let start = currentMatchStart, start.row >= next.history.count { currentMatchStart = nil }
+            // History can lose those rows without evicting any, so the matches can't follow from what it evicted.
+            return searchAgain()
         }
         // Serialized replay has its own history indexes. Identify surviving rows by their logical text.
         let holds = holdsPlace
-        guard let old = source, old.isAlternate == next.isAlternate, holds || selection != nil else {
-            return switchScreen(to: next)
-        }
+        guard let old = source, old.isAlternate == next.isAlternate, holds || selection != nil || currentMatchStart != nil
+        else { return switchScreen(to: next) }
 
         let before = Lines(old), after = Lines(next, numberedLike: before)
         func find(_ cell: Cell) -> Cell? { after.cell(of: cell, from: before, nearest: false) }
@@ -231,6 +243,8 @@ package struct Viewport {
         source = next
         selection = nil
         restore(place, at: after.row(of: place.row, from: before, nearest: false), holdingPlace: holds, from: old)
+        currentMatchStart = currentMatchStart.flatMap(find)
+        searchAgain()
 
         guard let previous, let a = find(previous.anchor), let b = find(previous.head),
               (previous.anchor <= previous.head) == (a <= b) else { return }
@@ -305,6 +319,33 @@ package struct Viewport {
         settle(holdingPlace: false)
     }
 
+    /// Find's scroll: unless `rows` all show between the canvas's top `barHeight` pixels and the inset, ends any scroll
+    /// and puts the first of them in the middle of that band at once, as far as the content goes. The alternate
+    /// screen has no history to scroll through.
+    mutating func reveal(_ rows: ClosedRange<Int>, barHeight: Int) {
+        guard let metrics, source?.isAlternate == false else { return }
+        let band = shownBand(barHeight: barHeight)
+        func top(_ row: Int) -> Int { Int(metrics.y(row)) - position }
+        guard top(rows.lowerBound) < band.lowerBound || top(rows.upperBound) + rowHeight > band.upperBound else { return }
+        (isScrolling, passes) = (false, false)
+        let middle = (band.lowerBound + band.upperBound) / 2
+        position = clamp(Int(metrics.y(rows.lowerBound)) + rowHeight / 2 - middle, to: range(programTakesScrolling: false))
+        settle(holdingPlace: !isAtLatest)
+    }
+
+    /// The last row that shows whole above the inset, where find starts with nothing current.
+    var lastShownRow: Int {
+        guard let metrics, let source else { return 0 }
+        let row = (shownBand(barHeight: 0).upperBound + position - Int(metrics.y(0))) / rowHeight - 1
+        return min(max(0, row), source.count - 1)
+    }
+
+    /// The pixels of the canvas that show rows, between its top `barHeight` pixels and the inset.
+    private func shownBand(barHeight: Int) -> Range<Int> {
+        let clip = metrics?.clip(height: height - inset) ?? 0..<height
+        return max(clip.lowerBound, barHeight)..<max(clip.upperBound, barHeight)
+    }
+
     // MARK: Rules
 
     /// A scroll in progress or a view away from the latest holds its place. Otherwise the view stays at the latest.
@@ -339,11 +380,13 @@ package struct Viewport {
     }
 
     /// The other screen, or a reset one, replaces the content and your place with it, so any scroll ends and the view
-    /// goes to the latest from its top. The selection, the press, the engaged link and the link a menu holds were in
-    /// the content.
+    /// goes to the latest from its top. The selection, the current match, the press, the engaged link and the link a
+    /// menu holds were in the content.
     private mutating func switchScreen(to next: Terminal.Snapshot) {
         source = next
         selection = nil
+        currentMatchStart = nil
+        searchAgain()
         menuLink = nil
         endPress()
         engagedLink = nil

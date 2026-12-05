@@ -104,7 +104,7 @@ extension Viewport {
     }
 
     /// The drawing of the shown rows on a canvas `width` × `height` pixels at the metrics of the last layout, with
-    /// the selection, the found and engaged links and the part, as `RowBuilder.draw` describes. While a turn holds
+    /// the selection, find's matches, the found and engaged links and the part, as `RowBuilder.draw` describes. While a turn holds
     /// the drawing, ``rowsAround`` more rows draw above and below them. With no content or before a layout there's
     /// no drawing and nothing blinks, so the next terminal starts its blinks over.
     package mutating func draw(width: Int, height: Int, theme: TerminalTheme,
@@ -116,8 +116,14 @@ extension Viewport {
         }
         let first = top - rowsAround
         let links = links(in: drawn, from: first)
+        // Matches don't overlap, so only the one before the first that starts in the drawn rows can reach into them.
+        var lower = matches.count(startingBefore: Cell(row: first, column: 0))
+        if lower > 0, matches[lower - 1].headRow >= first { lower -= 1 }
+        let upper = matches.count(startingBefore: Cell(row: first + drawn.rows.count, column: 0))
         return rows.draw(drawn, width: width, height: height, metrics: metrics, theme: theme, part: part,
-                         selection: selection?.shifted(by: -first), links: links, showsCursor: showsCursor,
+                         selection: selection?.shifted(by: -first), links: links,
+                         matches: matches[lower..<max(lower, upper)].map { $0.shifted(by: -first) },
+                         currentMatch: currentMatch.map { matches[$0].shifted(by: -first) }, showsCursor: showsCursor,
                          focused: focused, at: time, blinksCursor: blinksCursor, reducesMotion: reducesMotion)
     }
 

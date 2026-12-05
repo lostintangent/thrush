@@ -91,6 +91,8 @@ package struct RowBuilder {
         let columns: Int
         let selection: Range<Int>?
         let links: RowLinks
+        let matches: [Range<Int>]
+        let currentMatch: Range<Int>?
     }
 
     private struct Built {
@@ -142,16 +144,19 @@ package struct RowBuilder {
         colors = nil
     }
 
-    /// The drawing of `snapshot` on a canvas `width` × `height` pixels, with every row, its cursor, selection and
-    /// links `part` pixels above its place. `links` holds each row's found addresses and engaged link, which its
-    /// cells' styles don't carry. Unless `focused`, a block cursor outlines its cell and leaves the glyph's colors.
+    /// The drawing of `snapshot` on a canvas `width` × `height` pixels, with every row, its cursor, selection,
+    /// find's matches and links `part` pixels above its place. `links` holds each row's found addresses and engaged
+    /// link, which its cells' styles don't carry. `matches` are in order and include `currentMatch`. Each cell takes
+    /// the first colors that cover it of the cursor, the selection, the current match, a match and its own. Unless
+    /// `focused`, a block cursor outlines its cell and leaves the glyph's colors.
     ///
     /// The drawing shows at `time`, in seconds on the clock the view draws by, which sets blinking text's opacity
     /// unless the view `reducesMotion`. With `blinksCursor`, a focused cursor blinks unless the program chose a
     /// steady one.
     package mutating func draw(_ snapshot: Terminal.Snapshot, width: Int, height: Int, metrics: GridMetrics,
                                theme: TerminalTheme, part: Int = 0, selection: Selection? = nil,
-                               links: [RowLinks] = [], showsCursor: Bool = true, focused: Bool = true,
+                               links: [RowLinks] = [], matches: [Selection] = [], currentMatch: Selection? = nil,
+                               showsCursor: Bool = true, focused: Bool = true,
                                at time: Double = 0, blinksCursor: Bool = false, reducesMotion: Bool = false) -> Drawing {
         if self.metrics != metrics {
             reset()
@@ -177,11 +182,20 @@ package struct RowBuilder {
             marks.mark(at: column, inProgramLink: style.link != 0 && snapshot.link(for: style) != nil)
         }
         var next: [Key: Built] = [:]
+        var firstMatch = 0
         for y in drawn {
             let row = snapshot.rows[y]
             let range = selection?.columns(in: y, width: count)
             let marks = links.indices.contains(y) ? links[y] : RowLinks()
-            let key = Key(generation: row.generation, columns: count, selection: range, links: marks)
+            while firstMatch < matches.count, matches[firstMatch].headRow < y { firstMatch += 1 }
+            var found: [Range<Int>] = []
+            for match in matches[firstMatch...] {
+                guard match.anchorRow <= y else { break }
+                if let columns = match.columns(in: y, width: count) { found.append(columns) }
+            }
+            let current = currentMatch?.columns(in: y, width: count)
+            let key = Key(generation: row.generation, columns: count, selection: range, links: marks, matches: found,
+                          currentMatch: current)
             let top = metrics.y(y) - Float(part)
             if let row = next[key] ?? built[key] {
                 next[key] = row
@@ -191,23 +205,33 @@ package struct RowBuilder {
             }
             var quads = Quads(metrics: metrics)
             quads.list.reserveCapacity(count)
-            // Past its stored cells a row is blank in the default style, which draws nothing unless selected.
-            let end = range == nil ? min(count, row.length) : count
+            // Past its stored cells a row is blank in the default style, which draws nothing unless selected or
+            // matched.
+            let end = range == nil && found.isEmpty ? min(count, row.length) : count
+            // The paper of the match that covers `columns`, if any, from the first match that doesn't end before them.
+            var nextFound = 0
+            func paper(_ columns: Range<Int>) -> UInt32? {
+                if current?.overlaps(columns) == true { return Paint.currentMatch }
+                while nextFound < found.count, found[nextFound].upperBound <= columns.lowerBound { nextFound += 1 }
+                return nextFound < found.count && found[nextFound].overlaps(columns) ? Paint.match : nil
+            }
             var column = 0
             while column < end {
                 let cell = row.stored(at: column)
                 let span = column..<(column + max(1, cell.width))
                 let spills = spills(cell, of: row, into: span.upperBound, count: count)
+                let match = found.isEmpty ? nil : paper(span)
                 // A glyph that draws across the blank cell after it goes after that cell, over its background.
                 if spills {
                     let blank = row.stored(at: span.upperBound)
                     add(blank, of: row, column: span.upperBound, available: count - span.upperBound,
                         selected: range?.contains(span.upperBound) == true,
+                        match: found.isEmpty ? nil : paper(span.upperBound..<span.upperBound + 1),
                         link: mark(row.style(of: blank), column: span.upperBound, in: marks), to: &quads)
                 }
                 add(cell, of: row, column: column, available: count - column, spills: spills,
-                    selected: range?.overlaps(span) == true, link: mark(row.style(of: cell), column: column, in: marks),
-                    to: &quads)
+                    selected: range?.overlaps(span) == true, match: match,
+                    link: mark(row.style(of: cell), column: column, in: marks), to: &quads)
                 column = span.upperBound + (spills ? 1 : 0)
             }
             let id = nextRow
@@ -291,12 +315,13 @@ package struct RowBuilder {
     }
 
     /// A cell's quads: its background, its glyph, then the lines drawn with its text. When the glyph `spills`, its
-    /// quad crosses the next cell too, except under the cursor, which keeps its copy in the cell's own columns. Kept
-    /// out of line, a drawing retires fewer instructions and the browser view's module is smaller.
+    /// quad crosses the next cell too, except under the cursor, which keeps its copy in the cell's own columns. A
+    /// `match` is the paper of the match that covers the cell, whose text takes the paint after it. Kept out of line,
+    /// a drawing retires fewer instructions and the browser view's module is smaller.
     @inline(never)
     private mutating func add(_ cell: Terminal.StoredCell, of row: Terminal.Row, column: Int, available: Int,
-                              spills: Bool = false, underCursor: Bool = false, selected: Bool, link: LinkMark,
-                              to quads: inout Quads) {
+                              spills: Bool = false, underCursor: Bool = false, selected: Bool, match: UInt32? = nil,
+                              link: LinkMark, to quads: inout Quads) {
         let metrics = quads.metrics
         let x = metrics.x(column)
         let columns = min(max(1, cell.width), available)
@@ -307,13 +332,14 @@ package struct RowBuilder {
         var paper = Paint.token(style.background, default: Paint.background)
         if style.inverse { swap(&ink, &paper) }
         var underline = Paint.token(style.underlineColor, default: ink)
+        if let match { (ink, paper) = (match + 1, match) }
         if selected { ink = Paint.selectionForeground; paper = Paint.selection }
         if underCursor {
             ink = selected ? Paint.selection : Paint.cursorForeground
             paper = selected ? Paint.selectionForeground : Paint.cursor
         }
         let engaged = link == .engaged || link == .pressed
-        if selected || underCursor || engaged { underline = ink }
+        if selected || match != nil || underCursor || engaged { underline = ink }
         if paper != Paint.background {
             quads.fill(x: x, y: 0, width: width, height: height, paint: paper)
         }

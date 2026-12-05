@@ -56,6 +56,9 @@ package enum Paint {
     package static let cursorForeground: UInt32 = 259
     package static let selection: UInt32 = 260
     package static let selectionForeground: UInt32 = 261
+    /// Find's matches, then the current match, each with its text color after it.
+    package static let match: UInt32 = 262
+    package static let currentMatch: UInt32 = 264
 
     package static func token(_ color: Terminal.Color, default fallback: UInt32) -> UInt32 {
         switch color {
@@ -65,7 +68,8 @@ package enum Paint {
         }
     }
 
-    /// The program's colors replace the theme's where it set them. Selection stays on the theme.
+    /// The program's colors replace the theme's where it set them. Selection and find's matches stay on the theme.
+    /// The current match draws on the theme's yellow, and other matches on the yellow mixed 35% over the background.
     package static func table(_ theme: TerminalTheme, _ program: Terminal.ProgramColors) -> [Terminal.RGB] {
         func color(_ slot: Terminal.ColorSlot) -> Terminal.RGB {
             program.resolve(slot, palette: theme.palette, cursor: theme.cursor)
@@ -76,6 +80,11 @@ package enum Paint {
         var colors = (0...255).map { color(.indexed(UInt8($0))) }
         colors += [color(.foreground), color(.background), cursor, cursorForeground ?? cursor.ink, theme.selection,
                    theme.resolvedSelectionForeground]
+        let yellow = theme.palette.ansi[3], background = theme.palette.background
+        func mix(_ a: UInt8, _ b: UInt8) -> UInt8 { UInt8((Int(a) * 35 + Int(b) * 65 + 50) / 100) }
+        let tint = Terminal.RGB(red: mix(yellow.red, background.red), green: mix(yellow.green, background.green),
+                                blue: mix(yellow.blue, background.blue))
+        colors += [tint, tint.ink, yellow, yellow.ink]
         return colors
     }
 }
