@@ -800,9 +800,10 @@ export class TerminalView {
             height: device?.blockSize ?? Math.round(height * scale),
             scale,
         };
-        if (!sized && this.#pixels.width * this.#pixels.height) {
-            // A view that had no size, as in a tab that wasn't chosen, shows as it takes one, before the page paints,
-            // and hides again if the page then finds it far from the screen.
+        // A view hides as its size drops to none, as in a tab that isn't chosen, before the page paints. It shows as
+        // it takes a size again, and hides again if the page then finds it far from the screen.
+        if (sized && !(this.#pixels.width * this.#pixels.height)) this.#show(false);
+        else if (!sized && this.#pixels.width * this.#pixels.height) {
             this.#hidden = false;
             this.#near.unobserve(this.#element);
             this.#near.observe(this.#element);
