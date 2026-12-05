@@ -404,6 +404,21 @@ func startNewShell(handle: Int32, columns: Int32, rows: Int32) {
     views[index]?.replaces = .newShell
 }
 
+/// Leaves the terminal's progress, title and working directory in the output buffer when any of them changed since
+/// the last call, and returns their length, or 0 when none did. The progress is its OSC 9;4 state, 0 without one,
+/// and its percent, then the title and the working directory follow as UTF-8 with a NUL between, which neither holds.
+@_expose(wasm, "thrush_changes")
+func changes(handle: Int32) -> Int32 {
+    let index = Int(handle), progress = terminals[index]!.progress
+    var report = [UInt8(progress?.state.number ?? 0), UInt8(progress?.percent ?? 0)]
+    report += terminals[index]!.title.utf8
+    report.append(0)
+    report += terminals[index]!.workingDirectory.utf8
+    guard let view = views[index], report != view.report else { return 0 }
+    view.report = report
+    return output.store(report)
+}
+
 /// Leaves the theme's appearance in the output buffer for a program that asked to hear it with mode 2031, which a
 /// shell a session comes back to hears again, and returns its length.
 @_expose(wasm, "thrush_report")
@@ -460,6 +475,8 @@ private final class View {
     var height = 0
     /// What the next snapshot replaces the content the view shows with, if anything.
     var replaces: Replacement?
+    /// The progress, title and working directory `thrush_changes` last reported.
+    var report: [UInt8] = []
     private var generation: UInt64?
 
     enum Replacement {

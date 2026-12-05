@@ -93,6 +93,9 @@ private struct ReplayFailure: Error, CustomStringConvertible {
         (6, e + "[" + String(repeating: "0;", count: 32), "31mZ"),
         (6, e + "]2;title", " end\u{07}Z"),
         (6, e + "]52;c;aGVs", "bG8=\u{07}Z"),
+        (6, e + "]7;file://mac/a%20", "b\u{07}Z"),
+        (6, e + "]9;4;1;30\u{07}" + e + "]9;4;", "2\u{07}Z"),
+        (6, e + "]7;file://mac/a\u{07}" + e + "]9;4;3\u{07}", "Z"),
         (6, e + "[38:2::1:2", ":3mZ"),
         (6, e + "]4;16;?;2", ";?\u{07}Z"),
         (6, e + "]4;1;#12", "34\u{07}" + e + "]4;1;?\u{07}Z"),
@@ -243,10 +246,19 @@ private func assertContinuation(_ size: Terminal.Size, prefix: [UInt8], resizedT
     let a = before.snapshot(), b = resumed.snapshot()
     #expect(a.cursorColumn == b.cursorColumn && a.cursorRow == b.cursorRow)
     #expect(a.modes == b.modes && before.title == resumed.title && before.copiedText == resumed.copiedText)
+    #expect(before.workingDirectory == resumed.workingDirectory && before.progress == resumed.progress)
     #expect(a.programColors == b.programColors)
     for row in 0..<a.size.rows {
         for col in 0..<a.size.columns { #expect(a.rows[row][col] == b.rows[row][col]) }
     }
+}
+
+@Test func aReplaySetsTheTitleWorkingDirectoryAndProgressEvenWithoutThem() {
+    let e = "\u{1b}"
+    var client = Terminal(size: .init(columns: 4, rows: 2))
+    _ = client.write((e + "]2;old\u{07}" + e + "]7;file://mac/old\u{07}" + e + "]9;4;1;50\u{07}").utf8)
+    #expect(client.write(Terminal(size: client.size).replay()).isEmpty)
+    #expect(client.title.isEmpty && client.workingDirectory.isEmpty && client.progress == nil)
 }
 
 @Test func programColorsOutliveThemeChangesAndResumes() {

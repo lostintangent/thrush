@@ -61,6 +61,9 @@ import ThrushCore
     #expect(session.title == "Shell title" && titleChanges.count == 1)
 
     titleChanges.observe { _ = session.title }
+    try await output("\u{1b}]7;file://mac/tmp/a%20b\u{7}\u{1b}]9;4;2;30\u{7}")
+    #expect(session.workingDirectory?.host == "mac" && session.workingDirectory?.path == "/tmp/a b")
+    #expect(session.progress == TerminalProgress(state: .error, percent: 30))
     try await output("\u{1b}]2;Shell title\u{7}more output")
     await session.actor.hide()
     try await session.actor.sendResize(to: .init(columns: 47, rows: 25))
@@ -71,7 +74,7 @@ import ThrushCore
     #expect(await session.actor.text(inRow: 0) == "ordinary outputmore output")
     try await output("\u{1b}]2;Shell title\u{7}restored output", expecting: .replay)
     #expect(await session.actor.text(inRow: 0) == "restored output")
-    #expect(titleChanges.count == 1)
+    #expect(titleChanges.count == 1 && session.workingDirectory == nil && session.progress == nil)
 
     // An empty replay supersedes the retained title, even without a title sequence.
     await session.actor.hide()

@@ -104,6 +104,11 @@ public struct Terminal: Sendable {
     private(set) var parser = Parser()
     /// The completed window title. An empty title asks the app to use its default.
     package private(set) var title = ""
+    /// The URL of the directory the shell reports it's in with OSC 7, such as `file://host/Users/me`, as it sent
+    /// it. An empty one means it hasn't reported one.
+    package private(set) var workingDirectory = ""
+    /// How far the program says a long task has come, which it reports with OSC 9;4.
+    package private(set) var progress: TerminalProgress?
     /// Text the program copied with OSC 52 that the app hasn't put on the pasteboard yet. Each copy
     /// replaces the one before, so the app takes it after applying output.
     package var copiedText: String?
@@ -485,6 +490,8 @@ public struct Terminal: Sendable {
     private mutating func perform(_ function: ControlFunction.OSC, reply: inout [UInt8]) {
         switch function {
         case .setIconAndWindowTitle, .setWindowTitle: title = parser.payload.text
+        case .workingDirectory: workingDirectory = parser.payload.text
+        case .progress: progress = Self.progress(parser.payload.bytes, after: progress)
         case .hyperlink:
             switch Link.command(parser.payload.text) {
             case .open(let link): pen.link = screen.number(for: link, pen: pen)
@@ -679,8 +686,8 @@ public struct Terminal: Sendable {
         screen.saved = SavedCursor()
     }
 
-    /// RIS also resets mouse reporting and starts both screens over, without history. It keeps the title
-    /// and the colors, including those the program set.
+    /// RIS also resets mouse reporting and starts both screens over, without history. It keeps the title, working
+    /// directory and progress, and the colors, including those the program set.
     private mutating func fullReset() {
         resetModes()
         screen.reset()

@@ -8,8 +8,9 @@ struct Payload: Sendable {
     private(set) var isKept = false
     private var remainingCodeUnits = 0
 
-    /// The text, for the functions that read it as a string.
-    var text: String { String(decoding: bytes, as: UTF8.self) }
+    /// The text, for the functions that read it as a string. It stays out of line, so they share one UTF-8 decoder
+    /// and the browser's module stays smaller.
+    @inline(never) var text: String { String(decoding: bytes, as: UTF8.self) }
 
     mutating func start(keeping: Bool) {
         // A large payload's storage goes back, and a small one's is reused.

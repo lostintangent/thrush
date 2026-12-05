@@ -7,9 +7,12 @@ extension Terminal {
 
     package func replay() -> [UInt8] {
         var writer = ReplayWriter(links: screen.links, openLink: pen.link)
-        // A resumed client can keep the title and colors a program set through a reset, so the replay
-        // always sets the title and restores the theme's colors before setting this program's.
-        writer.output += "\u{1b}]2;" + title + "\u{7}"
+        // A resumed client can keep the title, working directory, progress and colors a program set through a
+        // reset, so the replay always sets the title, working directory and progress, and restores the theme's
+        // colors before setting this program's.
+        writer.output += "\u{1b}]2;" + title + "\u{7}\u{1b}]7;" + workingDirectory + "\u{7}"
+        writer.output += "\u{1b}]9;4;" + String(progress?.state.number ?? 0) + ";" + String(progress?.percent ?? 0)
+        writer.output += "\u{7}"
         writer.output += "\u{1b}]104\u{7}\u{1b}]110\u{7}\u{1b}]111\u{7}\u{1b}]112\u{7}"
         if !programColors.isEmpty {
             var settings: [UInt8] = []

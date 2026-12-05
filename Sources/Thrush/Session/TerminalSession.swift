@@ -15,6 +15,12 @@ import UIKit
 @MainActor @Observable public final class TerminalSession {
     /// The last title set by the shell. The initial title is empty.
     public private(set) var title = ""
+    /// The directory the shell last reported it's in, a file URL whose host names the shell's computer. It's nil
+    /// until the shell reports one, which fish does on its own and other shells do once they're set up to.
+    public private(set) var workingDirectory: URL?
+    /// How far a program last said a long task has come, such as cargo's build. It's nil without one, and stays
+    /// as the program left it, even after the program exits.
+    public private(set) var progress: TerminalProgress?
     /// Whether the session can reach its shell, or has closed. A new session starts disconnected.
     public private(set) var status = Status.disconnected
 
@@ -120,17 +126,28 @@ import UIKit
     /// or after 3 seconds when the server or transport doesn't answer, and the request keeps trying after that.
     public func close() async { await actor.closeShell() }
 
+    /// What the program set for the app to show beside the terminal.
+    struct Metadata: Equatable, Sendable {
+        var title = ""
+        /// The URL as the shell sent it, which is empty until it sends one.
+        var workingDirectory = ""
+        var progress: TerminalProgress?
+    }
+
     /// A transport read can finish after the app releases the session.
     @MainActor final class MetadataObserver {
         fileprivate weak var session: TerminalSession?
         private var latestRevision: UInt64 = 0
 
-        func apply(title: String, status: Status, copiedText: String?, revision: UInt64) {
+        func apply(_ metadata: Metadata, status: Status, copiedText: String?, revision: UInt64) {
             guard let session else { return }
             if let copiedText { Self.copyToPasteboard(copiedText) }
             guard revision > latestRevision else { return }
             latestRevision = revision
-            if session.title != title { session.title = title }
+            if session.title != metadata.title { session.title = metadata.title }
+            let workingDirectory = URL(string: metadata.workingDirectory)
+            if session.workingDirectory != workingDirectory { session.workingDirectory = workingDirectory }
+            if session.progress != metadata.progress { session.progress = metadata.progress }
             if session.status != status { session.status = status }
         }
 

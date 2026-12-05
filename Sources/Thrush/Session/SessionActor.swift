@@ -107,7 +107,7 @@ package actor SessionActor {
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
     private let observer: TerminalSession.MetadataObserver?
-    private var reportedTitle = ""
+    private var reported = TerminalSession.Metadata()
     private var reportedStatus = TerminalSession.Status.disconnected
     private var metadataRevision: UInt64 = 0
 
@@ -374,17 +374,18 @@ package actor SessionActor {
     /// idle session to see its first attachment open.
     package func trace(with trace: (any WebSocketFrameTrace)?) { frameTrace = trace }
 
-    /// Tells the app the terminal's title, its status and any text the program copied. Once this returns
-    /// for a closed session, the app has heard that it closed.
+    /// Tells the app the terminal's title, working directory and progress, its status and any text the program
+    /// copied. Once this returns for a closed session, the app has heard that it closed.
     func publishMetadata() async {
         guard let observer else { return }
-        let title = terminal.title
+        let metadata = TerminalSession.Metadata(title: terminal.title, workingDirectory: terminal.workingDirectory,
+                                                progress: terminal.progress)
         let status = TerminalSession.Status(status, full: full)
         let copiedText = terminal.copiedText.take()
-        guard title != reportedTitle || status != reportedStatus || copiedText != nil else { return }
-        reportedTitle = title
+        guard metadata != reported || status != reportedStatus || copiedText != nil else { return }
+        reported = metadata
         metadataRevision &+= 1
-        await observer.apply(title: title, status: status, copiedText: copiedText, revision: metadataRevision)
+        await observer.apply(metadata, status: status, copiedText: copiedText, revision: metadataRevision)
         reportedStatus = status
     }
 
@@ -392,8 +393,8 @@ package actor SessionActor {
     private func publishStatus() {
         guard let observer else { return }
         metadataRevision &+= 1
-        let title = reportedTitle, status = TerminalSession.Status(status, full: full), revision = metadataRevision
-        Task { @MainActor in observer.apply(title: title, status: status, copiedText: nil, revision: revision) }
+        let metadata = reported, status = TerminalSession.Status(status, full: full), revision = metadataRevision
+        Task { @MainActor in observer.apply(metadata, status: status, copiedText: nil, revision: revision) }
     }
 
     /// Keystrokes, terminal replies and resizes reach the transport in the order accepted. Each write checks for itself

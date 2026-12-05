@@ -167,8 +167,12 @@ enum ControlFunction: Equatable {
         case setWindowTitle = 2
         /// OSC 4 sets or queries indexed colors.
         case indexedColor = 4
+        /// OSC 7 reports the shell's working directory as a file URL.
+        case workingDirectory = 7
         /// OSC 8 makes the text after it a link, or ends the link with an empty URI.
         case hyperlink = 8
+        /// OSC 9;4 reports a long task's progress. Other OSC 9 payloads, such as iTerm2's notifications, do nothing.
+        case progress = 9
         /// OSC 10 sets or queries the default foreground, then the colors after it.
         case foregroundColor = 10
         /// OSC 11 sets or queries the default background, then the cursor color.

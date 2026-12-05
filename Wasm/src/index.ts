@@ -16,6 +16,8 @@ const [view] = await Promise.all([
 const core = start<ViewExports>(view);
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+/** The states of OSC 9;4 from 1, as the core numbers them. */
+const progressStates = ["normal", "error", "indeterminate", "paused"] as const;
 const dark = matchMedia("(prefers-color-scheme: dark)");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const hovers = matchMedia("(hover: hover)");
@@ -125,6 +127,14 @@ export interface TerminalTheme {
 export const TerminalTheme: { readonly dark: Readonly<TerminalTheme>; readonly light: Readonly<TerminalTheme> } =
     Object.freeze({ dark: builtIn(1), light: builtIn(0) });
 
+/** How far a program says a long task has come, such as a build, which it reports with OSC 9;4. */
+export interface TerminalProgress {
+    /** An indeterminate task has no measure of how far it has come, and its percent is 0. */
+    state: "normal" | "error" | "indeterminate" | "paused";
+    /** From 0 to 100. */
+    percent: number;
+}
+
 export interface TerminalViewOptions {
     /** The element the view fills, which it shows in as it's made. `mount` moves it to another. */
     element: HTMLElement;
@@ -149,6 +159,22 @@ export interface TerminalViewOptions {
      * takes the new grid. Without it, the view resizes itself at once.
      */
     onFit?(columns: number, rows: number): void;
+    /**
+     * Receives the title the program sets, such as the directory a shell shows or the file Vim edits, whenever it
+     * changes. An empty title asks for the app's own.
+     */
+    onTitle?(title: string): void;
+    /**
+     * Receives the directory the shell reports it's in whenever it changes, as the URL the shell sent, such as
+     * `file://host/Users/me/a%20b`. The host names the shell's computer. An empty URL means the shell doesn't say.
+     * fish reports it on its own, and other shells once they're set up to.
+     */
+    onWorkingDirectory?(url: string): void;
+    /**
+     * Receives how far a program says a long task has come whenever it changes, such as cargo's build, or undefined
+     * once the program removes it. A program that exits can leave it in place.
+     */
+    onProgress?(progress: TerminalProgress | undefined): void;
     /** The view's colors. Without them, it follows the system's dark or light appearance with `TerminalTheme`'s. */
     theme?: TerminalTheme;
     /** A CSS font family of monospaced fonts. The system's monospaced font is the default. */
@@ -176,6 +202,8 @@ export interface TerminalViewOptions {
  */
 export class TerminalView {
     #handle: number;
+    /** The title, working directory and progress the app last heard, with the progress as its state × 256 + percent. */
+    #heard: [string, string, number] = ["", "", 0];
     readonly #options: TerminalViewOptions;
     readonly #driver: Driver | undefined;
     readonly #font: Font;
@@ -339,7 +367,7 @@ export class TerminalView {
                 this.#requestFrame();
             };
             driver.view = {
-                write: (bytes) => this.#output(this.#write(bytes)),
+                write: (bytes) => this.#write(bytes),
                 resize: grid(core.thrush_resize),
                 prepareReplay: grid(core.thrush_prepare_replay),
                 startNewShell: grid(core.thrush_start_new_shell),
@@ -526,7 +554,8 @@ export class TerminalView {
     write(bytes: Uint8Array) {
         this.#own();
         if (!(bytes instanceof Uint8Array)) throw new TypeError("Write a program's output as a Uint8Array.");
-        this.#send(this.#write(bytes));
+        const replies = this.#write(bytes);
+        if (replies) this.#options.onInput?.(replies);
     }
 
     /** Resizes the terminal's grid, reflowing history at soft wraps. */
@@ -627,12 +656,31 @@ export class TerminalView {
         if (this.#driver) throw new Error("A view that shows a session takes its output and grid from the session.");
     }
 
-    /** Writes output to the terminal, and returns the length of its replies in the output buffer. */
-    #write(bytes: Uint8Array): number {
+    /**
+     * Writes output to the terminal, tells the app what it changed of the title, working directory and progress, and
+     * returns the replies to any queries in it. A view that doesn't draw, such as one in a hidden tab, tells it too.
+     */
+    #write(bytes: Uint8Array): Uint8Array<ArrayBuffer> | undefined {
         input(core, bytes);
-        const count = core.thrush_write(this.#handle, bytes.length);
+        const replies = this.#output(core.thrush_write(this.#handle, bytes.length));
         this.#requestFrame();
-        return count;
+        const { onTitle, onWorkingDirectory, onProgress } = this.#options;
+        const count = onTitle || onWorkingDirectory || onProgress ? core.thrush_changes(this.#handle) : 0;
+        if (count) {
+            const report = output(core, count),
+                state = report[0]!,
+                percent = report[1]!,
+                [title, url] = decoder.decode(report.subarray(2)).split("\0") as [string, string],
+                progress = state * 256 + percent,
+                [lastTitle, lastURL, lastProgress] = this.#heard;
+            this.#heard = [title, url, progress];
+            if (title !== lastTitle) onTitle?.(title);
+            if (url !== lastURL) onWorkingDirectory?.(url);
+            if (progress !== lastProgress) {
+                onProgress?.(state ? { state: progressStates[state - 1]!, percent } : undefined);
+            }
+        }
+        return replies;
     }
 
     #observe() {

@@ -62,7 +62,7 @@ For your own colors, edit a copy of `TerminalTheme.dark` or `.light` and pass it
 
 ### Show the session's status
 
-SwiftUI observes `session.title` and `session.status` directly. The status is `.connected`, `.disconnected`, `.full` or `.closed`. A session is `.full` while the server has every shell it allows open. It keeps trying and connects once one lets go. A closed session keeps its last screen and history readable, and passing a new `TerminalSession` to the same view starts over. [Session lifecycle](docs/design/lifecycle.md)
+SwiftUI observes `session.title`, `session.workingDirectory`, `session.progress` and `session.status` directly. The working directory is the `file` URL a shell reports, which fish does on its own, and the progress is how far a long task such as a build says it has come, or `nil`. The status is `.connected`, `.disconnected`, `.full` or `.closed`. A session is `.full` while the server has every shell it allows open. It keeps trying and connects once one lets go. A closed session keeps its last screen and history readable, and passing a new `TerminalSession` to the same view starts over. [Session lifecycle](docs/design/lifecycle.md)
 
 ```swift
 TerminalView(session)
@@ -141,6 +141,8 @@ const view = new TerminalView({
     showsKeyRow: false,             // touch screens only. The row is shown by default
 });
 ```
+
+The view tells the app what the program reports about itself whenever it changes, with or without a session. `onTitle` receives the title, `onWorkingDirectory` the URL of the directory the shell is in, such as `file://host/Users/me`, and `onProgress` how far a long task such as a build has come, as `{ state, percent }` where the state is `"normal"`, `"error"`, `"indeterminate"` or `"paused"`, or `undefined` once it ends.
 
 For your own colors, edit a copy of `TerminalTheme.dark` or `.light`, such as `{ ...TerminalTheme.dark, background: "#1e1e1e" }`. The view draws outside the page's styles, so give it resolved colors, as `getComputedStyle` returns them, rather than a `var()`.
 

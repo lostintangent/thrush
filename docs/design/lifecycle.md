@@ -24,7 +24,7 @@ When another WebSocket attachment takes ownership, keep the last screen and stop
 
 ## The server starts a replacement shell
 
-A fresh ready on reattach means the old shell expired, or ended with the socket of a session with no ID. Move its normal screen into history after the rows already there, and leave the alternate screen behind. Start the replacement at row one with fresh modes and title. Discard held input intended for the old shell. The same session immediately accepts input and stays connected. Announce “New shell” once.
+A fresh ready on reattach means the old shell expired, or ended with the socket of a session with no ID. Move its normal screen into history after the rows already there, and leave the alternate screen behind. Start the replacement at row one with fresh modes, title, working directory and progress. Discard held input intended for the old shell. The same session immediately accepts input and stays connected. Announce “New shell” once.
 
 ## The session closes
 

@@ -16,8 +16,11 @@ import { Findings } from "./failures.ts";
 declare global {
     interface Window {
         TerminalView: typeof TerminalView;
-        /** The views the checks made, with the input each sent and the grids it fit, by name. */
-        views: Record<string, { view: TerminalView; sent: string[]; fits: [number, number][] }>;
+        /**
+         * The views the checks made, with the input each sent, the grids it fit and what it told the app of the
+         * title, working directory and progress, by name.
+         */
+        views: Record<string, { view: TerminalView; sent: string[]; fits: [number, number][]; told: unknown[][] }>;
         /** The text the last copy put on the clipboard. */
         copied: string;
         /**
@@ -49,12 +52,15 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
     const make = () =>
         tab.evaluate(() => {
             const decoder = new TextDecoder();
-            const record = { sent: [] as string[], fits: [] as [number, number][] };
+            const record = { sent: [] as string[], fits: [] as [number, number][], told: [] as unknown[][] };
             const view = new window.TerminalView({
                 element: document.getElementById("first")!,
                 onInput: (bytes) => record.sent.push(decoder.decode(bytes)),
                 onFit: (columns, rows) => record.fits.push([columns, rows]),
                 onLink: (url, event) => window.opens.push(`${event.metaKey ? "⌘" : "middle"} ${url}`),
+                onTitle: (title) => record.told.push(["title", title]),
+                onWorkingDirectory: (url) => record.told.push(["directory", url]),
+                onProgress: (progress) => record.told.push(["progress", progress ?? "none"]),
                 blinksCursor: false,
             });
             window.views.main = { view, ...record };
@@ -142,6 +148,24 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         }
         await paste("one\ntwo");
         expect("pasting", await sent(), "one\rtwo");
+
+        // The app hears the title, working directory and progress a program sets, once each write changes them, as
+        // fish and cargo set them.
+        for (const output of [
+            "\x1b]0;~/a b\x07\x1b]7;file://mac/tmp/a%20b\x07\x1b]9;4;1;",
+            "40\x07\x1b]0;~/a b\x07",
+            "\x1b]9;4;2\x07",
+            "\x1b]0;\x07\x1b]9;4;0\x07",
+        ])
+            await write(output);
+        expect("the title, working directory and progress", await tab.evaluate(() => window.views.main!.told), [
+            ["title", "~/a b"],
+            ["directory", "file://mac/tmp/a%20b"],
+            ["progress", { state: "normal", percent: 40 }],
+            ["progress", { state: "error", percent: 40 }],
+            ["title", ""],
+            ["progress", "none"],
+        ]);
 
         // A screen with a word and a link over two screens of history.
         await write(
@@ -265,7 +289,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         await load(touch);
         await touch.evaluate(() => {
             const decoder = new TextDecoder();
-            const record = { sent: [] as string[], fits: [] as [number, number][] };
+            const record = { sent: [] as string[], fits: [] as [number, number][], told: [] };
             const view = new window.TerminalView({
                 element: document.getElementById("first")!,
                 onInput: (bytes) => record.sent.push(decoder.decode(bytes)),
