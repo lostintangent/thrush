@@ -6,9 +6,9 @@ import { withEnd } from './state.mjs';
 const mouseTracking = { none: 'off', x10: 'x10', vt200: 'press', drag: 'drag', any: 'all' };
 const mouseEncoding = { DEFAULT: 'default', SGR: 'sgr', SGR_PIXELS: 'sgrPixels' };
 
-/** A reference terminal for a case. */
-export function create([columns, rows], palette) {
-  const t = terminal(columns, rows, palette);
+/** A reference terminal for a case, with the widths it names. */
+export function create([columns, rows], palette, unicode) {
+  const t = terminal(columns, rows, palette, unicode);
   t.options.logLevel = 'off'; // Malformed input is part of the corpus, and logging changes nothing else.
   return t;
 }
@@ -30,7 +30,7 @@ export function registered() {
 }
 
 /**
- * Runs a case: { size, palette?, steps: [{ write: Uint8Array } | { resize: [columns, rows] } |
+ * Runs a case: { size, palette?, unicode?, steps: [{ write: Uint8Array } | { resize: [columns, rows] } |
  * { focus: boolean } | { checkpoint: name, scope?: 'visible' }] }. A final checkpoint named "end" is implied.
  * With `observe`, the run also returns every handler identity it reached, for coverage.
  *
@@ -39,7 +39,7 @@ export function registered() {
  * the error on the next checkpoint and continues with whatever state xterm was left in.
  */
 export function run(testCase, { observe = false } = {}) {
-  const t = create(testCase.size, testCase.palette);
+  const t = create(testCase.size, testCase.palette, testCase.unicode);
   const replies = collect(t);
   let error;
   const identities = observe ? instrument(t) : undefined;

@@ -119,3 +119,25 @@ func ignoredBytesKeepTheTextRun(_ between: String) {
     #expect(screen.rows[0][2].width == 2 && screen.rows[0][3].width == 0)
     #expect(screen.cursorRow == 0 && screen.cursorColumn == 5)
 }
+
+// A flag, a skin tone or a ZWJ sequence joins the character before it in the run, however the writes split
+// it, and the text after it prints as before.
+@Test(arguments: [
+    ("🇯🇵🇺🇸🇯x", [2, 2, 1, 1]),
+    ("a✌🏽👍🏽x", [1, 2, 2, 1]),
+    ("👨‍👩‍👧x", [2, 1]),
+    ("❤️1️⃣x", [2, 2, 1]),
+])
+func emojiSequencesPrintAsOneCharacterHoweverTheWritesSplit(_ text: String, _ widths: [Int]) {
+    let bytes = Array(text.utf8)
+    let expected = zip(text.map(String.init), widths).map { "\($0) \($1)" }
+    let splits = (0...bytes.count).map { [Array(bytes[..<$0]), Array(bytes[$0...])] } + [bytes.map { [$0] }]
+    for writes in splits {
+        var terminal = Terminal(size: .init(columns: 10, rows: 2))
+        for write in writes { _ = terminal.write(write) }
+        let screen = terminal.snapshot()
+        let characters = (0..<10).map { screen.rows[0][$0] }.filter { $0.width > 0 && !$0.text.isEmpty }
+        #expect(characters.map { "\($0.text) \($0.width)" } == expected, "\(writes)")
+        #expect(screen.cursorColumn == widths.reduce(0, +))
+    }
+}

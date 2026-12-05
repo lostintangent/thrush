@@ -428,26 +428,73 @@ extension Terminal {
                     revision &+= n
                     active.rows[index].generation = revision
                     joinsPrevious = true
+                } else if width > 0 {
+                    revision &+= 1
+                    place(Unicode.Scalar(glyph.scalar)!, width: width, pen: pen, wraparound: true, insert: false)
+                    joinsPrevious = true
+                    next += 1
                 } else {
-                    print(Unicode.Scalar(glyph.scalar)!, width: width, pen: pen, wraparound: true, insert: false,
-                          joinsPrevious: joinsPrevious)
-                    joinsPrevious = width > 0 || joinsPrevious
+                    let scalar = Unicode.Scalar(glyph.scalar)!
+                    let mayJoin = glyph.glyph & StoredCell.mayJoin != 0
+                    if joinsPrevious, column > 0, !mayJoin, scalar != "\u{fe0f}" {
+                        // A combining mark joins the character before the cursor and leaves its width.
+                        revision &+= 1
+                        active.rows[index].append(scalar, before: column)
+                        active.rows[index].generation = revision
+                    } else {
+                        // Only a glyph the parser decodes as zero width may join the character before it. One that
+                        // may join though it has a width of its own takes that width.
+                        let width = mayJoin ? ColumnWidth.of(scalar) : 0
+                        print(scalar, width: width, pen: pen, wraparound: true, insert: false,
+                              joinsPrevious: joinsPrevious)
+                        joinsPrevious = width > 0 || joinsPrevious
+                    }
                     next += 1
                 }
             }
             return UInt64(glyphs.count)
         }
 
-        /// Prints one scalar. A zero-width one joins the character before the cursor when `joinsPrevious`.
+        /// Prints one scalar. When `joinsPrevious`, a scalar that joins the character before the cursor adds to it.
+        /// Out of line, so its callers share one copy.
+        @inline(never)
         mutating func print(_ scalar: Unicode.Scalar, width: Int, pen: Style, wraparound: Bool, insert: Bool,
                             joinsPrevious: Bool = true) {
             revision &+= 1
-            if width == 0, joinsPrevious, column > 0 {
-                let index = active.index(of: row)
-                active.rows[index].appendCombining(scalar, before: column)
-                active.rows[index].generation = revision
-                return
+            if joinsPrevious, column > 0,
+               let joined = active.rows[active.index(of: row)].width(joining: scalar.value, width: width,
+                                                                     before: column) {
+                return join(scalar, width: joined, pen: pen, wraparound: wraparound, insert: insert)
             }
+            place(scalar, width: width, pen: pen, wraparound: wraparound, insert: insert)
+        }
+
+        /// Adds a scalar to the character before the cursor, which then takes `width` columns. A character that
+        /// widens is printed again in its place as a wide one. At the last column it wraps, or without autowrap
+        /// it doesn't fit, and it stays as it was without the scalar.
+        private mutating func join(_ scalar: Unicode.Scalar, width: Int, pen: Style, wraparound: Bool,
+                                   insert: Bool) {
+            let index = active.index(of: row)
+            let start = active.rows[index].start(before: column)
+            let character = active.rows[index].stored(at: start)
+            let widens = width > character.width
+            guard !widens || start + width <= size.columns || wraparound else { return }
+            active.rows[index].append(scalar, before: column)
+            active.rows[index].generation = revision
+            guard widens else { return }
+            let cluster = active.rows[index].clusters[start]
+            // In insert mode the narrow character leaves its cell first, so the row shifts one more column.
+            if insert { active.rows[index].editCharacters(.delete, at: start, count: 1, style: pen) }
+            active.column = start
+            place(Unicode.Scalar(character.scalar)!, cluster: cluster, width: width, pen: pen, wraparound: wraparound,
+                  insert: insert)
+        }
+
+        /// Prints a character in a cell of its own at the cursor. A character of several scalars is a `cluster`
+        /// that starts with `scalar`. Out of line, so its callers share one copy.
+        @inline(never)
+        private mutating func place(_ scalar: Unicode.Scalar, cluster: String? = nil, width: Int, pen: Style,
+                                    wraparound: Bool, insert: Bool) {
             // A standalone combining mark occupies a cell of width zero, and wraps and moves the cursor as a
             // narrow character does.
             let advance = max(1, width)
@@ -468,7 +515,7 @@ extension Terminal {
             }
             let index = active.index(of: row)
             if insert { active.rows[index].editCharacters(.insert, at: column, count: width, style: pen) }
-            active.rows[index].write(scalar, at: column, width: width, style: pen)
+            active.rows[index].write(scalar, cluster: cluster, at: column, width: width, style: pen)
             active.rows[index].generation = revision
             active.column += advance
         }

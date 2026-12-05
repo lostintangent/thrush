@@ -45,7 +45,8 @@ export function programCase({ path, capture }) {
   }
   return {
     name: `${program} program`, subject: `program ${program}`, program,
-    size: [capture.columns, capture.rows], ...(palette && { palette }), steps,
+    size: [capture.columns, capture.rows], ...(palette && { palette }), ...(capture.unicode && { unicode: capture.unicode }),
+    steps,
   };
 }
 

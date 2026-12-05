@@ -27,10 +27,11 @@ const focusReceivers = new WeakMap();
 
 /**
  * A reference terminal that answers color queries and reports focus the way the browser does, from
- * `palette` when given. It starts without focus, like a browser terminal before anyone clicks it.
+ * `palette` when given, with the widths `unicode` names. It starts without focus, like a browser terminal
+ * before anyone clicks it.
  */
-export function terminal(columns, rows, palette) {
-  const t = headless(columns, rows);
+export function terminal(columns, rows, palette, unicode) {
+  const t = headless(columns, rows, {}, unicode);
   // The headless package parses color queries and mode 1004, but only the browser package answers them.
   const core = t._core;
   const colors = core._register(new ThemeService(core.optionsService));

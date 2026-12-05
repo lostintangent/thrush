@@ -168,6 +168,23 @@ let view = TerminalView(socket: socket)
 
 Wide text stays aligned: 界面 ✓ 🙂
 """
+# Asked about emoji, the model answers with a table of them, which the agent lays out by grapheme.
+EMOJI_PROMPT = "Name these: 🇺🇸 👍🏽 👨‍👩‍👧 ❤️ 1️⃣"
+EMOJI_ANSWER = """## Emoji sequences
+
+Each of these is one character two columns wide:
+
+| Emoji | Name | Made of |
+| --- | --- | --- |
+| 🇯🇵 | Japan | two regional indicators |
+| 👍🏽 | thumbs up | a skin tone modifier |
+| ✌🏽 | victory hand | a text symbol and a skin tone |
+| 👩‍💻 | technologist | a zero-width joiner |
+| 👨‍👩‍👧 | family | two zero-width joiners |
+| 🏳️‍🌈 | rainbow flag | VS16 and a joiner |
+| ❤️ | red heart | VS16 |
+| 1️⃣ | keycap one | VS16 and a keycap |
+"""
 
 
 def anonymous(events):
@@ -235,6 +252,8 @@ class Model:
         edit = next((tools[name] for name in ("Edit", "edit") if name in tools), None)
         if not (read and edit):
             return [dict(type="text", text="Tighten the notes")]
+        if "Name these" in json.dumps(request.get("messages", []), ensure_ascii=False):
+            return [dict(type="text", text=EMOJI_ANSWER)]
         results = sum(block.get("type") == "tool_result" for message in request.get("messages", [])
                       if isinstance(message.get("content"), list) for block in message["content"])
 
@@ -759,6 +778,30 @@ def claude(session, home):
     session.type("Exit", "exit\r")
 
 
+def claude_emoji(session, home):
+    shell(session)
+    run(session, f"cd {AGENT}")
+    session.type("Open Claude Code", "claude\r", until=b"cancel", timeout=60)
+    session.key("Choose trust", "down")
+    session.key("Trust the folder", "enter", until=b"shortcuts", timeout=60)
+    session.type("Ask", EMOJI_PROMPT)
+    session.checkpoint("Typed")
+    # The agent moves across each emoji as one character, then deletes the family and types another.
+    session.key("Move left", "left", count=4)
+    session.checkpoint("Moved")
+    session.key("Delete the family", "backspace")
+    session.type("Type a technologist", "👩‍💻")
+    session.checkpoint("Edited")
+    session.key("Send", "enter", until=b"keycap", timeout=60)
+    session.checkpoint("Answer")
+    session.resize(100, 30, checkpoint=True)
+    session.checkpoint("Resized")
+    session.type("Commands", "/")
+    session.type("Quit", "exit\r", until=PROMPT)
+    session.checkpoint("Back at the prompt")
+    session.type("Exit", "exit\r")
+
+
 def copilot(session, home):
     shell(session)
     run(session, f"cd {AGENT}")
@@ -798,8 +841,14 @@ SCENARIOS = {
     "fzf": (["/bin/zsh", "-i"], fzf, "fzf --version"),
     "btop": (["/bin/zsh", "-i"], btop, "btop --version | head -1"),
     "claude": (["/bin/zsh", "-i"], claude, "claude --version"),
+    "claude-emoji": (["/bin/zsh", "-i"], claude_emoji, "claude --version"),
     "copilot": (["/bin/zsh", "-i"], copilot, "copilot --version | head -1"),
 }
+
+
+# Scenarios about emoji sequences measure text with the reference's graphemes addon, which prints each one
+# as one character, as Thrush and the agents do.
+WIDTHS = {"claude-emoji": "15-graphemes"}
 
 
 def executable(name):
@@ -831,15 +880,16 @@ def setup(name, home, environ):
     if name == "btop":
         (home / ".config/btop").mkdir(parents=True)
         (home / ".config/btop/btop.conf").write_text(BTOP)
-    if name not in ("claude", "copilot"):
+    if name not in ("claude", "claude-emoji", "copilot"):
         return lambda: None
-    (commands / name).symlink_to(executable(name))
+    program = name.removesuffix("-emoji")
+    (commands / program).symlink_to(executable(program))
     shutil.rmtree(AGENT, ignore_errors=True)
     AGENT.mkdir()
     (AGENT / "notes.md").write_text(f"# Notes\n\n{NOTES}\n")
     shutil.copyfile(home / "Screen.swift", AGENT / "Screen.swift")
     model = Model()
-    if name == "claude":
+    if program == "claude":
         state = dict(hasCompletedOnboarding=True, theme="dark", autoUpdates=False, numStartups=1,
                      customApiKeyResponses=dict(approved=[API_KEY[-20:]], rejected=[]))
         (home / ".claude").mkdir()
@@ -897,7 +947,7 @@ def capture(name, destination):
             (PROJECT / "spelling.md").write_text(SPELLING)
             environ.update(RIPGREP_CONFIG_PATH=str(home / ".ripgreprc"))
         clean = setup(name, home, environ)
-        session = Session(home, argv, environ)
+        session = Session(home, argv, environ, unicode=WIDTHS.get(name))
         try:
             scenario(session, home)
             session.read("Exit", timeout=5)
@@ -912,7 +962,7 @@ def capture(name, destination):
         anonymous(session.events)
         versions = subprocess.run(version, shell=True, env=environ, capture_output=True, text=True).stdout
         header = dict(name=name, command=" ".join(argv), versions=[line for line in versions.splitlines() if line][:3],
-                      term="xterm-256color", columns=80, rows=24)
+                      term="xterm-256color", columns=80, rows=24, **({"unicode": WIDTHS[name]} if name in WIDTHS else {}))
         session.save(destination / f"{name}.capture.json", header)
         print(f"Recorded {name}: {len(session.events)} events", flush=True)
 

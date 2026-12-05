@@ -8,6 +8,7 @@ export function encodeCase(testCase, expected) {
   return {
     name: testCase.name, subject: testCase.subject, size: testCase.size,
     ...(testCase.palette && { palette: testCase.palette }),
+    ...(testCase.unicode && { unicode: testCase.unicode }),
     steps: withEnd(testCase.steps).map(step => step.write ? { write: Buffer.from(step.write).toString('base64') } : step),
     ...(expected && { expected }),
   };

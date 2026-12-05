@@ -10,6 +10,17 @@
       }
     ]
   },
+  "claude-emoji program": {
+    "reason": "Claude Code asks for the keyboard flags before it pushes any, as in kitty keyboard query. The reference doesn't know the kitty keyboard protocol, so it doesn't answer. Thrush answers 0, so Claude Code could push flags and tell Shift-Enter from Enter.",
+    "differences": [
+      {
+        "checkpoint": "Typed",
+        "path": "replies",
+        "reference": "ESC[O ESC[?1;2c ESC[O ESC[?1;2c",
+        "thrush": "ESC[O ESC[?0u ESC[?1;2c ESC[O ESC[?1;2c"
+      }
+    ]
+  },
   "codex-session program": {
     "reason": "Codex asks for the keyboard flags before it pushes any, as in kitty keyboard query. The reference doesn't know the kitty keyboard protocol, so it doesn't answer. Thrush answers 0, so Codex could push flags and tell Shift-Enter from Enter.",
     "differences": [
@@ -40,6 +51,28 @@
         "path": "active.visible[1][5]",
         "reference": "\"*\" {underline=3 underlineColor=3}",
         "thrush": "\"*\" {underline}"
+      }
+    ]
+  },
+  "DECRQM ?2027": {
+    "reason": "Thrush always prints an emoji sequence as one character, so it reports grapheme cluster mode 2027 as permanently set, as a terminal that always clusters does, and programs that ask can count on it. The reference doesn't know the mode and reports it as unrecognized.",
+    "differences": [
+      {
+        "checkpoint": "subject",
+        "path": "replies",
+        "reference": "ESC[?2027;0$y",
+        "thrush": "ESC[?2027;3$y"
+      }
+    ]
+  },
+  "DECRQM ?2027 · after DECSET": {
+    "reason": "Thrush always prints an emoji sequence as one character, so it reports grapheme cluster mode 2027 as permanently set, as a terminal that always clusters does, and programs that ask can count on it. The reference doesn't know the mode and reports it as unrecognized.",
+    "differences": [
+      {
+        "checkpoint": "subject",
+        "path": "replies",
+        "reference": "ESC[?2027;0$y",
+        "thrush": "ESC[?2027;3$y"
       }
     ]
   },
@@ -594,7 +627,7 @@
         "checkpoint": "Diagnostics",
         "path": "replies",
         "reference": "ESC[?69;0$y ESC[?2026;2$y ESC[?2027;0$y ESC[?2031;0$y ESC[?2048;0$y ESCP1$r0m ESC\\ ESC[?1;2c ESC]11;rgb:0000/0000/0000 ESC\\ ESC[0n ESC]11;rgb:0000/0000/0000 ESC\\ ESC[0n ESC[O ESC[?1;2c",
-        "thrush": "ESC[?69;0$y ESC[?2026;2$y ESC[?2027;0$y ESC[?2031;2$y ESC[?2048;0$y ESCP1$r0;4:3m ESC\\ ESC[?0u ESC[?1;2c ESC]11;rgb:0000/0000/0000 ESC\\ ESC[0n ESC]11;rgb:0000/0000/0000 ESC\\ ESC[0n ESC[O ESC[?1;2c ESCP1+r4D73=1B5D35323B25703125733B257032257307 ESC\\"
+        "thrush": "ESC[?69;0$y ESC[?2026;2$y ESC[?2027;3$y ESC[?2031;2$y ESC[?2048;0$y ESCP1$r0;4:3m ESC\\ ESC[?0u ESC[?1;2c ESC]11;rgb:0000/0000/0000 ESC\\ ESC[0n ESC]11;rgb:0000/0000/0000 ESC\\ ESC[0n ESC[O ESC[?1;2c ESCP1+r4D73=1B5D35323B25703125733B257032257307 ESC\\"
       }
     ]
   },
@@ -702,6 +735,86 @@
         "path": "active.visible[2][0]",
         "reference": "\"x\"",
         "thrush": "\"\\u{0301}\" width 0"
+      }
+    ]
+  },
+  "print · emoji newer than Unicode 11": {
+    "reason": "The reference's width table is older than 🫠 from Unicode 14 and 🩷 from Unicode 15, so it gives each one column. Their East Asian Width is wide and emoji fonts draw them two columns wide, as Thrush's Unicode 18 widths give them, so the x after them doesn't cover their right halves.",
+    "differences": [
+      {
+        "checkpoint": "subject",
+        "path": "cursor.column",
+        "reference": "8",
+        "thrush": "10"
+      },
+      {
+        "checkpoint": "subject",
+        "path": "active.visible[1][5]",
+        "reference": "\"🫠\"",
+        "thrush": "\"🫠\" width 2"
+      },
+      {
+        "checkpoint": "end",
+        "path": "cursor.column",
+        "reference": "9",
+        "thrush": "11"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][5]",
+        "reference": "\"🫠\"",
+        "thrush": "\"🫠\" width 2"
+      }
+    ]
+  },
+  "print · regional indicators in insert mode": {
+    "reason": "In insert mode the reference shifts the row for the emoji's first scalar, then widens that character over the f that follows rather than shifting the row again, so the f is lost. Thrush inserts the character's second column too, so the f moves right like the rest of the row.",
+    "differences": [
+      {
+        "checkpoint": "subject",
+        "path": "active.visible[1][8]",
+        "reference": "\"g\"",
+        "thrush": "\"f\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][9]",
+        "reference": "\"g\"",
+        "thrush": "\"f\""
+      }
+    ]
+  },
+  "print · skin tone modifier on a narrow emoji in insert mode": {
+    "reason": "In insert mode the reference shifts the row for the emoji's first scalar, then widens that character over the f that follows rather than shifting the row again, so the f is lost. Thrush inserts the character's second column too, so the f moves right like the rest of the row.",
+    "differences": [
+      {
+        "checkpoint": "subject",
+        "path": "active.visible[1][8]",
+        "reference": "\"g\"",
+        "thrush": "\"f\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][9]",
+        "reference": "\"g\"",
+        "thrush": "\"f\""
+      }
+    ]
+  },
+  "print · VS16 in insert mode": {
+    "reason": "In insert mode the reference shifts the row for the emoji's first scalar, then widens that character over the f that follows rather than shifting the row again, so the f is lost. Thrush inserts the character's second column too, so the f moves right like the rest of the row.",
+    "differences": [
+      {
+        "checkpoint": "subject",
+        "path": "active.visible[1][8]",
+        "reference": "\"g\"",
+        "thrush": "\"f\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][9]",
+        "reference": "\"g\"",
+        "thrush": "\"f\""
       }
     ]
   },
@@ -1189,13 +1302,13 @@
         "checkpoint": "middle",
         "path": "active.visible[2][0]",
         "reference": "\"👩\" width 2 {blink}",
-        "thrush": "\"👩‍\" width 2 {blink}"
+        "thrush": "\"👩‌\" width 2 {blink}"
       },
       {
         "checkpoint": "end",
         "path": "active.visible[1][0]",
         "reference": "\"👩\" width 2 {blink}",
-        "thrush": "\"👩‍\" width 2 {blink}"
+        "thrush": "\"👩‌\" width 2 {blink}"
       }
     ]
   },
@@ -1458,7 +1571,7 @@
         "checkpoint": "middle",
         "path": "active.visible[6][2]",
         "reference": "\"👩\" width 2 {inverse}",
-        "thrush": "\"👩‍\" width 2 {inverse}"
+        "thrush": "\"👩‌\" width 2 {inverse}"
       }
     ]
   },
@@ -2122,13 +2235,13 @@
         "checkpoint": "middle",
         "path": "active.visible[4][0]",
         "reference": "\"界\" width 2 {dim}",
-        "thrush": "\"\\u{FE0F}\" width 0 {dim}"
+        "thrush": "\"\\u{FE0E}\" width 0 {dim}"
       },
       {
         "checkpoint": "end",
         "path": "active.visible[3][0]",
         "reference": "\"界\" width 2 {dim}",
-        "thrush": "\"\\u{FE0F}\" width 0 {dim}"
+        "thrush": "\"\\u{FE0E}\" width 0 {dim}"
       }
     ]
   },
@@ -2178,13 +2291,13 @@
         "checkpoint": "middle",
         "path": "active.visible[2][5]",
         "reference": "\"👩\" width 2 {bg=#c86400 invisible}",
-        "thrush": "\"👩‍\" width 2 {bg=#c86400 invisible}"
+        "thrush": "\"👩‌\" width 2 {bg=#c86400 invisible}"
       },
       {
         "checkpoint": "end",
         "path": "active.visible[2][5]",
         "reference": "\"👩\" width 2 {bg=#c86400 invisible}",
-        "thrush": "\"👩‍\" width 2 {bg=#c86400 invisible}"
+        "thrush": "\"👩‌\" width 2 {bg=#c86400 invisible}"
       }
     ]
   },
@@ -2431,6 +2544,111 @@
       }
     ]
   },
+  "stream 401": {
+    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[0][12]",
+        "reference": "empty {fg=196 link=1}",
+        "thrush": "blank"
+      }
+    ]
+  },
+  "stream 406": {
+    "reason": "The stream asks DECRQSS for the rendition after setting one. The reference always reports the default rendition, and Thrush reports the one the program set.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "ESCP1$r0m ESC\\",
+        "thrush": "ESCP1$r0;5;9;53;104m ESC\\"
+      }
+    ]
+  },
+  "stream 415": {
+    "reason": "The stream splits a character across writes right after a 0x80 continuation byte, so the reference drops it, as in UTF-8 · split after a 0x80 continuation byte. Thrush prints it.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "title",
+        "reference": "\"\"",
+        "thrush": "\"…\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "title",
+        "reference": "\"\"",
+        "thrush": "\"…\""
+      }
+    ]
+  },
+  "stream 416": {
+    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[0][12]",
+        "reference": "empty {fg=#0a141e dim}",
+        "thrush": "blank"
+      }
+    ]
+  },
+  "stream 419": {
+    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][11]",
+        "reference": "\"กั\" {fg=196 bg=#c86400 underline=3 underlineColor=#ffffff invisible overline}",
+        "thrush": "\"กั\" {fg=196 bg=#c86400 underline=3 invisible overline}"
+      }
+    ]
+  },
+  "stream 423": {
+    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[7][4]",
+        "reference": "empty {fg=#0a141e bg=2 strikethrough link=1}",
+        "thrush": "empty {bg=2}"
+      }
+    ]
+  },
+  "stream 425": {
+    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7][12]",
+        "reference": "empty {fg=11 bg=2 underline invisible link=1}",
+        "thrush": "empty {bg=2}"
+      }
+    ]
+  },
+  "stream 436": {
+    "reason": "The stream asks DECRQSS for the rendition after setting a color. The reference always reports the default rendition, and Thrush reports the one the program set.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "replies",
+        "reference": "ESCP1$r0m ESC\\ ESC[>0;276;0c",
+        "thrush": "ESCP1$r0;38;2;10;20;30m ESC\\ ESC[>0;276;0c"
+      }
+    ]
+  },
+  "stream 442": {
+    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[0][0]",
+        "reference": "\"t\" {italic underline underlineColor=#ffffff}",
+        "thrush": "\"t\" {italic underline}"
+      }
+    ]
+  },
   "stream 45": {
     "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again.",
     "differences": [
@@ -2439,6 +2657,173 @@
         "path": "active.visible[0][0]",
         "reference": "\"±\" {underline=3 underlineColor=#ffffff blink}",
         "thrush": "\"±\" {underline=3 blink}"
+      }
+    ]
+  },
+  "stream 450": {
+    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "normal.visible[4][0]",
+        "reference": "empty {underline=2 link=1}",
+        "thrush": "blank"
+      }
+    ]
+  },
+  "stream 457": {
+    "reason": "The stream splits a character across writes right after a 0x80 continuation byte, so the reference drops it, as in UTF-8 · split after a 0x80 continuation byte. Thrush prints it.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3][3]",
+        "reference": "blank",
+        "thrush": "\"…\""
+      }
+    ]
+  },
+  "stream 462": {
+    "reason": "The stream asks DECRQSS for the rendition after setting one. The reference always reports the default rendition, and Thrush reports the one the program set.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "ESC[O ESCP1$r0m ESC\\",
+        "thrush": "ESC[O ESCP1$r0;4;42m ESC\\"
+      }
+    ]
+  },
+  "stream 467": {
+    "reason": "An ED 1 at the bottom right margin makes the reference throw before it erases the rows above, as in ED 1 · at the bottom right corner. Thrush completes the erase and keeps processing output normally.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "error",
+        "reference": "TypeError: undefined is not an object (evaluating 'this._activeBuffer.lines.get(s + 1).isWrapped = !1')",
+        "thrush": "none"
+      },
+      {
+        "checkpoint": "end",
+        "path": "cursor.row",
+        "reference": "7",
+        "thrush": "1"
+      },
+      {
+        "checkpoint": "end",
+        "path": "cursor.column",
+        "reference": "19",
+        "thrush": "4"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.history.count",
+        "reference": "0",
+        "thrush": "1"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[0][0]",
+        "reference": "blank",
+        "thrush": "\"±\" {bg=22 bold underline=2 inverse}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][0]",
+        "reference": "blank",
+        "thrush": "\"👩‍💻\" width 2 {bg=22 bold underline=2 inverse}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][0]",
+        "reference": "blank",
+        "thrush": "empty {bg=22}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3][0]",
+        "reference": "blank",
+        "thrush": "empty {bg=22}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[4][0]",
+        "reference": "blank",
+        "thrush": "empty {bg=22}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[5][0]",
+        "reference": "blank",
+        "thrush": "empty {bg=22}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[6][0]",
+        "reference": "blank",
+        "thrush": "empty {bg=22}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7][0]",
+        "reference": "empty {bg=22}",
+        "thrush": "\"a\" {bg=22 bold underline=2 inverse}"
+      }
+    ]
+  },
+  "stream 471": {
+    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][11]",
+        "reference": "\"x\" {fg=1 bg=#c86400 underline=2 underlineColor=#ffffff}",
+        "thrush": "\"x\" {fg=1 bg=#c86400 underline=2}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][0]",
+        "reference": "\"x\" {fg=4 bg=#c86400 underline=2 underlineColor=#ffffff}",
+        "thrush": "\"x\" {fg=4 bg=#c86400 underline=2}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3][0]",
+        "reference": "\"x\" {fg=4 bg=#c86400 underline=2 underlineColor=#ffffff}",
+        "thrush": "\"x\" {fg=4 bg=#c86400 underline=2}"
+      }
+    ]
+  },
+  "stream 472": {
+    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7][6]",
+        "reference": "empty {bold dim underline=3}",
+        "thrush": "blank"
+      }
+    ]
+  },
+  "stream 479": {
+    "reason": "The stream shrinks the terminal from 40×10 to 38×7 on the normal screen, then enters the alternate screen and scrolls it. The reference keeps the alternate screen's 10 rows from before the shrink, so a row scrolls into the alternate screen's history. A replay can't give the alternate screen history, so Thrush keeps none there, and rows that scroll off its top are gone. The screen matches.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.history.count",
+        "reference": "1",
+        "thrush": "0"
       }
     ]
   },
@@ -2455,6 +2840,56 @@
         "checkpoint": "end",
         "path": "active.visible[4][39]",
         "reference": "empty {fg=196 dim italic blink invisible}",
+        "thrush": "blank"
+      }
+    ]
+  },
+  "stream 480": {
+    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[6][28]",
+        "reference": "\"m\" {fg=11 underline underlineColor=#ffffff blink}",
+        "thrush": "\"m\" {fg=11 underline blink}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7][0]",
+        "reference": "\"x\" {fg=11 underline underlineColor=#ffffff blink}",
+        "thrush": "\"x\" {fg=11 underline blink}"
+      }
+    ]
+  },
+  "stream 489": {
+    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "normal.visible[1][12]",
+        "reference": "empty {fg=1 bg=12 bold inverse}",
+        "thrush": "empty {bg=12}"
+      }
+    ]
+  },
+  "stream 496": {
+    "reason": "The stream splits a zero-width joiner across writes right after a 0x80 continuation byte, so the reference drops it, as in UTF-8 · split after a 0x80 continuation byte, and prints the family it joined as two characters. Thrush prints the joiner and the family as one character, so the cursor position report differs.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "ESC[8;17R",
+        "thrush": "ESC[8;15R"
+      }
+    ]
+  },
+  "stream 498": {
+    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[8][39]",
+        "reference": "empty {inverse}",
         "thrush": "blank"
       }
     ]

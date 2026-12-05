@@ -5,7 +5,7 @@ import ThrushCore
 /// Development-only playback data and independent expected screens for the recorded workflows.
 package struct Recording: Sendable {
     package static let names = ["first-bytes", "shell-log", "vim-edit", "vim-swift-dark", "vim-swift-light", "hardware-keys",
-                                "pointer-input", "shell-workflow", "vim-resume", "codex-session"]
+                                "pointer-input", "shell-workflow", "vim-resume", "codex-session", "claude-emoji"]
 
     package struct Grid: Decodable, Sendable {
         package let columns: Int

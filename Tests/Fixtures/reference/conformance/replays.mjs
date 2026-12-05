@@ -7,7 +7,8 @@
 //   every later step, and at the end, with what a probe of hidden state shows.
 // - A terminal resumed in the reference is held to the live ThrushCore terminal too, since that's the screen
 //   the replay carries, place by place. It can differ only where the live reference already differs from
-//   ThrushCore, in a known gap's case, or by a link on an empty cell. The README gives each rule's reason.
+//   ThrushCore, in a known gap's case, in a case where it gives a character another width, or by a link on an
+//   empty cell. The README gives each rule's reason.
 //
 //   bun Tests/Fixtures/reference/conformance/replays.mjs --thrush .build/release/ConformanceRunner
 //
@@ -61,6 +62,10 @@ const encodedProbe = probe.map(part => part.toString('base64'));
 // ThrushCore's to match. The ThrushCore side still resumes these cases exactly.
 const knownGaps = new Set(Object.values(JSON.parse(readFileSync(
   resolve(import.meta.dir, '../../../ThrushConformanceTests/KnownGaps.json'), 'utf8'))).flatMap(gap => gap.cases));
+// A replay prints each row's text and leaves each character's width to the terminal it resumes, so a reference
+// that gives a character another width lays out the rest of the row elsewhere. The ThrushCore side still
+// resumes these cases exactly.
+const otherWidths = new Set(['print · emoji newer than Unicode 11']);
 
 if (isMainThread) await check(); else work(workerData.thrush);
 
@@ -138,7 +143,7 @@ async function resumeCase(thrush, testCase) {
   const sides = {
     thrush: grouped(Object.fromEntries(result.replays.filter(replay => replay.divergence)
       .map(replay => [replay.step, replay.divergence]))),
-    reference: knownGaps.has(testCase.name) ? [] : grouped(referenceDivergences(testCase, result)),
+    reference: knownGaps.has(testCase.name) || otherWidths.has(testCase.name) ? [] : grouped(referenceDivergences(testCase, result)),
   };
   const divergent = Object.fromEntries(Object.entries(sides).filter(([, groups]) => groups.length));
   return { points: result.replays.length, ...(Object.keys(divergent).length && { divergent }) };
@@ -149,11 +154,11 @@ async function resumeCase(thrush, testCase) {
  * the live ThrushCore terminal in a way a live reference terminal doesn't. The reference can't be copied,
  * so the probe runs at the end only.
  */
-function referenceDivergences({ steps, size, palette }, { replays, shown: thrushShown, end: thrushEnd }) {
+function referenceDivergences({ steps, size, palette, unicode }, { replays, shown: thrushShown, end: thrushEnd }) {
   const acting = steps.flatMap((step, index) => step.checkpoint ? [] : [index]);
   const thrushSteps = new Map(acting.map((index, position) => [index, thrushShown[position]]));
   // The live reference: what each step showed, and the focus where each replay was taken.
-  const live = create(size, palette), liveReplies = collect(live);
+  const live = create(size, palette, unicode), liveReplies = collect(live);
   const shown = new Map(), focus = new Map();
   let focused = false;
   for (const index of acting) {
@@ -166,7 +171,7 @@ function referenceDivergences({ steps, size, palette }, { replays, shown: thrush
 
   const divergences = {};
   for (const replay of replays) {
-    const resumed = create(replay.live.size, palette);
+    const resumed = create(replay.live.size, palette, unicode);
     try {
       const divergence = resume(resumed, collect(resumed), replay);
       if (divergence) divergences[replay.step] = divergence;

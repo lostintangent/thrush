@@ -2,6 +2,7 @@
 //
 // Each case paints a small canvas, places the cursor, applies the subject, records a checkpoint,
 // then prints a marker so the attributes, charset and position the subject left behind show up too.
+import { graphemes } from '../headless.mjs';
 
 export const ESC = '\x1b', CSI = '\x1b[', OSC = '\x1b]', DCS = '\x1bP', BEL = '\x07', ST = '\x1b\\';
 const encoder = new TextEncoder();
@@ -48,6 +49,12 @@ function addSized(size, subject, variant, ...steps) {
   const flat = steps.flatMap(step => typeof step === 'string' || step instanceof Uint8Array ? [{ write: step }] : [step])
     .map(step => step.write !== undefined && typeof step.write === 'string' ? { write: bytes(step.write) } : step);
   cases.push({ name: variant ? `${subject} · ${variant}` : subject, subject, size, steps: flat });
+}
+/** Runs the cases `body` adds on the reference with its graphemes addon, which prints emoji sequences as one character. */
+function withGraphemes(body) {
+  const start = cases.length;
+  body();
+  for (const testCase of cases.slice(start)) testCase.unicode = graphemes;
 }
 /** The usual shape: canvas, setup, subject, checkpoint, marker. */
 function probe(subject, variant, setup, sequence, marker = '*') {
@@ -518,12 +525,13 @@ const texts = {
   // After SGR a combining mark has nothing to join, so it takes a cell of its own.
   'combining mark alone at a pending wrap': [`${positions['pending wrap']}${CSI}m`, '\u0301x'],
   'emoji': [positions.middle, '😀x'],
-  'emoji with VS16': [positions.middle, '☺\ufe0fx'],
+  'emoji newer than Unicode 11': [positions.middle, '🫠🩷x'],
   'emoji with VS15': [positions.middle, '☺\ufe0ex'],
-  'ZWJ family': [positions.middle, '👨\u200d👩\u200d👧x'],
-  'regional indicators': [positions.middle, '🇺🇸x'],
-  'skin tone modifier': [positions.middle, '👍🏽x'],
-  'keycap': [positions.middle, '1\ufe0f\u20e3x'],
+  // Outside an emoji sequence each of these scalars is a character of its own, or joins as a mark.
+  'VS16 on a letter': [positions.middle, 'a\ufe0fx'],
+  'skin tone modifier on a letter': [positions.middle, 'a🏽x'],
+  'skin tone modifier alone': [`${positions.middle}${CSI}m`, '🏽x'],
+  'emoji after a letter and a ZWJ': [positions.middle, 'a\u200d👩x'],
   'Hangul jamo': [positions.middle, '\u1100\u1161\u11a8x'],
   'zero width space': [positions.middle, 'a\u200bb'],
   'zero width joiner alone': [positions.middle, 'a\u200db'],
@@ -539,6 +547,44 @@ const texts = {
   'wide text wrapping': [positions['line start'], '界'.repeat(12)],
 };
 for (const [variant, [setup, text]] of Object.entries(texts)) probe('print', variant, setup, text);
+// Emoji sequences: each flag, skin tone, ZWJ sequence and emoji presentation is one character two columns wide.
+const sequences = {
+  'emoji with VS16': [positions.middle, '☺\ufe0fx'],
+  'ZWJ family': [positions.middle, '👨\u200d👩\u200d👧x'],
+  'regional indicators': [positions.middle, '🇺🇸x'],
+  'skin tone modifier': [positions.middle, '👍🏽x'],
+  'keycap': [positions.middle, '1\ufe0f\u20e3x'],
+  'lone regional indicator': [positions.middle, '🇺x'],
+  'three regional indicators': [positions.middle, '🇺🇸🇯x'],
+  'skin tone modifier on a narrow emoji': [positions.middle, '✌🏽x'],
+  'ZWJ sequence from a narrow emoji': [positions.middle, '❤\u200d🔥x'],
+  'ZWJ sequence with VS16': [positions.middle, '🏳\ufe0f\u200d🌈x'],
+  'regional indicators split by SGR': [positions.middle, `🇺${CSI}1m🇸x`],
+  'regional indicators split by a cursor move': [positions.middle, `🇺${CSI}2;7H🇸x`],
+  'regional indicators at the last column': [`${CSI}2;20H`, '🇺🇸x'],
+  'VS16 at the last column': [`${CSI}2;20H`, '❤\ufe0fx'],
+  'skin tone modifier at a pending wrap': [`${CSI}2;19H`, '👍🏽x'],
+  'regional indicators at the last column without autowrap': [`${CSI}?7l${CSI}2;20H`, '🇺🇸x'],
+  'VS16 at the last column without autowrap': [`${CSI}?7l${CSI}2;20H`, '❤\ufe0fx'],
+  'regional indicators in insert mode': [`${positions.middle}${CSI}4h`, '🇺🇸x'],
+  'skin tone modifier on a narrow emoji in insert mode': [`${positions.middle}${CSI}4h`, '✌🏽x'],
+  'VS16 in insert mode': [`${positions.middle}${CSI}4h`, '❤\ufe0fx'],
+  'regional indicators over a wide right half': [positions['wide right half'], '🇺🇸x'],
+  'VS16 over a wide right half': [positions['wide right half'], '❤\ufe0fx'],
+  'narrow over a flag\'s left half': [`${positions.middle}🇺🇸${positions.middle}`, 'x'],
+  'narrow over a flag\'s right half': [`${positions.middle}🇺🇸${CSI}2;7H`, 'x'],
+};
+withGraphemes(() => {
+  for (const [variant, [setup, text]] of Object.entries(sequences)) probe('print', variant, setup, text);
+  for (const [variant, writes] of [
+    ['regional indicators split across writes', ['🇺', '🇸x']],
+    ['skin tone modifier split across writes', ['👍', '🏽x']],
+    ['ZWJ sequence split across writes', ['👨\u200d', '👩\u200d', '👧x']],
+    ['VS16 split across writes', ['❤', '\ufe0fx']],
+  ]) add('print', variant, canvas + positions.middle, ...writes, { checkpoint: 'subject' }, '*');
+  probe('REP', 'after a flag', `${CSI}5;1H🇺🇸`, `${CSI}2b`);
+  probe('REP', 'after a ZWJ sequence', `${CSI}5;1H👨\u200d👩\u200d👧`, `${CSI}2b`);
+});
 const malformed = {
   'lone continuation byte': [0x80], 'truncated two-byte': [0xc3], 'truncated three-byte': [0xe7, 0x95],
   'truncated four-byte': [0xf0, 0x9f, 0x98], 'overlong slash': [0xc0, 0xaf], 'surrogate': [0xed, 0xa0, 0x80],

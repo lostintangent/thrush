@@ -187,9 +187,10 @@ extension Terminal {
                 let cell = row[column]
                 if !cell.text.isEmpty {
                     setStyle(cell.style)
-                    if cell.width == 0 { endTextRun() }
-                    output += cell.text
+                    // ASCII, a character of one UTF-8 byte, never joins the one before it.
+                    if cell.text.utf8.count > 1, row.joinsPrevious(at: column) { endTextRun() }
                     column += max(1, cell.width)
+                    output += cell.text
                     continue
                 }
                 let start = column
@@ -228,7 +229,8 @@ extension Terminal {
         }
 
         /// Writes SGR 999, which no terminal defines, so it changes neither the style nor a pending wrap. It ends
-        /// the run of text, so a combining mark printed next starts its own cell instead of joining a glyph.
+        /// the run of text, so a combining mark or a regional indicator printed next starts its own cell instead of
+        /// joining a glyph.
         mutating func endTextRun() { output += csi + "999m" }
 
         mutating func setOrigin(top: Int) {

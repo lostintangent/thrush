@@ -190,13 +190,14 @@ function verifyHighlighting(theme, events, cells, lines) {
 
 async function generate(path) {
   const name = path.replace(/^phone\//, '');
-  const directory = workflows.includes(name) ? 'workflows/' : name.startsWith('vim-swift-') ? 'styled-vim/' : 'shell-and-vim/';
+  const directory = workflows.includes(name) ? 'workflows/' : programs.includes(name) ? 'conformance/programs/'
+    : name.startsWith('vim-swift-') ? 'styled-vim/' : 'shell-and-vim/';
   const synthetic = {'first-bytes':firstBytes, 'hardware-keys':hardwareKeys, 'pointer-input':pointerInput}[name];
   const captureBytes = synthetic ? null : await readFile(new URL(directory + path + '.capture.json', import.meta.url));
   const recording = captureBytes ? JSON.parse(captureBytes) : synthetic();
   let replies, keyboard, predatesFlags = false;
   const open = (columns, rows) => {
-    const t = terminal(columns, rows);
+    const t = terminal(columns, rows, undefined, recording.unicode);
     t.onData(value => replies.push(utf8(value)));
     keyboard = keyboardFlags(t, value => replies.push(utf8(value)));
     return t;
@@ -273,7 +274,7 @@ async function generate(path) {
   const overlay = recording.overlay;
   const vimReplay = name === 'vim-resume' ? {sourceCaptureSHA256:overlay.sourceCaptureSHA256,
     serializedSHA256:overlay.serializedSHA256} : undefined;
-  const json = {version:1, name, reference, captureSHA256:captureBytes ? sha256(captureBytes) : undefined, vimReplay,
+  const json = {version:1, name, reference:recording.unicode ? {...reference, unicode:recording.unicode} : reference, captureSHA256:captureBytes ? sha256(captureBytes) : undefined, vimReplay,
     vimBackground:recording.vimBackground, columns:recording.columns,rows:recording.rows,cells:cells.values,lines:lines.values,events};
   // Keep each checkpoint or recorded read on its own line to make diffs reviewable.
   const { cells:cellList, lines:rowList, events:eventList, ...header } = json;
@@ -285,8 +286,10 @@ async function generate(path) {
   console.log(path, events.length, sha256(data));
 }
 const workflows = ['shell-workflow', 'vim-resume', 'codex-session'];
+// Program captures that also play as recordings, such as Claude Code laying out emoji sequences.
+const programs = ['claude-emoji'];
 const all = ['first-bytes', 'shell-log', 'vim-edit', 'vim-swift-dark', 'vim-swift-light', 'hardware-keys', 'pointer-input',
-  ...workflows, 'phone/vim-resume'];
+  ...workflows, ...programs, 'phone/vim-resume'];
 const requested = process.argv.slice(2);
 for (const path of requested.length ? requested : all) {
   assert(all.includes(path), 'Unknown recording: ' + path);

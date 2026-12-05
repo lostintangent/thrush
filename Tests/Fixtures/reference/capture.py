@@ -37,11 +37,13 @@ def encoded(data):
 class Session:
     """One program in a PTY, with every read, key and window change recorded in order."""
 
-    def __init__(self, directory, argv, env, columns=80, rows=24):
+    def __init__(self, directory, argv, env, columns=80, rows=24, unicode=None):
+        """`unicode` names the widths the reference measures text with, as in `15-graphemes`, or its own."""
         self.events = []
         self.start = time.monotonic_ns()
         self.reference = subprocess.Popen(
-            ["bun", HERE / "replies.mjs"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            ["bun", HERE / "replies.mjs", *([unicode] if unicode else [])],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.exchange({"resize": {"columns": columns, "rows": rows}})
         self.pid, self.fd = pty.fork()
         if self.pid == 0:

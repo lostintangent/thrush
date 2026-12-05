@@ -3,6 +3,7 @@
 /// with a one-megabyte ASCII stream delivered in 4 KiB chunks.
 struct TextScanner: Sendable {
     static let byteOrderMark: Unicode.Scalar = "\u{feff}"
+    static let zeroWidthJoiner: Unicode.Scalar = "\u{200d}"
 
     /// Space through tilde occupy exactly 95 consecutive ASCII positions.
     static func isPrintableASCII(_ value: some FixedWidthInteger & UnsignedInteger) -> Bool {
@@ -46,16 +47,17 @@ struct TextScanner: Sendable {
                               highHalf: .init(truncatingIfNeeded: halves.highHalf))
     }
 
-    /// Decodes printable text from `index` into `buffer`, each a scalar with the flag for its width,
-    /// until a control, the end of this chunk or a full buffer. Printable ASCII continues the text
-    /// only after a glyph, so ASCII after a lone byte order mark takes the vector path. Returns how
-    /// many glyphs it decoded, or the C1 control that came before any.
+    /// Decodes printable text from `index` into `buffer`, each a scalar with the flag for its width, until a
+    /// control, the end of this chunk, a full buffer or a zero-width joiner. Printable ASCII continues the text only
+    /// after a glyph, so ASCII after a lone byte order mark takes the vector path. Returns how many glyphs it
+    /// decoded, or the C1 control that came before any.
     mutating func decodeText<let capacity: Int>(in bytes: Span<UInt8>, index: inout Int,
                                                 into buffer: inout InlineArray<capacity, UInt32>)
         -> (count: Int, control: Unicode.Scalar?) {
         var glyphs = buffer.mutableSpan
         var count = 0
         var control: Unicode.Scalar?
+        var endsWithJoiner = false
         while count < glyphs.count, index < bytes.count {
             let byte = bytes[index]
             if byte < 0x80 {
@@ -102,9 +104,26 @@ struct TextScanner: Sendable {
                 }
                 scalar = decoded
             }
-            if scalar == Self.byteOrderMark { continue }
-            glyphs[count] = Terminal.StoredCell.glyph(scalar, width: ColumnWidth.of(scalar))
+            let glyph = ColumnWidth.glyph(scalar)
+            if glyph & Terminal.StoredCell.zeroWidth != 0 {
+                if scalar == Self.byteOrderMark { continue }
+                if scalar == Self.zeroWidthJoiner {
+                    glyphs[count] = glyph
+                    count += 1
+                    endsWithJoiner = true
+                    break
+                }
+            }
+            glyphs[count] = glyph
             count += 1
+        }
+        if count > 0 {
+            // The glyph after a zero-width joiner may join the character before it, so text ends at a joiner and
+            // the next text's first glyph carries the flag.
+            if followsJoiner {
+                glyphs[0] = glyphs[0] & 0x1f_ffff | Terminal.StoredCell.zeroWidth | Terminal.StoredCell.mayJoin
+            }
+            followsJoiner = endsWithJoiner
         }
         return (count, control)
     }
@@ -133,6 +152,9 @@ struct TextScanner: Sendable {
     private var nextRange: ClosedRange<UInt8> = 0x80...0xbf
     /// The bytes read so far of the scalar being decoded, first byte highest.
     private var bytes: UInt32 = 0
+
+    /// Whether the last text decoded ended with a zero-width joiner.
+    private var followsJoiner = false
 
     var isComplete: Bool { remaining == 0 }
 

@@ -115,6 +115,10 @@ extension Terminal {
         static let wide: UInt32 = 1 << 21
         static let continuation: UInt32 = 1 << 22
         static let zeroWidth: UInt32 = 1 << 23
+        /// Marks a decoded glyph that may join the character before it, though it has a width of its own: a
+        /// regional indicator, a skin tone modifier or the glyph after a zero-width joiner. It also carries the
+        /// zero-width flag, so it leaves a run of text and prints on its own. A stored cell never has it.
+        static let mayJoin: UInt32 = 1 << 24
         /// A scalar in the low 21 bits, with the width flags above it.
         var glyph: UInt32 = 0
         /// Zero is the default style. Any other value `n` is `styles[n - 1]` in the cell's row.
@@ -374,7 +378,10 @@ extension Terminal {
             length = max(length, end)
         }
 
-        mutating func write(_ scalar: Unicode.Scalar, at column: Int, width: Int, style: Style) {
+        /// Writes a character `width` columns wide. A character of several scalars is a `cluster` that starts with
+        /// `scalar`.
+        mutating func write(_ scalar: Unicode.Scalar, cluster: String? = nil, at column: Int, width: Int,
+                            style: Style) {
             let end = column + max(1, width)
             clearWideGlyph(across: column, style: style)
             clearWideGlyph(across: end, style: style)
@@ -383,10 +390,11 @@ extension Terminal {
             prepareToWrite(column..<end)
             cells[column] = StoredCell(glyph: StoredCell.glyph(scalar, width: width), stylePosition: style)
             if width == 2 { cells[column + 1] = StoredCell(glyph: StoredCell.continuation, stylePosition: style) }
+            if let cluster { clusters[column] = cluster }
         }
 
-        /// Appends glyphs from `next`, at or past the cells in use, until one is zero width or
-        /// doesn't fit before `limit`. Returns how many it wrote.
+        /// Appends glyphs from `next`, at or past the cells in use, until a zero-width one or one that doesn't fit
+        /// before `limit`. Returns how many it wrote.
         mutating func appendRun(_ glyphs: Span<UInt32>, from next: inout Int, at column: Int, limit: Int,
                                 style: Style) -> UInt64 {
             clearWideGlyph(across: column, style: style)
@@ -411,15 +419,58 @@ extension Terminal {
             return UInt64(next - first)
         }
 
-        /// A combining mark joins the character before `column`. Over a blank it's dropped, since there's no
-        /// character to join. A mark meets a blank only after a wide character is dropped because it doesn't fit
-        /// at the last column with autowrap off.
-        mutating func appendCombining(_ scalar: Unicode.Scalar, before column: Int) {
-            let previous = column - 1
-            let base = stored(at: previous).glyph == StoredCell.continuation ? max(0, previous - 1) : previous
-            let first = stored(at: base).scalar
+        /// Adds a scalar to the character before `column`. Over a blank it's dropped, since there's no character
+        /// to join. A scalar meets a blank only after a wide character is dropped because it doesn't fit at the last
+        /// column with autowrap off.
+        mutating func append(_ scalar: Unicode.Scalar, before column: Int) {
+            let start = start(before: column)
+            let first = stored(at: start).scalar
             guard first != 0 else { return }
-            clusters[base, default: String(Unicode.Scalar(first)!)].unicodeScalars.append(scalar)
+            clusters[start, default: String(Unicode.Scalar(first)!)].unicodeScalars.append(scalar)
+        }
+
+        /// The column where the character that ends before `column` starts, stepping back over the second half
+        /// of a wide one.
+        func start(before column: Int) -> Int {
+            let previous = column - 1
+            return stored(at: previous).glyph == StoredCell.continuation ? max(0, previous - 1) : previous
+        }
+
+        /// The width of the character before `column` once `scalar` joins it, or nil when `scalar` starts a
+        /// character of its own. A zero-width scalar joins, and a variation selector 16 widens a narrow emoji. A
+        /// regional indicator joins a lone one into a flag, a skin tone modifier joins an emoji, and an emoji
+        /// joins an emoji that ends in a zero-width joiner. Each of those makes a character two columns wide.
+        func width(joining scalar: UInt32, width: Int, before column: Int) -> Int? {
+            let isRegionalIndicator = ColumnWidth.isRegionalIndicator(scalar)
+            let isModifier = ColumnWidth.isModifier(scalar)
+            // Any other scalar with a width is an emoji that joins only a character ending in a joiner, which
+            // takes a cluster.
+            guard width == 0 || isRegionalIndicator || isModifier || !clusters.isEmpty && ColumnWidth.isEmoji(scalar)
+            else { return nil }
+            let start = start(before: column)
+            let cell = stored(at: start)
+            if width == 0 {
+                return scalar == 0xfe0f && cell.width == 1 && ColumnWidth.isNarrowEmoji(cell.scalar) ? 2 : cell.width
+            }
+            let last = clusters[start].flatMap { Array($0.unicodeScalars).last }
+            if isRegionalIndicator {
+                return ColumnWidth.isRegionalIndicator(cell.scalar) && last == nil ? 2 : nil
+            }
+            guard ColumnWidth.isEmoji(cell.scalar) else { return nil }
+            let endsWithJoiner = last == TextScanner.zeroWidthJoiner
+            if isModifier { return endsWithJoiner ? nil : 2 }
+            return endsWithJoiner ? max(cell.width, width) : nil
+        }
+
+        /// Whether the character at `column` would join the one before it if it were printed right after it. A
+        /// replay ends the run of text before such a character, so it keeps a cell of its own.
+        @inline(__always)
+        func joinsPrevious(at column: Int) -> Bool {
+            let cell = stored(at: column)
+            // A character that starts with ASCII never joins the one before it.
+            guard cell.scalar >= 0x80 else { return false }
+            return cell.width == 0
+                || column > 0 && width(joining: cell.scalar, width: cell.width, before: column) != nil
         }
 
         mutating func erase(_ range: Range<Int>, style: Style) {

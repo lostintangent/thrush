@@ -5,12 +5,13 @@
 //   | { "inspect": true }
 //     →  { "reply": base64, "applicationCursorKeys": boolean, "synchronizedOutput": boolean, "visible"?: [string] }
 //
-// The terminal starts at 80 × 24. The cursor key mode tells a recorder which arrow key bytes the program
-// expects, and the synchronized output mode and the visible rows tell it when a paint is complete.
+// The terminal starts at 80 × 24, with the widths its first argument names, as in `15-graphemes`, or the
+// reference's own. The cursor key mode tells a recorder which arrow key bytes the program expects, and the
+// synchronized output mode and the visible rows tell it when a paint is complete.
 import { createInterface } from 'node:readline';
 import { applyPalette, terminal, write } from './reference.mjs';
 
-const t = terminal(80, 24);
+const t = terminal(80, 24, undefined, process.argv[2]);
 t.options.logLevel = 'off'; // Only answers go to stdout.
 let replies = [];
 t.onData(data => replies.push(Buffer.from(data, 'utf8')));

@@ -3,6 +3,7 @@
 // Each stream is a few dozen fragments drawn from weighted families, written in chunks split at random
 // byte offsets, including inside UTF-8 scalars and escape sequences. A fixed list of seeds keeps the
 // corpus identical on every run, so a failing stream always names the same bytes.
+import { graphemes } from '../headless.mjs';
 import { bytes, CSI, ESC, OSC, DCS, BEL, ST } from './functions.mjs';
 
 /** Mulberry32: tiny, fast and identical in every JavaScript engine. */
@@ -27,8 +28,14 @@ function random(seed) {
 
 const words = ['ls', 'git', 'status', 'main', 'thrush$', 'README.md', 'Sources', 'error:', 'warning', '42', '0.2.0',
   '├──', '│', '└─', '→', '✓', '█▉▊', '…', '±', 'naïve', 'café'];
-const wide = ['界', '翼', '日本語', '한글', '🙂', '👍🏽', '🇯🇵', '👩‍💻', '＿', '中文字'];
-const combining = ['e\u0301', 'a\u0308\u0323', 'n\u0303', '\u0301', 'ก\u0e31', '\u200d', '\ufe0f'];
+// Emoji sequences have streams of their own below. These stand-ins keep each stream's bytes, cells and random
+// draws as they were: two wide emoji, two narrow letters, two emoji a ZWNJ keeps apart, and VS15.
+const wide = ['界', '翼', '日本語', '한글', '🙂', '👍🎉', '𝐉𝐏', '👩\u200c💻', '＿', '中文字'];
+const combining = ['e\u0301', 'a\u0308\u0323', 'n\u0303', '\u0301', 'ก\u0e31', '\u200d', '\ufe0e'];
+// Streams on the reference with its graphemes addon print emoji sequences in place of wide text, and keep each
+// combining mark with the character it joins. The addon's tables are Unicode 15's, so none of the emoji is newer.
+const sequences = ['🇯🇵', '🇺🇸', '🇯', '👍🏽', '✌🏽', '👩‍💻', '👨‍👩‍👧', '❤️', '1️⃣', '🏳️‍🌈', '❤‍🔥', '界', '🙂', '日本語'];
+const marked = ['e\u0301', 'a\u0308\u0323', 'n\u0303', 'ก\u0e31'];
 const malformed = [[0xc3], [0xe2, 0x82], [0xf0, 0x9f, 0x99], [0x80], [0xff], [0xc0, 0xaf], [0xed, 0xa0, 0x80]];
 const counts = ['', '0', '1', '2', '3', '5', '9', '30', '200'];
 const counted = ['@', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'I', 'L', 'M', 'P', 'S', 'T', 'X', 'Z', '`', 'a', 'b', 'd', 'e'];
@@ -37,13 +44,14 @@ const renditions = ['0', '1', '2', '3', '4', '5', '7', '8', '9', '21', '22', '23
 const decModes = ['1', '6', '7', '12', '25', '47', '66', '1000', '1002', '1003', '1004', '1006', '1047', '1048',
   '1049', '2004', '2026'];
 
-function fragment(r, [columns, rows]) {
+function fragment(r, [columns, rows], unicode) {
   const row = () => r.integer(0, rows + 1), column = () => r.integer(0, columns + 2);
+  const clustered = unicode === graphemes;
   return r.weighted([
     [30, () => r.pick(words) + (r.next() < 0.5 ? ' ' : '')],
     [8, () => 'x'.repeat(r.integer(1, columns * 2))],
-    [8, () => r.pick(wide)],
-    [5, () => r.pick(combining)],
+    [8, () => r.pick(clustered ? sequences : wide)],
+    [5, () => r.pick(clustered ? marked : combining)],
     [3, () => r.pick(malformed)],
     [10, () => r.pick(['\r\n', '\n', '\r', '\b', '\t', '\x07', '\x0b', '\x0c', '\x0e', '\x0f', '\x00', '\x7f'])],
     [12, () => `${CSI}${row()};${column()}H`],
@@ -77,17 +85,21 @@ function chunks(r, data) {
 
 export const sizes = [[20, 8], [13, 5], [40, 10]];
 
-/** One stream per seed, with a visible checkpoint midway, an optional resize and a full end checkpoint. */
-export function stream(seed) {
+/**
+ * One stream per seed, with a visible checkpoint midway, an optional resize and a full end checkpoint, on the
+ * reference with the widths `unicode` names.
+ */
+export function stream(seed, unicode) {
   const r = random(seed);
   const size = r.pick(sizes);
-  const parts = Array.from({ length: r.integer(20, 60) }, () => fragment(r, size));
+  const parts = Array.from({ length: r.integer(20, 60) }, () => fragment(r, size, unicode));
   const middle = Math.floor(parts.length / 2);
   const steps = [...chunks(r, bytes(...parts.slice(0, middle))).map(write => ({ write })), { checkpoint: 'middle', scope: 'visible' }];
   if (r.next() < 0.25) steps.push({ resize: [r.integer(8, 48), r.integer(3, 12)] });
   steps.push(...chunks(r, bytes(...parts.slice(middle))).map(write => ({ write })));
-  return { name: `stream ${seed}`, subject: 'stream', size, steps };
+  return { name: `stream ${seed}`, subject: 'stream', size, steps, ...(unicode && { unicode }) };
 }
 
 export const streamSeeds = Array.from({ length: 400 }, (_, index) => index + 1);
-export const streamCases = streamSeeds.map(stream);
+export const sequenceSeeds = Array.from({ length: 100 }, (_, index) => index + 401);
+export const streamCases = [...streamSeeds.map(seed => stream(seed)), ...sequenceSeeds.map(seed => stream(seed, graphemes))];

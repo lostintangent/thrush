@@ -117,7 +117,8 @@ public struct Terminal: Sendable {
     private(set) var characterSets = CharacterSets()
     private var generation: UInt64 = 0
     // Printed text runs up to the cursor until a control function is performed. Until then a combining
-    // mark joins the last character and REP repeats it. A sequence that is incomplete or ignored keeps the run.
+    // mark or the rest of an emoji sequence joins the last character, and REP repeats it. A sequence that
+    // is incomplete or ignored keeps the run.
     private(set) var followsText = false
 
     /// The active screen's kitty keyboard flags. Each screen keeps its own stack.
@@ -730,8 +731,9 @@ public struct Terminal: Sendable {
             return switch mode {
             // X10 mouse reports and pixel mouse coordinates stay off.
             case 9, 1016: .reset
-            // Keys always autorepeat (DECARM, 8). Backspace sends DEL, and the UTF-8 and urxvt mouse encodings are unsupported.
-            case 8: .permanentlySet
+            // Keys always autorepeat (DECARM, 8), and emoji sequences always print as one character (2027).
+            // Backspace sends DEL, and the UTF-8 and urxvt mouse encodings are unsupported.
+            case 8, 2027: .permanentlySet
             case 67, 1005, 1015: .permanentlyReset
             default: .unrecognized
             }
