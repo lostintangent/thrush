@@ -46,7 +46,7 @@ What the person sees, grouped by who causes the change.
 | Scenario | What the person sees |
 | --- | --- |
 | A resize that reflows history | Matches are found again over the new lines. The current match follows its text, as the selection does. |
-| The iPhone keyboard and navigator | The navigator takes the key row's place above the keyboard. It's 63 points tall against the key row's 60, so in portrait it usually covers the same rows and the grid keeps its size. Otherwise its rows change in one resize, as [the inset](scrolling.md#the-inset) says, from the keyboard's settled frame. The reveal keeps the current match above the navigator. |
+| The iPhone keyboard and navigator | The navigator takes the key row's place above the keyboard. It's 64 points tall against the key row's 60, so in portrait it usually covers the same rows and the grid keeps its size. Otherwise its rows change in one resize, as [the inset](scrolling.md#the-inset) says, from the keyboard's settled frame. The reveal keeps the current match above the navigator. |
 | The Search key with the navigator open | The keyboard goes down and the navigator stays at the bottom, so the inset becomes the navigator's height above the home indicator. |
 | The find bar on the Mac | It floats over the canvas and resizes nothing. A reveal keeps the current match below it. |
 | Rotation and window resizes | The same as any resize. |
@@ -82,26 +82,17 @@ The query is compared scalar by scalar, leftmost first, and the scan resumes aft
 
 Without Match Case, both sides fold case with Unicode's simple case folding, the one-to-one mappings in `CaseFolding.txt`. ASCII folds with a bit, and other scalars look up a table of 208 runs, each a first scalar, a count, a stride of one or two, and the offset to add. The table ships as 765 bytes, each run's numbers seven bits to a byte with its first scalar as the distance from the last run's, and the first fold unpacks it into words. So "STRASSE" finds "strasse" and "ΣΊΣΥΦΟΣ" finds "σίσυφος", but "ß" doesn't find "ss", which takes the full folding. A script generates the table from `CaseFolding.txt`, pinned to one Unicode version.
 
-Find doesn't normalize, so a decomposed "é", as some macOS file names list, doesn't match a composed one, and it doesn't fold diacritics, so "resume" doesn't find "résumé". Both could come later without changing anything else here.
+Find doesn't normalize, so a decomposed "é", as some macOS file names list, doesn't match a composed one, and it doesn't fold diacritics, so "resume" doesn't find "résumé".
 
 ### Cost
 
 The scan reads each cell once, as a copy does, into the line's scalars, folding each as it reads it, and compares the query along them. A row looks up only the cells that hold its clusters, so a row without one never looks one up.
 
-[ThrushBench](../../Benchmarks/headless.md#finding) times it on the compiler output recording at 200 × 60 with 1,000 rows of history, about 212,000 cells, finding "unit" as a person types it, on an M1 Max under a one-minute load near 300, so the times are rough, and the instructions aren't:
-
-| Workload | Matches | p50 | p95 | Instructions |
-| --- | ---: | ---: | ---: | ---: |
-| A keystroke, folding case | 2,114 | 0.92 ms | 1.00 ms | 12.8 million |
-| A keystroke, Match Case | 2,114 | 0.81 ms | 0.90 ms | 11.6 million |
-| A frame of output, find open | 2,114 | 94 µs | 102 µs | 1.19 million |
-| The same frame, find closed | | 48 µs | 51 µs | |
-
-A keystroke scans everything and draws the frame. ThrushCore built for WebAssembly runs at 65 to 89% of native speed, as [the comparison](../../Benchmarks/comparison.md) shows, so a browser scans all of history in about 1.5 ms. The whole scan runs only when the query changes, so typing a query costs one scan a keystroke.
+A keystroke scans everything and draws the frame. The whole scan runs only when the query changes, so typing a query costs one scan a keystroke. [The headless benchmark](../../Benchmarks/headless.md#finding) gives the times, and [section 8](#8-thrushbench) the budgets.
 
 ## 4. Matches follow the content
 
-The matches are kept sorted, each as the selection ending find would make, from the cell where it starts to the cell where it ends. That's four integers, 16 bytes in the browser and 32 natively. Rows count from the oldest line history keeps, as the selection's do. There's no cap. Finding "e" in that build log keeps 12,277 matches in 196 KB in the browser, and a query that matched each of its 212,000 cells would keep 3.4 MB.
+The matches are kept sorted, each as the selection ending find would make, from the cell where it starts to the cell where it ends. That's four integers, 16 bytes in the browser and 32 natively. Rows count from the oldest line history keeps, as the selection's do. There's no cap. Finding "e" in a build log at 200 columns with 1,000 rows of history, about 212,000 cells, keeps 12,277 matches in 196 KB in the browser, and a query that matched each of its 212,000 cells would keep 3.4 MB.
 
 When the viewport takes a new snapshot, it updates the matches from what can have changed. A program can't change a row once it's in history, only push rows into it and evict them. So with the same grid size and screen, and no reset:
 
@@ -141,7 +132,7 @@ Each cell takes the first of these that covers it: the cursor, the selection, th
 
 ### Colors
 
-The colors come from the theme alone, as the selection's do, and add no theme field. They start from the theme's own yellow, `palette.ansi[3]`, never a color the program sets with OSC 4.
+The colors come from the theme alone, as the selection's do, and need no theme field. They start from the theme's own yellow, `palette.ansi[3]`, never a color the program sets with OSC 4.
 
 - **The current match** draws on the yellow, with black or white text, whichever contrasts more.
 - **Other matches** draw on the yellow mixed 35% over the background, in sRGB, with black or white text the same way.
@@ -153,13 +144,13 @@ The colors come from the theme alone, as the selection's do, and add no theme fi
 
 Across Solarized, Dracula, One Dark, Gruvbox, Nord, GitHub Light, Terminal Basic and xterm's colors, the other matches' text never contrasts less than 4.9:1, Dracula's. Solarized Light's and Terminal Basic's tints are the faintest on their backgrounds, at 1.4:1. Yellow is what Safari and Xcode highlight matches with, and every theme has one of its own.
 
-Thrush's own themes keep their amber for the cursor, and their yellow sits close to it, `#f0b73f` beside the cursor's `#fd9a01` in Thrush Dark and `#7a5d00` beside `#995500` in Thrush Light. Two things keep them apart. The cursor draws hollow while the search field has the keyboard, and a current match spans as many cells as its query. A one-letter match with the terminal's keyboard back can still look like a block cursor. The alternative is a current match drawn in the other matches' tint with a ring around it, which no theme's cursor resembles, and which costs both renderers an outline they don't draw today.
+Thrush's own themes keep their amber for the cursor, and their yellow sits close to it, `#f0b73f` beside the cursor's `#fd9a01` in Thrush Dark and `#7a5d00` beside `#995500` in Thrush Light. Two things keep them apart. The cursor draws hollow while the search field has the keyboard, and a current match spans as many cells as its query. A one-letter match with the terminal's keyboard back can still look like a block cursor. The alternative is a current match drawn in the other matches' tint with a ring around it, which no theme's cursor resembles, and which costs both renderers an outline they don't otherwise draw.
 
-The color table grows by four entries after the selection's, from 262 to 266: a match's paper and ink, then the current match's. Both renderers draw them from the table, so neither learns anything about find. Metal takes a table of any length, and WebGL's palette texture grows to 266.
+The color table holds four entries after the selection's: a match's paper and ink, then the current match's. Both renderers draw them from the table, so neither knows anything about find.
 
 ### Rows
 
-Each row's cache key gains the columns its matches cover and the current match's, as it holds its links, so a row rebuilds only when its highlights change. The key hashes only the row's generation and width, since rows that differ only in what draws over them are rare, and equality tells them apart. Drawing a frame looks up the first match that ends on or after the canvas's top row by binary search, then walks the matches until one starts below its bottom row, so a frame costs the matches it shows, not all of them.
+Each row's cache key includes the columns its matches cover and the current match's, as it holds its links, so a row rebuilds only when its highlights change. The key hashes only the row's generation and width, since rows that differ only in what draws over them are rare, and equality tells them apart. Drawing a frame looks up the first match that ends on or after the canvas's top row by binary search, then walks the matches until one starts below its bottom row, so a frame costs the matches it shows, not all of them.
 
 A row builds its cells in stretches that share one highlight, the stretch before a match and then the match, so the loop over a stretch's cells never asks whether a cell is in a match. A cell under a highlight takes its paper from the table and its ink from the entry after it.
 
@@ -180,9 +171,9 @@ new TerminalView({
 
 The app draws its own bar and calls `findNext` as the person types and presses Return, `findPrevious` for ⇧Return, and `endFind` when the bar closes. `onMatches` fires from the frame after a find, and whenever output changes the count or the current match, so "3 of 12" stays right while the program writes. Ending find fires it with no matches.
 
-The module gains two exports, one that takes the query's UTF-8 from the input buffer with Match Case and the direction as flags, and one that ends find. The drawing's header gains the count and the current match's number, so the view fires `onMatches` from the frame where they change, with no other call into the module.
+The module has two exports for find, one that takes the query's UTF-8 from the input buffer with Match Case and the direction as flags, and one that ends find. The drawing's header carries the count and the current match's number, so the view fires `onMatches` from the frame where they change, with no other call into the module.
 
-A built-in web bar isn't part of this. Conduit draws its own, and so would an app that wants find in its own style.
+The browser view has no bar of its own, so each web app draws find in its own style.
 
 ### The Mac
 
@@ -209,39 +200,27 @@ The view's history scroll view has a `UIFindInteraction` whose session is Thrush
 - The navigator's up arrow sends `.backward` and its down arrow `.forward`. So the up arrow finds next and the down arrow previous, which keeps them spatial.
 - The Search key asks for no result. It lowers the keyboard and leaves the navigator at the bottom, as Safari does.
 - UIKit's options include case and diacritic insensitivity by default. Only the case flag counts, and `optionsMenuProvider` trims the menu to Match Case.
-- ⌘F on a hardware keyboard, and Find Selection in the view's own edit menu when the selection is on one line, present the navigator, which finds from where the person is looking. ⌘E makes the selection the query.
+- ⌘F on a hardware keyboard, and Find Selection in the view's own edit menu when the selection is on one line, present the navigator, which finds from where the person is looking. ⌘E makes the selection the query. The view answers these keys rather than its input, so they still work once a closed session lowers the keyboard.
 - In the navigator's field, ⌘G and ⌘⇧G reach UIKit's own Find Next and Find Previous, which send `.forward` and `.backward` as the down and up arrows do. So on iPhone ⌘G goes down, to the previous match, as Safari's does, and the view can't tell it from the down arrow. The terminal never has the keyboard while find is open, so its own ⌘G and ⌘⇧G only open the navigator.
-- The navigator sits above the keyboard where the key row was, 63 points against the key row's 60. While it's presented, the keyboard's frame passes through two heights before it settles, so the inset follows the settled frame. The grid keeps its rows when the two cover the same height, and otherwise changes once, as [the inset](scrolling.md#the-inset) says. Once the navigator docks there from where it floated with the keyboard down, the keyboard layout guide ends 34 points short of it, so while find is on, the inset also reaches the keyboard's frame.
+- The navigator sits above the keyboard where the key row was, 64 points against the key row's 60. While it's presented, the keyboard's frame passes through two heights before it settles, so the inset follows the settled frame. The grid keeps its rows when the two cover the same height, and otherwise changes once, as [the inset](scrolling.md#the-inset) says. Once the navigator docks there from where it floated with the keyboard down, the keyboard layout guide ends 34 points short of it, so while find is on, the inset also reaches the keyboard's frame.
 - The navigator's close button ends find, and so does a tap that gives the terminal the keyboard. The current match becomes the selection quietly, with no handles or menu, and a tap on it brings them up as on any selection. If the navigator's field had the keyboard, the terminal takes it back, so the keyboard and the key row stay up. If the Search key already lowered it, it stays down. UIKit ends find before the field stops editing, so the view can still tell.
 - UIKit calls `performSearch` with the field's query as the navigator shows, before find begins, and once more after it ends, and it can end find twice. The view finds only from when it presents the navigator until find first ends.
 
-An app that wants a Find button of its own, with the keyboard down, has no way to start find in this design. The view can add one when an app asks, likely as a SwiftUI modifier on `TerminalView`.
-
 The alternative is a find capsule of Thrush's own in the key row's place, as the Mac has its own bar. It would keep the key row's height, so the grid never resizes. It costs the system's navigator, which people know from Safari, Notes and Files.
 
-## 8. Regex later
+## 8. ThrushBench
 
-The core keeps everything about find except the matching itself: reading lines, the matches, the order, following output and drawing. The one step a regex changes is matching a line's text, so that step is the seam. When regex comes, each platform supplies a matcher over a line's text, `NSRegularExpression` on the Mac and iPhone, and `RegExp` with the `u` flag on the web, and the core maps each range it returns back to cells. The update in [section 4](#4-matches-follow-the-content) assumes a match is at most twice the query's length in columns, which a regex breaks, so a regex query rescans each changed line from its start instead. Whole Words can come the same way, as a filter on literal matches.
+ThrushBench runs two find workloads on the compiler output recording, `shell-log`, played at 200 × 60 until history holds 1,000 rows. The recording holds no "error", so they find "unit", which each compile line holds twice. [The headless benchmark](../../Benchmarks/headless.md#finding) gives their numbers.
 
-## 9. ThrushBench
-
-Two workloads land with find, on the compiler output recording, `shell-log`, played at 200 × 60 until history holds 1,000 rows. The recording holds no "error", so they find "unit", which each compile line holds twice. [The headless benchmark](../../Benchmarks/headless.md#finding) gives their numbers.
-
-- **Typing** types "u", "un", "uni" and "unit", finding next after each letter and drawing the frame, with and without Match Case. It reports each keystroke's p50 and p95, and the number of matches, which must equal what a copy of the content holds. The budget is 2 ms a keystroke on the reference Mac.
+- **Typing** types "u", "un", "uni" and "unit", finding next after each letter and drawing the frame. It reports each keystroke's p50 and p95, and the number of matches, which must equal what a copy of the content holds. The budget is 2 ms a keystroke on the reference Mac.
 - **Output streams** plays the recording's lines into full history with find open on "unit", one frame a line, and reports each frame's update and drawing beside the same frames with find closed. The matches after every line must equal a whole scan's. The budget is 100 µs a frame above find closed.
 
-## 10. Page bytes
-
-Find adds 4,343 bytes to what a page that shows a terminal loads, gzipped as the check gzips: 4,178 in the view's module, 162 in its script and 3 in the session's module. [R9](../plan.md#requirements-and-acceptance) counts @xterm/addon-search in the page's goal, since an xterm.js app loads it for find, and its ESM build at the pinned beta gzips to 4,549 bytes, so find costs less than the addon it replaces.
-
-The folding table gzips to about 570 bytes on its own, and the rest is code. It stays small through a few helpers that the scan, the update and the drawing share out of line, each marked where it lives.
-
-## 11. Code
+## 9. Code
 
 - [Viewport+Find.swift](../../Sources/ThrushCore/Viewport/Viewport+Find.swift) holds `findNext`, `findPrevious`, `endFind`, the fold, the scan and the update the viewport runs as it takes each snapshot. The query, the matches and the current match live with the rest of the reader's state in `Viewport.swift`.
 - [CaseFolding.swift](../../Sources/ThrushCore/Viewport/CaseFolding.swift) holds the table, which [generate-case-folding.swift](../../scripts/generate-case-folding.swift) writes from Unicode 17.0.0's `CaseFolding.txt`.
 - `Snapshot+Lines.swift` holds where a row's text ends, which find and `LinkFinder.swift` share.
-- `RowBuilder.swift` and `TerminalTheme.swift` draw matches and add the four colors.
-- The views call the viewport. [MacFindBar.swift](../../Sources/Thrush/macOS/MacFindBar.swift) and [PhoneFindNavigator.swift](../../Sources/Thrush/iOS/PhoneFindNavigator.swift) hold each Apple platform's control, over what [TerminalMetalView+Find.swift](../../Sources/Thrush/View/TerminalMetalView+Find.swift) shares. Nothing in the terminal, the screen, the parser or replay changes.
+- `RowBuilder.swift` and `TerminalTheme.swift` draw matches and hold their four colors.
+- The views call the viewport. [MacFindBar.swift](../../Sources/Thrush/macOS/MacFindBar.swift) and [PhoneFindNavigator.swift](../../Sources/Thrush/iOS/PhoneFindNavigator.swift) hold each Apple platform's control, over what [TerminalMetalView+Find.swift](../../Sources/Thrush/View/TerminalMetalView+Find.swift) shares. The terminal, the screen, the parser and replay know nothing of find.
 
-Unit tests in ThrushCore prove the scan over soft wraps, wide cells, clusters and folding, the update through output, eviction, clearing history, a switch of screens, a reset and a resize, the order, the start and wrapping, the reveal, and the drawing's precedence and row keys. Each expectation is written from the text the test writes, not from Thrush. The offscreen pixel tests draw one frame with matches, so Metal and WebGL agree on their colors. The browser check and the Mac's and iPhone's end-to-end smoke tests each add find's happy path: open, type, next, end.
+Unit tests in ThrushCore prove the scan over soft wraps, wide cells, clusters and folding, the update through output, eviction, clearing history, a switch of screens, a reset and a resize, the order, the start and wrapping, the reveal, and the drawing's precedence and row keys. Each expectation is written from the text the test writes, not from Thrush. The offscreen pixel tests draw one frame with matches, so Metal and WebGL agree on their colors. The browser check and the Mac's and iPhone's end-to-end smoke tests each cover find's happy path: open, type, next, end.
