@@ -66,7 +66,9 @@ extension Terminal.Snapshot {
         return result
     }
 
-    /// The logical line through `row`, from its first cell to the end of its text.
+    /// The logical line through `row`, from its first cell to the end of its text. Out of line, so its callers share
+    /// one copy.
+    @inline(never)
     package func line(through row: Int) -> Selection {
         let rows = logicalRows(containing: min(max(row, 0), count - 1))
         return Selection(anchorRow: rows.lowerBound, anchorColumn: 0, headRow: rows.upperBound,

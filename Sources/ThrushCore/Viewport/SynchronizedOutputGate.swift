@@ -45,7 +45,8 @@ package struct SynchronizedOutputGate {
         return released ?? release(at: time)
     }
 
-    /// The held output, once its deadline has passed at `time`.
+    /// The held output, once its deadline has passed at `time`. Out of line, so its callers share one copy.
+    @inline(never)
     package mutating func release(at time: Double) -> Output? {
         guard let expiry, let held, time >= expiry else { return nil }
         self.expiry = nil

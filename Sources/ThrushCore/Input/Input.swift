@@ -111,35 +111,34 @@ extension Terminal {
         let disambiguate = keyboard.top.contains(.disambiguate)
         func scalar(_ byte: UInt8) -> [UInt8] { modifiers.contains(.alt) ? [0x1b, byte] : [byte] }
 
-        func report(_ sequence: KeySequence) -> [UInt8] {
-            if disambiguate { return sequence.disambiguated.encode(applicationCursorKeys: false, modifiers: modifiers) }
-            return sequence.encode(applicationCursorKeys: modes.applicationCursorKeys, modifiers: modifiers)
-        }
         // Unmodified, these keep their legacy bytes, so a shell left with flags by a program that
         // crashed still runs what's typed.
         func reportIfModified(_ code: UInt32, otherwise legacy: [UInt8]) -> [UInt8] {
             disambiguate && !modifiers.isEmpty ? Self.keyReport(code, modifiers: modifiers) : legacy
         }
+        let sequence: KeySequence
         switch key {
-        case .up: return report(.cursor(UInt8(ascii: "A")))
-        case .down: return report(.cursor(UInt8(ascii: "B")))
-        case .right: return report(.cursor(UInt8(ascii: "C")))
-        case .left: return report(.cursor(UInt8(ascii: "D")))
-        case .home: return report(.cursor(UInt8(ascii: "H")))
-        case .end: return report(.cursor(UInt8(ascii: "F")))
-        case .insert: return report(.numbered(2, modifyOn: []))
-        case .delete: return report(.numbered(3))
-        case .pageUp: return report(.numbered(5, modifyOn: .control))
-        case .pageDown: return report(.numbered(6, modifyOn: .control))
+        case .up: sequence = .cursor(UInt8(ascii: "A"))
+        case .down: sequence = .cursor(UInt8(ascii: "B"))
+        case .right: sequence = .cursor(UInt8(ascii: "C"))
+        case .left: sequence = .cursor(UInt8(ascii: "D"))
+        case .home: sequence = .cursor(UInt8(ascii: "H"))
+        case .end: sequence = .cursor(UInt8(ascii: "F"))
+        case .insert: sequence = .numbered(2, modifyOn: [])
+        case .delete: sequence = .numbered(3)
+        case .pageUp: sequence = .numbered(5, modifyOn: .control)
+        case .pageDown: sequence = .numbered(6, modifyOn: .control)
         case .function(let number):
-            guard let sequence = KeySequence.function(number) else { return [] }
-            return report(sequence)
+            guard let function = KeySequence.function(number) else { return [] }
+            sequence = function
         case .enter: return reportIfModified(13, otherwise: scalar(0x0d))
         case .escape: return disambiguate ? Self.keyReport(27, modifiers: modifiers) : scalar(0x1b)
         case .backspace: return reportIfModified(127, otherwise: scalar(modifiers.contains(.control) ? 0x08 : 0x7f))
         case .tab: return reportIfModified(9, otherwise: modifiers.contains(.shift) ? [0x1b, 0x5b, 0x5a] : [0x09])
         case .character(let character): return encodeCharacter(character, modifiers: modifiers)
         }
+        if disambiguate { return sequence.disambiguated.encode(applicationCursorKeys: false, modifiers: modifiers) }
+        return sequence.encode(applicationCursorKeys: modes.applicationCursorKeys, modifiers: modifiers)
     }
 
     /// A kitty key report, `CSI code u`, with the shifted key after a colon and the modifiers after a semicolon.

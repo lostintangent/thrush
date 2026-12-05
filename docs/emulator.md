@@ -141,6 +141,8 @@ Each technique sits behind one name in one place, and none is spelled in `write`
 | Rarely taken row paths are kept out of line | `Row` | scroll +1.8% to +9.2% across code layouts |
 | A row is padded to 64 bytes, a power of two, so scrolling a region and filling history move whole rows faster | `Row` | region +1.6%, scroll +1.8%, ascii +1.1%, and region +4% in cycles |
 
+Size has one rule of its own. A cold helper that several callers share stays out of line, so the browser's module carries one copy of it rather than one in each caller. Each such helper says so where it lives, such as `Row.truncate`, which every resize shares.
+
 ## Storage
 
 Storage is shaped so that printing writes each cell once, scrolling moves no cells and steady output allocates nothing, while a renderer keeps reading the frame it was handed.

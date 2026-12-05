@@ -214,6 +214,8 @@ extension Terminal {
         // A printed space or an erased cell with a background belongs to the transcript.
         var hasContent: Bool { cells[..<length].contains { $0.glyph != 0 || $0.stylePosition != 0 } }
 
+        // Out of line, so the readers of a row's text share one copy.
+        @inline(never)
         package var trimmedLength: Int {
             var end = length
             while end > 0 {
@@ -492,7 +494,8 @@ extension Terminal {
 
         /// Changes the row's width. A narrower row stops using the cells past its end but keeps their
         /// storage, which the rows a resize started from still share, and a wide glyph it cuts in two
-        /// becomes a blank with the glyph's background.
+        /// becomes a blank with the glyph's background. Out of line, so every resize shares one copy.
+        @inline(never)
         mutating func truncate(to width: Int) {
             columns = width
             length = min(length, width)

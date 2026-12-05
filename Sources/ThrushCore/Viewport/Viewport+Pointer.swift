@@ -231,7 +231,8 @@ extension Viewport {
         engage(press?.engaged)
     }
 
-    /// Engages a link, unless a menu holds one.
+    /// Engages a link, unless a menu holds one. Out of line, so its callers share one copy.
+    @inline(never)
     private mutating func engage(_ link: EngagedLink?) {
         engagedLink = menuLink.map { .init(number: $0.number, pressed: true, lifted: $0.lifted) } ?? link
     }
