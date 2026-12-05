@@ -108,7 +108,7 @@ Return `nil` from `read()` after the last output, and make `close()` release the
 
 ## Add a terminal to a web app
 
-The same terminal runs in a web page, drawn with WebGL2, and needs Safari 16.4 or Chrome 91 or later. Each release attaches it as `thrush-wasm.tgz`, a package named `thrush` with types and no dependencies. Install it from a release's own URL, since your lockfile records the tarball's hash.
+The same terminal runs in a web page, drawn with WebGL2, and needs Safari 26.2 or Chrome 143 or later. Each release attaches it as `thrush-wasm.tgz`, a package named `thrush` with types and no dependencies. Install it from a release's own URL, since your lockfile records the tarball's hash.
 
 ```sh
 bun add https://github.com/lostintangent/thrush/releases/download/v0.10.0/thrush-wasm.tgz

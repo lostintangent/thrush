@@ -18,9 +18,9 @@ if (!/Swift version 6\.4\.2 /.test(await $`${swift} --version 2>&1`.nothrow().te
 // Two modules compile the same exports. thrush.wasm has the view's, and the module thrush/core carries has replay.
 // Two more hold the protocol's two ends, each driven in its own instance: session.wasm for a TerminalSession and the
 // host module thrush/core carries for a TerminalHost. simd128 lets LLVM vectorize the core's loops, such as writing a
-// run of ASCII into a row and moving cells when the screen scrolls, which speeds the core up by as much as 1.6×. It
-// needs Safari 16.4 or later. Without incremental LLVM codegen, the compiler zeroes the hash of each object file it
-// keeps in a .swift_modhash section, and wasm-opt drops the zeroes.
+// run of ASCII into a row and moving cells when the screen scrolls, which speeds the core up by as much as 1.6×.
+// Without incremental LLVM codegen, the compiler zeroes the hash of each object file it keeps in a .swift_modhash
+// section, and wasm-opt drops the zeroes.
 const products = {
     ThrushWasmView: "out/package/thrush.wasm",
     ThrushWasmCore: "out/core.wasm",

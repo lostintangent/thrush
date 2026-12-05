@@ -21,8 +21,6 @@ const progressStates = ["normal", "error", "indeterminate", "paused"] as const;
 const dark = matchMedia("(prefers-color-scheme: dark)");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const hovers = matchMedia("(hover: hover)");
-// Safari says when a scroll ends from 26.2.
-const scrollsEnd = "onscrollend" in HTMLElement.prototype;
 // Option types characters on Apple's platforms, where Alt sends Escape elsewhere.
 const apple = /Mac|iPhone|iPad/.test(navigator.platform);
 // Holding it over a link engages the link, and a click on it opens the link.
@@ -484,7 +482,7 @@ export class TerminalView {
         // The scroller takes focus from a press on its scroll bar, and passes it on, so keys still reach the program.
         scroller.addEventListener("focus", () => textarea.focus({ preventScroll: true }), { signal });
         scroller.addEventListener("scroll", () => this.#scrolled(), { signal });
-        if (scrollsEnd) scroller.addEventListener("scrollend", () => this.#scrollEnded(), { signal });
+        scroller.addEventListener("scrollend", () => this.#scrollEnded(), { signal });
         // A person who scrolls while the scroller carries a scroll to the latest takes it over, as a wheel does.
         scroller.addEventListener("pointerdown", () => (this.#resting = false), { passive: true, signal });
         textarea.addEventListener("keydown", (event) => this.#key(event), { signal });
@@ -987,10 +985,9 @@ export class TerminalView {
         this.#top = top;
         core.thrush_scroll_to(this.#handle, Math.round(top * this.#pixels.scale));
         this.#requestFrame();
-        if (!scrollsEnd) this.#endSoon();
     }
 
-    /** Ends a scroll once it rests a moment, where the browser doesn't say when it ends. */
+    /** Ends a scroll once it rests a moment, as a wheel that goes to the program scrolls nothing to end. */
     #endSoon() {
         clearTimeout(this.#ending);
         this.#ending = setTimeout(() => this.#scrollEnded(), 150);
@@ -1391,7 +1388,7 @@ export class TerminalView {
             return;
         }
         keyRow.hidden = !shows;
-        keyRow.togglePopover?.(shows);
+        keyRow.togglePopover(shows);
         this.#placeKeys();
     }
 
@@ -1413,7 +1410,7 @@ export class TerminalView {
             if (top + bottom > this.#canvas.clientHeight - this.#rowHeight / this.#pixels.scale) {
                 this.#arm(0);
                 keyRow.hidden = true;
-                keyRow.togglePopover?.(false);
+                keyRow.togglePopover(false);
             }
         }
         const { top, bottom } = this.#covered();
