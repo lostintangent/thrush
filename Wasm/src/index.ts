@@ -194,6 +194,12 @@ export interface TerminalViewOptions {
      * a link still opens it itself.
      */
     onLink?(url: string, event: MouseEvent): void;
+    /**
+     * Receives how many matches find has and the current match's number, counting from the newest at 1, or 0 when
+     * none is current. It hears them as the view draws after each find, and whenever output changes them, so an app's
+     * bar can read, say, "3 of 12" while the program writes. Ending find gives 0 and 0.
+     */
+    onMatches?(count: number, current: number): void;
 }
 
 /**
@@ -238,7 +244,15 @@ export class TerminalView {
     #pixels = { width: 0, height: 0, scale: 1 };
     #fits = { columns: 0, rows: 0 };
     /** Where the last drawing sat. */
-    #place: Place = { position: 0, latest: 0, cursor: { x: NaN, y: NaN }, spinner: { x: 0, y: 0, ink: 0 } };
+    #place: Place = {
+        position: 0,
+        latest: 0,
+        cursor: { x: NaN, y: NaN },
+        spinner: { x: 0, y: 0, ink: 0 },
+        matches: [0, 0],
+    };
+    /** Whether a find waits for the next drawing to tell the app its matches. */
+    #finding = false;
     #rowHeight = 0;
     #advance = 0;
     /** The scroller's offset as the view last left it or took it, so a scroll event that reports it moved nothing. */
@@ -612,6 +626,30 @@ export class TerminalView {
         return this.#selectedText();
     }
 
+    /**
+     * Finds `query` in history and the screen, highlights every match, and makes the next one current, one older and
+     * up the screen, then scrolls to it unless it shows. With a new query, or Match Case changed, the current match is
+     * instead the newest the view shows, or the nearest above it. Call it as a person types in the app's bar and
+     * presses Return. Case doesn't count unless `matchCase`, so "error" finds "Error" and "ERROR" too. `onMatches`
+     * hears the count.
+     */
+    findNext(query: string, options?: { matchCase?: boolean }) {
+        this.#find(query, options, 0);
+    }
+
+    /** Finds `query` as `findNext` does, but makes the previous match current, one newer and down the screen. */
+    findPrevious(query: string, options?: { matchCase?: boolean }) {
+        this.#find(query, options, 2);
+    }
+
+    /** Ends find as the app's bar closes. The highlights go, and the current match becomes the selection. */
+    endFind() {
+        this.#live();
+        core.thrush_end_find(this.#handle);
+        this.#finding = true;
+        this.#requestFrame();
+    }
+
     /** The session the view shows, or undefined for a view an app writes to. It stays after the view is disposed. */
     get session(): TerminalSession | undefined {
         return this.#options.session;
@@ -754,6 +792,18 @@ export class TerminalView {
         this.#frame ||= requestAnimationFrame(() => this.#draw());
     }
 
+    #find(query: string, options: { matchCase?: boolean } | undefined, flags: number) {
+        this.#live();
+        const bytes = encoder.encode(query);
+        input(core, bytes);
+        // A find can scroll, which a touch's glide would carry away from the match.
+        this.#resting = false;
+        this.#stopGlide();
+        core.thrush_find(this.#handle, bytes.length, flags | (options?.matchCase ? 1 : 0));
+        this.#finding = true;
+        this.#requestFrame();
+    }
+
     #draw() {
         cancelAnimationFrame(this.#frame);
         this.#frame = 0;
@@ -766,7 +816,13 @@ export class TerminalView {
             !this.#spinner,
         );
         if (place) {
+            const [count, current] = place.matches,
+                [lastCount, lastCurrent] = this.#place.matches;
             this.#place = place;
+            if (this.#finding || count !== lastCount || current !== lastCurrent) {
+                this.#finding = false;
+                this.#options.onMatches?.(count, current);
+            }
             const height = `${place.latest / this.#pixels.scale}px`;
             if (this.#extent.style.height !== height) this.#extent.style.height = height;
             this.#follow(place.position);

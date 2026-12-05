@@ -81,6 +81,8 @@ export interface ViewExports extends Exports {
     thrush_link(handle: number, x: number, y: number): number;
     thrush_selected_text(handle: number): number;
     thrush_last_lines(handle: number, lines: number): number;
+    thrush_find(handle: number, count: number, flags: number): void;
+    thrush_end_find(handle: number): void;
 }
 
 /** Starts an instance of a module, with any imports it has besides the system call. */

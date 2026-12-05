@@ -74,19 +74,19 @@ What the person sees, grouped by who causes the change.
 
 Find reads each line the way a copy does. A soft-wrapped row runs to the edge of the grid, and the line's last row runs to its last character, so trailing blanks never match. A blank cell reads as a space, a wide cell's second column adds nothing, and a cell with a cluster reads all of its scalars. A match starts and ends on cell boundaries, so "e" doesn't match the first scalar of a decomposed "é".
 
-[LinkFinder](../../Sources/ThrushCore/Viewport/LinkFinder.swift) reads lines much the same way to find URLs, but it reads only each cell's first scalar. Find reads all of a cluster's and keeps each scalar's cell, so it has its own reader. The two share where a row's text ends, `textEnd(of:before:)` in [Snapshot+Lines.swift](../../Sources/ThrushCore/Viewport/Snapshot+Lines.swift).
+[LinkFinder](../../Sources/ThrushCore/Viewport/LinkFinder.swift) reads lines much the same way to find URLs, but it reads only each cell's first scalar. Find reads all of a cluster's and keeps each scalar's cell, so it has its own reader. The two share where a row's text ends, `textEnd(in:)` in [Snapshot+Lines.swift](../../Sources/ThrushCore/Viewport/Snapshot+Lines.swift).
 
 ### Matching
 
 The query is compared scalar by scalar, leftmost first, and the scan resumes after each match, so matches never overlap. A query with a line break or a control character, or an empty one, matches nothing.
 
-Without Match Case, both sides fold case with Unicode's simple case folding, the one-to-one mappings in `CaseFolding.txt`. ASCII folds with a bit, and other scalars look up a table of 208 runs, each a first scalar, a count, a stride of one or two, and the offset to add. So "STRASSE" finds "strasse" and "ΣΊΣΥΦΟΣ" finds "σίσυφος", but "ß" doesn't find "ss", which takes the full folding. A script generates the table from `CaseFolding.txt`, pinned to one Unicode version.
+Without Match Case, both sides fold case with Unicode's simple case folding, the one-to-one mappings in `CaseFolding.txt`. ASCII folds with a bit, and other scalars look up a table of 208 runs, each a first scalar, a count, a stride of one or two, and the offset to add. The table ships as 765 bytes, each run's numbers seven bits to a byte with its first scalar as the distance from the last run's, and the first fold unpacks it into words. So "STRASSE" finds "strasse" and "ΣΊΣΥΦΟΣ" finds "σίσυφος", but "ß" doesn't find "ss", which takes the full folding. A script generates the table from `CaseFolding.txt`, pinned to one Unicode version.
 
 Find doesn't normalize, so a decomposed "é", as some macOS file names list, doesn't match a composed one, and it doesn't fold diacritics, so "resume" doesn't find "résumé". Both could come later without changing anything else here.
 
 ### Cost
 
-The scan reads each row once and carries it forward, so one fetch answers both whether the next row continues the line and where this row's text ends. A row's clusters are sorted once and walked beside its cells, rather than looked up cell by cell.
+The scan reads each cell once, as a copy does, into the line's scalars, folding each as it reads it, and compares the query along them. A row looks up only the cells that hold its clusters, so a row without one never looks one up.
 
 [ThrushBench](../../Benchmarks/headless.md#finding) times it on the compiler output recording at 200 × 60 with 1,000 rows of history, about 212,000 cells, finding "unit" as a person types it, on an M1 Max under a one-minute load near 29:
 
@@ -230,18 +230,9 @@ Two workloads land with find, on the compiler output recording, `shell-log`, pla
 
 ## 10. Page bytes
 
-| Part | Estimate, gzipped |
-| --- | ---: |
-| Searching, following output, order and reveal, in the core | 2,600 to 3,400 |
-| The case folding table | 900 |
-| Drawing matches and four colors | 300 to 500 |
-| Exports and the drawing header | 200 to 300 |
-| The web view's methods and `onMatches` | 250 to 400 |
-| **Find** | **4,300 to 5,500** |
+Find adds 4,485 bytes to what a page that shows a terminal loads, gzipped as the check gzips: 4,314 in the view's module and 171 in its script. [R9](../plan.md#requirements-and-acceptance) counts @xterm/addon-search in the page's goal, since an xterm.js app loads it for find, and its ESM build at the pinned beta gzips to 4,549 bytes, so find costs less than the addon it replaces.
 
-The estimate comes from the prototype, whose scan and export added 869 bytes, about 19 a line of Swift, and from the folding table packed eight bytes a run. Find doesn't fit the 1,200 bytes the page has left under its 162,000-byte gate.
-
-[R9](../plan.md#requirements-and-acceptance) sets the page's goal at what xterm.js and the addons Toy Box's web client loads gzip to, 160,463 bytes with the check's gzip. An app that wants find with xterm.js loads @xterm/addon-search too, whose ESM build, `addon-search.mjs` at 0.17.0-beta.299, gzips to 4,532 bytes. Counting it, the goal becomes about 165,000 bytes and the gate 167,000, and find aims to cost no more than the addon it replaces.
+The folding table gzips to about 570 bytes on its own, and the rest is code. It stays small through a few helpers that the search, the update and the drawing share out of line, each marked where it lives.
 
 ## 11. Code
 
@@ -252,13 +243,3 @@ The estimate comes from the prototype, whose scan and export added 869 bytes, ab
 - The views call the viewport. Nothing in the terminal, the screen, the parser or replay changes.
 
 Unit tests in ThrushCore prove the search over soft wraps, wide cells, clusters and folding, the update through output, eviction, clearing history, a switch of screens, a reset and a resize, the order, the start and wrapping, the reveal, and the drawing's precedence and row keys. Each expectation is written from the text the test writes, not from Thrush. The offscreen pixel tests draw one frame with matches, so Metal and WebGL agree on their colors. The browser check and the Mac's and iPhone's end-to-end smoke tests each add find's happy path: open, type, next, end.
-
-## 12. To agree
-
-- **The nouns** query, match and current match, and the web's `findNext`, `findPrevious`, `endFind` and `onMatches`.
-- **Next goes up**, against document order.
-- **The Mac's own find bar**, against `NSTextFinder`, and on iPhone the system's navigator, against a capsule of Thrush's own.
-- **Ending find selects the current match** on every platform.
-- **The current match on the theme's yellow**, beside Thrush's amber cursor, against a ring.
-- **The page's goal** counting @xterm/addon-search, which changes R9.
-- **Who builds what.** Core builds the core, the exports, the web API, the workloads and the docs. Renderer adds the four colors to both renderers and builds the Mac bar. Demo builds the iPhone find interaction and the end-to-end checks.

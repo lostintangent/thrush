@@ -258,6 +258,25 @@ private func withViewport(_ handle: Int32, _ body: (inout Viewport) -> Int32) ->
     return body(&view.viewport)
 }
 
+// MARK: Finding
+
+// Find works on what the view shows, so it does nothing until `thrush_layout` gives the terminal its view. Each
+// drawing reports the matches, and docs/design/find.md describes the rest.
+
+/// Finds the first `count` bytes of the input buffer as UTF-8 and makes the next match current, or with `flags` 2
+/// the previous one, matching case with `flags` 1. The view shows it at the next drawing.
+@_expose(wasm, "thrush_find")
+func find(handle: Int32, count: Int32, flags: Int32) {
+    let query = String(decoding: UnsafeBufferPointer(start: input.base, count: Int(count)), as: UTF8.self)
+    views[Int(handle)]?.viewport.find(query, matchCase: flags & 1 != 0, older: flags & 2 == 0)
+}
+
+/// Clears the query and selects the current match.
+@_expose(wasm, "thrush_end_find")
+func endFind(handle: Int32) {
+    views[Int(handle)]?.viewport.endFind()
+}
+
 // MARK: Drawing
 
 // `thrush_layout` gives a terminal its view, and until then the calls below do nothing.
@@ -518,14 +537,15 @@ private final class View {
     /// The drawing at the viewport's position, packed into words for JavaScript. Floats are their bit patterns,
     /// and text is UTF-8, padded with zeros to a whole word.
     ///
-    /// It starts with 16 words: flags, where 1 means the color table follows, 2 that the cursor draws and 4
+    /// It starts with 18 words: flags, where 1 means the color table follows, 2 that the cursor draws and 4
     /// that a row blinks, then the clip's top and bottom, the first new glyph number and how many there are,
     /// how many rows follow, the cursor's top as a float and its quad count, the position, the latest, the
     /// opacity blinking text draws at, and the left and top of the cursor's cell, all three as floats. The cell's
     /// are NaN while its row isn't shown, and it's there whether or not the cursor draws. Then come the left and
     /// top of the cell the spinner covers while the session waits, as floats, and its ink as `0xrrggbb`, as
-    /// `Viewport.spinner` gives them.
-    /// Then come the color table's 262 `0xrrggbb` words, each row's id, top as a float, quad count and quads,
+    /// `Viewport.spinner` gives them, and last how many matches find has and the current match's number, counting
+    /// from the newest at 1, or 0 when none is current.
+    /// Then come the color table's 266 `0xrrggbb` words, each row's id, top as a float, quad count and quads,
     /// the cursor's quads and each new glyph's key. A quad is `Quad`'s 8 fields in order. A kept row's quad
     /// count is `0xffffffff`, and it draws the quads it last had. A key starts with its kind, 0 for text and 1
     /// for a box-drawing character, with 256 for bold and 512 for italic, then its tile's width. Text follows
@@ -542,7 +562,7 @@ private final class View {
                                           reducesMotion: reducesMotion)
         else { return [] }
         var words: [UInt32] = []
-        words.reserveCapacity(19 + drawing.rows.count * 3)
+        words.reserveCapacity(21 + drawing.rows.count * 3)
         let flags = (drawing.colors == nil ? 0 : 1) | (drawing.cursor == nil ? 0 : 2) | (drawing.blinks ? 4 : 0)
         var cell = (x: Float.nan, y: Float.nan)
         if let shown = viewport.shown, shown.rows.indices.contains(shown.cursorRow) {
@@ -557,6 +577,8 @@ private final class View {
         let spinner = viewport.spinner(theme: theme)
         words += [metrics.x(spinner.column).bitPattern, (metrics.y(spinner.row) - Float(viewport.part)).bitPattern,
                   UInt32(spinner.ink.red) << 16 | UInt32(spinner.ink.green) << 8 | UInt32(spinner.ink.blue)]
+        let matches = viewport.matches.count
+        words += [UInt32(matches), viewport.currentMatch.map { UInt32(matches - $0) } ?? 0]
         for color in drawing.colors ?? [] {
             words.append(UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue))
         }

@@ -152,6 +152,8 @@ On Apple's systems ⌘C and ⌘V copy and paste. Elsewhere Control-Shift-C and C
 
 An app reads what a copy would, with `view.selection` for what's selected, or `""`, and `view.text(lines)` for the last lines of history and the screen, such as `view.text(Infinity)` to save the whole transcript. A line the program wrapped reads as one.
 
+Find runs from the app's own bar. As a person types a query or presses Return, the bar calls `view.findNext(query)`, with `view.findPrevious(query)` for Shift-Return and `view.endFind()` as the bar closes, which selects the current match. Every match is highlighted, and next goes older, up the screen. Case doesn't count unless the app passes `{ matchCase: true }`. `onMatches` receives the count and the current match's number from the newest, so the bar can read "3 of 12" while the program writes.
+
 An app that draws keys of its own on a touch screen passes `showsKeyRow: false`, and each of its keys calls `sendKey`, such as `view.sendKey({ key: "c", ctrlKey: true })`. The program gets what that key would type under the modes it set.
 
 ### Show the session's status

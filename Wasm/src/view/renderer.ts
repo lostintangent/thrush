@@ -29,6 +29,8 @@ export interface Place {
     cursor: { x: number; y: number };
     /** The top left of the cell the spinner covers, and its ink, the cursor's color, `0xrrggbb`. */
     spinner: { x: number; y: number; ink: number };
+    /** How many matches find has, and the current match's number, counting from the newest at 1, or 0 for none. */
+    matches: [count: number, current: number];
 }
 
 const vertexShader = `#version 300 es
@@ -106,6 +108,8 @@ interface Row {
 
 const quadWords = 8;
 const keptRow = 0xffffffff;
+/** The color table's length, the 256 indexed colors and then the theme's ten, as `Paint` numbers them. */
+const colors = 266;
 
 /**
  * The contexts of the renderers that have drawn and aren't disposed, in the order they last drew. WebKit keeps 16
@@ -235,19 +239,20 @@ export class Renderer {
                 latest: drawing[9]!,
                 cursor: { x: floats[11]!, y: floats[12]! },
                 spinner: { x: floats[13]!, y: floats[14]!, ink: drawing[15]! },
+                matches: [drawing[16]!, drawing[17]!] as [number, number],
             },
             opacity = floats[10]!;
-        let at = 16;
+        let at = 18;
         if (flags! & 1) {
-            const table = new Uint8Array(262 * 4);
-            for (let index = 0; index < 262; index++) {
+            const table = new Uint8Array(colors * 4);
+            for (let index = 0; index < colors; index++) {
                 const color = drawing[at + index]!;
                 table.set([color >>> 16, (color >>> 8) & 255, color & 255, 255], index * 4);
             }
             this.background = [table[257 * 4]!, table[257 * 4 + 1]!, table[257 * 4 + 2]!];
             gl.bindTexture(gl.TEXTURE_2D, gpu.palette);
-            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 262, 1, gl.RGBA, gl.UNSIGNED_BYTE, table);
-            at += 262;
+            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, colors, 1, gl.RGBA, gl.UNSIGNED_BYTE, table);
+            at += colors;
         }
         const next = new Map<number, Row>();
         const visible: [Row, number][] = [];
@@ -357,7 +362,7 @@ function setUp(canvas: HTMLCanvasElement) {
     const atlas = new GlyphAtlas(gl);
     const palette = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, palette);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 262, 1);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, colors, 1);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.enable(gl.BLEND);

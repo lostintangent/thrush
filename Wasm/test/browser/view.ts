@@ -3,7 +3,7 @@
 // types, presses, pastes and composes, and typing draws nothing before the program's echo unless it lets go of a
 // selection or returns to the latest. A wheel scrolls its history until typing returns to the latest, a drag selects
 // and ⌘C copies, the app reads the selection and the latest lines, ⌘-click and a middle click hand a link to the app,
-// and it's gone once the app disposes it. On a touch screen, a tap focuses it and raises the key row with the grid
+// the app finds text in history, and it's gone once the app disposes it. On a touch screen, a tap focuses it and raises the key row with the grid
 // above it, a Ctrl chord comes from the row, a tap opens a link, and output that reaches the bottom stays above the row
 // as the keyboard rises and the browser pans the page.
 // The page serves a strict Content Security Policy, so every check runs under it. The core's tests prove what the
@@ -19,7 +19,7 @@ declare global {
         TerminalView: typeof TerminalView;
         /**
          * The views the checks made, with the input each sent, the grids it fit and what it told the app of the
-         * title, working directory and progress, by name.
+         * title, working directory, progress and find's matches, by name.
          */
         views: Record<string, { view: TerminalView; sent: string[]; fits: [number, number][]; told: unknown[][] }>;
         /** The text the last copy put on the clipboard. */
@@ -64,6 +64,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
                 onTitle: (title) => record.told.push(["title", title]),
                 onWorkingDirectory: (url) => record.told.push(["directory", url]),
                 onProgress: (progress) => record.told.push(["progress", progress ?? "none"]),
+                onMatches: (count, current) => record.told.push(["matches", count, current]),
                 blinksCursor: false,
             });
             window.views.main = { view, ...record };
@@ -72,6 +73,8 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         tab.evaluate((text) => window.views.main!.view.write(new TextEncoder().encode(text)), text);
     /** The input the main view sent since the last time this asked. */
     const sent = () => tab.evaluate(() => window.views.main!.sent.splice(0).join(""));
+    /** What the main view told the app since the last time this asked. */
+    const told = () => tab.evaluate(() => window.views.main!.told.splice(0));
     /** The next grid the main view fits, after any it fit before. */
     const fit = async () => {
         await tab.waitForFunction(() => window.views.main!.fits.length > 0);
@@ -175,7 +178,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             "\x1b]0;\x07\x1b]9;4;0\x07",
         ])
             await write(output);
-        expect("the title, working directory and progress", await tab.evaluate(() => window.views.main!.told), [
+        expect("the title, working directory and progress", await told(), [
             ["title", "~/a b"],
             ["directory", "file://mac/tmp/a%20b"],
             ["progress", { state: "normal", percent: 40 }],
@@ -272,6 +275,38 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         await settled();
         expect("a wheel on the screen", [await sent(), (await above()) > 0], ["", true]);
         expect("typing after the wheel", [...(await typeWatching("x")), await atLatest()], ["x", true, true]);
+
+        // The app finds text in history. The view goes to the newest match, then up from it, and tells the app the
+        // count and the current match's number. Ending find selects the current match.
+        const find = async (how: "findNext" | "findPrevious" | "endFind", query = "", matchCase = false) => {
+            await tab.evaluate(
+                ([how, query, matchCase]) => {
+                    const { view } = window.views.main!;
+                    if (how === "endFind") view.endFind();
+                    else view[how](query, { matchCase });
+                },
+                [how, query, matchCase] as const,
+            );
+            await settled();
+            return told();
+        };
+        const twos = [lines(1, rows), ...screen].join("\n").split("line 2").length - 1;
+        expect(
+            "finding in history",
+            [await find("findNext", "LINE 2"), (await above()) > 0],
+            [[["matches", twos, 1]], true],
+        );
+        expect("finding the next match", await find("findNext", "LINE 2"), [["matches", twos, 2]]);
+        expect("finding the previous match", await find("findPrevious", "LINE 2"), [["matches", twos, 1]]);
+        expect("matching case", await find("findNext", "LINE 2", true), [["matches", 0, 0]]);
+        expect("finding again", await find("findNext", "line 2", true), [["matches", twos, 1]]);
+        expect(
+            "ending find",
+            [await find("endFind"), await tab.evaluate(() => window.views.main!.view.selection)],
+            [[["matches", 0, 0]], "line 2"],
+        );
+        await tab.keyboard.type("x");
+        expect("typing after find", [await sent(), await atLatest()], ["x", true]);
 
         // A composition shows at the cursor as it's composed, and goes to the program once it's done.
         await tab.evaluate(() => {
