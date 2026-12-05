@@ -442,10 +442,10 @@ extension Terminal {
         /// joins an emoji that ends in a zero-width joiner. Each of those makes a character two columns wide.
         func width(joining scalar: UInt32, width: Int, before column: Int) -> Int? {
             let isRegionalIndicator = ColumnWidth.isRegionalIndicator(scalar)
-            let isModifier = ColumnWidth.isModifier(scalar)
+            let isSkinTone = ColumnWidth.isSkinTone(scalar)
             // Any other scalar with a width is an emoji that joins only a character ending in a joiner, which
             // takes a cluster.
-            guard width == 0 || isRegionalIndicator || isModifier || !clusters.isEmpty && ColumnWidth.isEmoji(scalar)
+            guard width == 0 || isRegionalIndicator || isSkinTone || !clusters.isEmpty && ColumnWidth.isEmoji(scalar)
             else { return nil }
             let start = start(before: column)
             let cell = stored(at: start)
@@ -458,7 +458,7 @@ extension Terminal {
             }
             guard ColumnWidth.isEmoji(cell.scalar) else { return nil }
             let endsWithJoiner = last == TextScanner.zeroWidthJoiner
-            if isModifier { return endsWithJoiner ? nil : 2 }
+            if isSkinTone { return endsWithJoiner ? nil : 2 }
             return endsWithJoiner ? max(cell.width, width) : nil
         }
 

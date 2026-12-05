@@ -3,7 +3,7 @@
 enum ColumnWidth {
     static func of(_ scalar: Unicode.Scalar) -> Int {
         let width = entry(scalar.value)
-        return width == 3 ? (isModifier(scalar.value) ? 2 : 1) : width
+        return width == 3 ? (isSkinTone(scalar.value) ? 2 : 1) : width
     }
 
     /// The glyph the parser decodes a scalar to: the scalar with the flag for its width. A regional indicator or
@@ -11,7 +11,7 @@ enum ColumnWidth {
     static func glyph(_ scalar: Unicode.Scalar) -> UInt32 {
         let value = scalar.value
         let code = entry(value)
-        if code == 3, isRegionalIndicator(value) || isModifier(value) {
+        if code == 3, isRegionalIndicator(value) || isSkinTone(value) {
             return value | Terminal.StoredCell.zeroWidth | Terminal.StoredCell.mayJoin
         }
         return value | flags[code]
@@ -23,13 +23,13 @@ enum ColumnWidth {
     /// A narrow emoji, such as ❤, © or the keycap base 1, takes one column on its own and two once a variation
     /// selector 16 asks for its emoji presentation.
     static func isNarrowEmoji(_ scalar: UInt32) -> Bool {
-        entry(scalar) == 3 && !isRegionalIndicator(scalar) && !isModifier(scalar)
+        entry(scalar) == 3 && !isRegionalIndicator(scalar) && !isSkinTone(scalar)
     }
 
     /// An emoji that can begin or continue a zero-width joiner sequence: a narrow emoji, or a wide character among
     /// the arrows, symbols and pictographs, apart from regional indicators and skin tone modifiers.
     static func isEmoji(_ scalar: UInt32) -> Bool {
-        guard scalar >= 0x80, !isRegionalIndicator(scalar), !isModifier(scalar) else { return false }
+        guard scalar >= 0x80, !isRegionalIndicator(scalar), !isSkinTone(scalar) else { return false }
         let width = entry(scalar)
         return width == 3 || width == 2 && (scalar &- 0x2190 < 0xa70 || scalar &- 0x1_f000 < 0x1000)
     }
@@ -38,7 +38,7 @@ enum ColumnWidth {
     static func isRegionalIndicator(_ scalar: UInt32) -> Bool { scalar &- 0x1_f1e6 < 26 }
 
     /// One of the five skin tone modifiers.
-    static func isModifier(_ scalar: UInt32) -> Bool { scalar &- 0x1_f3fb < 5 }
+    static func isSkinTone(_ scalar: UInt32) -> Bool { scalar &- 0x1_f3fb < 5 }
 
     /// The table's two bits for a scalar: its width, or 3 for a narrow emoji, a regional indicator or a skin tone
     /// modifier, whose width depends on its neighbors. Each page holds eight words, each containing 32 two-bit

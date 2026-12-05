@@ -33,7 +33,7 @@ A scalar joins the cell before the cursor only when it follows text with no cont
 4. After an emoji ending in a zero-width joiner, an emoji joins, and the cluster keeps the wider of the two widths.
 5. Anything else starts a new cell. A variation selector 15 doesn't narrow, and Indic and Hangul print as Unicode 11 widths place them.
 
-"Emoji" here means a narrow emoji, or a wide character in U+2190 to U+2BFF or U+1F000 to U+1FFFF, apart from regional indicators and modifiers. "Narrow emoji" is one new value in the width table: a narrow scalar that Unicode gives an emoji presentation sequence. There are 213, such as ❤ ⚠ © ☝ 🏳 and the keycap bases `#`, `*` and `0` to `9`. `ColumnWidth.of` reads it as 1.
+"Emoji" here means a narrow emoji, or a wide character in U+2190 to U+2BFF or U+1F000 to U+1FFFF, apart from regional indicators and skin tones. "Narrow emoji" is one new value in the width table: a narrow scalar that Unicode gives an emoji presentation sequence. There are 213, such as ❤ ⚠ © ☝ 🏳 and the keycap bases `#`, `*` and `0` to `9`. `ColumnWidth.of` reads it as 1.
 
 Every one of the 3,963 fully qualified and 1,029 minimally qualified emoji in Unicode 18's `emoji-test.txt` prints as one cluster two columns wide under these rules.
 
@@ -80,6 +80,6 @@ The `claude-emoji` recording has a person type 🇺🇸 👍🏽 👨‍👩‍�
 ## 7. Cost
 
 - The width table has 102 pages, three more than Unicode 11 alone needs, for 192 more bytes. The Unicode 18 widths add no pages.
-- Only regional indicators, modifiers and the glyph after a zero-width joiner leave the fast path, besides the combining marks that always have.
+- Only regional indicators, skin tones and the glyph after a zero-width joiner leave the fast path, besides the combining marks that always have.
 - ThrushBench's shell recording takes 0.8% more instructions and its wide text 1.0%. Vim, Codex and the synthetic workloads stay within 0.2%.
 - Clusters add no bytes to the gzipped page that shows a terminal.
