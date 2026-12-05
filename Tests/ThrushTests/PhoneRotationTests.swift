@@ -501,6 +501,43 @@ private extension CanvasView {
     #expect(indicator.convert(indicator.bounds, to: canvas).maxY <= safeBottom)
 }
 
+/// Under the find navigator, UIKit's keyboard guide can end short of the keyboard, so while find is on the rows and
+/// Latest stay above the keyboard's frame too, but not a frame from the other orientation that a turn reports.
+@MainActor @Test func findKeepsTheRowsAboveTheKeyboardWhereTheGuideEndsShort() throws {
+    let host = RotationHost()
+    let metalView = host.metalView
+    _ = try host.showShell()
+    metalView.setHistoryOffset(4)
+    host.showKeyboard(height: 200)
+    let scale = try #require(metalView.metrics).scale
+    let navigator = metalView.findNavigator
+    let session = try #require(navigator.findInteraction(navigator.interaction, sessionFor: metalView))
+    navigator.present()
+    let bottom = host.canvas.convert(CGPoint(x: 0, y: host.canvas.bounds.maxY), to: host.window).y
+    func keyboardWillChange(height: CGFloat, width: CGFloat? = nil) {
+        let frame = CGRect(x: 0, y: bottom - height, width: width ?? host.window.bounds.width,
+                           height: host.window.bounds.maxY - bottom + height)
+        let screen = host.window.convert(frame, to: host.window.screen.coordinateSpace)
+        NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil,
+                                        userInfo: [UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: screen)])
+        host.window.layoutIfNeeded()
+    }
+    func buttons(in view: UIView) -> [UIButton] { view.subviews.flatMap { ($0 as? UIButton).map { [$0] } ?? buttons(in: $0) } }
+    let latest = try #require(buttons(in: host.canvas).first { $0.accessibilityIdentifier == "terminal.latest" })
+
+    keyboardWillChange(height: 234)
+    #expect(metalView.viewport.inset == Int(234 * scale))
+    #expect(!latest.isHidden && abs(latest.convert(latest.bounds, to: host.canvas).maxY - (host.canvas.bounds.maxY - 242)) < 0.5)
+    keyboardWillChange(height: 300, width: host.canvas.bounds.width)
+    #expect(metalView.viewport.inset == Int(200 * scale))
+
+    keyboardWillChange(height: 234)
+    navigator.findInteraction(navigator.interaction, didEnd: session)
+    host.window.layoutIfNeeded()
+    #expect(metalView.viewport.inset == Int(200 * scale))
+    #expect(abs(latest.convert(latest.bounds, to: host.canvas).maxY - (host.canvas.bounds.maxY - 208)) < 0.5)
+}
+
 /// Drawing the source grid in the destination bounds would show its top rows for a frame.
 /// The canvas keeps the held frame until the terminal delivers the destination grid.
 @MainActor @Test func heldCanvasMovesToTheDestinationWithItsFirstResizedFrame() async throws {

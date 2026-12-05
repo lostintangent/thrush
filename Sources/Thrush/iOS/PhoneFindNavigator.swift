@@ -36,6 +36,8 @@ final class PhoneFindNavigator: NSObject, UIFindInteractionDelegate {
     private var entered = false
     private var shown: (count: Int, current: Int)?
     private var fieldHasKeyboard = false
+    /// The keyboard's frame on the screen from its last change while find is on.
+    private var keyboard: CGRect?
 
     init(metalView: TerminalMetalView) {
         self.metalView = metalView
@@ -45,6 +47,26 @@ final class PhoneFindNavigator: NSObject, UIFindInteractionDelegate {
         for name in [UITextField.textDidBeginEditingNotification, UITextField.textDidEndEditingNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(fieldEditingChanged(_:)), name: name, object: nil)
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChange(_:)),
+                                               name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+    }
+
+    /// How far the keyboard covers `view` from its bottom while find is on. Once the navigator docks above the
+    /// keyboard from where it floated with the keyboard down, as when its field takes the keyboard again or the
+    /// phone turns, UIKit's keyboard layout guide ends short of the keyboard by the difference in the navigator's
+    /// heights, and stays there. So the canvas takes the taller of the two. A turn reports frames for the other
+    /// orientation along the way, which don't span the window.
+    func keyboardInset(in view: UIView) -> CGFloat {
+        guard let keyboard, let window = view.window else { return 0 }
+        let frame = window.convert(keyboard, from: window.screen.coordinateSpace)
+        guard abs(frame.width - window.bounds.width) <= 1 else { return 0 }
+        return view.bounds.maxY - view.convert(frame, from: window).minY
+    }
+
+    @objc private func keyboardWillChange(_ notification: Notification) {
+        guard isFinding else { return }
+        keyboard = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
+        metalView.canvas?.setNeedsLayout()
     }
 
     /// Shows the navigator, with `query` in its field when given, which it finds from where the person is looking.
@@ -133,7 +155,8 @@ final class PhoneFindNavigator: NSObject, UIFindInteractionDelegate {
             metalView.endFind()
             metalView.historyScrollView.selectionDidChangeQuietly()
         }
-        (found, entered, shown) = (nil, false, nil)
+        (found, entered, shown, keyboard) = (nil, false, nil, nil)
+        metalView.canvas?.setNeedsLayout()
         if fieldHasKeyboard { metalView.focusInput() }
         fieldHasKeyboard = false
     }

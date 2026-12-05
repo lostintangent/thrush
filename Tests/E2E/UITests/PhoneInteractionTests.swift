@@ -118,11 +118,12 @@ final class PhoneInteractionTests: XCTestCase {
         if !findSelection.exists { app.buttons["Next Page"].tap() }
         XCTAssertTrue(findSelection.waitForExistence(timeout: 6), app.debugDescription)
         findSelection.tap()
-        let count = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ of [0-9]+'")).firstMatch
+        // UIKit reads the count as "1 of 1,002".
+        let count = app.staticTexts["find.resultLabel"]
         XCTAssertTrue(count.waitForExistence(timeout: 10), app.debugDescription)
-        let total = try XCTUnwrap(count.label.split(separator: " ").last.flatMap { Int($0) })
-        XCTAssertEqual(count.label, "1 of \(total)", "Find should start on the newest match, on the last log line.")
-        XCTAssertGreaterThan(total, 2, "Every log line holds compile.")
+        XCTAssertTrue(count.label.hasPrefix("1 of "), "Find should start on the newest match, on the last log line.")
+        let total = String(count.label.dropFirst("1 of ".count))
+        XCTAssertGreaterThan(Int(total.filter(\.isNumber)) ?? 0, 2, "Every log line holds compile.")
         XCTAssertFalse(app.buttons["Esc"].exists, "The navigator should take the key row's place.")
         try screenshot("find-dark-navigator")
         app.buttons["find.previousButton"].tap()

@@ -243,10 +243,12 @@ typealias PlatformView = UIView
     }
 
     /// Gives the terminal the canvas's height and the keyboard's inset, which covers the canvas's bottom up to the
-    /// keyboard's top. Reading the guide never causes a layout.
+    /// keyboard's top. Reading the guide never causes a layout. While find is on, the guide can end short of the
+    /// keyboard, so the inset also reaches the keyboard's frame.
     func layoutViewport() {
         let guide = keyboardLayoutGuide.layoutFrame
-        let inset = max(0, bounds.maxY - guide.maxY + metalView.phoneInput.keyboardHeight(fromGuide: guide.height))
+        let inset = max(0, bounds.maxY - guide.maxY + metalView.phoneInput.keyboardHeight(fromGuide: guide.height),
+                        metalView.findNavigator.keyboardInset(in: self))
         metalView.layoutViewport(height: viewportSize.height, inset: inset)
     }
 

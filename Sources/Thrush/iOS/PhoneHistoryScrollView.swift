@@ -243,8 +243,10 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         let right = left.offsetBy(dx: bounds.width - 24 - width, dy: 0)
         let trailing = effectiveUserInterfaceLayoutDirection == .leftToRight ? right : left
         let leading = trailing == right ? left : right
+        // The keyboard guide that places Latest can end short of the inset, as it does under the find navigator.
+        let rise = min(0, points(pixels(trailing.maxY - latest.center.y - height / 2)))
         guard protected.contains(where: { $0.intersects(trailing) }) else {
-            latest.transform = .identity
+            latest.transform = CGAffineTransform(translationX: 0, y: rise)
             return
         }
         var candidates = [leading]
@@ -266,7 +268,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
                 !protected.contains { $0.intersects(frame) }
         } ?? trailing
         latest.transform = CGAffineTransform(translationX: destination.minX - trailing.minX,
-                                             y: destination.minY - trailing.minY)
+                                             y: destination.minY - trailing.minY + rise)
     }
 
     // MARK: - Scrolls
