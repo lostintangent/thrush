@@ -151,13 +151,14 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
 }
 
 @Test func aClusterTakesOneGlyphForItsWholeText() {
-    var terminal = Terminal(size: .init(columns: 4, rows: 1))
-    _ = terminal.write("e\u{301} \u{301}e".utf8)
+    var terminal = Terminal(size: .init(columns: 5, rows: 1))
+    _ = terminal.write("e\u{301} \u{301}e👨‍👩‍👧".utf8)
     var builder = RowBuilder()
     let drawing = draw(&builder, terminal)
     #expect(drawing.glyphs.map(builder.key) == [.text("e\u{301}", columns: 1, room: 1, bold: false, italic: false),
                                                 .text(" \u{301}", columns: 1, room: 1, bold: false, italic: false),
-                                                .text("e", columns: 1, room: 1, bold: false, italic: false)])
+                                                .text("e", columns: 1, room: 1, bold: false, italic: false),
+                                                .text("👨‍👩‍👧", columns: 2, room: 2, bold: false, italic: false)])
 }
 
 @Test func aGlyphMayDrawAcrossABlankNextCellOverItsBackground() throws {
