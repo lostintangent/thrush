@@ -21,6 +21,20 @@ extension Terminal.Snapshot {
         return size.columns
     }
 
+    /// The last `count` lines, as a copy of them reads, where a line the program wrapped counts once. Blank rows
+    /// below the last text don't count.
+    package func text(lastLines count: Int) -> String {
+        var last = self.count - 1
+        while last >= 0 && row(atAbsoluteIndex: last).trimmedLength == 0 { last -= 1 }
+        var first = last + 1, lines = 0
+        while lines < count && first > 0 {
+            first = logicalRows(containing: first - 1).lowerBound
+            lines += 1
+        }
+        guard first <= last else { return "" }
+        return text(in: Selection(anchorRow: first, anchorColumn: 0, headRow: last, headColumn: size.columns - 1))
+    }
+
     /// The UTF-8 text of the logical line in `rows`. Cells a row leaves unwritten before it wraps read as spaces.
     package func text(of rows: ClosedRange<Int>) -> [UInt8] {
         var text: [UInt8] = []

@@ -148,6 +148,8 @@ A ⌘-click on a link opens it in a new tab, as a Control-click does off Apple's
 
 On Apple's systems ⌘C and ⌘V copy and paste. Elsewhere Control-Shift-C and Control-Shift-V do, so Control-C and Control-V reach the program.
 
+An app reads what a copy would, with `view.selection` for what's selected, or `""`, and `view.text(lines)` for the last lines of history and the screen, such as `view.text(Infinity)` to save the whole transcript. A line the program wrapped reads as one.
+
 An app that draws keys of its own on a touch screen passes `showsKeyRow: false`, and each of its keys calls `sendKey`, such as `view.sendKey({ key: "c", ctrlKey: true })`. The program gets what that key would type under the modes it set.
 
 ### Show the session's status

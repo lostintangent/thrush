@@ -240,8 +240,15 @@ func link(handle: Int32, x: Double, y: Double) -> Int32 {
 func selectedText(handle: Int32) -> Int32 {
     withViewport(handle) { viewport in
         guard let selection = viewport.selection, let source = viewport.source else { return 0 }
-        return output.store(Array(source.text(in: selection).utf8))
+        return output.store(source.text(in: selection))
     } ?? 0
+}
+
+/// Leaves the terminal's last `lines` lines in the output buffer as UTF-8, as a copy of them reads, and returns
+/// their length. It reads the terminal, so it doesn't wait for the view to draw.
+@_expose(wasm, "thrush_last_lines")
+func lastLines(handle: Int32, lines: Int32) -> Int32 {
+    output.store(terminals[Int(handle)]!.snapshot().text(lastLines: Int(lines)))
 }
 
 /// Works on a view's viewport in place. Reading a member that doesn't change it straight from the view copies the
@@ -597,6 +604,9 @@ private struct Bytes {
         bytes.withUnsafeBufferPointer { if let start = $0.baseAddress { base.update(from: start, count: $0.count) } }
         return Int32(bytes.count)
     }
+
+    /// Stores `text` as UTF-8, and returns its length.
+    mutating func store(_ text: String) -> Int32 { store(Array(text.utf8)) }
 
     /// Stores `words` in the machine's byte order, which is little-endian in WebAssembly, and returns the count.
     mutating func store(words: [UInt32]) -> Int32 {

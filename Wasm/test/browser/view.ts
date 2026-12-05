@@ -1,9 +1,10 @@
 // Checks the package's TerminalView in a page as an app uses it, along the paths a person takes. On a desktop, the view
 // fits its element and the grid the app resizes it to, and fits again as the element grows. It sends what a person
 // types, presses, pastes and composes, a wheel scrolls its history until typing returns to the latest, a drag selects
-// and ⌘C copies, ⌘-click and a middle click hand a link to the app, and it's gone once the app disposes it. On a touch
-// screen, a tap focuses it and raises the key row with the grid above it, a Ctrl chord comes from the row, a tap opens
-// a link, and output that reaches the bottom stays above the row as the keyboard rises and the browser pans the page.
+// and ⌘C copies, the app reads the selection and the latest lines, ⌘-click and a middle click hand a link to the app,
+// and it's gone once the app disposes it. On a touch screen, a tap focuses it and raises the key row with the grid
+// above it, a Ctrl chord comes from the row, a tap opens a link, and output that reaches the bottom stays above the row
+// as the keyboard rises and the browser pans the page.
 // The page serves a strict Content Security Policy, so every check runs under it. The core's tests prove what the
 // terminal answers, such as each key's encoding under a program's modes. The bytes each check expects come from the
 // xterm protocol.
@@ -182,6 +183,17 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         await tab.mouse.up();
         await tab.keyboard.press("Meta+c");
         expect("dragging across a word, then ⌘C", await tab.evaluate(() => window.copied), "hello");
+        // The app reads the same selection, and the terminal's lines, without the view drawing them.
+        const [selection, latest, every] = await tab.evaluate(() => {
+            const { view } = window.views.main!;
+            view.write(new TextEncoder().encode("\x1b[3;1Hnew\x1b[3;1H"));
+            return [view.selection, view.text(2), view.text(Infinity)];
+        });
+        expect("the selection the app reads", selection, "hello");
+        const rows = doubled[1];
+        expect("the last two lines", latest, `line ${rows * 2 - 1}\nline ${rows * 2}`);
+        const screen = ["hello world", "see https://example.com/a here", "new", lines(rows + 4, rows * 2)];
+        expect("every line", every, [lines(1, rows), ...screen].join("\n").replaceAll("\r", ""));
         await tab.keyboard.type("x");
         expect("typing after a selection", await sent(), "x");
 

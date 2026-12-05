@@ -12,6 +12,15 @@ import Testing
     #expect(snapshot.text(in: snapshot.word(row: 1, column: 0)) == "abcd翼🐦e\u{301}Z")
 }
 
+@Test func lastLinesCountWrappedLinesOnceAndSkipBlankRowsBelow() {
+    var terminal = Terminal(size: .init(columns: 5, rows: 6))
+    _ = terminal.write("one\r\n\r\nwrapped on\r\n$ \r\n\r\n".utf8)
+    let snapshot = terminal.snapshot()
+    #expect(snapshot.text(lastLines: 2) == "wrapped on\n$ ")
+    #expect(snapshot.text(lastLines: 9) == "one\n\nwrapped on\n$ ")
+    #expect(snapshot.text(lastLines: 0) == "")
+}
+
 /// The text under a viewport's selection, whose rows count from the oldest in history.
 private func selectedText(_ viewport: Viewport) -> String? { viewport.selection.flatMap { viewport.source?.text(in: $0) } }
 

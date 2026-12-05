@@ -567,6 +567,22 @@ export class TerminalView {
         if (!this.#sendKey(key, modifiers(event), !!(ctrlKey || altKey)) && character) this.#text(key, false);
     }
 
+    /**
+     * The last `lines` lines of history and the screen, as a copy of them reads, where a line the program wrapped
+     * counts once and blank rows below the last text don't count. `Infinity` reads them all. It reads what the latest
+     * write left, whether or not the view has drawn it.
+     */
+    text(lines: number): string {
+        this.#live();
+        return decoder.decode(output(core, core.thrush_last_lines(this.#handle, Math.min(lines, 2 ** 31 - 1))));
+    }
+
+    /** The selected text, as a copy reads it, or "" with nothing selected. */
+    get selection(): string {
+        this.#live();
+        return this.#selectedText();
+    }
+
     /** The session the view shows, or undefined for a view an app writes to. It stays after the view is disposed. */
     get session(): TerminalSession | undefined {
         return this.#options.session;
