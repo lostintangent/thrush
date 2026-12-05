@@ -13,7 +13,9 @@ extension Terminal.Snapshot {
     }
 
     /// The columns row `index` gives its logical line. A row that wraps on runs to the edge, unless a wide
-    /// character that couldn't fit in the last column left that cell unused.
+    /// character that couldn't fit in the last column left that cell unused. Out of line, so its callers share one
+    /// copy of its row lookups.
+    @inline(never)
     package func textEnd(in index: Int) -> Int {
         let line = row(atAbsoluteIndex: index)
         guard index + 1 < count, row(atAbsoluteIndex: index + 1).isWrapped else { return line.trimmedLength }
