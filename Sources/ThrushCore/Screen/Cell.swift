@@ -302,14 +302,17 @@ extension Terminal {
         }
 
         /// A full list twice the row's width drops the styles no cell uses, so it never outgrows
-        /// the row. Most rows use a few styles. A row that needs more probably changes style every
-        /// few cells, so its list grows straight to the row's width.
+        /// the row. Until then it doubles from 8, so a row keeps room for about the styles it uses,
+        /// in history too. A row that has changed style about every other cell, as an image drawn
+        /// in half blocks does, will fill its width, so its list grows straight there.
         @inline(never)
         private mutating func makeRoomForStyle() {
             if styles.count >= 2 * columns {
                 compactStyles()
             } else {
-                styles.reserveCapacity(styles.isEmpty ? 8 : max(columns, 2 * styles.count))
+                let filling = !styles.isEmpty && 2 * styles.count >= length
+                let room = filling ? max(columns, 2 * styles.count) : max(8, 2 * styles.count)
+                styles.reserveCapacity(min(room, 2 * columns))
             }
         }
 

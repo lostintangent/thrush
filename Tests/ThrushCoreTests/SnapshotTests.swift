@@ -184,6 +184,15 @@ import ThrushFixtures
     #expect((0..<4).map { earlier.rows[0][$0].style } == [99, 9, 10, 11].map(style))
 }
 
+@Test func aRowKeepsRoomForAboutTheStylesItUses() {
+    var terminal = Terminal(size: .init(columns: 200, rows: 2))
+    // A color for every word, as colored shell output has, puts 28 styles across the row.
+    _ = terminal.write((0..<28).map { "\u{1b}[3\($0 % 8)mword\($0 % 10) " }.joined().utf8)
+    let row = terminal.snapshot().rows[0]
+    #expect(row.styles.count == 28)
+    #expect(row.styles.capacity <= 2 * row.styles.count)
+}
+
 @Test func reflowCarriesEachCellsStyleIntoItsNewRow() {
     var terminal = Terminal(size: .init(columns: 4, rows: 3))
     // The cursor moves below the line, so the line reflows rather than waiting for a repaint.

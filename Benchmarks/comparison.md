@@ -211,13 +211,13 @@ Allocation counts for one pass. The terminal starts each pass with empty screens
 | vim | 5,915 | 7,786 | 1,154 | 1,154 |
 | codex | 3,318 | 3,318 | 475 | 477 |
 | ascii | 1,035 | 1,071 | 2 | 9 |
-| sgr | 3,083 | 3,191 | 6 | 15 |
+| sgr | 3,088 | 3,196 | 6 | 15 |
 | wide | 1,035 | 1,071 | 2 | 9 |
 | cursor | 24 | 24 | 0 | 0 |
 | scroll | 1,035 | 1,071 | 2 | 9 |
 | region | 21 | 21 | 0 | 0 |
 
-A row allocates its cells once, on its first write. A line feed, an erase or a region scroll clears a row in place, so once the screen and 1,000 rows of history fill, steady output stops allocating. Dense ASCII, wide text and scrolling settle at 1,035 allocations at 80 × 24, one for each row the screen and history hold plus a few for the terminal itself. Cursor addressing and the scroll region stay on the screen and allocate 24 and 21 times. A row's style list allocates when the row's first non-default style arrives and again when it grows to the row's width, so per-cell SGR adds 2,048 allocations while its 1 MiB fills the first 1,024 rows. Vim and Codex add style lists the same way. A row's cluster table allocates on the row's first combining mark and stays when the row clears. The shell recording puts an accent on 18,634 lines and allocates 3,673 times. [Where Thrush loses time](#where-thrush-loses-time)
+A row allocates its cells once, on its first write. A line feed, an erase or a region scroll clears a row in place, so once the screen and 1,000 rows of history fill, steady output stops allocating. Dense ASCII, wide text and scrolling settle at 1,035 allocations at 80 × 24, one for each row the screen and history hold plus a few for the terminal itself. Cursor addressing and the scroll region stay on the screen and allocate 24 and 21 times. A row's style list allocates when the row's first non-default style arrives and doubles as it fills. A row that changes style about every other cell grows it straight to the row's width, so per-cell SGR adds 2,053 allocations while its 1 MiB fills the first 1,024 rows. Vim and Codex add style lists the same way. A row's cluster table allocates on the row's first combining mark and stays when the row clears. The shell recording puts an accent on 18,634 lines and allocates 3,673 times. [Where Thrush loses time](#where-thrush-loses-time)
 
 ## Where Thrush loses time
 
