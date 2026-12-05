@@ -20,10 +20,7 @@ extension TerminalMetalView {
     }
 
     /// The number of matches, and the current match's number counting from the newest, or 0 when none is current.
-    var matchCount: (count: Int, current: Int) {
-        let count = viewport.matches.count
-        return (count, viewport.currentMatch.map { count - $0 } ?? 0)
-    }
+    var matchCount: (count: Int, current: Int) { (viewport.matches.count, viewport.currentMatchNumber) }
 
     /// What a find control shows: "2 of 6", or how many matches there are while none is current, or "Not found".
     func matchStatus(query: String) -> String {

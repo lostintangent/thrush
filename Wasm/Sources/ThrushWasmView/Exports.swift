@@ -581,8 +581,7 @@ private final class View {
         let spinner = viewport.spinner(theme: theme)
         words += [metrics.x(spinner.column).bitPattern, (metrics.y(spinner.row) - Float(viewport.part)).bitPattern,
                   UInt32(spinner.ink.red) << 16 | UInt32(spinner.ink.green) << 8 | UInt32(spinner.ink.blue)]
-        let matches = viewport.matches.count
-        words += [UInt32(matches), viewport.currentMatch.map { UInt32(matches - $0) } ?? 0]
+        words += [UInt32(viewport.matches.count), UInt32(viewport.currentMatchNumber)]
         for color in drawing.colors ?? [] {
             words.append(UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue))
         }

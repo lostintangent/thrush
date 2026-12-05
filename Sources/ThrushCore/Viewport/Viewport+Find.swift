@@ -12,6 +12,9 @@ extension Viewport {
         }
     }
 
+    /// The current match's number, counting from 1 at the newest, or 0 when none is current.
+    package var currentMatchNumber: Int { currentMatch.map { matches.count - $0 } ?? 0 }
+
     /// Finds `query` and makes the next match current, one older than the current match, then shows it below the
     /// canvas's top `barHeight` pixels. With a new query or Match Case changed, the current match is instead the
     /// newest that starts at or before the current match's start, or else the end of the last row shown.
