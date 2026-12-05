@@ -18,6 +18,7 @@ enum GlyphAtlasError: Error {
 /// One append-only 4 MiB page under the default configuration. A rollover starts an
 /// empty page. Previously issued tiles stay valid for the passes referencing them.
 /// The renderer uses pageGeneration to trim row caches that reference retired pages.
+/// Every view on a device that draws with the same font and scale shares one atlas.
 final class GlyphAtlas {
     private struct Upload {
         let texture: any MTLTexture
@@ -57,6 +58,20 @@ final class GlyphAtlas {
             CTFontCreateCopyWithSymbolicTraits(font, 0, nil, traits, traits) ?? font
         }
     }
+
+    /// The atlas the renderers on `device` share for `metrics`. It lives while a renderer holds it.
+    @MainActor static func shared(on device: any MTLDevice, for metrics: GridMetrics) throws -> GlyphAtlas {
+        inUse.removeAll { $0() == nil }
+        if let atlas = inUse.lazy.compactMap({ $0() }).first(where: {
+            $0.device.registryID == device.registryID && $0.metrics == metrics
+        }) { return atlas }
+        let atlas = try GlyphAtlas(device: device, metrics: metrics)
+        inUse.append { [weak atlas] in atlas }
+        return atlas
+    }
+
+    /// Each atlas a renderer holds, held weakly, so the last renderer to let go of one frees it.
+    @MainActor private static var inUse: [() -> GlyphAtlas?] = []
 
     private static func makePage(device: any MTLDevice, dimension: Int) throws -> any MTLTexture {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
@@ -122,8 +137,9 @@ final class GlyphAtlas {
         return tile
     }
 
-    /// Encode before the render encoder, on the queue used by all frames of this view.
-    /// The blit and draw share one command buffer, including uploads to overflow pages.
+    /// Encode before the render encoder, on the queue every view on the device draws through, so a tile one view
+    /// uploads is on its page before another view's frame reads it. The blit and draw share one command buffer,
+    /// including uploads to overflow pages.
     func encodeUploads(into commandBuffer: any MTLCommandBuffer) throws {
         guard !uploads.isEmpty else { return }
         // A 256-byte pitch supports both discrete Mac GPUs and Apple GPUs.

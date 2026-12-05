@@ -133,8 +133,9 @@ func newMetricsRasterizeEveryGlyphAgain() async throws {
     _ = terminal.write((escape + "?25lAb─" + escape + "1mAb").utf8)
     let snapshot = terminal.snapshot()
     let host = try await OffscreenTerminal()
-    let sharper = GridMetrics(scale: 3)
-    let first = try host.draw(snapshot, theme: .dark)
+    // A size no other test draws at, so no other renderer has filled these atlases.
+    let metrics = GridMetrics(scale: 2, pointSize: 17), sharper = GridMetrics(scale: 3, pointSize: 17)
+    let first = try host.draw(snapshot, theme: .dark, metrics: metrics)
     // Without discarding its resources first, as a view does when its font or scale changes.
     let changed = try host.draw(snapshot, theme: .dark, metrics: sharper)
     let fresh = try await OffscreenTerminal().draw(snapshot, theme: .dark, metrics: sharper)
@@ -153,7 +154,7 @@ func aBlankFrameAtOtherMetricsStartsTheRowsOver() async throws {
     // The renderer drops its glyphs for the new metrics while the rows that draw nothing keep theirs.
     _ = try host.draw(nil, theme: .dark, metrics: GridMetrics(scale: 3))
     let again = try host.draw(snapshot, theme: .dark)
-    #expect(again.uploads == first.uploads)
+    #expect(again.rowsPrepared == first.rowsPrepared)
     #expect(again.bytes == first.bytes)
 }
 
@@ -257,7 +258,8 @@ func livePaletteChangesRecolorCachedRows() async throws {
                            background: .init(red: 10, green: 12, blue: 14), ansi: ansi)
     let host = try await OffscreenTerminal()
     let dark = try host.draw(screen, theme: .dark)
-    #expect(dark.rowsPrepared > 0 && dark.uploads == 1)
+    // Only the letter is a glyph, which another view may already have uploaded to the atlas they share.
+    #expect(dark.rowsPrepared > 0 && dark.uploads <= 1)
     #expect(dark[0, 0] == 0x131d27)
     #expect(dark.colors(in: 0..<1).contains(0xe3eaf0))
     #expect(dark[Probe.edges[1] + 1, Probe.top + 1] == 0xff6f74)
@@ -903,6 +905,38 @@ func simultaneousViewsShareTheDevicePipeline() async throws {
     #expect(a.state === b.state && b.state === warmed.state)
     #expect(a.startedAt == warmed.startedAt)
     #expect(a.compileSeconds > 0)
+}
+
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func viewsShareAnAtlasAndBuildTheirRowsAgainWhenAnotherStartsItOver() async throws {
+    // A size no other test draws at, so this test's views are the only ones on the atlas, and large enough that
+    // two rows of letters fill its page.
+    let metrics = GridMetrics(scale: 2, pointSize: 96)
+    let (width, height) = (3200, 640)
+    var terminal = Terminal(size: .init(columns: 26, rows: 2))
+    _ = terminal.write((escape + "?25lAbc").utf8)
+    let screen = terminal.snapshot()
+    _ = terminal.write((escape + "HABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz").utf8)
+    let letters = terminal.snapshot()
+    weak var atlas: GlyphAtlas?
+    do {
+        let host = try await OffscreenTerminal(), other = try await OffscreenTerminal()
+        let first = try host.draw(screen, theme: .dark, metrics: metrics, width: width, height: height)
+        let shared = try other.draw(screen, theme: .dark, metrics: metrics, width: width, height: height)
+        #expect(first.uploads == 3 && shared.uploads == 0)
+        #expect(shared.bytes == first.bytes)
+
+        atlas = try GlyphAtlas.shared(on: host.device, for: metrics)
+        _ = try other.draw(letters, theme: .dark, metrics: metrics, width: width, height: height)
+        #expect((atlas?.pageGeneration ?? 0) > 0)
+        // The first view's next frame still draws from the page it built on, and the frame after builds again.
+        let kept = try host.draw(screen, theme: .dark, metrics: metrics, width: width, height: height)
+        #expect(kept.rowsPrepared == 0 && kept.bytes == first.bytes)
+        let rebuilt = try host.draw(screen, theme: .dark, metrics: metrics, width: width, height: height)
+        #expect(rebuilt.rowsPrepared == first.rowsPrepared && rebuilt.bytes == first.bytes)
+    }
+    #expect(atlas == nil)
 }
 
 #if os(macOS)
