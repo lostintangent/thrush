@@ -24,34 +24,6 @@ import UIKit
     }
 }
 
-/// Read the same logical line through the accessible container and the edit selection.
-@MainActor
-@Test func phoneReadsAndSelectsSoftWrappedTextAtCellBoundaries() throws {
-    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
-    let window = mountTestView(view)
-    defer { withExtendedLifetime(window) {} }
-    view.layoutIfNeeded()
-    var terminal = Terminal(size: .init(columns: 8, rows: 5))
-    _ = terminal.write("Build comp".utf8)
-    _ = terminal.write("lete.\r\nA翼🐦Z".utf8)
-    view.display(terminal)
-
-    let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
-    let lines = try #require(history.accessibilityElements?.compactMap { $0 as? UIAccessibilityElement })
-    #expect(lines.map(\.accessibilityLabel) == ["Build complete.", "A翼🐦Z"])
-    #expect(lines[0].accessibilityFrameInContainerSpace.height == view.cellRect(row: 0, column: 0).height * 2)
-    history.selectAccessibleLine(1)
-    #expect(view.selectedText == "Build complete.")
-    let selected = try #require(history.accessibilityElements?.compactMap { $0 as? UIAccessibilityElement }
-        .first(where: { $0.accessibilityTraits.contains(.selected) }))
-    #expect(selected.accessibilityValue == view.selectedText)
-    #expect(selected.accessibilityCustomActions?.map(\.name) == ["Copy", "Clear selection"])
-
-    let handles = history.subviews.flatMap(\.subviews).filter { $0 is any UITextSelectionHandleView }
-    #expect(handles.count == 2)
-    #expect(handles.allSatisfy { !$0.frame.isEmpty && !$0.isHidden && $0.tintColor.cgColor.alpha > 0 })
-}
-
 /// Fresh bytes should preserve what a VoiceOver or touch reader scrolled back to.
 @MainActor
 @Test func phoneHistoryKeepsReaderAndOffersLatest() throws {

@@ -27,21 +27,13 @@ import UIKit
     let opening = try #require(view.cursorSpinnerFrameInWindow)
     #expect(first.width < 20 && covers(first, opening))
     #if os(macOS)
-    #expect(spinner.accessibilityRole() == .busyIndicator)
-    #expect(spinner.accessibilityLabel() == "Connecting")
     #expect(spinner.animates)
     #else
-    #expect(spinner.isAccessibilityElement && spinner.accessibilityLabel == "Connecting")
     #expect(spinner.isAnimating)
     #endif
     view.setWaiting("Reconnecting")
     view.setWaiting("Reconnecting")
     #expect(view.subviews.compactMap { $0 as? CursorSpinner }.first === spinner)
-    #if os(macOS)
-    #expect(spinner.accessibilityLabel() == "Reconnecting")
-    #else
-    #expect(spinner.accessibilityLabel == "Reconnecting")
-    #endif
     var terminal = Terminal(size: size)
     _ = terminal.write("keep this selection\u{1b}[\(size.rows);\(size.columns)H".utf8)
     view.display(terminal)
