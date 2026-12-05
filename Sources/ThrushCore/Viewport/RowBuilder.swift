@@ -218,37 +218,32 @@ package struct RowBuilder {
             // Past its stored cells a row is blank in the default style, which draws nothing unless selected or
             // matched.
             let end = range == nil && found.isEmpty ? min(count, row.length) : count
-            var column = 0, nextFound = 0
+            var nextFound = 0
+            // The paper of the match that covers `column`, if any. Columns only grow along the row, and matches are
+            // in order, so the first that hasn't ended is the only one that can cover it.
+            func match(at column: Int) -> UInt32? {
+                guard !found.isEmpty else { return nil }
+                while nextFound < found.count, found[nextFound].upperBound <= column { nextFound += 1 }
+                guard nextFound < found.count, found[nextFound].contains(column) else { return nil }
+                return found[nextFound] == current ? Paint.currentMatch : Paint.match
+            }
+            var column = 0
             while column < end {
-                // The cells up to `stop` share `match`, the paper of the match that covers them, if any.
-                var stop = end, match: UInt32?
-                if nextFound < found.count {
-                    let next = found[nextFound]
-                    if column < next.lowerBound {
-                        stop = min(end, next.lowerBound)
-                    } else {
-                        (stop, match) = (min(end, next.upperBound), next == current ? Paint.currentMatch : Paint.match)
-                        nextFound += 1
-                    }
+                let cell = row.stored(at: column)
+                let span = column..<(column + max(1, cell.width))
+                let spills = spills(cell, of: row, into: span.upperBound, count: count)
+                let highlight = range?.overlaps(span) == true ? Paint.selection : match(at: column)
+                // A glyph that draws across the blank cell after it goes after that cell, over its background.
+                if spills {
+                    let blank = row.stored(at: span.upperBound)
+                    add(blank, of: row, column: span.upperBound, available: count - span.upperBound,
+                        highlight: range?.contains(span.upperBound) == true ? Paint.selection
+                            : match(at: span.upperBound),
+                        link: mark(row.style(of: blank), column: span.upperBound, in: marks), to: &quads)
                 }
-                while column < stop {
-                    let cell = row.stored(at: column)
-                    let span = column..<(column + max(1, cell.width))
-                    let spills = spills(cell, of: row, into: span.upperBound, count: count)
-                    // A glyph that draws across the blank cell after it goes after that cell, over its background.
-                    if spills {
-                        let blank = row.stored(at: span.upperBound)
-                        let match = found.first { $0.contains(span.upperBound) }
-                        add(blank, of: row, column: span.upperBound, available: count - span.upperBound,
-                            highlight: range?.contains(span.upperBound) == true ? Paint.selection
-                                : match.map { $0 == current ? Paint.currentMatch : Paint.match },
-                            link: mark(row.style(of: blank), column: span.upperBound, in: marks), to: &quads)
-                    }
-                    add(cell, of: row, column: column, available: count - column, spills: spills,
-                        highlight: range?.overlaps(span) == true ? Paint.selection : match,
-                        link: mark(row.style(of: cell), column: column, in: marks), to: &quads)
-                    column = span.upperBound + (spills ? 1 : 0)
-                }
+                add(cell, of: row, column: column, available: count - column, spills: spills, highlight: highlight,
+                    link: mark(row.style(of: cell), column: column, in: marks), to: &quads)
+                column = span.upperBound + (spills ? 1 : 0)
             }
             let id = nextRow
             nextRow &+= 1
