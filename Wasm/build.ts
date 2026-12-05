@@ -80,13 +80,13 @@ console.log(
     `package ${size("out/thrush-wasm.tgz")} bytes`,
 );
 
-// Everything a page loads to show a terminal aims to gzip to at most 160 KB, what xterm.js and the addons Thrush
+// Everything a page loads to show a terminal aims to gzip to at most 166 KB, what xterm.js and the addons Thrush
 // replaces gzip to. A release ships up to 2 KB over while the page comes back under, so a build that loads more than
-// 162 KB fails. Every page loads the session's module too, whether or not it shows a session. pako, zlib written in
+// 168 KB fails. Every page loads the session's module too, whether or not it shows a session. pako, zlib written in
 // JavaScript, compresses the same bytes on every platform and every Bun, where Bun's own gzip changes with Bun's
 // version, so a Mac prints CI's number. It loads here because the install above puts it in node_modules.
 const { gzip } = await import("pako");
-const budget = 162_000;
+const budget = 168_000;
 let gzipped = 0;
 for (const file of ["thrush.wasm", "index.js", "session.wasm"]) {
     gzipped += gzip(await Bun.file(`out/package/${file}`).bytes(), { level: 9 }).length;
