@@ -373,9 +373,10 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         });
         expect("a disposed view", disposed, [0, "Error: This terminal view was disposed."]);
 
-        // Text carries the ink of the page's own text in the same font and colors, within 1% in both themes. The ink
-        // is how far each pixel goes from the background to the foreground, summed.
-        /** The ink of what the page shows in `region`, drawn in `colors`, the foreground then the background. */
+        // Text carries the ink of the page's own text in the view's font and colors, within 1% in both themes, in
+        // regular, bold and an ANSI color. The ink is how far each pixel goes from the background to the text's color,
+        // summed.
+        /** The ink of what the page shows in `region`, drawn in `colors`, the text's then the background. */
         const ink = async (region: string, colors: readonly [string, string]) => {
             const png = (await tab.locator(region).screenshot()).toString("base64");
             return tab.evaluate(
@@ -402,54 +403,64 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             );
         };
         for (const scheme of ["dark", "light"] as const) {
-            const colors = await tab.evaluate(async (scheme) => {
-                const theme = window.TerminalTheme[scheme];
-                const text = [
-                    "The quick brown fox jumps over the lazy dog 0123456789",
-                    "~/src main $ git log -3 | cat -A",
-                ];
-                const [element, own] = [document.createElement("div"), document.createElement("pre")];
-                own.textContent = text.join("\n");
-                Object.assign(own.style, {
-                    margin: "0",
-                    padding: "10px 12px",
-                    font: "13px Menlo",
-                    color: theme.foreground,
+            for (const style of ["regular", "bold", "red"] as const) {
+                const colors = await tab.evaluate(
+                    async ([scheme, style]) => {
+                        const theme = window.TerminalTheme[scheme];
+                        const [color, pen] = (
+                            {
+                                regular: [theme.foreground, ""],
+                                bold: [theme.foreground, "\x1b[1m"],
+                                red: [theme.ansi[1]!, "\x1b[31m"],
+                            } as const
+                        )[style];
+                        const text = [
+                            "The quick brown fox jumps over the lazy dog 0123456789",
+                            "~/src main $ git log -3 | cat -A",
+                        ];
+                        const [element, own] = [document.createElement("div"), document.createElement("pre")];
+                        own.textContent = text.join("\n");
+                        for (const [index, region] of [element, own].entries()) {
+                            Object.assign(region.style, { width: "480px", height: "64px", boxSizing: "border-box" });
+                            region.style.background = theme.background;
+                            region.id = `ink${index}`;
+                            document.body.append(region);
+                        }
+                        await new Promise<void>((done) => {
+                            const view = new window.TerminalView({
+                                element,
+                                theme,
+                                onInput: () => {},
+                                onFit: (columns, rows) => {
+                                    view.resize(columns, rows);
+                                    view.write(new TextEncoder().encode(`\x1b[?25l${pen}${text.join("\r\n")}`));
+                                    done();
+                                },
+                            });
+                            Object.assign(own.style, {
+                                margin: "0",
+                                padding: "10px 12px",
+                                font: `${style === "bold" ? "bold " : ""}${view.fontSize}px ${view.fontFamily}`,
+                                color,
+                            });
+                            window.views.ink = { view, sent: [], fits: [], told: [] };
+                        });
+                        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+                        return [color, theme.background] as const;
+                    },
+                    [scheme, style] as const,
+                );
+                const change = ((await ink("#ink0", colors)) / (await ink("#ink1", colors)) - 1) * 100;
+                expect(
+                    `the ink of ${style} text in the ${scheme} theme, against the page's own`,
+                    Math.abs(change) < 1 ? "within 1%" : `${change.toFixed(1)}%`,
+                    "within 1%",
+                );
+                await tab.evaluate(() => {
+                    window.views.ink!.view.dispose();
+                    for (const region of document.querySelectorAll("[id^=ink]")) region.remove();
                 });
-                for (const [index, region] of [element, own].entries()) {
-                    Object.assign(region.style, { width: "480px", height: "64px", boxSizing: "border-box" });
-                    region.style.background = theme.background;
-                    region.id = `ink${index}`;
-                    document.body.append(region);
-                }
-                await new Promise<void>((done) => {
-                    const view = new window.TerminalView({
-                        element,
-                        theme,
-                        fontFamily: "Menlo",
-                        fontSize: 13,
-                        onInput: () => {},
-                        onFit: (columns, rows) => {
-                            view.resize(columns, rows);
-                            view.write(new TextEncoder().encode(`\x1b[?25l${text.join("\r\n")}`));
-                            done();
-                        },
-                    });
-                    window.views.ink = { view, sent: [], fits: [], told: [] };
-                });
-                await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-                return [theme.foreground, theme.background] as const;
-            }, scheme);
-            const change = ((await ink("#ink0", colors)) / (await ink("#ink1", colors)) - 1) * 100;
-            expect(
-                `the ink of text in the ${scheme} theme, against the page's own`,
-                Math.abs(change) < 1 ? "within 1%" : `${change.toFixed(1)}%`,
-                "within 1%",
-            );
-            await tab.evaluate(() => {
-                window.views.ink!.view.dispose();
-                for (const region of document.querySelectorAll("[id^=ink]")) region.remove();
-            });
+            }
         }
 
         // On a touch screen, a tap focuses the view and floats the key row at the bottom of the page, and the grid

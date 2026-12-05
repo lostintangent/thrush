@@ -200,59 +200,69 @@ func rowsDrawPartWayUpAndClipAtThePadding() async throws {
 
 #if os(macOS)
 /// Text carries the ink an app's own text does, as Core Text smooths it onto an opaque view, within 1% in both themes
-/// at either scale. The ink is how far each pixel goes from the background to the foreground, summed.
+/// at either scale, in regular, bold at the font's bold weight and an ANSI color. The ink is how far each pixel goes
+/// from the background to the text's color, summed.
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
 func textCarriesTheInkOfAnAppsOwnText() async throws {
     let lines = ["The quick brown fox jumps over the lazy dog 0123456789", "~/src main $ git log --oneline -3 | cat -A"]
-    var terminal = Terminal(size: .init(columns: 56, rows: 2))
-    _ = terminal.write(lines.joined(separator: "\r\n").utf8)
-    let host = try await OffscreenTerminal()
+    let styles: [(name: String, pen: String, weight: NSFont.Weight, ansi: Int?)] = [
+        ("Regular", "", .regular, nil), ("Bold", "\u{1B}[1m", .bold, nil), ("Red", "\u{1B}[31m", .regular, 1),
+    ]
     for scale in [1.0, 2.0] {
         let metrics = GridMetrics(scale: scale)
         let (width, height) = (Int(480 * scale), Int(64 * scale))
         for theme in [TerminalTheme.dark, .light] {
-            let (foreground, background) = (theme.palette.foreground, theme.palette.background)
-            func color(_ color: Terminal.RGB) -> CGColor {
-                CGColor(srgbRed: CGFloat(color.red) / 255, green: CGFloat(color.green) / 255,
-                        blue: CGFloat(color.blue) / 255, alpha: 1)
-            }
-            /// The ink of BGRA pixels.
-            func ink(_ bytes: [UInt8]) -> Double {
-                let ends = [(foreground.blue, background.blue), (foreground.green, background.green),
-                            (foreground.red, background.red)].map { (Double($0), Double($1)) }
-                return stride(from: 0, to: bytes.count, by: 4).reduce(0) { sum, pixel in
-                    sum + ends.enumerated().reduce(0) { sum, end in
-                        let (channel, (to, from)) = end
-                        return sum + min(1, max(0, (Double(bytes[pixel + channel]) - from) / (to - from))) / 3
+            for style in styles {
+                let background = theme.palette.background
+                let foreground = style.ansi.map { theme.palette.ansi[$0] } ?? theme.palette.foreground
+                func color(_ color: Terminal.RGB) -> CGColor {
+                    CGColor(srgbRed: CGFloat(color.red) / 255, green: CGFloat(color.green) / 255,
+                            blue: CGFloat(color.blue) / 255, alpha: 1)
+                }
+                /// The ink of BGRA pixels.
+                func ink(_ bytes: [UInt8]) -> Double {
+                    let ends = [(foreground.blue, background.blue), (foreground.green, background.green),
+                                (foreground.red, background.red)].map { (Double($0), Double($1)) }
+                    return stride(from: 0, to: bytes.count, by: 4).reduce(0) { sum, pixel in
+                        sum + ends.enumerated().reduce(0) { sum, end in
+                            let (channel, (to, from)) = end
+                            return sum + min(1, max(0, (Double(bytes[pixel + channel]) - from) / (to - from))) / 3
+                        }
                     }
                 }
-            }
-            let drawn = try host.draw(terminal.snapshot(), theme: theme, metrics: metrics, width: width,
-                                      height: height, showsCursor: false)
-            var own = [UInt8](repeating: 0, count: width * height * 4)
-            try own.withUnsafeMutableBytes { bytes in
-                let context = try #require(CGContext(
-                    data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                    bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue))
-                context.setFillColor(color(background))
-                context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-                context.setShouldSmoothFonts(true)
-                context.scaleBy(x: scale, y: scale)
-                context.setFillColor(color(foreground))
-                let attributes: [NSAttributedString.Key: Any] = [
-                    .font: metrics.font,
-                    NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
-                ]
-                for (index, line) in lines.enumerated() {
-                    context.textPosition = CGPoint(x: 12, y: 40 - Double(index) * 18)
-                    CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: line, attributes: attributes)),
-                               context)
+                var terminal = Terminal(size: .init(columns: 56, rows: 2))
+                _ = terminal.write((style.pen + lines.joined(separator: "\r\n")).utf8)
+                // A renderer keeps the rows it drew for one terminal.
+                let drawn = try await OffscreenTerminal().draw(terminal.snapshot(), theme: theme, metrics: metrics,
+                                                                width: width, height: height, showsCursor: false)
+                var own = [UInt8](repeating: 0, count: width * height * 4)
+                try own.withUnsafeMutableBytes { bytes in
+                    let context = try #require(CGContext(
+                        data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                        bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                        bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue))
+                    context.setFillColor(color(background))
+                    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+                    context.setShouldSmoothFonts(true)
+                    context.scaleBy(x: scale, y: scale)
+                    context.setFillColor(color(foreground))
+                    let attributes: [NSAttributedString.Key: Any] = [
+                        .font: NSFont.monospacedSystemFont(ofSize: metrics.pointSize, weight: style.weight),
+                        NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
+                    ]
+                    for (index, line) in lines.enumerated() {
+                        context.textPosition = CGPoint(x: 12, y: 40 - Double(index) * 18)
+                        CTLineDraw(CTLineCreateWithAttributedString(
+                            NSAttributedString(string: line, attributes: attributes)), context)
+                    }
                 }
+                let change = ink(drawn.bytes) / ink(own) - 1
+                #expect(abs(change) < 0.01, """
+                    \(style.name) text in the \(theme == .dark ? "dark" : "light") theme at \(scale)× is \
+                    \(change * 100)% off
+                    """)
             }
-            let change = ink(drawn.bytes) / ink(own) - 1
-            #expect(abs(change) < 0.01, "\(theme == .dark ? "Dark" : "Light") text at \(scale)× is \(change * 100)% off")
         }
     }
 }
@@ -1032,10 +1042,10 @@ func writesTheBrowserViewsReferences() async throws {
     let fixtures = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../Fixtures/reference")
     let output = URL(filePath: try #require(browserReferences))
     let metrics = GridMetrics(scale: 2)
-    let faces = try [CTFontSymbolicTraits(), .traitBold, .traitItalic, [.traitBold, .traitItalic]].map { traits in
-        let font = try #require(CTFontCreateCopyWithSymbolicTraits(metrics.font, 0, nil, traits, traits))
+    let faces = [(false, false), (true, false), (false, true), (true, true)].map { bold, italic in
+        let font = metrics.font(bold: bold, italic: italic)
         // The system font doesn't say where its files are, and these are the ones in /System/Library/Fonts.
-        let file = traits.contains(.traitItalic) ? "SFNSMonoItalic.ttf" : "SFNSMono.ttf"
+        let file = italic ? "SFNSMonoItalic.ttf" : "SFNSMono.ttf"
         let axes = (CTFontCopyVariation(font) as? [NSNumber: NSNumber] ?? [:]).map { axis, value in
             (tag: String(decoding: withUnsafeBytes(of: axis.uint32Value.bigEndian) { Array($0) }, as: UTF8.self),
              value: value.doubleValue)
@@ -1043,7 +1053,7 @@ func writesTheBrowserViewsReferences() async throws {
         return """
             @font-face { font-family: "SF Mono"; src: url("/fonts/\(file)"); \
             font-weight: \(axes.first { $0.tag == "wght" }?.value ?? 400); \
-            font-style: \(traits.contains(.traitItalic) ? "italic" : "normal"); \
+            font-style: \(italic ? "italic" : "normal"); \
             font-variation-settings: \(axes.map { "\"\($0.tag)\" \($0.value)" }.joined(separator: ", ")); }
 
             """

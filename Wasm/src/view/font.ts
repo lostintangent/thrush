@@ -23,8 +23,7 @@ export function checkFont({ size, lineHeight }: Font) {
 
 /** The CSS font that draws text at `scale` device pixels for each CSS pixel. */
 export function css(font: Font, scale: number, bold = false, italic = false): string {
-    // Core Text's bold trait on the system's monospaced font is its semibold, at 571 on the font's weight axis.
-    return `${italic ? "italic " : ""}${bold ? "571 " : ""}${font.size * scale}px ${font.family}`;
+    return `${italic ? "italic " : ""}${bold ? "bold " : ""}${font.size * scale}px ${font.family}`;
 }
 
 /**
@@ -38,8 +37,8 @@ export function css(font: Font, scale: number, bold = false, italic = false): st
 export function measure(font: Font): number[] {
     // Chrome and Safari round a font's ascent at the sizes text draws at, so the font is measured large. Safari's
     // text metrics don't bound a glyph's ink, so `│` is drawn there too, and the coverage summed across one row is
-    // its stroke's width. It's drawn in black, the ink smoothing leaves alone, so that's the plain coverage Core Text
-    // measures on the Mac.
+    // its stroke's width. Smoothing thickens no text that large, so that's the plain coverage Core Text measures on
+    // the Mac.
     const context = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!,
         large = 64;
     context.font = css(font, large);

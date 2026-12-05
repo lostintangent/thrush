@@ -34,7 +34,8 @@ export interface Place {
 }
 
 // A text tile holds what light ink covers in alpha and what dark ink covers in green. The vertex shader finds how far
-// its ink is toward light on the atlas's smoothing, at the ink's luminance, and the fragment shader mixes the two.
+// its ink is toward light on the atlas's smoothing, at the step of the ink's luminance, and the fragment shader mixes
+// the two.
 const vertexShader = `#version 300 es
 layout(location = 0) in vec4 rect;
 layout(location = 1) in uvec4 paint;  // color token, material (solid, glyph, curl, dots), effects, glyph
@@ -43,6 +44,7 @@ uniform vec4 line;  // stroke, curl, advance, the grid's left edge
 uniform highp sampler2D palette;
 uniform highp usampler2D tiles;
 uniform float smoothing[16];
+uniform bool encodedLuminance;
 out vec2 uv;
 out vec4 ink;
 flat out float light;
@@ -58,8 +60,19 @@ void main() {
     if ((paint.z & 2u) != 0u) ink.a *= viewport.w;
     if ((paint.z & 4u) != 0u) ink.a *= 0.5;
     if ((paint.z & 8u) != 0u) ink.a *= 0.16;
-    float gray = pow(dot(pow(ink.rgb, vec3(2.2)), vec3(0.2126, 0.7152, 0.0722)), 1.0 / 2.2) * 15.0;
-    light = mix(smoothing[int(gray)], smoothing[min(int(gray) + 1, 15)], fract(gray));
+    // How far text in this ink thickens toward light ink. Core Text smooths in steps, at the ink's luminance rounded
+    // to a quarter, so the ink takes the atlas's smoothing at the gray of its step.
+    float luminance = dot(pow(ink.rgb, vec3(2.2)), vec3(0.2126, 0.7152, 0.0722));
+    int gray = int(round(pow(round(luminance * 4.0) / 4.0, 1.0 / 2.2) * 15.0));
+    if (encodedLuminance) {
+        // Chrome draws text with Skia, which smooths in steps of a coarser luminance. It keeps three bits of each
+        // channel and halves them, then weighs them without linearizing and keeps three bits again
+        // (SkTypeface_Mac::onFilterRec and SkScalerContext::PreprocessRec). That leaves four steps, at every fourth gray.
+        uvec3 level = uvec3(ink.rgb * 255.0 + 0.5) >> 6u;
+        level = level * 36u + (level >> 1u);
+        gray = int((54u * level.r + 183u * level.g + 19u * level.b) >> 13u) * 4;
+    }
+    light = smoothing[gray];
     material = paint.y;
     if (material == 1u) {
         // A glyph samples its tile one texel for each pixel, and a color tile draws as the atlas holds it. A glyph
@@ -409,6 +422,8 @@ function setUp(canvas = new OffscreenCanvas(1, 1)) {
     const program = link(gl);
     const uniform = (name: string) => program && gl.getUniformLocation(program, name);
     gl.useProgram(program);
+    // Every browser built on Chromium, Electron's included, names Chrome in its user agent, and Safari doesn't.
+    gl.uniform1i(uniform("encodedLuminance"), Number(navigator.userAgent.includes("Chrome/")));
     for (const [name, unit] of [
         ["atlas", 0],
         ["palette", 1],

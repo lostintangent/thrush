@@ -42,7 +42,7 @@ final class GlyphAtlas {
     private(set) var pageGeneration: UInt64 = 0
     private(set) var uploadCount = 0
     /// How much smoothing thickens text in 16 grays from black to white, as a share of how much it thickens white.
-    /// The shader looks up its ink's luminance here to mix a text tile's coverages.
+    /// The shader looks up the step of its ink's luminance here to mix a text tile's coverages.
     let smoothing: [Float]
     var residentGlyphCount: Int { entries.count }
     var residentBytes: Int { dimension * dimension * 4 }
@@ -57,9 +57,7 @@ final class GlyphAtlas {
         self.page = try Self.makePage(device: device, dimension: dimension)
         // Attributed strings may include combining marks in a different fallback face.
         // Shape with the Core Text cascade for each variant.
-        fonts = [[], [.traitBold], [.traitItalic], [.traitBold, .traitItalic]].map { traits in
-            CTFontCreateCopyWithSymbolicTraits(font, 0, nil, traits, traits) ?? font
-        }
+        fonts = (0..<4).map { metrics.font(bold: $0 & 1 != 0, italic: $0 & 2 != 0) }
         #if os(macOS)
         // The digits in each gray, each in a bitmap a row tall.
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: "0123456789", attributes: [

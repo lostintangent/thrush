@@ -55,15 +55,22 @@ extension GridMetrics {
                       ? CTFontGetBoundingRectsForGlyphs(font, .horizontal, &stem, nil, 1).width : nil)
     }
 
-    static func font(ofSize size: CGFloat) -> CTFont {
+    static func font(ofSize size: CGFloat, bold: Bool = false) -> CTFont {
         #if os(macOS)
-        NSFont.monospacedSystemFont(ofSize: size, weight: .regular) as CTFont
+        NSFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular) as CTFont
         #else
-        UIFont.monospacedSystemFont(ofSize: size, weight: .regular) as CTFont
+        UIFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular) as CTFont
         #endif
     }
 
     var font: CTFont { Self.font(ofSize: pointSize) }
+
+    /// The font in a style. Bold is the font's bold weight, as Terminal.app and Safari draw it, rather than the
+    /// semibold Core Text's bold trait picks for the system's monospaced font.
+    func font(bold: Bool, italic: Bool) -> CTFont {
+        let font = Self.font(ofSize: pointSize, bold: bold)
+        return italic ? CTFontCreateCopyWithSymbolicTraits(font, 0, nil, .traitItalic, .traitItalic) ?? font : font
+    }
 
     /// The grid that fits `bounds` above the `inset` that covers its bottom.
     func size(in bounds: CGSize, inset: CGFloat = 0) -> Terminal.Size {
