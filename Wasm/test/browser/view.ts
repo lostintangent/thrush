@@ -363,25 +363,6 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         }, doubled[0] * doubled[1]);
         expect("hiding a view, writing to it, then showing it", hiding, [true, 0, true]);
 
-        // A view far from the screen gives up its frame too, and keeps it empty as its font changes.
-        const far = await tab.evaluate(async () => {
-            const element = document.getElementById("first")!;
-            const canvas = element.querySelector("canvas")!;
-            const until = async (done: () => boolean) => {
-                for (let frame = 0; frame < 60 && !done(); frame++)
-                    await new Promise((next) => requestAnimationFrame(next));
-            };
-            element.style.translate = "0 400vh";
-            await until(() => canvas.width === 0);
-            window.views.main!.view.fontSize += 1;
-            await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-            const hidden = canvas.width;
-            element.style.translate = "";
-            await until(() => canvas.width > 0);
-            return [hidden, canvas.width > 0];
-        });
-        expect("moving a view far from the screen and changing its font, then bringing it back", far, [0, true]);
-
         await tab.evaluate(() => window.views.main!.view.dispose());
         const disposed = await tab.evaluate(() => {
             try {

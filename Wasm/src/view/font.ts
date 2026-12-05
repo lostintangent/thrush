@@ -38,8 +38,9 @@ export function css(font: Font, scale: number, bold = false, italic = false): st
 export function measure(font: Font): number[] {
     // Chrome and Safari round a font's ascent at the sizes text draws at, so the font is measured large. Safari's
     // text metrics don't bound a glyph's ink, so `│` is drawn there too, and the coverage summed across one row is
-    // its stroke's width.
-    const context = rasterContext(),
+    // its stroke's width. It's drawn in black, the ink smoothing leaves alone, so that's the plain coverage Core Text
+    // measures on the Mac.
+    const context = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!,
         large = 64;
     context.font = css(font, large);
     const digit = context.measureText("0");
@@ -53,7 +54,6 @@ export function measure(font: Font): number[] {
     let coverage = 0;
     const row = context.getImageData(0, baseline - large, width, 1).data;
     for (let index = 3; index < row.length; index += 4) coverage += row[index]! / 255;
-    context.canvas.remove();
     const ascent = digit.fontBoundingBoxAscent / large,
         descent = digit.fontBoundingBoxDescent / large,
         lineHeight = Math.max(font.lineHeight, (ascent + descent) / font.size);
@@ -68,16 +68,4 @@ export function measure(font: Font): number[] {
         NaN,
         coverage / large,
     ];
-}
-
-/**
- * A 2D context for measuring a font, in a canvas in the document. On macOS a browser smooths the text a canvas
- * outside the document draws, which thickens strokes by an amount that depends on the ink's color. A canvas in
- * the document takes its style's smoothing, so this one draws plain coverage, as Core Text measures the Mac's.
- */
-function rasterContext(): CanvasRenderingContext2D {
-    const canvas = document.createElement("canvas");
-    canvas.style.cssText = "display: none; -webkit-font-smoothing: antialiased";
-    document.body.append(canvas);
-    return canvas.getContext("2d", { willReadFrequently: true })!;
 }
