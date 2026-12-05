@@ -163,7 +163,7 @@ export interface TerminalViewOptions {
      */
     onTitle?(title: string): void;
     /**
-     * Receives the directory the shell reports it's in whenever it changes, as the URL the shell sent, such as
+     * Receives the directory the shell reports it's in whenever it changes, as the file URL the shell sent, such as
      * `file://host/Users/me/a%20b`. The host names the shell's computer. An empty URL means the shell doesn't say.
      * fish reports it on its own, and other shells once they're set up to.
      */
@@ -381,7 +381,10 @@ export class TerminalView {
                 write: (bytes) => this.#write(bytes),
                 resize: grid(core.thrush_resize),
                 prepareReplay: grid(core.thrush_prepare_replay),
-                startNewShell: grid(core.thrush_start_new_shell),
+                startNewShell: (columns, rows) => {
+                    grid(core.thrush_start_new_shell)(columns, rows);
+                    this.#tell();
+                },
                 report: () => this.#output(core.thrush_report(handle)),
                 status: (status) => this.#status(status),
             };
@@ -574,11 +577,16 @@ export class TerminalView {
     /**
      * Clears the terminal for a program's replay or a new program. The view keeps its theme, focus and fit. Write
      * the whole replay before the view next draws, in the same task, and the view keeps the reader's place in it.
+     * The app hears what the reset cleared of the title, working directory and progress once the task ends, so a
+     * replay in the same task tells it only what changed.
      */
     reset() {
         this.#own();
         core.thrush_reset(this.#handle);
         this.#requestFrame();
+        queueMicrotask(() => {
+            if (this.#handle >= 0) this.#tell();
+        });
     }
 
     /** Gives the view keyboard focus. */
@@ -704,12 +712,21 @@ export class TerminalView {
 
     /**
      * Writes output to the terminal, tells the app what it changed of the title, working directory and progress, and
-     * returns the replies to any queries in it. A view that doesn't draw, such as one in a hidden tab, tells it too.
+     * returns the replies to any queries in it.
      */
     #write(bytes: Uint8Array): Uint8Array<ArrayBuffer> | undefined {
         input(core, bytes);
         const replies = this.#output(core.thrush_write(this.#handle, bytes.length));
         this.#requestFrame();
+        this.#tell();
+        return replies;
+    }
+
+    /**
+     * Tells the app what changed of the title, working directory and progress since it last heard. A view that doesn't
+     * draw, such as one in a hidden tab, tells it too.
+     */
+    #tell() {
         const { onTitle, onWorkingDirectory, onProgress } = this.#options;
         const count = onTitle || onWorkingDirectory || onProgress ? core.thrush_changes(this.#handle) : 0;
         if (count) {
@@ -726,7 +743,6 @@ export class TerminalView {
                 onProgress?.(state ? { state: progressStates[state - 1]!, percent } : undefined);
             }
         }
-        return replies;
     }
 
     #observe() {

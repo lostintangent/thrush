@@ -186,6 +186,14 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             ["title", ""],
             ["progress", "none"],
         ]);
+        // A reset tells what it cleared once the task ends, so a replay in the same task tells only what changed.
+        await tab.evaluate(() => {
+            const { view } = window.views.main!;
+            view.reset();
+            view.write(new TextEncoder().encode("\x1b]7;file://mac/tmp/a%20b\x07"));
+        });
+        await tab.evaluate(() => window.views.main!.view.reset());
+        expect("a replay and a reset", await told(), [["directory", ""]]);
 
         // A screen with a word and a link over two screens of history.
         await write(

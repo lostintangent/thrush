@@ -104,8 +104,8 @@ public struct Terminal: Sendable {
     private(set) var parser = Parser()
     /// The completed window title. An empty title asks the app to use its default.
     package private(set) var title = ""
-    /// The URL of the directory the shell reports it's in with OSC 7, such as `file://host/Users/me`, as it sent
-    /// it. An empty one means it hasn't reported one.
+    /// The file URL of the directory the shell reports it's in with OSC 7, such as `file://host/Users/me`, as it
+    /// sent it. An empty one means it hasn't reported one.
     package private(set) var workingDirectory = ""
     /// How far the program says a long task has come, which it reports with OSC 9;4.
     package private(set) var progress: TerminalProgress?
@@ -491,7 +491,10 @@ public struct Terminal: Sendable {
     private mutating func perform(_ function: ControlFunction.OSC, reply: inout [UInt8]) {
         switch function {
         case .setIconAndWindowTitle, .setWindowTitle: title = parser.payload.text
-        case .workingDirectory: workingDirectory = parser.payload.text
+        case .workingDirectory:
+            // Only a file URL names a directory, so any other scheme, or none, changes nothing.
+            let url = parser.payload.bytes
+            if url.isEmpty || url.starts(with: "file:".utf8) { workingDirectory = parser.payload.text }
         case .progress: progress = Self.progress(parser.payload.bytes, after: progress)
         case .hyperlink:
             switch Link.command(parser.payload.text) {
