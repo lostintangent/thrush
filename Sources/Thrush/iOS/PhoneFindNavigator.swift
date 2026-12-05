@@ -12,6 +12,7 @@ import UIKit
 @MainActor
 final class PhoneFindNavigator: NSObject, UIFindInteractionDelegate {
     private unowned let metalView: TerminalMetalView
+    /// Made the first time find is used, with the observers it needs, so a terminal that never finds has neither.
     private(set) lazy var interaction: UIFindInteraction = {
         let interaction = UIFindInteraction(sessionDelegate: self)
         // UIKit's options also ignore diacritics and match words. The viewport matches whole cells, with or without case.
@@ -20,6 +21,13 @@ final class PhoneFindNavigator: NSObject, UIFindInteractionDelegate {
                 completion(self.map { [$0.matchCaseAction] } ?? [])
             }])
         }
+        // The navigator's view never takes the keyboard, so UIKit leaves the keyboard to the field and this view.
+        metalView.historyScrollView.addInteraction(interaction)
+        for name in [UITextField.textDidBeginEditingNotification, UITextField.textDidEndEditingNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(fieldEditingChanged(_:)), name: name, object: nil)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChange(_:)),
+                                               name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         return interaction
     }()
     /// UIKit keeps the first session it's given for every later find, and it can end a session again once it ended.
@@ -39,17 +47,7 @@ final class PhoneFindNavigator: NSObject, UIFindInteractionDelegate {
     /// The keyboard's frame on the screen from its last change while find is on.
     private var keyboard: CGRect?
 
-    init(metalView: TerminalMetalView) {
-        self.metalView = metalView
-        super.init()
-        // The navigator's view never takes the keyboard, so UIKit leaves the keyboard to the field and this view.
-        metalView.historyScrollView.addInteraction(interaction)
-        for name in [UITextField.textDidBeginEditingNotification, UITextField.textDidEndEditingNotification] {
-            NotificationCenter.default.addObserver(self, selector: #selector(fieldEditingChanged(_:)), name: name, object: nil)
-        }
-        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChange(_:)),
-                                               name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
-    }
+    init(metalView: TerminalMetalView) { self.metalView = metalView }
 
     /// How far the keyboard covers `view` from its bottom while find is on. Once the navigator docks above the
     /// keyboard from where it floated with the keyboard down, as when its field takes the keyboard again or the
@@ -94,8 +92,6 @@ final class PhoneFindNavigator: NSObject, UIFindInteractionDelegate {
         highlight(next: next)
     }
 
-    func dismiss() { interaction.dismissFindNavigator() }
-
     /// Tells the navigator when output changes the count or the current match.
     func update() {
         guard found != nil, shown.map({ $0 != metalView.matchCount }) ?? true else { return }
@@ -118,9 +114,7 @@ final class PhoneFindNavigator: NSObject, UIFindInteractionDelegate {
         found = query
         metalView.find(query.query, matchCase: query.matchCase, next: next)
         showMatches()
-        guard !query.query.isEmpty else { return }
-        let status = metalView.matchStatus(query: query.query)
-        metalView.announce(stepping ? [status, metalView.currentMatchLine].compactMap { $0 }.joined(separator: ", ") : status)
+        metalView.announceMatches(query: query.query, stepped: stepping)
     }
 
     private func showMatches() {
@@ -147,7 +141,8 @@ final class PhoneFindNavigator: NSObject, UIFindInteractionDelegate {
     func findInteraction(_ interaction: UIFindInteraction, sessionFor view: UIView) -> UIFindSession? { session }
 
     /// Ends find: the current match becomes the selection, quietly, with no handles or menu. If the navigator's
-    /// field had the keyboard, the terminal takes it back, so the keyboard and the key row stay up.
+    /// field had the keyboard, the terminal takes it back, so the keyboard and the key row stay up, or on a closed
+    /// session only a hardware keyboard's find keys.
     func findInteraction(_ interaction: UIFindInteraction, didEnd session: UIFindSession) {
         guard isFinding else { return }
         isFinding = false
@@ -157,7 +152,7 @@ final class PhoneFindNavigator: NSObject, UIFindInteractionDelegate {
         }
         (found, entered, shown, keyboard) = (nil, false, nil, nil)
         metalView.canvas?.setNeedsLayout()
-        if fieldHasKeyboard { metalView.focusInput() }
+        if fieldHasKeyboard, !metalView.focusInput() { _ = metalView.becomeFirstResponder() }
         fieldHasKeyboard = false
     }
 

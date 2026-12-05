@@ -591,16 +591,18 @@ private final class PointGesture: UIHoverGestureRecognizer {
                                                        suggestedActions: [])
         return menu?.children.contains { $0.title == "Find Selection" } == true
     }
+    // The terminal answers find's actions from its input's responder chain.
+    func answers(_ action: Selector) -> Bool { view.phoneInput.target(forAction: action, withSender: nil) as? UIView === view }
     let useSelection = #selector(UIResponderStandardEditActions.useSelectionForFind(_:))
-    #expect(!offersFind() && !view.phoneInput.canPerformAction(useSelection, withSender: nil))
-    #expect(view.phoneInput.canPerformAction(#selector(UIResponderStandardEditActions.find(_:)), withSender: nil))
+    #expect(!offersFind() && !answers(useSelection))
+    #expect(answers(#selector(UIResponderStandardEditActions.find(_:))))
 
     view.selectWord(row: 1, column: 1)
-    #expect(offersFind() && view.phoneInput.canPerformAction(useSelection, withSender: nil))
-    view.phoneInput.useSelectionForFind(nil)
+    #expect(offersFind() && answers(useSelection))
+    view.useSelectionForFind(nil)
     #expect(view.findNavigator.interaction.searchText == "error" && view.viewport.matches.isEmpty)
 
     view.selection = Selection(anchorRow: 0, anchorColumn: 0, headRow: 1, headColumn: 2)
-    #expect(!offersFind() && !view.phoneInput.canPerformAction(useSelection, withSender: nil))
+    #expect(!offersFind() && !answers(useSelection))
 }
 #endif

@@ -155,7 +155,7 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
                 }
             })
         }
-        if let query = metalView.selectedText, !query.isEmpty, !query.contains("\n") {
+        if let query = metalView.findableSelection {
             // The selection stays drawn while find runs, and its handles go, as the navigator takes the screen's bottom.
             actions.append(UIAction(title: "Find Selection", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
                 self?.endSelection()

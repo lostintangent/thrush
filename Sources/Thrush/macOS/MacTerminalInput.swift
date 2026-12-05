@@ -427,7 +427,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         guard metalView.snapshot != nil else { return false }
         switch action {
         case .showFindInterface, .nextMatch, .previousMatch: return true
-        case .setSearchString: return metalView.selectedText?.isEmpty == false
+        case .setSearchString: return metalView.findableSelection != nil
         case .hideFindInterface: return !findBar.isHidden
         default: return false
         }
@@ -444,7 +444,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             guard !findBar.query.isEmpty else { return find(.showFindInterface) }
             step(next: action == .nextMatch)
         case .setSearchString:
-            guard let text = metalView.selectedText, !text.isEmpty else { return }
+            guard let text = metalView.findableSelection else { return }
             findBar.query = text
             share(text)
             if !findBar.isHidden { findQuery() }
@@ -472,7 +472,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         found = query
         metalView.find(query.0, matchCase: query.1, next: true, barHeight: findBar.frame.maxY)
         showMatches()
-        if !query.0.isEmpty { metalView.announce(findBar.status) }
+        metalView.announceMatches(query: query.0, stepped: false)
     }
 
     /// Goes to the next match or the previous one.
@@ -482,7 +482,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         metalView.find(findBar.query, matchCase: findBar.matchesCase, next: next, barHeight: findBar.frame.maxY)
         share(findBar.query)
         showMatches()
-        metalView.announce([findBar.status, metalView.currentMatchLine].compactMap { $0 }.joined(separator: ", "))
+        metalView.announceMatches(query: findBar.query, stepped: true)
     }
 
     /// Ends find: the current match becomes the selection, and the terminal takes the keyboard back.

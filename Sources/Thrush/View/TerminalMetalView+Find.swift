@@ -30,11 +30,51 @@ extension TerminalMetalView {
         return current > 0 ? "\(current) of \(count)" : count == 1 ? "1 match" : "\(count) matches"
     }
 
-    /// The text of the line the current match is on, as VoiceOver reads it.
-    var currentMatchLine: String? {
-        guard let source = viewport.source, let index = viewport.currentMatch else { return nil }
-        let rows = source.logicalRows(containing: viewport.matches[index].anchorRow)
-        return source.text(in: Selection(anchorRow: rows.lowerBound, anchorColumn: 0, headRow: rows.upperBound,
-                                         headColumn: source.size.columns - 1), spoken: true)
+    /// Tells VoiceOver the status, and after a step, the line the current match is on too.
+    func announceMatches(query: String, stepped: Bool) {
+        guard !query.isEmpty else { return }
+        let status = matchStatus(query: query)
+        guard stepped, let source = viewport.source, let index = viewport.currentMatch else { return announce(status) }
+        announce("\(status), \(source.text(in: source.line(through: viewport.matches[index].anchorRow), spoken: true))")
+    }
+
+    /// The selection as a query, which can't hold a line break.
+    var findableSelection: String? {
+        guard let text = selectedText, !text.isEmpty, !text.contains("\n") else { return nil }
+        return text
     }
 }
+
+#if os(iOS)
+import UIKit
+
+// ⌘F, ⌘G, ⌘⇧G and ⌘E, and the Find items of an app's own menus, reach UIKit's find navigator over the viewport. The
+// terminal answers them rather than its input, so they still work on a closed session, where the terminal keeps a
+// hardware keyboard's keys once the keyboard goes.
+extension TerminalMetalView {
+    private static let findCommands = [
+        UIKeyCommand(title: "Find", action: #selector(find(_:)), input: "f", modifierFlags: .command),
+        UIKeyCommand(title: "Find Next", action: #selector(findNext(_:)), input: "g", modifierFlags: .command),
+        UIKeyCommand(title: "Find Previous", action: #selector(findPrevious(_:)), input: "g", modifierFlags: [.command, .shift]),
+        UIKeyCommand(title: "Use Selection for Find", action: #selector(useSelectionForFind(_:)), input: "e",
+                     modifierFlags: .command),
+    ]
+
+    package override var canBecomeFirstResponder: Bool { true }
+    package override var keyCommands: [UIKeyCommand]? { Self.findCommands }
+    package override func find(_ sender: Any?) { findNavigator.present() }
+    package override func findNext(_ sender: Any?) { findNavigator.step(next: true) }
+    package override func findPrevious(_ sender: Any?) { findNavigator.step(next: false) }
+    package override func useSelectionForFind(_ sender: Any?) {
+        if let query = findableSelection { findNavigator.use(query) }
+    }
+
+    package override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        switch action {
+        case #selector(find(_:)), #selector(findNext(_:)), #selector(findPrevious(_:)): snapshot != nil
+        case #selector(useSelectionForFind(_:)): findableSelection != nil
+        default: super.canPerformAction(action, withSender: sender)
+        }
+    }
+}
+#endif

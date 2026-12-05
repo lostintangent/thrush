@@ -59,7 +59,8 @@ extension TerminalMetalView {
         if dismissKeyboard {
             cancelPendingInput()
             #if os(iOS)
-            _ = phoneInput.resignFirstResponder()
+            // The keyboard goes, and the terminal keeps a hardware keyboard's find keys.
+            if phoneInput.isFirstResponder { _ = becomeFirstResponder() }
             #endif
         }
     }
