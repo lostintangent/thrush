@@ -217,7 +217,6 @@ export class TerminalView {
     readonly #scroller = document.createElement("div");
     /** Below the canvas, as tall as the history above the latest, so the scroller travels as far as the view does. */
     readonly #extent = document.createElement("div");
-    readonly #canvas = document.createElement("canvas");
     readonly #textarea = document.createElement("textarea");
     readonly #anchor = document.createElement("a");
     /**
@@ -237,6 +236,16 @@ export class TerminalView {
      */
     #inset = { top: 0, bottom: 0 };
     readonly #observer = new ResizeObserver((entries) => this.#resized(entries.at(-1)!));
+    /**
+     * Hears whether the view is within a screen's length of what a person sees, or as near to it in each scroller it
+     * lies in, so it draws before a scroll brings it into sight.
+     */
+    readonly #near = new IntersectionObserver((entries) => this.#show(entries.at(-1)!.isIntersecting), {
+        rootMargin: "100%",
+        scrollMargin: "100%",
+    } as IntersectionObserverInit);
+    /** Whether the view is hidden, as in a tab that isn't chosen or far from the screen, where it draws nothing. */
+    #hidden = false;
     readonly #listening = new AbortController();
     readonly #renderer: Renderer;
     #theme: TerminalTheme | undefined;
@@ -316,6 +325,7 @@ export class TerminalView {
             size: options.fontSize ?? macFont.size,
             padding: { ...macFont.padding, top: macFont.padding.x },
         };
+        this.#renderer = new Renderer(core, this.#handle, document.createElement("canvas"), this.#font);
         const signal = this.#listening.signal;
         const [element, scroller, canvas, textarea, anchor] = [
             this.#element,
@@ -360,18 +370,25 @@ export class TerminalView {
         keyRow.hidden = true;
         element.append(scroller, textarea);
         document.body.append(keyRow);
-        // The renderer sets up a lost context again once the browser restores it, including one lost as the renderer
-        // first sets it up.
-        canvas.addEventListener("webglcontextlost", (event) => event.preventDefault(), { signal });
-        canvas.addEventListener(
+        // The renderer takes back a context the browser loses and sets it up again once the browser restores it,
+        // including one lost as the renderer first sets it up. The scroller hears both from whichever canvas the
+        // renderer draws on, and nothing from one it released.
+        scroller.addEventListener(
+            "webglcontextlost",
+            (event) => {
+                event.preventDefault();
+                this.#renderer.lost();
+            },
+            { capture: true, signal },
+        );
+        scroller.addEventListener(
             "webglcontextrestored",
             () => {
                 this.#renderer.restore();
                 this.#layout();
             },
-            { signal },
+            { capture: true, signal },
         );
-        this.#renderer = new Renderer(core, this.#handle, canvas, this.#font);
         this.#applyTheme(options.theme);
         if (driver) {
             // The session's actions change the terminal through these, as the view's public methods would for an app.
@@ -673,6 +690,7 @@ export class TerminalView {
         this.#driver?.hide();
         this.#listening.abort();
         this.#observer.disconnect();
+        this.#near.disconnect();
         cancelAnimationFrame(this.#frame);
         this.#stopGlide();
         for (const timer of [this.#timer, this.#ending, this.#waiting, this.#reclaiming, this.#rising])
@@ -723,12 +741,17 @@ export class TerminalView {
 
     #observe() {
         // Safari measures only CSS pixels, which the view rounds to device pixels.
-        this.#observer.unobserve(this.#canvas);
+        this.#observer.disconnect();
         try {
             this.#observer.observe(this.#canvas, { box: "device-pixel-content-box" });
         } catch {
             this.#observer.observe(this.#canvas);
         }
+    }
+
+    /** The canvas the view draws on, which the renderer replaces as the view hides. */
+    get #canvas() {
+        return this.#renderer.canvas;
     }
 
     /** Measures the canvas again when the page's scale changes, such as on another display or as it zooms. */
@@ -750,12 +773,28 @@ export class TerminalView {
         // Within the device box's rounding, the two agree.
         let scale = devicePixelRatio;
         if (device && width && Math.abs(device.inlineSize - width * scale) > 1) scale = device.inlineSize / width;
+        const sized = this.#pixels.width * this.#pixels.height;
         this.#pixels = {
             width: device?.inlineSize ?? Math.round(width * scale),
             height: device?.blockSize ?? Math.round(height * scale),
             scale,
         };
+        if (!sized && this.#pixels.width * this.#pixels.height) {
+            // A view that had no size, as in a tab that wasn't chosen, shows as it takes one, before the page paints,
+            // and hides again if the page then finds it far from the screen.
+            this.#hidden = false;
+            this.#near.unobserve(this.#element);
+            this.#near.observe(this.#element);
+        }
         this.#layout();
+    }
+
+    /** Draws the view as it comes near the screen, and as it leaves, gives up the context it draws with. */
+    #show(near: boolean) {
+        if (near !== this.#hidden) return;
+        this.#hidden = !near;
+        if (near) this.#layout();
+        else if (this.#renderer.release()) this.#observe();
     }
 
     /** Lays the view out on its canvas and draws it at once, since sizing the canvas cleared it. */
@@ -789,7 +828,7 @@ export class TerminalView {
     }
 
     #requestFrame() {
-        this.#frame ||= requestAnimationFrame(() => this.#draw());
+        if (!this.#hidden) this.#frame ||= requestAnimationFrame(() => this.#draw());
     }
 
     #find(query: string, options: { matchCase?: boolean } | undefined, flags: number) {
@@ -807,6 +846,7 @@ export class TerminalView {
     #draw() {
         cancelAnimationFrame(this.#frame);
         this.#frame = 0;
+        if (this.#hidden) return;
         const time = performance.now() / 1000;
         const place = this.#renderer.draw(
             this.#focused,
@@ -910,10 +950,10 @@ export class TerminalView {
         this.#top = scroller.scrollTop;
     }
 
-    /** A person's scroll moves the view. */
+    /** A person's scroll moves the view. A scroller that isn't laid out, as under `display: none`, drops to its top. */
     #scrolled() {
         const top = this.#scroller.scrollTop;
-        if (top === this.#top) return;
+        if (top === this.#top || !this.#scroller.clientHeight) return;
         this.#top = top;
         core.thrush_scroll_to(this.#handle, Math.round(top * this.#pixels.scale));
         this.#requestFrame();

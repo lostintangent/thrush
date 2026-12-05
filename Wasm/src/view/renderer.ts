@@ -141,17 +141,17 @@ export class Renderer {
     private background = [0, 0, 0];
     private style = { font: (_bold: boolean, _italic: boolean) => "", rowHeight: 0, baseline: 0, boxStroke: 0 };
 
-    /** The renderer measures the font as it is now, and again when `remeasure` says its faces have loaded. */
+    /**
+     * The renderer measures the font as it is now, and again when `remeasure` says its faces have loaded. It draws on
+     * `canvas` until `release` puts another in its place.
+     */
     constructor(
         private readonly core: ViewExports,
         private readonly handle: number,
-        readonly canvas: HTMLCanvasElement,
+        public canvas: HTMLCanvasElement,
         private readonly font: Font,
     ) {
         this.fontNumbers = measure(font);
-        canvas.addEventListener("webglcontextlost", () => {
-            if (live.size <= 16) setTimeout(() => this.takeBack());
-        });
     }
 
     /** Measures the font again once its faces have loaded, and starts the atlas over. Lay the view out after it. */
@@ -278,9 +278,10 @@ export class Renderer {
         at += cursorCount * quadWords;
         if (!atlas.add(firstGlyph!, firstGlyph! + glyphCount!, drawing, at, this.style)) {
             // The page can't hold the drawing's new glyphs, so it starts over before drawing any. The core numbers
-            // glyphs from 0 again and builds every row, and if a page that just started over can't hold one
-            // drawing's glyphs, a larger one starts in its place.
-            atlas.clear(fresh);
+            // glyphs from 0 again and builds every row. A page starts small, since most views show few glyphs, and
+            // a larger one starts in its place until it's 2048 pixels on a side, and after that only when a page
+            // that just started over can't hold one drawing's glyphs.
+            atlas.clear(fresh || atlas.dimension < 2048);
             core.thrush_reset_rows(this.handle);
             return this.draw(focused, time, blinksCursor, reducesMotion, showsCursor);
         }
@@ -318,6 +319,28 @@ export class Renderer {
         this.gpu?.atlas.dispose();
         this.gpu = setUp(this.canvas);
         this.core.thrush_reset_rows(this.handle);
+    }
+
+    /** Hears that the browser lost the canvas's context, and takes it back while the browser can keep every live one. */
+    lost() {
+        if (live.size <= 16) setTimeout(() => this.takeBack());
+    }
+
+    /**
+     * Gives up the context and the memory it draws with, as while the view is hidden, and puts a new canvas in the
+     * canvas's place, which sets up a context as it next draws. The browser gives a lost context back only in a later
+     * task, and a new canvas's at once, so a view that shows again draws before the page paints it. Returns whether it
+     * gave one up.
+     */
+    release(): boolean {
+        if (!this.gpu) return false;
+        this.dispose();
+        const canvas = this.canvas.cloneNode() as HTMLCanvasElement;
+        this.canvas.replaceWith(canvas);
+        this.canvas = canvas;
+        this.gpu = undefined;
+        this.core.thrush_reset_rows(this.handle);
+        return true;
     }
 
     /** Asks for a live context back that the browser lost and won't restore itself, as WebKit won't one it recycled. */

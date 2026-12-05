@@ -319,6 +319,44 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         });
         expect("composing", await sent(), "日本");
 
+        // A hidden view gives up its drawing and takes output without drawing it. It comes back where it was in
+        // history, and it draws that output in the frame it shows again, before the browser paints. A screen of spaces
+        // in reverse video stands out from the view's background.
+        const hiding = await tab.evaluate(async (screen) => {
+            const element = document.getElementById("first")!;
+            const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+            const before = element.querySelector("canvas");
+            element.style.display = "none";
+            await frames();
+            const draw = WebGL2RenderingContext.prototype.drawArraysInstanced;
+            let draws = 0;
+            WebGL2RenderingContext.prototype.drawArraysInstanced = function (...args) {
+                draws++;
+                draw.apply(this, args);
+            };
+            window.views.main!.view.write(new TextEncoder().encode(`\x1b[H\x1b[7m${" ".repeat(screen)}\x1b[m`));
+            await frames();
+            const hidden = [element.querySelector("canvas") !== before, draws];
+            const contrast = await new Promise<number>((done) => {
+                element.style.display = "";
+                // Observers hear of a resize in the order they were made, so this one hears after the view's.
+                const observer = new ResizeObserver(() => {
+                    observer.disconnect();
+                    const canvas = element.querySelector("canvas")!;
+                    const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+                    probe.fillStyle = getComputedStyle(element.firstElementChild!).backgroundColor;
+                    probe.fillRect(0, 0, 1, 1);
+                    probe.drawImage(canvas, canvas.width / 2, canvas.height / 2, 1, 1, 0, 1, 1, 1);
+                    const [r, g, b, , ...middle] = probe.getImageData(0, 0, 1, 2).data;
+                    done(Math.abs(middle[0]! - r!) + Math.abs(middle[1]! - g!) + Math.abs(middle[2]! - b!));
+                });
+                observer.observe(element);
+            });
+            WebGL2RenderingContext.prototype.drawArraysInstanced = draw;
+            return [...hidden, contrast > 200];
+        }, doubled[0] * doubled[1]);
+        expect("hiding a view, writing to it, then showing it", hiding, [true, 0, true]);
+
         await tab.evaluate(() => window.views.main!.view.dispose());
         const disposed = await tab.evaluate(() => {
             try {

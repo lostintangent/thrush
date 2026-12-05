@@ -33,7 +33,7 @@ const tableWidth = 1024,
 export class GlyphAtlas {
     page!: WebGLTexture;
     readonly tiles: WebGLTexture;
-    dimension = 2048;
+    dimension = 512;
     private readonly table = new Uint16Array(tableWidth * tableRows * 4);
     private readonly entries = new Map<string, Tile>();
     private readonly context = rasterContext();
