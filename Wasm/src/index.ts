@@ -4,7 +4,7 @@
 
 import { checkSize, input, output, start, type ViewExports, words } from "./wasm.ts";
 import { compiled, type Driver, drivers, Status, type TerminalSession } from "./session.ts";
-import { css, type Font, macFont } from "./view/font.ts";
+import { checkFont, css, type Font, macFont } from "./view/font.ts";
 import { type Place, Renderer } from "./view/renderer.ts";
 
 export { TerminalSession, type TerminalSessionOptions, type TerminalSessionStatus } from "./session.ts";
@@ -189,8 +189,13 @@ export interface TerminalViewOptions {
     theme?: TerminalTheme;
     /** A CSS font family of monospaced fonts. The system's monospaced font is the default. */
     fontFamily?: string;
-    /** The font's size in CSS pixels, 13 by default. */
+    /** The font's size in CSS pixels, from 6 to 96, and 13 by default. */
     fontSize?: number;
+    /**
+     * Each row's height as a multiple of the font's size, from 1 to 3, and 18/14 by default. A row is never shorter
+     * than the font's own height, so 1 sets rows as close as the font allows.
+     */
+    lineHeight?: number;
     /** Whether the cursor blinks while the view has focus, unless the program asks for a steady one. It does by default. */
     blinksCursor?: boolean;
     /**
@@ -235,13 +240,13 @@ export class TerminalView {
     #inset = { top: 0, bottom: 0 };
     readonly #observer = new ResizeObserver((entries) => this.#resized(entries.at(-1)!));
     /**
-     * Hears whether the view is within a screen's length of what a person sees, or as near to it in each scroller it
-     * lies in, so it draws before a scroll brings it into sight.
+     * Hears whether the view is within a screen's length of what a person sees in each scroller it lies in, the page
+     * included, so it draws before a scroll brings it into sight. A root margin as well would compound with it, and
+     * keep a view near though it's screens away.
      */
     readonly #near = new IntersectionObserver((entries) => this.#show(entries.at(-1)!.isIntersecting), {
-        rootMargin: "100%",
         scrollMargin: "100%",
-    } as IntersectionObserverInit);
+    });
     /** Whether the view is hidden, as in a tab that isn't chosen or far from the screen, where it draws nothing. */
     #hidden = false;
     readonly #listening = new AbortController();
@@ -322,8 +327,10 @@ export class TerminalView {
             ...macFont,
             family: options.fontFamily ?? macFont.family,
             size: options.fontSize ?? macFont.size,
+            lineHeight: options.lineHeight ?? macFont.lineHeight,
             padding: { ...macFont.padding, top: macFont.padding.x },
         };
+        checkFont(this.#font);
         this.#renderer = new Renderer(core, this.#handle, this.#canvas, this.#font, () => this.#requestFrame());
         const signal = this.#listening.signal;
         const [element, scroller, canvas, textarea, anchor] = [
@@ -679,6 +686,14 @@ export class TerminalView {
         this.#setFont({ size });
     }
 
+    get lineHeight(): number {
+        return this.#font.lineHeight;
+    }
+
+    set lineHeight(lineHeight: number) {
+        this.#setFont({ lineHeight });
+    }
+
     /**
      * Removes the view and frees its terminal. Its other methods throw afterward. A session it showed lets go of its
      * socket, and the server keeps the shell for a while.
@@ -793,6 +808,7 @@ export class TerminalView {
     /** Measures the font again and lays the view out in it, as a resize would. */
     #setFont(font: Partial<Font>) {
         this.#live();
+        checkFont({ ...this.#font, ...font });
         Object.assign(this.#font, font);
         this.#textarea.style.font = css(this.#font, 1);
         this.#renderer.remeasure();
@@ -800,11 +816,19 @@ export class TerminalView {
         this.#loadFont();
     }
 
-    /** The font was measured as it is now. A web font that loads later changes its numbers. */
+    /**
+     * The font was measured as it is now. A web font's faces that load later change its numbers and its glyphs, unless
+     * the view has moved to another font.
+     */
     #loadFont() {
-        const loads = [0, 1, 2, 3].map((style) => document.fonts.load(css(this.#font, 1, (style & 1) > 0, style > 1)));
+        const font = css(this.#font, 1);
+        const loads = [0, 1, 2, 3]
+            .map((style) => css(this.#font, 1, (style & 1) > 0, style > 1))
+            .filter((face) => !document.fonts.check(face))
+            .map((face) => document.fonts.load(face));
+        if (!loads.length) return;
         Promise.all(loads).then((faces) => {
-            if (this.#handle < 0 || !faces.some((loaded) => loaded.length)) return;
+            if (this.#handle < 0 || css(this.#font, 1) !== font || !faces.some((loaded) => loaded.length)) return;
             this.#renderer.remeasure(true);
             this.#layout();
         });
@@ -822,8 +846,11 @@ export class TerminalView {
     #layout() {
         const { width, height, scale } = this.#pixels;
         if (!width || !height) return;
-        if (this.#canvas.width !== width) this.#canvas.width = width;
-        if (this.#canvas.height !== height) this.#canvas.height = height;
+        // A hidden view keeps its canvas empty until it shows.
+        if (!this.#hidden) {
+            if (this.#canvas.width !== width) this.#canvas.width = width;
+            if (this.#canvas.height !== height) this.#canvas.height = height;
+        }
         // The grid fits the part of the view a person sees, and starts at its top.
         const { top, bottom } = (this.#inset = this.#covered());
         this.#scroller.style.top = this.#textarea.style.top = `${top}px`;

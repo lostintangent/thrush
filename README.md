@@ -137,6 +137,7 @@ const view = new TerminalView({
     theme: TerminalTheme.dark,      // without one, the view follows the system appearance
     fontFamily: "Menlo",            // the system's monospaced font by default
     fontSize: 15,                   // 13 px by default
+    lineHeight: 1,                  // rows as tight as the font allows. 18/14 of the size by default
     blinksCursor: false,            // keeps the cursor solid while it takes typing
     showsKeyRow: false,             // touch screens only. The row is shown by default
 });
@@ -146,7 +147,7 @@ The view tells the app what the program reports about itself whenever it changes
 
 For your own colors, edit a copy of `TerminalTheme.dark` or `.light`, such as `{ ...TerminalTheme.dark, background: "#1e1e1e" }`. The view draws outside the page's styles, so give it resolved colors, as `getComputedStyle` returns them, rather than a `var()`.
 
-The view takes a new `theme`, `fontFamily` or `fontSize` while it shows, such as `view.fontSize += 1` for ⌘+. A new font fits the grid again, as a resize does.
+The view takes a new `theme`, `fontFamily`, `fontSize` or `lineHeight` while it shows, such as `view.fontSize += 1` for ⌘+. A new font fits the grid again, as a resize does.
 
 A ⌘-click on a link opens it in a new tab, as a Control-click does off Apple's systems and a tap does on a touch screen. An app that opens links itself passes `onLink`, such as `onLink: (url, event) => openPane(url, event.shiftKey)`, which gets each link and its click in the new tab's place.
 

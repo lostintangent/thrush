@@ -47,16 +47,6 @@ void main() {
     vec2 unit = vec2(gl_VertexID & 1, gl_VertexID >> 1);
     vec2 pixel = rect.xy + rect.zw * unit + vec2(0, viewport.z);
     gl_Position = vec4(pixel / viewport.xy * vec2(2, -2) + vec2(-1, 1), 0, 1);
-    material = paint.y;
-    if (material == 1u) {
-        // A glyph samples its tile one texel for each pixel, and a color tile draws as the atlas holds it.
-        uvec4 tile = texelFetch(tiles, ivec2(paint.w & 1023u, paint.w >> 10), 0);
-        uv = vec2(tile.xy) + rect.zw * unit;
-        if (tile.z != 0u) material = 4u;
-    } else {
-        // A curl or dots reads each pixel's offset from the grid's left edge and from its band's center.
-        uv = vec2(rect.x - line.w, -rect.w / 2.0) + rect.zw * unit;
-    }
     uint c = paint.x;
     ink = (c & 0x80000000u) != 0u ? vec4((c >> 16) & 255u, (c >> 8) & 255u, c & 255u, 255u) / 255.0
                                   : texelFetch(palette, ivec2(c, 0), 0);
@@ -64,6 +54,18 @@ void main() {
     if ((paint.z & 2u) != 0u) ink.a *= viewport.w;
     if ((paint.z & 4u) != 0u) ink.a *= 0.5;
     if ((paint.z & 8u) != 0u) ink.a *= 0.16;
+    material = paint.y;
+    if (material == 1u) {
+        // A glyph samples its tile one texel for each pixel, and a color tile draws as the atlas holds it. A glyph
+        // the page or its table couldn't hold has no tile, and draws nothing.
+        uvec4 tile = texelFetch(tiles, ivec2(paint.w & 1023u, paint.w >> 10), 0);
+        uv = vec2(tile.xy) + rect.zw * unit;
+        if (tile.z == 2u) material = 4u;
+        if (tile.z == 0u) ink = vec4(0);
+    } else {
+        // A curl or dots reads each pixel's offset from the grid's left edge and from its band's center.
+        uv = vec2(rect.x - line.w, -rect.w / 2.0) + rect.zw * unit;
+    }
 }`;
 
 const fragmentShader = `#version 300 es
@@ -274,7 +276,8 @@ export class Renderer {
             // The page can't hold the drawing's new glyphs, so it starts over before drawing any, and every view in
             // the font builds its rows again. A page starts small, since most views show few glyphs, and a larger one
             // starts in its place until it's 2048 pixels on a side, and after that only when a page that just started
-            // over can't hold one drawing's glyphs.
+            // over can't hold one drawing's glyphs. A page that can't grow draws what fits, so this tries a few times
+            // at most.
             atlas.clear(fresh || atlas.dimension < 2048);
             return this.draw(focused, time, blinksCursor, reducesMotion, showsCursor);
         }

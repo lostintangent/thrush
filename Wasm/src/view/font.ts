@@ -18,6 +18,12 @@ export const macFont: Font = {
     padding: { x: 12, top: 10, bottom: 10 },
 };
 
+/** Throws unless a view can draw in `font`, 6 to 96 pixels, as on the Mac, with rows 1 to 3 times its size. */
+export function checkFont({ size, lineHeight }: Font) {
+    if (!(size >= 6 && size <= 96)) throw new RangeError(`A font is 6 to 96 pixels, not ${size}.`);
+    if (!(lineHeight >= 1 && lineHeight <= 3)) throw new RangeError(`A line height is 1 to 3, not ${lineHeight}.`);
+}
+
 /** The CSS font that draws text at `scale` device pixels for each CSS pixel. */
 export function css(font: Font, scale: number, bold = false, italic = false): string {
     // Core Text's bold trait on the system's monospaced font is its semibold, at 571 on the font's weight axis.
@@ -28,6 +34,9 @@ export function css(font: Font, scale: number, bold = false, italic = false): st
  * The numbers thrush_layout takes after the scale: the size, line height and padding, then a digit's advance,
  * the ascent, the x-height, the top of `l`, the underline's position and thickness, and the width of `│`.
  * A canvas can't measure the underline, so it's NaN and the core takes the system font's.
+ *
+ * A row is never shorter than the font's ascent and descent. The core sets the baseline at the ascent rounded up
+ * to a whole pixel, and a row too short for that holds the descent below a baseline rounded down instead.
  */
 export function measure(font: Font): number[] {
     // Chrome and Safari round a font's ascent at the sizes text draws at, so the font is measured large. Safari's
@@ -48,14 +57,17 @@ export function measure(font: Font): number[] {
     const row = context.getImageData(0, baseline - large, width, 1).data;
     for (let index = 3; index < row.length; index += 4) coverage += row[index]! / 255;
     context.canvas.remove();
+    const ascent = digit.fontBoundingBoxAscent / large,
+        descent = digit.fontBoundingBoxDescent / large,
+        lineHeight = Math.max(font.lineHeight, (ascent + descent) / font.size);
     return [
         font.size,
-        font.lineHeight,
+        lineHeight,
         font.padding.x,
         font.padding.top,
         font.padding.bottom,
         digit.width / large,
-        digit.fontBoundingBoxAscent / large,
+        Math.min(ascent, Math.floor(font.size * lineHeight - descent)),
         xHeight,
         ascender,
         NaN,

@@ -8,8 +8,13 @@ export interface GlyphStyle {
     boxStroke: number;
 }
 
-/** A tile's x and y in the page, and 1 when it keeps its own colors. A tile table holds one for each glyph number. */
+/**
+ * A tile's x and y in the page, and its kind, 1 for text and 2 for a glyph that keeps its own colors. A tile table
+ * holds one for each glyph number, and a glyph the page or the table can't hold has kind 0 and draws nothing.
+ */
 type Tile = [number, number, number];
+
+const none: Tile = [0, 0, 0];
 
 /** A glyph new to the page: its tile, its width, and where its key starts and ends in a drawing's words. */
 interface Placed {
@@ -53,8 +58,10 @@ export class GlyphAtlas {
     private nextX = 0;
     private nextY = 0;
     private shelf = 0;
+    private readonly largest: number;
 
     constructor(private readonly gl: WebGL2RenderingContext) {
+        this.largest = gl.getParameter(gl.MAX_TEXTURE_SIZE);
         this.clear();
     }
 
@@ -71,7 +78,7 @@ export class GlyphAtlas {
     /** Starts the page over, at twice the size when `grow`, up to the largest the GPU takes. */
     clear(grow = false) {
         const gl = this.gl;
-        if (grow) this.dimension = Math.min(this.dimension * 2, gl.getParameter(gl.MAX_TEXTURE_SIZE));
+        if (grow) this.dimension = Math.min(this.dimension * 2, this.largest);
         if (grow || !this.page) {
             if (this.page) gl.deleteTexture(this.page);
             this.page = texture(gl, gl.RGBA8, this.dimension, this.dimension);
@@ -84,15 +91,18 @@ export class GlyphAtlas {
     /**
      * Gives a view's glyph numbers `first` up to `end` the tiles for the keys in `words` from `start`, and sends their
      * entries in its tile `table` to the GPU. Returns false, having drawn none of them, when the page or the table
-     * can't hold them all, and then the page must start over.
+     * can't hold them all, and then the page must start over. A page that just started over draws the ones it can
+     * hold instead once growing wouldn't help, as it's as large as the GPU takes or the table is what's full.
      */
     add(first: number, end: number, words: Uint32Array, start: number, style: GlyphStyle, table: TileTable): boolean {
-        if (end > tableWidth * tableRows) return false;
+        const last = Math.min(end, tableWidth * tableRows),
+            partial = this.empty && (this.dimension === this.largest || last < end);
+        if (last < end && !partial) return false;
         const height = style.rowHeight,
             tiles: Tile[] = [],
             placed: Placed[] = [];
         // Every new glyph finds its tile before any draws, so a drawing the page can't hold costs no drawing.
-        for (let number = first, at = start; number < end; number++) {
+        for (let number = first, at = start; number < last; number++) {
             const kind = words[at]!,
                 keyEnd = at + (kind & 255 ? 3 + words[at + 2]! : 4 + Math.ceil(words[at + 3]! / 4)),
                 key = words.subarray(at, keyEnd).join();
@@ -104,12 +114,14 @@ export class GlyphAtlas {
                     this.nextY += this.shelf;
                     this.shelf = 0;
                 }
-                if (this.nextY + height > this.dimension || width > this.dimension) return false;
-                tile = [this.nextX, this.nextY, 0];
-                this.entries.set(key, tile);
-                placed.push({ tile, width, start: at, end: keyEnd });
-                this.nextX += width;
-                this.shelf = Math.max(this.shelf, height);
+                if (this.nextY + height <= this.dimension && width <= this.dimension) {
+                    tile = [this.nextX, this.nextY, 1];
+                    this.entries.set(key, tile);
+                    placed.push({ tile, width, start: at, end: keyEnd });
+                    this.nextX += width;
+                    this.shelf = Math.max(this.shelf, height);
+                } else if (partial) tile = none;
+                else return false;
             }
             tiles.push(tile);
             at = keyEnd;
@@ -126,7 +138,7 @@ export class GlyphAtlas {
             this.upload(placed.slice(from, index), words, height);
         }
         tiles.forEach((tile, index) => table.entries.set(tile, (first + index) * 4));
-        this.commit(table, first, end);
+        this.commit(table, first, last);
         return true;
     }
 
@@ -160,7 +172,7 @@ export class GlyphAtlas {
             text = placed.filter((glyph) => !(words[glyph.start]! & 255));
         if (text.length) {
             const pixels = this.context.getImageData(0, 0, width, height).data;
-            for (const glyph of text) if (colored(pixels, width, glyph.tile[0] - left, glyph.width)) glyph.tile[2] = 1;
+            for (const glyph of text) if (colored(pixels, width, glyph.tile[0] - left, glyph.width)) glyph.tile[2] = 2;
         }
         // The canvas keeps its colors premultiplied, as the shader blends them, so they upload as they are.
         const gl = this.gl;
