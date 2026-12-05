@@ -81,10 +81,10 @@ console.log(
 );
 
 // Everything a page loads to show a terminal aims to gzip to at most 166 KB, what xterm.js and the addons Thrush
-// replaces gzip to. A release ships up to 2 KB over while the page comes back under, so a build that loads more than
-// 168 KB fails. Every page loads the session's module too, whether or not it shows a session. pako, zlib written in
-// JavaScript, compresses the same bytes on every platform and every Bun, where Bun's own gzip changes with Bun's
-// version, so a Mac prints CI's number. It loads here because the install above puts it in node_modules.
+// replaces gzip to, and a build that loads more than 168 KB fails. Every page loads the session's module too, whether
+// or not it shows a session. pako, zlib written in JavaScript, compresses the same bytes on every platform and every
+// Bun, where Bun's own gzip changes with Bun's version, so a Mac prints CI's number. It loads here because the install
+// above puts it in node_modules.
 const { gzip } = await import("pako");
 const budget = 168_000;
 let gzipped = 0;
