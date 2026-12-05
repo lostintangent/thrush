@@ -15,7 +15,7 @@ Thrush is a single emulator core, written in Swift with zero dependencies, that 
 
 ## Features
 
-- **One view for Mac, iPhone and the web:** `TerminalView` handles typing, selection, copy and links, and follows the system's light and dark appearance, in SwiftUI and in the browser. On Mac and iPhone, VoiceOver reads it too.
+- **One view for Mac, iPhone and the web:** `TerminalView` handles typing, selection, copy, find and links, and follows the system's light and dark appearance, in SwiftUI and in the browser. On Mac and iPhone, VoiceOver reads it too.
 - **Made for phones:** A key row puts Esc, Ctrl, Tab and the arrows above the keyboard, and the terminal fits the rows above the keyboard, so Vim, Codex and other full-screen programs show their whole page while you type. The browser view floats the same row on a touch screen.
 - **Scrolling that follows your finger:** Swipes, trackpads and mouse wheels move through history smoothly, and full-screen programs like Vim and less scroll too.
 - **Sessions that ride out the network:** A dropped connection reconnects on its own to the same shell, and a closed session keeps its last screen readable.
@@ -45,7 +45,7 @@ TerminalView(session)
 
 The session opens `url` as you give it, with the shell's ID and grid added to its query, so your server takes the socket at whatever path and query you choose.
 
-The view fits its grid to the space it's given, draws its own padding around it, and runs under bars and the home indicator on its own, with no `.padding()` or `.ignoresSafeArea()`. Links open through SwiftUI's `openURL`, so your app decides where they go. Each argument after the session is optional.
+The view fits its grid to the space it's given, draws its own padding around it, and runs under bars and the home indicator on its own, with no `.padding()` or `.ignoresSafeArea()`. Links open through SwiftUI's `openURL`, so your app decides where they go. ⌘F finds in history, on the Mac in a bar over the terminal and on iPhone in the system's find navigator, which Find Selection in the edit menu opens too. Each argument after the session is optional.
 
 ```swift
 TerminalView(

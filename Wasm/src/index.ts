@@ -175,6 +175,18 @@ export interface TerminalViewOptions {
      * once the program removes it or resets the terminal. A program that exits can leave it in place.
      */
     onProgress?(progress: TerminalProgress | undefined): void;
+    /**
+     * Opens a link a person clicks or taps, in place of the browser opening it in a new tab. Receives the link and the
+     * click, whose button and modifiers say how it was clicked. A tap's click holds none. The browser's own menu over
+     * a link still opens it itself.
+     */
+    onLink?(url: string, event: MouseEvent): void;
+    /**
+     * Receives how many matches find has and the current match's number, counting from the newest at 1, or 0 when
+     * none is current. It hears them as the view draws after each find, and whenever output changes them, so an app's
+     * bar can read, say, "3 of 12" while the program writes. Ending find gives 0 and 0.
+     */
+    onMatches?(count: number, current: number): void;
     /** The view's colors. Without them, it follows the system's dark or light appearance with `TerminalTheme`'s. */
     theme?: TerminalTheme;
     /** A CSS font family of monospaced fonts. The system's monospaced font is the default. */
@@ -188,18 +200,6 @@ export interface TerminalViewOptions {
      * the view has focus. It does by default. Without it, the grid fits above the keyboard itself.
      */
     showsKeyRow?: boolean;
-    /**
-     * Opens a link a person clicks or taps, in place of the browser opening it in a new tab. Receives the link and the
-     * click, whose button and modifiers say how it was clicked. A tap's click holds none. The browser's own menu over
-     * a link still opens it itself.
-     */
-    onLink?(url: string, event: MouseEvent): void;
-    /**
-     * Receives how many matches find has and the current match's number, counting from the newest at 1, or 0 when
-     * none is current. It hears them as the view draws after each find, and whenever output changes them, so an app's
-     * bar can read, say, "3 of 12" while the program writes. Ending find gives 0 and 0.
-     */
-    onMatches?(count: number, current: number): void;
 }
 
 /**
