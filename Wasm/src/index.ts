@@ -549,6 +549,7 @@ export class TerminalView {
         visualViewport!.addEventListener("scroll", () => this.#placeKeys(), { signal });
         dark.addEventListener("change", () => this.#theme ?? this.#applyTheme(undefined), { signal });
         reducedMotion.addEventListener("change", () => this.#placeSpinner(), { signal });
+        hovers.addEventListener("change", () => this.#requestFrame(), { signal });
         this.#observe();
         this.#watchScale();
         this.#loadFont();
@@ -906,6 +907,7 @@ export class TerminalView {
             this.#options.blinksCursor ?? true,
             reducedMotion.matches,
             !this.#spinner,
+            !hovers.matches,
         );
         if (place) {
             const [count, current] = place.matches,

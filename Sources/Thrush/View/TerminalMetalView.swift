@@ -342,8 +342,12 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     package private(set) var viewport = Viewport(lifts: true)
     /// The terminal's move that waits for the frame drawing the rows it belongs to.
     private var pendingLift: CGFloat?
+    /// On touch, nothing but its mark shows a link is there, since a tap opens it.
+    private static let marksLinks = true
     #else
     package private(set) var viewport = Viewport()
+    /// A pointer engages a link with ⌘ held, so links show nothing at rest.
+    private static let marksLinks = false
     #endif
     /// The rows the drawing shows. Drawing and hit testing both take them with the viewport's part, so the cells
     /// under a touch are the ones drawn there.
@@ -962,7 +966,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         // The viewport lists rows and glyphs by what the renderer kept, so it starts over when the renderer did.
         if renderer.startedOver { viewport.rows.reset() }
         let drawing = viewport.draw(width: target.width, height: target.height, theme: resolvedTheme,
-                                    showsCursor: acceptsTerminalInput && cursorSpinner == nil,
+                                    marksLinks: Self.marksLinks, showsCursor: acceptsTerminalInput && cursorSpinner == nil,
                                     focused: drawsFocused, at: framePacer.frameTime,
                                     blinksCursor: blinksCursor && !prefersNonBlinkingCursor, reducesMotion: reducesMotion)
         do {

@@ -68,16 +68,20 @@ package struct RowLinks: Hashable {
     package var engaged: [Range<Int>]
     /// How the engaged link's columns show.
     package var engagedMark: LinkMark
+    /// How the row's other links show, `.none` where a pointer finds them.
+    package var restingMark: LinkMark
 
-    package init(found: [Range<Int>] = [], engaged: [Range<Int>] = [], engagedMark: LinkMark = .engaged) {
+    package init(found: [Range<Int>] = [], engaged: [Range<Int>] = [], engagedMark: LinkMark = .engaged,
+                 restingMark: LinkMark = .resting) {
         self.found = found
         self.engaged = engaged
         self.engagedMark = engagedMark
+        self.restingMark = restingMark
     }
 
     package func mark(at column: Int, inProgramLink: Bool) -> LinkMark {
         if engaged.contains(where: { $0.contains(column) }) { return engagedMark }
-        return inProgramLink || found.contains(where: { $0.contains(column) }) ? .resting : .none
+        return inProgramLink || found.contains(where: { $0.contains(column) }) ? restingMark : .none
     }
 }
 

@@ -45,6 +45,7 @@ export interface ViewExports extends Exports {
     thrush_selection_foreground(handle: number): number;
     thrush_draw(
         handle: number,
+        marksLinks: number,
         showsCursor: number,
         focused: number,
         time: number,

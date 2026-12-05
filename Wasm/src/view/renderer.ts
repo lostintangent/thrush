@@ -194,10 +194,18 @@ export class Renderer {
      * Takes the terminal's latest output and draws it at `time`, in seconds on the clock the page draws by. Unless
      * `focused`, a block cursor outlines its cell. With `blinksCursor`, a focused cursor blinks unless the program
      * chose a steady one, and unless the page `reducesMotion`, blinking text fades. Unless `showsCursor`, as while a
-     * spinner covers it, the cursor doesn't draw. Returns where the drawing sits in the terminal's lines, as the
-     * viewport's position and its latest in device pixels.
+     * spinner covers it, the cursor doesn't draw. Unless `marksLinks`, as where a pointer finds them, a link shows
+     * nothing until it's engaged. Returns where the drawing sits in the terminal's lines, as the viewport's position
+     * and its latest in device pixels.
      */
-    draw(focused = true, time = 0, blinksCursor = false, reducesMotion = false, showsCursor = true): Place | undefined {
+    draw(
+        focused = true,
+        time = 0,
+        blinksCursor = false,
+        reducesMotion = false,
+        showsCursor = true,
+        marksLinks = true,
+    ): Place | undefined {
         const core = this.core;
         // A view has nothing to draw before its first layout, and sets up nothing.
         if (!this.key) return;
@@ -215,6 +223,7 @@ export class Renderer {
         }
         const count = core.thrush_draw(
             this.handle,
+            marksLinks ? 1 : 0,
             showsCursor ? 1 : 0,
             focused ? 1 : 0,
             time,
@@ -279,7 +288,7 @@ export class Renderer {
             // over can't hold one drawing's glyphs. A page that can't grow draws what fits, so this tries a few times
             // at most.
             atlas.clear(fresh || atlas.dimension < 2048);
-            return this.draw(focused, time, blinksCursor, reducesMotion, showsCursor);
+            return this.draw(focused, time, blinksCursor, reducesMotion, showsCursor, marksLinks);
         }
 
         const { width, height } = this.canvas;

@@ -373,17 +373,19 @@ private func word(_ color: Terminal.RGB) -> UInt32 {
 
 /// Takes the terminal's latest output into the view and draws it at `time`, in seconds on the clock the browser
 /// draws by. Leaves the drawing in the output buffer as words, as `View.draw` lays them out, and returns their count,
-/// which is 0 until the view has something to show. Unless `showsCursor`, as while a spinner covers it, the cursor
-/// doesn't draw. Unless `focused`, a block cursor outlines its cell. With `blinksCursor`, a focused cursor blinks
-/// unless the program chose a steady one, and unless the view `reducesMotion`, blinking text fades.
+/// which is 0 until the view has something to show. Unless `marksLinks`, as where a pointer finds them, a link
+/// shows nothing until it's engaged. Unless `showsCursor`, as while a spinner covers it, the cursor doesn't draw.
+/// Unless `focused`, a block cursor outlines its cell. With `blinksCursor`, a focused cursor blinks unless the
+/// program chose a steady one, and unless the view `reducesMotion`, blinking text fades.
 @_expose(wasm, "thrush_draw")
-func draw(handle: Int32, showsCursor: Bool, focused: Bool, time: Double, blinksCursor: Bool,
+func draw(handle: Int32, marksLinks: Bool, showsCursor: Bool, focused: Bool, time: Double, blinksCursor: Bool,
           reducesMotion: Bool) -> Int32 {
     let index = Int(handle)
     guard views[index]?.metrics != nil else { return 0 }
     views[index]!.display(terminals[index]!.snapshot(), at: time)
-    return output.store(words: views[index]!.draw(showsCursor: showsCursor, focused: focused, at: time,
-                                                   blinksCursor: blinksCursor, reducesMotion: reducesMotion))
+    return output.store(words: views[index]!.draw(marksLinks: marksLinks, showsCursor: showsCursor, focused: focused,
+                                                   at: time, blinksCursor: blinksCursor,
+                                                   reducesMotion: reducesMotion))
 }
 
 /// How many seconds after `time` the view next changes on its own, as blinking or held synchronized output makes
@@ -560,12 +562,12 @@ private final class View {
     /// count, then each fill as 0, its x and y ranges and its alpha as a float, and each stroke as 1 and its
     /// step count, then each step as 0 to move or 1 to draw a line to x and y, or 2 for an arc's x1, y1, x2, y2
     /// and radius, all floats.
-    func draw(showsCursor: Bool, focused: Bool, at time: Double, blinksCursor: Bool,
+    func draw(marksLinks: Bool, showsCursor: Bool, focused: Bool, at time: Double, blinksCursor: Bool,
               reducesMotion: Bool) -> [UInt32] {
         guard let metrics,
-              let drawing = viewport.draw(width: width, height: height, theme: theme, showsCursor: showsCursor,
-                                          focused: focused, at: time, blinksCursor: blinksCursor,
-                                          reducesMotion: reducesMotion)
+              let drawing = viewport.draw(width: width, height: height, theme: theme, marksLinks: marksLinks,
+                                          showsCursor: showsCursor, focused: focused, at: time,
+                                          blinksCursor: blinksCursor, reducesMotion: reducesMotion)
         else { return [] }
         var words: [UInt32] = []
         words.reserveCapacity(21 + drawing.rows.count * 3)

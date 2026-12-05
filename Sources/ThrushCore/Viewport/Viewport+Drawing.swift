@@ -105,18 +105,20 @@ extension Viewport {
 
     /// The drawing of the shown rows on a canvas `width` × `height` pixels at the metrics of the last layout, with
     /// the selection, find's matches, the found and engaged links and the part, as `RowBuilder.draw` describes.
+    /// Unless `marksLinks`, as where a pointer finds them, a link shows nothing until it's engaged.
     /// While a turn holds the drawing, ``rowsAround`` more rows draw above and below them. With no content or before
     /// a layout there's no drawing and nothing blinks, so the next terminal starts its blinks over.
     package mutating func draw(width: Int, height: Int, theme: TerminalTheme,
-                               showsCursor: Bool = true, focused: Bool = true, at time: Double = 0,
-                               blinksCursor: Bool = false, reducesMotion: Bool = false) -> Drawing? {
+                               marksLinks: Bool = true, showsCursor: Bool = true, focused: Bool = true,
+                               at time: Double = 0, blinksCursor: Bool = false, reducesMotion: Bool = false) -> Drawing? {
         guard let drawn = shown(around: rowsAround), let metrics else {
             rows.stopBlinking()
             return nil
         }
         let first = top - rowsAround
         return rows.draw(drawn, width: width, height: height, metrics: metrics, theme: theme, part: part,
-                         firstRow: first, selection: selection, links: links(in: drawn, from: first), matches: matches,
+                         firstRow: first, selection: selection,
+                         links: links(in: drawn, from: first, marked: marksLinks), matches: matches,
                          currentMatch: currentMatch.map { matches[$0] }, showsCursor: showsCursor, focused: focused,
                          at: time, blinksCursor: blinksCursor, reducesMotion: reducesMotion)
     }
@@ -132,9 +134,10 @@ extension Viewport {
     }
 
     /// What each row of `drawn`, which starts at row `first` of the content, shows of the links its cells' styles
-    /// don't name: the URLs found in its text, and the engaged link's columns.
-    private mutating func links(in drawn: Terminal.Snapshot, from first: Int) -> [RowLinks] {
-        var links = Array(repeating: RowLinks(), count: drawn.rows.count)
+    /// don't name: the URLs found in its text, and the engaged link's columns. Unless `marked`, its other links
+    /// show nothing.
+    private mutating func links(in drawn: Terminal.Snapshot, from first: Int, marked: Bool) -> [RowLinks] {
+        var links = Array(repeating: RowLinks(restingMark: marked ? .resting : .none), count: drawn.rows.count)
         let found: [LinkFinder.Found]
         // The rows held around the shown ones read on from the same lines, so the shown rows' links keep
         // their numbers.

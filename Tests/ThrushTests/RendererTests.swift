@@ -700,7 +700,7 @@ func underlineStylesDrawInTheirOwnColorAndRunOnAcrossCells() async throws {
 
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func linksCarryAQuietMarkUntilEngagedOrPressed() async throws {
+func linksCarryAQuietMarkOnTouchUntilEngagedOrPressed() async throws {
     let host = try await OffscreenTerminal()
     var terminal = Terminal(size: .init(columns: 8, rows: 3))
     // A program's link, then a plain address the view found. Below them, a link the program underlines in red.
@@ -728,6 +728,13 @@ func linksCarryAQuietMarkUntilEngagedOrPressed() async throws {
     #expect(engaged.rowsPrepared == 2)
     #expect(Set(line(engaged, 0..<4)) == [ink] && Set(line(engaged, 0..<4, row: 1)) == [ink])
     #expect(line(engaged, 5..<8) == line(resting, 5..<8))
+
+    // Where a pointer finds links, only the engaged one shows, and the program's own underline still draws.
+    let held = try host.draw(snapshot, theme: .dark, links: [RowLinks(found: [5..<8], engaged: [0..<4], restingMark: .none)])
+    #expect(Set(line(held, 0..<4)) == [ink] && Set(line(held, 5..<8)) == [paper])
+    let pointer = try host.draw(snapshot, theme: .dark, links: [RowLinks(found: [5..<8], restingMark: .none),
+                                                               RowLinks(restingMark: .none)])
+    #expect(Set(line(pointer, 0..<8)) == [paper] && Set(line(pointer, 0..<4, row: 1)) == [red])
 
     let pressed = try host.draw(snapshot, theme: .dark, links: [RowLinks(found: [5..<8], engaged: [5..<8], engagedMark: .pressed)])
     let wash = pressed[Probe.edges[5] + 1, Probe.top + 2]
