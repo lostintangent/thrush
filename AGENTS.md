@@ -46,7 +46,7 @@ ThrushCore holds the parser, terminal, screen, input and replay, and the viewpor
 - Every noun earns its place. Use one word per concept across the API, code, docs and UI. Name a type with a public noun, a term [the emulator design](docs/emulator.md) defines, or a mechanism a reader already knows, such as a parser, renderer or scroll view. A new noun needs the lead's agreement.
 - Build and test from the command line. There is no checked-in Xcode project.
 - The sample app in `examples/swiftui` shows the integration the README documents, and the integration and end-to-end tests build on it. Keep it to what an app needs, with no demo polish.
-- Write plans, specs, designs and reviews as Markdown that describes Thrush as it is today. History belongs in commit messages. Never use `.brief` files. Visuals such as SVG or PNG mockups live beside the Markdown that explains them.
+- Write plans, specs, designs and reviews as Markdown. Docs are durable and concise, and describe Thrush as it is today, never as a log of what changed. History, commits and earlier numbers included, belongs in commit messages. Never use `.brief` files. Visuals such as SVG or PNG mockups live beside the Markdown that explains them.
 
 ## Naming
 
@@ -58,7 +58,7 @@ Thrush serves Mac and iPhone apps, and the iPad isn't a target. The platform fol
 
 - Work on `main` in small commits. Stage only the paths you own, because teammates share this working tree.
 - Before committing, run the build, the unit tests and the tests below for what you changed.
-- Benchmark reports stay out of the repository. Runs write them under `.build/benchmarks`, and the [benchmark pages](Benchmarks/README.md) keep the summary numbers with the commit they measured.
+- Benchmark reports stay out of the repository. Runs write them under `.build/benchmarks`, with the revision they measured. The [benchmark pages](Benchmarks/README.md) keep only today's summary numbers.
 - Dogfood a change to what a view draws, how it lays out or how it takes input before you ask for review. Run it where people will: the sample app on the Mac, the iPhone Simulator in both orientations with the keyboard up and down, or Chrome and Safari for the browser view. Do what a person would with it, such as typing, scrolling, selecting, turning the phone or opening a link, in a shell, Vim or Codex. Attach screenshots or a short recording, and say what you tried and what you couldn't check. A fix also adds the core or view unit test that would have caught its bug.
 - Commit messages use the imperative mood and end with the Copilot trailers.
 - Release notes tell a short story of what people using a Thrush app will notice: one opening sentence, the key new features, then the fixes, each in a line or two. Leave out installation, which the README covers, and testing, implementation details and anything not yet checked.
