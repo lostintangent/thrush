@@ -106,6 +106,8 @@ extension Terminal {
 
     package struct Cell: Equatable, Sendable {
         package let text: String
+        /// The columns its character covers, 1 or 2 for a wide character. The column a wide character spills into
+        /// holds a cell of width 0.
         package let width: Int
         package let style: Style
     }
