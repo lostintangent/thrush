@@ -286,9 +286,7 @@ package actor SessionActor {
             start(transport.write(.exit, in: self))
         case .report:
             // Another attachment may have told the shell otherwise, so a program that asked hears the current appearance.
-            if terminal.modes.reportAppearance, let appearance = terminal.appearance {
-                write(.input(terminal.encode(.appearance(appearance))))
-            }
+            if let appearance = terminal.appearance { write(.input(terminal.encode(.appearance(appearance)))) }
         case .wait(let milliseconds, let attachment):
             retry = Task { [weak self, sleepForRetry] in
                 do { try await sleepForRetry(.milliseconds(milliseconds)) } catch { return }
