@@ -146,7 +146,7 @@ export class Renderer {
     /** What the view draws with in the context, once it has drawn, which it gives up as it hides. */
     private gpu: ReturnType<typeof objects> | undefined;
     /** The font and scale the view draws in, which names its atlas. */
-    key = "";
+    private key = "";
     private fontNumbers: number[];
     private line = [0, 0, 0, 0];
     /** The theme's background, `0xrrggbb`. */
@@ -205,7 +205,7 @@ export class Renderer {
             // start over.
             const old = this.key;
             this.key = key;
-            free(old);
+            this.free(old);
             core.thrush_reset_rows(handle);
         }
         this.line = [floats[8]!, floats[9]!, floats[7]!, floats[10]!];
@@ -387,15 +387,15 @@ export class Renderer {
     dispose() {
         this.release();
         renderers.delete(this);
-        free(this.key);
+        this.free(this.key);
     }
-}
 
-/** Frees the atlas for `key` once no renderer draws in it. */
-function free(key: string) {
-    if ([...renderers].some((renderer) => renderer.key === key)) return;
-    context?.atlases.get(key)?.dispose();
-    context?.atlases.delete(key);
+    /** Frees the atlas for `key` once no renderer draws in it. */
+    private free(key: string) {
+        if ([...renderers].some((renderer) => renderer.key === key)) return;
+        context?.atlases.get(key)?.dispose();
+        context?.atlases.delete(key);
+    }
 }
 
 /**

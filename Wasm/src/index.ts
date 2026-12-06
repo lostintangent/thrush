@@ -4,7 +4,7 @@
 
 import { checkSize, input, output, start, type ViewExports, words } from "./wasm.ts";
 import { compiled, type Driver, drivers, Status, type TerminalSession } from "./session.ts";
-import { checkFont, css, type Font, macFont } from "./view/font.ts";
+import { checkFont, css, type Font, macFont, scratch } from "./view/font.ts";
 import { type Padding, type Place, Renderer } from "./view/renderer.ts";
 
 export { TerminalSession, type TerminalSessionOptions, type TerminalSessionStatus } from "./session.ts";
@@ -31,9 +31,8 @@ const keys = [
     ...["Escape", "Backspace", "Tab", "Insert"],
     ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`),
 ];
-const painter = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
-/** A fill that isn't a color, so `rgb` sees when the painter keeps it. */
-const unset = painter.createLinearGradient(0, 0, 0, 0);
+/** A fill that isn't a color, so `rgb` sees when the canvas keeps it. */
+const unset = scratch.createLinearGradient(0, 0, 0, 0);
 /** How brightly each of the spinner's spokes draws, from the one it turns toward back around the trail. */
 const trail = [1, 0.92, 0.82, 0.7, 0.57, 0.45, 0.34, 0.24];
 
@@ -1397,8 +1396,8 @@ export class TerminalView {
         const viewWidth = this.#pixels.width / scale;
         let width = 1;
         if (this.#composing) {
-            painter.font = css(this.#font, 1);
-            width = Math.min(viewWidth, Math.ceil(painter.measureText(textarea.value).width) + 1);
+            scratch.font = css(this.#font, 1);
+            width = Math.min(viewWidth, Math.ceil(scratch.measureText(textarea.value).width) + 1);
         }
         textarea.style.width = `${width}px`;
         textarea.style.opacity = this.#composing ? "1" : "0";
@@ -1513,11 +1512,11 @@ function builtIn(dark: number): Readonly<TerminalTheme> {
 function rgb(color: string): number {
     // A canvas resolves every kind of CSS color to sRGB, and ignores anything else, even a var() CSS.supports passes,
     // since it has no styles to resolve it. Its fill then stays `unset`.
-    painter.fillStyle = unset;
-    painter.fillStyle = color;
-    if (typeof painter.fillStyle !== "string") throw new TypeError(`${color} isn't a resolved CSS color.`);
-    painter.clearRect(0, 0, 1, 1);
-    painter.fillRect(0, 0, 1, 1);
-    const [red, green, blue] = painter.getImageData(0, 0, 1, 1).data;
+    scratch.fillStyle = unset;
+    scratch.fillStyle = color;
+    if (typeof scratch.fillStyle !== "string") throw new TypeError(`${color} isn't a resolved CSS color.`);
+    scratch.clearRect(0, 0, 1, 1);
+    scratch.fillRect(0, 0, 1, 1);
+    const [red, green, blue] = scratch.getImageData(0, 0, 1, 1).data;
     return (red! << 16) | (green! << 8) | blue!;
 }

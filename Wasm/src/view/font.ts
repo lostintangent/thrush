@@ -21,6 +21,9 @@ export function checkFont({ size, lineHeight }: Font) {
     if (!(lineHeight >= 1 && lineHeight <= 3)) throw new RangeError(`A line height is 1 to 3, not ${lineHeight}.`);
 }
 
+/** A canvas the view measures text and resolves colors on, outside the document, where text draws as on the page. */
+export const scratch = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
+
 /** The CSS font that draws text at `scale` device pixels for each CSS pixel. */
 export function css(font: Font, scale: number, bold = false, italic = false): string {
     return `${italic ? "italic " : ""}${bold ? "bold " : ""}${font.size * scale}px ${font.family}`;
@@ -39,18 +42,17 @@ export function measure(font: Font): number[] {
     // text metrics don't bound a glyph's ink, so `│` is drawn there too, on a canvas a pixel tall through its stroke,
     // and the coverage summed across that row is the stroke's width. Smoothing thickens no text that large, so that's
     // the plain coverage Core Text measures on the Mac.
-    const context = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!,
-        large = 64;
-    context.font = css(font, large);
-    const digit = context.measureText("0");
+    const large = 64;
+    scratch.font = css(font, large);
+    const digit = scratch.measureText("0");
     const width = Math.ceil(digit.width);
-    context.canvas.width = width;
-    context.font = css(font, large);
-    const xHeight = context.measureText("x").actualBoundingBoxAscent / large;
-    const ascender = context.measureText("l").actualBoundingBoxAscent / large;
-    context.fillText("│", 0, large);
+    [scratch.canvas.width, scratch.canvas.height] = [width, 1];
+    scratch.font = css(font, large);
+    const xHeight = scratch.measureText("x").actualBoundingBoxAscent / large;
+    const ascender = scratch.measureText("l").actualBoundingBoxAscent / large;
+    scratch.fillText("│", 0, large);
     let coverage = 0;
-    const row = context.getImageData(0, 0, width, 1).data;
+    const row = scratch.getImageData(0, 0, width, 1).data;
     for (let index = 3; index < row.length; index += 4) coverage += row[index]! / 255;
     const ascent = digit.fontBoundingBoxAscent / large,
         descent = digit.fontBoundingBoxDescent / large,

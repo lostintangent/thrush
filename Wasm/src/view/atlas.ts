@@ -1,5 +1,7 @@
+import { scratch } from "./font.ts";
+
 /** What a glyph's key needs from the layout to draw its tile: the CSS fonts and the row's pixels. */
-export interface GlyphStyle {
+interface GlyphStyle {
     font(bold: boolean, italic: boolean): string;
     rowHeight: number;
     baseline: number;
@@ -26,10 +28,10 @@ const tableWidth = 1024,
     tableRows = 32;
 
 /**
- * The canvas every atlas draws its new glyphs on, made as the first one does. It's outside the document, where a browser
- * smooths text as it does the page's own.
+ * The canvas every atlas draws its new glyphs on. It's outside the document, where a browser smooths text as it does the
+ * page's own.
  */
-let raster: OffscreenCanvasRenderingContext2D | undefined;
+const raster = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
 
 /** A view's tile table, the tile of each of its glyph numbers, for the shader. */
 export function tileTable(gl: WebGL2RenderingContext): WebGLTexture {
@@ -51,7 +53,6 @@ export class GlyphAtlas {
     /** How many times the page has started over, which tells a view its tiles are gone. */
     generation = 0;
     private readonly entries = new Map<string, Tile>();
-    private readonly context = (raster ??= new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!);
     private nextX = 0;
     private nextY = 0;
     private readonly largest: number;
@@ -127,7 +128,7 @@ export class GlyphAtlas {
             at = keyEnd;
         }
 
-        const canvas = this.context.canvas;
+        const canvas = raster.canvas;
         if (canvas.width < this.dimension || canvas.height < 2 * height) {
             canvas.width = Math.max(canvas.width, this.dimension);
             canvas.height = Math.max(canvas.height, 2 * height);
@@ -157,23 +158,22 @@ export class GlyphAtlas {
      * new tile at `left`, and nowhere outside its tile.
      */
     private draw({ tile, width, start, end }: Placed, left: number, words: Uint32Array, style: GlyphStyle) {
-        const context = this.context,
-            x = tile[0] - left,
+        const x = tile[0] - left,
             height = style.rowHeight;
         for (const [y, ink] of [
             [0, "#fff"],
             [height, "#000"],
         ] as const) {
-            context.save();
-            context.beginPath();
-            context.rect(x, y, width, height);
-            context.clip();
-            context.clearRect(x, y, width, height);
-            context.translate(x, y);
-            context.fillStyle = context.strokeStyle = ink;
-            if (words[start]! & 255) box(context, words, start + 3, end, style.boxStroke);
-            else text(context, words, start, style);
-            context.restore();
+            raster.save();
+            raster.beginPath();
+            raster.rect(x, y, width, height);
+            raster.clip();
+            raster.clearRect(x, y, width, height);
+            raster.translate(x, y);
+            raster.fillStyle = raster.strokeStyle = ink;
+            if (words[start]! & 255) box(raster, words, start + 3, end, style.boxStroke);
+            else text(raster, words, start, style);
+            raster.restore();
         }
     }
 
@@ -185,7 +185,7 @@ export class GlyphAtlas {
         const [left, y] = placed[0]!.tile,
             last = placed.at(-1)!,
             width = last.tile[0] + last.width - left,
-            drawn = this.context.getImageData(0, 0, width, 2 * height).data,
+            drawn = raster.getImageData(0, 0, width, 2 * height).data,
             dark = width * height * 4,
             pixels = new Uint8Array(dark);
         for (const glyph of placed) {
@@ -349,5 +349,4 @@ export function texture(gl: WebGL2RenderingContext, format: number, width: numbe
     return texture;
 }
 
-const decoder = new TextDecoder(),
-    scratch = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
+const decoder = new TextDecoder();
