@@ -20,7 +20,6 @@ final class GlyphAtlas {
         let texture: any MTLTexture
         let origin: MTLOrigin
         let width: Int
-        let height: Int
         let pixels: [UInt8]
     }
 
@@ -115,27 +114,27 @@ final class GlyphAtlas {
             guard (1...2).contains(columns) else { throw RendererFailure.invalidDimensions }
             guard width <= dimension, height <= dimension else { throw RendererFailure.invalidDimensions }
             let bitmap = try rasterize(text, bold: bold, italic: italic, width: GlyphKey.width(of: columns, in: metrics),
-                                       room: width, height: height)
-            tile = try place(bitmap.pixels, width: width, height: height, isColor: bitmap.isColor)
+                                       room: width)
+            tile = try place(bitmap.pixels, width: width, isColor: bitmap.isColor)
         case .box(let character, _):
             guard (1...dimension).contains(width), height <= dimension else { throw RendererFailure.invalidDimensions }
             let shapes = boxDrawing.shapes(character, width: width, height: height)
             let pixels = try Self.bitmap(width: width, height: height) { context in
-                draw(shapes, in: context, height: height)
+                draw(shapes, in: context)
             }
-            tile = try place(pixels, width: width, height: height, isColor: false)
+            tile = try place(pixels, width: width, isColor: false)
         }
         entries[key] = tile
         return tile
     }
 
     /// Shelve a tile on the current page, or on a new page when this one is full, and queue its upload.
-    private func place(_ pixels: [UInt8], width: Int, height: Int, isColor: Bool) throws -> GlyphTile {
+    private func place(_ pixels: [UInt8], width: Int, isColor: Bool) throws -> GlyphTile {
         if nextX + width > dimension {
             nextX = 0
-            nextY += height
+            nextY += metrics.rowHeightPixels
         }
-        if nextY + height > dimension {
+        if nextY + metrics.rowHeightPixels > dimension {
             page = try Self.makePage(device: device, dimension: dimension)
             pageGeneration &+= 1
             entries.removeAll(keepingCapacity: true)
@@ -144,7 +143,7 @@ final class GlyphAtlas {
         }
 
         let origin = MTLOrigin(x: nextX, y: nextY, z: 0)
-        uploads.append(Upload(texture: page, origin: origin, width: width, height: height, pixels: pixels))
+        uploads.append(Upload(texture: page, origin: origin, width: width, pixels: pixels))
         let tile = GlyphTile(texture: page, origin: SIMD2(Float(nextX), Float(nextY)), isColor: isColor)
         nextX += width
         uploadCount += 1
@@ -157,16 +156,16 @@ final class GlyphAtlas {
     func encodeUploads(into commandBuffer: any MTLCommandBuffer) throws {
         guard !uploads.isEmpty else { return }
         // A 256-byte pitch supports both discrete Mac GPUs and Apple GPUs.
-        let lengths = uploads.map { (($0.width * 4 + 255) / 256 * 256) * $0.height }
+        let height = metrics.rowHeightPixels, lengths = uploads.map { (($0.width * 4 + 255) / 256 * 256) * height }
         guard let staging = device.makeBuffer(length: lengths.reduce(0, +), options: .storageModeShared),
               let blit = commandBuffer.makeBlitCommandEncoder() else { throw RendererFailure.allocation }
         staging.label = "Thrush glyph upload"
         blit.label = "Upload shaped glyphs"
         var offset = 0
         for (upload, length) in zip(uploads, lengths) {
-            let pitch = length / upload.height
+            let pitch = length / height
             upload.pixels.withUnsafeBytes { bytes in
-                for row in 0..<upload.height {
+                for row in 0..<height {
                     staging.contents().advanced(by: offset + row * pitch).copyMemory(
                         from: bytes.baseAddress!.advanced(by: row * upload.width * 4),
                         byteCount: upload.width * 4
@@ -175,7 +174,7 @@ final class GlyphAtlas {
             }
             blit.copy(from: staging, sourceOffset: offset,
                       sourceBytesPerRow: pitch, sourceBytesPerImage: length,
-                      sourceSize: MTLSize(width: upload.width, height: upload.height, depth: 1),
+                      sourceSize: MTLSize(width: upload.width, height: height, depth: 1),
                       to: upload.texture, destinationSlice: 0, destinationLevel: 0,
                       destinationOrigin: upload.origin)
             offset += length
@@ -187,9 +186,9 @@ final class GlyphAtlas {
     /// Draws text on the baseline of a tile `room` pixels wide, centered in the first `width`, which its columns
     /// take. A glyph wider than its columns keeps its size while its ink fits the tile, as near their middle as the
     /// tile allows, and otherwise shrinks about the row's middle until its ink fits.
-    private func rasterize(_ text: String, bold: Bool, italic: Bool, width: Int, room: Int,
-                           height: Int) throws -> (pixels: [UInt8], isColor: Bool) {
-        let font = fonts[(bold ? 1 : 0) + (italic ? 2 : 0)]
+    private func rasterize(_ text: String, bold: Bool, italic: Bool, width: Int,
+                           room: Int) throws -> (pixels: [UInt8], isColor: Bool) {
+        let font = fonts[(bold ? 1 : 0) + (italic ? 2 : 0)], height = metrics.rowHeightPixels
         let attributes: [NSAttributedString.Key: Any] = [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
             NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true
@@ -234,8 +233,8 @@ final class GlyphAtlas {
     }
 
     /// Box-drawing shapes in white, with y running down from the cell's top.
-    private func draw(_ shapes: [BoxDrawing.Shape], in context: CGContext, height: Int) {
-        context.translateBy(x: 0, y: CGFloat(height))
+    private func draw(_ shapes: [BoxDrawing.Shape], in context: CGContext) {
+        context.translateBy(x: 0, y: CGFloat(metrics.rowHeightPixels))
         context.scaleBy(x: 1, y: -1)
         context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
         context.setStrokeColor(red: 1, green: 1, blue: 1, alpha: 1)
