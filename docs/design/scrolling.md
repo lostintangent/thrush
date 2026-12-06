@@ -103,81 +103,11 @@ The new grid's first frame and the lift that goes with it present in the same Co
 
 A turn still holds the drawing, and so does folding or unfolding the phone, which UIKit animates the same way without rotating. The old grid turns at its own scale, and the new grid commits with its frame when the turn ends, so no frame stretches text or shows the old grid in the new canvas. The turn publishes the grid it ends at, the grid that fits above the keyboard in the new canvas, as soon as the view can know it, and sends one resize. With the keyboard down, the canvas has its new size early in the turn's animation, so the turn publishes there and the round trip runs during the turn. With the keyboard up, the guide only settles near the end, as [the inset](#the-inset) explains, so the turn publishes when it ends. A turn ends at its completion or once its duration, 0.3 s, has passed, whichever comes first, because a busy keyboard process can hold the completion back for seconds. A host can also animate its own layout through the turn, frame by frame, so a canvas that filled its window passes through sizes between the two orientations, sometimes past the turn's end. Such a turn publishes once the canvas fills the window again, so the program never gets a width the canvas only passed through. UIKit can also give the keyboard its new height a moment before the turn begins, and a layout there measures the old canvas above the new keyboard, so that turn sends one resize with the same columns first and the program redraws once more. UIKit can also hide the keyboard for the turn, leaving the key row, and slide it back in once the turn ends, so the turn publishes the grid above the key row and the keyboard's return sends one resize with the same columns, as any keyboard show does. One turn can do both, so it sends at most one resize with the same columns before its new grid and one after it. The wait places the held rows, the same as for any other resize.
 
-### Full-screen programs with the keyboard up
-
-The grid fits the room above the keyboard, so a full-screen program lays out its whole page there and takes every scroll, the same as with the keyboard down.
-
-| Program | As the keyboard rises, and once it's up |
-| --- | --- |
-| Claude Code, Copilot CLI, Codex | The input box rides up with the keyboard and the footer goes under it. When the answer arrives the program redraws, so the conversation, the input box and the footer all show above the keyboard. |
-| less, top, btop, a TUI with a footer | The cursor decides. less keeps its cursor on the bottom row, so its page rises with the keyboard and its prompt stays above the key row. A program whose cursor sits higher keeps its top, and the keyboard covers its footer. Each redraws with its header at the top and its footer above the keyboard. |
-| Vim | The page stays put, or rises by whole rows when the cursor sits lower than the rows that fit. Vim redraws with its first lines, the cursor and the status line above the keyboard. |
-
-The cost is a redraw each time the keyboard rises or hides, which a shared session's other viewers see too. The keyboard never changes the columns, so its resizes never reflow history. A row below the cursor that a shorter grid can't hold is gone unless the program draws it again, as with any terminal's resize.
-
-## 3. Mapping
-
-| Scenario | In the model |
-| --- | --- |
-| Swipe, glide, trackpad, wheel or scroller, on either platform | Scroll. |
-| Letting go, or a glide ending | The scroll ends and the rule runs. On iPhone the glide's target already rests where the end leaves it. |
-| Tapping the status bar | An animated scroll to the content's top. While a program takes scrolling, nothing. |
-| Page keys, VoiceOver page, a wheel event without phases | A whole scroll by a page or by the wheel's travel. |
-| Latest | An animated scroll that ends with `scrollToLatest()`. At the latest already, or with Reduce Motion on, `scrollToLatest()` alone. |
-| Typing or pasting away from the latest, gliding or animating | `scrollToLatest()`, which ends the scroll, then send. |
-| Swipe, wheel or page in a full-screen program | Pass, because the screen fits. |
-| Shift with a wheel or swipe while a program reports the mouse | Scroll. |
-| Output at the latest, the cursor moving | The content changes, and the view stays at the latest, where the whole screen shows, so a moving cursor moves nothing. |
-| A completion list | The content changes, and the view stays at the latest, where the list shows with the rest of the screen. |
-| Output away from the latest | The content changes, and the place holds. |
-| Output while the person scrolls | The content changes, and the scroll's place holds. |
-| History reaching its cap | The content changes, and the place holds until its line is evicted. |
-| Clearing the screen | The content changes, and the view stays at the latest, the cleared screen's top. |
-| A program clearing history | The content changes and the place is gone, so the view goes to the latest. |
-| Entering or leaving a full-screen program | The other screen replaces the content, so any scroll ends and the view goes to the latest from the new screen's top. |
-| A replay | The content changes. The place holds by its text, or the view stays at the latest. |
-| The keyboard rising, hiding or changing height, a hardware keyboard, a narrow canvas, a floating keyboard, the view appearing with the keyboard up | The inset changes, and with it the grid that fits. The view sends a resize when the rows change, and the rule runs with the wait's latest. |
-| Rotation, a resize, the safe area, the text size | The canvas or the text size changes the grid that fits. The view sends a resize, and the rule runs with the wait's latest. |
-| The server's answer | The content changes to the new grid, and the rule runs. At the latest nothing moves, because the wait already put the old grid there. |
-| Switching to another session | Any scroll ends, and the content changes to a session that starts at the latest. |
-| A cancelled gesture, the view leaving its window or the window closing, the app going to the background, a turn beginning | The scroll ends. |
-| The program stopping taking scrolling during a pass | The rest of the pass goes nowhere, and the scroll ends with its gesture. |
-
-## 4. Code
+## 3. Code
 
 ### `Viewport` owns the model
 
-`Viewport` holds the nouns, and each change and each verb is one method that ends by applying the rule. It lives in ThrushCore, with no UIKit, AppKit or Metal, so every row of the mapping is a headless unit test and every platform shares the rule.
-
-```swift
-struct Viewport {                                 // Every length is in device pixels.
-    private(set) var source: Terminal.Snapshot?   // The content.
-    private(set) var inset: Int                   // The grid is the rows that fit above it.
-    private(set) var position: Int                // From the content's top.
-    var latest: Int                               // The screen's top, or where a waiting resize will put it.
-    var isAtLatest: Bool                          // The Latest button shows exactly while this is false.
-    var isOnScreen: Bool                          // The position is at or past the screen's top.
-    var lift: Int                                 // How far the position sits below the drawing at rest. Zero on Mac.
-    var offset: Int                               // The drawing: whole rows it shows above the screen.
-    var part: Int                                 // The drawing: how far into its first row it starts, above the drawing at rest.
-    var top: Int                                  // The first drawn row, in absolute rows.
-    var selection: Selection?                     // In absolute rows, so it stays on its text. The view shifts it by `top`.
-    func range(programTakesScrolling: Bool) -> ClosedRange<Int>      // Where a scroll can move the position: the content, or the screen.
-
-    mutating func reset()                         // Another terminal replaces the content. The canvas and the inset stay.
-    mutating func layout(height: Int, metrics: GridMetrics, inset: Int)   // The canvas, text size or inset changes, all at once.
-    mutating func display(_ next: Terminal.Snapshot)                  // The content changes.
-    mutating func replace(_ next: Terminal.Snapshot, keepingPreviousShell: Bool)   // A replayed terminal's content, matched by its lines' text.
-    mutating func beginScroll(toward distance: Int, programTakesScrolling: Bool)   // Picks scroll or pass, or joins the scroll in progress.
-    mutating func beginPass()                     // The momentum of a gesture that passed goes on to the program.
-    mutating func scroll(to position: Int)
-    mutating func scroll(by distance: Int)        // A whole scroll: it begins, moves and ends.
-    mutating func pass(_ distance: Int) -> Int    // Whole rows for the program. The remainder waits for the next call.
-    func resting(at position: Int) -> Int         // Where a scroll that stops there settles: the latest, when it's within half a row.
-    mutating func endScroll()                     // Does nothing when no scroll is in progress.
-    mutating func scrollToLatest()                // Typing and Latest. Ends any scroll first, then moves to the latest.
-}
-```
+[`Viewport`](../../Sources/ThrushCore/Viewport/Viewport.swift) holds the nouns, and each change and each verb is one method that ends by applying the rule. It lives in ThrushCore, with no UIKit, AppKit or Metal, so the rule is a headless unit test and every platform shares it.
 
 Each change first notes whether the view holds its place, because a scroll is in progress or the view is away from the latest. Then it applies the change, then the rule. The platforms tell `Viewport` only what changed: the content, the canvas, the inset, a scroll or a jump to the latest. Nothing outside it decides where the view goes. The view says whether the program takes scrolling from the session's input, the program's modes and Shift, and the model picks scroll or pass from the position and the scroll's direction. `pass` returns nothing once the program no longer takes scrolling.
 
