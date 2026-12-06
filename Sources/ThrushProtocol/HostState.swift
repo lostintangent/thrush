@@ -173,15 +173,10 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
     /// Forgets a shell, and closes a socket still attached. When its program `finished` by itself, the socket hears
     /// exit first, caught up so it shows the final screen. Otherwise the shell is killed last.
     private mutating func end(_ i: Int, finished: Bool = false, _ perform: (Action) -> Void) {
+        if finished, let a = shells[i].attachment, shells[i].behind { restore(i, a, perform) }
         let shell = shells.remove(at: i)
         if let a = shell.attachment {
-            if finished {
-                if shell.behind {
-                    perform(.ready(a, resumed: true))
-                    perform(.replay(a, shell.id))
-                }
-                perform(.sendExit(a))
-            }
+            if finished { perform(.sendExit(a)) }
             perform(.close(a, code: 1000))
         }
         if !finished { perform(.kill(shell.id)) }
