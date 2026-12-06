@@ -31,14 +31,9 @@ const tableWidth = 1024,
  */
 let raster: OffscreenCanvasRenderingContext2D | undefined;
 
-/** A view's tile table, the tile of each of its glyph numbers, for the shader and as it's built here. */
-export type TileTable = ReturnType<typeof tileTable>;
-
-export function tileTable(gl: WebGL2RenderingContext) {
-    return {
-        texture: texture(gl, gl.RGBA16UI, tableWidth, tableRows),
-        entries: new Uint16Array(tableWidth * tableRows * 4),
-    };
+/** A view's tile table, the tile of each of its glyph numbers, for the shader. */
+export function tileTable(gl: WebGL2RenderingContext): WebGLTexture {
+    return texture(gl, gl.RGBA16UI, tableWidth, tableRows);
 }
 
 /**
@@ -96,12 +91,12 @@ export class GlyphAtlas {
     }
 
     /**
-     * Gives a view's glyph numbers `first` up to `end` the tiles for the keys in `words` from `start`, and sends their
-     * entries in its tile `table` to the GPU. Returns false, having drawn none of them, when the page or the table
-     * can't hold them all, and then the page must start over. A page that just started over draws the ones it can
-     * hold instead once growing wouldn't help, as it's as large as the GPU takes or the table is what's full.
+     * Gives a view's glyph numbers `first` up to `end` the tiles for the keys in `words` from `start`, and sends them
+     * to its tile `table`. Returns false, having drawn none of them, when the page or the table can't hold them all,
+     * and then the page must start over. A page that just started over draws the ones it can hold instead once growing
+     * wouldn't help, as it's as large as the GPU takes or the table is what's full.
      */
-    add(first: number, end: number, words: Uint32Array, start: number, style: GlyphStyle, table: TileTable): boolean {
+    add(first: number, end: number, words: Uint32Array, start: number, style: GlyphStyle, table: WebGLTexture) {
         const last = Math.min(end, tableWidth * tableRows),
             partial = this.empty && (this.dimension === this.largest || last < end);
         if (last < end && !partial) return false;
@@ -142,8 +137,18 @@ export class GlyphAtlas {
             while (placed[index]?.tile[1] === y) this.draw(placed[index++]!, left, words, style);
             this.upload(placed.slice(from, index), height);
         }
-        tiles.forEach((tile, index) => table.entries.set(tile, (first + index) * 4));
-        this.commit(table, first, last);
+        const entries = new Uint16Array(tiles.length * 4),
+            gl = this.gl;
+        tiles.forEach((tile, index) => entries.set(tile, index * 4));
+        gl.bindTexture(gl.TEXTURE_2D, table);
+        // The entries go to the table a row at a time.
+        for (let index = 0; index < tiles.length;) {
+            const x = (first + index) % tableWidth,
+                y = Math.floor((first + index) / tableWidth),
+                count = Math.min(tiles.length - index, tableWidth - x);
+            gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, count, 1, gl.RGBA_INTEGER, gl.UNSIGNED_SHORT, entries, index * 4);
+            index += count;
+        }
         return true;
     }
 
@@ -202,27 +207,6 @@ export class GlyphAtlas {
         const gl = this.gl;
         gl.bindTexture(gl.TEXTURE_2D, this.page);
         gl.texSubImage2D(gl.TEXTURE_2D, 0, left, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-    }
-
-    /** Sends a tile table's entries for glyph numbers `first` up to `end` to the GPU. */
-    private commit(table: TileTable, first: number, end: number) {
-        if (end <= first) return;
-        const gl = this.gl,
-            top = Math.floor(first / tableWidth),
-            rows = Math.ceil(end / tableWidth) - top;
-        gl.bindTexture(gl.TEXTURE_2D, table.texture);
-        gl.texSubImage2D(
-            gl.TEXTURE_2D,
-            0,
-            0,
-            top,
-            tableWidth,
-            rows,
-            gl.RGBA_INTEGER,
-            gl.UNSIGNED_SHORT,
-            table.entries,
-            top * tableWidth * 4,
-        );
     }
 }
 

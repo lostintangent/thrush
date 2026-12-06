@@ -338,7 +338,7 @@ export class Renderer {
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, gpu.palette);
         gl.activeTexture(gl.TEXTURE2);
-        gl.bindTexture(gl.TEXTURE_2D, gpu.tiles.texture);
+        gl.bindTexture(gl.TEXTURE_2D, gpu.tiles);
         gl.uniform4fv(context.uniforms.line, this.line);
         gl.uniform1fv(context.uniforms.smoothing, atlas.smoothing);
         const drawRow = (row: Row, top: number) => {
@@ -372,7 +372,7 @@ export class Renderer {
             gl.deleteBuffer(row.buffer);
         }
         gl.deleteTexture(gpu.palette);
-        gl.deleteTexture(gpu.tiles.texture);
+        gl.deleteTexture(gpu.tiles);
         this.gpu = undefined;
         this.core.thrush_reset_rows(this.handle);
         this.canvas.width = this.canvas.height = 0;
