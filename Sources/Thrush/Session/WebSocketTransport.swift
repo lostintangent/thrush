@@ -19,8 +19,6 @@ final class WebSocketTransport: SessionActor.Transport {
     private let makeSocket: Factory
     fileprivate var socket: URLSessionWebSocketTask?
     private var attachment = 0
-    /// The socket's place among the session's attempts, which a trace reports.
-    private var number = 0
     /// Set once the session sends exit, so letting go of the socket waits for that write.
     private var exiting = false
 
@@ -37,7 +35,6 @@ final class WebSocketTransport: SessionActor.Transport {
     func connect(attachment: Int, at size: Terminal.Size, in session: isolated SessionActor) {
         session.socketAttempts += 1
         self.attachment = attachment
-        number = session.socketAttempts
         exiting = false
         let next: URLSessionWebSocketTask
         do { next = try makeSocket(size) } catch {
@@ -47,7 +44,7 @@ final class WebSocketTransport: SessionActor.Transport {
         // A replay of a thousand rows of styled history can exceed URLSession's 1 MiB default.
         next.maximumMessageSize = max(next.maximumMessageSize, 64 * 1024 * 1024)
         socket = next
-        session.frameTrace?.record("open", attachment: number)
+        session.frameTrace?.record("open", attachment: session.socketAttempts)
         next.resume()
         session.handle(.opened(attachment: attachment))
     }
@@ -55,7 +52,7 @@ final class WebSocketTransport: SessionActor.Transport {
     func disconnect(in session: isolated SessionActor) -> Task<Void, Error>? {
         guard let current = socket else { return nil }
         socket = nil
-        let number = number
+        let number = session.socketAttempts
         let cancel = { @Sendable (session: isolated SessionActor) in
             session.frameTrace?.record("cancel", attachment: number, closeCode: current.closeCode.rawValue)
             current.cancel(with: .normalClosure, reason: nil)
@@ -68,7 +65,7 @@ final class WebSocketTransport: SessionActor.Transport {
 
     func write(_ write: SessionActor.Write, in session: isolated SessionActor) -> Task<Void, Error>? {
         guard let current = socket else { return nil }
-        let attachment = attachment, number = number
+        let attachment = attachment, number = session.socketAttempts
         let message: URLSessionWebSocketTask.Message, traced: String?
         switch write {
         case .input(let bytes): (message, traced) = (.data(Data(bytes)), "input-write")
@@ -99,7 +96,7 @@ final class WebSocketTransport: SessionActor.Transport {
 
     func receive(in session: isolated SessionActor) async throws {
         guard let current = socket else { throw SessionActor.TransportError.inactiveTransport }
-        let attachment = attachment, number = number
+        let attachment = attachment, number = session.socketAttempts
         let message: URLSessionWebSocketTask.Message
         do {
             message = try await current.receive()
@@ -146,7 +143,7 @@ final class WebSocketTransport: SessionActor.Transport {
     }
 
     func hide(in session: isolated SessionActor) {
-        session.frameTrace?.record("detach", attachment: number)
+        session.frameTrace?.record("detach", attachment: session.socketAttempts)
         // The server may have handed the shell to another client without this socket hearing it yet.
         if let current = socket, current.closeCode.rawValue == 4000 {
             socket = nil

@@ -79,7 +79,7 @@ package actor SessionActor {
     var pendingReceipt: CFTimeInterval?
     /// The terminal applies every byte in the same turn that receives it.
     package private(set) var receivedBytes = 0
-    /// Includes failed opens and retries.
+    /// Includes failed opens and retries. A frame trace numbers each socket by its attempt.
     package internal(set) var socketAttempts = 0
     var frameTrace: (any WebSocketFrameTrace)?
 
