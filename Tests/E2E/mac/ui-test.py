@@ -41,7 +41,7 @@ def main():
                                   "-resultBundlePath", result], out / (args.test + ".log"), 600)
             finally:
                 if result.exists():
-                    harness.export_attachments(result, out, work, ())
+                    harness.export_attachments(result, out, work)
     print(f"{TESTS[args.test]} passed.")
 
 

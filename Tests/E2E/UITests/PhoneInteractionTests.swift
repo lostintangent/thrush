@@ -43,7 +43,6 @@ final class PhoneInteractionTests: XCTestCase {
     /// A turn with the keyboard up, there and back, keeps the prompt just above the key row and the view at the latest.
     private func turn(keeping prompt: XCUIElement) throws {
         let latest = app.buttons["terminal.latest"]
-        let start = Date.now.timeIntervalSince1970
         for landscape in [true, false] {
             CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
                                                  CFNotificationName("app.thrush.e2e.turn" as CFString), nil, nil, true)
@@ -56,7 +55,6 @@ final class PhoneInteractionTests: XCTestCase {
             try assertJustAboveKeys(prompt, "A turn with the keyboard up should keep the prompt just above the key row.")
             if landscape { try screenshot("turned-dark") }
         }
-        try finishClip("turn-dark", since: start)
     }
 
     /// Tapping the key row's modifier key arms Control for the next key, so the keyboard's C sends Ctrl-C, which the
@@ -64,7 +62,6 @@ final class PhoneInteractionTests: XCTestCase {
     private func control() throws -> XCUIElement {
         let keyboard = app.keyboards.firstMatch
         let modifier = app.buttons["terminal.modifier"]
-        let start = Date.now.timeIntervalSince1970
         modifier.tap()
         XCTAssertEqual(modifier.value as? String, "Armed")
         XCTAssertEqual(modifier.label, "Control")
@@ -73,13 +70,11 @@ final class PhoneInteractionTests: XCTestCase {
         let interrupted = app.staticTexts["thrush$ inset^C"]
         XCTAssertTrue(interrupted.waitForExistence(timeout: 6), app.debugDescription)
         XCTAssertEqual(modifier.value as? String, "Off", "The modifier should disarm once a key uses it.")
-        try finishClip("control-dark", since: start)
         return interrupted
     }
 
     /// A long press on a line selects a word from it and shows the edit menu, whose Copy copies it.
     private func select(in line: XCUIElement) throws {
-        let start = Date.now.timeIntervalSince1970
         // Outlast transient hosted-simulator stalls over UIKit's 0.5 s long-press timer.
         app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: line.frame.minX + 8, dy: line.frame.midY)).press(forDuration: 1.0)
@@ -95,7 +90,6 @@ final class PhoneInteractionTests: XCTestCase {
         XCTAssertTrue(copy.waitForExistence(timeout: 6), app.debugDescription)
         try screenshot("word-dark-menu")
         copy.tap()
-        try finishClip("select-dark", since: start)
     }
 
     /// A long press on "compile" in a log line two rows up shows the edit menu, whose Find Selection, behind its
@@ -104,7 +98,6 @@ final class PhoneInteractionTests: XCTestCase {
     private func find(above line: XCUIElement) throws {
         let rows = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '  compile '")).allElementsBoundByIndex
         let row = try XCTUnwrap(rows.last { $0.frame.maxY <= line.frame.minY - line.frame.height }, app.debugDescription)
-        let start = Date.now.timeIntervalSince1970
         // "compile" takes the row's 7th to 13th cells.
         app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: row.frame.minX + 72, dy: row.frame.midY)).press(forDuration: 1.0)
@@ -135,7 +128,6 @@ final class PhoneInteractionTests: XCTestCase {
         XCTAssertTrue(app.buttons["Esc"].waitForExistence(timeout: 10),
                       "The terminal should take back the keyboard the navigator's field had.")
         try assertKeyboard()
-        try finishClip("find-dark", since: start)
     }
 
     /// A drag down scrolls back through history and shows Latest, whose tap returns to the latest line.
@@ -143,7 +135,6 @@ final class PhoneInteractionTests: XCTestCase {
         let transcript = app.coordinate(withNormalizedOffset: .zero)
         let upper = transcript.withOffset(CGVector(dx: app.frame.midX, dy: app.frame.height * 0.19))
         let lower = transcript.withOffset(CGVector(dx: app.frame.midX, dy: app.frame.height * 0.42))
-        let start = Date.now.timeIntervalSince1970
         upper.press(forDuration: 0.08, thenDragTo: lower)
         let latest = app.buttons["terminal.latest"]
         XCTAssertTrue(latest.waitForExistence(timeout: 6))
@@ -153,7 +144,6 @@ final class PhoneInteractionTests: XCTestCase {
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: latest)
         XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 5), .completed)
         XCTAssertTrue(line.exists, "Latest should return to the latest lines.")
-        try finishClip("history-dark", since: start)
     }
 
     /// The grid's last row ends within a row of its 8-point bottom padding above the key row, whose capsule tops the
@@ -266,11 +256,6 @@ final class PhoneInteractionTests: XCTestCase {
 
     private func screenshot(_ name: String) throws {
         save(XCUIScreen.main.screenshot().pngRepresentation, name: name, type: "public.png")
-    }
-
-    private func finishClip(_ name: String, since start: TimeInterval) throws {
-        let data = try JSONEncoder().encode([start, Date.now.timeIntervalSince1970])
-        save(data, name: name, type: "public.json")
     }
 
     private func save(_ data: Data, name: String, type: String) {

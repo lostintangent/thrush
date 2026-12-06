@@ -255,7 +255,7 @@ class Spindump(Run):
                 "attachments": [dict(suggestedHumanReadableName=name, exportedFileName=f"{index}.txt", timestamp=0)
                                 for index, (name, _) in enumerate(attached)]}]))
         self.patch(harness, "run_logged", export)
-        harness.export_attachments(self.out / "links.xcresult", self.out, work, ())
+        harness.export_attachments(self.out / "links.xcresult", self.out, work)
         self.assertEqual((self.out / "testDarkLinks-spindump.txt").read_text(), "dump")
         self.assertEqual((self.out / "testDarkLinks-spindump-2.txt").read_text(), "second dump")
         self.assertEqual((self.out / "testDarkLinks-failure.mp4").read_text(), "video")

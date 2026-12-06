@@ -346,8 +346,8 @@ def configure(plan, **environment):
     plan.write_bytes(plistlib.dumps(settings))
 
 
-def export_attachments(result, out, work, clips):
-    """Saves the runner's screenshots and its clips' intervals, and returns every attachment's file and time."""
+def export_attachments(result, out, work):
+    """Saves the runner's screenshots, and returns every attachment's file and time."""
     # XCTest retains completed frames and motion intervals when a later gesture fails.
     exported = work / "attachments"
     run_logged(["xcrun", "xcresulttool", "export", "attachments", "--path", result,
@@ -370,8 +370,8 @@ def export_attachments(result, out, work, clips):
                 continue
             name, path = match[1], exported / Path(attachment["exportedFileName"]).name
             attachments[name] = path, attachment["timestamp"]
-            if path.suffix == ".png" or name in clips:
-                shutil.copyfile(path, out / (name + (".png" if path.suffix == ".png" else "-motion.json")))
+            if path.suffix == ".png":
+                shutil.copyfile(path, out / (name + ".png"))
     return attachments
 
 

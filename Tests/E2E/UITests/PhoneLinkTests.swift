@@ -20,7 +20,6 @@ import XCTest
         let guide = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'Security guide'")).firstMatch
         XCTAssertTrue(guide.waitForExistence(timeout: 15), app.debugDescription)
         try screenshot("links-dark-rest")
-        let start = Date.now.timeIntervalSince1970
         let row = guide.frame.height
 
         // A long press lifts the web link into the system context menu rather than selecting a word.
@@ -32,7 +31,6 @@ import XCTest
         try screenshot("links-dark-preview")
         copyLink.tap()
         XCTAssertTrue(copyLink.waitForNonExistence(timeout: 5))
-        try finishClip("links-dark", since: start)
 
         // A tap opens a web link through SwiftUI's openURL, which the system hands to Safari. The app reports
         // each link it hands off and the system's answer, so a Safari that never comes forward says where the
@@ -79,10 +77,6 @@ import XCTest
 
     private func screenshot(_ name: String) throws {
         save(XCUIScreen.main.screenshot().pngRepresentation, name: name, type: "public.png")
-    }
-
-    private func finishClip(_ name: String, since start: TimeInterval) throws {
-        save(try JSONEncoder().encode([start, Date.now.timeIntervalSince1970]), name: name, type: "public.json")
     }
 
     /// The simulator can fail to start or stop the app before any of Thrush runs. A launch it fails that way gets one

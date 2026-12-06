@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Record real iPhone terminal interactions from the packaged app on a disposable simulator."""
 import argparse
-import contextlib
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -23,38 +22,6 @@ from iphone import simulator
 # The appearance is a theme, which the renderer and core tests prove, so the gestures run in one.
 APPEARANCES = ("dark",)
 PICS = ("typing-{}", "turned-{}", "control-{}-armed", "word-{}-menu", "find-{}-navigator", "history-{}-latest")
-CLIPS = ("turn", "control", "select", "find", "history")
-
-
-def export_clip(name, video_start, out, work):
-    interval = out / (name + "-motion.json")
-    if not interval.exists():
-        raise ValueError(f"Missing gesture interval {interval.name}.")
-    if video_start is None:
-        raise RuntimeError("Screen recording unavailable. See recording-error.log.")
-    start, end = json.loads(interval.read_text())
-    if not 0 < end - start <= 60 or start < video_start - 1:
-        raise ValueError(f"Invalid capture interval for {name}: {start}, {end}")
-    clip = work / (name + ".mp4")
-    # A clip only cuts the recording, which stays in the output whenever a clip is missing.
-    # So a host media tool that fails to cut one is logged rather than failing the test.
-    try:
-        run_logged(["/usr/bin/avconvert", "--source", out / "appearance-switch.mov", "--output", clip,
-                    "--preset", "PresetHighestQuality", "--start", str(max(0, start - video_start - 0.25)),
-                    "--duration", str(end - start + 0.5)], out / (name + "-export.log"), 90)
-        if not clip.stat().st_size:
-            raise RuntimeError(f"avconvert wrote an empty {clip.name}.")
-    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
-        print(f"Kept appearance-switch.mov for {clip.name}: {error}", file=sys.stderr, flush=True)
-        return
-    shutil.move(clip, out / clip.name)
-
-
-def export_clips(names, video_start, out, work, attempt):
-    for name in names:
-        attempt(name + ".mp4", export_clip, name, video_start, out, work)
-    if all((out / (name + ".mp4")).is_file() for name in names):
-        (out / "appearance-switch.mov").unlink()
 
 
 def run_runner(plan, device, result, log, observe):
@@ -74,28 +41,14 @@ def run_runner(plan, device, result, log, observe):
 
 
 def run_gestures(phone, device, plan, result, out, attempt, observe):
-    """Runs the native gestures while the simulator records its screen, and returns when the recording began
-    and whether every gesture passed."""
-    # The runner timestamps just the gestures in the foreground app. Trim setup, launches
-    # and XCTest's transitions out of the simulator's recording before handing it to design.
-    # A simulator with no recording surface can still run UIKit gestures and return
-    # XCTest screenshots. Collect those even when its video encoder is unavailable.
-    recording = contextlib.ExitStack()
-    video_start = None
+    """Runs the native gestures and returns whether every gesture passed."""
     log = out / "ui-gestures.log"
     stuck = StuckWaits(phone, log, out, observe)
     try:
-        try:
-            recording.enter_context(phone.record_switch())
-            video_start = time.time()
-        except (RuntimeError, TimeoutError, subprocess.SubprocessError) as error:
-            (out / "recording-error.log").write_text(str(error) + "\n")
-        passed = attempt("native gestures", run_runner, plan, device, result, log, stuck)
+        return attempt("native gestures", run_runner, plan, device, result, log, stuck)
     finally:
         stuck.settle()
         harness.retried_in(log)
-        attempt("finalize gesture recording", recording.close)
-    return video_start, passed
 
 
 # XCTest waits up to a minute before and after each action for the app's animations to finish. The app's own
@@ -192,31 +145,27 @@ class StuckWaits:
 def collect(phone, device, endpoint, plan, out, work, attempt):
     harness.configure(plan, THRUSH_CAPTURE_ENDPOINT=endpoint)
     result = work / "interactions.xcresult"
-    video_start, _ = run_gestures(phone, device, plan, result, out, attempt, None)
+    run_gestures(phone, device, plan, result, out, attempt, None)
     gestures = out / "ui-gestures.log"
     launches = re.findall(r"The (\w+) launch's keyboard appeared after ([\d.]+) s\.",
                           gestures.read_text(errors="replace") if gestures.is_file() else "")
     if launches:
         print("Launch keyboards appeared after " + ", ".join(f"{seconds} s ({test})" for test, seconds in launches) + ".",
               flush=True)
-    names = [f"{gesture}-{appearance}" for appearance in APPEARANCES for gesture in CLIPS]
     if result.exists():
-        attempt("gesture attachments", export_attachments, result, out, work, names)
-    export_clips(names, video_start, out, work, attempt)
+        attempt("gesture attachments", export_attachments, result, out, work)
 
 
 def collect_links(phone, device, endpoint, plan, out, work, attempt):
     harness.configure(plan, THRUSH_CAPTURE_ENDPOINT=endpoint)
     result = work / "links.xcresult"
     began = time.time()
-    video_start, passed = run_gestures(phone, device, plan, result, out, attempt, None)
+    passed = run_gestures(phone, device, plan, result, out, attempt, None)
     if not passed:
         # Safari opens the links outside Thrush, so keep what the phone logged about opening them.
         attempt("link logs", simulator.keep_link_logs, device, out, began)
-    names = [f"links-{appearance}" for appearance in APPEARANCES]
     if result.exists():
-        attempt("link attachments", export_attachments, result, out, work, names)
-    export_clips(names, video_start, out, work, attempt)
+        attempt("link attachments", export_attachments, result, out, work)
 
 
 def check_images(out):

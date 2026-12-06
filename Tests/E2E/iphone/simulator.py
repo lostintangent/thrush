@@ -188,33 +188,6 @@ def keep_link_logs(device, out, since):
     keep_crash_reports(out, since)
 
 
-@contextlib.contextmanager
-def record_screen(device, movie):
-    log = movie.parent / "recording.log"
-    with log.open("w") as output:
-        process = subprocess.Popen(["xcrun", "simctl", "io", device, "recordVideo", SCREEN, "--codec=h264",
-                                    "--mask=black", "--force", str(movie)],
-                                   stdout=output, stderr=subprocess.STDOUT)
-        try:
-            def started():
-                if process.poll() is not None:
-                    raise RuntimeError("Simulator video recorder exited: " + log.read_text())
-                return "Recording started" in log.read_text()
-            harness.wait("the first real video frame", started, 35)
-            yield
-        finally:
-            if process.poll() is None:
-                process.send_signal(signal.SIGINT)
-            try:
-                process.wait(30)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
-                raise RuntimeError("Simulator did not finalize the screen recording.")
-            if process.returncode not in (0, -signal.SIGINT, 128 + signal.SIGINT) or not movie.exists() or not movie.stat().st_size:
-                raise RuntimeError("Simulator recording failed: " + log.read_text())
-
-
 def runtime():
     runtimes = json.loads(sim("list", "runtimes", "--json").stdout)["runtimes"]
     available = [r for r in runtimes if r["isAvailable"] and r["name"].startswith("iOS 27.")
@@ -533,9 +506,6 @@ class Phone:
                 except subprocess.TimeoutExpired:
                     pass
             raise RuntimeError(f"{name}: {last_error}") from error
-
-    def record_switch(self, name="appearance-switch"):
-        return record_screen(self.device, self.out / (name + ".mov"))
 
     def capture_named(self, test, options):
         keyboard = options.keyboard
