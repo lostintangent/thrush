@@ -216,7 +216,7 @@ extension Terminal {
                 setStyle(edge.style)
                 output += "界"
             } else {
-                let start = edge.width == 0 && edge.text.isEmpty ? columns - 2 : columns - 1
+                let start = row.start(before: columns)
                 let cell = row[start]
                 output += csi + "\(start + 1)G"
                 setStyle(cell.style)
@@ -251,8 +251,7 @@ extension Terminal {
         mutating func reprint(endingBefore column: Int, in row: Row, at index: Int, insert: Bool,
                               characterSet: CharacterSet) -> Bool {
             guard column > 0 else { return false }
-            var start = column - 1
-            if row[start].width == 0 && row[start].text.isEmpty && start > 0 { start -= 1 }
+            let start = row.start(before: column)
             let cell = row[start]
             guard !cell.text.isEmpty else { return false }
             output += csi + "\(index - originTop + 1);\(start + 1)H"

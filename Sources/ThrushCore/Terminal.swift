@@ -598,10 +598,9 @@ public struct Terminal: Sendable {
 
     /// The cell left of the cursor, or the wide character whose second half is there.
     private var precedingCharacter: (column: Int, cell: Cell)? {
-        var column = screen.column - 1
-        guard column >= 0 else { return nil }
+        guard screen.column > 0 else { return nil }
         let row = screen[row: screen.row]
-        if column > 0, row[column].width == 0, row[column].text.isEmpty { column -= 1 }
+        let column = row.start(before: screen.column)
         return (column, row[column])
     }
 
