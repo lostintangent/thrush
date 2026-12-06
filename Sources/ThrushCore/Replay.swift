@@ -28,6 +28,7 @@ extension Terminal {
         writer.push(modes.normalKeyboard)
         if let normal = screen.normalWhileAlternate {
             writer.draw(normal)
+            writer.position(row: normal.row, column: normal.column, in: normal)
             writer.setStyle(.init())
             writer.output += "\u{1b}[?47h"
             writer.push(modes.alternateKeyboard)
@@ -49,7 +50,7 @@ extension Terminal {
         if !followsText && buffer.column >= size.columns {
             // A control can leave the cursor at the pending wrap. Print the last character again in replace
             // mode with ASCII still active, unless a restored set is, then apply the controls.
-            let row = buffer.visible[buffer.row]
+            let row = screen[row: buffer.row]
             let printing = restoredSet ? characterSets.active : CharacterSet.ascii
             if !writer.reprint(endingBefore: size.columns, in: row, at: buffer.row, insert: false, characterSet: printing) {
                 writer.moveToPendingWrap(overBlank: row[size.columns - 1], row: buffer.row, columns: size.columns,
@@ -60,7 +61,7 @@ extension Terminal {
         if !restoredSet { writer.setCharacterSets(characterSets) }
         writer.setStyle(pen)
         if followsText {
-            writer.reprint(endingBefore: buffer.column, in: buffer.visible[buffer.row], at: buffer.row,
+            writer.reprint(endingBefore: buffer.column, in: screen[row: buffer.row], at: buffer.row,
                            insert: modes.insert, characterSet: characterSets.active)
             writer.setStyle(pen)
             // Without autowrap, a wide character that doesn't fit leaves the cursor on the last column, even
@@ -149,7 +150,7 @@ extension Terminal {
                         output += "\r\n"
                     }
                 }
-                draw(row, columns: columns)
+                draw(row)
                 // A saved cursor can have scrolled into history. Save it while its row is visible.
                 if index == min(buffer.saved.row, count + rows.count - 1) {
                     let saved = buffer.saved
@@ -178,12 +179,12 @@ extension Terminal {
                     if let blank { erase(blank, columns: columns) }
                 }
             }
-            position(row: buffer.row, column: buffer.column, in: buffer)
         }
 
-        private mutating func draw(_ row: Row, columns: Int) {
+        /// Writes the cells the row stores. The rest are blank in the default style, as the client's row already is.
+        private mutating func draw(_ row: Row) {
             var column = 0
-            while column < columns {
+            while column < row.length {
                 let cell = row[column]
                 if !cell.text.isEmpty {
                     setStyle(cell.style)
@@ -195,12 +196,12 @@ extension Terminal {
                 }
                 let start = column
                 repeat { column += 1 }
-                while column < columns && row[column].text.isEmpty && row[column].style == cell.style
+                while column < row.length && row[column].text.isEmpty && row[column].style == cell.style
                 if cell.style != .init() {
                     setStyle(cell.style)
                     output += csi + "\(column - start)X"
                 }
-                if column < columns { output += csi + "\(column + 1)G" }
+                if column < row.length { output += csi + "\(column + 1)G" }
             }
         }
 
