@@ -37,6 +37,8 @@ import ThrushCore
 
     #expect(session.title.isEmpty && session.status == .disconnected)
     try await attach(resumed: false)
+    // A newer server may send a control this client doesn't know, which it passes over.
+    try peer.send(#"{"type":"program","name":"vim"}"#, opcode: .text)
     try await output("ordinary output")
     #expect(titleChanges.count == 0 && session.status == .connected)
     try await output("\u{1b}]2;Shell title\u{7}")

@@ -185,6 +185,10 @@ export async function checkSession(browser: Browser, server: URL): Promise<Findi
         const started = shell();
         await sum(first, 6, 7);
 
+        // A newer server may send a control this page doesn't know, which it passes over.
+        sockets.get(id)!.send(JSON.stringify({ type: "program", name: "bash" }));
+        await sum(first, 5, 7);
+
         // The socket drops, and the session resumes the same shell, where typing reaches it. A spinner covers the
         // cursor while it waits, and goes once it connects.
         expect("the spinner while a dropped session resumes", await reconnect(first), ["Reconnecting", true]);

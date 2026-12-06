@@ -9,8 +9,7 @@ final class WebSocketTransport: SessionActor.Transport {
     typealias Factory = @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask
 
     private struct ServerControl: Decodable {
-        enum Kind: String, Decodable { case ready, resize, exit }
-        let type: Kind
+        let type: String
         let resumed: Bool?
         let cols: Int?
         let rows: Int?
@@ -99,14 +98,14 @@ final class WebSocketTransport: SessionActor.Transport {
             await session.respond(to: .dropped(attachment: attachment, code: current.closeCode.rawValue))
             return
         }
-        guard socket === current else { return }
-        let event = self.event(for: message, attachment: attachment, in: session)
+        guard socket === current, let event = self.event(for: message, attachment: attachment, in: session) else { return }
         // The server broke the protocol, so the session stops rather than repeat the error on another socket.
         if await session.respond(to: event) == .idle { throw SessionActor.TransportError.unexpectedMessage }
     }
 
+    /// The event a message makes, or nil for a control this client doesn't know, which a newer server may send.
     private func event(for message: URLSessionWebSocketTask.Message, attachment: Int,
-                       in session: isolated SessionActor) -> SessionState.Event {
+                       in session: isolated SessionActor) -> SessionState.Event? {
         switch message {
         case .data(let bytes):
             session.binary = bytes
@@ -114,14 +113,16 @@ final class WebSocketTransport: SessionActor.Transport {
         case .string(let json):
             guard let control = try? JSONDecoder().decode(ServerControl.self, from: Data(json.utf8)) else { break }
             switch control.type {
-            case .ready:
+            case "ready":
                 guard let resumed = control.resumed else { break }
                 return .ready(attachment: attachment, resumed: resumed)
-            case .resize:
+            case "resize":
                 guard let columns = control.cols, let rows = control.rows, columns > 0, rows > 0 else { break }
                 return .answer(attachment: attachment, .init(columns: columns, rows: rows))
-            case .exit:
+            case "exit":
                 return .exit(attachment: attachment)
+            default:
+                return nil
             }
         @unknown default: break
         }

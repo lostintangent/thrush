@@ -252,7 +252,9 @@ export class Driver {
             else if (type === "resize" && count(cols) && count(rows))
                 this.#handle(Event.answer, attachment, cols, rows);
             else if (type === "exit") this.#handle(Event.exit, attachment);
-            else this.#handle(Event.malformed, attachment);
+            // A server may add a control, and a client that doesn't know it carries on.
+            else if (typeof type !== "string" || type === "ready" || type === "resize")
+                this.#handle(Event.malformed, attachment);
         };
         socket.onclose = ({ code }) => this.#handle(Event.dropped, attachment, code);
     }
