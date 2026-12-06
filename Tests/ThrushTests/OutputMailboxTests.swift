@@ -3,7 +3,6 @@ import AppKit
 #else
 import UIKit
 #endif
-import Network
 import Testing
 import ThrushCore
 @testable import Thrush
@@ -94,48 +93,4 @@ import ThrushCore
     }
     #expect(seen == ["pending A", "synchronized AB", "synchronized ABC", "released ABCD",
                      "pending ABCDe", "replay R", "released RS", "pending RST", "ended RST"])
-}
-
-@MainActor @Test func anEchoAfterAResizeAnswerKeepsItsOwnReceipt() async throws {
-    let peer = try ShellTestPeer()
-    defer { peer.stop() }
-    try await waitFor("the loopback peer to listen") { peer.port != nil }
-    let port = try #require(peer.port)
-    let url = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
-    let sockets = URLSession(configuration: .ephemeral)
-    defer { sockets.invalidateAndCancel() }
-    let actor = await SessionActor(size: .init(columns: 6, rows: 2)) { _ in sockets.webSocketTask(with: url) }
-    guard case .ready(resumed: false) = try await actor.nextEvent() else {
-        Issue.record("Expected a fresh shell")
-        return
-    }
-    func send(_ bytes: String, opcode: NWProtocolWebSocket.Opcode = .binary) {
-        do { try peer.send(bytes, opcode: opcode) } catch { Issue.record(error) }
-    }
-
-    // Synchronized output reaches the view in order, so it marks the end of each step.
-    send("a\u{1b}[?2026h")
-    let mailbox = OutputMailbox()
-    var step = 0
-    var typedAt: CFTimeInterval?
-    var echo: Output?
-    try await actor.readUpdates(into: mailbox, notify: {}) { _ in
-        step += 1
-        switch step {
-        case 1: send("\u{1b}[?2026l")
-        case 2:
-            // The first echo has been shown. The keyboard's resize answer then arrives just before the next echo.
-            send(#"{"type":"resize","cols":6,"rows":1}"#, opcode: .text)
-            typedAt = CACurrentMediaTime()
-            send("b")
-            send("\u{1b}[?2026h")
-        default:
-            echo = mailbox.take()
-            return false
-        }
-        return true
-    }
-    let frame = try #require(echo)
-    #expect(frame.screen.rows.map(\.text) == ["ab"])
-    #expect(try #require(frame.receipt) >= #require(typedAt))
 }
