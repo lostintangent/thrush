@@ -93,99 +93,64 @@ function encodedInput(t, action, flags = 0) {
     default: throw Error('Unknown input ' + action.kind);
   }
 }
-// Verify each renderer handoff can start from a clean grid at the requested size.
-// Palette, stored cell styles, wrap flags and cursor come from the pinned emulator.
+// Verify each renderer handoff paints Prompt.swift in Vim's stock syntax colors from a clean grid at the
+// requested size. Palette, stored cell styles, wrap flags and cursor come from the pinned emulator.
 async function verifyStyledPaints(recording, events, cells, lines) {
-  for (const [file, field] of [['Prompt.swift','sourceSHA256'], ['styled.vim','vimrcSHA256']]) {
-    const bytes = await readFile(new URL('styled-vim/' + file, import.meta.url));
-    assert.equal(sha256(bytes), recording[field], file + ' differs from the captured input');
+  const source = await readFile(new URL('styled-vim/Prompt.swift', import.meta.url));
+  const vimrc = await readFile(new URL('styled-vim/styled.vim', import.meta.url));
+  assert.equal(sha256(source), recording.sourceSHA256);
+  assert.equal(sha256(vimrc), recording.vimrcSHA256);
+  const theme = recording.name.slice('vim-swift-'.length);
+  assert.deepEqual([recording.vimBackground, recording.vimFiletype, recording.vimSyntax, recording.vimColorCount],
+    [theme, 'swift', 'swift', 256]);
+  const [fg, bg, gutter, comment, keyword, binding] = {
+    dark:['#e3eaf0','#131d27',11,14,81,14], light:['#233442','#fbfdfe',130,4,5,6],
+  }[theme];
+  const palette = events.slice(0, events.findIndex(e => e.bytes) + 1).find(e => e.palette).palette;
+  assert.deepEqual([palette.foreground.toLowerCase(), palette.background.toLowerCase()], [fg, bg]);
+  const replies = Buffer.concat(events.map(e => Buffer.from(e.reply ?? '', 'base64'))).toString('latin1');
+  for (const [command, color] of [[10, fg], [11, bg]]) {
+    const rgb = [1, 3, 5].map(i => color.slice(i, i + 2).repeat(2)).join('/');
+    assert(replies.includes(`\x1b]${command};rgb:${rgb}\x1b\\`), `${theme} OSC ${command}`);
   }
-  assert.equal(recording.vimBackground, recording.name.slice('vim-swift-'.length));
-  assert.equal(recording.vimFiletype, 'swift');
-  assert.equal(recording.vimSyntax, 'swift');
-  assert.equal(recording.vimColorCount, 256);
-
-  const palette = events.find(e => e.palette).palette;
+  const numbered = source.toString().trimEnd().split('\n').map((line, index) =>
+    `${String(index + 1).padStart(2)} ${line}`.trimEnd());
+  const grids = [];
   let chunks = [];
   for (const event of events) {
-    if (event.bytes && (event.name === 'Paint Swift buffer' || event.name === 'Redraw after resize')) {
-      chunks.push(Buffer.from(event.bytes, 'base64'));
-    }
+    if (event.bytes && ['Paint Swift buffer', 'Redraw after resize'].includes(event.name)) chunks.push(Buffer.from(event.bytes, 'base64'));
     if (!event.name.startsWith('Styled Swift ')) continue;
     const expected = event.checkpoint;
+    assert.equal(expected.buffer, 'alternate');
+    grids.push([event.name, ...expected.size]);
     const clean = terminal(...expected.size);
     applyPalette(clean, palette);
     for (const chunk of chunks) await write(clean, chunk);
     const painted = pack(state(clean, event.name, 'visible', ''), {cells, lines});
     assert.deepEqual(painted.active.visible, expected.active.visible, event.name + ' independent paint');
     assert.deepEqual(painted.cursor, expected.cursor);
+    const line = row => clean.buffer.active.getLine(clean.buffer.active.baseY + row);
+    const text = Array.from({length:clean.rows}, (_, y) => line(y).translateToString(true).trimEnd());
+    assert.deepEqual(text.slice(0, numbered.length), numbered);
+    assert(text.slice(numbered.length, -2).every(line => line === '~'));
+    assert.equal(text.at(-2), ` Prompt.swift${' '.repeat(clean.cols - 18)}5:18`);
+    assert.equal(text.at(-1), '');
+    const glyphs = (row, token) => {
+      const at = text[row].indexOf(token);
+      assert.notEqual(at, -1, token);
+      return Array.from({length:token.length}, (_, index) => line(row).getCell(at + index));
+    };
+    for (const [i] of numbered.entries()) assert(glyphs(i, String(i + 1)).every(cell => cell.getFgColor() === gutter));
+    for (const [row, token, color] of [[0,'//',comment], [1,'struct',keyword], [4,'width',binding]]) {
+      assert(glyphs(row, token).every(cell => cell.isFgPalette() && cell.getFgColor() === color));
+    }
+    assert(glyphs(4,'width').every(cell => Boolean(cell.isBold()) === (theme === 'dark')));
+    assert(glyphs(clean.rows - 2,'Prompt.swift').every(cell => cell.isInverse() && cell.isBold()));
     clean.dispose();
     chunks = [];
   }
-}
-// The host palette and Vim's replies, Vim's stock syntax groups sampled by token, and the text both
-// appearances share.
-const styledText = {};
-function verifyHighlighting(theme, events, cells, lines) {
-  const [foreground, background, gutter, comment, keyword, identifier, bold] = {
-    dark: ['#e3eaf0', '#131d27', 11, 14, 81, 14, true], light: ['#233442', '#fbfdfe', 130, 4, 5, 6, false],
-  }[theme];
-  const palette = events.slice(0, events.findIndex(e => e.bytes) + 1).find(e => e.palette).palette;
-  assert.deepEqual([palette.foreground.toLowerCase(), palette.background.toLowerCase()], [foreground, background]);
-  const replies = Buffer.concat(events.map(e => Buffer.from(e.reply ?? '', 'base64'))).toString('latin1');
-  for (const [command, color] of [[10, foreground], [11, background]]) {
-    const rgb = [1, 3, 5].map(i => color.slice(i, i + 2).repeat(2)).join('/');
-    assert(replies.includes(`\x1b]${command};rgb:${rgb}\x1b\\`), `${theme} OSC ${command} reply`);
-  }
-
-  // Each cell is [text, width, style], and a row omits its trailing blank cells.
-  const color = ([, , style]) => Number(/(?:^| )fg=(\d+)/.exec(style)?.[1] ?? -1);
-  const has = ([, , style], attribute) => style.split(' ').includes(attribute);
-  const frames = {};
-  for (const {name, checkpoint} of events.filter(e => e.name.startsWith('Styled Swift '))) {
-    assert(checkpoint.buffer === 'alternate' && !frames[name], name);
-    frames[name] = checkpoint.active.visible.map(id => {
-      const [, ...stored] = lines.values[id].map(id => cells.values[id]);
-      const text = stored.map(([text, width]) => width ? text || ' ' : '').join('');
-      return {text, row: [...stored, ...Array(checkpoint.size[0] - stored.length).fill(['', 1, ''])]};
-    });
-  }
-  assert.deepEqual(Object.entries(frames).map(([name, rows]) => [name, rows[0].row.length, rows.length]),
-    [['Styled Swift buffer', 80, 24], ['Styled Swift portrait', 45, 36], ['Styled Swift above keyboard', 45, 18],
-     ['Styled Swift landscape', 71, 25]]);
-
-  const numbered = new Map(), numbers = [];
-  for (const {text, row} of frames['Styled Swift buffer']) {
-    const match = /^ *([0-9]+) (.*)$/.exec(text);
-    if (!match) continue;
-    numbers.push(Number(match[1]));
-    assert.equal(color(row[text.indexOf(match[1])]), gutter, `${theme} line number`);
-    numbered.set(match[2].trim(), {text, row});
-  }
-  assert.deepEqual(numbers, numbers.map((_, i) => i + 1), `${theme} sequential Swift line numbers`);
-  assert(numbered.has(String.raw`return "\(cwd) \(mark) "`) && numbered.has('let mark = isRoot ? "#" : "$"'));
-  for (const [source, token, expected] of [['// Format the current shell prompt.', '//', comment],
-    ['struct Prompt {', 'struct', keyword], ['let width = 24', 'width', identifier]]) {
-    const {text, row} = numbered.get(source);
-    const span = row.slice(text.indexOf(token), text.indexOf(token) + token.length);
-    assert.equal(span.map(([text]) => text).join(''), token);
-    assert(span.every(cell => color(cell) === expected), `${theme} ${token} foreground`);
-    if (token === 'width') assert(span.every(cell => has(cell, 'bold') === bold), `${theme} Swift binding weight`);
-  }
-
-  for (const rows of Object.values(frames)) {
-    const status = rows.filter(({text}) => /^ *Prompt\.swift +\d+:\d+ *$/.test(text));
-    assert.equal(status.length, 1, `${theme} Swift file status`);
-    const start = status[0].text.indexOf('Prompt.swift');
-    assert(status[0].row.slice(start, start + 'Prompt.swift'.length).every(cell => has(cell, 'inverse')), `${theme} status reverse`);
-  }
-  const glyphs = Object.values(frames).flat().flatMap(({row}) => row).filter(([text]) => text.trim());
-  assert(glyphs.some(cell => color(cell) >= 0 && color(cell) < 16), `${theme} ANSI syntax colors`);
-  assert(glyphs.some(cell => color(cell) >= 16), `${theme} extended indexed colors`);
-  assert(glyphs.some(cell => has(cell, 'bold')), `${theme} bold glyphs`);
-
-  styledText[theme] = Object.values(frames).map(rows => rows.map(({text}) => text));
-  if (styledText.dark && styledText.light) assert.deepEqual(styledText.dark, styledText.light, 'Both appearances show the same text');
+  assert.deepEqual(grids, [['Styled Swift buffer',80,24], ['Styled Swift portrait',45,36],
+    ['Styled Swift above keyboard',45,18], ['Styled Swift landscape',71,25]]);
 }
 
 async function generate(path) {
@@ -264,10 +229,7 @@ async function generate(path) {
     events.push(event);
   }
   if (name === 'shell-log') assert.equal(fullHistory.size, 0, 'Missing full-history checkpoint');
-  if (name.startsWith('vim-swift-')) {
-    await verifyStyledPaints(recording, events, cells, lines);
-    verifyHighlighting(recording.vimBackground, events, cells, lines);
-  }
+  if (name.startsWith('vim-swift-')) await verifyStyledPaints(recording, events, cells, lines);
   t.dispose();
   // The Vim resume checkpoints come from the reference like every other recording. Only its reattachment
   // frame comes from a server's serializer, which workflows/README.md records.
