@@ -371,7 +371,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     var terminal = shell(rows: 10, lines: 30)
     var viewport = phone(terminal, inset: 0)
     #expect(viewport.position == 210)
-    viewport.beginScroll(toward: -1, programTakesScrolling: false)
+    viewport.beginScroll()
     viewport.scroll(to: 150)
     for i in 30..<33 { _ = terminal.write("\r\nrow \(i)".utf8) }
     viewport.display(terminal.snapshot())
@@ -379,7 +379,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     viewport.endScroll()
     #expect(viewport.position == 150 && !viewport.isAtLatest)
 
-    viewport.beginScroll(toward: 1, programTakesScrolling: false)
+    viewport.beginScroll()
     viewport.scroll(to: 236)
     #expect(viewport.resting(at: 236) == 240 && viewport.resting(at: 234) == 234)
     viewport.endScroll()
@@ -388,8 +388,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
 
 @Test func aScrollInAFullScreenProgramPassesAtOnce() {
     var viewport = phone(agent(mouse: true))
-    #expect(viewport.range(programTakesScrolling: true) == 0...0)
-    viewport.beginScroll(toward: -25, programTakesScrolling: true)
+    viewport.beginScroll(offering: -25)
     #expect(viewport.passes)
     #expect(viewport.pass(-25) == -2)
     #expect(viewport.pass(-7) == -1)
@@ -405,7 +404,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     var viewport = phone(terminal)
     let latest = viewport.position
     viewport.scroll(by: -7)
-    viewport.beginScroll(toward: -10, programTakesScrolling: true)
+    viewport.beginScroll(offering: -10)
     #expect(!viewport.passes)
     viewport.scroll(to: latest - 17)
     viewport.endScroll()
@@ -517,7 +516,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     var terminal = shell(rows: 10, lines: 30)
     _ = terminal.write("\u{1b}[?1000h".utf8)
     var viewport = phone(terminal, inset: 0)
-    viewport.beginScroll(toward: 30, programTakesScrolling: true)
+    viewport.beginScroll(offering: 30)
     #expect(viewport.passes && viewport.pass(30) == 3)
     _ = terminal.write("\u{1b}[?1000l".utf8)
     viewport.display(terminal.snapshot())
@@ -527,14 +526,14 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     _ = terminal.write("\u{1b}[?1000h".utf8)
     viewport.display(terminal.snapshot())
     viewport.scroll(by: -120)
-    #expect(viewport.scroll(by: 40, programTakesScrolling: true) == 0)
+    #expect(viewport.scroll(by: 40, offeringToProgram: true) == 0)
     #expect(viewport.position == 130)
 }
 
 @Test func aScreenSwitchEndsTheScrollAndGoesToTheLatestFromTheNewScreensTop() {
     var terminal = shell()
     var viewport = phone(terminal)
-    viewport.beginScroll(toward: -1, programTakesScrolling: false)
+    viewport.beginScroll()
     viewport.scroll(to: 50)
     _ = terminal.write("\u{1b}[?1049h\u{1b}[H".utf8)
     for row in 0..<18 { _ = terminal.write("\u{1b}[\(row + 1);1Hturn \(row)".utf8) }
@@ -548,12 +547,12 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
 
 @Test func aScrollEndsOnce() {
     var viewport = phone(shell())
-    viewport.beginScroll(toward: -1, programTakesScrolling: false)
+    viewport.beginScroll()
     viewport.scroll(to: 100)
     viewport.endScroll()
     viewport.endScroll()
     #expect(viewport.position == 100 && !viewport.isAtLatest)
-    viewport.beginScroll(toward: -1, programTakesScrolling: false)
+    viewport.beginScroll()
     viewport.scrollToLatest()
     #expect(!viewport.isScrolling && viewport.isAtLatest)
     viewport.endScroll()
@@ -938,10 +937,10 @@ private extension Viewport {
 
 @Test func aPageScrollsHistoryOrGoesToAProgramThatTakesScrolling() {
     var viewport = phone(shell(), inset: 0, height: 210)
-    #expect(viewport.scrollPage(by: 1, programTakesScrolling: viewport.programTakesScrolling).isEmpty)
+    #expect(viewport.scrollPage(by: 1, offeringToProgram: true).isEmpty)
     #expect(viewport.isAtLatest)
     // A page is the screen's rows less one, so the line at the edge stays in view.
-    #expect(viewport.scrollPage(by: -1, programTakesScrolling: viewport.programTakesScrolling).isEmpty)
+    #expect(viewport.scrollPage(by: -1, offeringToProgram: true).isEmpty)
     #expect(viewport.shown.first == "row 20")
     viewport.scrollPage(by: 1)
     #expect(viewport.isAtLatest)
@@ -952,7 +951,7 @@ private extension Viewport {
         var terminal = agent(rows: 6, mouse: mouse)
         if mouse { _ = terminal.write("\u{1b}[?1006h".utf8) }
         var page = phone(terminal, inset: 0)
-        let steps = page.scrollPage(by: 1, programTakesScrolling: page.programTakesScrolling)
+        let steps = page.scrollPage(by: 1, offeringToProgram: true)
         let sent = steps.map { String(decoding: terminal.encode(.pointer($0)), as: UTF8.self) }
         #expect(sent == Array(repeating: mouse ? "\u{1b}[<65;11;4M" : "\u{1b}[B", count: 5))
         #expect(page.isAtLatest && page.position == 0)

@@ -193,8 +193,7 @@ func wheel(handle: Int32, distance: Int32, modifiers: Int32, x: Double, y: Doubl
     let modifiers = Terminal.Input.Modifiers(rawValue: UInt8(truncatingIfNeeded: modifiers))
     return withViewport(handle) { viewport in
         let joins = viewport.isScrolling
-        viewport.beginScroll(toward: Int(distance), programTakesScrolling: viewport.programTakesScrolling
-            && !modifiers.contains(.shift))
+        viewport.beginScroll(offering: modifiers.contains(.shift) ? nil : Int(distance))
         guard viewport.passes else {
             if !joins { viewport.endScroll() }
             return -1
@@ -473,7 +472,7 @@ func resetRows(handle: Int32) {
 /// Moves the view to `position`, beginning a scroll or joining the one in progress.
 @_expose(wasm, "thrush_scroll_to")
 func scroll(handle: Int32, to position: Int32) {
-    views[Int(handle)]?.viewport.beginScroll(toward: 0, programTakesScrolling: false)
+    views[Int(handle)]?.viewport.beginScroll()
     views[Int(handle)]?.viewport.scroll(to: Int(position))
 }
 

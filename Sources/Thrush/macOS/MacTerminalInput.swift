@@ -769,8 +769,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             }
             let began = heldBegan
             heldBegan = nil
-            let takes = metalView.viewport.programTakesScrolling && !event.modifierFlags.contains(.shift)
-            metalView.updateViewport { $0.beginScroll(toward: distance, programTakesScrolling: takes) }
+            metalView.updateViewport { $0.beginScroll(offering: event.modifierFlags.contains(.shift) ? nil : distance) }
             gesturePassed = metalView.viewport.passes && !wholeScroll
             if !metalView.viewport.passes {
                 endScroll()
@@ -798,7 +797,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         window?.makeFirstResponder(self)
         let target = metalView.viewport.latest
         guard !metalView.reducesMotion else { return metalView.updateViewport { $0.scrollToLatest() } }
-        metalView.updateViewport { $0.beginScroll(toward: target - $0.position, programTakesScrolling: false) }
+        metalView.updateViewport { $0.beginScroll() }
         rest(at: target)
     }
 
@@ -809,7 +808,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     @objc private func liveScrollBegan() {
         guard isInOpenWindow else { return }
         stopResting()
-        metalView.updateViewport { $0.beginScroll(toward: 0, programTakesScrolling: false) }
+        metalView.updateViewport { $0.beginScroll() }
     }
 
     /// A live scroll that ends within half a row of the latest carries on there, then ends at the latest as Latest

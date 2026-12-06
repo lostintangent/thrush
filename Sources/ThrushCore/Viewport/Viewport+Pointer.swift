@@ -269,10 +269,10 @@ extension Viewport {
     /// so it ends any scroll in progress first. A program that takes scrolling gets the page from the screen as the
     /// wheel steps this returns, at the screen's middle, as VoiceOver's page passes it.
     @discardableResult
-    package mutating func scrollPage(by pages: Int, programTakesScrolling: Bool = false) -> [Terminal.Input.Pointer] {
+    package mutating func scrollPage(by pages: Int, offeringToProgram: Bool = false) -> [Terminal.Input.Pointer] {
         endScroll()
         guard let size = source?.size else { return [] }
-        let rows = scroll(by: pages * max(1, size.rows - 1) * rowHeight, programTakesScrolling: programTakesScrolling)
+        let rows = scroll(by: pages * max(1, size.rows - 1) * rowHeight, offeringToProgram: offeringToProgram)
         return wheel(rows, modifiers: [], at: Cell(row: historyCount + size.rows / 2, column: size.columns / 2))
     }
 

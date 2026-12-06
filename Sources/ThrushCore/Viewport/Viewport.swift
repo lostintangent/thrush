@@ -123,13 +123,6 @@ package struct Viewport {
     @inline(never)
     private func rows(fitting height: Int) -> Int { metrics?.rows(fitting: height) ?? 1 }
 
-    /// Where a scroll can move the position: the content down to the latest, or while the program takes
-    /// scrolling the latest alone, where the whole screen shows.
-    package func range(programTakesScrolling: Bool) -> ClosedRange<Int> {
-        let latest = latest
-        return (programTakesScrolling ? latest : 0)...latest
-    }
-
     // MARK: Changes
 
     /// Another terminal replaces the content. The canvas, the inset and find's query stay. Row generations count
@@ -257,16 +250,17 @@ package struct Viewport {
 
     // MARK: Scrolls
 
-    /// Picks scroll or pass for a scroll toward `distance`, or joins the scroll in progress.
-    package mutating func beginScroll(toward distance: Int, programTakesScrolling: Bool) {
+    /// Begins a reader's scroll, or joins the one in progress. A gesture offers its first travel to the program
+    /// unless the reader holds Shift. The viewport decides whether the program takes it.
+    package mutating func beginScroll(offering distance: Int? = nil) {
         guard !isScrolling else { return }
         isScrolling = true
         // A scroll that begins in history stays on the position.
-        staysOnScreen = programTakesScrolling && isOnScreen
-        let range = range(programTakesScrolling: staysOnScreen)
-        let room = distance < 0 ? position - range.lowerBound : distance > 0 ? range.upperBound - position : .max
+        staysOnScreen = distance != nil && programTakesScrolling && isOnScreen
+        guard staysOnScreen, let distance else { return }
+        let room = distance < 0 ? position - latest : distance > 0 ? latest - position : .max
         // A pixel of room is the rounding of a native offset onto the edge.
-        passes = staysOnScreen && room <= 1
+        passes = room <= 1
     }
 
     /// Begins a scroll that goes to the program without picking, for the momentum of a gesture that passed.
@@ -277,15 +271,15 @@ package struct Viewport {
 
     package mutating func scroll(to target: Int) {
         guard isScrolling, !passes else { return }
-        position = clamp(target, to: range(programTakesScrolling: staysOnScreen))
+        position = staysOnScreen ? latest : clamp(target)
         holdRowsAround()
     }
 
     /// A whole scroll: it begins, moves and ends. Returns the rows it passes to the program.
     @discardableResult
-    package mutating func scroll(by distance: Int, programTakesScrolling: Bool = false) -> Int {
+    package mutating func scroll(by distance: Int, offeringToProgram: Bool = false) -> Int {
         let joins = isScrolling
-        beginScroll(toward: distance, programTakesScrolling: programTakesScrolling)
+        beginScroll(offering: offeringToProgram ? distance : nil)
         let rows = passes ? pass(distance) : 0
         scroll(to: position + distance)
         if !joins { endScroll() }
@@ -305,7 +299,8 @@ package struct Viewport {
 
     /// Where a scroll that stops at `target` settles: within half a row of the latest, there.
     package func resting(at target: Int) -> Int {
-        let target = clamp(target, to: range(programTakesScrolling: isScrolling && staysOnScreen))
+        if isScrolling && staysOnScreen { return latest }
+        let target = clamp(target)
         return abs(target - latest) <= rowHeight / 2 ? latest : target
     }
 
@@ -366,7 +361,7 @@ package struct Viewport {
 
     /// The rule: your place holds within the content, and otherwise the view goes to the latest.
     private mutating func settle(holdingPlace: Bool) {
-        position = holdingPlace ? clamp(position, to: range(programTakesScrolling: false)) : latest
+        position = holdingPlace ? clamp(position) : latest
         holdRowsAround()
     }
 
@@ -396,9 +391,7 @@ package struct Viewport {
         if isFirst { showMatch(older: nil) }
     }
 
-    private func clamp(_ value: Int, to range: ClosedRange<Int>) -> Int {
-        min(max(value, range.lowerBound), range.upperBound)
-    }
+    private func clamp(_ value: Int) -> Int { min(max(value, 0), latest) }
 
     /// A snapshot's logical lines, each known by its text and its neighbours' text. Resize and replay
     /// rebuild every row, so both find a line again by its text and as many of its neighbours as agree.

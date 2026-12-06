@@ -293,8 +293,8 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         let travel = pan.translation(in: self).y != 0 ? pan.translation(in: self).y : pan.velocity(in: self).y
         // A finger moving down shows older lines, toward the content's top.
         metalView.updateViewport {
-            $0.beginScroll(toward: travel > 0 ? -1 : travel < 0 ? 1 : 0,
-                           programTakesScrolling: endless && $0.programTakesScrolling && !flags.contains(.shift))
+            let direction = travel > 0 ? -1 : travel < 0 ? 1 : 0
+            $0.beginScroll(offering: endless && !flags.contains(.shift) ? direction : nil)
         }
     }
 
@@ -359,7 +359,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     /// The status bar tap goes to the content's top, unless a program takes scrolling.
     func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
         guard !endless, scrollView.contentOffset.y > 0 else { return false }
-        metalView.updateViewport { $0.beginScroll(toward: -1, programTakesScrolling: false) }
+        metalView.updateViewport { $0.beginScroll() }
         glideToLatest = nil
         animation = .top
         return true
@@ -387,7 +387,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
             metalView.updateViewport { $0.scrollToLatest() }
             return synchronize()
         }
-        metalView.updateViewport { $0.beginScroll(toward: target - $0.position, programTakesScrolling: false) }
+        metalView.updateViewport { $0.beginScroll() }
         animation = .latest
         let y = endless ? scroll.contentOffset.y + points(target - viewport.position) : points(target)
         scroll.setContentOffset(CGPoint(x: 0, y: y), animated: true)
@@ -725,7 +725,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         set { super.accessibilityElements = newValue }
     }
 
-    /// A page, toward older lines for VoiceOver's up, as `Viewport.scrollPage(by:programTakesScrolling:)` decides it.
+    /// A page, toward older lines for VoiceOver's up, as `Viewport.scrollPage(by:offeringToProgram:)` decides it.
     /// A program that takes scrolling gets it at the screen's edge, and VoiceOver reads the page once the program
     /// redraws.
     override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
@@ -733,7 +733,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         endScroll()
         let before = metalView.viewport.position
         let steps = metalView.updateViewport {
-            $0.scrollPage(by: direction == .up ? -1 : 1, programTakesScrolling: $0.programTakesScrolling)
+            $0.scrollPage(by: direction == .up ? -1 : 1, offeringToProgram: true)
         }
         if !steps.isEmpty {
             for step in steps { metalView.onInput?(.pointer(step)) }
