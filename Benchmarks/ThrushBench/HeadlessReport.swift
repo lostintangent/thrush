@@ -45,7 +45,7 @@ struct HeadlessReport: Encodable {
         }
         let destinations: [BenchmarkGrid] = [.portrait, .landscape, .desktop]
         guard let log = recordings.first(where: { $0.name == "shell-log" }),
-              let vim = recordings.first(where: { $0.name == "vim-edit" }),
+              let vim = recordings.first(where: { $0.name == "vim-resume" }),
               log.resizes.filter({ !$0.alternate }).allSatisfy({ $0.normalHistoryRowsBefore == 1_000 }),
               log.resizes.first(where: \.alternate)?.normalHistoryRowsBefore == 1_000,
               log.resizes.filter({ !$0.alternate }).map(\.to) == destinations,

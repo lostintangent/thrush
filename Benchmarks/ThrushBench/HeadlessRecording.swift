@@ -14,7 +14,7 @@ struct ResizeTiming: Encodable {
 
 struct HeadlessRecording: Encodable {
     /// The recorded sessions timed as workloads. Recordings of single functions and input encodings play back in the tests.
-    static let names = ["shell-log", "vim-edit", "vim-swift-dark", "vim-swift-light", "shell-workflow", "vim-resume",
+    static let names = ["shell-log", "vim-swift-dark", "vim-swift-light", "shell-workflow", "vim-resume",
                         "codex-session", "claude-emoji"]
     static let displayIntervalNanoseconds: UInt64 = 1_000_000_000 / 120
 

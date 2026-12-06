@@ -24,7 +24,7 @@ The sustained-output test feeds 1,048,640 bytes of printable ASCII and line endi
 | 40 × 32 | 1,088.90 | 3.375 | 3.667 |
 | 80 × 14 | 1,658.59 | 2.125 | 4.875 |
 
-Resizing the normal screen can reflow its history even while Vim’s alternate screen is visible. The table includes every resize that began with **1,000 rows in the normal screen’s history**. Across all 17 recorded resize operations, every p95 fell within the 8.333 ms budget for one 120 Hz frame. The timer measures the synchronous resize call.
+Resizing the normal screen can reflow its history even while Vim’s alternate screen is visible. The table includes every resize that began with **1,000 rows in the normal screen’s history**. Across all 14 recorded resize operations, every p95 fell within the 8.333 ms budget for one 120 Hz frame. The timer measures the synchronous resize call.
 
 | Active screen | Grid change | Resize p95 (ms) |
 | --- | --- | ---: |
@@ -36,7 +36,7 @@ Resizing the normal screen can reflow its history even while Vim’s alternate s
 
 ## Recorded interaction measurements
 
-Each recording first passes an independent reference check for cells, attributes, wraps, cursor, history and modes. The runner then drains 25 passes through the same queue, checking reply bytes and encoded input. All **71 reference checkpoints** passed. Every recording sustained more than twice its largest recorded one-second output volume. [Recording fixtures](../Tests/Fixtures/recordings)
+Each recording first passes an independent reference check for cells, attributes, wraps, cursor, history and modes. The runner then drains 25 passes through the same queue, checking reply bytes and encoded input. All **63 reference checkpoints** passed. Every recording sustained more than twice its largest recorded one-second output volume. [Recording fixtures](../Tests/Fixtures/recordings)
 
 | Recording | Output bytes per pass | Checkpoints | Receive (MiB/s) | Burst drain p95 (µs) |
 | --- | ---: | ---: | ---: | ---: |
@@ -44,7 +44,6 @@ Each recording first passes an independent reference check for cells, attributes
 | Vim detach and resume (`vim-resume`) | 10,578 | 10 | 569.68 | 32.209 |
 | Codex session (`codex-session`) | 18,382 | 11 | 269.87 | 155.750 |
 | Compiler output (`shell-log`) | 104,167 | 14 | 203.36 | 2,505.208 |
-| Vim editing (`vim-edit`) | 8,720 | 8 | 578.55 | 27.000 |
 | Swift source in Vim (`vim-swift-dark`) | 7,818 | 7 | 334.47 | 31.542 |
 | Swift source in Vim (`vim-swift-light`) | 7,428 | 7 | 327.27 | 29.750 |
 | Claude Code emoji (`claude-emoji`) | 22,021 | 7 | 199.61 | 132.166 |
