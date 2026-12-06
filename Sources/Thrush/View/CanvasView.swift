@@ -20,8 +20,8 @@ typealias PlatformView = UIView
     // lift moves past the padding are cut there.
     private let clip = UIView()
     private var clipTop: NSLayoutConstraint!
-    private var gridConstraints: [NSLayoutConstraint] = []
-    private var holdConstraints: [NSLayoutConstraint] = []
+    private var gridBottom: NSLayoutConstraint!
+    private var heldHeight: NSLayoutConstraint!
     /// Where the terminal rests: inside the safe area at the sides and top, and down to the canvas's bottom, so
     /// lines run on into the home indicator's strip. The keyboard covers its bottom, and the grid is the rows that
     /// fit above it.
@@ -90,12 +90,12 @@ typealias PlatformView = UIView
         addSubview(history)
         for view in [clip, metalView, history] { view.translatesAutoresizingMaskIntoConstraints = false }
         clipTop = clip.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor)
-        gridConstraints = [
-            metalView.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
-            metalView.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ]
-        NSLayoutConstraint.activate(gridConstraints + [
+        gridBottom = metalView.bottomAnchor.constraint(equalTo: bottomAnchor)
+        heldHeight = metalView.heightAnchor.constraint(equalToConstant: 0)
+        NSLayoutConstraint.activate([
             clipTop,
+            gridBottom,
+            metalView.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
             clip.bottomAnchor.constraint(equalTo: bottomAnchor),
             clip.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
             clip.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
@@ -218,19 +218,17 @@ typealias PlatformView = UIView
     // Keeps the drawable at its native height while a turn changes the canvas around it, until the terminal
     // draws the new grid.
     func beginHold() {
-        guard holdConstraints.isEmpty else { return }
+        guard !heldHeight.isActive else { return }
         metalView.holdsGridGeometry = true
-        let top = metalView.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor)
-        holdConstraints = [metalView.heightAnchor.constraint(equalToConstant: metalView.bounds.height), top]
-        NSLayoutConstraint.deactivate(gridConstraints)
-        NSLayoutConstraint.activate(holdConstraints)
+        heldHeight.constant = metalView.bounds.height
+        gridBottom.isActive = false
+        heldHeight.isActive = true
     }
 
     func endHold() {
-        guard !holdConstraints.isEmpty else { return }
-        NSLayoutConstraint.deactivate(holdConstraints)
-        holdConstraints.removeAll()
-        NSLayoutConstraint.activate(gridConstraints)
+        guard heldHeight.isActive else { return }
+        heldHeight.isActive = false
+        gridBottom.isActive = true
         layoutIfNeeded()
         metalView.holdsGridGeometry = false
     }

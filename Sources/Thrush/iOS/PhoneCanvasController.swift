@@ -9,9 +9,9 @@ import UIKit
     private var fillsWindow = false
     /// Whether the turn has ended and its grid waits for the canvas to fill its window.
     private var waitsForCanvas = false
-    /// Ends the turn once its duration has passed, or stops waiting for the canvas frameWait after its completion.
-    private var endTask: Task<Void, Never>?
-    private var releaseTask: Task<Void, Never>?
+    /// The turn's next deadline: its duration, then frameWait for the canvas to fill its window, then frameWait for
+    /// a frame at the new grid.
+    private var deadline: Task<Void, Never>?
 
     init(_ canvas: CanvasView) {
         self.canvas = canvas
@@ -30,20 +30,12 @@ import UIKit
         return scheme == .dark ? .lightContent : .darkContent
     }
 
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        canvas.metalView.onHeldGridReady = { [weak self] in
-            // A frame that arrives while the turn moves waits for its end, where finishHold finds it.
-            if self?.releaseTask != nil { self?.releaseHold() }
-        }
-    }
-
     /// Rotating turns the canvas, and folding or unfolding a phone resizes it in a turn that doesn't rotate.
     override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
         if !coordinator.targetTransform.isIdentity || size != view.bounds.size, canvas.metalView.gridSize != nil {
-            releaseTask?.cancel()
-            releaseTask = nil
-            endTask?.cancel()
+            deadline?.cancel()
+            // A frame that arrives while the turn moves waits for its end, where finishHold finds it.
+            canvas.metalView.onHeldGridReady = nil
             waitsForCanvas = false
             turn = coordinator
             fillsWindow = view.bounds.size == view.window?.bounds.size
@@ -51,6 +43,13 @@ import UIKit
             canvas.beginHold()
             // The keyboard lays out again for the new size during the turn, so with it up the grid waits for the end.
             let keyboardDown = canvas.metalView.viewport.inset == 0
+            // Set before the completion registers, since UIKit may call it at once.
+            let duration = coordinator.transitionDuration
+            deadline = Task { [weak self, weak coordinator] in
+                do { try await Task.sleep(for: .seconds(duration)) } catch { return }
+                guard let self, let coordinator, turn === coordinator else { return }
+                endTurn(completed: false)
+            }
             let registered = coordinator.animate { [weak self, weak coordinator] _ in
                 // UIKit has laid out the destination, so the program answers while the turn moves.
                 guard let self, let coordinator, turn === coordinator, keyboardDown, canvasLanded else { return }
@@ -61,16 +60,7 @@ import UIKit
                 guard let self, let coordinator, turn === coordinator else { return }
                 endTurn(completed: true)
             }
-            if registered {
-                let duration = coordinator.transitionDuration
-                endTask = Task { [weak self, weak coordinator] in
-                    do { try await Task.sleep(for: .seconds(duration)) } catch { return }
-                    guard let self, let coordinator, turn === coordinator else { return }
-                    endTurn(completed: false)
-                }
-            } else {
-                finishHold()
-            }
+            if !registered { finishHold() }
         }
         super.viewWillTransition(to: size, with: coordinator)
     }
@@ -79,12 +69,11 @@ import UIKit
     /// the keyboard's process is busy. A canvas still between sizes then waits to fill its window, for at most
     /// frameWait after the completion, as when a host lays it out beside a sidebar.
     private func endTurn(completed: Bool) {
-        endTask?.cancel()
-        endTask = nil
+        deadline?.cancel()
         guard !canvasLanded else { return finishHold() }
         waitsForCanvas = true
         guard completed else { return }
-        endTask = Task { [weak self] in
+        deadline = Task { [weak self] in
             do { try await Task.sleep(for: Self.frameWait) } catch { return }
             self?.finishHold()
         }
@@ -104,13 +93,12 @@ import UIKit
     func finishHold() {
         turn = nil
         waitsForCanvas = false
-        endTask?.cancel()
-        endTask = nil
         canvas.layoutIfNeeded()
         canvas.layoutViewport()
         // Armed before the grid goes out, so a frame that answers at once ends the hold.
-        releaseTask?.cancel()
-        releaseTask = Task { [weak self] in
+        canvas.metalView.onHeldGridReady = { [weak self] in self?.releaseHold() }
+        deadline?.cancel()
+        deadline = Task { [weak self] in
             do { try await Task.sleep(for: Self.frameWait) } catch { return }
             self?.releaseHold()
         }
@@ -123,10 +111,8 @@ import UIKit
 
     /// Ends any hold now, as when SwiftUI removes the terminal view.
     func releaseHold() {
-        releaseTask?.cancel()
-        releaseTask = nil
-        endTask?.cancel()
-        endTask = nil
+        deadline?.cancel()
+        canvas.metalView.onHeldGridReady = nil
         turn = nil
         waitsForCanvas = false
         canvas.endHold()

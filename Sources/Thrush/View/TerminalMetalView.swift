@@ -661,10 +661,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     func publishHeldGrid(for viewport: CGSize) -> Bool {
         guard holdsGridGeometry, let metrics, snapshot != nil, viewport.width > 0, viewport.height > 0 else { return false }
         let next = metrics.size(in: viewport, inset: canvasLayout?.inset ?? 0)
-        if next != gridSize {
-            gridSize = next
-            onGridSizeChange?(next)
-        }
+        publishGrid(next)
         // Measured after publishing, so a frame that answers at once counts.
         heldGrid = (waitingFrame?.output.screen ?? snapshot)?.size != next ? next : nil
         return heldGrid != nil
