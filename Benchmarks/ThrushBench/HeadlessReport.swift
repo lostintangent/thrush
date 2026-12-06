@@ -29,6 +29,7 @@ struct HeadlessReport: Encodable {
     let referenceIntervalNanoseconds = HeadlessRecording.displayIntervalNanoseconds
     let environment: Environment
     let bulk: [BulkText]
+    let largeCopy: LargeCopy
     let recordings: [HeadlessRecording]
     let shellTransitions: ShellTransitions
     let replays: [ReplayTiming]
@@ -40,6 +41,7 @@ struct HeadlessReport: Encodable {
     init(environment: Environment) throws {
         self.environment = environment
         bulk = try BulkText.measure()
+        largeCopy = try LargeCopy.measure()
         recordings = try HeadlessRecording.names.map { name in
             try HeadlessRecording.measure(Recording.load(named: name), named: name)
         }
@@ -76,6 +78,10 @@ struct HeadlessReport: Encodable {
             print(prefix + String(format: "%13.2f %14.3f", sample.receiveMiBPerSecond,
                                   Double(sample.chunkTime.p95Nanoseconds) / 1e3))
         }
+        print(columns("OSC 52 copy, read", largeCopy.grid)
+              + String(format: "%13.2f %14.3f", largeCopy.receiveMiBPerSecond,
+                       Double(largeCopy.chunkTime.p95Nanoseconds) / 1e3)
+              + (largeCopy.instructions.map { String(format: "   %llu instructions", $0) } ?? ""))
         for recording in recordings {
             let prefix = columns(recording.name, recording.initialGrid)
             print(prefix + String(format: "%13.2f %14.3f %19d %14.2f %14d %14.3f", recording.receiveMiBPerSecond,

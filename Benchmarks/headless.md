@@ -121,9 +121,17 @@ A screen reader moves through the rows on the canvas as one text, and the viewpo
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | Linked log | 200 × 60 | 30 | 10,262 | 313.667 | 2,668.625 | 4,988,693 |
 
+## Receiving a large copy
+
+A program can copy up to 10 MB to the clipboard with OSC 52, and the session hands the view a copy of the terminal after each read while the rest still arrives. The runner writes a 10,000,004-byte OSC 52 copy, 7,499,997 bytes of text as base64, to an 80 × 24 terminal in 4 KiB chunks. After each chunk it takes a reader's copy and holds it in a mailbox until the next replaces it, as the view's `OutputMailbox` does. The text must reach the app whole. A reader's copy that shared the payload still arriving would have each write copy all of it, so a pass would grow with the square of the copy's size. The table gives the receive rate over the writes and copies, p50 and p95 for one chunk over five passes after one warmup, and the fewest instructions one pass retired. Decoding the base64 once the copy ends takes most of each pass. These ran on the Mac above with a one-minute load near 165, so the times are rough, and the instructions aren't.
+
+| Copy | Grid | Receive (MiB/s) | Chunk p50 (µs) | Chunk p95 (µs) | Instructions |
+| --- | --- | ---: | ---: | ---: | ---: |
+| OSC 52, 10,000,004 bytes | 80 × 24 | 418.92 | 0.625 | 0.833 | 325,227,743 |
+
 ## Run the benchmark
 
-From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection didn't change, or find misses a match a copy holds or its matches after output differ from a new viewport's, or the log's accessible text doesn't read as a copy of it does.
+From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection didn't change, or find misses a match a copy holds or its matches after output differ from a new viewport's, or the log's accessible text doesn't read as a copy of it does, or the OSC 52 copy doesn't reach the app whole.
 
 To record a result, build the Release executable once and collect five consecutive runs.
 
