@@ -79,7 +79,7 @@ Every motion is interruptible, keeps up with the pointer, and becomes a cross-fa
 - Font family and size, with SF Mono by default and the symbols prompts use, such as Powerline and Nerd Font icons, drawn without installing anything. ⌘+, ⌘− and ⌘0 zoom.
 - Themes: Thrush's light and dark, which follow the system, and a gallery of others with a live preview.
 - Option as Meta, for either Option key or both.
-- History of 10,000 rows by default, settable up to 100,000, with instant find.
+- History of 10,000 rows, the most a resize reflows within one frame in every engine the core runs in, with instant find. A larger limit waits until reflow is cheaper.
 - Shell integration for zsh, bash and fish, set up automatically:
   - New tabs and splits open in the current folder.
   - ⌘↑ and ⌘↓ jump between prompts.
