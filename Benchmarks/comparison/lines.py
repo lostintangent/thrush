@@ -31,11 +31,11 @@ ADDONS = ["fit/src/FitAddon", "unicode11/src/Unicode11Addon", "webgl/src/WebglAd
 # Each of Thrush's layers, as globs from the root.
 THRUSH = {
     "Core": ["Sources/ThrushCore/**/*.swift"],
-    "Browser view": ["Wasm/src/index.ts", "Wasm/src/wasm.ts", "Wasm/src/view/*.ts", "Wasm/Sources/ThrushWasmView/*.swift"],
+    "Browser view": ["Wasm/src/index.ts", "Wasm/src/wasm.ts", "Wasm/src/view/*.ts", "Wasm/Sources/ThrushWasmView/Exports.swift", "Wasm/Sources/ThrushWasmView/main.swift"],
     "Metal renderer": ["Sources/Thrush/Renderer/*.swift"],
     "Mac and iPhone views": ["Sources/Thrush/*.swift", "Sources/Thrush/View/*.swift", "Sources/Thrush/macOS/*.swift",
                              "Sources/Thrush/iOS/*.swift"],
-    "Session": ["Sources/Thrush/Session/*.swift", "Wasm/src/session.ts", "Wasm/Sources/ThrushWasmSession/*.swift"],
+    "Session": ["Sources/Thrush/Session/*.swift", "Wasm/src/session.ts", "Wasm/Sources/ThrushWasmView/Session.swift"],
     "Protocol": ["Sources/ThrushProtocol/*.swift"],
     "Server": ["Sources/ThrushServer/*.swift", "Wasm/src/core.ts", "Wasm/src/host.ts", "Wasm/src/module.d.ts",
                "Wasm/Sources/ThrushWasmHost/*.swift"],

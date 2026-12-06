@@ -21,6 +21,9 @@ export interface CoreExports extends Exports {
 
 /** The exports of thrush.wasm, the module `thrush` loads for a browser's views. */
 export interface ViewExports extends Exports {
+    session_new(): number;
+    session_dispose(handle: number): void;
+    session_handle(handle: number, event: number, x: number, y: number, z: number): void;
     thrush_layout(
         handle: number,
         width: number,

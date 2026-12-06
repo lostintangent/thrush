@@ -16,15 +16,14 @@ if (!/Swift version 6\.4\.2 /.test(await $`${swift} --version 2>&1`.nothrow().te
 }
 
 // Two modules compile the same exports. thrush.wasm has the view's, and the module thrush/core carries has replay.
-// Two more hold the protocol's two ends, each driven in its own instance: session.wasm for a TerminalSession and the
-// host module thrush/core carries for a TerminalHost. simd128 lets LLVM vectorize the core's loops, such as writing a
-// run of ASCII into a row and moving cells when the screen scrolls, which speeds the core up by as much as 1.6×.
+// The view also runs each session's state, and thrush/core carries a separate module for its first host. simd128
+// lets LLVM vectorize the core's loops, such as writing a run of ASCII into a row and moving cells when the screen
+// scrolls, which speeds the core up by as much as 1.6×.
 // Without incremental LLVM codegen, the compiler zeroes the hash of each object file it keeps in a .swift_modhash
 // section, and wasm-opt drops the zeroes.
 const products = {
     ThrushWasmView: "out/package/thrush.wasm",
     ThrushWasmCore: "out/core.wasm",
-    ThrushWasmSession: "out/package/session.wasm",
     ThrushWasmHost: "out/host.wasm",
 };
 for (const product of Object.keys(products)) {
@@ -75,20 +74,19 @@ await $`tar -czf out/thrush-wasm.tgz -C out package`;
 const size = (path: string) => Bun.file(path).size;
 console.log(
     `thrush ${version}: view module ${size("out/package/thrush.wasm")} bytes,`,
-    `core module ${size("out/core.wasm")} bytes, session module ${size("out/package/session.wasm")} bytes,`,
+    `core module ${size("out/core.wasm")} bytes,`,
     `host module ${size("out/host.wasm")} bytes,`,
     `package ${size("out/thrush-wasm.tgz")} bytes`,
 );
 
 // Everything a page loads to show a terminal aims to gzip to at most 166 KB, what xterm.js and the addons Thrush
-// replaces gzip to, and a build that loads more than 168 KB fails. Every page loads the session's module too, whether
-// or not it shows a session. pako, zlib written in JavaScript, compresses the same bytes on every platform and every
-// Bun, where Bun's own gzip changes with Bun's version, so a Mac prints CI's number. It loads here because the install
-// above puts it in node_modules.
+// replaces gzip to, and a build that loads more than 168 KB fails. pako, zlib written in JavaScript, compresses the
+// same bytes on every platform and every Bun, where Bun's own gzip changes with Bun's version, so a Mac prints CI's
+// number. It loads here because the install above puts it in node_modules.
 const { gzip } = await import("pako");
 const budget = 168_000;
 let gzipped = 0;
-for (const file of ["thrush.wasm", "index.js", "session.wasm"]) {
+for (const file of ["thrush.wasm", "index.js"]) {
     gzipped += gzip(await Bun.file(`out/package/${file}`).bytes(), { level: 9 }).length;
 }
 if (gzipped > budget) {

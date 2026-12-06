@@ -1,7 +1,12 @@
 // The browser's end of the terminal protocol, which docs/protocol.md describes. A TerminalSession connects the view
 // that shows it to a shell on a protocol server, with a WebSocket for each attachment. The protocol's SessionState
-// decides what happens, the same state a native session drives, in an instance of session.wasm. The driver here
+// decides what happens, the same state a native session drives, in the view's module. The driver here
 // hands it each event and performs the actions it returns with the socket, a timer and the view's terminal.
+
+import { actions, startView } from "./view/module.ts";
+
+export const core = startView(await WebAssembly.compileStreaming(fetch(new URL("./thrush.wasm", import.meta.url))));
+const sessions = new FinalizationRegistry((handle: number) => core.session_dispose(handle));
 
 /** Whether a session can reach its shell. */
 export type TerminalSessionStatus = "disconnected" | "full" | "connected" | "closed";
@@ -68,12 +73,6 @@ export interface View {
 /** Encodes what a person typed again, under the modes the program set by now. */
 type Encode = () => Uint8Array<ArrayBuffer> | undefined;
 
-/** What session.wasm exports. Wasm/Sources/ThrushWasmSession/Exports.swift numbers its events and actions. */
-interface State {
-    _initialize(): void;
-    handle(event: number, x: number, y: number, z: number): void;
-}
-
 const enum Event {
     show,
     hide,
@@ -102,13 +101,6 @@ export const enum Status {
     closed,
 }
 
-/** The module each session's state runs in, compiled as the page loads, so a session's state exists as it's made. */
-let module: WebAssembly.Module;
-/** Settles once session.wasm compiles. The view's module fetches thrush.wasm meanwhile, and awaits both. */
-export const compiled = WebAssembly.compileStreaming(fetch(new URL("./session.wasm", import.meta.url))).then(
-    (result) => void (module = result),
-);
-
 /** Each session's driver, which the view that shows it reaches it through. */
 export const drivers = new WeakMap<TerminalSession, Driver>();
 
@@ -121,11 +113,11 @@ export class Driver {
     readonly #socketURL: (columns: number, rows: number) => string;
     readonly #hasID: boolean;
     readonly #onStatus: TerminalSessionOptions["onStatus"];
-    readonly #state: State;
+    /** This session's state in the view's module. */
+    readonly #state: number;
     /** Events and the bytes they carry, in order, until the state is free to take them. */
     readonly #events: [Event, number, number, number, Uint8Array<ArrayBuffer>?, Encode?][] = [];
     #handling = false;
-    readonly #actions: number[][] = [];
     /** Typed input that waits for a shell. */
     #held: Encode[] = [];
     #socket: WebSocket | undefined;
@@ -148,9 +140,8 @@ export class Driver {
         };
         this.#hasID = id !== undefined;
         this.#onStatus = onStatus;
-        const perform = (action: number, x: number, y: number, z: number) => this.#actions.push([action, x, y, z]);
-        this.#state = new WebAssembly.Instance(module, { thrush: { perform } }).exports as unknown as State;
-        this.#state._initialize();
+        this.#state = core.session_new();
+        sessions.register(this, this.#state);
     }
 
     /** Shows the session in its view at the grid that fits, which opens it there. */
@@ -198,8 +189,8 @@ export class Driver {
         try {
             for (let next; (next = this.#events.shift());) {
                 const [event, x, y, z, bytes, encode] = next;
-                this.#state.handle(event, x, y, z);
-                for (const action of this.#actions.splice(0)) this.#perform(action, bytes, encode);
+                core.session_handle(this.#state, event, x, y, z);
+                for (const action of actions.splice(0)) this.#perform(...action, bytes, encode);
             }
         } finally {
             this.#handling = false;
@@ -207,10 +198,10 @@ export class Driver {
     }
 
     /**
-     * Performs an action, numbered as Wasm/Sources/ThrushWasmSession/Exports.swift numbers them, with what the event
+     * Performs an action, numbered as Wasm/Sources/ThrushWasmView/Session.swift numbers them, with what the event
      * carried: a binary message, or input and how to encode it again.
      */
-    #perform([action, x = 0, y = 0, z = 0]: number[], bytes?: Uint8Array<ArrayBuffer>, encode?: Encode) {
+    #perform(action: number, x: number, y: number, z: number, bytes?: Uint8Array<ArrayBuffer>, encode?: Encode) {
         const view = this.view;
         switch (action) {
             case 0: // connect

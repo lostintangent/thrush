@@ -4,7 +4,8 @@
 
 import { css, type Font, macFont } from "../../src/view/font.ts";
 import { Renderer } from "../../src/view/renderer.ts";
-import { input, start, type ViewExports, words } from "../../src/wasm.ts";
+import { input, type ViewExports, words } from "../../src/wasm.ts";
+import { startView } from "../../src/view/module.ts";
 
 interface Event {
     bytes?: string;
@@ -156,7 +157,7 @@ async function startCore(): Promise<ViewExports> {
     const faces = document.createElement("style");
     faces.textContent = await (await fetch("/font.css")).text();
     document.head.append(faces);
-    return start<ViewExports>(await WebAssembly.compileStreaming(fetch("/package/thrush.wasm")));
+    return startView(await WebAssembly.compileStreaming(fetch("/package/thrush.wasm")));
 }
 
 /** Whether two pixels differ at `a` in one image and `b` in the other. */

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { core as base64 } from "../out/package/module.js";
 import { compile, input, output, start } from "../src/wasm.ts";
+import { startView } from "../src/view/module.ts";
 
 // Checks that ThrushCore behaves and draws the same in WebAssembly as natively. NativeReplay links both modules'
 // exports and makes the same calls this check makes on thrush.wasm, the view's module, and on the module
@@ -48,7 +49,7 @@ const native = spawnSync(
 rmSync(directory, { recursive: true });
 if (native.status !== 0) throw new Error(`NativeReplay failed: ${native.error ?? native.stderr}`);
 
-const thrush = start(new WebAssembly.Module(readFileSync(new URL("../out/package/thrush.wasm", import.meta.url))));
+const thrush = startView(new WebAssembly.Module(readFileSync(new URL("../out/package/thrush.wasm", import.meta.url))));
 const core = start(compile(base64));
 
 let offset = 0;

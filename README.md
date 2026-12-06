@@ -206,7 +206,7 @@ view.write(replay);
 
 ### Bundle and serve the package
 
-The view's module fetches `thrush.wasm` and `session.wasm` from beside it, so serve the package's files together, and serve `.wasm` files as `application/wasm`, which browsers need to compile them as they download.
+The view's module fetches `thrush.wasm` from beside it, so serve the package's files together, and serve `.wasm` files as `application/wasm`, which browsers need to compile them as they download.
 
 Vite 8 bundles the package as it is. Vite 7 and earlier need it kept out of their dev server's prebundling, which moves the module away from its WebAssembly, and Vite 6 and earlier need a build target with top-level `await`.
 
@@ -215,15 +215,11 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
     optimizeDeps: { exclude: ["thrush"] }, // Vite 7 and earlier
-    build: {
-        target: "es2022", // Vite 6 and earlier
-        // Keep session.wasm a file, rather than a data: URL.
-        assetsInlineLimit: (file) => (file.endsWith(".wasm") ? false : undefined),
-    },
+    build: { target: "es2022" }, // Vite 6 and earlier
 });
 ```
 
-A page's Content Security Policy needs `'wasm-unsafe-eval'` in `script-src`, and the session's server in `connect-src`, which `'self'` covers on the page's own host. A Vite build inlines `session.wasm` as a `data:` URL unless you keep it a file, as above, so otherwise allow `data:` in `connect-src` too.
+A page's Content Security Policy needs `'wasm-unsafe-eval'` in `script-src`, and the session's server in `connect-src`, which `'self'` covers on the page's own host.
 
 ## Keep terminals on a JavaScript server
 

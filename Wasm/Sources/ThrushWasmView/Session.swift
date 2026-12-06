@@ -1,14 +1,19 @@
 import ThrushCore
 import ThrushProtocol
 
-// The browser's TerminalSession drives one SessionState in its own instance of this module, so the module keeps that
-// one value and needs no handles. Events and actions cross as small integers, and bytes and strings never cross.
-// The driver keeps each message and input, and an action says what to do with it.
+// Each TerminalSession drives its state in the same module as the view. Bytes stay with the driver.
 
-nonisolated(unsafe) private var state = SessionState()
+@_expose(wasm, "session_new")
+func newSession() -> UnsafeMutablePointer<SessionState> {
+    let state = UnsafeMutablePointer<SessionState>.allocate(capacity: 1)
+    state.initialize(to: SessionState())
+    return state
+}
 
-/// Hands the session `event` with its numbers, as the driver numbers them, and calls `perform` for each action it
-/// decides on, in order.
+@_expose(wasm, "session_dispose")
+func disposeSession(handle: UnsafeMutablePointer<SessionState>) { handle.deinitialize(count: 1).deallocate() }
+
+/// Hands the session `event`. The driver collects its actions before performing them.
 ///
 /// | Event | x | y | z |
 /// | --- | --- | --- | --- |
@@ -25,9 +30,8 @@ nonisolated(unsafe) private var state = SessionState()
 /// | 10 input | byte count | typed | |
 /// | 11 fit | columns | rows | |
 /// | 12 close | can reattach | | |
-@_expose(wasm, "handle")
-func handle(event: Int32, x: Int32, y: Int32, z: Int32) {
-    let (x, y, z) = (Int(x), Int(y), Int(z))
+@_expose(wasm, "session_handle")
+func handle(session: UnsafeMutablePointer<SessionState>, event: Int, x: Int, y: Int, z: Int) {
     let event: SessionState.Event = switch event {
     case 0: .show(reclaim: x != 0)
     case 1: .hide
@@ -43,7 +47,7 @@ func handle(event: Int32, x: Int32, y: Int32, z: Int32) {
     case 11: .fit(.clamped(columns: x, rows: y))
     default: .close(canReattach: x != 0)
     }
-    state.handle(event) { action in
+    session.pointee.handle(event) { action in
         switch action {
         case .connect(let attachment, let size): perform(0, attachment, size.columns, size.rows)
         case .disconnect: perform(1)
@@ -66,10 +70,5 @@ func handle(event: Int32, x: Int32, y: Int32, z: Int32) {
     }
 }
 
-/// Hands the driver an action, numbered as Wasm/src/session.ts lists them, with its numbers.
-private func perform(_ action: Int, _ x: Int = 0, _ y: Int = 0, _ z: Int = 0) {
-    performAction(Int32(action), Int32(x), Int32(y), Int32(z))
-}
-
 @_extern(wasm, module: "thrush", name: "perform")
-private func performAction(_ action: Int32, _ x: Int32, _ y: Int32, _ z: Int32)
+private func perform(_ action: Int, _ x: Int = 0, _ y: Int = 0, _ z: Int = 0)

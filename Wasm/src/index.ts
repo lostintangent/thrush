@@ -1,19 +1,14 @@
 // The browser's terminal view. It draws a terminal with WebGL2 and turns what a person does into input for the
 // terminal's program. Every view is a handle into one instance of ThrushCore's WebAssembly module, which the page
-// compiles from thrush.wasm while it downloads, beside session.wasm for the sessions views show.
+// compiles from thrush.wasm while it downloads. Its sessions run in the same instance.
 
-import { checkSize, input, output, start, type ViewExports, words } from "./wasm.ts";
-import { compiled, type Driver, drivers, Status, type TerminalSession } from "./session.ts";
+import { checkSize, input, output, words } from "./wasm.ts";
+import { core, type Driver, drivers, Status, type TerminalSession } from "./session.ts";
 import { checkFont, css, type Font, macFont, scratch } from "./view/font.ts";
 import { type Padding, type Place, Renderer } from "./view/renderer.ts";
 
 export { TerminalSession, type TerminalSessionOptions, type TerminalSessionStatus } from "./session.ts";
 
-const [view] = await Promise.all([
-    WebAssembly.compileStreaming(fetch(new URL("./thrush.wasm", import.meta.url))),
-    compiled,
-]);
-const core = start<ViewExports>(view);
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 /** The states of OSC 9;4 from 1, as the core numbers them. */
