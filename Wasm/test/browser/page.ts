@@ -90,7 +90,7 @@ async function draw(
     comparison: Comparison,
 ): Promise<Frame[] | undefined> {
     const frames: Frame[] = [];
-    const handle = core.thrush_new(capture.columns, capture.rows);
+    const handle = core.thrush_new(capture.columns, capture.rows, 1000);
     const canvas = document.createElement("canvas");
     document.body.append(canvas);
     const renderer = new Renderer(core, handle, canvas, font, () => {});

@@ -130,8 +130,8 @@ const texts = [
 
 for (const capture of captures) {
     at = `${capture.path} before its events`;
-    const terminal = thrush.thrush_new(capture.columns, capture.rows);
-    const server = core.thrush_new(capture.columns, capture.rows);
+    const terminal = thrush.thrush_new(capture.columns, capture.rows, 1000);
+    const server = core.thrush_new(capture.columns, capture.rows, 1000);
     // A terminal has no view to draw until its first layout.
     draw(terminal);
     let canvas = layout(terminal, 0, 0);

@@ -146,16 +146,17 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
 /// previous shell's rows still leave history first.
 @Test func historyKeepsCountingPastTheLargestInt() {
     let blank = Terminal.Row(columns: 4, generation: 0)
-    var history = Terminal.History(Array(repeating: blank, count: Terminal.History.limit - 2), evictedRows: .max - 1)
+    let limit = 1_000
+    var history = Terminal.History(Array(repeating: blank, count: limit - 2), limit: limit, evictedRows: .max - 1)
     history.markPreviousShells()
     for _ in 0..<5 {
         var row = blank
         history.append(&row)
     }
     #expect(history.evictedRows == .min + 1)
-    #expect(history.previousShellCount == Terminal.History.limit - 5 && history.currentShellCount == 5)
+    #expect(history.previousShellCount == limit - 5 && history.currentShellCount == 5)
     history.removeAll()
-    #expect(history.evictedRows == .min + 1 + Terminal.History.limit && history.previousShellCount == 0)
+    #expect(history.evictedRows == .min + 1 + limit && history.previousShellCount == 0)
 }
 
 /// ED 3 removes every shell's history, and a cursor DECSC saved stays on its row. One saved on a row that ED 3

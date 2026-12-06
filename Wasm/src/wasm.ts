@@ -6,7 +6,7 @@
 export interface Exports {
     readonly memory: WebAssembly.Memory;
     _initialize(): void;
-    thrush_new(columns: number, rows: number): number;
+    thrush_new(columns: number, rows: number, historyLimit: number): number;
     thrush_dispose(handle: number): void;
     thrush_input(count: number): number;
     thrush_output(): number;
@@ -124,6 +124,16 @@ export function compile(base64: string): WebAssembly.Module {
 // the largest size, a screen and history styled cell by cell hold about 150 MiB, and their replay briefly needs
 // about 550 MiB more.
 const largest = 2048;
+
+/** The rows of history a terminal keeps unless it's given another limit. */
+export const defaultHistoryLimit = 1000;
+
+/** Throws unless a terminal can keep `historyLimit` rows of history. */
+export function checkHistoryLimit(historyLimit: number) {
+    if (!Number.isInteger(historyLimit) || historyLimit < 0 || historyLimit > 10_000) {
+        throw new RangeError(`A terminal keeps 0 to 10,000 rows of history, not ${historyLimit}.`);
+    }
+}
 
 /** Throws unless a terminal can be `columns` by `rows`. */
 export function checkSize(columns: number, rows: number) {

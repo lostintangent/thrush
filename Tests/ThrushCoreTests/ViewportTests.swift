@@ -754,7 +754,7 @@ private extension Viewport {
     #expect(selectedText(viewport) == "row 4\nrow 5\nrow 6\nrow 7")
 
     // At the oldest line, history drops the pressed row's neighbor above, then the row itself.
-    for i in 7..<Terminal.History.limit + 10 { _ = terminal.write("row \(i)\r\n".utf8) }
+    for i in 7..<terminal.history.limit + 10 { _ = terminal.write("row \(i)\r\n".utf8) }
     viewport.display(terminal.snapshot())
     viewport.scroll(by: -viewport.position)
     #expect(viewport.top == 0)

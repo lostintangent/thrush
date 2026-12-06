@@ -68,9 +68,9 @@ let texts: [(String, Bool)] = [("hello", false), ("é🐦", false), ("one\ntwo\r
 
 for path in CommandLine.arguments.dropFirst() {
     let capture = try JSONDecoder().decode(Capture.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
-    let terminal = newTerminal(columns: capture.columns, rows: capture.rows)
+    let terminal = newTerminal(columns: capture.columns, rows: capture.rows, historyLimit: 1_000)
     // The core's module keeps its own terminal, with no view or theme, as a server does.
-    let server = newTerminal(columns: capture.columns, rows: capture.rows)
+    let server = newTerminal(columns: capture.columns, rows: capture.rows, historyLimit: 1_000)
     // A terminal has no view to draw until its first layout.
     draw(terminal)
     // The canvas fits the terminal's grid, as the browser's view fits the grid to its canvas.

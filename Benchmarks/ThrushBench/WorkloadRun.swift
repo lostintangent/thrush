@@ -33,7 +33,9 @@ struct WorkloadRun: Encodable {
         guard arguments.count == 8, numbers.count == 6 else { throw BenchmarkError("Usage: \(usage)") }
         let (columns, rows, chunk, warmups, passes, history) =
             (numbers[0], numbers[1], numbers[2], numbers[3], numbers[4], numbers[5])
-        guard history == 1_000 else { throw BenchmarkError("ThrushCore keeps 1000 history rows") }
+        guard Terminal.historyLimits.contains(history) else {
+            throw BenchmarkError("ThrushCore keeps 0 to 10000 history rows")
+        }
         let bytes = try [UInt8](Data(contentsOf: URL(filePath: arguments[1])))
         let size = Terminal.Size(columns: columns, rows: rows)
         let allocations = allocationCounter()
@@ -46,13 +48,13 @@ struct WorkloadRun: Encodable {
         }
 
         for _ in 0..<warmups {
-            var terminal = Terminal(size: size)
+            var terminal = Terminal(size: size, historyLimit: history)
             feed(&terminal)
         }
         var measured: [Pass] = []
-        var terminal = Terminal(size: size)
+        var terminal = Terminal(size: size, historyLimit: history)
         for _ in 0..<passes {
-            terminal = Terminal(size: size)
+            terminal = Terminal(size: size, historyLimit: history)
             let allocated = allocations?()
             let start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
             feed(&terminal)

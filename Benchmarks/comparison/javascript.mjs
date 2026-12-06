@@ -30,9 +30,8 @@ if (core === 'xterm') {
     } };
   };
 } else {
-  if (history !== 1000) throw Error('ThrushCore keeps 1000 history rows');
   const { Terminal } = await import(pathToFileURL(join(core, 'core.js')).href);
-  make = () => new Terminal(columns, rows);
+  make = () => new Terminal(columns, rows, history);
   feed = terminal => {
     for (const part of chunks) terminal.write(part);
   };

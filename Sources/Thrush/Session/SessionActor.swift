@@ -101,12 +101,13 @@ package actor SessionActor {
     private var metadataRevision: UInt64 = 0
 
     init(transport: any Transport, size: Terminal.Size? = nil, palette: Terminal.Palette = .default,
+         historyLimit: Int = 1_000,
          sleepForRetry: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
          observer: TerminalSession.MetadataObserver? = nil) {
         self.transport = transport
         self.sleepForRetry = sleepForRetry
         self.observer = observer
-        terminal = Terminal(size: size ?? .init(columns: 80, rows: 24), palette: palette)
+        terminal = Terminal(size: size ?? .init(columns: 80, rows: 24), palette: palette, historyLimit: historyLimit)
     }
 
     deinit { retry?.cancel() }

@@ -7,6 +7,8 @@ extension Terminal {
     package struct History: RandomAccessCollection, Sendable {
         private var storage: [Row] = []
         private var head = 0
+        /// The most rows history keeps. The alternate screen keeps none.
+        package let limit: Int
         /// How many rows history has dropped, so a row's index plus this count stays comparable from one copy
         /// of the terminal to the next. It wraps rather than overflow, as it can after 2^31 rows where `Int` has
         /// 32 bits, so compare two counts only by their difference.
@@ -14,12 +16,12 @@ extension Terminal {
         /// The oldest rows, which came from a previous shell. Scrolling or ED 3 evicts them through the
         /// same ring as the current shell's rows.
         private(set) var previousShellCount = 0
-        static let limit = 1_000
 
-        init() {}
+        init(limit: Int) { self.limit = limit }
 
-        init(_ rows: some Collection<Row>, evictedRows: Int = 0) {
-            storage = Array(rows)
+        init(_ rows: some Collection<Row>, limit: Int, evictedRows: Int = 0) {
+            storage = Array(rows.suffix(limit))
+            self.limit = limit
             self.evictedRows = evictedRows
         }
 
@@ -28,7 +30,7 @@ extension Terminal {
 
         func retainingPreviousShells() -> Self {
             if previousShellCount == count { return self }
-            return Self(prefix(previousShellCount), evictedRows: evictedRows)
+            return Self(prefix(previousShellCount), limit: limit, evictedRows: evictedRows)
         }
 
         mutating func markPreviousShells() { previousShellCount = count }
@@ -51,18 +53,24 @@ extension Terminal {
         /// Moves `row` into history and leaves in its place a row the caller can clear and reuse.
         /// Once history is full, that's the oldest row, which this append evicts.
         mutating func append(_ row: inout Row) {
-            guard storage.count == Self.limit else { return grow(with: &row) }
+            // An empty ring is never full, so a history that keeps no rows grows, which drops each row.
+            guard storage.count == limit, head < storage.count else { return grow(with: &row) }
             evictedRows &+= 1
             previousShellCount = Swift.max(0, previousShellCount - 1)
             swap(&row, &storage[head])
             head += 1
-            if head == Self.limit { head = 0 }
+            if head == limit { head = 0 }
         }
 
         /// Until history is full, it keeps each row and the caller gets a new one. Out of line, so the
         /// full ring's swap stays small enough to inline into every scroll.
         @inline(never)
         private mutating func grow(with row: inout Row) {
+            // A history that keeps no rows drops each one, and the caller clears it for reuse.
+            guard limit > 0 else {
+                evictedRows &+= 1
+                return
+            }
             storage.append(row)
             row = Row(columns: row.columns, generation: row.generation)
         }
@@ -119,7 +127,7 @@ extension Terminal {
         var size: Size
         var rows: [Row]
         var head = 0
-        var history = History()
+        var history: History
         var row = 0
         var column = 0
         var saved = SavedCursor()
@@ -128,9 +136,11 @@ extension Terminal {
         let alternate: Bool
         var keyboard = KeyboardStack()
 
-        init(size: Size, alternate: Bool = false, generation: UInt64 = 0, style: Style = .init(), rows: Int? = nil) {
+        init(size: Size, historyLimit: Int = 0, alternate: Bool = false, generation: UInt64 = 0, style: Style = .init(),
+             rows: Int? = nil) {
             self.size = size
             self.alternate = alternate
+            history = History(limit: historyLimit)
             let blank = Row(columns: size.columns, generation: generation, style: style)
             self.rows = Array(repeating: blank, count: rows ?? size.rows)
             tabs = TabStops(columns: size.columns)
@@ -262,9 +272,9 @@ extension Terminal {
             }
         }
 
-        init(size: Size, generation: UInt64 = 0) {
+        init(size: Size, historyLimit: Int, generation: UInt64 = 0) {
             revision = generation
-            active = Buffer(size: size, generation: generation)
+            active = Buffer(size: size, historyLimit: historyLimit, generation: generation)
             inactive = Buffer(size: size, alternate: true, rows: 0)
         }
 
@@ -287,7 +297,7 @@ extension Terminal {
             } else {
                 previousShells = previousShells.retainingPreviousShells()
             }
-            var next = Self(size: size, generation: revision &+ 1)
+            var next = Self(size: size, historyLimit: normal.history.limit, generation: revision &+ 1)
             next.links = links
             next.resets = resets
             next.active.prependPreviousShells(previousShells, fromColumns: normal.size.columns, revision: &next.revision)
@@ -338,7 +348,7 @@ extension Terminal {
         /// than any drawn before.
         mutating func reset() {
             let resets = resets &+ 1
-            self = Self(size: size, generation: revision &+ 1)
+            self = Self(size: size, historyLimit: normal.history.limit, generation: revision &+ 1)
             self.resets = resets
         }
 

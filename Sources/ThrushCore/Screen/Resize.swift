@@ -33,7 +33,7 @@ extension Terminal.Buffer {
         // The new program can draw only on its own screen. A taller viewport must never
         // pull a previous shell's lines into it, even when the cursor is at the bottom.
         let previousShells = history.retainingPreviousShells()
-        history = Terminal.History(history.dropFirst(previousShells.count))
+        history = Terminal.History(history.dropFirst(previousShells.count), limit: history.limit)
         let oldColumns = size.columns
         resizeCurrentShell(to: newSize, revision: &revision)
         prependPreviousShells(previousShells, fromColumns: oldColumns, revision: &revision)
@@ -61,7 +61,6 @@ extension Terminal.Buffer {
         let blank = Terminal.Row(columns: newSize.columns, generation: generation)
         var base = history.count
         var lines = Array(history) + visible
-        let historyLimit = alternate ? 0 : Terminal.History.limit
 
         let moved = Self.rowsIntoHistory(from: oldSize.rows, to: newSize.rows, cursorRow: row, history: base)
         base += moved
@@ -71,7 +70,7 @@ extension Terminal.Buffer {
         } else {
             lines.removeLast(oldSize.rows - newSize.rows - moved)
         }
-        let maxCount = historyLimit + newSize.rows
+        let maxCount = history.limit + newSize.rows
         if lines.count > maxCount {
             let trim = lines.count - maxCount
             lines.removeFirst(trim)
@@ -110,7 +109,7 @@ extension Terminal.Buffer {
             lines[index].generation = revision
         }
         let historyEnd = lines.count - newSize.rows
-        history = Terminal.History(lines[max(0, historyEnd - historyLimit)..<historyEnd])
+        history = Terminal.History(lines[max(0, historyEnd - history.limit)..<historyEnd], limit: history.limit)
         rows = Array(lines[historyEnd...])
         head = 0
         size = newSize
@@ -180,7 +179,7 @@ extension Terminal.Buffer {
             let cursorShift = base == 0 ? min(growth, newSize.rows - 1 - row) : 0
             row += cursorShift
             lines.removeLast(cursorShift)
-            let historyRoom = Terminal.History.limit - base
+            let historyRoom = history.limit - base
             base += min(growth - cursorShift, historyRoom)
             saved.row = min(saved.row + growth, base + newSize.rows - 1)
             end = min(end, lines.count)

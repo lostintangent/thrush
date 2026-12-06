@@ -31,7 +31,7 @@ What the person sees, grouped by who causes the scroll.
 | A program that hides its cursor and moves it while it draws | The view stays still, because the whole screen shows wherever the cursor is. Copilot CLI's cursor flipping between two rows and btop's moving between rows 0 and 16 move nothing. |
 | Output away from the latest | Nothing on screen moves. Latest stays. |
 | Output while the person scrolls | The text stays under the finger, the glide or the trackpad, even within half a row of the latest. |
-| History reaches its 1,000-row cap away from the latest | The line at the top stays put until it is evicted itself, and then the view rests on the oldest line. |
+| History reaches its limit away from the latest | The line at the top stays put until it is evicted itself, and then the view rests on the oldest line. |
 | A completion list at the latest | zsh draws its list under the prompt, within the grid, so it shows above the keyboard. |
 | Clearing the screen at the latest | The screen empties with the prompt on its top row, at the top of the canvas. The view doesn't move. |
 | A program clearing history away from the latest, as `clear` does | With no history left, the view goes to the latest. |

@@ -2,7 +2,7 @@
 // terminal's program. Every view is a handle into one instance of ThrushCore's WebAssembly module, which the page
 // compiles from thrush.wasm while it downloads. Its sessions run in the same instance.
 
-import { checkSize, input, output, words } from "./wasm.ts";
+import { checkSize, defaultHistoryLimit, input, output, words } from "./wasm.ts";
 import { core, type Driver, drivers, Status, type TerminalSession } from "./session.ts";
 import { checkFont, css, type Font, macFont, scratch } from "./view/font.ts";
 import { type Padding, type Place, Renderer } from "./view/renderer.ts";
@@ -324,7 +324,7 @@ export class TerminalView {
             throw new TypeError("A view that shows a session takes no onInput or onFit.");
         }
         if (driver?.view) throw new Error("A session shows in one view at a time.");
-        this.#handle = core.thrush_new(80, 24);
+        this.#handle = core.thrush_new(80, 24, defaultHistoryLimit);
         this.#options = options;
         this.#driver = driver;
         this.#font = {

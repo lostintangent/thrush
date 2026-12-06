@@ -95,8 +95,15 @@ import UIKit
     /// The factory opens the program at the view’s first measured grid size. The session
     /// keeps reading while the view is hidden. EOF, a transport failure, or an explicit
     /// close closes the session. Create a new session to open another transport.
-    public convenience init(openTransport: @escaping @Sendable (Terminal.Size) async throws -> any TerminalTransport) {
-        self.init { SessionActor(transport: AppTransport(open: openTransport), observer: $0) }
+    ///
+    /// The terminal keeps up to `historyLimit` rows of history, from 0 to 10,000, and any other limit traps.
+    public convenience init(historyLimit: Int = 1_000,
+                            openTransport: @escaping @Sendable (Terminal.Size) async throws -> any TerminalTransport) {
+        precondition(Terminal.historyLimits.contains(historyLimit),
+                     "History keeps from 0 to 10,000 rows, not \(historyLimit)")
+        self.init {
+            SessionActor(transport: AppTransport(open: openTransport), historyLimit: historyLimit, observer: $0)
+        }
     }
 
     private init(makeActor: (MetadataObserver) -> SessionActor) {

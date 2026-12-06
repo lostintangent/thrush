@@ -140,9 +140,14 @@ public struct Terminal: Sendable {
     // is incomplete or ignored keeps the run.
     private(set) var followsText = false
 
-    /// Creates a terminal with a blank normal screen and the colors of the app's theme.
-    package init(size: Size, palette: Palette = .default, cursorColor: RGB = .white) {
-        self.init(screen: Screen(size: size), palette: palette, cursorColor: cursorColor)
+    /// The history limits a terminal takes. Past 10,000 rows, a resize's reflow outgrows a frame in a browser.
+    package static let historyLimits = 0...10_000
+
+    /// Creates a terminal with a blank normal screen and the colors of the app's theme, whose normal screen keeps up
+    /// to `historyLimit` rows of history.
+    package init(size: Size, palette: Palette = .default, cursorColor: RGB = .white, historyLimit: Int = 1_000) {
+        precondition(Self.historyLimits.contains(historyLimit), "History keeps from 0 to 10,000 rows")
+        self.init(screen: Screen(size: size, historyLimit: historyLimit), palette: palette, cursorColor: cursorColor)
     }
 
     private init(screen: Screen, palette: Palette, cursorColor: RGB) {

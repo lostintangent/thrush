@@ -84,7 +84,7 @@ import ThrushFixtures
 
 @Test func recycledAndErasedRowsLeaveEarlierCopiesIntact() {
     var terminal = Terminal(size: .init(columns: 4, rows: 2))
-    let limit = Terminal.History.limit
+    let limit = terminal.history.limit
     // The oldest line ends in a combining mark, so its row carries a cluster in its second column.
     let lines = ["ae\u{301}"] + (1...(limit + 1)).map(String.init)
     _ = terminal.write(lines.joined(separator: "\r\n").utf8)
@@ -106,6 +106,32 @@ import ThrushFixtures
     #expect(full.history.map(\.text) == Array(lines.prefix(limit)))
     #expect(full.rows.map(\.text) == ["\(limit)", "\(limit + 1)"])
     #expect(recycled.rows[1].text == "X")
+}
+
+/// History keeps the limit its terminal was made with through resizes, RIS and a new shell. Every reader's copy keeps
+/// the rows it had while the ring turns.
+@Test(arguments: [0, 1, 600])
+func historyKeepsItsTerminalsLimit(limit: Int) {
+    var terminal = Terminal(size: .init(columns: 4, rows: 2), historyLimit: limit)
+    var copies: [(terminal: Terminal, line: Int)] = []
+    for line in 0..<2_000 {
+        _ = terminal.write("\(line)\r\n".utf8)
+        if line % 97 == 0 { copies.append((terminal.snapshot(), line)) }
+    }
+    for (copy, line) in copies {
+        #expect(copy.history.map(\.text) == (max(0, line - limit)..<line).map(String.init))
+        #expect(copy.rows.map(\.text) == ["\(line)", ""])
+    }
+
+    for size in [Terminal.Size(columns: 4, rows: 5), .init(columns: 3, rows: 2), .init(columns: 4, rows: 2)] {
+        terminal.resize(to: size)
+        #expect(terminal.history.count <= limit)
+    }
+    _ = terminal.write("\u{1b}c".utf8)
+    #expect(terminal.history.isEmpty)
+    terminal.startNewShell(at: .init(columns: 4, rows: 2))
+    for line in 0..<2_000 { _ = terminal.write("\(line)\r\n".utf8) }
+    #expect(terminal.history.map(\.text) == (max(0, 1_999 - limit)..<1_999).map(String.init))
 }
 
 @Test func scrollRegionsReuseRowsAndLeaveEarlierCopiesIntact() {
@@ -237,7 +263,7 @@ import ThrushFixtures
     // Each glyph fills one row. The last glyph and the following blank fill the viewport.
     let snapshot = terminal.snapshot()
     #expect(snapshot.rows.map(\.text) == [glyphs.last!, ""])
-    #expect(snapshot.history.map(\.text) == Array(glyphs.dropLast().suffix(Terminal.History.limit)))
+    #expect(snapshot.history.map(\.text) == Array(glyphs.dropLast().suffix(snapshot.history.limit)))
     #expect(snapshot.history.allSatisfy { $0.isWrapped && $0[0].width == 2 && $0[1].width == 0 })
 }
 

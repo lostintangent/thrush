@@ -55,6 +55,15 @@ for (const [columns, rows] of [
     fails(() => new Terminal(columns, rows), RangeError, `A ${columns} by ${rows} terminal`);
     fails(() => next.resize(columns, rows), RangeError, `Resizing to ${columns} by ${rows}`);
 }
+for (const limit of [-1, 1.5, 10_001, NaN]) {
+    fails(() => new Terminal(40, 10, limit), RangeError, `A terminal keeping ${limit} rows of history`);
+}
+
+// A terminal keeps the history its limit allows, and its replay redraws only that.
+const limited = new Terminal(40, 10, 5);
+limited.write(text(Array.from({ length: 30 }, (_, line) => `line ${line + 1}`).join("\r\n")));
+const kept = new TextDecoder().decode(limited.replay());
+if (!kept.includes("line 16") || kept.includes("line 15")) throw new Error(`A five-row history: ${kept}`);
 fails(() => next.write("text" as unknown as Uint8Array), TypeError, "Writing a string");
 
 // A host starts a shell for a socket, sends its output, and catches a socket that comes back up with a replay.

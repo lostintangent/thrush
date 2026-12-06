@@ -1,4 +1,13 @@
-import { type CoreExports, checkSize, compile, input, output, start } from "./wasm.ts";
+import {
+    type CoreExports,
+    checkHistoryLimit,
+    checkSize,
+    compile,
+    defaultHistoryLimit,
+    input,
+    output,
+    start,
+} from "./wasm.ts";
 import { core as module } from "./module.js";
 
 export { TerminalHost, type TerminalHostOptions } from "./host.ts";
@@ -16,10 +25,14 @@ const terminals = new FinalizationRegistry((handle: number) => instance!.thrush_
 export class Terminal {
     #handle: number;
 
-    /** A blank terminal of `columns` by `rows`, each from 1 to 2,048. */
-    constructor(columns: number, rows: number) {
+    /**
+     * A blank terminal of `columns` by `rows`, each from 1 to 2,048, that keeps up to `historyLimit` rows of
+     * history, from 0 to 10,000.
+     */
+    constructor(columns: number, rows: number, historyLimit = defaultHistoryLimit) {
         checkSize(columns, rows);
-        this.#handle = core().thrush_new(columns, rows);
+        checkHistoryLimit(historyLimit);
+        this.#handle = core().thrush_new(columns, rows, historyLimit);
         terminals.register(this, this.#handle, this);
     }
 

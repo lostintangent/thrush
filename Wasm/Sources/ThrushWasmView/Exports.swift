@@ -17,10 +17,11 @@ nonisolated(unsafe) private var views: [View?] = []
 nonisolated(unsafe) private var input = Bytes()
 nonisolated(unsafe) private var output = Bytes()
 
-/// Makes a blank terminal and returns its handle, reusing a disposed terminal's.
+/// Makes a blank terminal that keeps up to `historyLimit` rows of history and returns its handle, reusing a
+/// disposed terminal's.
 @_expose(wasm, "thrush_new")
-func newTerminal(columns: Int, rows: Int) -> Int {
-    let terminal = Terminal(size: .init(columns: columns, rows: rows))
+func newTerminal(columns: Int, rows: Int, historyLimit: Int) -> Int {
+    let terminal = Terminal(size: .init(columns: columns, rows: rows), historyLimit: historyLimit)
     if let free = terminals.firstIndex(where: { $0 == nil }) {
         terminals[free] = terminal
         return free
