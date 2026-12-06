@@ -109,12 +109,8 @@ def window_id(pid):
 
 
 def capture(pid, path):
-    """Captures a process's window with its native chrome. A locked Mac lists no window on screen,
-    and ScreenCaptureKit can still capture an obscured one there."""
-    found = window_id(pid)
-    if found and subprocess.run(["/usr/sbin/screencapture", "-x", "-o", "-l", found, path], timeout=30).returncode == 0:
-        return
-    subprocess.run(["xcrun", "swift", HERE / "mac/window-screenshot.swift", str(pid), path], check=True, timeout=60)
+    """Captures a process's window with its native chrome."""
+    subprocess.run(["/usr/sbin/screencapture", "-x", "-o", "-l", window_id(pid), path], check=True, timeout=30)
 
 
 # The first line of an XCTest assertion, a Swift Testing issue, a compiler error or a Swift trap.
