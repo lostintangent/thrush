@@ -193,7 +193,7 @@ public struct Terminal: Sendable {
         if followsText, let (column, cell) = precedingCharacter {
             followsText = !cell.text.isEmpty && cell.width > 0 && cell.style == pen
                 && column + cell.width == screen.column
-                && cell.text.unicodeScalars.allSatisfy { characterSets.active.source(of: $0) != nil }
+                && cell.text.unicodeScalars.allSatisfy { characterSets.active.translate($0) == $0 }
         } else {
             followsText = false
         }

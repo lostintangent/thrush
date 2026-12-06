@@ -19,12 +19,6 @@ extension Terminal {
             return Self.lineDrawingGlyphs.indices.contains(index) ? Self.lineDrawingGlyphs[index] : scalar
         }
 
-        /// The character that prints as `scalar` in this set, if there is one.
-        func source(of scalar: Unicode.Scalar) -> Unicode.Scalar? {
-            if translate(scalar) == scalar { return scalar }
-            return (0x20...0x7e as ClosedRange<UInt8>).lazy.map(Unicode.Scalar.init).first { translate($0) == scalar }
-        }
-
         private static let lineDrawingGlyphs = Array("◆▒␉␌␍␊°±␤␋┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·".unicodeScalars)
     }
 

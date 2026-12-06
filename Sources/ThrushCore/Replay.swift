@@ -51,8 +51,7 @@ extension Terminal {
             // A control can leave the cursor at the pending wrap. Print the last character again in replace
             // mode with ASCII still active, unless a restored set is, then apply the controls.
             let row = screen[row: buffer.row]
-            let printing = restoredSet ? characterSets.active : CharacterSet.ascii
-            if !writer.reprint(endingBefore: size.columns, in: row, at: buffer.row, insert: false, characterSet: printing) {
+            if !writer.reprint(endingBefore: size.columns, in: row, at: buffer.row, insert: false) {
                 writer.moveToPendingWrap(overBlank: row[size.columns - 1], row: buffer.row, columns: size.columns,
                                          isAlternate: screen.isAlternate)
             }
@@ -62,7 +61,7 @@ extension Terminal {
         writer.setStyle(pen)
         if followsText {
             writer.reprint(endingBefore: buffer.column, in: screen[row: buffer.row], at: buffer.row,
-                           insert: modes.insert, characterSet: characterSets.active)
+                           insert: modes.insert)
             writer.setStyle(pen)
             // Without autowrap, a wide character that doesn't fit leaves the cursor on the last column, even
             // on a wide glyph's right half. Reprinting that glyph moves the client's cursor past it, and a
@@ -248,8 +247,7 @@ extension Terminal {
         /// The client's cursor is on `index`, the row's place on its screen. CUP moves along it, naming the
         /// row as well, since a terminal may move CHA's row by the top margin in origin mode.
         @discardableResult
-        mutating func reprint(endingBefore column: Int, in row: Row, at index: Int, insert: Bool,
-                              characterSet: CharacterSet) -> Bool {
+        mutating func reprint(endingBefore column: Int, in row: Row, at index: Int, insert: Bool) -> Bool {
             guard column > 0 else { return false }
             let start = row.start(before: column)
             let cell = row[start]
@@ -258,16 +256,14 @@ extension Terminal {
             if insert { output += csi + "\(max(1, cell.width))P" }
             setStyle(cell.style)
             if cell.width == 0 { endTextRun() }
-            output.unicodeScalars.append(contentsOf: cell.text.unicodeScalars.map {
-                characterSet.source(of: $0) ?? $0
-            })
+            output += cell.text
             return true
         }
 
         /// Prints the last character in `row` again, or a stand-in over a blank, so the cursor waits at the
         /// pending wrap for DECSC or HTS. Returns the blank under a stand-in, for `erase` to restore after.
         private mutating func printToPendingWrap(in row: Row, at index: Int, columns: Int) -> Cell? {
-            if reprint(endingBefore: columns, in: row, at: index, insert: false, characterSet: .ascii) { return nil }
+            if reprint(endingBefore: columns, in: row, at: index, insert: false) { return nil }
             output += csi + "\(columns)Gx"
             return row[columns - 1]
         }
