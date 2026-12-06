@@ -7,12 +7,15 @@ private func size(_ columns: Int, _ rows: Int) -> Terminal.Size { .init(columns:
 /// A host state with a 30-second idle timeout that answers each event with the actions it performed.
 private struct Host {
     var state: HostState<String>
+    /// The timer the last idle timeout it scheduled hands back.
+    var timer = 0
 
     init(limit: Int = 16) { state = HostState(idleTimeout: 30_000, limit: limit) }
 
     mutating func callAsFunction(_ event: HostState<String>.Event) -> [HostState<String>.Action] {
         var actions: [HostState<String>.Action] = []
         state.handle(event) { actions.append($0) }
+        for case .schedule(_, let timer, _) in actions { self.timer = timer }
         return actions
     }
 }
@@ -53,13 +56,15 @@ struct HostStateTests {
     @Test func keepsADetachedShellUntilAWholeIdleTimeoutPassesQuietly() {
         var host = Host()
         _ = host(.attach(1, "a", size(80, 24)))
-        #expect(host(.detach(1)) == [.schedule("a", timer: 1, milliseconds: 30_000)])
+        #expect(host(.detach(1)) == [.schedule("a", timer: host.timer, milliseconds: 30_000)])
         #expect(host(.output("a", queued: 0)) == [.write("a", reply: true)])
-        #expect(host(.expire("a", timer: 1)) == [.schedule("a", timer: 2, milliseconds: 30_000)])
+        let first = host.timer
+        #expect(host(.expire("a", timer: first)) == [.schedule("a", timer: host.timer, milliseconds: 30_000)])
         #expect(host(.output("a", queued: 0)) == [.write("a", reply: true)])
-        #expect(host(.expire("a", timer: 2)) == [.schedule("a", timer: 3, milliseconds: 30_000)])
-        #expect(host(.expire("a", timer: 2)) == [])
-        #expect(host(.expire("a", timer: 3)) == [.kill("a")])
+        let second = host.timer
+        #expect(host(.expire("a", timer: second)) == [.schedule("a", timer: host.timer, milliseconds: 30_000)])
+        #expect(host(.expire("a", timer: second)) == [])
+        #expect(host(.expire("a", timer: host.timer)) == [.kill("a")])
         #expect(host(.attach(2, "a", size(80, 24))) == [.spawn("a", size(80, 24)), .ready(2, resumed: false)])
     }
 
@@ -68,13 +73,13 @@ struct HostStateTests {
         _ = host(.attach(1, "a", size(80, 24)))
         _ = host(.detach(1))
         #expect(host(.attach(2, "a", size(80, 24))) == [.resize("a", size(80, 24)), .ready(2, resumed: true), .replay(2, "a")])
-        #expect(host(.expire("a", timer: 1)) == [])
+        #expect(host(.expire("a", timer: host.timer)) == [])
         // Output from an earlier absence doesn't stretch the next one.
         _ = host(.detach(2))
         _ = host(.output("a", queued: 0))
         _ = host(.attach(3, "a", size(80, 24)))
-        #expect(host(.detach(3)) == [.schedule("a", timer: 5, milliseconds: 30_000)])
-        #expect(host(.expire("a", timer: 5)) == [.kill("a")])
+        #expect(host(.detach(3)) == [.schedule("a", timer: host.timer, milliseconds: 30_000)])
+        #expect(host(.expire("a", timer: host.timer)) == [.kill("a")])
     }
 
     @Test func makesRoomByEndingTheIdlestDetachedShell() {
@@ -118,8 +123,14 @@ struct HostStateTests {
 
         _ = host(.attach(2, "b", size(80, 24)))
         _ = host(.detach(2))
+        let timer = host.timer
         #expect(host(.finished("b")) == [])
-        #expect(host(.expire("b", timer: 1)) == [])
+        #expect(host(.expire("b", timer: timer)) == [])
+        // A new shell under the same ID lives until its own idle timeout ends.
+        _ = host(.attach(3, "b", size(80, 24)))
+        _ = host(.detach(3))
+        #expect(host(.expire("b", timer: timer)) == [])
+        #expect(host(.expire("b", timer: host.timer)) == [.kill("b")])
     }
 
     @Test func endsTheShellAClientExits() {
@@ -133,6 +144,6 @@ struct HostStateTests {
         var host = Host()
         _ = host(.attach(1, "a", size(80, 24)))
         #expect(host(.malformed(1)) == [.close(1, code: 1002)])
-        #expect(host(.detach(1)) == [.schedule("a", timer: 1, milliseconds: 30_000)])
+        #expect(host(.detach(1)) == [.schedule("a", timer: host.timer, milliseconds: 30_000)])
     }
 }
