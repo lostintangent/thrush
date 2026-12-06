@@ -45,10 +45,10 @@ Version one is everything the workflows need to be a daily driver, and nothing t
 
 ### The window
 
-- One window holds tabs, and each tab holds one terminal or web page, or a split of several. [The design](design.md) chooses between native window tabs and a glass tab strip in the toolbar.
-- New Tab (⌘T) opens a terminal in the current tab's folder. New Window (⌘N) does the same in a new window. The new tab field takes a URL, a folder or a command.
+- One window holds tabs in a glass strip in its toolbar, and each tab holds one terminal or web page, or a split of several.
+- New Tab (⌘T) opens a shell in the current tab's folder at once, and New Window (⌘N) does the same in a new window. ⌘L turns the selected tab into a field that takes a URL, a folder or a command.
 - A tab's title is the program's title or the running program and its folder, with the program's progress (`OSC 9;4`) as a ring and a bell as a badge.
-- When a shell ends, a native bar at the bottom of its tab says how it ended and offers a new shell in the same folder.
+- A shell that exits with status 0 closes its tab or split, as in any terminal. A shell that ends any other way leaves its last output to read, and a glass bar at the bottom of its tab says how it ended and offers a new shell in the same folder.
 - Closing a tab or window that runs something other than a shell at its prompt asks first, and names what it would end.
 
 ### Tabs
@@ -58,7 +58,7 @@ Adding, arranging and closing tabs is where people feel a terminal most, so it g
 - **Adding.** A new tab grows into place from where it was asked for, and its neighbors make room for it. A tab opened from a link or a dev server's address lands beside the tab that opened it.
 - **Arranging.** Dragging a tab lifts it, and its neighbors slide aside as it passes. Drop it in another window, drag it out to make a window of its own, or drop it on a tab's edge to split that tab. Splits move the same way by a handle, and a shell keeps running through every move.
 - **Closing.** A closing tab shrinks away and its neighbors close the gap, without the strip jumping under the pointer, so closing several in a row hits each in turn. ⇧⌘T brings back the last closed tab. A closed terminal's shell keeps running for a short while, so bringing it back returns the live shell, not a fresh one.
-- **Color.** Each tab takes a subtle tint, chosen or drawn from its folder, so a project's tabs read as a group. A tab in the background shows quiet activity when output arrives, and a stronger mark when its command finishes or rings the bell.
+- **Color.** Each tab takes a subtle tint in one of the theme's hues, drawn from its project, the nearest folder above it with a `.git`, so a project's tabs read as a group. Tab Color sets one by hand. A tab in the background shows quiet activity when output arrives, and a stronger mark when its command finishes or rings the bell.
 - **Pinning.** Pinned tabs keep a compact place at the start of the strip, for the dev server and the page it serves.
 
 ### Splits
@@ -68,7 +68,7 @@ A tab divides into splits, each a terminal or a web page. Creating and resizing 
 - **Creating.** ⌘D splits side by side and ⇧⌘D top and bottom, or drag a tab or a split to an edge. The new split opens from the divider's place as the old one gives way, and the old terminal's text reflows as it narrows, without stretching, flickering or jumping.
 - **Resizing.** Dragging a divider moves it with the pointer at the display's rate, and both sides reflow on every frame. A program hears its new size as the drag goes, at a pace it can follow, so Vim and Codex redraw smoothly and settle once at the end. Dividers snap gently to even splits, and double-clicking one evens them.
 - **Moving and zooming.** Splits move by a handle, as tabs do. ⇧⌘↩ zooms a split to fill its tab and back, and the others wait where they were.
-- **Focus.** The split that takes keys is clear at a glance and the others step back quietly. ⌥⌘ and an arrow moves focus between them, and so does a click.
+- **Focus.** The split that takes keys is clear at a glance, with its handle in the tab's tint and lighter glass, and the others step back without dimming their text. ⌥⌘ and an arrow moves focus between them, and so does a click.
 - **Closing.** A closing split gives its space back to its neighbors in one motion.
 
 Every motion is interruptible, keeps up with the pointer, and becomes a cross-fade with Reduce Motion.
@@ -136,13 +136,14 @@ The app is a separate Swift package in `App`, beside the sample. It imports only
 | --- | --- | --- |
 | Glass | `TerminalView` draws its grid over the window's material and keeps text legible over it | Renderer |
 | Fonts | A font family on `TerminalView`, with symbols for Powerline and Nerd Font icons built in | Renderer |
-| Live resize | A divider or window drag reflows the grid on every frame with no stretched or blank frame, and the program hears sizes at a pace it can follow | Renderer and Connection |
+| Live resize | A divider or window drag reflows the grid on every frame with no stretched or blank frame, the program hears sizes at a pace it can follow, and the session reports the grid's size as it changes | Renderer and Connection |
 | History | A history limit an app sets, in place of the fixed 1,000 rows, inside the memory and resize budgets | Core and Perf |
 | Prompts | OSC 133 prompt and command marks, which the viewport jumps between and selects output by | Core |
 | Notifications | OSC 9, OSC 777 and the bell, reported on `TerminalSession` | Core and Connection |
 | Background tabs | A hidden `TerminalView` keeps its session attached and its terminal current, drawing nothing until it shows, as the browser's does, and the session says when output arrives | Demo and Connection |
 | Keys | Option as Meta for either Option key, and dragging files to type their paths | Demo |
 | Server | `TerminalHost` in a `ThrushHost` product, with login shells, chosen folders, no idle expiry, the owner's secret and the running program | Connection |
+| Ended shells | How a shell ended, as an exit status or a signal, reported on `TerminalSession` | Connection |
 
 Links need nothing new. `TerminalView` opens them through SwiftUI's `openURL`, so the app routes them to its web tabs.
 
@@ -150,8 +151,12 @@ Links need nothing new. `TerminalView` opens them through SwiftUI's `openURL`, s
 
 - **We use it.** The team and the user use Thrush for Mac as their only terminal for two weeks before its first public release, and every annoyance becomes a task.
 - **The workflows pass.** Each workflow above runs end to end in a few smoke tests of the app, and in a dogfooding pass before each release.
-- **It's fast.** On the reference Mac, the app opens to restored windows with live shells in under half a second, restores 20 tabs of 10,000 rows each in under a second, keeps keystroke to echo within the library's budget, keeps every tab and split motion and every divider drag at the display's rate, and draws no frames with 20 tabs open and nothing changing.
-- **It's beautiful.** Every surface and motion is signed off against [the design](design.md) in light and dark, with Reduce Transparency and Reduce Motion.
+- **It's fast.** The app's own benchmark measures it on the reference Mac at 120 Hz:
+  - The app draws its restored windows in under 300 ms, their shells take keys in under half a second, and 20 tabs of 10,000 rows each restore in under a second.
+  - A key, click or shortcut changes the screen in the next frame, and a keystroke's echo draws within the library's budget.
+  - Every tab and split motion, divider drag and window resize holds the display's rate, with no dropped frame in a scripted minute of each.
+  - With 20 tabs open and nothing changing, the app draws no frames and uses no CPU, and a hidden tab streaming a build costs less than a shown one.
+- **It's polished.** Every surface and motion is signed off against [the design](design.md) in light and dark, with Reduce Transparency and Reduce Motion, from 120 fps recordings of the built app stepped through frame by frame. A frame that stretches, flickers, jumps or lags the pointer is a bug, and the app is held to the best Mac apps rather than to other terminals.
 - **It keeps Thrush honest.** The app uses only public API, and the library's line count and benchmarks hold.
 
 ## Milestones
@@ -165,4 +170,4 @@ Links need nothing new. `TerminalView` opens them through SwiftUI's `openURL`, s
 - **The name.** The app is called Thrush, as the download and the Dock show it, and the library keeps its name too.
 - **Signing.** Publishing a notarized app needs an Apple Developer ID and its notarization credentials as GitHub secrets.
 - **Quitting.** Quit leaves shells running, and Quit and End All Shells (⌥⌘Q) ends them.
-- **Glass.** [Glass in Thrush](../design/glass.md) keeps the library's grid opaque, because a window showing through made text hard to read. The app puts glass behind the grid, so the design has to prove legibility first.
+- **Glass.** [Glass in Thrush](../design/glass.md) keeps the library's grid opaque, because a window showing through made text hard to read. The app puts glass behind the grid, and [the design](design.md#glass) measures every ink at 4.5:1 or better over the worst backdrop.
