@@ -8,7 +8,7 @@ import XCTest
 @MainActor
 final class PhoneInteractionTests: XCTestCase {
     private let app = XCUIApplication(bundleIdentifier: "app.thrush.e2e")
-    private var launched: (test: String, time: Date)?
+    private var launched = false
 
     func testDarkInteractions() throws {
         continueAfterFailure = false
@@ -196,7 +196,7 @@ final class PhoneInteractionTests: XCTestCase {
         let address = try XCTUnwrap(ProcessInfo.processInfo.environment["THRUSH_CAPTURE_ENDPOINT"])
         app.launchArguments = ["--endpoint", address, "--test", test, "--keyboard", "--capture-state"]
         launchApp()
-        launched = (test, .now)
+        launched = true
     }
 
     /// The simulator can fail to start or stop the app before any of Thrush runs. A launch it fails that way gets one
@@ -236,12 +236,8 @@ final class PhoneInteractionTests: XCTestCase {
         let keyboard = app.keyboards.firstMatch
         // The system's keyboard process draws the keyboard. On a loaded hosted Mac it has taken 95 s to attach to a
         // new launch, showing only the app's own key row until then, so a launch's keyboard waits longer.
-        XCTAssertTrue(keyboard.waitForExistence(timeout: launched == nil ? 12 : 150), app.debugDescription)
-        if let launched {
-            print(String(format: "The %@ launch's keyboard appeared after %.1f s.", launched.test,
-                         Date.now.timeIntervalSince(launched.time)))
-            self.launched = nil
-        }
+        XCTAssertTrue(keyboard.waitForExistence(timeout: launched ? 150 : 12), app.debugDescription)
+        launched = false
         let keys = ["Esc", "Control", "Tab", "Left arrow", "Up arrow", "Down arrow", "Right arrow", "Hide Keyboard"]
         for name in keys {
             let key = app.buttons[name]

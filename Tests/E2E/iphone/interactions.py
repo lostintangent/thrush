@@ -4,7 +4,6 @@ import argparse
 import os
 from pathlib import Path
 import plistlib
-import re
 import subprocess
 import sys
 import tempfile
@@ -40,12 +39,6 @@ def collect(phone, device, endpoint, plan, out, work, attempt):
     harness.configure(plan, THRUSH_CAPTURE_ENDPOINT=endpoint)
     result = work / "interactions.xcresult"
     run_gestures(device, plan, result, out, attempt)
-    gestures = out / "ui-gestures.log"
-    launches = re.findall(r"The (\w+) launch's keyboard appeared after ([\d.]+) s\.",
-                          gestures.read_text(errors="replace") if gestures.is_file() else "")
-    if launches:
-        print("Launch keyboards appeared after " + ", ".join(f"{seconds} s ({test})" for test, seconds in launches) + ".",
-              flush=True)
     if result.exists():
         attempt("gesture attachments", export_attachments, result, out, work)
 
