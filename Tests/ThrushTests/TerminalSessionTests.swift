@@ -132,7 +132,7 @@ import ThrushCore
     #expect(made.withLock { $0.map(\.maximumMessageSize) } == [64 << 20, 128 << 20])
 }
 
-@Test func aSessionOpensTheAppsURLWithOnlyItsShellAndGridAdded() {
+@Test func aSessionOpensTheAppsURLWithOnlyItsShellAndGridAdded() throws {
     let size = Terminal.Size(columns: 45, rows: 30)
     func socket(_ url: String) -> String? {
         TerminalSession.socketURL(URL(string: url)!, id: "shell", size: size)?.absoluteString
@@ -148,6 +148,16 @@ import ThrushCore
     #expect(socket("http:/socket") == nil)
     #expect(TerminalSession.socketURL(URL(string: "https://example.test/terminal?token=x")!, id: nil, size: size)?
         .absoluteString == "wss://example.test/terminal?token=x&cols=45&rows=30")
+
+    for id in ["a+b c", "a/b&c=d", "100%", "café ☕️", "A-z.0_9~"] {
+        let url = try #require(TerminalSession.socketURL(URL(string: "http://example.test")!, id: id, size: size))
+        let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        // ThrushServer reads query items, which keep a plus.
+        #expect(query.queryItems?.filter { $0.name == "id" }.map(\.value) == [id])
+        // A JavaScript server's URLSearchParams reads a plus as a space before it decodes escapes.
+        let escaped = query.percentEncodedQueryItems?.first { $0.name == "id" }?.value
+        #expect(escaped?.replacingOccurrences(of: "+", with: " ").removingPercentEncoding == id)
+    }
 }
 
 @MainActor @Test func programsHearTheCurrentFocusEvenWhenItChangesDuringAReply() async throws {
