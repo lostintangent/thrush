@@ -28,23 +28,29 @@ import Testing
     return view.subviews.lazy.compactMap { metalView(in: $0) }.first
 }
 
-@MainActor @Test func remountedMacViewDisplaysOutputReadWhileRemoved() async throws {
+/// Shows `root` in a borderless window, which the test closes when it ends.
+@MainActor private func mount<Root: View>(_ root: Root, in kind: NSWindow.Type = NSWindow.self) -> (NSHostingView<Root>, NSWindow) {
     _ = NSApplication.shared
+    let hostingView = NSHostingView(rootView: root)
+    hostingView.sizingOptions = []
+    let window = kind.init(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
+                           styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = hostingView
+    window.orderFront(nil)
+    hostingView.layoutSubtreeIfNeeded()
+    return (hostingView, window)
+}
+
+@MainActor @Test func remountedMacViewDisplaysOutputReadWhileRemoved() async throws {
     let transport = ControlledTransport()
     let opens = Mutex<[Terminal.Size]>([])
     let session = TerminalSession(openTransport: { size in
         opens.withLock { $0.append(size) }
         return transport
     })
-    let hostingView = NSHostingView(rootView: SessionTestView(session: session, shown: true))
-    hostingView.sizingOptions = []
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
-                          styleMask: .borderless, backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.contentView = hostingView
-    window.orderFront(nil)
+    let (hostingView, window) = mount(SessionTestView(session: session, shown: true))
     defer { window.close() }
-    hostingView.layoutSubtreeIfNeeded()
 
     await transport.emit("first\r\n")
     try await waitFor("the first native grid") { metalView(in: hostingView)?.snapshot?.rows.first?.text == "first" }
@@ -74,17 +80,9 @@ import Testing
 
 // A window that isn't key takes no typing, so the program hears that it lost focus and the cursor shows it.
 @MainActor @Test func macViewInAWindowThatIsNotKeyDrawsUnfocused() async throws {
-    _ = NSApplication.shared
     let session = TerminalSession(openTransport: { _ in ControlledTransport() })
-    let hostingView = NSHostingView(rootView: SessionTestView(session: session, shown: true))
-    hostingView.sizingOptions = []
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
-                          styleMask: .borderless, backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.contentView = hostingView
-    window.orderFront(nil)
+    let (hostingView, window) = mount(SessionTestView(session: session, shown: true))
     defer { window.close() }
-    hostingView.layoutSubtreeIfNeeded()
 
     try await waitFor("the mounted view") { metalView(in: hostingView) != nil }
     let view = try #require(metalView(in: hostingView))
@@ -93,7 +91,6 @@ import Testing
 }
 
 @MainActor @Test func shellThatOpensDuringTheSpinnerWaitLeavesNoSpinner() async throws {
-    _ = NSApplication.shared
     let transport = ControlledTransport()
     let requested = Mutex(false)
     let opening = AsyncStream<Void>.makeStream()
@@ -102,15 +99,8 @@ import Testing
         for await _ in opening.stream { break }
         return transport
     })
-    let hostingView = NSHostingView(rootView: SessionTestView(session: session, shown: true))
-    hostingView.sizingOptions = []
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
-                          styleMask: .borderless, backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.contentView = hostingView
-    window.orderFront(nil)
+    let (hostingView, window) = mount(SessionTestView(session: session, shown: true))
     defer { window.close() }
-    hostingView.layoutSubtreeIfNeeded()
 
     try await waitFor("the transport request") { requested.withLock { $0 } }
     try await Task.sleep(for: .milliseconds(50))
@@ -128,18 +118,10 @@ import Testing
 
 // A window toolbar's safe area can settle after the window resizes, so one layout passes through two grids.
 @MainActor @Test func macShellHearsOnlyTheGridALayoutSettlesOn() async throws {
-    _ = NSApplication.shared
     let transport = ControlledTransport()
     let session = TerminalSession(openTransport: { _ in transport })
-    let hostingView = NSHostingView(rootView: SessionTestView(session: session, shown: true))
-    hostingView.sizingOptions = []
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
-                          styleMask: .borderless, backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.contentView = hostingView
-    window.orderFront(nil)
+    let (hostingView, window) = mount(SessionTestView(session: session, shown: true))
     defer { window.close() }
-    hostingView.layoutSubtreeIfNeeded()
     await transport.emit("first")
     try await waitFor("the first native grid") { metalView(in: hostingView)?.snapshot?.rows.first?.text == "first" }
     let view = try #require(metalView(in: hostingView))
@@ -162,18 +144,10 @@ import Testing
 // A window the app keeps to show again holds keys from the moment it shows until its shell answers, so typing as it
 // reopens reaches the shell.
 @MainActor @Test func keysTypedAsAClosedWindowReopensReachTheShell() async throws {
-    _ = NSApplication.shared
     let transport = ControlledTransport()
     let session = TerminalSession(openTransport: { _ in transport })
-    let hostingView = NSHostingView(rootView: TerminalView(session))
-    hostingView.sizingOptions = []
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
-                          styleMask: .borderless, backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.contentView = hostingView
-    window.orderFront(nil)
+    let (hostingView, window) = mount(TerminalView(session))
     defer { window.close() }
-    hostingView.layoutSubtreeIfNeeded()
     try await waitFor("the mounted view") { metalView(in: hostingView) != nil }
     let view = try #require(metalView(in: hostingView))
     try await waitFor("the live shell") { view.acceptsTerminalInput }
@@ -192,17 +166,9 @@ import Testing
 }
 
 @MainActor @Test func aWindowHiddenAndShownAgainDrawsAgain() async throws {
-    _ = NSApplication.shared
     let session = TerminalSession(openTransport: { _ in ControlledTransport() })
-    let hostingView = NSHostingView(rootView: TerminalView(session))
-    hostingView.sizingOptions = []
-    let window = UncoveredWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
-                                 styleMask: .borderless, backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.contentView = hostingView
-    window.orderFront(nil)
+    let (hostingView, window) = mount(TerminalView(session), in: UncoveredWindow.self)
     defer { window.close() }
-    hostingView.layoutSubtreeIfNeeded()
     try await waitFor("the mounted view") { metalView(in: hostingView) != nil }
     let view = try #require(metalView(in: hostingView))
     try await waitFor("the live shell") { view.acceptsTerminalInput }
