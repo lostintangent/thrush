@@ -412,12 +412,5 @@ typealias PlatformView = UIView
 extension TerminalMetalView {
     /// The canvas the terminal rests in, inside its clip.
     var canvas: CanvasView? { superview?.superview as? CanvasView }
-
-    package var canvasGeometryInWindow: (frame: CGRect, safeArea: CGRect, firstCell: CGRect)? {
-        guard let canvas, let window else { return nil }
-        return (canvas.convert(canvas.bounds, to: window),
-                canvas.convert(canvas.safeAreaLayoutGuide.layoutFrame, to: window),
-                convert(cellRect(row: 0, column: 0), to: window))
-    }
 }
 #endif

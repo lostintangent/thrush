@@ -346,10 +346,6 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
 
     static func hardwareKey(_ code: UIKeyboardHIDUsage, characters: String, flags: UIKeyModifierFlags)
         -> (Terminal.Input.Key, Terminal.Input.Modifiers)? {
-        var modifiers = Terminal.Input.Modifiers()
-        if flags.contains(.shift) { modifiers.insert(.shift) }
-        if flags.contains(.alternate) { modifiers.insert(.alt) }
-        if flags.contains(.control) { modifiers.insert(.control) }
         let key: Terminal.Input.Key
         switch code {
         case .keyboardUpArrow: key = .up
@@ -371,11 +367,22 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
             key = .function(code.rawValue - UIKeyboardHIDUsage.keyboardF1.rawValue + 1)
         default:
             // Physical printable keys go through the input method.
-            guard modifiers.contains(.control), characters.count == 1,
+            guard flags.contains(.control), characters.count == 1,
                   let character = characters.first else { return nil }
             key = .character(character)
         }
-        return (key, modifiers)
+        return (key, flags.terminalModifiers)
+    }
+}
+
+extension UIKeyModifierFlags {
+    /// The modifiers a program hears. ⌘ stays with the system.
+    var terminalModifiers: Terminal.Input.Modifiers {
+        var modifiers = Terminal.Input.Modifiers()
+        if contains(.shift) { modifiers.insert(.shift) }
+        if contains(.alternate) { modifiers.insert(.alt) }
+        if contains(.control) { modifiers.insert(.control) }
+        return modifiers
     }
 }
 

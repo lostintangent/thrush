@@ -157,6 +157,12 @@ extension TerminalMetalView {
             .union(cellRect(row: run.row, column: run.columns.upperBound - 1))
     }
 
+    /// The rect a link's runs cover together, or nil without any.
+    func rect(of runs: some Collection<LinkRun>) -> CGRect? {
+        guard let first = runs.first else { return nil }
+        return runs.dropFirst().reduce(rect(of: first)) { $0.union(rect(of: $1)) }
+    }
+
     /// Where the link at a point sits: its run there and its runs on adjoining rows. A menu shown beside this rect
     /// clears every row of a link the program wrapped, without reaching a repeat of it further down.
     func linkRect(at point: CGPoint) -> CGRect? {
@@ -166,7 +172,7 @@ extension TerminalMetalView {
         var (first, last) = (hit, hit)
         while first > 0, runs[first].row - runs[first - 1].row <= 1 { first -= 1 }
         while last < runs.count - 1, runs[last + 1].row - runs[last].row <= 1 { last += 1 }
-        return runs[first...last].reduce(rect(of: runs[hit])) { $0.union(rect(of: $1)) }
+        return rect(of: runs[first...last])
     }
 
     /// The drawn cell under a point, as the viewport finds it.

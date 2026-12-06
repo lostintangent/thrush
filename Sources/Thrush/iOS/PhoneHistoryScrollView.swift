@@ -286,7 +286,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         let pan = scrollView.panGestureRecognizer
         let flags = pan.modifierFlags
         programPoint = pan.location(in: metalView)
-        programModifiers = terminalModifiers(flags)
+        programModifiers = flags.terminalModifiers
         displacedClick?.cancel()
         animation = nil
         glideToLatest = nil
@@ -452,7 +452,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         let point = gesture.location(in: metalView)
         let pixel = metalView.pixel(point)
         let (button, flags) = (gesture.pressedButton, gesture.flags)
-        let modifiers = terminalModifiers(flags)
+        let modifiers = flags.terminalModifiers
         switch gesture.state {
         case .began:
             displacedClick?.cancel()
@@ -509,7 +509,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
             }
         }
         guard gesture.state == .changed else { return }
-        metalView.pointer { $0.hover(modifiers: terminalModifiers(flags), at: pixel) }
+        metalView.pointer { $0.hover(modifiers: flags.terminalModifiers, at: pixel) }
     }
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -530,14 +530,6 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
 
     /// How far the scroll view reaches each way from where it rests while a program takes scrolling.
     private static let endless: CGFloat = 1_000_000
-
-    private func terminalModifiers(_ flags: UIKeyModifierFlags) -> Terminal.Input.Modifiers {
-        var result: Terminal.Input.Modifiers = []
-        if flags.contains(.shift) { result.insert(.shift) }
-        if flags.contains(.alternate) { result.insert(.alt) }
-        if flags.contains(.control) { result.insert(.control) }
-        return result
-    }
 
     // MARK: - Links
 
@@ -722,9 +714,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         element.accessibilityLabel = metalView.linkText(runs)
         element.accessibilityHint = link.displayedDestination
         element.accessibilityTraits = .link
-        element.accessibilityFrameInContainerSpace = convert(runs.dropFirst().reduce(metalView.rect(of: runs[0])) {
-            $0.union(metalView.rect(of: $1))
-        }, from: metalView)
+        element.accessibilityFrameInContainerSpace = convert(metalView.rect(of: runs) ?? .zero, from: metalView)
         element.activate = { [weak self] in self?.activate((number, link)) }
         rotorLink = element
         return UIAccessibilityCustomRotorItemResult(targetElement: element, targetRange: nil)

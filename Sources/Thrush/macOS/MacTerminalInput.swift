@@ -937,8 +937,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
 
     fileprivate func screenFrame(of runs: [LinkRun]) -> CGRect {
-        guard let window, let first = runs.first else { return .zero }
-        let rect = runs.dropFirst().reduce(metalView.rect(of: first)) { $0.union(metalView.rect(of: $1)) }
+        guard let window, let rect = metalView.rect(of: runs) else { return .zero }
         return window.convertToScreen(convert(rect, to: nil))
     }
 
