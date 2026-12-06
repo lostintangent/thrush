@@ -386,7 +386,7 @@ def run(session, command, name=None, until=PROMPT, **reading):
     return session.type(name or f"Run {command}", command + "\r", until=until, **reading)
 
 
-def zsh_clear(session, home):
+def zsh_clear(session):
     prompt = b"thrush$ "
     session.read("Shell prompt", until=prompt)
     session.checkpoint("Fresh prompt")
@@ -415,7 +415,7 @@ def zsh_clear(session, home):
         session.checkpoint(name + " cleared prompt")
 
 
-def zsh(session, home):
+def zsh(session):
     shell(session)
     session.checkpoint("Fresh prompt")
     session.type("Type a command", "echo hello wrld")
@@ -456,7 +456,7 @@ def zsh(session, home):
     session.type("Exit", "exit\r")
 
 
-def bash(session, home):
+def bash(session):
     shell(session)
     session.type("Type a command", "echo hello wrld")
     session.key("Move left", "left", 3)
@@ -483,7 +483,7 @@ def bash(session, home):
     session.type("Exit", "exit\r")
 
 
-def pager(session, home):
+def pager(session):
     shell(session)
     session.type("Open less", "less -R story.txt\r", until=b"story.txt")
     session.checkpoint("First page")
@@ -511,7 +511,7 @@ def pager(session, home):
     session.type("Exit", "exit\r")
 
 
-def git(session, home):
+def git(session):
     shell(session)
     run(session, "cd repo")
     run(session, "git status")
@@ -527,7 +527,7 @@ def git(session, home):
     session.type("Exit", "exit\r")
 
 
-def editor(session, home):
+def editor(session):
     shell(session)
     session.type("Open Vim", "vim Screen.swift\r", until=b"Screen.swift")
     session.checkpoint("Syntax colors")
@@ -557,7 +557,7 @@ def editor(session, home):
     session.type("Exit", "exit\r")
 
 
-def monitors(session, home):
+def monitors(session):
     shell(session)
     session.type("Open top", "top -s 1 -pid $$\r", until=b"PID")
     session.read("Top refreshes", seconds=2.5)
@@ -579,7 +579,7 @@ def monitors(session, home):
     session.type("Exit", "exit\r")
 
 
-def multiplexers(session, home):
+def multiplexers(session):
     shell(session)
     session.type("Open tmux", "tmux -L thrush -f ~/.tmux.conf new-session -s thrush\r", until=PROMPT)
     session.checkpoint("tmux")
@@ -612,7 +612,7 @@ def multiplexers(session, home):
     session.type("Exit", "exit\r")
 
 
-def python(session, home):
+def python(session):
     session.read("Python prompt", until=b">>> ")
     session.type("Define", "def greet(name):\r")
     session.type("Body", 'return f"hello {name}"\r')
@@ -630,7 +630,7 @@ def python(session, home):
     session.type("Exit", "exit()\r")
 
 
-def decorations(session, home):
+def decorations(session):
     shell(session)
     run(session, f"cd {PROJECT}")
     run(session, "rg needle")
@@ -645,7 +645,7 @@ def decorations(session, home):
     session.type("Exit", "exit\r")
 
 
-def lazygit(session, home):
+def lazygit(session):
     session.read("Start", until=b"Commits", timeout=60)
     session.read("Settle", seconds=1)
     session.checkpoint("Status")
@@ -663,7 +663,7 @@ def lazygit(session, home):
     session.type("Quit", "q")
 
 
-def neovim(session, home):
+def neovim(session):
     shell(session)
     run(session, "cd shapes")
     session.type("Open Neovim", "nvim Shapes.swift\r", until=b"Cannot convert", timeout=90)
@@ -690,7 +690,7 @@ def neovim(session, home):
     session.type("Exit", "exit\r")
 
 
-def helix(session, home):
+def helix(session):
     shell(session)
     run(session, "cd shapes")
     session.type("Open Helix", "hx Shapes.swift\r", until=b"Cannot convert", timeout=90)
@@ -716,7 +716,7 @@ def helix(session, home):
     session.type("Exit", "exit\r")
 
 
-def fzf(session, home):
+def fzf(session):
     shell(session)
     session.type("Inline finder", "seq 500 | fzf --height 40% --layout reverse --border rounded --prompt 'number> '\r",
                  until=b"number> ")
@@ -739,7 +739,7 @@ def fzf(session, home):
     session.type("Exit", "exit\r")
 
 
-def btop(session, home):
+def btop(session):
     shell(session)
     session.type("Open btop", "btop --filter thrush-btop\r", seconds=3)
     session.checkpoint("btop")
@@ -755,7 +755,7 @@ def btop(session, home):
     session.type("Exit", "exit\r")
 
 
-def claude(session, home):
+def claude(session):
     shell(session)
     run(session, f"cd {AGENT}")
     # Claude Code moves to each word with CHA, so the scenario waits for single words.
@@ -778,7 +778,7 @@ def claude(session, home):
     session.type("Exit", "exit\r")
 
 
-def claude_emoji(session, home):
+def claude_emoji(session):
     shell(session)
     run(session, f"cd {AGENT}")
     session.type("Open Claude Code", "claude\r", until=b"cancel", timeout=60)
@@ -802,7 +802,7 @@ def claude_emoji(session, home):
     session.type("Exit", "exit\r")
 
 
-def copilot(session, home):
+def copilot(session):
     shell(session)
     run(session, f"cd {AGENT}")
     session.type("Open Copilot CLI", "copilot\r", until=b"cancel", timeout=60)
@@ -867,6 +867,36 @@ def setup(name, home, environ):
     """Gives one scenario its programs and settings. Returns what to clean up afterward."""
     commands = home / "bin"
     commands.mkdir(exist_ok=True)
+    if name == "zsh-clear":
+        (commands / "clear").symlink_to("/usr/bin/clear")
+        ncurses = Path(subprocess.check_output(["brew", "--prefix", "ncurses"], text=True).strip()) / "bin"
+        for tool in ("clear", "infocmp"):
+            binary = ncurses / tool
+            if not binary.is_file():
+                raise FileNotFoundError(f"Recapturing zsh-clear requires Homebrew ncurses at {binary}")
+            (commands / (tool + "-alt")).symlink_to(binary)
+        environ.update(PS1="thrush$ ", PROMPT="thrush$ ", RPS1="")
+    if name == "bash":
+        environ.update(PS1=r"\[\e[1;32m\]\W\[\e[0m\] ❯ ", INPUTRC="/dev/null", HISTFILE="/dev/null")
+    if name == "decorations":
+        (commands / "rg").symlink_to(executable("rg"))
+        (home / ".ripgrep-host").write_text("#!/bin/sh\necho thrush\n")
+        (home / ".ripgrep-host").chmod(0o755)
+        (home / ".ripgreprc").write_text(RIPGREPRC.format(home=home))
+        (home / "spell.vim").write_text(SPELL)
+        (home / "true-color-spell.vim").write_text(TRUE_COLOR_SPELL)
+        shutil.rmtree(PROJECT, ignore_errors=True)
+        PROJECT.mkdir()
+        for file in ("story.txt", "notes.md", "Screen.swift"):
+            shutil.copyfile(home / file, PROJECT / file)
+        (PROJECT / "spelling.md").write_text(SPELLING)
+        environ.update(RIPGREP_CONFIG_PATH=str(home / ".ripgreprc"))
+        return lambda: shutil.rmtree(PROJECT, ignore_errors=True)
+    if name == "multiplexers":
+        def stop():
+            subprocess.run(["tmux", "-L", "thrush", "kill-server"], env=environ, stderr=subprocess.DEVNULL)
+            subprocess.run(["screen", "-wipe"], env=environ, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return stop
     if name in ("neovim", "helix"):
         (home / "shapes").mkdir()
         (home / "shapes/Shapes.swift").write_text(SHAPES)
@@ -915,50 +945,14 @@ def capture(name, destination):
         home = Path(work).resolve()
         prepare(home)
         environ = environment(home)
-        if name == "zsh-clear":
-            commands = home / "bin"
-            commands.mkdir(exist_ok=True)
-            (commands / "clear").symlink_to("/usr/bin/clear")
-            ncurses = Path(subprocess.check_output(["brew", "--prefix", "ncurses"], text=True).strip()) / "bin"
-            for tool in ("clear", "infocmp"):
-                binary = ncurses / tool
-                if not binary.is_file():
-                    raise FileNotFoundError(f"Recapturing zsh-clear requires Homebrew ncurses at {binary}")
-                (commands / (tool + "-alt")).symlink_to(binary)
-            environ.update(PS1="thrush$ ", PROMPT="thrush$ ", RPS1="")
-        if name == "bash":
-            environ.update(PS1=r"\[\e[1;32m\]\W\[\e[0m\] ❯ ", INPUTRC="/dev/null", HISTFILE="/dev/null")
-        if name == "decorations":
-            ripgrep = shutil.which("rg")
-            if ripgrep is None:
-                raise FileNotFoundError("Recapturing decorations requires ripgrep's rg on the PATH")
-            commands = home / "bin"
-            commands.mkdir(exist_ok=True)
-            (commands / "rg").symlink_to(ripgrep)
-            (home / ".ripgrep-host").write_text("#!/bin/sh\necho thrush\n")
-            (home / ".ripgrep-host").chmod(0o755)
-            (home / ".ripgreprc").write_text(RIPGREPRC.format(home=home))
-            (home / "spell.vim").write_text(SPELL)
-            (home / "true-color-spell.vim").write_text(TRUE_COLOR_SPELL)
-            shutil.rmtree(PROJECT, ignore_errors=True)
-            PROJECT.mkdir()
-            for file in ("story.txt", "notes.md", "Screen.swift"):
-                shutil.copyfile(home / file, PROJECT / file)
-            (PROJECT / "spelling.md").write_text(SPELLING)
-            environ.update(RIPGREP_CONFIG_PATH=str(home / ".ripgreprc"))
         clean = setup(name, home, environ)
         session = Session(home, argv, environ, unicode=WIDTHS.get(name))
         try:
-            scenario(session, home)
+            scenario(session)
             session.read("Exit", timeout=5)
         finally:
             session.close()
             clean()
-            if name == "decorations":
-                shutil.rmtree(PROJECT, ignore_errors=True)
-            if name == "multiplexers":
-                subprocess.run(["tmux", "-L", "thrush", "kill-server"], env=environ, stderr=subprocess.DEVNULL)
-                subprocess.run(["screen", "-wipe"], env=environ, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         anonymous(session.events)
         versions = subprocess.run(version, shell=True, env=environ, capture_output=True, text=True).stdout
         header = dict(name=name, command=" ".join(argv), versions=[line for line in versions.splitlines() if line][:3],
