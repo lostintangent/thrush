@@ -28,8 +28,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     var onInputFocusChange: (() -> Void)?
     /// Reports a change to the background the view draws, from the theme or the program.
     var onBackgroundChange: (() -> Void)?
-    /// Observes everything the view asks VoiceOver to speak.
-    var onAccessibilityAnnouncement: ((String) -> Void)?
     var onDisplacedTap: (() -> Void)? {
         didSet {
             #if os(macOS)

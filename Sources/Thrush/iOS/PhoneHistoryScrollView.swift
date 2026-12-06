@@ -789,7 +789,6 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
 
     private func readPage(_ text: String?) {
         UIAccessibility.post(notification: .pageScrolled, argument: text)
-        if let text { metalView.onAccessibilityAnnouncement?(text) }
     }
 }
 

@@ -140,7 +140,6 @@ extension TerminalMetalView {
         ])
         UIAccessibility.post(notification: .announcement, argument: speech)
         #endif
-        onAccessibilityAnnouncement?(text)
     }
 
     /// All native input surfaces use top-left-origin points and the renderer's snapped cell edges, which sit
