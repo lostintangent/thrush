@@ -105,19 +105,16 @@ package extension Terminal.RGB {
     0.2126 * linear[Int(red)] + 0.7152 * linear[Int(green)] + 0.0722 * linear[Int(blue)]
     }
 
-    /// WCAG contrast ratio, from 1 to 21.
-    func contrast(with other: Terminal.RGB) -> Double {
-        let (a, b) = (luminance, other.luminance)
-        return (max(a, b) + 0.05) / (min(a, b) + 0.05)
-    }
-
     /// Black or white, whichever contrasts more with this color, for text drawn on it.
     var ink: Terminal.RGB { isDark ? .init(red: 255, green: 255, blue: 255) : .init(red: 0, green: 0, blue: 0) }
 
-    /// Whether white text contrasts more than black on this color. Out of line, so the inks share one copy.
+    /// Whether white text contrasts more than black on this color. WCAG's contrast ratio with white, whose luminance
+    /// is 1, is 1.05 over this color's luminance plus 0.05, and with black, whose luminance is 0, it's the color's
+    /// luminance plus 0.05 over 0.05. Out of line, so the inks share one copy.
     var isDark: Bool {
         @inline(never) get {
-            contrast(with: .init(red: 255, green: 255, blue: 255)) > contrast(with: .init(red: 0, green: 0, blue: 0))
+            let level = luminance + 0.05
+            return 1.05 / level > level / 0.05
         }
     }
 }
