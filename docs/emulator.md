@@ -1,6 +1,8 @@
 # Emulator design
 
-ThrushCore is a terminal emulator with no window, in three parts.
+A terminal turns a program's stdout into an app a person can use, much as a browser engine turns what a server sends into a page. The screen is the terminal's DOM, a grid of styled cells rather than a tree, and control functions are the calls a program makes to change it, such as moving the cursor, erasing a line or scrolling a region. The terminal performs them as they arrive and sends the person's keys and clicks back to the program as bytes.
+
+ThrushCore is that engine with no window, in three parts.
 
 - **The terminal** is a headless state machine. A program writes bytes, the terminal's parser splits them into text and control functions, and each one updates the terminal's state and its screen.
 - **A person** uses the terminal through two pieces built on it. Input turns their keys, pastes and clicks into the bytes the program expects, and the viewport is their window onto the screen, with the scroll and selection that are theirs alone.
@@ -18,19 +20,11 @@ A program's output changes the terminal, and so does the app when it resizes it,
 └────────────────────────────────────────────┘
 ```
 
-[Terminal.swift](../Sources/ThrushCore/Terminal.swift) is the place to start reading.
-
-## Principles
-
-- **Fast.** The core holds the speed [the plan](plan.md#keeping-the-core-fast-and-simple) sets, and every change is measured before and after. Speed comes from structure a reader would recognize, never from clever code, and each technique sits behind one name, as [where the speed lives](#where-the-speed-lives) lists.
-- **Simple.** Each file holds one idea and opens by saying what it does and why. Names say what things mean, and there's one way to do each thing. Someone new to terminals can read ThrushCore from bytes to cells and learn how an emulator works.
-- **Workflows settle behavior.** The programs Thrush serves define what each byte should do. A pinned reference emulator is an independent witness, and the conformance harness feeds it and Thrush the same bytes and lists every difference with its reason. A difference is a reference defect when the reference is wrong, such as a crash, a dropped character or state a replay can't rebuild. It's a known gap when no workflow needs the behavior, such as X10 mouse reports. The rest are [choices beyond the reference](#choices-beyond-the-reference) that a workflow needs. The reference is a witness, not a design to copy, so the code never names it and is written as idiomatic Swift rather than ported classes, callbacks or handler registries.
-- **State, not events.** `Terminal` is a `Sendable` value. The session and view read what they need after applying output, and nothing in the core calls back into them.
-- **Safe Swift.** `Span`, `MutableSpan` and `InlineArray` keep the hot loops fast without unsafe code. The one exception is `Array.rotate` in [Rotation.swift](../Sources/ThrushCore/Screen/Rotation.swift), which moves elements in blocks because safe Swift moves them one at a time.
+[Terminal.swift](../Sources/ThrushCore/Terminal.swift) is the place to start reading, and each file opens by saying what it holds and why.
 
 ## The terminal
 
-`Terminal` is a state machine. Its input is a program's bytes, and its state is a screen and everything else the program sets. It has three parts:
+`Terminal` is a state machine. Its input is a program's bytes (its stdout), and its state is a screen and everything else the program sets. It has three parts:
 
 - The [parser](#the-parser) splits bytes into text and control functions.
 - The [control functions](#control-functions) change the terminal's state, its screen or both.
@@ -69,7 +63,7 @@ A case reads its arguments from the parser and is written in the screen's five o
 
 ### The screen
 
-The screen is the grid a program draws on, and it never sees an escape sequence. It holds:
+The screen is the grid a program draws on, the terminal's DOM, and it never sees an escape sequence. It holds:
 
 - **Cells in rows.** A cell holds one character and its style. A wide character such as 中 takes two cells, and a row remembers whether a wrap continued it from the row above, so a copy or a resize can put the line back together.
 - **The cursor**, where the next character prints. Once a character fills the last column, the cursor waits at a *pending wrap*, and only the next character wraps.
@@ -203,6 +197,8 @@ The conformance cases that print emoji sequences play on a reference that loads 
 
 ## Choices beyond the reference
 
+The programs Thrush serves define what each byte should do, and a pinned reference emulator is an independent witness. The conformance harness feeds it and Thrush the same bytes and lists every difference with its reason. A difference is a reference defect when the reference is wrong, such as a crash, a dropped character or state a replay can't rebuild, and a known gap when no workflow needs the behavior yet, such as X10 mouse reports.
+
 Where a workflow needs something the reference doesn't do, Thrush does what the workflow needs. The reference sends none of the replies these choices send, so the harness lists them as reference defects.
 
 - **A theme change never undoes the program.** The colors a program sets last until it restores them, where the reference discards them when its theme changes. The server that replays a session never sees the app's theme, so keeping them is how a theme change and the next resume show the same colors. [Colors a program sets](design/README.md#colors-a-program-sets)
@@ -281,8 +277,8 @@ A renderer reads cells through `row[column]`, which returns a `Cell` with its te
 
 ## Writing Swift for the core
 
-- **Swift 6 language mode with strict concurrency.** The core has no isolation of its own. It's a `Sendable` value owned by the session's internal actor. The public `TerminalSession` is a `@MainActor @Observable` class, like SwiftUI's `WebPage`, and publishes state such as `title` only when it changes.
-- **`Span` and `MutableSpan` in hot loops.** `write` and the scanner read a `Span<UInt8>`, and printing writes rows through a `MutableSpan`, so the core reads and writes without copying and the compiler checks every lifetime.
+- **Swift 6 language mode with strict concurrency.** The core has no isolation of its own. It's a `Sendable` value owned by the session's internal actor, which reads what it needs after each write, and nothing in the core calls back into it. The public `TerminalSession` is a `@MainActor @Observable` class, like SwiftUI's `WebPage`, and publishes state such as `title` only when it changes.
+- **`Span` and `MutableSpan` in hot loops.** `write` and the scanner read a `Span<UInt8>`, and printing writes rows through a `MutableSpan`, so the core reads and writes without copying or unsafe code, and the compiler checks every lifetime. The one unsafe exception is the rotation [where the speed lives](#where-the-speed-lives) measures.
 - **`InlineArray` for parameters.** A whole header stays in the chunk it arrived in, and `Parameters` keeps one that arrives in pieces in a fixed 1 KiB `InlineArray`. Either way it lends them as a `Span`. A function converts only the numbers it reads, by position, and each saturates at 65,535, past any grid, color or mode, so adding a count to a position can't overflow even in WebAssembly's 32-bit `Int`. [Parameters.swift](../Sources/ThrushCore/Parser/Parameters.swift) gives the limits on fields.
 - **Named values, not raw integers.** Functions receive enums such as `EraseRange` and `Mode`. Raw numbers appear only where a sequence is decoded, and `parameter(0, default: 1)` applies the rule that zero or omitted means the default, with the label of `Dictionary`'s `subscript(_:default:)`.
 - **Names by meaning.** Functions are named as the API Design Guidelines ask, such as `.insertCharacters`, with the mnemonic and form in the doc comment (`ICH, CSI Ps @`) so a search for either finds it.
