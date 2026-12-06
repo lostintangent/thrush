@@ -1,4 +1,4 @@
-import Accelerate
+import ImageIO
 import MetalKit
 import SwiftUI
 import Testing
@@ -938,10 +938,9 @@ private struct Capture: Decodable {
 private let browserReferences = ProcessInfo.processInfo.environment["THRUSH_BROWSER_REFERENCES"]
 
 /// Draws every program capture at each checkpoint as the Mac view does, in both default themes, for
-/// Wasm/test/browser to compare the browser view with. Each frame is a binary PPM compressed with raw DEFLATE,
-/// at the capture's path, then its event's index and theme, such as `workflows/git/12-dark.ppm.z`. `font.css`
-/// gives a browser without the system's monospaced font its four styles from their files, at the weight and
-/// variations Core Text draws them with.
+/// Wasm/test/browser to compare the browser view with. Each frame is a PNG at the capture's path, then its event's
+/// index and theme, such as `workflows/git/12-dark.png`. `font.css` gives a browser without the system's monospaced
+/// font its four styles from their files, at the weight and variations Core Text draws them with.
 @MainActor
 @Test(.enabled(if: browserReferences != nil, "Set THRUSH_BROWSER_REFERENCES to a directory to write them"))
 func writesTheBrowserViewsReferences() async throws {
@@ -986,19 +985,17 @@ func writesTheBrowserViewsReferences() async throws {
                 let background = snapshot.programColors.resolve(.background, palette: theme.palette, cursor: theme.cursor)
                 let pixels = try host.draw(snapshot, theme: theme, width: canvas.width, height: canvas.height,
                                            background: background)
-                var bgra = pixels.bytes
-                var rgb = [UInt8](repeating: 0, count: canvas.width * canvas.height * 3)
-                let (height, width) = (vImagePixelCount(canvas.height), vImagePixelCount(canvas.width))
-                bgra.withUnsafeMutableBytes { bgra in
-                    rgb.withUnsafeMutableBytes { rgb in
-                        var source = vImage_Buffer(data: bgra.baseAddress, height: height, width: width, rowBytes: canvas.width * 4)
-                        var destination = vImage_Buffer(data: rgb.baseAddress, height: height, width: width,
-                                                        rowBytes: canvas.width * 3)
-                        _ = vImageConvert_BGRA8888toRGB888(&source, &destination, vImage_Flags(kvImageNoFlags))
-                    }
-                }
-                let ppm = Data("P6\n\(canvas.width) \(canvas.height)\n255\n".utf8) + rgb
-                try (ppm as NSData).compressed(using: .zlib).write(to: directory.appending(path: "\(index)-\(name).ppm.z"))
+                // The Metal view's BGRA pixels, opaque and in sRGB.
+                let image = try #require(CGImage(
+                    width: canvas.width, height: canvas.height, bitsPerComponent: 8, bitsPerPixel: 32,
+                    bytesPerRow: canvas.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue).union(.byteOrder32Little),
+                    provider: CGDataProvider(data: Data(pixels.bytes) as CFData)!, decode: nil, shouldInterpolate: false,
+                    intent: .defaultIntent))
+                let file = directory.appending(path: "\(index)-\(name).png") as CFURL
+                let png = try #require(CGImageDestinationCreateWithURL(file, "public.png" as CFString, 1, nil))
+                CGImageDestinationAddImage(png, image, nil)
+                #expect(CGImageDestinationFinalize(png))
             }
         }
     }

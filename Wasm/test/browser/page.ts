@@ -128,11 +128,10 @@ async function draw(
                 // A new theme always draws, unless the context is lost.
                 if (!renderer.draw(true, (time += 6))) return undefined;
                 const { width, height } = canvas;
-                const drawn = canvas.getContext("2d")!.getImageData(0, 0, width, height).data;
+                const image = canvas.getContext("2d")!.getImageData(0, 0, width, height);
                 const name = `${capture.path}/${index}-${dark ? "dark" : "light"}`;
-                const image = { width, height, rgb: rgb(drawn, width, height) };
                 if (comparison.keep)
-                    await fetch(`/frames/${comparison.keep}/${name}`, { method: "PUT", body: ppm(image) });
+                    await fetch(`/frames/${comparison.keep}/${name}`, { method: "PUT", body: await png(canvas) });
                 for (const against of comparison.against) {
                     const other = await load(against, name);
                     const frame = { name, against, pixels: width * height, differing: differing(image, other) };
@@ -160,21 +159,8 @@ async function startCore(): Promise<ViewExports> {
     return start<ViewExports>(await WebAssembly.compileStreaming(fetch("/package/thrush.wasm")));
 }
 
-interface Image {
-    width: number;
-    height: number;
-    rgb: Uint8Array<ArrayBuffer>;
-}
-
-/** A drawing's RGBA pixels as RGB. */
-function rgb(drawn: Uint8ClampedArray, width: number, height: number): Uint8Array<ArrayBuffer> {
-    const rgb = new Uint8Array(width * height * 3);
-    for (let pixel = 0; pixel < width * height; pixel++) rgb.set(drawn.subarray(pixel * 4, pixel * 4 + 3), pixel * 3);
-    return rgb;
-}
-
 /** Whether two pixels differ at `a` in one image and `b` in the other. */
-function differs(one: Uint8Array, a: number, other: Uint8Array, b: number): boolean {
+function differs(one: Uint8ClampedArray, a: number, other: Uint8ClampedArray, b: number): boolean {
     return (
         Math.max(
             Math.abs(one[a]! - other[b]!),
@@ -185,62 +171,45 @@ function differs(one: Uint8Array, a: number, other: Uint8Array, b: number): bool
 }
 
 /** How many of the image's pixels differ from the other's, which is all of them when their sizes differ. */
-function differing(image: Image, other: Image): number {
+function differing(image: ImageData, other: ImageData): number {
     if (image.width !== other.width || image.height !== other.height) return image.width * image.height;
     let count = 0;
-    for (let at = 0; at < image.rgb.length; at += 3) if (differs(image.rgb, at, other.rgb, at)) count++;
+    for (let at = 0; at < image.data.length; at += 4) if (differs(image.data, at, other.data, at)) count++;
     return count;
 }
 
-/** The frame named `name` that `against` drew, from a binary PPM. */
-async function load(against: string, name: string): Promise<Image> {
-    const bytes = new Uint8Array(await (await fetch(`/frames/${against}/${name}`)).arrayBuffer());
-    // The header is "P6", the width, the height and 255, each followed by one whitespace character.
-    const fields: string[] = [];
-    let at = 0;
-    while (fields.length < 4) {
-        const end = bytes.findIndex((byte, index) => index >= at && (byte === 10 || byte === 32));
-        fields.push(String.fromCharCode(...bytes.subarray(at, end)));
-        at = end + 1;
-    }
-    return { width: Number(fields[1]), height: Number(fields[2]), rgb: bytes.subarray(at) };
+/** The frame named `name` that `against` drew. */
+async function load(against: string, name: string): Promise<ImageData> {
+    const bitmap = await createImageBitmap(await (await fetch(`/frames/${against}/${name}`)).blob());
+    const context = document.createElement("canvas").getContext("2d")!;
+    [context.canvas.width, context.canvas.height] = [bitmap.width, bitmap.height];
+    context.drawImage(bitmap, 0, 0);
+    return context.getImageData(0, 0, bitmap.width, bitmap.height);
 }
 
-/** The image as a binary PPM. */
-function ppm({ width, height, rgb }: Image): Blob {
-    return new Blob([`P6\n${width} ${height}\n255\n`, rgb]);
+/** The canvas as a PNG. */
+function png(canvas: HTMLCanvasElement): Promise<Blob> {
+    return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob!), "image/png"));
 }
 
 /** Saves the other frame, this browser's and where they differ side by side, as `name`.png. */
-async function save(name: string, image: Image, other: Image) {
+async function save(name: string, image: ImageData, other: ImageData) {
     const canvas = document.createElement("canvas");
     [canvas.width, canvas.height] = [other.width + image.width * 2, Math.max(other.height, image.height)];
     const context = canvas.getContext("2d")!;
-    const output = context.createImageData(canvas.width, canvas.height);
-    const put = (x: number, y: number, red: number, green: number, blue: number) => {
-        output.data.set([red, green, blue, 255], (y * canvas.width + x) * 4);
-    };
-    for (let y = 0; y < other.height; y++) {
-        for (let x = 0; x < other.width; x++) {
-            const b = (y * other.width + x) * 3;
-            put(x, y, other.rgb[b]!, other.rgb[b + 1]!, other.rgb[b + 2]!);
-        }
-    }
+    context.putImageData(other, 0, 0);
+    context.putImageData(image, other.width, 0);
+    // Where the frames differ shows in magenta over this browser's frame, dimmed.
+    const marked = new ImageData(image.data.slice(), image.width, image.height);
     for (let y = 0; y < image.height; y++) {
         for (let x = 0; x < image.width; x++) {
-            const a = (y * image.width + x) * 3,
-                b = (y * other.width + x) * 3;
-            const [red, green, blue] = [image.rgb[a]!, image.rgb[a + 1]!, image.rgb[a + 2]!];
-            put(other.width + x, y, red, green, blue);
-            // Where the frames differ shows in magenta over this browser's frame, dimmed.
-            if (x >= other.width || y >= other.height || differs(image.rgb, a, other.rgb, b)) {
-                put(other.width + image.width + x, y, 255, 0, 255);
-            } else {
-                put(other.width + image.width + x, y, red / 4, green / 4, blue / 4);
-            }
+            const a = (y * image.width + x) * 4,
+                b = (y * other.width + x) * 4;
+            if (x >= other.width || y >= other.height || differs(image.data, a, other.data, b))
+                marked.data.set([255, 0, 255], a);
+            else for (let channel = a; channel < a + 3; channel++) marked.data[channel]! /= 4;
         }
     }
-    context.putImageData(output, 0, 0);
-    const png = await new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob!), "image/png"));
-    await fetch(`/images/${name}.png`, { method: "PUT", body: png });
+    context.putImageData(marked, other.width + image.width, 0);
+    await fetch(`/images/${name}.png`, { method: "PUT", body: await png(canvas) });
 }

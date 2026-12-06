@@ -38,7 +38,7 @@ const menlo: Omit<Comparison, "against"> = {
     captures: ["conformance/programs/btop", "conformance/programs/claude", "conformance/programs/decorations"],
 };
 const build = join(root, ".build/browser");
-/** Where the frames a browser or the Mac drew are kept, each as a compressed binary PPM. */
+/** Where the frames a browser or the Mac drew are kept, each as a PNG. */
 const drawings = (against: string) => (against === "mac" ? references : join(build, "menlo", against));
 const named = (request: Request, prefix: string) =>
     decodeURIComponent(new URL(request.url).pathname.slice(prefix.length));
@@ -55,15 +55,13 @@ const server = Bun.serve({
         "/fonts/*": (request) =>
             new Response(Bun.file(join("/System/Library/Fonts", new URL(request.url).pathname.slice(7)))),
         "/frames/*": {
-            GET: async (request) => {
+            GET: (request) => {
                 const [against, ...name] = named(request, "/frames/").split("/");
-                const file = Bun.file(join(drawings(against!), `${name.join("/")}.ppm.z`));
-                return new Response(Bun.inflateSync(await file.bytes()));
+                return new Response(Bun.file(join(drawings(against!), `${name.join("/")}.png`)));
             },
             PUT: async (request) => {
                 const [against, ...name] = named(request, "/frames/").split("/");
-                const file = join(drawings(against!), `${name.join("/")}.ppm.z`);
-                await Bun.write(file, Bun.deflateSync(new Uint8Array(await request.arrayBuffer())));
+                await Bun.write(join(drawings(against!), `${name.join("/")}.png`), await request.arrayBuffer());
                 return new Response();
             },
         },
