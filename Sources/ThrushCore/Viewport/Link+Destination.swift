@@ -59,12 +59,12 @@ extension Terminal.Link {
             shown = Array(path.unicodeScalars)
         } else {
             let digits = Array("0123456789ABCDEF".unicodeScalars)
-            for scalar in uri.unicodeScalars {
-                guard !(0x21...0x7E).contains(scalar.value) else {
-                    shown.append(scalar)
-                    continue
+            for byte in uri.utf8 {
+                if (0x21...0x7E).contains(byte) {
+                    shown.append(Unicode.Scalar(byte))
+                } else {
+                    shown += ["%", digits[Int(byte >> 4)], digits[Int(byte & 15)]]
                 }
-                for byte in String(scalar).utf8 { shown += ["%", digits[Int(byte >> 4)], digits[Int(byte & 15)]] }
             }
         }
         if shown.count > 160 { shown.replaceSubrange(106..<shown.count - 53, with: ["…"]) }
