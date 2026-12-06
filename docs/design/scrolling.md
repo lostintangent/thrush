@@ -165,7 +165,7 @@ struct Viewport {                                 // Every length is in device p
     func range(programTakesScrolling: Bool) -> ClosedRange<Int>      // Where a scroll can move the position: the content, or the screen.
 
     mutating func reset()                         // Another terminal replaces the content. The canvas and the inset stay.
-    mutating func layout(height: Int, rowHeight: Int, padding: Int, inset: Int)   // The canvas, text size or inset changes, all at once.
+    mutating func layout(height: Int, metrics: GridMetrics, inset: Int)   // The canvas, text size or inset changes, all at once.
     mutating func display(_ next: Terminal.Snapshot)                  // The content changes.
     mutating func replace(_ next: Terminal.Snapshot, keepingPreviousShell: Bool)   // A replayed terminal's content, matched by its lines' text.
     mutating func beginScroll(toward distance: Int, programTakesScrolling: Bool)   // Picks scroll or pass, or joins the scroll in progress.

@@ -28,7 +28,8 @@ package struct Viewport {
     package private(set) var position = 0
     /// Where the grid's cells fall on the canvas, from the renderer's font.
     package private(set) var metrics: GridMetrics?
-    package private(set) var rowHeight = 1
+    /// A row's height in pixels, or one before the first layout. Out of line, so its readers share one copy.
+    package var rowHeight: Int { @inline(never) get { metrics?.rowHeightPixels ?? 1 } }
     /// The canvas's height, which the grid and its padding fill.
     package private(set) var height = 0
     /// Whether the drawing rests on the rows at rest and the terminal view lifts from them to the position, as on
@@ -135,7 +136,7 @@ package struct Viewport {
     /// within one terminal, so the next drawing builds every row and the links are read again.
     package mutating func reset() {
         var next = Viewport(lifts: lifts)
-        (next.height, next.metrics, next.rowHeight, next.inset) = (height, metrics, rowHeight, inset)
+        (next.height, next.metrics, next.inset) = (height, metrics, inset)
         (next.programListens, next.heldHeight, next.rowsAround) = (programListens, heldHeight, rowsAround)
         (next.query, next.matchesCase) = (query, matchesCase)
         (next.rows, next.finder) = (rows, finder)
@@ -152,7 +153,6 @@ package struct Viewport {
         let holds = holdsPlace
         position = position * metrics.rowHeightPixels / rowHeight
         (self.height, self.metrics, self.inset) = (height, metrics, inset)
-        rowHeight = metrics.rowHeightPixels
         settle(holdingPlace: holds)
     }
 
