@@ -12,13 +12,3 @@ func terminalSocket(at endpoint: URL, id: String, in urlSession: URLSession = so
         return urlSession.webSocketTask(with: url)
     }
 }
-
-/// Hears each binary frame once the session has applied it.
-struct AppliedFrames: WebSocketFrameTrace {
-    let body: @Sendable (Data) -> Void
-
-    func observe(_ event: String, attachment: Int, message: URLSessionWebSocketTask.Message?,
-                 note: String?, stale: Bool?, closeCode: Int?, received: Int?) {
-        if event == "applied", case .data(let bytes) = message { body(bytes) }
-    }
-}

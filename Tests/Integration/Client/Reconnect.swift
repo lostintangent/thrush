@@ -30,18 +30,6 @@ private actor RetryClock {
     }
 }
 
-/// Records each input write as it begins, including one whose delivery a socket loss leaves ambiguous.
-private final class InputWrites: WebSocketFrameTrace {
-    private let writes = Mutex<[String]>([])
-    var all: [String] { writes.withLock { $0 } }
-
-    func observe(_ event: String, attachment: Int, message: URLSessionWebSocketTask.Message?,
-                 note: String?, stale: Bool?, closeCode: Int?, received: Int?) {
-        guard event == "input-write", case .data(let bytes) = message else { return }
-        writes.withLock { $0.append(String(decoding: bytes, as: UTF8.self)) }
-    }
-}
-
 /// What the native driver does around SessionState's decisions: a write URLSession can't confirm, keys held
 /// through retries and encoded under the modes the replay restores, and a retry the app hides.
 struct Reconnect {
@@ -78,13 +66,14 @@ struct Reconnect {
         latest.withLock { $0 }?.cancel(with: .goingAway, reason: nil)
         let (_, interrupted) = try await urlSession.data(from: endpoint.appending(path: "checkpoint/interrupted"))
         try expectEqual((interrupted as? HTTPURLResponse)?.statusCode, 204, "The peer's socket-loss barrier")
-        let writes = InputWrites()
-        await session.trace(with: writes)
+        // Each input write as it begins, including one whose delivery a socket loss leaves ambiguous.
+        let writes = Mutex<[String]>([])
+        await session.trace(inputWrites: { bytes in writes.withLock { $0.append(String(decoding: bytes, as: UTF8.self)) } })
         // Each retry waits on the clock, so every keystroke below lands while the session waits to try again.
         await clock.pause()
         let result: Void? = try? await session.send(.text("ambiguous"))
         guard result == nil else { throw Failure("A write on the canceled socket succeeded") }
-        try expectEqual(writes.all, ["ambiguous"], "Input writes on the canceled socket")
+        try expectEqual(writes.withLock { $0 }, ["ambiguous"], "Input writes on the canceled socket")
         try await expect(.reconnecting, from: session)
         await clock.waitForSleepers(1)
         // A keystroke skips the wait and tries at once, which fails while the server is out of reach.
@@ -95,7 +84,7 @@ struct Reconnect {
         await clock.advance()
         try await waitForResumedReady(session)
         try await session.send(.key(.left))
-        try expectEqual(writes.all, ["ambiguous"], "Input writes before the replay")
+        try expectEqual(writes.withLock { $0 }, ["ambiguous"], "Input writes before the replay")
         try await expect(.replay, from: session) // Serialized application arrows and bracketed paste.
         try await expect(.output, from: session) // Peer acknowledged all three re-encoded inputs.
         let delivered = ["ambiguous", "\u{1B}OA", "\u{1B}[200~a\rb\u{1B}[201~", "\u{1B}OD"]
@@ -106,7 +95,7 @@ struct Reconnect {
         try expectEqual(editor.modes.applicationCursorKeys, true, "Application cursor keys after the replay")
         try expectEqual(editor.modes.bracketedPaste, true, "Bracketed paste after the replay")
         try await expectEqual(session.terminal.title, "Original shell", "The title after the replay")
-        try expectEqual(writes.all, delivered, "Input writes after the replay")
+        try expectEqual(writes.withLock { $0 }, delivered, "Input writes after the replay")
         try await expect(.closed, from: session) // The shell exits once it has the keys.
 
         session = await open()

@@ -44,7 +44,6 @@ final class WebSocketTransport: SessionActor.Transport {
         // A replay of a thousand rows of styled history can exceed URLSession's 1 MiB default.
         next.maximumMessageSize = max(next.maximumMessageSize, 64 * 1024 * 1024)
         socket = next
-        session.frameTrace?.record("open", attachment: session.socketAttempts)
         next.resume()
         session.handle(.opened(attachment: attachment))
     }
@@ -52,35 +51,28 @@ final class WebSocketTransport: SessionActor.Transport {
     func disconnect(in session: isolated SessionActor) -> Task<Void, Error>? {
         guard let current = socket else { return nil }
         socket = nil
-        let number = session.socketAttempts
-        let cancel = { @Sendable (session: isolated SessionActor) in
-            session.frameTrace?.record("cancel", attachment: number, closeCode: current.closeCode.rawValue)
-            current.cancel(with: .normalClosure, reason: nil)
-        }
         // The exit goes out before the socket closes.
-        if exiting { return session.orderWrite(cancel) }
-        cancel(session)
+        if exiting { return session.orderWrite { _ in current.cancel(with: .normalClosure, reason: nil) } }
+        current.cancel(with: .normalClosure, reason: nil)
         return nil
     }
 
     func write(_ write: SessionActor.Write, in session: isolated SessionActor) -> Task<Void, Error>? {
         guard let current = socket else { return nil }
-        let attachment = attachment, number = session.socketAttempts
-        let message: URLSessionWebSocketTask.Message, traced: String?
+        let attachment = attachment
+        let message: URLSessionWebSocketTask.Message
         switch write {
-        case .input(let bytes): (message, traced) = (.data(Data(bytes)), "input-write")
-        case .reply(let bytes): (message, traced) = (.data(Data(bytes)), nil)
-        case .resize(let size):
-            (message, traced) = (.string(#"{"type":"resize","cols":\#(size.columns),"rows":\#(size.rows)}"#), "control-write")
+        case .input(let bytes), .reply(let bytes): message = .data(Data(bytes))
+        case .resize(let size): message = .string(#"{"type":"resize","cols":\#(size.columns),"rows":\#(size.rows)}"#)
         case .exit:
             exiting = true
-            (message, traced) = (.string(#"{"type":"exit"}"#), "control-write")
+            message = .string(#"{"type":"exit"}"#)
         }
         let isExit = if case .exit = write { true } else { false }
         return session.orderWrite { session in
             // The exit goes out on the socket the session lets go of as it closes.
             guard isExit || session.webSocket?.socket === current else { throw CancellationError() }
-            if let traced { session.frameTrace?.record(traced, attachment: number, message: message) }
+            if case .input(let bytes) = write { session.inputTrace?(bytes) }
             do {
                 try await current.send(message)
             } catch {
@@ -96,27 +88,24 @@ final class WebSocketTransport: SessionActor.Transport {
 
     func receive(in session: isolated SessionActor) async throws {
         guard let current = socket else { throw SessionActor.TransportError.inactiveTransport }
-        let attachment = attachment, number = session.socketAttempts
+        let attachment = attachment
         let message: URLSessionWebSocketTask.Message
         do {
             message = try await current.receive()
         } catch {
-            session.frameTrace?.record("receive-error", attachment: number, note: String(describing: error),
-                                       stale: socket !== current, closeCode: current.closeCode.rawValue)
             guard socket === current else { return }
             socket = nil
             current.cancel(with: .normalClosure, reason: nil)
             await session.respond(to: .dropped(attachment: attachment, code: current.closeCode.rawValue))
             return
         }
-        session.frameTrace?.record("observed", attachment: number, message: message, stale: socket !== current)
         guard socket === current else { return }
-        let event = self.event(for: message, attachment: attachment, number: number, in: session)
+        let event = self.event(for: message, attachment: attachment, in: session)
         // The server broke the protocol, so the session stops rather than repeat the error on another socket.
         if await session.respond(to: event) == .idle { throw SessionActor.TransportError.unexpectedMessage }
     }
 
-    private func event(for message: URLSessionWebSocketTask.Message, attachment: Int, number: Int,
+    private func event(for message: URLSessionWebSocketTask.Message, attachment: Int,
                        in session: isolated SessionActor) -> SessionState.Event {
         switch message {
         case .data(let bytes):
@@ -127,14 +116,11 @@ final class WebSocketTransport: SessionActor.Transport {
             switch control.type {
             case .ready:
                 guard let resumed = control.resumed else { break }
-                session.frameTrace?.record("ready", attachment: number, message: message)
                 return .ready(attachment: attachment, resumed: resumed)
             case .resize:
                 guard let columns = control.cols, let rows = control.rows, columns > 0, rows > 0 else { break }
-                session.frameTrace?.record("resize", attachment: number, message: message)
                 return .answer(attachment: attachment, .init(columns: columns, rows: rows))
             case .exit:
-                session.frameTrace?.record("exit", attachment: number, message: message)
                 return .exit(attachment: attachment)
             }
         @unknown default: break
@@ -143,7 +129,6 @@ final class WebSocketTransport: SessionActor.Transport {
     }
 
     func hide(in session: isolated SessionActor) {
-        session.frameTrace?.record("detach", attachment: session.socketAttempts)
         // The server may have handed the shell to another client without this socket hearing it yet.
         if let current = socket, current.closeCode.rawValue == 4000 {
             socket = nil

@@ -100,7 +100,7 @@ struct Lifecycle {
         // The previous socket's displacement must leave the host-owned session usable.
         let observed = Mutex(Data())
         let final = await open(in: hostSession)
-        await final.trace(with: AppliedFrames { bytes in observed.withLock { $0.append(bytes) } })
+        await final.trace(applied: { bytes in observed.withLock { $0.append(bytes) } })
         try await expectReady(final, resumed: false)
         try await expectOutput(final, rows: ["last ", "", ""])
         try await expectOutput(final, rows: ["last bytes", "", ""])

@@ -150,16 +150,6 @@ import ThrushCore
         .absoluteString == "wss://example.test/terminal?token=x&cols=45&rows=30")
 }
 
-/// Hears each binary frame once the session has applied it.
-private struct AppliedFrames: WebSocketFrameTrace {
-    let body: @Sendable (Data) -> Void
-
-    func observe(_ event: String, attachment: Int, message: URLSessionWebSocketTask.Message?,
-                 note: String?, stale: Bool?, closeCode: Int?, received: Int?) {
-        if event == "applied", case .data(let bytes) = message { body(bytes) }
-    }
-}
-
 @MainActor @Test func programsHearTheCurrentFocusEvenWhenItChangesDuringAReply() async throws {
     let peer = try ShellTestPeer()
     defer { peer.stop() }
@@ -169,7 +159,7 @@ private struct AppliedFrames: WebSocketFrameTrace {
     let session = TerminalSession { _ in sockets.webSocketTask(with: url) }
     let focusDuringReply = Mutex<Bool?>(nil)
     // Changes focus as the output's reply goes out, the moment a racing click or tap would land.
-    await session.actor.trace(with: AppliedFrames { [actor = session.actor] _ in
+    await session.actor.trace(applied: { [actor = session.actor] _ in
         guard let focused = focusDuringReply.withLock({ $0.take() }) else { return }
         actor.assumeIsolated { actor in _ = Task { await actor.setFocused(focused) } }
     })

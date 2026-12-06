@@ -79,9 +79,11 @@ package actor SessionActor {
     var pendingReceipt: CFTimeInterval?
     /// The terminal applies every byte in the same turn that receives it.
     package private(set) var receivedBytes = 0
-    /// Includes failed opens and retries. A frame trace numbers each socket by its attempt.
+    /// Includes failed opens and retries.
     package internal(set) var socketAttempts = 0
-    var frameTrace: (any WebSocketFrameTrace)?
+    /// Hear each binary message once the terminal has applied it, and each input write as it begins.
+    private var appliedTrace: (@Sendable (Data) -> Void)?
+    private(set) var inputTrace: (@Sendable ([UInt8]) -> Void)?
 
     /// The binary message a transport heard, until the state says what to do with it.
     var binary: Data?
@@ -287,9 +289,8 @@ package actor SessionActor {
             }
             if pendingReceipt == nil { pendingReceipt = CACurrentMediaTime() }
             receivedBytes += bytes.count
-            frameTrace?.record("accepted", attachment: socketAttempts, message: .data(bytes), received: receivedBytes)
             let reply = terminal.write(Span(viewing: bytes.bytes))
-            frameTrace?.record("applied", attachment: socketAttempts, message: .data(bytes), received: receivedBytes)
+            appliedTrace?(bytes)
             // The reply reports this moment's focus, so it's queued before a later focus report can overtake it.
             if !reply.isEmpty { start(transport.write(.reply(reply), in: self)) }
             emit(replay == nil ? .output : .replay)
@@ -364,9 +365,12 @@ package actor SessionActor {
         if let report = terminal.setFocused(focused) { try? await send(report) }
     }
 
-    /// Observes this session's WebSocket from its next event. Install a trace before showing an
-    /// idle session to see its first attachment open.
-    package func trace(with trace: (any WebSocketFrameTrace)?) { frameTrace = trace }
+    /// Lets a check watch this session's wire from its next event. `applied` hears each binary message once the
+    /// terminal has applied it, and `inputWrites` each input write as it begins.
+    package func trace(applied: (@Sendable (Data) -> Void)? = nil, inputWrites: (@Sendable ([UInt8]) -> Void)? = nil) {
+        appliedTrace = applied
+        inputTrace = inputWrites
+    }
 
     /// Tells the app the terminal's title, working directory and progress, its status and any text the program
     /// copied. Once this returns for a closed session, the app has heard that it closed.

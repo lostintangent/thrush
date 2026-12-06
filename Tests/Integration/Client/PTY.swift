@@ -75,7 +75,7 @@ extension Integration {
         let size = Terminal.Size(columns: 80, rows: 24)
         let socket = terminalSocket(at: endpoint, id: id)
         let live = await SessionActor(size: size, makeSocket: socket)
-        await live.trace(with: AppliedFrames(body: capture.receive))
+        await live.trace(applied: capture.receive)
         try await expectEqual(capture.next(live), .ready(resumed: false), "The first event")
         while !(await live.snapshot().rows.contains { $0.text == "THRUSH-\(token)" }) {
             try await expectEqual(capture.next(live), .output, "An event before the shell's identity")
