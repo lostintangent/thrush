@@ -53,28 +53,27 @@ package struct ConformanceCase: Decodable, Sendable {
         return checkpoints
     }
 
-    /// The renderer draws a row once per generation and reuses that drawing while the size and buffer
-    /// stay the same, so each generation has to name one row's cells.
+    /// The renderer draws a row once per generation and reuses that drawing for as long as it draws the terminal,
+    /// through resizes and on both screens, so each generation has to name one row's cells.
     private struct Drawing {
         private var rows: [UInt64: [Terminal.Cell]] = [:]
-        private var base: (size: Terminal.Size, isAlternate: Bool)?
         /// The first cell since the previous checkpoint that shows a drawing of other cells.
         var misdrawn: Checkpoint.Misdrawn?
 
         mutating func draw(_ snapshot: Terminal.Snapshot) {
-            if base?.size != snapshot.size || base?.isAlternate != snapshot.isAlternate {
-                rows = [:]
-                base = (snapshot.size, snapshot.isAlternate)
-            }
             for (index, row) in snapshot.rows.enumerated() {
                 let cells = (0..<snapshot.size.columns).map { row[$0] }
                 guard let drawn = rows[row.generation] else {
                     rows[row.generation] = cells
                     continue
                 }
-                guard misdrawn == nil, let column = cells.indices.first(where: { cells[$0] != drawn[$0] }) else { continue }
-                misdrawn = Checkpoint.Misdrawn(row: index, column: column, holds: Checkpoint.Cell(cells[column]),
-                                               shows: Checkpoint.Cell(drawn[column]))
+                guard misdrawn == nil, cells != drawn else { continue }
+                // A row drawn at another width differs from the first column only one of them has.
+                let column = cells.indices.first { $0 == drawn.count || cells[$0] != drawn[$0] } ?? cells.count
+                func cell(_ row: [Terminal.Cell]) -> Checkpoint.Cell {
+                    column < row.count ? Checkpoint.Cell(row[column]) : .blank
+                }
+                misdrawn = Checkpoint.Misdrawn(row: index, column: column, holds: cell(cells), shows: cell(drawn))
             }
         }
     }
