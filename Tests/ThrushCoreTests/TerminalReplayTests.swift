@@ -84,6 +84,7 @@ private struct ReplayFailure: Error, CustomStringConvertible {
         (6, "ab" + e + "[1<2m", "\u{0301}Z"),
         (6, "ab\u{9b}", "2bZ"),
         (4, "ABCD" + e + "[", "2b"),
+        (4, e + "[?", "7lABCDEF"),
         (6, e + "[>1u" + e + "[>5u" + e + "[?1049h" + e + "[>4u" + e + "[?1049l",
          e + "[?u" + e + "[<u" + e + "[?u" + e + "[?1049h" + e + "[?u" + e + "[<u" + e + "[?uZ"),
         (6, e + "[>1u" + e + "[?1049h" + e + "[=5u", e + "[?u" + e + "[?1049l" + e + "[?u" + e + "[<u" + e + "[?uZ"),

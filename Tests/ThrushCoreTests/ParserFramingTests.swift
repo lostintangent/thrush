@@ -45,29 +45,18 @@ private func reads(bytes chunks: [[UInt8]]) -> [Read] {
         .csi(.requestPrivateMode, "1:0::3;2"),
         .function(.designate(.ascii, slot: 0)),
     ])
-    // A whole SGR's header is read from the chunk it arrived in.
+    // A whole header is read from the chunk it arrived in.
     #expect(reads("A\u{1B}[1;31mB\u{1B}[m") == [
         .text("A"), .csi(.graphicRendition, "1;31"), .text("B"), .csi(.graphicRendition, ""),
     ])
 }
 
 @Test func parameterLimitsLeaveTheFollowingSequenceAlone() {
-    var parameters = Parameters()
-    for byte in "0;:0::3;12345678901234;;".utf8 { parameters.append(byte) }
-    #expect((0..<parameters.count).map { parameters[$0] } == [0, 0, Parameters.maximum, 0, 0])
-    #expect(parameters[0, default: 1] == 1)
-    #expect(parameters[2, default: 1] == Parameters.maximum)
-    #expect(parameters[99, default: 7] == 7)
-
     let fields = (1...35).map(String.init).joined(separator: ";")
     #expect(reads("\u{9B}" + fields + "m", "\u{9B}7;2m") == [
         .csi(.graphicRendition, fields),
         .csi(.graphicRendition, "7;2"),
     ])
-    var long = Parameters()
-    for byte in fields.utf8 { long.append(byte) }
-    #expect(long.count == 32)
-    #expect((0..<34).map { long[$0] } == Array(1...32) + [0, 0])
 }
 
 @Test func textEndsAtEachControl() {

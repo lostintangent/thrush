@@ -1,43 +1,30 @@
 import Testing
 @testable import ThrushCore
 
-// Parameters keeps a header's bytes and compacts them past 1 KiB. These tests read each header the way
-// the parser used to, parsing every byte into fixed fields as it arrived, and expect every split and
-// every compaction to read the same.
+// A header is read where it arrived when it came whole, and stored when it came in pieces, compacting
+// past 1 KiB. These tests read each header the way its definition does, field by field, and expect
+// every split, every lend and every compaction to read the same.
 
 /// The reading of a header under the 32-parameter and 32-subparameter limits, with saturated values.
 private struct Reading: Equatable {
-    var parameters: [Int32] = [0]
-    var subparameters: [[Int32?]] = [[]]
-    var totalSubparameters = 0
+    var parameters: [Int] = []
+    var subparameters: [[Int?]] = []
     /// Bytes past a limit change nothing until the next semicolon, or ever after the 32nd one.
     var ignoresDigits = false
     var ignoresRest = false
 
-    init(_ header: some Sequence<UInt8>) {
-        for byte in header where !ignoresRest {
-            switch byte {
-            case Parameters.semicolon:
-                guard parameters.count < Parameters.limit else { ignoresRest = true; continue }
-                parameters.append(0)
-                subparameters.append([])
-                ignoresDigits = false
-            case Parameters.colon:
-                guard totalSubparameters < Parameters.limit else { ignoresDigits = true; continue }
-                subparameters[subparameters.count - 1].append(nil)
-                totalSubparameters += 1
-                ignoresDigits = false
-            default:
-                guard !ignoresDigits else { continue }
-                let digit = Int(byte - UInt8(ascii: "0"))
-                let appended = { (value: Int32?) in Int32(min(Parameters.maximum, Int(value ?? 0) * 10 + digit)) }
-                let last = subparameters.count - 1
-                if let ordinal = subparameters[last].indices.last {
-                    subparameters[last][ordinal] = appended(subparameters[last][ordinal])
-                } else {
-                    parameters[last] = appended(parameters[last])
-                }
+    init(_ header: [UInt8]) {
+        let fields = header.split(separator: Parameters.semicolon, omittingEmptySubsequences: false)
+        ignoresRest = fields.count > Parameters.limit
+        var remainingSubparameters = Parameters.limit
+        for field in fields.prefix(Parameters.limit) {
+            let numbers = field.split(separator: Parameters.colon, omittingEmptySubsequences: false).map { digits in
+                digits.isEmpty ? nil : min(Parameters.maximum, Int(String(decoding: digits, as: UTF8.self)) ?? .max)
             }
+            parameters.append(numbers[0] ?? 0)
+            subparameters.append(Array(numbers.dropFirst().prefix(remainingSubparameters)))
+            ignoresDigits = numbers.count - 1 > remainingSubparameters
+            remainingSubparameters -= subparameters[subparameters.count - 1].count
         }
     }
 
@@ -66,54 +53,62 @@ private func randomHeader(length: Int, using random: inout SplitMix) -> [UInt8] 
     return (0..<length).map { _ in alphabet.randomElement(using: &random)! }
 }
 
-/// Appends each piece as a run inside a read, with the final byte after it when `followed`, so short
-/// runs take both the block copy and the byte loop.
-private func parameters(_ pieces: some Sequence<ArraySlice<UInt8>>, byteAtATime: Bool = false, followed: Bool = true) -> Parameters {
-    var parameters = Parameters()
-    for piece in pieces {
-        if byteAtATime {
-            for byte in piece { parameters.append(byte) }
-        } else {
-            let read = Array("\u{1B}[".utf8) + piece + (followed ? Array("m\u{1B}[0mhello world".utf8) : [])
-            parameters.append(2..<2 + piece.count, of: read.span)
+/// Reads `ESC [ header m` in two reads split at `split`, and returns the header the SGR reads.
+private func readHeader(_ header: [UInt8], split: Int) -> [UInt8] {
+    let sequence = Array("\u{1B}[".utf8) + header + Array("m".utf8)
+    var parser = Parser()
+    var read: [UInt8] = []
+    for chunk in [Array(sequence[..<split]), Array(sequence[split...])] {
+        var index = 0
+        while let token = parser.next(in: chunk.span, from: &index) {
+            guard case .function(.csi(.graphicRendition)) = token else { continue }
+            read = parser.parameters.withBytes(in: chunk.span) { bytes in bytes.indices.map { bytes[$0] } }
         }
     }
+    return read
+}
+
+/// Stores a header a byte at a time, as the parser stores one that arrives in pieces.
+private func stored(_ header: [UInt8]) -> Parameters {
+    var parameters = Parameters()
+    for byte in header { parameters.append(byte) }
     return parameters
 }
 
-private func sgrStyle(_ parameters: Parameters) -> Terminal.Style {
+/// Lends a header from the chunk it arrived in, as the parser lends one that arrives whole.
+private func lent(_ header: [UInt8]) -> Parameters {
+    var parameters = Parameters()
+    parameters.lend(header.indices)
+    return parameters
+}
+
+/// Expects parameters to read as the reference reads the header that arrived.
+private func expectReading(_ parameters: Parameters, in chunk: [UInt8] = [], of header: [UInt8],
+                           sourceLocation: SourceLocation = #_sourceLocation) {
     var parameters = parameters
-    var style = Terminal.Style()
-    let chunk: [UInt8] = []
-    style.applySGR(&parameters, in: chunk.span)
-    return style
-}
-
-/// Expects each stored parameters to read as the reference reads the header that arrived.
-private func expectReadings(_ storedParameters: [Parameters], of header: [UInt8], sourceLocation: SourceLocation = #_sourceLocation) {
     let reference = Reading(header)
+    let bytes = parameters.withBytes(in: chunk.span) { bytes in bytes.indices.map { bytes[$0] } }
+    #expect(Reading(bytes) == reference, "read \(bytes.count) bytes", sourceLocation: sourceLocation)
+    #expect(parameters.count(in: chunk.span) == reference.parameters.count, sourceLocation: sourceLocation)
+    let values = (0...Parameters.limit + 1).map { parameters.value($0, in: chunk.span, default: -1) }
     let expected = (0...Parameters.limit + 1).map { index in
-        index < reference.parameters.count && reference.parameters[index] != 0 ? Int(reference.parameters[index]) : -1
+        index < reference.parameters.count && reference.parameters[index] != 0 ? reference.parameters[index] : -1
     }
-    let style = sgrStyle(parameters([ArraySlice(reference.header.utf8)]))
-    for var stored in storedParameters {
-        let described = Array(stored.description.utf8)
-        #expect(Reading(described) == reference, "compacted \(described.count) bytes", sourceLocation: sourceLocation)
-        #expect(stored.count == reference.parameters.count, sourceLocation: sourceLocation)
-        let values = (0...Parameters.limit + 1).map { stored[$0, default: -1] }
-        #expect(values == expected, sourceLocation: sourceLocation)
-        #expect(sgrStyle(stored) == style, sourceLocation: sourceLocation)
-    }
+    #expect(values == expected, sourceLocation: sourceLocation)
+    var style = Terminal.Style(), expectedStyle = Terminal.Style()
+    parameters.withBytes(in: chunk.span) { style.applySGR($0) }
+    expectedStyle.applySGR(Array(reference.header.utf8).span)
+    #expect(style == expectedStyle, sourceLocation: sourceLocation)
 }
 
-@Test func parametersReadAsTheyArrivedAtEverySplit() {
+@Test func headersReadTheSameAtEverySplit() {
     var random = SplitMix(state: 1)
     var headers = (0..<400).map { _ in randomHeader(length: Int.random(in: 0...48, using: &random), using: &random) }
     headers += ["", ";", ":", "0", "00:00", "38:2::255:128:0;1", "65535;65536;2147483648;99999999999"].map { Array($0.utf8) }
     for header in headers {
-        let splits = (0...header.count).map { [header[..<$0], header[$0...]] }
-        let followed = splits.map { parameters($0) }, unfollowed = splits.map { parameters($0, followed: false) }
-        expectReadings(followed + unfollowed + [parameters([header[...]], byteAtATime: true)], of: header)
+        for split in 0...header.count + 3 { #expect(readHeader(header, split: split) == header) }
+        expectReading(lent(header), in: header, of: header)
+        expectReading(stored(header), of: header)
     }
 }
 
@@ -135,13 +130,7 @@ private func expectReadings(_ storedParameters: [Parameters], of header: [UInt8]
     ]
     headers += (0..<40).map { _ in randomHeader(length: Int.random(in: 900...4000, using: &random), using: &random) }
     for header in headers {
-        var pieces: [ArraySlice<UInt8>] = []
-        var start = 0
-        while start < header.count {
-            let end = min(header.count, start + Int.random(in: 1...400, using: &random))
-            pieces.append(header[start..<end])
-            start = end
-        }
-        expectReadings([parameters([header[...]]), parameters([header[...]], byteAtATime: true), parameters(pieces)], of: header)
+        expectReading(lent(header), in: header, of: header)
+        expectReading(stored(header), of: header)
     }
 }

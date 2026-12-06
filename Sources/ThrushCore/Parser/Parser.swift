@@ -19,7 +19,8 @@ struct Parser: Sendable {
     private static let escape: UInt8 = 0x1b
     private static let delete: UInt8 = 0x7f
 
-    /// The last control sequence's parameters. Its readers are mutating, so reading one never copies them.
+    /// The last control sequence's parameters. A whole header is read from the chunk it arrived in, and
+    /// its readers are mutating, so reading one never copies them.
     var parameters = Parameters()
     /// The last control string's payload.
     private(set) var payload = Payload()
@@ -109,35 +110,33 @@ struct Parser: Sendable {
         return nil
     }
 
-    /// Reads a control sequence that arrived whole, with only digits, colons and semicolons before its final
-    /// byte, in one pass. A whole SGR's parameters are lent from the chunk rather than copied. Any other
-    /// sequence is left started for the state machine to finish.
+    /// Reads a control sequence that arrived whole, with no more than a private marker, digits, colons and
+    /// semicolons before its final byte, in one pass, and lends its header from the chunk rather than copying
+    /// it. Any other sequence is left started for the state machine to finish.
     @inline(__always)
     private mutating func readWholeSequence(in bytes: Span<UInt8>, from index: inout Int) -> ControlFunction? {
-        guard bytes.count - index >= 2, bytes[index] == Self.escape, bytes[index + 1] == UInt8(ascii: "[") else { return nil }
-        clear()
-        let start = index + 2
+        guard bytes.count - index >= 3, bytes[index] == Self.escape, bytes[index + 1] == UInt8(ascii: "[") else { return nil }
+        let marker = Self.isPrivateMarker(bytes[index + 2]) ? bytes[index + 2] : 0
+        let start = marker == 0 ? index + 2 : index + 3
         index = Self.endOfParameters(in: bytes, from: start)
         if index < bytes.count, Self.isFinal(bytes[index]) {
-            let final = bytes[index]
-            let header = start..<index
+            let function = UInt32(marker) << 8 | UInt32(bytes[index])
+            parameters.lend(start..<index)
             index += 1
-            if final == Self.graphicRendition {
-                parameters.lend(header)
-                return .csi(.graphicRendition)
-            }
-            parameters.append(header, of: bytes)
-            return ControlFunction(csi: UInt32(final))
+            // SGR, the most common function, skips the lookup that names the others.
+            return function == Self.graphicRendition ? .csi(.graphicRendition) : ControlFunction(csi: function)
         }
-        state = .csiEntry
-        if start < index {
-            parameters.append(start..<index, of: bytes)
-            state = .csiParameters
-        }
+        clear()
+        collected = UInt32(marker)
+        state = start < index || marker != 0 ? .csiParameters : .csiEntry
+        for position in start..<index { parameters.append(bytes[position]) }
         return nil
     }
 
-    private static let graphicRendition = UInt8(ControlFunction.CSI.graphicRendition.rawValue)
+    private static let graphicRendition = ControlFunction.CSI.graphicRendition.rawValue
+
+    /// `<`, `=`, `>` or `?`, which may open a header to select a private function.
+    private static func isPrivateMarker(_ byte: UInt8) -> Bool { (0x3C...0x3F).contains(byte) }
 
     /// Digits, colons and semicolons.
     private static func isParameter(_ byte: UInt8) -> Bool { (0x30...0x3B).contains(byte) }

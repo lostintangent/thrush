@@ -72,11 +72,6 @@ extension Terminal.Style {
     /// Reads one semicolon operand at a time, including the colon components belonging to it, and
     /// applies each as it's read. The final byte is already known, so an interrupted control can never
     /// change the style.
-    @inline(__always)
-    mutating func applySGR(_ parameters: inout Parameters, in chunk: Span<UInt8>) {
-        parameters.withBytes(in: chunk) { applySGR($0) }
-    }
-
     @inline(never)
     mutating func applySGR(_ bytes: Span<UInt8>) {
         var index = 0

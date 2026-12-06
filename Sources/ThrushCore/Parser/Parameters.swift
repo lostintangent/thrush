@@ -1,6 +1,7 @@
 /// A control sequence's parameters: numbers separated by semicolons, each of which can carry colon
-/// subparameters, as in `38:2::255:128:0;1`. They're kept as the bytes that arrived and read when a
-/// function asks for them, so a header reads the same whether it came whole or split across reads.
+/// subparameters, as in `38:2::255:128:0;1`. They're read from the bytes that arrived, when a function
+/// asks for them. A whole header is read in the chunk it arrived in, and one that arrives in pieces or
+/// with an intermediate byte, such as DECSCUSR's space, is stored, so a header reads the same either way.
 struct Parameters: Sendable, CustomStringConvertible {
     private typealias Storage = InlineArray<1024, UInt8>
     /// Readers take at most 32 parameters, and 32 subparameters across the whole header.
@@ -13,49 +14,51 @@ struct Parameters: Sendable, CustomStringConvertible {
 
     private var storage = Storage(repeating: 0)
     private var length = 0
-    /// A whole SGR header, left in the chunk it arrived in rather than copied.
+    /// A whole header, left in the chunk it arrived in rather than copied.
     private var lent: Range<Int>?
 
     /// The number of parameters, counting the empty one after a trailing semicolon.
-    var count: Int {
-      mutating get {
-        withBytes { bytes in
+    mutating func count(in chunk: Span<UInt8>) -> Int {
+        withBytes(in: chunk) { bytes in
             var count = 1
             for index in bytes.indices where bytes[index] == Self.semicolon { count += 1 }
             return min(count, Self.limit)
         }
-      }
     }
 
-    /// Both omitted and zero parameters select the control function's default.
+    /// The parameter at `index`. Both omitted and zero parameters select the control function's default.
     @inline(__always)
-    subscript(_ index: Int, default fallback: Int = 0) -> Int {
-      mutating get {
-        guard index < Self.limit else { return fallback }
-        return withBytes { bytes in
-            var position = 0
-            for _ in 0..<index {
-                while position < bytes.count, bytes[position] != Self.semicolon { position += 1 }
-                guard position < bytes.count else { return fallback }
-                position += 1
-            }
-            let value = Self.number(in: bytes, at: &position) ?? 0
-            return value == 0 ? fallback : value
+    mutating func value(_ index: Int, in chunk: Span<UInt8>, default fallback: Int = 0) -> Int {
+        if let lent { return Self.value(index, in: chunk.extracting(lent), default: fallback) }
+        return storedValue(index, default: fallback)
+    }
+
+    /// A stored header is read out of line, so each reader inlines one scan, the lent one, and not two.
+    @inline(never)
+    private mutating func storedValue(_ index: Int, default fallback: Int) -> Int {
+        Self.value(index, in: storage.span.extracting(0..<length), default: fallback)
+    }
+
+    @inline(__always)
+    private static func value(_ index: Int, in bytes: Span<UInt8>, default fallback: Int) -> Int {
+        guard index < limit else { return fallback }
+        var position = 0
+        for _ in 0..<index {
+            while position < bytes.count, bytes[position] != semicolon { position += 1 }
+            guard position < bytes.count else { return fallback }
+            position += 1
         }
-      }
+        let value = number(in: bytes, at: &position) ?? 0
+        return value == 0 ? fallback : value
     }
 
-    /// Lends the digits, colons and semicolons for a reader that takes the numbers in order.
-    @inline(__always)
-    mutating func withBytes<Result>(_ body: (Span<UInt8>) -> Result) -> Result {
-        body(storage.span.extracting(0..<length))
-    }
-
-    /// Lends the header from the chunk it arrived in, when it was lent, and only write's SGR reads it.
+    /// Lends the digits, colons and semicolons for a reader that takes the numbers in order, from the
+    /// chunk a whole header arrived in or from storage. Readers are mutating, so reading never copies
+    /// the storage.
     @inline(__always)
     mutating func withBytes<Result>(in chunk: Span<UInt8>, _ body: (Span<UInt8>) -> Result) -> Result {
         if let lent { return body(chunk.extracting(lent)) }
-        return withBytes(body)
+        return body(storage.span.extracting(0..<length))
     }
 
     /// Reads the number at `index`, saturating at ``maximum``. An omitted number is nil.
@@ -71,10 +74,10 @@ struct Parameters: Sendable, CustomStringConvertible {
         return value
     }
 
-    /// The parameters as they'd be written on the wire.
+    /// The stored header as it'd be written on the wire, which a replay sends for a sequence the last
+    /// read ended inside.
     var description: String {
-        var copy = self
-        return copy.withBytes { bytes in String(decoding: bytes.indices.map { bytes[$0] }, as: UTF8.self) }
+        String(decoding: (0..<length).map { storage[$0] }, as: UTF8.self)
     }
 
     mutating func removeAll() {
@@ -85,33 +88,12 @@ struct Parameters: Sendable, CustomStringConvertible {
     /// Leaves a whole header in the chunk it arrived in, for a reader that comes before the chunk changes.
     mutating func lend(_ range: Range<Int>) { lent = range }
 
-    /// Accepts the parameter bytes 0x30–0x3B after the parser has consumed any prefix.
+    /// Stores the parameter bytes 0x30–0x3B of a header that arrives in pieces or with an intermediate.
     @inline(__always)
     mutating func append(_ byte: UInt8) {
         if length == Storage.count { compact() }
         storage[length] = byte
         length += 1
-    }
-
-    /// Copies a run of `bytes`. Most headers are 16 bytes or less and take one load and one store,
-    /// whose bytes past the run the length hides. A run near the end of a read, or a longer one, is
-    /// copied a byte at a time, and only a header past 1 KiB compacts.
-    @inline(__always)
-    mutating func append(_ range: Range<Int>, of bytes: Span<UInt8>) {
-        if range.count <= 16, bytes.count &- range.lowerBound >= 16, length <= Storage.count &- 16 {
-            var span = storage.mutableSpan
-            var output = span.mutableBytes
-            output.storeBytes(of: bytes.bytes.load(fromByteOffset: range.lowerBound, as: SIMD16<UInt8>.self),
-                              toByteOffset: length, as: SIMD16<UInt8>.self)
-            length &+= range.count
-        } else if range.count <= Storage.count &- length {
-            for index in range {
-                storage[length] = bytes[index]
-                length &+= 1
-            }
-        } else {
-            for index in range { append(bytes[index]) }
-        }
     }
 
     /// Drops what no reader can see, so a header of any length fits: leading zeros, digits past the

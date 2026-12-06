@@ -182,9 +182,9 @@ public struct Terminal: Sendable {
             case .function(.csi(.graphicRendition)):
                 // SGR never touches the screen. It only changes the pen the next text prints with,
                 // and reads a whole header straight from the chunk.
-                pen.applySGR(&parser.parameters, in: bytes)
+                parser.parameters.withBytes(in: bytes) { pen.applySGR($0) }
                 followsText = false
-            case .function(let function): perform(function, reply: &reply)
+            case .function(let function): perform(function, in: bytes, reply: &reply)
             }
         }
         return reply
@@ -262,12 +262,12 @@ public struct Terminal: Sendable {
 
     /// Performs one named function, which ends the text run.
     @inline(__always)
-    private mutating func perform(_ function: ControlFunction, reply: inout [UInt8]) {
+    private mutating func perform(_ function: ControlFunction, in chunk: Span<UInt8>, reply: inout [UInt8]) {
         switch function {
         case .c0(let function): perform(function)
         case .escape(let function): perform(function)
         case .designate(let set, let slot): characterSets.designate(set, slot: slot)
-        case .csi(let function): perform(function, reply: &reply)
+        case .csi(let function): perform(function, in: chunk, reply: &reply)
         case .osc(let function): perform(function, reply: &reply)
         case .dcs(let function): perform(function, reply: &reply)
         case .unsupported: break
@@ -342,111 +342,114 @@ public struct Terminal: Sendable {
         generation &+= 1
     }
 
-    /// Reads the parser's parameters.
-    private mutating func perform(_ function: ControlFunction.CSI, reply: inout [UInt8]) {
+    /// Reads the parser's parameters, from the chunk when the header arrived whole.
+    private mutating func perform(_ function: ControlFunction.CSI, in chunk: Span<UInt8>, reply: inout [UInt8]) {
+        @inline(__always) func parameter(_ index: Int, default fallback: Int = 0) -> Int {
+            parser.parameters.value(index, in: chunk, default: fallback)
+        }
         switch function {
         case .insertCharacters:
             restrict()
-            screen.shift(.insert, inRow: screen.row, at: screen.column, count: parser.parameters[0, default: 1],
+            screen.shift(.insert, inRow: screen.row, at: screen.column, count: parameter(0, default: 1),
                          style: pen.eraseStyle)
-        case .cursorUp: screen.move(toRow: row(above: parser.parameters[0, default: 1]), column: screen.column)
-        case .cursorDown: screen.move(toRow: row(below: parser.parameters[0, default: 1]), column: screen.column)
+        case .cursorUp: screen.move(toRow: row(above: parameter(0, default: 1)), column: screen.column)
+        case .cursorDown: screen.move(toRow: row(below: parameter(0, default: 1)), column: screen.column)
         case .cursorForward, .columnRelative:
-            screen.move(toRow: screen.row, column: screen.column + parser.parameters[0, default: 1])
+            screen.move(toRow: screen.row, column: screen.column + parameter(0, default: 1))
         case .cursorBackward:
             // A pending wrap still measures CUB from the last column.
-            screen.move(toRow: screen.row, column: min(screen.column, size.columns - 1) - parser.parameters[0, default: 1])
-        case .cursorNextLine: screen.move(toRow: row(below: parser.parameters[0, default: 1]), column: 0)
-        case .cursorPrecedingLine: screen.move(toRow: row(above: parser.parameters[0, default: 1]), column: 0)
+            screen.move(toRow: screen.row, column: min(screen.column, size.columns - 1) - parameter(0, default: 1))
+        case .cursorNextLine: screen.move(toRow: row(below: parameter(0, default: 1)), column: 0)
+        case .cursorPrecedingLine: screen.move(toRow: row(above: parameter(0, default: 1)), column: 0)
         case .cursorColumn, .columnAbsolute:
-            screen.move(toRow: screen.row, column: parser.parameters[0, default: 1] - 1)
+            screen.move(toRow: screen.row, column: parameter(0, default: 1) - 1)
         case .repeatPrecedingCharacter:
             // REP repeats a character only when it was printed right before the sequence.
             guard followsText else { return }
-            repeatPrecedingCharacter(parser.parameters[0, default: 1])
+            repeatPrecedingCharacter(parameter(0, default: 1))
         case .rowAbsolute:
-            position(row: parser.parameters[0, default: 1] - 1, column: screen.column)
+            position(row: parameter(0, default: 1) - 1, column: screen.column)
         case .rowRelative:
             // Unlike CUD, VPR passes the bottom margin, unless origin mode keeps the cursor within it.
-            position(row: screen.row - originTop + parser.parameters[0, default: 1], column: screen.column)
+            position(row: screen.row - originTop + parameter(0, default: 1), column: screen.column)
         case .cursorPosition, .horizontalVerticalPosition:
-            position(row: parser.parameters[0, default: 1] - 1, column: parser.parameters[1, default: 1] - 1)
-        case .forwardTab: tab(parser.parameters[0, default: 1], forward: true)
-        case .backwardTab: tab(parser.parameters[0, default: 1], forward: false)
+            position(row: parameter(0, default: 1) - 1, column: parameter(1, default: 1) - 1)
+        case .forwardTab: tab(parameter(0, default: 1), forward: true)
+        case .backwardTab: tab(parameter(0, default: 1), forward: false)
         case .tabClear:
             // TBC 0 clears the stop at the cursor and TBC 3 clears every stop.
-            switch parser.parameters[0] {
+            switch parameter(0) {
             case 0: screen.tabs.set(screen.column, false)
             case 3: screen.tabs.removeAll()
             default: break
             }
             return
         case .eraseInDisplay, .selectiveEraseInDisplay:
-            if parser.parameters[0] == 3 {
+            if parameter(0) == 3 {
                 screen.eraseHistory()
-            } else if let range = EraseRange(rawValue: parser.parameters[0]) {
+            } else if let range = EraseRange(rawValue: parameter(0)) {
                 eraseDisplay(range)
             }
         case .eraseInLine, .selectiveEraseInLine:
-            if let range = EraseRange(rawValue: parser.parameters[0]) { eraseLine(range) }
+            if let range = EraseRange(rawValue: parameter(0)) { eraseLine(range) }
         case .insertLines:
             // IL and DL act only inside the scroll region, and return to the first column there.
             restrict()
             if screen.scrollRegion.contains(screen.row) {
-                screen.scroll(screen.row...screen.scrollRegion.upperBound, down: parser.parameters[0, default: 1],
+                screen.scroll(screen.row...screen.scrollRegion.upperBound, down: parameter(0, default: 1),
                               style: pen.eraseStyle)
                 screen.move(toColumn: 0)
             }
         case .deleteLines:
             restrict()
             if screen.scrollRegion.contains(screen.row) {
-                screen.scroll(screen.row...screen.scrollRegion.upperBound, up: parser.parameters[0, default: 1],
+                screen.scroll(screen.row...screen.scrollRegion.upperBound, up: parameter(0, default: 1),
                               style: pen.eraseStyle)
                 screen.move(toColumn: 0)
             }
         case .deleteCharacters:
             restrict()
-            screen.shift(.delete, inRow: screen.row, at: screen.column, count: parser.parameters[0, default: 1],
+            screen.shift(.delete, inRow: screen.row, at: screen.column, count: parameter(0, default: 1),
                          style: pen.eraseStyle)
         case .scrollUp:
             // SU never moves rows into history. A scroll can bring text beside a blank last cell under a
             // pending wrap. A replay reaches that pending wrap from the alternate screen, so on the alternate
             // screen itself SU and SD end it.
             if screen.isAlternate { restrict() }
-            screen.scroll(screen.scrollRegion, up: parser.parameters[0, default: 1], style: pen.eraseStyle)
+            screen.scroll(screen.scrollRegion, up: parameter(0, default: 1), style: pen.eraseStyle)
         case .scrollDown:
             // Unlike SU, SD opens rows in the default background rather than the pen's.
             if screen.isAlternate { restrict() }
-            screen.scroll(screen.scrollRegion, down: parser.parameters[0, default: 1], style: Style())
+            screen.scroll(screen.scrollRegion, down: parameter(0, default: 1), style: Style())
         case .eraseCharacters:
             // ECH blanks cells from the cursor without moving it or the cells after them.
             restrict()
-            screen.erase(screen.column..<(screen.column + parser.parameters[0, default: 1]), inRow: screen.row,
+            screen.erase(screen.column..<(screen.column + parameter(0, default: 1)), inRow: screen.row,
                          style: pen.eraseStyle)
         case .primaryDeviceAttributes:
-            if parser.parameters[0] == 0 { reply.append(contentsOf: Reply.primaryDeviceAttributes.utf8) }
+            if parameter(0) == 0 { reply.append(contentsOf: Reply.primaryDeviceAttributes.utf8) }
             return
         case .secondaryDeviceAttributes:
-            if parser.parameters[0] == 0 { reply.append(contentsOf: Reply.secondaryDeviceAttributes.utf8) }
+            if parameter(0) == 0 { reply.append(contentsOf: Reply.secondaryDeviceAttributes.utf8) }
             return
         case .setMode:
-            setModes(enabled: true)
+            setModes(enabled: true, in: chunk)
             return
         case .resetMode:
-            setModes(enabled: false)
+            setModes(enabled: false, in: chunk)
             return
         case .setPrivateMode:
-            setPrivateModes(enabled: true, reply: &reply)
+            setPrivateModes(enabled: true, in: chunk, reply: &reply)
             return
         case .resetPrivateMode:
-            setPrivateModes(enabled: false, reply: &reply)
+            setPrivateModes(enabled: false, in: chunk, reply: &reply)
             return
         case .graphicRendition:
             // Write gives SGR to the pen.
             return
         case .deviceStatusReport:
             // DSR 5 asks whether the terminal is working, and DSR 6 asks for the cursor position.
-            switch parser.parameters[0] {
+            switch parameter(0) {
             case 5: reply.append(contentsOf: Reply.operatingStatus.utf8)
             case 6: reply.append(contentsOf: Reply.cursorPosition(row: screen.row - originTop, column: screen.column).utf8)
             default: break
@@ -454,25 +457,25 @@ public struct Terminal: Sendable {
             return
         case .privateDeviceStatusReport:
             // DECDSR 6 asks for the cursor position, and 996 asks whether the theme is dark or light.
-            switch parser.parameters[0] {
+            switch parameter(0) {
             case 6: reply.append(contentsOf: Reply.privateCursorPosition(row: screen.row - originTop, column: screen.column).utf8)
             case 996: if let appearance { reply.append(contentsOf: Reply.appearance(appearance).utf8) }
             default: break
             }
             return
         case .requestMode:
-            let mode = parser.parameters[0]
+            let mode = parameter(0)
             reply.append(contentsOf: Reply.modeReport(mode, modeState(mode), isPrivate: false).utf8)
             return
         case .requestPrivateMode:
-            let mode = parser.parameters[0]
+            let mode = parameter(0)
             reply.append(contentsOf: Reply.modeReport(mode, privateModeState(mode), isPrivate: true).utf8)
             return
-        case .cursorStyle: setCursorStyle(parser.parameters[0])
+        case .cursorStyle: setCursorStyle(parameter(0))
         case .softReset: softReset()
         case .scrollMargins:
-            let top = parser.parameters[0, default: 1]
-            let bottom = min(parser.parameters[1, default: size.rows], size.rows)
+            let top = parameter(0, default: 1)
+            let bottom = min(parameter(1, default: size.rows), size.rows)
             guard top < bottom else { return }
             screen.scrollRegion = (top - 1)...(bottom - 1)
             position(row: 0, column: 0)
@@ -481,7 +484,7 @@ public struct Terminal: Sendable {
             return
         case .restoreCursor: restoreCursor()
         case .queryKeyboardFlags, .pushKeyboardFlags, .popKeyboardFlags, .setKeyboardFlags:
-            performKeyboard(function, reply: &reply)
+            performKeyboard(function, in: chunk, reply: &reply)
             return
         }
         generation &+= 1
@@ -667,12 +670,14 @@ public struct Terminal: Sendable {
 
     /// The kitty keyboard protocol's query answers with the active screen's flags, and its push, pop
     /// and set change them.
-    private mutating func performKeyboard(_ function: ControlFunction.CSI, reply: inout [UInt8]) {
+    private mutating func performKeyboard(_ function: ControlFunction.CSI, in chunk: Span<UInt8>, reply: inout [UInt8]) {
         switch function {
         case .queryKeyboardFlags: reply.append(contentsOf: Reply.keyboardFlags(keyboard.top.intersection(.applied)).utf8)
-        case .pushKeyboardFlags: keyboard.push(KeyboardFlags(parameter: parser.parameters[0]))
-        case .popKeyboardFlags: keyboard.pop(parser.parameters[0, default: 1])
-        default: keyboard.update(KeyboardFlags(parameter: parser.parameters[0]), mode: parser.parameters[1, default: 1])
+        case .pushKeyboardFlags: keyboard.push(KeyboardFlags(parameter: parser.parameters.value(0, in: chunk)))
+        case .popKeyboardFlags: keyboard.pop(parser.parameters.value(0, in: chunk, default: 1))
+        default:
+            keyboard.update(KeyboardFlags(parameter: parser.parameters.value(0, in: chunk)),
+                            mode: parser.parameters.value(1, in: chunk, default: 1))
         }
     }
 
@@ -709,9 +714,9 @@ public struct Terminal: Sendable {
         characterSets = CharacterSets()
     }
 
-    private mutating func setModes(enabled: Bool) {
-        for index in 0..<parser.parameters.count {
-            switch Mode(rawValue: parser.parameters[index]) {
+    private mutating func setModes(enabled: Bool, in chunk: Span<UInt8>) {
+        for index in 0..<parser.parameters.count(in: chunk) {
+            switch Mode(rawValue: parser.parameters.value(index, in: chunk)) {
             case .insert: modes.insert = enabled
             case .newLine: modes.newLine = enabled
             case nil: break
@@ -762,9 +767,9 @@ public struct Terminal: Sendable {
         }
     }
 
-    private mutating func setPrivateModes(enabled: Bool, reply: inout [UInt8]) {
-        for index in 0..<parser.parameters.count {
-            guard let mode = PrivateMode(rawValue: parser.parameters[index]) else { continue }
+    private mutating func setPrivateModes(enabled: Bool, in chunk: Span<UInt8>, reply: inout [UInt8]) {
+        for index in 0..<parser.parameters.count(in: chunk) {
+            guard let mode = PrivateMode(rawValue: parser.parameters.value(index, in: chunk)) else { continue }
             setPrivateMode(mode, enabled: enabled)
             // Setting focus reporting, even again, reports the current focus.
             if mode == .sendFocus && enabled { reply += encode(.focus(isFocused)) }
