@@ -74,7 +74,8 @@ struct HeadlessReport: Encodable {
         printLoad(environment)
         print("Workload            Grid       Receive MiB/s   Chunk p95 µs   Recorded peak B/s    Rate / peak   Queue high B   Drain p95 ms")
         for sample in bulk {
-            let prefix = columns("Plain ASCII", sample.grid)
+            let name = sample.fullHistory ? "Full \(sample.historyLimit / 1_000)k history" : "Plain ASCII"
+            let prefix = columns(name, sample.grid)
             print(prefix + String(format: "%13.2f %14.3f", sample.receiveMiBPerSecond,
                                   Double(sample.chunkTime.p95Nanoseconds) / 1e3))
         }

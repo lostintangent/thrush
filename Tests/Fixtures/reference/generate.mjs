@@ -262,13 +262,14 @@ for (const path of requested.length ? requested : all) {
 const line = 'abcdefghij'.repeat(8).slice(0,78);
 const bulk = utf8((line+'\r\n').repeat(13_108));
 assert.equal(bulk.length, 1_048_640);
-for (const [columns, rows] of [[80,24],[40,32],[80,14]]) {
+for (const [columns, rows, scrollback] of [[80,24,1000],[40,32,1000],[80,14,1000],[240,60,1000],[240,60,10000]]) {
   const t = terminal(columns, rows), replies = [];
+  t.options.scrollback = scrollback;
   t.onData(value => replies.push(value));
   for (let i=0; i<bulk.length; i+=4096) await write(t,bulk.subarray(i,i+4096));
   await write(t,'\x1b[6n');
   const b=t.buffer.active, prior=b.getLine(b.baseY+rows-2);
-  assert.equal(b.baseY,1000);
+  assert.equal(b.baseY,scrollback);
   assert.equal(prior.translateToString(true),columns===40?line.slice(40):line);
   assert.equal(prior.isWrapped,columns===40);
   assert.equal(b.getLine(b.baseY+rows-1).translateToString(true),'');

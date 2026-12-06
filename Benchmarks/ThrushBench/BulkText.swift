@@ -18,6 +18,8 @@ struct BenchmarkGrid: Hashable, Encodable, CustomStringConvertible {
 
 struct BulkText: Encodable {
     let grid: BenchmarkGrid
+    let historyLimit: Int
+    let fullHistory: Bool
     let inputSHA256: String
     let bytesPerPass: Int
     let chunkBytes: Int
@@ -36,11 +38,20 @@ struct BulkText: Encodable {
         }
         let digest = SHA256.hash(data: Data(bytes)).map { String(format: "%02x", $0) }.joined()
         let measured = 5
-        return try [BenchmarkGrid.desktop, .portrait, .landscape].map { grid in
+        // Each pass on the first three grids starts a new terminal, which fills its history as it goes. The wide pair
+        // keeps one terminal whose warmup fills its history, so every measured pass writes over a full one, and the
+        // most history an app can keep outgrows the processor's caches.
+        let wide = BenchmarkGrid(columns: 240, rows: 60)
+        let cases: [(grid: BenchmarkGrid, historyLimit: Int, fullHistory: Bool)] = [
+            (.desktop, 1_000, false), (.portrait, 1_000, false), (.landscape, 1_000, false),
+            (wide, 1_000, true), (wide, Terminal.historyLimits.upperBound, true),
+        ]
+        return try cases.map { grid, historyLimit, fullHistory in
             var samples = [UInt64]()
             var received = 0, applied = 0
+            var terminal = Terminal(size: grid.size, historyLimit: historyLimit)
             for pass in 0...measured {
-                var terminal = Terminal(size: grid.size)
+                if pass > 0, !fullHistory { terminal = Terminal(size: grid.size, historyLimit: historyLimit) }
                 for chunk in chunks {
                     if pass > 0 { received += chunk.count }
                     let start = DispatchTime.now().uptimeNanoseconds
@@ -58,16 +69,16 @@ struct BulkText: Encodable {
                 let wrapped = grid.columns < line.count
                 let expected = String(decoding: wrapped ? line.dropFirst(grid.columns) : line[...], as: UTF8.self)
                 let row = terminal.rows[grid.rows - 2]
-                guard terminal.history.count == 1_000, row.text == expected, row.isWrapped == wrapped, terminal.text(inRow: grid.rows - 1).isEmpty,
+                guard terminal.history.count == historyLimit, row.text == expected, row.isWrapped == wrapped, terminal.text(inRow: grid.rows - 1).isEmpty,
                       terminal.write(Array("\u{1b}[6n".utf8)) == Array("\u{1b}[\(grid.rows);1R".utf8) else {
-                    throw BenchmarkError("Bulk-text reference mismatch at \(grid).")
+                    throw BenchmarkError("Bulk-text reference mismatch at \(grid) with \(historyLimit) rows of history.")
                 }
             }
             guard received == bytes.count * measured, applied == received else {
                 throw BenchmarkError("Incomplete bulk-text pass at \(grid).")
             }
-            return BulkText(grid: grid, inputSHA256: digest, bytesPerPass: bytes.count, chunkBytes: chunkSize,
-                            measuredPasses: measured, receivedBytes: received, appliedBytes: applied,
+            return BulkText(grid: grid, historyLimit: historyLimit, fullHistory: fullHistory, inputSHA256: digest,
+                            bytesPerPass: bytes.count, chunkBytes: chunkSize, measuredPasses: measured, receivedBytes: received, appliedBytes: applied,
                             receiveMiBPerSecond: mebibytesPerSecond(applied, in: samples.reduce(0, +)),
                             chunkTime: Timing(samples))
         }

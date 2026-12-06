@@ -24,6 +24,25 @@ The sustained-output test feeds 1,048,640 bytes of printable ASCII and line endi
 | 40 × 32 | 1,088.90 | 3.375 | 3.667 |
 | 80 × 14 | 1,658.59 | 2.125 | 4.875 |
 
+Each of those passes starts a new terminal, which fills its history as the output scrolls. A long build writes over a full history instead, so the runner also feeds the same bytes to a 240 × 60 terminal that keeps its history through every pass. The warmup fills it, and each measured pass writes over a full one. With the 10,000 rows an app can keep, it sustained 31% less than with 1,000 rows, still far above the target.
+
+| History | Grid | Receive (MiB/s) | Chunk p95 (µs) |
+| --- | --- | ---: | ---: |
+| 1,000 rows | 240 × 60 | 1,671 | 2.458 |
+| 10,000 rows | 240 × 60 | 1,155 | 3.875 |
+
+The extra time is the processor's cache, not more work. Each line that scrolls into a full history takes the oldest row and blanks every column of it, 8 bytes a cell, so a pass touches every row in history. 10,000 rows of 240 columns hold 18.3 MiB of cells, more than the 12 MiB cache the M1 Max's four performance cores share, so each line misses that cache when it takes the oldest row. 1,000 rows hold 1.8 MiB and stay in the cache. Measured the same way at 60 rows, the cost begins once 10,000 rows outgrow that cache.
+
+| Columns | Cells in 10,000 rows | 10,000 rows against 1,000 |
+| ---: | ---: | ---: |
+| 80 | 6.1 MiB | 0% |
+| 120 | 9.2 MiB | −3% |
+| 160 | 12.2 MiB | −11% |
+| 200 | 15.3 MiB | −25% |
+| 240 | 18.3 MiB | −31% |
+
+Trimming each row to its text as it enters history would let 10,000 wide rows fit, but it made scrolling three to four times slower, so history keeps whole rows. These rates are medians of interleaved Release runs on the Mac above, seven for the pair and three for the widths, under one-minute loads from 117 to 300. Interleaving put each case under the same load, so the ratios hold better than the rates.
+
 Resizing the normal screen can reflow its history even while Vim’s alternate screen is visible. The table includes every resize that began with **1,000 rows in the normal screen’s history**. Across all 14 recorded resize operations, every p95 fell within the 8.333 ms budget for one 120 Hz frame. The timer measures the synchronous resize call.
 
 | Active screen | Grid change | Resize p95 (ms) |
