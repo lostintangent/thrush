@@ -119,7 +119,6 @@ export class TerminalHost {
     readonly #shells = new Map<number, Shell>();
     /** The state's number for each shell, by its ID. */
     readonly #numbers = new Map<string, number>();
-    #count = 0;
     #disposed = false;
 
     /** Takes the app's `spawn`, or options with it that change the defaults. */
@@ -156,7 +155,7 @@ export class TerminalHost {
             return { message() {}, close() {} };
         }
         this.#connections.set(a, { socket, sent: 0 });
-        this.#handle(id === undefined ? Event.attachWithNoID : Event.attach, a, 0, columns, rows, undefined, id);
+        this.#handle(id === undefined ? Event.attachWithNoID : Event.attach, a, a, columns, rows, undefined, id);
         return {
             message: (data, isBinary) => {
                 // Binary carries typing and text carries controls. Anything else is malformed.
@@ -206,10 +205,9 @@ export class TerminalHost {
             for (let next; (next = this.#events.shift());) {
                 const [event, x, , z, w, bytes, id] = next;
                 let y = next[2];
-                // The state numbers shells, so a request names one by its number, or a new one when it starts a shell.
-                // A socket with no ID always starts one.
-                if (id !== undefined) y = this.#numbers.get(id) ?? ++this.#count;
-                if (event === Event.attachWithNoID) y = ++this.#count;
+                // The state numbers shells, and a new one takes the number of the socket that starts it. A request
+                // names a shell by its ID at its turn, since an event before it can start or end that shell.
+                if (id !== undefined) y = this.#numbers.get(id) ?? y;
                 if (event === Event.output) y = this.#queued(x);
                 this.#state.handle(event, x, y, z, w);
                 for (const action of this.#actions.splice(0)) this.#perform(action, bytes, id);
