@@ -95,7 +95,7 @@ Every motion is interruptible, keeps up with the pointer, and becomes a cross-fa
 ### The web tab
 
 - WebKit, with back, forward, reload and the address field in the toolbar, and the Web Inspector one shortcut away.
-- `localhost` links and addresses from a terminal open in a web tab of the same window. Other links open in the default browser, and ⌘-click opens them in a web tab instead.
+- A terminal opens a link on ⌘-click. `localhost` links and addresses open in a web tab of the same window. Other links open in the default browser, and ⇧⌘-click opens them in a web tab instead.
 - A web tab beside the terminal that serves it reloads on demand, without taking focus from the terminal.
 
 ### The app
@@ -144,6 +144,7 @@ That makes the server a library product with a small public API, so the app and 
 | History | A history limit an app sets, in place of the fixed 1,000 rows, inside the memory and resize budgets | Core and Perf |
 | Prompts | OSC 133 prompt and command marks, which the viewport jumps between and selects output by | Core |
 | Notifications | OSC 9, OSC 777 and the bell, reported on `TerminalSession` | Core and Connection |
+| Background tabs | A hidden `TerminalView` keeps its session attached and its terminal current, drawing nothing until it shows, as the browser's does, and the session says when output arrives | Demo and Connection |
 | Keys | Option as Meta for either Option key, and dragging files to type their paths | Demo |
 | Server | The server as an embeddable product, with login shells, chosen folders, no idle expiry, the owner's secret and the running program | Connection |
 
