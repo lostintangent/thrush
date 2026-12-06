@@ -12,7 +12,6 @@ enum PhoneCapture {
         let pid: Int32
         var generation: UInt64 = 0
         var gpuCompleted = false
-        var rowsPrepared = 0, glyphUploads = 0
         var cellGridPixels: CGRect?
         let columns, rows: Int
         var windowPoints, gridFrame: CGRect
@@ -22,8 +21,6 @@ enum PhoneCapture {
         var keys: [CGRect] = []
         let selection: [Int]?
         var cursorCellFrame: CGRect?
-        var reducesMotion = false
-        var historyOffset = 0
         var showsLatest = false
     }
 
@@ -76,8 +73,6 @@ enum PhoneCapture {
             var state = state
             state.generation = measurement.generation
             state.gpuCompleted = true
-            state.rowsPrepared = measurement.rowsPrepared
-            state.glyphUploads = measurement.glyphUploads
             state.cellGridPixels = cells
             return state
         }
@@ -102,10 +97,6 @@ enum PhoneCapture {
                 accessoryHeight: accessory?.window == nil ? 0 : accessory?.bounds.height ?? 0,
                 keys: keyFrames(of: accessory, in: root), selection: selection)
             state.cursorCellFrame = view.cursorCellFrameInWindow
-            state.reducesMotion = view.reducesMotion
-            // How many rows back from the latest the view reads, the way a person scrolls through history.
-            let viewport = view.viewport
-            state.historyOffset = max(0, viewport.latest - viewport.position + viewport.rowHeight - 1) / viewport.rowHeight
             state.showsLatest = showsLatest(in: root)
             let drawing = Drawing(state: state, generation: view.snapshot?.generation, size: view.snapshot?.size,
                                   drawableSize: view.drawableSize, fontSize: view.fontSize,

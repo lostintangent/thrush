@@ -58,11 +58,6 @@ def save(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
 
 
-def edges(rect):
-    (x, y), (w, h) = rect
-    return x, y, x + w, y + h
-
-
 @contextmanager
 def mock_server(out):
     """Serves the scripted tests in peers/mock-server.ts on a loopback port and yields its address."""
@@ -98,22 +93,6 @@ def mac_app(out, **source):
                                    toolchain=info["ThrushToolchain"], **source,
                                    os=subprocess.check_output(["sw_vers", "-productVersion"], text=True).strip()))
     return bundle
-
-
-@contextmanager
-def application(bundle, args, log):
-    info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
-    binary = bundle / "Contents/MacOS" / info["CFBundleExecutable"]
-    with log.open("w") as output, subprocess.Popen([binary, *args], stdout=output, stderr=subprocess.STDOUT) as process:
-        try:
-            yield process
-        finally:
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(5)
-                except subprocess.TimeoutExpired:
-                    process.kill()
 
 
 @functools.cache
@@ -464,12 +443,6 @@ class Capture:
                 for y in range(top, bottom + 1) for x in range(left, right + 1)]
 
 
-
-def luminance(rgb):
-    """WCAG relative luminance of an sRGB color."""
-    srgb = [value / 255 for value in rgb]
-    linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in srgb]
-    return sum(value * weight for value, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
 
 def glyphs(image):
     selected, cursor = image.bounds("selection"), image.bounds("cursor")

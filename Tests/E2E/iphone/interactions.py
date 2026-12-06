@@ -16,9 +16,8 @@ import harness
 from harness import ROOT, HERE, run_logged, export_attachments
 from iphone import simulator
 
-# The appearance is a theme, which the renderer and core tests prove, so the gestures run in one.
-APPEARANCES = ("dark",)
-PICS = ("typing-{}", "turned-{}", "control-{}-armed", "word-{}-menu", "find-{}-navigator", "history-{}-latest")
+# The appearance is a theme, which the renderer and core tests prove, so the gestures run in the dark one.
+PICS = ("typing-dark", "turned-dark", "control-dark-armed", "word-dark-menu", "find-dark-navigator", "history-dark-latest")
 
 
 def run_runner(plan, device, result, log):
@@ -64,16 +63,14 @@ def collect_links(phone, device, endpoint, plan, out, work, attempt):
 
 
 def check_images(out):
-    for appearance in APPEARANCES:
-        for template in PICS:
-            path = out / (template.format(appearance) + ".png")
-            capture = harness.Capture(path, appearance)
-            if capture.count("background") < capture.width * capture.height * 0.04:
-                raise ValueError(f"{path.name} has insufficient terminal background.")
-            if template.startswith("word-") and capture.count("selection") < 100:
-                raise ValueError(f"{path.name} lacks the Metal selection.")
-            if template.startswith("find-") and capture.count("current_match") < 100:
-                raise ValueError(f"{path.name} lacks the current match.")
+    for name in PICS:
+        capture = harness.Capture(out / (name + ".png"), "dark")
+        if capture.count("background") < capture.width * capture.height * 0.04:
+            raise ValueError(f"{name}.png has insufficient terminal background.")
+        if name.startswith("word-") and capture.count("selection") < 100:
+            raise ValueError(f"{name}.png lacks the Metal selection.")
+        if name.startswith("find-") and capture.count("current_match") < 100:
+            raise ValueError(f"{name}.png lacks the current match.")
 
 
 def main():
