@@ -9,6 +9,13 @@ struct WorkspaceCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .appSettings) {}
+        CommandGroup(after: .appTermination) {
+            Button("Quit and End All Shells") {
+                workspace.endsShells = true
+                NSApp.terminate(nil)
+            }
+            .keyboardShortcut("q", modifiers: [.command, .option])
+        }
         CommandGroup(replacing: .sidebar) {}
         CommandGroup(replacing: .newItem) {
             Button("New Tab") {

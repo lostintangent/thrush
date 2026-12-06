@@ -125,6 +125,8 @@ The app is a separate Swift package in `App`, beside the sample. It imports only
 
 **One app, two processes.** The app's executable is also its server. Launched normally, it shows windows. Registered as a login item with `SMAppService`, the same executable runs as the server, so shells keep running when the windows quit. The app talks to its server over loopback, with a secret only the user's files hold.
 
+The app picks the server's port and secret the first time it runs and keeps them in `Server.json`, so its windows attach at once and their sessions retry until the server answers. launchd starts the login item at login and after a crash, but not after Quit and End All Shells, so the next launch starts it again. When the system won't run the login item, as in a development build, the app runs the server as a process of its own that outlives it. Shells run under Thrush's name, so a shell that opens a folder macOS protects, such as Desktop, waits on the system's prompt to allow it.
+
 **The server.** The server is `TerminalHost`, a library product with a small public API, so the app and any other Mac app can embed it. It starts each shell as the user's login shell with their environment, in their home folder or a folder the app names. It keeps detached shells until they end, and accepts only the user who owns it, through a secret the app keeps in a file only they can read. The app still needs it to:
 
 - report each shell's running program, so a tab can show it and closing can name it

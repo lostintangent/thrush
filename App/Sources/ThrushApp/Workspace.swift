@@ -127,17 +127,15 @@ import WebKit
 
 /// Every window, the tabs and splits closed a moment ago, and the server their shells run on.
 @MainActor @Observable final class Workspace {
-    static let shared = Workspace(server: UserDefaults.standard.string(forKey: "server").flatMap(URL.init(string:))
-        ?? URL(string: "http://127.0.0.1:9138")!)
+    static let shared = Workspace(server: Server.url())
 
     /// How long a closed terminal's shell keeps running, so ⇧⌘T brings it back live.
     static let closedShellLifetime = Duration.seconds(30)
 
     /// Where the windows, tabs and splits are saved for the next launch.
-    static let file = URL.applicationSupportDirectory
-        .appending(path: Bundle.main.bundleIdentifier ?? "Thrush", directoryHint: .isDirectory)
-        .appending(path: "Workspace.json")
+    static let file = appFolder.appending(path: "Workspace.json")
 
+    /// Where terminals attach, with the server's secret.
     let server: URL
     private(set) var windows: [Window] = []
     /// The window in front, which the menus act on.
@@ -146,6 +144,8 @@ import WebKit
     private var closed: [Closed] = []
     /// Set as the app quits, when windows close without closing their shells.
     private(set) var isQuitting = false
+    /// Whether quitting ends every shell too, as Quit and End All Shells does.
+    var endsShells = false
 
     private struct Closed {
         enum Item {
@@ -168,9 +168,11 @@ import WebKit
 
     /// A terminal on a new shell, started in `folder` when there is one.
     func terminal(id: UUID = UUID(), in folder: URL? = nil) -> Split {
-        var url = server
-        if let folder { url.append(queryItems: [URLQueryItem(name: "directory", value: folder.path(percentEncoded: false))]) }
-        return Split(id: id, content: .terminal(TerminalSession(url: url, id: id.uuidString)))
+        var url = URLComponents(url: server, resolvingAgainstBaseURL: false)!
+        if let folder {
+            url.queryItems = (url.queryItems ?? []) + [URLQueryItem(name: "directory", value: folder.path(percentEncoded: false))]
+        }
+        return Split(id: id, content: .terminal(TerminalSession(url: url.url!, id: id.uuidString)))
     }
 
     func page(id: UUID = UUID(), _ url: URL) -> Split {
@@ -313,10 +315,12 @@ import WebKit
         }
     }
 
-    /// Saves where everything is and ends the shells closed a moment ago, since nothing can bring them back.
+    /// Saves where everything is and ends the shells closed a moment ago, since nothing can bring them back, or
+    /// every shell when the person asked.
     func quit() async {
         isQuitting = true
         save()
+        if endsShells { return Server.end() }
         let entries = closed
         closed = []
         await withTaskGroup { group in
@@ -376,8 +380,6 @@ import WebKit
             }, selection: window.selection)
         }, front: mainWindow?.id)
         do {
-            try FileManager.default.createDirectory(at: Self.file.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
             try JSONEncoder().encode(saved).write(to: Self.file, options: .atomic)
         } catch {
             print("Thrush couldn't save its windows: \(error)")

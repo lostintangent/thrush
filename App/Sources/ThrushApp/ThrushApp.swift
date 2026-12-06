@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-@main
 struct ThrushApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
@@ -21,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Workspace.shared.launch()
+        Server.start()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {

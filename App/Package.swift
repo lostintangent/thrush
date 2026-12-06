@@ -8,7 +8,10 @@ let package = Package(
     dependencies: [.package(name: "thrush", path: "..")],
     targets: [
         // The library's module is Thrush, so the app's is ThrushApp, and its bundle names the executable Thrush.
-        .executableTarget(name: "ThrushApp", dependencies: [.product(name: "Thrush", package: "thrush")]),
+        .executableTarget(name: "ThrushApp", dependencies: [
+            .product(name: "Thrush", package: "thrush"),
+            .product(name: "ThrushHost", package: "thrush"),
+        ]),
         .testTarget(name: "ThrushAppTests", dependencies: ["ThrushApp"]),
     ],
     swiftLanguageModes: [.v6]
