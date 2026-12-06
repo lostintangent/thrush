@@ -1,0 +1,130 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import ThrushApp
+
+struct SplitTreeTests {
+    let a = UUID(), b = UUID(), c = UUID(), d = UUID()
+    let bounds = CGRect(x: 0, y: 0, width: 801, height: 600)
+
+    @Test func splittingBesideASplitOnItsOwnAxisHalvesItsShare() {
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        tree.insert(c, beside: b, on: .horizontal)
+        #expect(tree.root == .stack(.horizontal, [
+            .init(node: .split(a), share: 0.5), .init(node: .split(b), share: 0.25), .init(node: .split(c), share: 0.25),
+        ]))
+        tree.insert(d, beside: a, on: .horizontal, after: false)
+        #expect(tree.splits == [d, a, b, c])
+    }
+
+    @Test func splittingAcrossAStackNestsTheSplit() {
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        tree.insert(c, beside: b, on: .vertical)
+        #expect(tree.root == .stack(.horizontal, [
+            .init(node: .split(a), share: 0.5),
+            .init(node: .stack(.vertical, [.init(node: .split(b), share: 0.5), .init(node: .split(c), share: 0.5)]),
+                  share: 0.5),
+        ]))
+    }
+
+    @Test func closingASplitSharesItsSpaceAndKeepsStacksAlternating() {
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        tree.insert(c, beside: b, on: .vertical)
+        tree.insert(d, beside: c, on: .horizontal)
+        // a | (b / (c | d)): closing b leaves c | d inside the row, which joins it.
+        let removedB = tree.remove(b)
+        #expect(removedB)
+        #expect(tree.root == .stack(.horizontal, [
+            .init(node: .split(a), share: 0.5), .init(node: .split(c), share: 0.25), .init(node: .split(d), share: 0.25),
+        ]))
+        let removedA = tree.remove(a)
+        #expect(removedA)
+        #expect(tree.root == .stack(.horizontal, [.init(node: .split(c), share: 0.5), .init(node: .split(d), share: 0.5)]))
+        let removedC = tree.remove(c)
+        #expect(removedC)
+        #expect(tree.root == .split(d))
+        let removedD = tree.remove(d)
+        #expect(!removedD)
+        #expect(tree.root == .split(d))
+    }
+
+    @Test func framesFallOnWholePointsAndFillTheBounds() {
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        tree.insert(c, beside: b, on: .horizontal)
+        tree.insert(d, beside: c, on: .vertical)
+        let frames = tree.frames(in: bounds, spacing: 1)
+        #expect(frames.splits[a] == CGRect(x: 0, y: 0, width: 400, height: 600))
+        #expect(frames.splits[b] == CGRect(x: 401, y: 0, width: 199, height: 600))
+        #expect(frames.splits[c] == CGRect(x: 601, y: 0, width: 200, height: 300))
+        #expect(frames.splits[d] == CGRect(x: 601, y: 300 + 1, width: 200, height: 299))
+        #expect(frames.dividers == [
+            .init(axis: .horizontal, next: b): CGRect(x: 400, y: 0, width: 1, height: 600),
+            .init(axis: .horizontal, next: c): CGRect(x: 600, y: 0, width: 1, height: 600),
+            .init(axis: .vertical, next: d): CGRect(x: 601, y: 300, width: 200, height: 1),
+        ])
+    }
+
+    @Test func aDividerKeepsItsNameWhenSplitsOpenAndCloseAroundIt() {
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        let divider = SplitTree.Divider(axis: .horizontal, next: b)
+        tree.insert(c, beside: a, on: .vertical)
+        tree.insert(d, beside: b, on: .horizontal)
+        #expect(tree.frames(in: bounds, spacing: 1).dividers[divider] != nil)
+        tree.remove(c)
+        #expect(tree.frames(in: bounds, spacing: 1).dividers[divider] != nil)
+    }
+
+    @Test func draggingADividerStopsAtTheLeastSizeOfEachSide() {
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        tree.insert(c, beside: b, on: .vertical)
+        tree.insert(d, beside: c, on: .horizontal)
+        let divider = SplitTree.Divider(axis: .horizontal, next: b)
+        tree.move(divider, by: 100, in: bounds, spacing: 1, minimum: 50)
+        #expect(tree.frames(in: bounds, spacing: 1).splits[a]?.width == 500)
+        // b's side holds c | d, so it needs two splits and a divider.
+        tree.move(divider, by: 1000, in: bounds, spacing: 1, minimum: 50)
+        #expect(tree.frames(in: bounds, spacing: 1).splits[a]?.width == 699)
+        tree.move(divider, by: -1000, in: bounds, spacing: 1, minimum: 50)
+        #expect(tree.frames(in: bounds, spacing: 1).splits[a]?.width == 50)
+    }
+
+    @Test func eveningAStackGivesEachPartTheSameShare() {
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        tree.insert(c, beside: b, on: .horizontal)
+        tree.even(.init(axis: .horizontal, next: c))
+        #expect(tree.root == .stack(.horizontal, [a, b, c].map { .init(node: .split($0), share: 1.0 / 3) }))
+    }
+
+    @Test func movingASplitClosesItWhereItWasAndOpensItBesideTheTarget() {
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        tree.insert(c, beside: b, on: .horizontal)
+        tree.move(a, beside: c, on: .vertical, after: false)
+        #expect(tree.root == .stack(.horizontal, [
+            .init(node: .split(b), share: 0.5),
+            .init(node: .stack(.vertical, [.init(node: .split(a), share: 0.5), .init(node: .split(c), share: 0.5)]),
+                  share: 0.5),
+        ]))
+    }
+
+    @Test func focusMovesToTheNearestSplitItOverlapsMost() {
+        // a | (b / (c | d))
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        tree.insert(c, beside: b, on: .vertical)
+        tree.insert(d, beside: c, on: .horizontal)
+        #expect(tree.neighbor(of: a, toward: .right) == b)
+        #expect(tree.neighbor(of: a, toward: .left) == nil)
+        #expect(tree.neighbor(of: d, toward: .left) == c)
+        #expect(tree.neighbor(of: c, toward: .left) == a)
+        #expect(tree.neighbor(of: d, toward: .up) == b)
+        #expect(tree.neighbor(of: b, toward: .down) == c)
+    }
+}

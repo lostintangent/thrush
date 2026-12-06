@@ -1,0 +1,132 @@
+import AppKit
+import SwiftUI
+
+/// The AppKit window that shows one of the workspace's windows. It keeps the window's frame for the next launch,
+/// tells the workspace when the window comes to the front or a person closes it, and moves the keyboard between
+/// splits.
+///
+/// Each split marks its place with a ``Marker``. A click inside a split focuses it, and focusing a split gives the
+/// keyboard to the view that takes it at the split's center.
+@MainActor final class WindowController: NSWindowController, NSWindowDelegate {
+    let model: Window
+    private var markers: [UUID: Weak] = [:]
+    private var monitor: Any?
+    private var pendingFocus: UUID?
+
+    private struct Weak { weak var view: NSView? }
+
+    /// The name the window's frame is saved under.
+    static func frameName(_ id: UUID) -> String { "Window \(id)" }
+
+    init(window model: Window) {
+        self.model = model
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 600),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.collectionBehavior.insert(.fullScreenPrimary)
+        window.toolbarStyle = .unifiedCompact
+        window.minSize = CGSize(width: 320, height: 200)
+        super.init(window: window)
+        let content = NSHostingController(rootView: WindowContent(window: model, controller: self))
+        content.sceneBridgingOptions = [.title, .toolbars]
+        content.sizingOptions = []
+        window.contentViewController = content
+        // A content view controller sizes the window to its view, which SwiftUI hasn't laid out yet.
+        window.setContentSize(CGSize(width: 900, height: 600))
+        window.delegate = self
+        let name = Self.frameName(model.id)
+        if !window.setFrameUsingName(name) { place(window) }
+        window.setFrameAutosaveName(name)
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            MainActor.assumeIsolated {
+                if let self, event.window === self.window { self.click(at: event.locationInWindow) }
+            }
+            return event
+        }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    /// Puts a new window a step down and across from the one in front, or in the middle of the screen.
+    private func place(_ window: NSWindow) {
+        guard let front = NSApp.mainWindow, front !== window else { return window.center() }
+        window.setFrame(front.frame, display: false)
+        window.setFrameTopLeftPoint(front.cascadeTopLeft(from: CGPoint(x: front.frame.minX, y: front.frame.maxY)))
+    }
+
+    func windowDidBecomeMain(_ notification: Notification) {
+        Workspace.shared.mainWindow = model
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        Workspace.shared.windowWillClose(model)
+        // ⇧⌘T makes a new window under the same name, which only one window can hold at a time.
+        window?.setFrameAutosaveName("")
+        // The window's views hold its controller, so they go with it.
+        window?.contentViewController = nil
+    }
+
+    // MARK: Focus
+
+    /// Gives the keyboard to a split once it's laid out.
+    func focus(_ split: UUID) {
+        pendingFocus = split
+        Task { @MainActor in
+            // SwiftUI places the split's views after this update, so the keyboard moves on the next turn.
+            await Task.yield()
+            guard pendingFocus == split, let window, let content = window.contentView,
+                  let marker = markers[split]?.view, marker.window === window else { return }
+            let frame = marker.convert(marker.bounds, to: nil)
+            let center = CGPoint(x: frame.midX, y: frame.midY)
+            var view = content.hitTest(content.superview?.convert(center, from: nil) ?? center)
+            while let candidate = view, !candidate.acceptsFirstResponder { view = candidate.superview }
+            guard let view, view !== content else { return }
+            if window.firstResponder !== view { window.makeFirstResponder(view) }
+            pendingFocus = nil
+        }
+    }
+
+    /// Focuses the selected tab's split under a click, which takes the keyboard itself.
+    private func click(at point: CGPoint) {
+        let tab = model.selectedTab
+        let split = markers.first { split, marker in
+            guard tab.splits[split] != nil, let view = marker.view, view.window === window else { return false }
+            return view.convert(view.bounds, to: nil).contains(point)
+        }
+        if let split { tab.focus = split.key }
+    }
+
+    fileprivate func mark(_ split: UUID, with view: NSView) {
+        markers = markers.filter { $0.value.view != nil }
+        markers[split] = Weak(view: view)
+        if pendingFocus == split { focus(split) }
+    }
+
+    /// A view behind a split that marks where it is in the window.
+    struct Marker: NSViewRepresentable {
+        let controller: WindowController
+        let split: UUID
+
+        func makeNSView(context: Context) -> NSView { Probe(controller: controller, split: split) }
+        func updateNSView(_ view: NSView, context: Context) {}
+
+        private final class Probe: NSView {
+            let controller: WindowController
+            let split: UUID
+            init(controller: WindowController, split: UUID) {
+                self.controller = controller
+                self.split = split
+                super.init(frame: .zero)
+            }
+            required init?(coder: NSCoder) { nil }
+            override func viewDidMoveToWindow() {
+                super.viewDidMoveToWindow()
+                if window != nil { controller.mark(split, with: self) }
+            }
+            override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        }
+    }
+}
