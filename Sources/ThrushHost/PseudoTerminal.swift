@@ -1,3 +1,4 @@
+#if os(macOS)
 import Darwin
 import Dispatch
 import Foundation
@@ -17,9 +18,14 @@ final class PseudoTerminal: @unchecked Sendable {
     private var buffer = [UInt8](repeating: 0, count: 32_768)
     var onOutput: (Data) -> Void = { _ in }
     var onExit: () -> Void = {}
+    /// The argument that tells this executable to supervise a shell.
+    static let flag = "--pty-child"
 
-    init(shell: String, directory: URL, environment: [String: String], size: Terminal.Size, queue: DispatchQueue, cleanup: DispatchGroup) throws {
-        let (child, master, device) = try Self.spawn(shell: shell, directory: directory, environment: environment,
+    /// Starts `shell` under `name`, its first argument, in `directory` with exactly `environment`.
+    init(shell: String, name: String, directory: URL, environment: [String: String], size: Terminal.Size,
+         queue: DispatchQueue, cleanup: DispatchGroup) throws {
+        let (child, master, device) = try Self.spawn(shell: shell, name: name, directory: directory,
+                                                     environment: environment,
                                                      size: Self.size(columns: size.columns, rows: size.rows))
         fd = master
         self.queue = queue
@@ -102,12 +108,12 @@ final class PseudoTerminal: @unchecked Sendable {
     }
 
     /// Starts this executable as the shell's supervisor, leading a new session with the PTY as its standard streams.
-    private static func spawn(shell: String, directory: URL, environment: [String: String],
+    private static func spawn(shell: String, name: String, directory: URL, environment: [String: String],
                               size: winsize) throws -> (child: pid_t, master: Int32, device: dev_t) {
         guard let executable = Bundle.main.executablePath else { throw POSIXError(.ENOENT) }
         var master: Int32 = -1, slave: Int32 = -1, size = size, tty = stat()
-        var name = [CChar](repeating: 0, count: 128)
-        try check(openpty(&master, &slave, &name, nil, &size) == 0 ? 0 : errno)
+        var path = [CChar](repeating: 0, count: 128)
+        try check(openpty(&master, &slave, &path, nil, &size) == 0 ? 0 : errno)
         defer { close(slave) }
         do {
             try check(fstat(slave, &tty) == 0 && fcntl(master, F_SETFL, O_NONBLOCK) == 0 ? 0 : errno)
@@ -125,10 +131,10 @@ final class PseudoTerminal: @unchecked Sendable {
             try check(posix_spawnattr_setflags(&attributes, Int16(flags)))
             try check(posix_spawn_file_actions_addchdir(&files, directory.path))
             // Opening the slave in the new session gives interactive shells a controlling terminal.
-            try check(posix_spawn_file_actions_addopen(&files, 0, name, O_RDWR, 0))
+            try check(posix_spawn_file_actions_addopen(&files, 0, path, O_RDWR, 0))
             try check(posix_spawn_file_actions_adddup2(&files, 0, 1))
             try check(posix_spawn_file_actions_adddup2(&files, 0, 2))
-            let arguments = [executable, "--pty-child", shell].map { strdup($0) } + [nil]
+            let arguments = [executable, flag, shell, name].map { strdup($0) } + [nil]
             let entries = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
             defer { (arguments + entries).forEach { free($0) } }
             var child: pid_t = 0
@@ -141,12 +147,12 @@ final class PseudoTerminal: @unchecked Sendable {
     }
 
     /// Runs as the PTY's session leader until the shell exits, then ends the shell's background jobs.
-    static func supervise(shell: String) -> Int32 {
+    static func supervise(shell: String, name: String) -> Int32 {
         let leader = getpid()
         var tty = stat(), child: pid_t = 0
         guard shell.hasPrefix("/"), getsid(0) == leader, isatty(0) == 1, fstat(0, &tty) == 0 else { return 126 }
         if tcgetsid(0) != leader && ioctl(0, TIOCSCTTY, 0) < 0 { return 126 }
-        let arguments = [strdup(shell), nil]
+        let arguments = [strdup(name), nil]
         defer { free(arguments[0]) }
         guard posix_spawn(&child, shell, nil, nil, arguments, environ) == 0 else { return 127 }
         // The child inherits normal dispositions. Only it should react to interactive signals.
@@ -171,3 +177,4 @@ final class PseudoTerminal: @unchecked Sendable {
         if error != 0 { throw POSIXError(POSIXErrorCode(rawValue: error) ?? .EIO) }
     }
 }
+#endif

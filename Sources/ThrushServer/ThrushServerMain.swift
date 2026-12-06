@@ -1,8 +1,10 @@
 import Foundation
+import ThrushHost
 
 @main
 enum ThrushServerMain {
     static func main() {
+        TerminalHost.runShellIfLaunched()
         do { try run() }
         catch {
             FileHandle.standardError.write(Data("ThrushServer: \(error)\n".utf8))
@@ -11,14 +13,13 @@ enum ThrushServerMain {
     }
 
     private static func run() throws {
-        let command = CommandLine.arguments
-        if command.count == 3, command[1] == "--pty-child" { exit(PseudoTerminal.supervise(shell: command[2])) }
         var port: UInt16 = 9138
         var shell = "/bin/zsh"
         var dataDirectory: URL?
         var limit = 16
+        var secret: String?
         var arguments = CommandLine.arguments.dropFirst().makeIterator()
-        let usage = "Usage: swift run ThrushServer [--port PORT] [--shell EXECUTABLE] [--data-dir EMPTY_DIRECTORY] [--limit SHELLS]"
+        let usage = "Usage: swift run ThrushServer [--port PORT] [--shell EXECUTABLE] [--data-dir EMPTY_DIRECTORY] [--limit SHELLS] [--secret SECRET]"
         while let option = arguments.next() {
             if option == "--help" { print(usage); return }
             guard let value = arguments.next() else { throw ServerOptionError(usage) }
@@ -31,6 +32,9 @@ enum ThrushServerMain {
             case "--limit":
                 guard let number = Int(value), number > 0 else { throw ServerOptionError(usage) }
                 limit = number
+            case "--secret":
+                guard !value.isEmpty else { throw ServerOptionError(usage) }
+                secret = value
             default: throw ServerOptionError(usage)
             }
         }
@@ -56,7 +60,9 @@ enum ThrushServerMain {
             "TERM": "xterm-256color", "COLORTERM": "truecolor",
         ]
         print("Shell directory: \(data.appending(path: "work").path)")
-        try startServer(port: port, shell: shell, directory: data.appending(path: "work"), environment: environment, limit: limit)
+        let host = try TerminalHost(port: port, secret: secret, limit: limit, shell: shell, login: false,
+                                    directory: data.appending(path: "work"), environment: environment)
+        try host.run { port in FileHandle.standardOutput.write(Data("Listening on: http://127.0.0.1:\(port)/\n".utf8)) }
     }
 }
 

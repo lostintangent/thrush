@@ -64,9 +64,9 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
         var idleSince = 0
     }
 
-    /// How long a shell no socket shows lives on once it writes nothing, in milliseconds. A shell with a socket never
-    /// times out.
-    package let idleTimeout: Int
+    /// How long a shell no socket shows lives on once it writes nothing, in milliseconds, or nil to keep it until it
+    /// ends. A shell with a socket never times out.
+    package let idleTimeout: Int?
     /// How many shells the server keeps. A new one past that ends the detached shell idle longest, or is turned away
     /// when every shell has a socket.
     package let limit: Int
@@ -78,7 +78,7 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
     /// it can after 2^31 events where `Int` has 32 bits, so compare two times only by their difference.
     private var clock = 0
 
-    package init(idleTimeout: Int, limit: Int) {
+    package init(idleTimeout: Int?, limit: Int) {
         self.idleTimeout = idleTimeout
         self.limit = limit
     }
@@ -126,7 +126,7 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
             guard !shells[i].endsWithSocket else { return end(i, perform) }
             shells[i].idleSince = clock
             shells[i].timer = clock
-            perform(.schedule(shells[i].id, timer: clock, milliseconds: idleTimeout))
+            if let idleTimeout { perform(.schedule(shells[i].id, timer: clock, milliseconds: idleTimeout)) }
         case .drained(let a):
             if let i = owner(a), shells[i].behind { restore(i, a, perform) }
         case .output(let id, let queued):
@@ -146,7 +146,8 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
         case .finished(let id):
             if let i = index(of: id) { end(i, finished: true, perform) }
         case .expire(let id, let timer):
-            guard let i = index(of: id), shells[i].timer == timer, shells[i].attachment == nil else { return }
+            guard let idleTimeout, let i = index(of: id), shells[i].timer == timer, shells[i].attachment == nil
+            else { return }
             // A shell that wrote output during the timeout gets another, until a whole idle timeout passes quietly.
             guard shells[i].idleSince &- timer > 0 else { return end(i, perform) }
             shells[i].timer = clock

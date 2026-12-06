@@ -4,13 +4,14 @@ import ThrushProtocol
 
 private func size(_ columns: Int, _ rows: Int) -> Terminal.Size { .init(columns: columns, rows: rows) }
 
-/// A host state with a 30-second idle timeout that answers each event with the actions it performed.
+/// A host state, with a 30-second idle timeout unless a test names another, that answers each event with the actions
+/// it performed.
 private struct Host {
     var state: HostState<String>
     /// The timer the last idle timeout it scheduled hands back.
     var timer = 0
 
-    init(limit: Int = 16) { state = HostState(idleTimeout: 30_000, limit: limit) }
+    init(idleTimeout: Int? = 30_000, limit: Int = 16) { state = HostState(idleTimeout: idleTimeout, limit: limit) }
 
     mutating func callAsFunction(_ event: HostState<String>.Event) -> [HostState<String>.Action] {
         var actions: [HostState<String>.Action] = []
@@ -80,6 +81,14 @@ struct HostStateTests {
         _ = host(.attach(3, "a", size(80, 24)))
         #expect(host(.detach(3)) == [.schedule("a", timer: host.timer, milliseconds: 30_000)])
         #expect(host(.expire("a", timer: host.timer)) == [.kill("a")])
+    }
+
+    @Test func keepsADetachedShellUntilItEndsWithNoIdleTimeout() {
+        var host = Host(idleTimeout: nil)
+        _ = host(.attach(1, "a", size(80, 24)))
+        #expect(host(.detach(1)) == [])
+        #expect(host(.output("a", queued: 0)) == [.write("a", reply: true)])
+        #expect(host(.attach(2, "a", size(80, 24))) == [.resize("a", size(80, 24)), .ready(2, resumed: true), .replay(2, "a")])
     }
 
     @Test func makesRoomByEndingTheIdlestDetachedShell() {

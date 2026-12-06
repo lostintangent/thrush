@@ -9,6 +9,7 @@ import re
 import shlex
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -49,6 +50,19 @@ def server(executable, data, shell, log, *options):
                 except subprocess.TimeoutExpired:
                     os.killpg(process.pid, signal.SIGKILL)
             process.wait()
+
+
+def upgrades(address, secret):
+    """Whether the server at `address` upgrades a request for a shell with no ID that carries `secret`, or none."""
+    host = address.removeprefix("http://")
+    query = "&".join([*([f"secret={secret}"] if secret else []), "cols=80", "rows=24"])
+    with socket.create_connection(tuple(host.rsplit(":", 1)), timeout=5) as connection:
+        connection.sendall((f"GET /?{query} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                            "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        try:
+            return connection.recv(64).startswith(b"HTTP/1.1 101 ")
+        except ConnectionResetError:
+            return False
 
 
 def read_json(path):
@@ -214,9 +228,21 @@ def main():
                 print("A shell with no ID ended once its socket closed", flush=True)
             # A server that keeps one shell turns a second client away until the first closes its shell.
             log = root / "full.log"
-            with server(binary.with_name("ThrushServer"), root / "full", "/bin/sh", log, "--limit", "1") as endpoint:
+            secret = str(uuid.uuid4())
+            with server(binary.with_name("ThrushServer"), root / "full", "/bin/sh", log, "--limit", "1",
+                        "--secret", secret) as address:
+                endpoint = f"{address}/?secret={secret}"
                 subprocess.run([binary, "--pty", endpoint, token, "full", root], check=True, timeout=60)
                 print("A full server turned a client away until a shell closed", flush=True)
+                folder = root / "start here"
+                folder.mkdir()
+                subprocess.run([binary, "--pty", endpoint, token, "directory", folder], check=True, timeout=60)
+                if not (folder / "started").exists() or not (root / "full" / "work" / "fallback").exists():
+                    raise RuntimeError("A shell didn't start in its URL's folder, or in the server's when that was missing")
+                print("Each shell started in its URL's folder, or in the server's when that was missing", flush=True)
+                if upgrades(address, None) or upgrades(address, "wrong") or not upgrades(address, secret):
+                    raise RuntimeError("The server didn't open only a socket that carried its secret")
+                print("The server opened only a socket that carried its secret", flush=True)
         except BaseException:
             if log.exists():
                 print(log.read_text()[-4000:], file=sys.stderr)

@@ -1,6 +1,6 @@
 // The server's end of the terminal protocol, which docs/protocol.md describes. A TerminalHost keeps the shells an app
 // starts, each with a terminal for its replay, and attaches each socket the app accepts to the shell it asks for. The
-// protocol's HostState decides what happens, the same state ThrushServer drives, in an instance of the module
+// protocol's HostState decides what happens, the same state the Mac's TerminalHost drives, in an instance of the module
 // thrush/core carries. The driver here hands it each event and performs the actions it returns with the app's sockets
 // and PTYs, a timer and each shell's terminal.
 
@@ -361,7 +361,7 @@ export class TerminalHost {
     }
 }
 
-/** The reasons the protocol's own close codes carry, the same bytes ThrushServer sends. */
+/** The reasons the protocol's own close codes carry, the same bytes the Mac's TerminalHost sends. */
 const reasons: Record<number, string> = { 4000: "Another client took the shell", 4001: "The server is full" };
 
 /** Calls a shell's program once it has started, if it did, and settles once the call does. */

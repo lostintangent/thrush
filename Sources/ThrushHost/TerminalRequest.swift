@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 import ThrushCore
 import ThrushProtocol
@@ -7,8 +8,11 @@ struct TerminalRequest {
     /// The shell's ID, or nil for a socket that asks for a shell of its own.
     let id: String?
     let size: Terminal.Size
+    /// The folder a new shell starts in, if the request names one.
+    let directory: String?
 
-    init?(_ header: String, port: NWEndpoint.Port) {
+    /// Reads a request for a socket on `port`, which must carry `secret` unless it's empty.
+    init?(_ header: String, port: NWEndpoint.Port, secret: String) {
         var lines = header.components(separatedBy: "\r\n").makeIterator()
         let request = lines.next()?.split(separator: " ") ?? []
         guard request.count == 3, request[0] == "GET", request[2] == "HTTP/1.1",
@@ -27,15 +31,23 @@ struct TerminalRequest {
               fields["origin"] == nil || fields["origin"] == "http://" + host else { return nil }
         // The rest of the query is the app's, so only the attach parameters must appear once.
         var query: [String: String] = [:]
-        for item in url.queryItems ?? [] where ["id", "cols", "rows"].contains(item.name) {
+        for item in url.queryItems ?? [] where ["id", "cols", "rows", "secret", "directory"].contains(item.name) {
             guard let value = item.value, query[item.name] == nil else { return nil }
             query[item.name] = value
         }
         let id = query["id"]
-        guard id.map({ !$0.isEmpty && $0.utf8.count <= 128 }) ?? true,
+        guard secret.isEmpty || Self.matches(query["secret"] ?? "", secret),
+              id.map({ !$0.isEmpty && $0.utf8.count <= 128 }) ?? true,
               let columns = Int(query["cols"] ?? ""), let rows = Int(query["rows"] ?? "") else { return nil }
         self.id = id
         size = .clamped(columns: columns, rows: rows)
+        directory = query["directory"]
+    }
+
+    /// Compares in a time that depends only on the lengths, so a wrong guess learns nothing of the secret.
+    private static func matches(_ given: String, _ secret: String) -> Bool {
+        let given = Array(given.utf8), secret = Array(secret.utf8)
+        return given.count == secret.count && zip(given, secret).reduce(0) { $0 | ($1.0 ^ $1.1) } == 0
     }
 }
 
@@ -44,6 +56,9 @@ struct TerminalRequest {
 final class Upgrade: NWProtocolFramerImplementation {
     static let label = "Thrush terminal request"
     static let definition = NWProtocolFramer.Definition(implementation: Upgrade.self)
+    /// The key for the secret a request must carry in the framer's options, which is empty when the host has none.
+    /// A framer without it turns every request away.
+    static let secret = "secret"
     private static let lock = NSLock()
     private nonisolated(unsafe) static var pending: [NWEndpoint: (ObjectIdentifier, TerminalRequest)] = [:]
 
@@ -75,7 +90,8 @@ final class Upgrade: NWProtocolFramerImplementation {
             return needed
         }
         guard let remote = framer.remote, case .hostPort(_, let port) = framer.local,
-              let text = String(data: header, encoding: .utf8), let request = TerminalRequest(text, port: port) else {
+              let secret = framer.options[Self.secret] as? String, let text = String(data: header, encoding: .utf8),
+              let request = TerminalRequest(text, port: port, secret: secret) else {
             framer.markFailed(error: .posix(.EACCES))
             return 0
         }
@@ -95,3 +111,4 @@ final class Upgrade: NWProtocolFramerImplementation {
         }
     }
 }
+#endif

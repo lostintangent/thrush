@@ -6,6 +6,8 @@ let package = Package(
     platforms: [.macOS("27.0"), .iOS("27.2")],
     products: [
         .library(name: "Thrush", targets: ["Thrush"]),
+        // A Mac app's own shells, which outlive its windows.
+        .library(name: "ThrushHost", targets: ["ThrushHost"]),
     ],
     targets: [
         .target(name: "ThrushCore"),
@@ -16,7 +18,9 @@ let package = Package(
         .executableTarget(name: "ThrushE2E", dependencies: ["Thrush", "ThrushFixtures"],
                           path: "Tests/E2E/App", exclude: ["Sample/Sample.swift"]),
         .testTarget(name: "ThrushTests", dependencies: ["Thrush", "ThrushCore", "ThrushFixtures"]),
-        .executableTarget(name: "ThrushServer", dependencies: ["ThrushCore", "ThrushProtocol"]),
+        .target(name: "ThrushHost", dependencies: ["ThrushCore", "ThrushProtocol"]),
+        // The server for development and the live checks, with an isolated home and any shell.
+        .executableTarget(name: "ThrushServer", dependencies: ["ThrushHost"]),
         .target(
             name: "ThrushFixtures",
             dependencies: ["ThrushCore"],

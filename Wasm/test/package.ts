@@ -194,6 +194,12 @@ const turnedAway = socket();
 full.attach(turnedAway, url("two"));
 check("A full host", [turnedAway.closed, turnedAway.reason, programs.length], [4001, "The server is full", 6]);
 await full.dispose();
+// A detached shell that writes nothing for the idle timeout ends, here at once.
+const brief = new TerminalHost({ ...options, idleTimeout: 0 });
+brief.attach(socket(), url("one")).close();
+await settle(10);
+check("A detached shell's idle timeout", programs[6]!.closed, true);
+await brief.dispose();
 console.log(`thrush works in ${navigator.userAgent}`);
 
 /** What a page does with thrush, whose module needs a page, so this only type-checks it. */

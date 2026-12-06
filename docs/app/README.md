@@ -125,14 +125,10 @@ The app is a separate Swift package in `App`, beside the sample. It imports only
 
 **One app, two processes.** The app's executable is also its server. Launched normally, it shows windows. Registered as a login item with `SMAppService`, the same executable runs as the server, so shells keep running when the windows quit. The app talks to its server over loopback, with a secret only the user's files hold.
 
-**The server.** The PTY server today is a development tool. It runs a fixed shell in an empty folder, ends a detached shell after five minutes and lets any local process connect. The app needs it to:
+**The server.** The server is `TerminalHost`, a library product with a small public API, so the app and any other Mac app can embed it. It starts each shell as the user's login shell with their environment, in their home folder or a folder the app names. It keeps detached shells until they end, and accepts only the user who owns it, through a secret the app keeps in a file only they can read. The app still needs it to:
 
-- start each shell as the user's login shell, in their home folder or a folder the app names, with their environment
-- keep detached shells until they end, and recreate a shell under its ID after a restart, in its last folder
-- accept only the user who owns it, through a secret the app keeps in a file only they can read
 - report each shell's running program, so a tab can show it and closing can name it
-
-That makes the server a library product with a small public API, so the app and any other Mac app can embed it.
+- recreate a shell under its ID after a restart, in its last folder
 
 **What Thrush adds.** Each of these lands in the library with its own tests and benchmarks, and helps every app.
 

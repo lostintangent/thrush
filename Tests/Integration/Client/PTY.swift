@@ -66,11 +66,13 @@ private struct PTYResult: Encodable {
 extension Integration {
     /// Runs one numbered log through a real shell and writes the wire capture beside the producer's report.
     static func runPTY(at endpoint: URL, token: String, scenario: String, directory: URL) async throws {
-        guard UUID(uuidString: token) != nil, ["paced", "live", "suspended", "resize", "full", "no-id"].contains(scenario)
+        let scenarios = ["paced", "live", "suspended", "resize", "full", "no-id", "directory"]
+        guard UUID(uuidString: token) != nil, scenarios.contains(scenario)
         else { throw Failure("Run scripts/test-integration.sh pty") }
         if scenario == "resize" { return try await runResize(at: endpoint, token: token, directory: directory) }
         if scenario == "full" { return try await runFull(at: endpoint) }
         if scenario == "no-id" { return try await runWithNoID(at: endpoint, token: token, directory: directory) }
+        if scenario == "directory" { return try await runInDirectory(at: endpoint, directory: directory) }
         let capture = WireCapture(), id = UUID().uuidString
         let size = Terminal.Size(columns: 80, rows: 24)
         let socket = terminalSocket(at: endpoint, id: id)
@@ -148,6 +150,24 @@ extension Integration {
         try expectEqual(event, .ready(resumed: false), "The second tab's event once the first closes")
         try await expectEqual(second.actor.status, .connected, "The second tab's session once it connects")
         await second.close()
+    }
+
+    /// A shell starts in the folder its URL names, here one with a space in its name. One whose folder is missing
+    /// starts in the server's, rather than fail. Each writes a file where it started, which the runner looks for.
+    private static func runInDirectory(at endpoint: URL, directory: URL) async throws {
+        for (folder, file) in [(directory.path, "started"), (directory.appending(path: "missing").path, "fallback")] {
+            var url = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
+            url.queryItems = (url.queryItems ?? []) + [URLQueryItem(name: "directory", value: folder)]
+            let session = await TerminalSession(url: url.url!, id: UUID().uuidString)
+            guard await session.actor.show() else { throw Failure("The session for \(folder) did not open its shell") }
+            try await expectEqual(session.actor.nextEvent(), .ready(resumed: false), "The first event for \(folder)")
+            // The shell echoes the command as typed, so only its output reads 42.
+            try await session.actor.send(.text("echo > \(file) && echo wrote-$((6*7))\r"))
+            while !(await session.actor.snapshot().rows.contains { $0.text == "wrote-42" }) {
+                try await expectEqual(session.actor.nextEvent(), .output, "An event before the shell wrote \(file)")
+            }
+            await session.close()
+        }
     }
 
     /// A session with no ID gets a shell that ends once its socket closes, long before an idle timeout would end it,

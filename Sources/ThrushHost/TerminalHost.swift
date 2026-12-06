@@ -1,3 +1,4 @@
+#if os(macOS)
 import Darwin
 import Foundation
 import ThrushCore
@@ -59,31 +60,85 @@ private final class Connection: @unchecked Sendable {
     }
 }
 
-private final class Server: @unchecked Sendable {
-    let queue = DispatchQueue(label: "thrush.pty-server")
-    let done = DispatchSemaphore(value: 0)
-    let cleanup = DispatchGroup()
-    let listener: NWListener
-    let shellPath: String
-    let directory: URL
-    let environment: [String: String]
-    var failure: NWError?
+/// Runs a Mac app's own shells and serves each one over [the terminal protocol](https://github.com/lostintangent/thrush/blob/main/docs/protocol.md)
+/// to a `TerminalSession`, so a shell outlives the app's windows and the app itself.
+///
+/// Each shell is the user's login shell, in their home folder unless a client names another, with this process's
+/// environment. The host listens only on 127.0.0.1 and turns away any socket whose URL doesn't carry its secret, so
+/// other users and web pages can't reach the shells. A detached shell lives until it ends.
+///
+/// ```swift
+/// TerminalHost.runShellIfLaunched()
+/// try TerminalHost(port: 0, secret: secret).run { port in
+///     // Tell the app to attach at http://127.0.0.1:port/?secret=…
+/// }
+/// ```
+public final class TerminalHost: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "thrush.terminal-host")
+    private let done = DispatchSemaphore(value: 0)
+    private let cleanup = DispatchGroup()
+    private let listener: NWListener
+    private let shell: String
+    /// The name a shell starts under, which a leading dash makes a login shell.
+    private let name: String
+    private let directory: URL
+    private let environment: [String: String]
+    private var failure: NWError?
+    private var stopped = false
     /// Decides what happens to every shell and socket, and names each socket by the attachment number it gets here.
-    private var host: Host
+    private var state: Host
     private var connections: [Int: Connection] = [:]
     private var shells: [Key: Shell] = [:]
     private var attachments = 0
     /// Events waiting for the host, including any its actions raise.
     private var events: [Host.Event] = []
+    /// The request the host is deciding about.
+    private var request: TerminalRequest?
     /// The input the host is deciding about, and the socket it came from.
     private var input = (attachment: 0, bytes: Data())
     /// The output the host is deciding about.
     private var output = Data()
     private var signals: [DispatchSourceSignal] = []
 
-    init(port: UInt16, shellPath: String, directory: URL, environment: [String: String], limit: Int) throws {
-        host = Host(idleTimeout: 5 * 60_000, limit: limit)
-        self.shellPath = shellPath
+    /// Supervises a shell when the host launched this process to, and otherwise returns.
+    ///
+    /// The host starts each shell by launching the app's own executable again, which makes the shell's
+    /// pseudoterminal its controlling terminal and then starts the shell. Call this first in `main`, before the app
+    /// does anything else, so that process becomes the shell's supervisor rather than another copy of the app.
+    public static func runShellIfLaunched() {
+        let arguments = CommandLine.arguments
+        guard arguments.count == 4, arguments[1] == PseudoTerminal.flag else { return }
+        exit(PseudoTerminal.supervise(shell: arguments[2], name: arguments[3]))
+    }
+
+    /// Creates a host on 127.0.0.1 at `port`, or at a free port the system chooses for 0.
+    ///
+    /// A client attaches with `secret` as the `secret` item of its URL's query. Make it long and random, such as a
+    /// UUID, and give it only to the app's own clients. The host keeps up to `limit` shells, so make that more than
+    /// the shells the app keeps open at once.
+    public convenience init(port: UInt16, secret: String, limit: Int = 16) throws {
+        precondition(!secret.isEmpty, "A terminal host needs a secret.")
+        let files = FileManager.default
+        var shell = getpwuid(getuid()).map { String(cString: $0.pointee.pw_shell) } ?? ""
+        if !shell.hasPrefix("/") || !files.isExecutableFile(atPath: shell) { shell = "/bin/zsh" }
+        var environment = ProcessInfo.processInfo.environment
+        environment["SHELL"] = shell
+        environment["TERM"] = "xterm-256color"
+        environment["COLORTERM"] = "truecolor"
+        if environment["LANG"] == nil { environment["LANG"] = Self.language }
+        try self.init(port: port, secret: secret, limit: limit, shell: shell, login: true,
+                      directory: files.homeDirectoryForCurrentUser, environment: environment)
+    }
+
+    /// Creates a host that starts `shell` in `directory` with exactly `environment`. A nil `secret` lets any local
+    /// socket attach.
+    package init(port: UInt16, secret: String?, limit: Int, shell: String, login: Bool, directory: URL,
+                 environment: [String: String]) throws {
+        precondition(limit > 0, "A terminal host keeps at least one shell.")
+        state = Host(idleTimeout: nil, limit: limit)
+        self.shell = shell
+        let file = URL(filePath: shell).lastPathComponent
+        name = login ? "-" + file : shell
         self.directory = directory
         self.environment = environment
         let params = NWParameters.tcp
@@ -91,36 +146,62 @@ private final class Server: @unchecked Sendable {
         let ws = WS.Options()
         ws.autoReplyPing = true
         ws.maximumMessageSize = 1_048_576
-        params.defaultProtocolStack.applicationProtocols = [ws, NWProtocolFramer.Options(definition: Upgrade.definition)]
+        let upgrade = NWProtocolFramer.Options(definition: Upgrade.definition)
+        upgrade[Upgrade.secret] = secret ?? ""
+        params.defaultProtocolStack.applicationProtocols = [ws, upgrade]
         listener = try NWListener(using: params)
     }
 
-    func run() {
-        for number in [SIGINT, SIGTERM] {
-            signal(number, SIG_IGN)
-            let source = DispatchSource.makeSignalSource(signal: number, queue: queue)
-            source.setEventHandler { [weak self] in self?.stop() }
-            signals.append(source)
-            source.activate()
-        }
-        listener.newConnectionHandler = { [weak self] in self?.accept($0) }
-        listener.stateUpdateHandler = { [weak self] state in
-            guard let self else { return }
-            switch state {
-            case .ready:
-                if let port = listener.port {
-                    FileHandle.standardOutput.write(Data("Listening on: http://127.0.0.1:\(port)/\n".utf8))
+    /// Serves shells until the process gets SIGINT or SIGTERM, then ends them and returns.
+    ///
+    /// Once the host listens, it calls `listening` on this thread with its port, so the app can tell its clients
+    /// where to attach. Throws when the host can't listen, or what `listening` throws, once the shells have ended.
+    public func run(listening: (UInt16) throws -> Void = { _ in }) throws {
+        let started = DispatchSemaphore(value: 0)
+        queue.sync {
+            for number in [SIGINT, SIGTERM] {
+                signal(number, SIG_IGN)
+                let source = DispatchSource.makeSignalSource(signal: number, queue: queue)
+                source.setEventHandler { [weak self] in self?.stop() }
+                signals.append(source)
+                source.activate()
+            }
+            listener.newConnectionHandler = { [weak self] in self?.accept($0) }
+            listener.stateUpdateHandler = { [weak self] state in
+                switch state {
+                case .ready, .cancelled: started.signal()
+                case .failed(let error): self?.failure = error; self?.stop(); started.signal()
+                default: break
                 }
-            case .failed(let error): failure = error; stop()
-            default: break
+            }
+            listener.start(queue: queue)
+        }
+        started.wait()
+        var failure: (any Error)?
+        if let port = queue.sync(execute: { stopped ? nil : listener.port?.rawValue }) {
+            do { try listening(port) } catch {
+                failure = error
+                queue.async { self.stop() }
             }
         }
-        listener.start(queue: queue)
         done.wait()
         cleanup.wait()
+        if let failure = failure ?? queue.sync(execute: { self.failure }) { throw failure }
+    }
+
+    /// The user's language and region as a UTF-8 locale, as Terminal sets it, when the system has that locale.
+    private static var language: String {
+        let locale = Locale.current
+        if let language = locale.language.languageCode?.identifier, let region = locale.region?.identifier,
+           FileManager.default.fileExists(atPath: "/usr/share/locale/\(language)_\(region).UTF-8") {
+            return "\(language)_\(region).UTF-8"
+        }
+        return "en_US.UTF-8"
     }
 
     private func stop() {
+        guard !stopped else { return }
+        stopped = true
         listener.cancel()
         signals.forEach { $0.cancel() }
         connections.values.forEach { $0.socket.cancel() }
@@ -142,6 +223,7 @@ private final class Server: @unchecked Sendable {
                 guard let request = Upgrade.take(socket.endpoint) else { socket.cancel(); return }
                 let key = request.id.map(Key.id) ?? .socket(a)
                 connection.key = key
+                self.request = request
                 handle(.attach(a, key, request.size, endsWithSocket: request.id == nil))
                 read(a, connection)
             case .failed: socket.cancel(); disconnect(a)
@@ -198,23 +280,31 @@ private final class Server: @unchecked Sendable {
         // An event an action raises waits for the one that raised it.
         guard events.count == 1 else { return }
         while let event = events.first {
-            host.handle(event) { perform($0) }
+            state.handle(event) { perform($0) }
             events.removeFirst()
         }
+    }
+
+    /// The folder a request names, when it's an absolute path to one, or else the host's.
+    private func folder(_ path: String?) -> URL {
+        var isFolder: ObjCBool = false
+        guard let path, path.hasPrefix("/"), FileManager.default.fileExists(atPath: path, isDirectory: &isFolder),
+              isFolder.boolValue else { return directory }
+        return URL(filePath: path, directoryHint: .isDirectory)
     }
 
     private func perform(_ action: Host.Action) {
         switch action {
         case .spawn(let id, let size):
             do {
-                let pty = try PseudoTerminal(shell: shellPath, directory: directory, environment: environment, size: size,
-                                             queue: queue, cleanup: cleanup)
+                let pty = try PseudoTerminal(shell: shell, name: name, directory: folder(request?.directory),
+                                             environment: environment, size: size, queue: queue, cleanup: cleanup)
                 let shell = Shell(pty, size: size)
                 shells[id] = shell
                 pty.onOutput = { [weak self, weak shell] bytes in
                     guard let self, let shell, shells[id] === shell else { return }
                     output = bytes
-                    handle(.output(id, queued: host.attachment(of: id).flatMap { connections[$0]?.queuedLiveBytes } ?? 0))
+                    handle(.output(id, queued: state.attachment(of: id).flatMap { connections[$0]?.queuedLiveBytes } ?? 0))
                 }
                 pty.onExit = { [weak self, weak shell] in
                     guard let self, let shell, shells[id] === shell else { return }
@@ -267,9 +357,4 @@ private final class Server: @unchecked Sendable {
         }
     }
 }
-
-func startServer(port: UInt16, shell: String, directory: URL, environment: [String: String], limit: Int) throws {
-    let server = try Server(port: port, shellPath: shell, directory: directory, environment: environment, limit: limit)
-    server.run()
-    if let error = server.failure { throw error }
-}
+#endif

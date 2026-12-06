@@ -22,7 +22,7 @@ Thrush is a single emulator core, written in Swift with zero dependencies, that 
 - **Correct:** Recorded Bash, Vim and Codex sessions, and a case for each control sequence it handles, must match an independent reference emulator on every push.
 - **Fast:** The emulator outruns the other emulator cores it's [measured against](Benchmarks/comparison.md) on most workloads, and built for WebAssembly it beats xterm.js in the same JavaScript engine on every one. The view draws nothing while idle.
 - **Any shell:** Connect a session over WebSocket, bring your own transport in Swift for SSH or a local PTY, or write any program's output to the browser view.
-- **The same emulator on your server:** A JavaScript server keeps each shell for Thrush's sessions with a WebAssembly build of the same emulator, so a client that attaches later sees the screen it missed.
+- **Shells that outlive the app:** A Mac app can keep its user's own shells in a process of its own, and a JavaScript server keeps each shell with a WebAssembly build of the same emulator. Either way, a client that attaches later sees the screen it missed.
 
 ## Add a terminal to a Mac or iPhone app
 
@@ -221,9 +221,46 @@ export default defineConfig({
 
 A page's Content Security Policy needs `'wasm-unsafe-eval'` in `script-src`, and the session's server in `connect-src`, which `'self'` covers on the page's own host.
 
+## Keep shells in a Mac app
+
+A Mac app can run its own shells with `TerminalHost`, so they outlive its windows and the app itself. Link the `ThrushHost` product to the target that runs them. The host serves the shells to the app's `TerminalSession`s over [the terminal protocol](docs/protocol.md) on 127.0.0.1.
+
+- Each shell is the user's login shell with the host process's environment. It starts in their home folder, or in the folder a session's URL names as `directory`.
+- The host opens only a socket whose URL carries its `secret`, so other users and web pages can't reach the shells.
+- A shell lives until it ends. A client that comes back resumes it, and one that falls behind catches up with a replay.
+- Past 16 shells, or the `limit` you pass, a new one ends the detached shell idle longest. When every shell has a client, the host turns a new client away.
+
+The host starts each shell by launching the app's own executable again, so ask it first thing in `main` whether this process is one of those. Then run the host in a process of its own, such as a launch agent, so its shells outlive the app.
+
+```swift
+import Foundation
+import ThrushHost
+
+@main
+enum Main {
+    @MainActor static func main() throws {
+        TerminalHost.runShellIfLaunched()
+        guard CommandLine.arguments.contains("--server") else { return ThrushApp.main() }
+        let secret = UUID().uuidString
+        // Run until SIGTERM, with a port the system chooses.
+        try TerminalHost(port: 0, secret: secret, limit: 64).run { port in
+            // Tell the app the port and secret, in a file only the user can read.
+        }
+    }
+}
+```
+
+Each session then asks for its shell with the host's port and secret, and the folder a new shell starts in.
+
+```swift
+var url = URLComponents(string: "http://127.0.0.1:\(port)/")!
+url.queryItems = [.init(name: "secret", value: secret), .init(name: "directory", value: folder.path)]
+let session = TerminalSession(url: url.url!, id: shellID)
+```
+
 ## Keep terminals on a JavaScript server
 
-The package's `thrush/core` runs the same emulator on Bun and Node 22 and later. A `TerminalHost` keeps a terminal for each shell and serves `TerminalSession`s, native or in a browser, over [the terminal protocol](docs/protocol.md), with the same rules as the `ThrushServer` the sample connects to. You supply how a shell starts and who may reach it, and the host does the rest.
+The package's `thrush/core` runs the same emulator on Bun and Node 22 and later. A `TerminalHost` keeps a terminal for each shell and serves `TerminalSession`s, native or in a browser, over [the terminal protocol](docs/protocol.md), with the same rules as [a Mac app's host](#keep-shells-in-a-mac-app), except that a shell no client shows can time out. You supply how a shell starts and who may reach it, and the host does the rest.
 
 - A client that drops resumes, and one that attaches later sees the screen it missed.
 - A shell goes to the client that asked for it last.
@@ -329,7 +366,7 @@ xcrun simctl install booted .build/sample/simulator/Thrush.app
 xcrun simctl launch booted app.thrush.sample
 ```
 
-Launch either app with `-server http://host:port` to use another server. Each window keeps its shell's ID when the system restores it, so it reattaches to the shell if the app is back within the 5 minutes the bundled server keeps a dropped shell. Windows come back after Quit and Keep Windows (⌥⌘Q) on Mac and after iOS ends the app in the background. A plain Quit, or swiping the app away on iPhone, opens a new shell.
+Launch either app with `-server http://host:port` to use another server. Each window keeps its shell's ID when the system restores it, so it reattaches to the shell, which the server keeps until it ends. Windows come back after Quit and Keep Windows (⌥⌘Q) on Mac and after iOS ends the app in the background. A plain Quit, or swiping the app away on iPhone, opens a new shell.
 
 ## Benchmarks
 

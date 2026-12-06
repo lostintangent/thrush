@@ -50,12 +50,14 @@ Last, each browser checks the package's `TerminalSession` against a `TerminalHos
 
 ### Real shells
 
-The `pty` part starts `ThrushServer` on loopback with a private home and work directory, and removes its data when it finishes. It writes what it measured to `.build/benchmarks/pty-smoke.json`.
+The `pty` part starts `ThrushServer`, which runs `TerminalHost`, on loopback with a private home and work directory, and removes its data when it finishes. It writes what it measured to `.build/benchmarks/pty-smoke.json`.
 
 - **Numbered logs.** A real shell prints a fresh nonce, then a producer writes 64-byte numbered lines to an 80 × 24 PTY and waits for a second attachment to acknowledge its final screen. One client reads at 1 MiB/s and another takes an 8 MiB burst. A third is stopped while the shell finishes the burst and exits, and resumes a second later. The server must replay its final screen before exit, and the same ID must then start a fresh shell. An independent check reads the markers to locate any loss and compares all 24 rows, live and after reattach.
 - **Resizes.** A program paints every row of the alternate screen when asked and ignores SIGWINCH, as many simple programs do. Each resize goes out while the client still holds a frame written for the old grid. The grid shrinks from 80 × 24 to 40 × 12, grows to 60 × 30 and then 100 × 20 before the first answer, and shrinks to 80 × 10. The live terminal must keep its grid until the server's answer arrives, and after each step a fresh attachment's replay must equal the live screen.
-- **A session with no ID.** Its shell writes its process ID, and the view hides. The process must be gone within 5 seconds, long before an idle timeout would end it.
-- **A full server.** A second server keeps one shell with `--limit 1`. While one client holds it, a second client's session must report `.full` and keep trying, then connect once the first closes its shell.
+- **A session with no ID.** Its shell writes its process ID, and the view hides. The process must be gone within 5 seconds.
+- **A full server.** A second server keeps one shell with `--limit 1` and has a secret. While one client holds it, a second client's session must report `.full` and keep trying, then connect once the first closes its shell.
+- **Start folders.** A shell whose URL names a folder with a space in its name must write a file there, and one whose folder is missing must write it in the server's work folder instead.
+- **The secret.** A WebSocket request with no secret or a wrong one must get no upgrade, and the same request with the secret must get one.
 
 To use the server with the sample app or your own client, give it an empty data directory and a loopback port. Port zero picks a free one and prints the origin. Control-C stops the server and leaves its data for inspection.
 
@@ -173,14 +175,14 @@ Thrush finds its own basic breaks in its own apps, and no app has to find them f
 - Fill history with output, scroll up through it and back, and check that the drawn rows move with the scroller, that Latest shows away from the latest, and that typing returns to it.
 - Select across rows and copy, and follow a link.
 - Check that the cursor blinks while the view takes typing and turns outlined and steady when it stops, such as when its window or the app loses focus.
-- Resize the window or turn the phone, close and reopen the terminal, and let the server replace an expired shell. Each time the view rests at the latest and scrolls only through history it has.
+- Resize the window or turn the phone, close and reopen the terminal, and restart the server so it starts a new shell. Each time the view rests at the latest and scrolls only through history it has.
 - Change the font size and the appearance, and check that the grid and colors follow.
 
 A simulator speaks nothing, and a person judges typing, legibility and feel best on the device. Before each release, a person checks these on a physical iPhone running Toy Box's TestFlight build.
 
 - Run the shell, Vim and Codex workflows in Toy Box, and check that background, dismissal and reconnect keep the session.
 - With VoiceOver on, move through a build log line by line and check that it reads each line while the text on screen stays the same. No automated test drives VoiceOver, so this pass is the only check of what it speaks.
-- With VoiceOver on, rest its cursor on a terminal line and drop the socket. VoiceOver must say “Reconnecting” once with its cursor still on the line, “New shell” once when you return to the tab after the idle timeout ends its shell, with a prompt that accepts input, and “Shell closed” once when the shell exits, then nothing when that session reopens.
+- With VoiceOver on, rest its cursor on a terminal line and drop the socket. VoiceOver must say “Reconnecting” once with its cursor still on the line, “New shell” once when the tab returns to a restarted server, with a prompt that accepts input, and “Shell closed” once when the shell exits, then nothing when that session reopens.
 - Type a command on the English software keyboard. It must reach the shell as typed, without capitals, corrections or smart punctuation. Shaking the phone afterward must offer nothing to undo.
 - At the largest Dynamic Type size, with Reduce Motion and Reduce Transparency on, arm Ctrl, choose Shift, check that VoiceOver announces it selected, then use the chord. Check that Latest keeps a readable arrow and label over colored history in both appearances.
 - Profile foreground idle and sustained playback for memory and energy, as [the plan](plan.md#performance) describes.
