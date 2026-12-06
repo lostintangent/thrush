@@ -40,8 +40,8 @@ final class GlyphAtlas {
     private var uploads: [Upload] = []
     private(set) var pageGeneration: UInt64 = 0
     private(set) var uploadCount = 0
-    /// How much smoothing thickens text in 16 grays from black to white, as a share of how much it thickens white.
-    /// The shader looks up the step of its ink's luminance here to mix a text tile's coverages.
+    /// How much smoothing thickens text at each of the five steps Core Text smooths in, as a share of how much it
+    /// thickens white. The shader looks up its ink's step here to mix a text tile's coverages.
     let smoothing: [Float]
     var residentGlyphCount: Int { entries.count }
     var residentBytes: Int { dimension * dimension * 4 }
@@ -58,14 +58,14 @@ final class GlyphAtlas {
         // Shape with the Core Text cascade for each variant.
         fonts = (0..<4).map { metrics.font(bold: $0 & 1 != 0, italic: $0 & 2 != 0) }
         #if os(macOS)
-        // The digits in each gray, each in a bitmap a row tall.
+        // The digits in the gray of each step, at a luminance of each quarter, each in a bitmap a row tall.
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: "0123456789", attributes: [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
             NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true
         ]))
         let width = Int((CTLineGetTypographicBounds(line, nil, nil, nil) * metrics.scale).rounded(.up))
-        let inks = try (0...15).map { step in
-            let white = CGFloat(step) / 15
+        let inks = try [0, 0.25, 0.5, 0.75, 1].map { luminance in
+            let white = pow(luminance, 1 / 2.2)
             let pixels = try Self.bitmap(width: width, height: metrics.rowHeightPixels) { context in
                 context.setFillColor(red: white, green: white, blue: white, alpha: 1)
                 context.scaleBy(x: metrics.scale, y: metrics.scale)
@@ -74,10 +74,10 @@ final class GlyphAtlas {
             }
             return Float(stride(from: 3, to: pixels.count, by: 4).reduce(0) { $0 + Int(pixels[$1]) })
         }
-        let white = inks[15] - inks[0]
+        let white = inks[4] - inks[0]
         smoothing = inks.map { white > 0 ? ($0 - inks[0]) / white : 0 }
         #else
-        smoothing = Array(repeating: 0, count: 16)
+        smoothing = Array(repeating: 0, count: 5)
         #endif
     }
 

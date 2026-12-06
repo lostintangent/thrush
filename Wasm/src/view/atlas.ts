@@ -55,7 +55,7 @@ export class GlyphAtlas {
     private nextX = 0;
     private nextY = 0;
     private readonly largest: number;
-    /** How much smoothing thickens text in 16 grays from black to white, as a share of how much it thickens white. */
+    /** How much smoothing thickens text at each of its steps, as a share of how much it thickens white. */
     readonly smoothing: Float32Array;
 
     constructor(
@@ -314,8 +314,9 @@ function box(
 }
 
 /**
- * How much smoothing thickens text in 16 grays from black to white, as a share of how much it thickens white, from the
- * digits drawn a row apart in each.
+ * How much smoothing thickens text at each of its steps, as a share of how much it thickens white, from the digits drawn
+ * a row apart in five of 16 grays. The first four each fall in a different step of both Core Text's smoothing and
+ * Skia's, and white is Core Text's fifth.
  */
 function smoothing(style: GlyphStyle): Float32Array {
     const font = style.font(false, false),
@@ -323,17 +324,17 @@ function smoothing(style: GlyphStyle): Float32Array {
     scratch.font = font;
     const width = Math.ceil(scratch.measureText("0123456789").width);
     // A new size clears the canvas and its state.
-    [scratch.canvas.width, scratch.canvas.height] = [width, 16 * height];
+    [scratch.canvas.width, scratch.canvas.height] = [width, 5 * height];
     scratch.font = font;
-    for (let step = 0; step < 16; step++) {
-        scratch.fillStyle = `rgb(${step * 17} ${step * 17} ${step * 17})`;
+    for (const [step, gray] of [0, 7, 11, 13, 15].entries()) {
+        scratch.fillStyle = `rgb(${gray * 17} ${gray * 17} ${gray * 17})`;
         scratch.fillText("0123456789", 0, step * height + style.baseline);
     }
-    const pixels = scratch.getImageData(0, 0, width, 16 * height).data,
-        inks = new Float32Array(16);
+    const pixels = scratch.getImageData(0, 0, width, 5 * height).data,
+        inks = new Float32Array(5);
     for (let index = 3; index < pixels.length; index += 4)
         inks[Math.floor(index / (width * height * 4))]! += pixels[index]!;
-    const white = inks[15]! - inks[0]!;
+    const white = inks[4]! - inks[0]!;
     return inks.map((ink) => (white > 0 ? (ink - inks[0]!) / white : 0));
 }
 

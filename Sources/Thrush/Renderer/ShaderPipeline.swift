@@ -39,9 +39,9 @@ vertex Raster terminalVertex(uint corner [[vertex_id]], uint instance [[instance
     if (q.paint.z & 4) out.ink.a *= 0.5;
     if (q.paint.z & 8) out.ink.a *= 0.16;
     // How far text in this ink thickens toward light ink. Core Text smooths in steps, at the ink's luminance rounded
-    // to a quarter, so the ink takes the atlas's smoothing at the gray of its step.
+    // to a quarter, so the ink takes the atlas's smoothing at its step.
     float luminance = dot(pow(out.ink.rgb, 2.2), float3(0.2126, 0.7152, 0.0722));
-    out.light = smoothing[int(round(pow(round(luminance * 4) / 4, 1 / 2.2) * 15))];
+    out.light = smoothing[int(round(luminance * 4))];
     out.material = q.paint.y;
     return out;
 }

@@ -43,7 +43,7 @@ uniform vec4 viewport;  // drawable size, row top, blink opacity
 uniform vec4 line;  // stroke, curl, advance, the grid's left edge
 uniform highp sampler2D palette;
 uniform highp usampler2D tiles;
-uniform float smoothing[16];
+uniform float smoothing[5];
 uniform bool encodedLuminance;
 out vec2 uv;
 out vec4 ink;
@@ -61,18 +61,17 @@ void main() {
     if ((paint.z & 4u) != 0u) ink.a *= 0.5;
     if ((paint.z & 8u) != 0u) ink.a *= 0.16;
     // How far text in this ink thickens toward light ink. Core Text smooths in steps, at the ink's luminance rounded
-    // to a quarter, so the ink takes the atlas's smoothing at the gray of its step.
+    // to a quarter, so the ink takes the atlas's smoothing at its step.
     float luminance = dot(pow(ink.rgb, vec3(2.2)), vec3(0.2126, 0.7152, 0.0722));
-    int gray = int(round(pow(round(luminance * 4.0) / 4.0, 1.0 / 2.2) * 15.0));
+    light = smoothing[int(round(luminance * 4.0))];
     if (encodedLuminance) {
         // Chrome draws text with Skia, which smooths in steps of a coarser luminance. It keeps three bits of each
         // channel and halves them, then weighs them without linearizing and keeps three bits again
-        // (SkTypeface_Mac::onFilterRec and SkScalerContext::PreprocessRec). That leaves four steps, at every fourth gray.
+        // (SkTypeface_Mac::onFilterRec and SkScalerContext::PreprocessRec). That leaves four steps.
         uvec3 level = uvec3(ink.rgb * 255.0 + 0.5) >> 6u;
         level = level * 36u + (level >> 1u);
-        gray = int((54u * level.r + 183u * level.g + 19u * level.b) >> 13u) * 4;
+        light = smoothing[(54u * level.r + 183u * level.g + 19u * level.b) >> 13u];
     }
-    light = smoothing[gray];
     material = paint.y;
     if (material == 1u) {
         // A glyph samples its tile one texel for each pixel, and a color tile draws as the atlas holds it. A glyph
