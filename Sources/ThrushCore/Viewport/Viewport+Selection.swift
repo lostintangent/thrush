@@ -39,7 +39,7 @@ extension Viewport {
     /// Whether the cell under a point is selected.
     package func isSelected(at point: (x: Double, y: Double)) -> Bool {
         guard let selection, let source, let cell = cell(at: point) else { return false }
-        return selection.columns(in: cell.row, width: source.size.columns)?.contains(cell.column) == true
+        return selection.columns(in: cell.row, of: source)?.contains(cell.column) == true
     }
 
     /// Where the selection starts and ends, as a caret would sit: before its first cell and after its last, with a wide
@@ -47,31 +47,22 @@ extension Viewport {
     package func selectionEdges() -> (start: (x: Double, top: Double, bottom: Double)?,
                                       end: (x: Double, top: Double, bottom: Double)?) {
         guard let selection, let source, let metrics else { return (nil, nil) }
-        let (columns, rows) = (source.size.columns, rowsOnCanvas)
-        func edge(_ cell: Cell, after: Bool) -> (x: Double, top: Double, bottom: Double)? {
-            guard rows.contains(cell.row), (0..<columns).contains(cell.column) else { return nil }
-            let row = source.row(atAbsoluteIndex: cell.row)
-            var column = cell.column
-            if column > 0, row[column - 1].width == 2 { column -= 1 }
-            let boundary = after ? min(columns, column + max(1, row[column].width)) : column
-            let y = Double(metrics.y(cell.row - top)) - Double(part)
-            return (Double(metrics.x(boundary)), y, y + Double(rowHeight))
+        func edge(_ row: Int, after: Bool) -> (x: Double, top: Double, bottom: Double)? {
+            guard rowsOnCanvas.contains(row), let columns = selection.columns(in: row, of: source) else { return nil }
+            let y = Double(metrics.y(row - top)) - Double(part)
+            return (Double(metrics.x(after ? columns.upperBound : columns.lowerBound)), y, y + Double(rowHeight))
         }
-        let first = min(selection.anchor, selection.head), last = max(selection.anchor, selection.head)
-        return (edge(first, after: false), edge(last, after: true))
+        return (edge(min(selection.anchorRow, selection.headRow), after: false),
+                edge(max(selection.anchorRow, selection.headRow), after: true))
     }
 
     /// The bounds of a selection's cells on the canvas, with wide glyphs whole, or nil when none are on it. A host
     /// places a menu at the selection's, and VoiceOver's frames at the cells of a line or of a range of text.
     package func bounds(of selection: Selection) -> (left: Double, top: Double, right: Double, bottom: Double)? {
         guard let source, let metrics else { return nil }
-        let columns = source.size.columns
         var bounds: (left: Double, top: Double, right: Double, bottom: Double)?
         for row in rowsOnCanvas {
-            guard var selected = selection.columns(in: row, width: columns) else { continue }
-            let cells = source.row(atAbsoluteIndex: row)
-            if selected.lowerBound > 0, cells[selected.lowerBound - 1].width == 2 { selected = selected.lowerBound - 1..<selected.upperBound }
-            if cells[selected.upperBound - 1].width == 2 { selected = selected.lowerBound..<min(columns, selected.upperBound + 1) }
+            guard let selected = selection.columns(in: row, of: source) else { continue }
             let y = Double(metrics.y(row - top)) - Double(part)
             let (left, right) = (Double(metrics.x(selected.lowerBound)), Double(metrics.x(selected.upperBound)))
             bounds = (min(bounds?.left ?? left, left), bounds?.top ?? y, max(bounds?.right ?? right, right), y + Double(rowHeight))

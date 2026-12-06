@@ -1040,6 +1040,7 @@ private extension Viewport {
     var edges = viewport.selectionEdges()
     #expect(edges.start! == (20, 10, 20) && edges.end! == (40, 10, 20))
     #expect(viewport.bounds(of: viewport.selection!)! == (20, 10, 40, 20))
+    #expect(viewport.isSelected(at: at(1, 2)))
 
     // A start above the drawn rows has no edge, and the bounds cover only the rows drawn.
     viewport.selection = Selection(anchorRow: 4, anchorColumn: 0, headRow: 0, headColumn: 1)

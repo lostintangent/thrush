@@ -38,6 +38,16 @@ package struct Selection: Equatable, Sendable {
         let hi = row == end.0 ? min(width - 1, end.1) : width - 1
         return lo <= hi ? lo..<(hi + 1) : nil
     }
+
+    /// The columns the selection covers in `row` of `snapshot`, with a wide glyph at either end whole.
+    package func columns(in row: Int, of snapshot: Terminal.Snapshot) -> Range<Int>? {
+        let width = snapshot.size.columns
+        guard let selected = columns(in: row, width: width) else { return nil }
+        let cells = snapshot.row(atAbsoluteIndex: row)
+        let lower = selected.lowerBound > 0 && cells[selected.lowerBound - 1].width == 2 ? selected.lowerBound - 1 : selected.lowerBound
+        let upper = cells[selected.upperBound - 1].width == 2 ? min(width, selected.upperBound + 1) : selected.upperBound
+        return lower..<upper
+    }
 }
 
 /// What a selection reads in a snapshot, and the word or line a double or triple click selects.
@@ -53,10 +63,9 @@ extension Terminal.Snapshot {
         for y in lo...hi {
             let row = self.row(atAbsoluteIndex: y)
             if y > lo && !row.isWrapped { result.append("\n") }
-            var column = y == a.row ? min(max(0, a.column), size.columns - 1) : 0
-            if column > 0 && row[column - 1].width == 2 { column -= 1 }
-            let end = y == b.row ? min(max(-1, b.column), size.columns - 1) : size.columns - 1
-            let limit = min(end + 1, textEnd(in: y))
+            guard let columns = selection.columns(in: y, of: self) else { continue }
+            var column = columns.lowerBound
+            let limit = min(columns.upperBound, textEnd(in: y))
             while column < limit {
                 let cell = row[column]
                 result.append(cell.text(spoken: spoken))
