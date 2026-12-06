@@ -406,9 +406,7 @@ import ThrushCore
             case .ready(resumed: true):
                 probe.observe?(.ready(resumed: true))
             case .output:
-                metalView?.display(screen, receivedAt: update.receivedAt)
-                hasScreen = true
-                if update.receivedAt != nil { probe.observe?(.output) }
+                present(Output(screen: screen, receipt: update.receivedAt))
             case .replay:
                 metalView?.replaceDisplayedSnapshot(screen, receivedAt: update.receivedAt)
                 hasScreen = true
