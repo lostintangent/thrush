@@ -7,7 +7,7 @@ Thrush is an embeddable terminal emulator for macOS, iOS and web apps. One emula
 Thrush is built from three things: the terminal, the view and the session. ThrushCore holds the terminal and the parts of the view and the session that read it, so every platform shares them. Each platform brings the rest.
 
 - **The terminal** turns a program's output into a screen and answers its queries. Its parser splits bytes into text and control functions, and each one changes the terminal's state, its screen or both.
-- **The view** shows the terminal to the user and takes what they do. Input turns keys, pastes and clicks into the bytes the program expects. The viewport is the user's window onto the screen. It keeps their scroll, selection and find, which the program never sees, and lays out what every renderer draws. Each platform brings its events, its renderer and VoiceOver.
+- **The view** shows the terminal to the user and takes what they do. Input turns keys, pastes and clicks into the bytes the program expects. The viewport is the screen as one user sees it: which rows show and where. So it's where frames come from and where a point becomes a cell, a link or a selection, and it keeps the user's scroll, selection and find, which the program never sees. Each platform brings its events, its renderer and VoiceOver.
 - **The session** keeps the terminal in step with a program, through the app's transport or a WebSocket to a server. When it attaches to a server, a replay rebuilds the server's terminal on it. ThrushProtocol holds the decisions both ends make, and each platform brings its transport.
 
 The core knows nothing of sockets, native views or drawing. [The emulator design](docs/emulator.md) explains it.
