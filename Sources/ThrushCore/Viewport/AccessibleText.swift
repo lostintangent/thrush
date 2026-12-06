@@ -143,13 +143,13 @@ package struct AccessibleText {
         let text = rowTexts[row - rows.lowerBound]
         let glyph = range(of: cell(at: index))
         let (offset, end) = glyph.contains(index) ? (glyph.lowerBound, glyph.upperBound) : (index, text.upperBound)
-        return Caret(row: row + evictedRows, offset: offset - text.lowerBound,
+        return Caret(row: row &+ evictedRows, offset: offset - text.lowerBound,
                      prefix: Array(units[text.lowerBound..<end]), isAlternate: isAlternate, resets: resets)
     }
 
     /// Where a caret is in this text, or nil once it's gone.
     package func index(of caret: Caret) -> Int? {
-        let row = caret.row - evictedRows
+        let row = caret.row &- evictedRows
         guard caret.isAlternate == isAlternate, caret.resets == resets, rows.contains(row) else { return nil }
         let text = rowTexts[row - rows.lowerBound]
         guard units[text].starts(with: caret.prefix) else { return nil }

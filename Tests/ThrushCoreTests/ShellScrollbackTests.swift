@@ -1,5 +1,5 @@
 import Testing
-import ThrushCore
+@testable import ThrushCore
 
 @Test(arguments: [false, true])
 func newShellMovesTheNormalScreenIntoHistory(inAlternateScreen: Bool) throws {
@@ -140,6 +140,22 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
     #expect(terminal.write(output.utf8) == expected)
     #expect(terminal.snapshot().history.map(\.text) == (7..<1006).map(String.init) + ["A"])
     #expect(terminal.snapshot().rows.map(\.text) == ["B", "C"])
+}
+
+/// The count of evicted rows wraps past the largest `Int`, as it can after 2^31 rows in WebAssembly, and the
+/// previous shell's rows still leave history first.
+@Test func historyKeepsCountingPastTheLargestInt() {
+    let blank = Terminal.Row(columns: 4, generation: 0)
+    var history = Terminal.History(Array(repeating: blank, count: Terminal.History.limit - 2), evictedRows: .max - 1)
+    history.markPreviousShells()
+    for _ in 0..<5 {
+        var row = blank
+        history.append(&row)
+    }
+    #expect(history.evictedRows == .min + 1)
+    #expect(history.previousShellCount == Terminal.History.limit - 5 && history.currentShellCount == 5)
+    history.removeAll()
+    #expect(history.evictedRows == .min + 1 + Terminal.History.limit && history.previousShellCount == 0)
 }
 
 /// ED 3 removes every shell's history, and a cursor DECSC saved stays on its row. One saved on a row that ED 3

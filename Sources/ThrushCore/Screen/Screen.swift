@@ -7,10 +7,13 @@ extension Terminal {
     package struct History: RandomAccessCollection, Sendable {
         private var storage: [Row] = []
         private var head = 0
+        /// How many rows history has dropped, so a row's index plus this count stays comparable across
+        /// snapshots. It wraps rather than overflow, as it can after 2^31 rows where `Int` has 32 bits, so
+        /// compare two counts only by their difference.
         package private(set) var evictedRows = 0
-        // Absolute index just past the last row that came from a previous shell. Scrolling
-        // or ED 3 evicts those rows through the same ring as the current shell's rows.
-        private var previousShellEnd = 0
+        /// The oldest rows, which came from a previous shell. Scrolling or ED 3 evicts them through the
+        /// same ring as the current shell's rows.
+        private(set) var previousShellCount = 0
         static let limit = 1_000
         let capacity: Int
 
@@ -22,8 +25,6 @@ extension Terminal {
             self.evictedRows = evictedRows
         }
 
-        var previousShellCount: Int { Swift.max(0, previousShellEnd - evictedRows) }
-
         /// The rows this shell added, which a taller grid can pull back onto the screen.
         package var currentShellCount: Int { count - previousShellCount }
 
@@ -32,7 +33,7 @@ extension Terminal {
             return Self(prefix(previousShellCount), evictedRows: evictedRows)
         }
 
-        mutating func markPreviousShells() { previousShellEnd = evictedRows + count }
+        mutating func markPreviousShells() { previousShellCount = count }
 
         package var startIndex: Int { 0 }
         package var endIndex: Int { storage.count }
@@ -43,7 +44,8 @@ extension Terminal {
 
         /// Cleared rows count as evicted, so absolute positions stay comparable across snapshots.
         mutating func removeAll() {
-            evictedRows += storage.count
+            evictedRows &+= storage.count
+            previousShellCount = 0
             storage.removeAll(keepingCapacity: true)
             head = 0
         }
@@ -52,7 +54,8 @@ extension Terminal {
         /// Once history is full, that's the oldest row, which this append evicts.
         mutating func append(_ row: inout Row) {
             guard storage.count == capacity, capacity > 0 else { return grow(with: &row) }
-            evictedRows += 1
+            evictedRows &+= 1
+            previousShellCount = Swift.max(0, previousShellCount - 1)
             swap(&row, &storage[head])
             head += 1
             if head == capacity { head = 0 }

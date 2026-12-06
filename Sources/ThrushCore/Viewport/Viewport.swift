@@ -190,7 +190,7 @@ package struct Viewport {
             }
             findMatches()
         } else {
-            let discarded = max(0, next.history.evictedRows - old.history.evictedRows)
+            let discarded = max(0, next.history.evictedRows &- old.history.evictedRows)
             row -= discarded
             if let range = selection, discarded > 0 {
                 let shifted = range.shifted(by: -discarded)
