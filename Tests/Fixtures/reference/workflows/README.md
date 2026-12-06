@@ -31,7 +31,7 @@ The wide and iPhone replays are part of their recordings. A PTY server's scrollb
 
 ## Codex transcript
 
-The captured response came from OpenAI’s GPT-6.1-Sol through the installed Codex CLI. The recording includes the submitted prompt, the working indicator, a partial numbered answer, the twelfth answer, the earlier transcript page and the return to the shell. ThrushBench, CI and the end-to-end tests play these captured bytes and make no model request. The public trace replaces the resumable thread UUID with a sample of identical length, preserving every read boundary. [Codex capture procedure and checkpoints](codex-readme.md)
+`codex-session` records the Codex CLI answering one question. ThrushBench, CI and the end-to-end tests play its captured bytes and make no model request. [How it was recorded and sanitized, and its checkpoints](codex-readme.md)
 
 Codex draws its interface in synchronized output. The terminal keeps parsing and answering queries, and the viewport holds what the view shows until the program ends the update or a second passes.
 
@@ -50,8 +50,6 @@ To record new shell bytes, run the first command with the captured Bash version.
 python3 Tests/Fixtures/reference/workflows/shell-workflow.py --bash /opt/homebrew/bin/bash
 bun Tests/Fixtures/reference/workflows/vim-resume.mjs
 ```
-
-`codex-capture.py --help` describes the separate live recording procedure. A new recording uses the specified Codex binary and login and makes a new model request. The text, timing and PTY chunks can differ between live runs.
 
 ## Native pointer input
 
