@@ -172,18 +172,27 @@ await settle(150);
 check("A socket that catches up", [slow.sent[2], decode(slow.sent[3]).includes("missed")], [ready(true), true]);
 programs[2]!.terminal.close();
 check("A shell that exits", [slow.sent[4], slow.closed], ['{"type":"exit"}', 1000]);
+// A socket that asks for no columns or rows gets the smallest grid, as the native server gives it.
+const least = socket();
+host.attach(least, "/terminal?id=least&cols=0&rows=-5").message('{"type":"resize","cols":0,"rows":0}');
+await settle();
+check(
+    "The smallest grid",
+    [programs[3]!.sizes, least.sent[1]],
+    [["2x1", "2x1"], '{"type":"resize","cols":2,"rows":1}'],
+);
 
 const last = socket();
 host.attach(last, url("three"));
 await host.dispose();
-check("Disposing the host", [last.closed, programs[3]!.closed], [1001, true]);
+check("Disposing the host", [last.closed, programs[4]!.closed], [1001, true]);
 
 // A host with every shell it allows in use turns a new socket away, and the session that opened it keeps trying.
 const full = new TerminalHost({ ...options, limit: 1 });
 full.attach(socket(), url("one"));
 const turnedAway = socket();
 full.attach(turnedAway, url("two"));
-check("A full host", [turnedAway.closed, turnedAway.reason, programs.length], [4001, "The server is full", 5]);
+check("A full host", [turnedAway.closed, turnedAway.reason, programs.length], [4001, "The server is full", 6]);
 await full.dispose();
 console.log(`thrush works in ${navigator.userAgent}`);
 

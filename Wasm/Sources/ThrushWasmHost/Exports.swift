@@ -33,9 +33,9 @@ func start(idleTimeout: Int32, limit: Int32) {
 func handle(event: Int32, x: Int32, y: Int32, z: Int32, w: Int32) {
     let (x, y, z, w) = (Int(x), Int(y), Int(z), Int(w))
     let event: HostState<Int>.Event = switch event {
-    case 0: .attach(x, y, .init(columns: z, rows: w))
+    case 0: .attach(x, y, .clamped(columns: z, rows: w))
     case 1: .binary(x)
-    case 2: .resize(x, .init(columns: y, rows: z))
+    case 2: .resize(x, .clamped(columns: y, rows: z))
     case 3: .exit(x)
     case 4: .malformed(x)
     case 5: .detach(x)
@@ -43,7 +43,7 @@ func handle(event: Int32, x: Int32, y: Int32, z: Int32, w: Int32) {
     case 7: .output(x, queued: y)
     case 8: .finished(x)
     case 9: .expire(x, timer: y)
-    default: .attach(x, y, .init(columns: z, rows: w), endsWithSocket: true)
+    default: .attach(x, y, .clamped(columns: z, rows: w), endsWithSocket: true)
     }
     state.handle(event) { action in
         switch action {

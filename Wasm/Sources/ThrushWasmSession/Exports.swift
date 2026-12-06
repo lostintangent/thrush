@@ -34,13 +34,13 @@ func handle(event: Int32, x: Int32, y: Int32, z: Int32) {
     case 2: .opened(attachment: x)
     case 3: .ready(attachment: x, resumed: y != 0)
     case 4: .binary(attachment: x)
-    case 5: .answer(attachment: x, .init(columns: y, rows: z))
+    case 5: .answer(attachment: x, .clamped(columns: y, rows: z))
     case 6: .exit(attachment: x)
     case 7: .dropped(attachment: x, code: y)
     case 8: .malformed(attachment: x)
     case 9: .retry(attachment: x)
     case 10: .input(count: x, typed: y != 0)
-    case 11: .fit(.init(columns: x, rows: y))
+    case 11: .fit(.clamped(columns: x, rows: y))
     default: .close
     }
     state.handle(event) { action in
