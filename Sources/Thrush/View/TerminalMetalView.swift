@@ -32,6 +32,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         didSet {
             #if os(macOS)
             macInput.cancelDisplacedClick()
+            #else
+            historyScrollView.displacedClick?.cancel()
             #endif
             if (oldValue == nil) != (onDisplacedTap == nil) { refreshInteraction() }
         }

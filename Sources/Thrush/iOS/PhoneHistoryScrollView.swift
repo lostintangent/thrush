@@ -21,11 +21,8 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     private var syncing = false
     private var lastTheme: TerminalTheme?
     private var reducedTransparency: Bool?
-    /// Whether a displaced terminal's last trackpad or mouse press ended as a click, which reclaims its session once
-    /// no second click follows.
-    private var displacedPointerClick = false
-    private lazy var reclaimClick = UITapGestureRecognizer(target: self, action: #selector(tappedDisplacedPointer))
-    private let doubleClick = UITapGestureRecognizer()
+    /// A displaced terminal's trackpad or mouse click, which reclaims its session unless another press follows.
+    var displacedClick: Task<Void, Never>?
     /// Whether the extent is endless, so every gesture's travel reaches a program that takes scrolling. It
     /// changes only between scrolls, so mouse reporting turning on mid-swipe waits for the swipe's end.
     private var endless = false
@@ -91,17 +88,6 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         mouse.delegate = self
         mouseGesture = mouse
         scroll.addGestureRecognizer(mouse)
-        // UIKit distinguishes a single trackpad click from multi-click word or line selection.
-        doubleClick.numberOfTapsRequired = 2
-        for click in [reclaimClick, doubleClick] {
-            click.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
-            click.buttonMaskRequired = .primary
-            click.cancelsTouchesInView = false
-            click.delegate = self
-            click.isEnabled = false
-            scroll.addGestureRecognizer(click)
-        }
-        reclaimClick.require(toFail: doubleClick)
         let hover = UIHoverGestureRecognizer(target: self, action: #selector(hovered(_:)))
         scroll.addGestureRecognizer(hover)
 
@@ -160,12 +146,6 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     @objc private func accessibilitySettingsChanged() { synchronize() }
 
     func synchronize() {
-        let displaced = metalView.onDisplacedTap != nil
-        if reclaimClick.isEnabled != displaced {
-            reclaimClick.isEnabled = displaced
-            doubleClick.isEnabled = displaced
-            displacedPointerClick = false
-        }
         guard !syncing else { return }
         syncing = true
         defer { syncing = false }
@@ -307,6 +287,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         let flags = pan.modifierFlags
         programPoint = pan.location(in: metalView)
         programModifiers = terminalModifiers(flags)
+        displacedClick?.cancel()
         animation = nil
         glideToLatest = nil
         let travel = pan.translation(in: self).y != 0 ? pan.translation(in: self).y : pan.velocity(in: self).y
@@ -474,7 +455,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         let modifiers = terminalModifiers(flags)
         switch gesture.state {
         case .began:
-            displacedPointerClick = false
+            displacedClick?.cancel()
             let outcome = metalView.pointer {
                 $0.press(button, clicks: gesture.clicks, modifiers: modifiers, linkModifier: flags.contains(.command),
                          at: pixel)
@@ -505,22 +486,16 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
             }
             switch outcome {
             case .open(let number, let link): activate((number, link))
-            case .click: displacedPointerClick = metalView.onDisplacedTap != nil
+            case .click where metalView.onDisplacedTap != nil:
+                // A double click's second press cancels this one, and selects a word instead.
+                displacedClick = Task { [weak self] in
+                    do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                    self?.metalView.tapDisplacedGrid()
+                }
             default: break
             }
         default: break
         }
-    }
-
-    @objc private func tappedDisplacedPointer(_ tap: UITapGestureRecognizer) {
-        if displacedPointerClick, tap.modifierFlags.intersection([.shift, .alternate, .command, .control]).isEmpty {
-            metalView.tapDisplacedGrid()
-        }
-    }
-
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-        other is TerminalPointerGesture && (gestureRecognizer === reclaimClick || gestureRecognizer === doubleClick)
     }
 
     @objc func hovered(_ gesture: UIHoverGestureRecognizer) {
