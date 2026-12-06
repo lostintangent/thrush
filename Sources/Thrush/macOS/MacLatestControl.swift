@@ -5,7 +5,6 @@ import ThrushCore
 /// An extra-large native glass button that AppKit sizes from its label, which an inactive window dims like its
 /// toolbar buttons. Reduce Transparency gives it the theme's opaque backing.
 final class MacLatestControl: NSButton {
-    var onActivate: (() -> Void)?
     private var theme = TerminalTheme.dark
     /// Without its bezel a button fits only its label, so the opaque backing keeps the glass's size.
     private var glassSize = NSSize.zero
@@ -13,8 +12,6 @@ final class MacLatestControl: NSButton {
     init() {
         super.init(frame: .zero)
         title = "Latest"
-        target = self
-        action = #selector(activate)
         bezelStyle = .glass
         borderShape = .capsule
         controlSize = .extraLarge
@@ -56,8 +53,6 @@ final class MacLatestControl: NSButton {
         layer?.borderColor = NSColor(terminal: theme.palette.ansi[8]).cgColor
         layer?.borderWidth = opaque ? 1 : 0
     }
-
-    @objc private func activate() { onActivate?() }
 }
 
 /// Pressing the borderless button gives its opaque backing the selection's colors.

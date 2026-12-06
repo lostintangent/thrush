@@ -6,13 +6,7 @@ import ThrushCore
 /// arrows to the next and previous match, and Done, on regular glass. Reduce Transparency gives it the theme's
 /// opaque backing, as it does Latest.
 final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
-    /// The query or Match Case changed.
-    var onChange: (() -> Void)?
-    /// The person asked for the next match, or else the previous one.
-    var onStep: ((_ next: Bool) -> Void)?
-    var onDone: (() -> Void)?
-    /// A ⌘ key the field editor got because no menu item claimed it. Returns whether find took it.
-    var onCommandKey: ((NSEvent) -> Bool)?
+    private weak var input: MacTerminalInput?
     let field: Field
     private(set) var matchesCase = false
     private let glass = NSGlassEffectView()
@@ -36,12 +30,13 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
         }
     }
 
-    init() {
+    init(input: MacTerminalInput) {
+        self.input = input
         let field = Field()
         self.field = field
         let next = Self.arrow("chevron.up", "Next Match")
         let previous = Self.arrow("chevron.down", "Previous Match")
-        let done = NSButton(title: "Done", target: nil, action: nil)
+        let done = NSButton(title: "Done", target: input, action: #selector(MacTerminalInput.endFind))
         content = NSStackView(views: [field, next, previous, done])
         super.init(frame: .zero)
         wantsLayer = true
@@ -51,19 +46,19 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
         setAccessibilityIdentifier("terminal.find")
 
         field.delegate = self
-        field.target = self
-        field.action = #selector(queryChanged)
+        field.target = input
+        field.action = #selector(MacTerminalInput.findQuery)
         field.sendsSearchStringImmediately = true
         field.placeholderString = "Find"
         field.setAccessibilityIdentifier("terminal.find.field")
-        (field.cell as! FieldCell).editor.onCommandKey = { [weak self] in self?.onCommandKey?($0) ?? false }
+        (field.cell as! FieldCell).editor.input = input
         let menu = NSMenu()
         menu.addItem(withTitle: "Match Case", action: #selector(toggleMatchCase), keyEquivalent: "").target = self
         field.searchMenuTemplate = menu
 
-        for (button, action, identifier) in [(next, #selector(findNext), "next"), (previous, #selector(findPrevious), "previous"),
-                                             (done, #selector(finish), "done")] {
-            (button.target, button.action) = (self, action)
+        (next.target, next.action) = (self, #selector(findNext))
+        (previous.target, previous.action) = (self, #selector(findPrevious))
+        for (button, identifier) in [(next, "next"), (previous, "previous"), (done, "done")] {
             button.setAccessibilityIdentifier("terminal.find.\(identifier)")
         }
         content.orientation = .horizontal
@@ -140,14 +135,12 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
         return button
     }
 
-    @objc private func queryChanged() { onChange?() }
-    @objc private func findNext() { onStep?(true) }
-    @objc private func findPrevious() { onStep?(false) }
-    @objc private func finish() { onDone?() }
+    @objc private func findNext() { input?.step(next: true) }
+    @objc private func findPrevious() { input?.step(next: false) }
 
     @objc private func toggleMatchCase() {
         matchesCase.toggle()
-        onChange?()
+        input?.findQuery()
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -156,15 +149,15 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
     }
 
     /// Each keystroke finds as it lands. The field's action, which also comes from its clear button, arrives later.
-    func controlTextDidChange(_ notification: Notification) { onChange?() }
+    func controlTextDidChange(_ notification: Notification) { input?.findQuery() }
 
     /// Return and ⇧Return find the next and previous match, as the up and down arrows do, and Esc ends find.
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {
-        case #selector(insertNewline(_:)): onStep?(!(NSApp.currentEvent?.modifierFlags.contains(.shift) ?? false))
-        case #selector(moveUp(_:)): onStep?(true)
-        case #selector(moveDown(_:)): onStep?(false)
-        case #selector(cancelOperation(_:)): onDone?()
+        case #selector(insertNewline(_:)): input?.step(next: NSApp.currentEvent?.modifierFlags.contains(.shift) != true)
+        case #selector(moveUp(_:)): input?.step(next: true)
+        case #selector(moveDown(_:)): input?.step(next: false)
+        case #selector(cancelOperation(_:)): input?.endFind()
         default: return false
         }
         return true
@@ -221,7 +214,7 @@ extension MacFindBar {
     /// The field's own editor, which leaves the find menu's actions to the terminal behind it, so the app's Find Next
     /// finds in the terminal while the field has the keyboard.
     private final class FieldEditor: NSTextView {
-        var onCommandKey: ((NSEvent) -> Bool)?
+        weak var input: MacTerminalInput?
 
         override func responds(to selector: Selector!) -> Bool {
             if selector == #selector(performTextFinderAction(_:)) || selector == #selector(performFindPanelAction(_:)) {
@@ -231,7 +224,7 @@ extension MacFindBar {
         }
 
         override func keyDown(with event: NSEvent) {
-            if event.modifierFlags.contains(.command), onCommandKey?(event) == true { return }
+            if event.modifierFlags.contains(.command), input?.findKey(event) == true { return }
             super.keyDown(with: event)
         }
     }

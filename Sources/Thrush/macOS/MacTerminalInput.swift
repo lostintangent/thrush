@@ -15,7 +15,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private var singleClick: Task<Void, Never>?
     private let history = MacHistoryScrollView()
     private let latest = MacLatestControl()
-    private let findBar = MacFindBar()
+    private lazy var findBar = MacFindBar(input: self)
     /// The query and Match Case the viewport last found, until find ends.
     private var found: (query: String, matchesCase: Bool)?
     /// Where find shares its query with Safari, Xcode and the other apps that find.
@@ -57,7 +57,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         NotificationCenter.default.addObserver(self, selector: #selector(liveScrollEnded),
                                                name: NSScrollView.didEndLiveScrollNotification, object: history)
         addSubview(history)
-        latest.onActivate = { [weak self] in self?.scrollToLatest() }
+        (latest.target, latest.action) = (self, #selector(scrollToLatest))
         latest.isHidden = true
         latest.translatesAutoresizingMaskIntoConstraints = false
         addSubview(latest)
@@ -66,10 +66,6 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             latest.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
         ])
         findBar.isHidden = true
-        findBar.onChange = { [weak self] in self?.findQuery() }
-        findBar.onStep = { [weak self] in self?.step(next: $0) }
-        findBar.onDone = { [weak self] in self?.endFind() }
-        findBar.onCommandKey = { [weak self] in self?.findKey($0) ?? false }
         findBar.translatesAutoresizingMaskIntoConstraints = false
         addSubview(findBar)
         NSLayoutConstraint.activate([
@@ -409,7 +405,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     @objc func performFindPanelAction(_ sender: Any?) { performTextFinderAction(sender) }
 
     /// ⌘F, ⌘G, ⌘⇧G and ⌘E, when no menu item claims them.
-    private func findKey(_ event: NSEvent) -> Bool {
+    func findKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let action: NSTextFinder.Action? = switch (event.charactersIgnoringModifiers?.lowercased(), flags) {
         case ("f", .command): .showFindInterface
@@ -465,7 +461,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
 
     /// Finds the query as it changes, from where the person is looking.
-    private func findQuery() {
+    @objc func findQuery() {
         let query = (findBar.query, findBar.matchesCase)
         // The field sends its action again as it ends editing, after find ends.
         guard !findBar.isHidden, found.map({ $0 != query }) ?? true else { return }
@@ -476,7 +472,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
 
     /// Goes to the next match or the previous one.
-    private func step(next: Bool) {
+    func step(next: Bool) {
         guard !findBar.query.isEmpty else { return }
         found = (findBar.query, findBar.matchesCase)
         metalView.find(findBar.query, matchCase: findBar.matchesCase, next: next, barHeight: findBar.frame.maxY)
@@ -486,7 +482,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
 
     /// Ends find: the current match becomes the selection, and the terminal takes the keyboard back.
-    private func endFind() {
+    @objc func endFind() {
         guard !findBar.isHidden else { return }
         if found != nil {
             metalView.endFind()
@@ -812,7 +808,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         metalView.updateViewport { $0.endScroll() }
     }
 
-    private func scrollToLatest() {
+    @objc private func scrollToLatest() {
         window?.makeFirstResponder(self)
         let target = metalView.viewport.latest
         guard !metalView.reducesMotion else { return metalView.updateViewport { $0.scrollToLatest() } }
