@@ -90,7 +90,7 @@ import UIKit
 
     /// Commits the frame that waited for the turn's end with the new layout. Without one, it keeps the held
     /// frame until the terminal delivers a frame at the canvas's grid, publishing that grid if the turn didn't.
-    func finishHold() {
+    private func finishHold() {
         turn = nil
         waitsForCanvas = false
         canvas.layoutIfNeeded()

@@ -155,7 +155,7 @@ extension TerminalMetalView {
     /// Top-left window coordinates, measured independently from the grid and its native indicator.
     package var cursorCellFrameInWindow: CGRect? { frameInWindow(spinnerCell.frame, from: self) }
 
-    package var cursorSpinnerFrameInWindow: CGRect? {
+    var cursorSpinnerFrameInWindow: CGRect? {
         guard let spinner = cursorSpinner, !spinner.isHidden else { return nil }
         return frameInWindow(spinner.bounds, from: spinner)
     }

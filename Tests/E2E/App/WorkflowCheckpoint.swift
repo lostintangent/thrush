@@ -2,11 +2,11 @@ import Thrush
 import ThrushFixtures
 
 /// Checks a paused workflow against the recorded checkpoint and the running view.
-package enum WorkflowCheckpoint {
+enum WorkflowCheckpoint {
     /// Sample all three generations within one attachment. The live model keeps parsing during
     /// a synchronized repaint, while the previous coherent frame may still be in flight.
     /// The rendered generation comes from the successful completion of that frame's Metal command buffer.
-    package static func verify(
+    static func verify(
         _ event: Recording.Event,
         snapshot: Terminal.Snapshot,
         nativePalette: Terminal.Palette,

@@ -10,7 +10,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     // MARK: - Configuration
 
     /// Delivers user input in order. Its owner encodes it on the same terminal that receives output.
-    package var onInput: ((Terminal.Input) -> Void)?
+    var onInput: ((Terminal.Input) -> Void)?
     /// Opens a link the reader chose. ``TerminalView`` passes SwiftUI's `openURL` action, so an app can
     /// send links to its own browser. Otherwise the system opens them.
     var openURL: @MainActor (URL) -> Void = { url in
@@ -21,7 +21,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #endif
     }
     /// Reports a new row and column count after layout. Apply the size to the terminal and its PTY.
-    package var onGridSizeChange: ((Terminal.Size) -> Void)?
+    var onGridSizeChange: ((Terminal.Size) -> Void)?
     /// Reports a change to the effective theme. Apply its palette to the terminal for OSC color replies.
     var onThemeChange: ((TerminalTheme) -> Void)?
     /// Reports that the input gained or lost first responder. Read ``hasInputFocus`` for the result.
@@ -39,7 +39,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         }
     }
     /// A nil override follows the native appearance.
-    package var theme: TerminalTheme? { didSet { resolveTheme() } }
+    var theme: TerminalTheme? { didSet { resolveTheme() } }
     /// The terminal font size in points, from 6 through 96. A nil value uses 13, which follows Dynamic Type on iPhone.
     package var fontSize: CGFloat? {
         didSet {
@@ -56,7 +56,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         }
     }
     /// Whether the cursor blinks while the view takes typing. ``TerminalView`` turns it on unless the app turns it off.
-    package var blinksCursor = false {
+    var blinksCursor = false {
         didSet { if blinksCursor != oldValue { invalidateFrame() } }
     }
     /// The cursor holds steady while this is true. It follows the system's Prefer Non-Blinking Cursor setting.
@@ -159,7 +159,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     #if os(macOS)
     lazy var macInput = MacTerminalInput(metalView: self)
     #else
-    package var showsKeyRow: Bool {
+    var showsKeyRow: Bool {
         get { phoneInput.showsKeyRow }
         set { phoneInput.showsKeyRow = newValue }
     }
@@ -179,7 +179,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     package private(set) var resolvedTheme: TerminalTheme = .dark
     private(set) var metrics: GridMetrics?
     /// The colors the displayed program set over the theme.
-    private(set) var programColors = Terminal.ProgramColors()
+    private var programColors = Terminal.ProgramColors()
     private var lastViewport = CGSize.zero
     #if os(iOS)
     private var canvasLayout: (height: CGFloat, inset: CGFloat)?
@@ -443,7 +443,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     #endif
 
     /// A whole scroll to `rows` rows above the screen's top, for tests that count rows.
-    package func setHistoryOffset(_ rows: Int) {
+    func setHistoryOffset(_ rows: Int) {
         updateViewport { $0.scroll(by: ($0.historyCount - rows) * $0.rowHeight - $0.position) }
     }
 
@@ -463,9 +463,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private var finalFrameWaiter: CheckedContinuation<Void, Never>?
 
     /// Displays the latest state of the terminal, preserving the viewport's selection and scroll position when possible.
-    package func display(_ terminal: Terminal) { display(terminal.snapshot()) }
+    func display(_ terminal: Terminal) { display(terminal.snapshot()) }
 
-    package func display(_ next: Terminal.Snapshot) { show(synchronizedOutput.submit(next, at: CACurrentMediaTime())) }
+    func display(_ next: Terminal.Snapshot) { show(synchronizedOutput.submit(next, at: CACurrentMediaTime())) }
 
     /// Shows what synchronized output released, and has the pacer wake at the deadline of what it holds.
     private func show(_ released: Terminal.Snapshot?) {
@@ -492,7 +492,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     }
 
     /// Install a replay, retained screen, or new shell without disturbing its native responder.
-    package func replaceDisplayedSnapshot(_ next: Terminal.Snapshot, keepingPreviousShell: Bool = false) {
+    func replaceDisplayedSnapshot(_ next: Terminal.Snapshot, keepingPreviousShell: Bool = false) {
         forgetSynchronizedOutput()
         replace(next, keepingPreviousShell: keepingPreviousShell)
     }
@@ -574,7 +574,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     }
 
     /// Clears the displayed screen, selection, scroll position and pending input before displaying a different terminal.
-    package func reset() {
+    func reset() {
         finishFinalFrame()
         forgetSynchronizedOutput()
         #if os(macOS)
@@ -736,7 +736,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     package var onFrameSubmitted: ((Double, Terminal.Size?, CGRect) -> Void)?
     /// Command-buffer completion can precede or outlive the drawable's presentation callback.
     package var onFrameCompleted: (@MainActor (FrameMeasurement) -> Void)?
-    package private(set) var submissionCount = 0
+    private(set) var submissionCount = 0
 
     /// Whether the view is in a window that's open. On the Mac a window that closes counts as no window, even when the
     /// app keeps it to show again as a SwiftUI `Window` scene does, and showing it again counts as moving into a new
@@ -808,7 +808,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     /// A covered Mac window keeps its shell and composition. Only the latest generation
     /// reaches Metal when the surface becomes visible again.
-    package func setDrawingVisible(_ visible: Bool) {
+    func setDrawingVisible(_ visible: Bool) {
         guard active != visible else { return }
         active = visible
         updateCursorSpinner()

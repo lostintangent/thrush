@@ -53,7 +53,7 @@ extension TerminalMetalView {
     }
 
     /// Discard local composition and latched modifiers when the session detaches from the PTY.
-    package func cancelPendingInput() {
+    func cancelPendingInput() {
         updateViewport {
             $0.forgetPointer()
             $0.endPress()
@@ -84,7 +84,7 @@ extension TerminalMetalView {
     }
 
     /// A deliberate primary tap may reclaim a displaced session. It sends no terminal input.
-    @discardableResult package func tapDisplacedGrid() -> Bool {
+    @discardableResult func tapDisplacedGrid() -> Bool {
         guard let action = onDisplacedTap else { return false }
         onDisplacedTap = nil
         action()
@@ -187,7 +187,7 @@ extension TerminalMetalView {
         return cellRect(row: snapshot.cursorRow, column: min(snapshot.size.columns - 1, snapshot.cursorColumn))
     }
 
-    package func cellFrameInWindow(row: Int, column: Int) -> CGRect? {
+    func cellFrameInWindow(row: Int, column: Int) -> CGRect? {
         guard let gridSize, (0..<gridSize.rows).contains(row), (0..<gridSize.columns).contains(column) else { return nil }
         let cell = cellRect(row: row, column: column)
         #if os(macOS)
