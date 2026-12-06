@@ -340,7 +340,7 @@ extension Terminal {
                 output += csi + "?\(code)h"
             }
             if let blink = modes.cursorBlinkOverride {
-                output += csi + "\(CursorStyleParameter(modes.cursorShape, blinking: blink).rawValue) q"
+                output += csi + "\(modes.cursorShape.style(blinking: blink)) q"
             }
         }
 

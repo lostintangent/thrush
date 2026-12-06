@@ -262,30 +262,6 @@ extension Terminal {
         init(_ enabled: Bool) { self = enabled ? .set : .reset }
     }
 
-    /// DECSCUSR pairs each cursor shape with a blinking or steady presentation.
-    enum CursorStyleParameter: Int {
-        case defaultStyle = 0, blinkingBlock, steadyBlock, blinkingUnderline, steadyUnderline, blinkingBar, steadyBar
-
-        var shape: CursorShape {
-            switch self {
-            case .defaultStyle, .blinkingBlock, .steadyBlock: .block
-            case .blinkingUnderline, .steadyUnderline: .underline
-            case .blinkingBar, .steadyBar: .bar
-            }
-        }
-
-        init(_ shape: CursorShape, blinking: Bool) {
-            self = switch (shape, blinking) {
-            case (.block, true): .blinkingBlock
-            case (.block, false): .steadyBlock
-            case (.underline, true): .blinkingUnderline
-            case (.underline, false): .steadyUnderline
-            case (.bar, true): .blinkingBar
-            case (.bar, false): .steadyBar
-            }
-        }
-    }
-
     enum EraseRange: Int {
         case toEnd = 0
         case toCursor = 1

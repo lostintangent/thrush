@@ -20,6 +20,24 @@ public struct Terminal: Sendable {
 
     package enum CursorShape: String, Sendable {
         case block, underline, bar
+
+        /// DECSCUSR counts each shape twice from 1, blinking and then steady, and 0 asks for the default.
+        init?(style: Int) {
+            switch style {
+            case 0...2: self = .block
+            case 3, 4: self = .underline
+            case 5, 6: self = .bar
+            default: return nil
+            }
+        }
+
+        func style(blinking: Bool) -> Int {
+            switch self {
+            case .block: blinking ? 1 : 2
+            case .underline: blinking ? 3 : 4
+            case .bar: blinking ? 5 : 6
+            }
+        }
     }
 
     package struct Modes: Equatable, Sendable {
@@ -769,9 +787,9 @@ public struct Terminal: Sendable {
     }
 
     private mutating func setCursorStyle(_ parameter: Int) {
-        if let style = CursorStyleParameter(rawValue: parameter) { modes.cursorShape = style.shape }
+        if let shape = CursorShape(style: parameter) { modes.cursorShape = shape }
         // Even an unknown style uses an odd value for blinking and an even value for steady.
-        modes.cursorBlinkOverride = parameter == CursorStyleParameter.defaultStyle.rawValue ? nil : !parameter.isMultiple(of: 2)
+        modes.cursorBlinkOverride = parameter == 0 ? nil : !parameter.isMultiple(of: 2)
     }
 
     private mutating func setMouseTracking(_ tracking: MouseTracking) {
