@@ -21,7 +21,6 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
-      first: ${{ steps.plan.outputs.first }}
       phone: ${{ steps.plan.outputs.phone }}
       mac: ${{ steps.plan.outputs.mac }}
     steps:
@@ -42,32 +41,28 @@ jobs:
           MINUTES: >-
             {"iphone interactions": 35, "iphone links": 30, "live simulator": 35,
             "mac window-lifecycle": 15, "mac links": 10, "live mac": 10}
-          # The longest tests, which ask for runners first. The other phone tests ask next and the Mac tests, which take
-          # a third as long, ask last, so a release waiting on busy runners ends soon after its longest test does
-          # rather than starting a phone test last.
-          FIRST: '["iphone interactions", "iphone links", "live simulator"]'
         run: |
           if [[ "$TEST" == release ]]; then TEST=$RELEASE; fi
-          tests=$(jq -cR --argjson minutes "$MINUTES" --argjson first "$FIRST" 'select(. != "") |
+          tests=$(jq -cR --argjson minutes "$MINUTES" 'select(. != "") |
             ([splits(" +")][0:2] | join(" ")) as $test | {command: .,
             name: (gsub("--"; "") | gsub(" +"; " ") | sub("^iphone"; "iPhone") | sub("^mac"; "Mac") | sub("^live"; "Live")),
             artifact: (gsub("--"; "") | gsub(" +"; "-")),
-            minutes: ($minutes[$test] // 40), first: ($first | index($test) != null),
-            phone: test("^(iphone|live simulator)")}' <<< "$TEST" | jq -cs .)
-          { echo "first=$(jq -c 'map(select(.first))' <<< "$tests")"
-            echo "phone=$(jq -c 'map(select(.phone and (.first | not)))' <<< "$tests")"
-            echo "mac=$(jq -c 'map(select((.phone or .first) | not))' <<< "$tests")"; } >> "$GITHUB_OUTPUT"
+            minutes: ($minutes[$test] // 40), phone: test("^(iphone|live simulator)")}' <<< "$TEST" | jq -cs .)
+          { echo "phone=$(jq -c 'map(select(.phone))' <<< "$tests")"
+            echo "mac=$(jq -c 'map(select(.phone | not))' <<< "$tests")"; } >> "$GITHUB_OUTPUT"
 
-  first:
+  # The phone tests take three times as long as the Mac tests, so they ask for runners first, and a release waiting
+  # on busy runners ends soon after its longest test does rather than starting a phone test last.
+  phone:
     needs: plan
-    if: needs.plan.outputs.first != '[]'
+    if: needs.plan.outputs.phone != '[]'
     name: ${{ matrix.name }}
     runs-on: xcode-27
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.first) }}
+        include: ${{ fromJSON(needs.plan.outputs.phone) }}
     env: &env
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: 1
@@ -129,38 +124,17 @@ jobs:
           compression-level: 0
           retention-days: 7
 
-  # Hosted runners take a run's queued jobs in the order it asked for them, so each half-minute wait puts the tests
-  # before it first in line.
-  stagger-phone:
+  # Hosted runners take a run's queued jobs in the order it asked for them, so the half-minute wait puts the phone
+  # tests first in line.
+  stagger:
     needs: plan
-    if: needs.plan.outputs.first != '[]' && (needs.plan.outputs.phone != '[]' || needs.plan.outputs.mac != '[]')
-    runs-on: ubuntu-latest
-    steps:
-      - run: sleep 30
-
-  phone:
-    needs: [plan, stagger-phone]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.phone != '[]' }}
-    name: ${{ matrix.name }}
-    runs-on: xcode-27
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.phone) }}
-    env: *env
-    steps: *steps
-
-  # Skipped when no phone tests ask for runners, so the Mac tests ask right after the first tests or at once.
-  stagger-mac:
-    needs: [plan, stagger-phone]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.phone != '[]' && needs.plan.outputs.mac != '[]' }}
+    if: needs.plan.outputs.phone != '[]' && needs.plan.outputs.mac != '[]'
     runs-on: ubuntu-latest
     steps:
       - run: sleep 30
 
   mac:
-    needs: [plan, stagger-mac]
+    needs: [plan, stagger]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.mac != '[]' }}
     name: ${{ matrix.name }}
     runs-on: xcode-27
