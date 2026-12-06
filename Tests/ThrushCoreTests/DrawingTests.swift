@@ -304,6 +304,17 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     }
 }
 
+@Test func onlyVisibleBlinkingInkAsksForBlinkFrames() {
+    let cases = [("H", false), (escape + "5m ", false), (escape + "5;41m ", false), (escape + "5;8mH", false),
+                 (escape + "5;4m ", true), (escape + "5m🐦", true)]
+    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    var builder = RowBuilder()
+    for (bytes, blinks) in cases {
+        _ = terminal.write((escape + "2J" + escape + "H" + bytes + escape + "0m").utf8)
+        #expect(draw(&builder, terminal).blinks == blinks, "\(bytes.debugDescription)")
+    }
+}
+
 @Test func aFocusedCursorBlinksEachHalfSecondAndShowsWhenItMovesOrAKeyGoesToTheProgram() {
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
     var builder = RowBuilder()

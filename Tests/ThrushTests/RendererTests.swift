@@ -28,8 +28,6 @@ private struct Pixels {
     let bytes: [UInt8]
     let rowsPrepared: Int
     let uploads: Int
-    let blinks: Bool
-    let drewCursor: Bool
 
     subscript(x: Int, y: Int) -> UInt32 {
         // The drawable's .bgra8Unorm layout.
@@ -89,22 +87,21 @@ private final class OffscreenTerminal {
                       selection: selection, links: links, showsCursor: showsCursor, focused: focused, at: time,
                       blinksCursor: blinksCursor, reducesMotion: reducesMotion)
         }
-        let frame = try renderer.encode(drawing, keys: rows.key, metrics: metrics, pass: pass)
+        let (buffer, uploads) = try renderer.encode(drawing, keys: rows.key, metrics: metrics, pass: pass)
 
         let size = width * height * 4
         let memory = try #require(device.makeBuffer(length: size, options: .storageModeShared))
-        let blit = try #require(frame.buffer.makeBlitCommandEncoder())
+        let blit = try #require(buffer.makeBlitCommandEncoder())
         blit.copy(from: target, sourceSlice: 0, sourceLevel: 0, sourceOrigin: .init(),
                   sourceSize: MTLSize(width: width, height: height, depth: 1),
                   to: memory, destinationOffset: 0, destinationBytesPerRow: width * 4,
                   destinationBytesPerImage: size)
         blit.endEncoding()
-        frame.buffer.commit()
-        frame.buffer.waitUntilCompleted()
-        try #require(frame.buffer.status == .completed)
+        buffer.commit()
+        buffer.waitUntilCompleted()
+        try #require(buffer.status == .completed)
         return Pixels(width: width, bytes: Array(UnsafeBufferPointer(start: memory.contents().assumingMemoryBound(to: UInt8.self),
-                                                      count: size)), rowsPrepared: frame.rowsPrepared, uploads: frame.glyphUploads,
-                      blinks: frame.blinks, drewCursor: frame.drewCursor)
+                                                      count: size)), rowsPrepared: drawing?.rowsBuilt ?? 0, uploads: uploads)
     }
 }
 
@@ -829,7 +826,6 @@ func blinkingInkFadesOverSteadyCellsWithoutRebuildingRows() async throws {
     let snapshot = terminal.snapshot()
     let underline = (x: Probe.edges[0] + 2, y: Probe.top + Probe.underline)
     let shown = try host.draw(snapshot, theme: .dark)
-    #expect(shown.blinks)
     #expect(shown.colors(in: 0..<1).contains(0xe3eaf0))
     #expect(shown[underline.x, underline.y] == 0xe3eaf0)
 
@@ -850,19 +846,6 @@ func blinkingInkFadesOverSteadyCellsWithoutRebuildingRows() async throws {
 
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func onlyVisibleBlinkingInkAsksForBlinkFrames() async throws {
-    let host = try await OffscreenTerminal()
-    let cases = [("H", false), (escape + "5m ", false), (escape + "5;41m ", false), (escape + "5;8mH", false),
-                 (escape + "5;4m ", true), (escape + "5m🐦", true)]
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    for (bytes, blinks) in cases {
-        _ = terminal.write((escape + "2J" + escape + "H" + bytes + escape + "0m").utf8)
-        #expect(try host.draw(terminal.snapshot(), theme: .dark).blinks == blinks, "\(bytes.debugDescription)")
-    }
-}
-
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
 func blinkingCursorHidesInItsOwnDrawWithoutRebuildingRows() async throws {
     let host = try await OffscreenTerminal()
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
@@ -870,20 +853,21 @@ func blinkingCursorHidesInItsOwnDrawWithoutRebuildingRows() async throws {
     let snapshot = terminal.snapshot()
     let bare = try host.draw(snapshot, theme: .dark, showsCursor: false)
     let shown = try host.draw(snapshot, theme: .dark, at: 0, blinksCursor: true)
-    #expect(shown.drewCursor && shown.colors(in: 0..<1).contains(0xfd9a01))
+    #expect(shown.colors(in: 0..<1).contains(0xfd9a01))
 
     let hidden = try host.draw(snapshot, theme: .dark, at: CursorBlink.interval, blinksCursor: true)
-    #expect(!hidden.drewCursor && hidden.rowsPrepared == 0 && hidden.uploads == 0)
+    #expect(hidden.rowsPrepared == 0 && hidden.uploads == 0)
     #expect(hidden.colors(in: 0..<2) == bare.colors(in: 0..<2))
     // A blank frame, as after a reset, starts the blink over.
     _ = try host.draw(nil, theme: .dark, at: CursorBlink.interval, blinksCursor: true)
-    #expect(try host.draw(snapshot, theme: .dark, at: CursorBlink.interval + 0.1, blinksCursor: true).drewCursor)
+    #expect(try host.draw(snapshot, theme: .dark, at: CursorBlink.interval + 0.1, blinksCursor: true)
+        .colors(in: 0..<1).contains(0xfd9a01))
     // An unfocused view holds its outline steady.
     let outline = try host.draw(snapshot, theme: .dark, focused: false, at: CursorBlink.interval, blinksCursor: true)
-    #expect(outline.drewCursor && outline.colors(in: 0..<1).contains(0xfd9a01))
+    #expect(outline.colors(in: 0..<1).contains(0xfd9a01))
 
     _ = terminal.write((escape + "?25l").utf8)
-    #expect(try !host.draw(terminal.snapshot(), theme: .dark).drewCursor)
+    #expect(try host.draw(terminal.snapshot(), theme: .dark).colors(in: 0..<2) == bare.colors(in: 0..<2))
 }
 
 @Test func outputDrawsOncePerRefreshAfterItsWritesPause() {

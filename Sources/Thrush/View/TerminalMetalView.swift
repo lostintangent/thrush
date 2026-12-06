@@ -970,7 +970,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                                     focused: drawsFocused, at: framePacer.frameTime,
                                     blinksCursor: blinksCursor && !prefersNonBlinkingCursor, reducesMotion: reducesMotion)
         do {
-            let frame = try renderer.encode(drawing, keys: viewport.rows.key, metrics: metrics, pass: pass)
+            let (buffer, glyphUploads) = try renderer.encode(drawing, keys: viewport.rows.key, metrics: metrics, pass: pass)
             let submitted = CACurrentMediaTime()
             let first = snapshot != nil && !hasSubmittedContent
             if first { hasSubmittedContent = true }
@@ -985,9 +985,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                 .init(generation: snapshot?.generation ?? 0, cpuPreparationSeconds: submitted - started,
                       shaderCompileSeconds: first ? firstCompilation : nil,
                       firstFrameSeconds: first ? submitted - firstContentStart : nil, receivedAt: received,
-                      submittedAt: submitted, glyphUploads: frame.glyphUploads, rowsPrepared: frame.rowsPrepared),
+                      submittedAt: submitted, glyphUploads: glyphUploads, rowsPrepared: drawing?.rowsBuilt ?? 0),
                 drawable: drawable, completed: onFrameCompleted, presented: presented)
-            frame.buffer.addCompletedHandler { [weak self] command in
+            buffer.addCompletedHandler { [weak self] command in
                 let gpu = command.gpuEndTime - command.gpuStartTime
                 let completed = command.status == .completed
                 let ready = command.gpuEndTime > 0 ? command.gpuEndTime : CACurrentMediaTime()
@@ -1000,7 +1000,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                 }
             }
             dirty = false
-            framePacer.drew(next: frame.nextDraw)
+            framePacer.drew(next: drawing?.nextDraw)
             received = nil
             inFlight += 1
             submissionCount += 1
@@ -1023,17 +1023,17 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                 onFrameSubmitted(submitted, size, grid)
             }
             #if os(iOS)
-            lastFrameCommands = frame.buffer
+            lastFrameCommands = buffer
             #endif
             if presentsWithTransaction {
-                frame.buffer.commit()
-                frame.buffer.waitUntilScheduled()
+                buffer.commit()
+                buffer.waitUntilScheduled()
                 drawable.present()
             } else {
-                frame.buffer.present(drawable)
-                frame.buffer.commit()
+                buffer.present(drawable)
+                buffer.commit()
             }
-            showsBlinkingText = frame.blinks
+            showsBlinkingText = drawing?.blinks ?? false
         } catch {
             renderer.discardResources()
             NSLog("Thrush Metal frame failed: %@", String(describing: error))

@@ -50,23 +50,12 @@ final class MetalRenderer {
 
     func discardResources() { discardGeometry(); atlas = nil }
 
-    struct Prepared {
-        let buffer: any MTLCommandBuffer
-        let rowsPrepared: Int
-        let glyphUploads: Int
-        /// Whether the frame drew any blinking ink.
-        let blinks: Bool
-        /// Whether the frame drew the cursor.
-        let drewCursor: Bool
-        /// When the picture next changes on its own, as `Drawing.nextDraw` says.
-        let nextDraw: Double?
-    }
-
     /// Encode one frame of `drawing`, made for `pass`'s target since the renderer last started over, or a blank
-    /// frame. `keys` names each glyph number the drawing gives. Blinking ink takes the drawing's opacity and the
-    /// cursor has its own draw, so neither blink builds a row again.
+    /// frame, and return its command buffer and how many glyphs it uploads. `keys` names each glyph number the
+    /// drawing gives. Blinking ink takes the drawing's opacity and the cursor has its own draw, so neither blink
+    /// builds a row again.
     func encode(_ drawing: Drawing?, keys: (UInt32) -> GlyphKey, metrics: GridMetrics,
-                pass: MTLRenderPassDescriptor) throws -> Prepared {
+                pass: MTLRenderPassDescriptor) throws -> (buffer: any MTLCommandBuffer, glyphUploads: Int) {
         guard let target = pass.colorAttachments[0].texture else { throw RendererFailure.missingRenderTarget }
         let viewport = CGSize(width: target.width, height: target.height)
         // New metrics start the drawing's rows and glyph numbers over too.
@@ -161,8 +150,6 @@ final class MetalRenderer {
             // The renderer keeps everything this drawing listed, so the next one can list only what changes.
             startedOver = false
         }
-        return Prepared(buffer: buffer, rowsPrepared: drawing?.rowsBuilt ?? 0,
-                        glyphUploads: atlas.uploadCount - initialUploads, blinks: drawing?.blinks ?? false,
-                        drewCursor: drawing?.cursor != nil, nextDraw: drawing?.nextDraw)
+        return (buffer, atlas.uploadCount - initialUploads)
     }
 }
