@@ -10,8 +10,10 @@ import UIKit
 
 /// A terminal session an app can observe and display in a ``TerminalView``.
 ///
-/// Keep one session per tab or window. A ``TerminalView`` shows it while visible, and the
-/// session retains its screen and history while the view is hidden.
+/// Keep one session per tab or window. A ``TerminalView`` keeps the session attached and its terminal current from
+/// its first layout until SwiftUI removes it, hidden or not, and on iPhone while the app is in the foreground. The
+/// session keeps its screen and history after that. Release a session the app won't show again, so nothing reads
+/// output nobody will see.
 @MainActor @Observable public final class TerminalSession {
     /// The last title set by the shell. The initial title is empty.
     public private(set) var title = ""
@@ -26,11 +28,15 @@ import UIKit
     /// How the shell ended, set as the session closes because it did. It stays nil after ``close()``, for an
     /// app-supplied transport and from a server that doesn't say.
     public private(set) var exit: Exit?
+    /// Whether the program wrote while the ``TerminalView`` was hidden or its window covered, since the view last
+    /// showed, so an app can mark the tab. A replay that restores the screen as a view reattaches doesn't count.
+    public internal(set) var hasUnseenOutput = false
 
     /// Whether the session can reach its shell.
     public enum Status: Sendable {
         /// The shell is out of reach for now. The session is connecting or reconnecting, its WebSocket
-        /// detached while the view was hidden, or another attachment took the shell.
+        /// detached while no view held it or the iPhone app was in the background, or another attachment took
+        /// the shell.
         case disconnected
         /// The server has every shell it allows open, each with a client. The session keeps trying and connects
         /// once one lets go.
@@ -59,7 +65,7 @@ import UIKit
     /// `url` is where the server takes terminal sockets, and each attachment opens it as given, with the shell's ID
     /// and the measured grid added to its query. An http or https URL is reached over ws or wss, and the URL's own
     /// path and query stay. Pass the same ID to come back to the same shell, after a relaunch too. A session with no
-    /// ID gets a shell that ends when its socket closes, as when the view is hidden or the network drops. Configure
+    /// ID gets a shell that ends when its socket closes, as when the view goes or the network drops. Configure
     /// `urlSession` for the server's cookies, headers, proxy and certificate trust.
     ///
     /// The URL needs a host and an http, https, ws or wss scheme, since no other URL can connect, and any other URL
@@ -199,6 +205,8 @@ extension TerminalSession {
         let screen: Terminal?
         /// The shell that input typed over this screen belongs to.
         let shellRevision: UInt64
+        /// The lifetime this show began, which the view's hide names.
+        let lifetime: UInt64
     }
 }
 
@@ -236,7 +244,7 @@ extension SessionActor {
         await setPalette(palette, cursor: cursor)
         show(userInitiated: userInitiated)
         let screen = hasScreen || status == .closing || status == .closed ? snapshot() : nil
-        return .init(status: status, screen: screen, shellRevision: shellRevision)
+        return .init(status: status, screen: screen, shellRevision: shellRevision, lifetime: lifetime)
     }
 
     private func update(_ event: Event) -> TerminalSession.Update {

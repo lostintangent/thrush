@@ -73,6 +73,10 @@ import UIKit
     #expect(peer.opens == 1)
     #expect(peer.closes == 0)
 
+    // A tab the app takes out of the window keeps its shell, and lets it go as the scene enters the background.
+    window.rootViewController = nil
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(await session.actor.status == .connected && peer.closes == 0)
     deliver(UIScene.willDeactivateNotification)
     deliver(UIScene.didEnterBackgroundNotification)
     // Repeated notification and window layout must not produce another close.
@@ -84,6 +88,7 @@ import UIKit
     #expect(peer.opens == 1)
 
     peer.resumeNextAttachment = true
+    window.rootViewController = host
     deliver(UIScene.willEnterForegroundNotification)
     deliver(UIScene.didActivateNotification)
     try await waitFor("the resumed foreground socket") { await session.actor.status == .resuming && peer.opens == 2 }

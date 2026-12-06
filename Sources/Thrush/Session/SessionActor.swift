@@ -94,7 +94,7 @@ package actor SessionActor {
     /// reads begun in an earlier one.
     private var shown = false
     private var events: [Event] = []
-    private var lifetime: UInt64 = 0
+    private(set) var lifetime: UInt64 = 0
     private var reading = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
@@ -127,7 +127,10 @@ package actor SessionActor {
         return status != before
     }
 
-    package func hide() {
+    /// Hides the session. A view names the lifetime its show began, so a view SwiftUI removes after another view has
+    /// shown the session, as when a tab moves to another window, leaves that view's attachment alone.
+    package func hide(lifetime begun: UInt64? = nil) {
+        if let begun, begun != lifetime { return }
         beginLifetime(shown: false)
         transport.hide(in: self)
     }

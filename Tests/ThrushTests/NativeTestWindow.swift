@@ -20,6 +20,13 @@ import UIKit
     return window
 }
 
+#if os(macOS)
+/// A window that stays uncovered, as a window the window server hasn't yet reported covered does.
+@MainActor final class UncoveredWindow: NSWindow {
+    override var occlusionState: OcclusionState { .visible }
+}
+#endif
+
 /// How long a test waits for a state before it calls the wait a hang. A loaded Mac or simulator can hold a test
 /// process for tens of seconds, so a test fails when what it waits for never comes, never because it came late.
 let hang = Duration.seconds(60)

@@ -2,7 +2,6 @@
 import AppKit
 import Foundation
 import SwiftUI
-import Synchronization
 import Testing
 import ThrushFixtures
 import ThrushCore
@@ -10,12 +9,14 @@ import ThrushCore
 
 @MainActor private struct VisibilityHost: View {
     let session: TerminalSession
-    let shown: Bool
-    let selected: Bool
+    let metalView: TerminalMetalView
+    var shown = true
+    var selected = true
     var visible = true
 
     private var terminalView: some View {
-        TerminalView(session, isActive: selected).environment(\.terminalProbe, .init(isVisible: visible))
+        TerminalView(session, isActive: selected)
+            .environment(\.terminalProbe, .init(metalView: metalView, isVisible: visible))
     }
 
     var body: some View {
@@ -27,84 +28,90 @@ import ThrushCore
     }
 }
 
-// A probe's visibility reaches the view on its own, so a harness can detach a view it doesn't own.
-@MainActor @Test func viewAttachesOnlyWhilePresentedSelectedAndVisible() async throws {
-    let opened = Mutex<[Terminal.Size]>([])
-    let session = TerminalSession { measured in
-        opened.withLock { $0.append(measured) }
-        throw URLError(.cannotConnectToHost)
-    }
-    func attachments() -> [Terminal.Size] { opened.withLock { $0 } }
-    let host = NSHostingView(rootView: VisibilityHost(session: session, shown: true, selected: false))
+/// A session whose shell is the loopback peer's.
+@MainActor private func peerSession(_ peer: ShellTestPeer, _ urlSession: URLSession) async throws -> TerminalSession {
+    try await waitFor("the loopback peer") { peer.port != nil }
+    let port = try #require(peer.port)
+    let address = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
+    return TerminalSession { _ in urlSession.webSocketTask(with: address) }
+}
+
+// A tab that starts hidden attaches at its first grid, keeps its terminal current and draws nothing, and the
+// session marks what it missed. It shows the newest screen as it shows, and only removing it lets the shell go.
+@MainActor @Test func aHiddenViewKeepsItsShellUntilSwiftUIRemovesIt() async throws {
+    let peer = try ShellTestPeer()
+    defer { peer.stop() }
+    let urlSession = URLSession(configuration: .ephemeral)
+    defer { urlSession.invalidateAndCancel() }
+    let session = try await peerSession(peer, urlSession)
+    let metalView = TerminalMetalView(frame: .zero)
+    let host = NSHostingView(rootView: VisibilityHost(session: session, metalView: metalView, selected: false))
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
                           styleMask: .borderless, backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.contentView = host
     window.orderFront(nil)
     defer { window.close() }
-
-    func update(shown: Bool, selected: Bool, visible: Bool = true) {
-        host.rootView = VisibilityHost(session: session, shown: shown, selected: selected, visible: visible)
+    func update(shown: Bool = true, selected: Bool = true, visible: Bool = true) {
+        host.rootView = VisibilityHost(session: session, metalView: metalView, shown: shown, selected: selected,
+                                       visible: visible)
         host.layoutSubtreeIfNeeded()
     }
 
-    try await Task.sleep(for: .milliseconds(100))
-    #expect(attachments().isEmpty)
-    update(shown: true, selected: true)
-    try await waitFor("the visibility transition") { !attachments().isEmpty && attachments()[0].columns > 1 }
-    update(shown: true, selected: false)
-    try await waitFor("the visibility transition") { await session.actor.status == .idle }
-    let first = attachments()
+    try await waitFor("the hidden tab's shell") { await session.actor.status == .connected && peer.opens == 1 }
+    try peer.send("written while hidden", opcode: .binary)
+    try await waitFor("the unseen output") { session.hasUnseenOutput }
+    #expect(await session.actor.snapshot().rows.first?.text == "written while hidden")
+    #expect(metalView.submissionCount == 0)
+
+    update()
+    #expect(!session.hasUnseenOutput)
+    #expect(metalView.viewport.shownRows.first?.text == "written while hidden")
+    try await waitFor("the shown tab's first frame") { metalView.submissionCount > 0 }
+
+    update(selected: false)
+    update(visible: false)
     try await Task.sleep(for: .milliseconds(350))
-    #expect(attachments() == first)
-    update(shown: true, selected: true)
-    try await waitFor("the visibility transition") { attachments().count > first.count }
-    update(shown: true, selected: true, visible: false)
-    try await waitFor("the visibility transition") { await session.actor.status == .idle }
-    let hidden = attachments()
-    try await Task.sleep(for: .milliseconds(350))
-    #expect(attachments() == hidden)
-    update(shown: true, selected: true)
-    try await waitFor("the visibility transition") { attachments().count > hidden.count }
-    update(shown: false, selected: true)
-    try await waitFor("the visibility transition") { await session.actor.status == .idle }
-    let removed = attachments()
-    try await Task.sleep(for: .milliseconds(350))
-    #expect(attachments() == removed)
+    #expect(await session.actor.status == .connected)
+    #expect(peer.opens == 1 && peer.closes == 0)
+
+    update(shown: false)
+    try await waitFor("the removed view's detach") { await session.actor.status == .idle && peer.closes == 1 }
 }
 
-/// A closed window counts as gone even when the app keeps it to show again, as a SwiftUI `Window` scene does. Showing
-/// it again attaches the shell, whether it comes to the front without the keyboard or opens behind another window.
-@MainActor @Test func aClosedWindowDetachesUntilItShowsAgain() async throws {
-    let opened = Mutex(0)
-    let session = TerminalSession { _ in
-        opened.withLock { $0 += 1 }
-        throw URLError(.cannotConnectToHost)
-    }
-    func attachments() -> Int { opened.withLock { $0 } }
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
-                          styleMask: .borderless, backing: .buffered, defer: false)
+/// A closed window the app keeps to show again, as a SwiftUI `Window` scene does, keeps its shell and draws nothing.
+/// Showing it again draws what the shell wrote meanwhile, whether it comes to the front without the keyboard or
+/// opens behind another window.
+@MainActor @Test func aClosedWindowKeepsItsShellAndDrawsNothing() async throws {
+    let peer = try ShellTestPeer()
+    defer { peer.stop() }
+    let urlSession = URLSession(configuration: .ephemeral)
+    defer { urlSession.invalidateAndCancel() }
+    let session = try await peerSession(peer, urlSession)
+    let metalView = TerminalMetalView(frame: .zero)
+    let window = UncoveredWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
+                                 styleMask: .borderless, backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
-    window.contentView = NSHostingView(rootView: TerminalView(session))
+    window.contentView = NSHostingView(rootView: TerminalView(session)
+        .environment(\.terminalProbe, .init(metalView: metalView)))
     window.orderFront(nil)
     defer { window.close() }
-    func closeAndCount() async throws -> Int {
-        window.close()
-        try await waitFor("the visibility transition") { await session.actor.status == .idle }
-        let closed = attachments()
-        try await Task.sleep(for: .milliseconds(350))
-        #expect(attachments() == closed)
-        return closed
-    }
+    try await waitFor("the window's shell") { await session.actor.status == .connected }
 
-    try await waitFor("the visibility transition") { attachments() > 0 }
-    var closed = try await closeAndCount()
-    window.orderFront(nil)
-    try await waitFor("the visibility transition") { attachments() > closed }
+    for (index, open) in [{ window.orderFront(nil) }, { window.order(.below, relativeTo: 0) }].enumerated() {
+        window.close()
+        let drawn = metalView.submissionCount
+        try peer.send("written while closed \(index)", opcode: .binary)
+        try await waitFor("the unseen output") { session.hasUnseenOutput }
+        #expect(metalView.submissionCount == drawn)
+        open()
+        try await waitFor("the reopened window's frame") {
+            !session.hasUnseenOutput && metalView.submissionCount > drawn
+                && metalView.viewport.shownRows.contains { $0.text.hasSuffix("written while closed \(index)") }
+        }
+    }
     #expect(!window.isKeyWindow)
-    closed = try await closeAndCount()
-    window.order(.below, relativeTo: 0)
-    try await waitFor("the visibility transition") { attachments() > closed }
+    #expect(peer.opens == 1 && peer.closes == 0)
 }
 #endif
 

@@ -30,6 +30,9 @@ typealias PlatformView = UIView
         return CGSize(width: safe.width, height: max(0, bounds.maxY - safe.minY))
     }
 
+    /// The scene of the last window the canvas joined, which it keeps hearing from outside a window, so a hidden
+    /// view lets its session go as that scene enters the background.
+    private weak var scene: UIWindowScene?
     private var sceneState: UIScene.ActivationState?
     private var visibilityObservations: [NSKeyValueObservation] = []
     #endif
@@ -138,13 +141,22 @@ typealias PlatformView = UIView
 
     required init?(coder: NSCoder) { nil }
 
+    /// Whether the app runs in the foreground, where a view keeps its session attached. A Mac app always does. On
+    /// iPhone it's the scene of the last window the canvas joined, including an inactive one under Control Center.
+    var isInForeground: Bool {
+        #if os(macOS)
+        return true
+        #else
+        let state = sceneActivation
+        return state == .foregroundActive || state == .foregroundInactive
+        #endif
+    }
+
     var isShellPresented: Bool {
         #if os(macOS)
         return metalView.isInOpenWindow && !isHiddenOrHasHiddenAncestor
         #else
-        guard let window else { return false }
-        let state = sceneState ?? window.windowScene?.activationState
-        guard state == .foregroundActive || state == .foregroundInactive else { return false }
+        guard window != nil, isInForeground else { return false }
         var ancestor: UIView? = self
         while let view = ancestor {
             if view.isHidden || view.alpha == 0 { return false }
@@ -160,7 +172,7 @@ typealias PlatformView = UIView
         return !NSApp.isHidden && window.isVisible && !window.isMiniaturized
             && window.occlusionState.contains(.visible)
         #else
-        return (sceneState ?? window.windowScene?.activationState) == .foregroundActive
+        return sceneActivation == .foregroundActive
         #endif
     }
 
@@ -171,7 +183,7 @@ typealias PlatformView = UIView
         #if os(macOS)
         return NSApp.isActive && window.isKeyWindow
         #else
-        return (sceneState ?? window.windowScene?.activationState) == .foregroundActive
+        return sceneActivation == .foregroundActive
         #endif
     }
 
@@ -186,9 +198,15 @@ typealias PlatformView = UIView
     override func layout() { super.layout(); updateBar() }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); updateBar() }
     #else
+    // During willDeactivate / willEnterForeground the scene can still report the old state.
+    private var sceneActivation: UIScene.ActivationState? { sceneState ?? scene?.activationState }
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        sceneState = nil
+        if let next = window?.windowScene, next !== scene {
+            scene = next
+            sceneState = nil
+        }
         observeVisibility()
     }
 
@@ -250,7 +268,6 @@ typealias PlatformView = UIView
         metalView.layoutViewport(height: viewportSize.height, inset: inset)
     }
 
-    // During willDeactivate / willEnterForeground the scene can still report the old state.
     func sceneLifecycleChanged(_ name: Notification.Name) {
         switch name {
         case UIScene.didActivateNotification: sceneState = .foregroundActive
@@ -268,7 +285,7 @@ typealias PlatformView = UIView
         if let affected = notification.object as? NSWindow, affected !== window { return }
         onVisibility?()
         #else
-        guard let scene = notification.object as? UIScene, scene === window?.windowScene else { return }
+        guard let scene = notification.object as? UIScene, scene === self.scene else { return }
         sceneLifecycleChanged(notification.name)
         #endif
     }

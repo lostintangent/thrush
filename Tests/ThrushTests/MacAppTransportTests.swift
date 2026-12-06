@@ -162,11 +162,6 @@ import ThrushFixtures
     await session.close()
 }
 
-/// A window that stays uncovered, as a window the window server hasn't yet reported covered does.
-@MainActor private final class UncoveredWindow: NSWindow {
-    override var occlusionState: OcclusionState { .visible }
-}
-
 @MainActor @Test func aWindowHiddenAndShownAgainDrawsAgain() async throws {
     let session = TerminalSession(openTransport: { _ in ControlledTransport() })
     let (hostingView, window) = mount(TerminalView(session), in: UncoveredWindow.self)

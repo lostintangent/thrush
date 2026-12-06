@@ -551,12 +551,13 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         invalidateOutput()
     }
 
-    /// Flush synchronized output and publish the final drawable before dismissing input.
+    /// Flush synchronized output and publish the final drawable before dismissing input. A view that draws nothing
+    /// shows the final screen when it draws again.
     /// Simulator provides the GPU completion callback in place of a drawable presentation handler.
     func presentFinal(_ next: Terminal) async {
         forgetSynchronizedOutput()
         accept(next, holdsForLift: false)
-        guard isInOpenWindow, device != nil else { return }
+        guard active, isInOpenWindow, device != nil else { return }
         finishFinalFrame()
         await withCheckedContinuation { continuation in
             finalFrameWaiter = continuation

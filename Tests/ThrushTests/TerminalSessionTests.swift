@@ -266,6 +266,30 @@ import ThrushCore
     try await expectWrites(["\u{1b}[?997;2n", "1"], through: "2")
 }
 
+/// A view SwiftUI removes after another view showed the session, as when a tab moves to another window, names the show
+/// it began, so the session stays attached and keeps reading for the view that has it now.
+@MainActor @Test func aHideNamingAnEarlierShowLeavesTheSessionAttached() async throws {
+    let peer = try ShellTestPeer()
+    defer { peer.stop() }
+    let url = try await endpoint(of: peer)
+    let sockets = URLSession(configuration: .ephemeral)
+    defer { sockets.invalidateAndCancel() }
+    let session = TerminalSession { _ in sockets.webSocketTask(with: url) }
+    let theme = TerminalTheme.light
+    let removed = await session.actor.show(userInitiated: false, palette: theme.palette, cursor: theme.cursor)
+    #expect(try await session.actor.nextEvent() == .ready(resumed: false))
+    let current = await session.actor.show(userInitiated: false, palette: theme.palette, cursor: theme.cursor)
+
+    await session.actor.hide(lifetime: removed.lifetime)
+    try peer.send("still reading", opcode: .binary)
+    #expect(try await session.actor.nextEvent() == .output)
+    #expect(await session.actor.status == .connected)
+
+    await session.actor.hide(lifetime: current.lifetime)
+    try await waitFor("The current view's hide must detach.") { await session.actor.status == .idle && peer.closes == 1 }
+    #expect(peer.opens == 1)
+}
+
 @MainActor private func endpoint(of peer: ShellTestPeer) async throws -> URL {
     try await waitFor("The loopback peer must be listening.") { peer.port != nil }
     let port = try #require(peer.port)

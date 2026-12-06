@@ -95,7 +95,8 @@ final class E2EHost: ObservableObject {
     }
 
     var probe: TerminalView.Probe {
-        TerminalView.Probe(metalView: view, isVisible: isDetached ? false : options.runsWorkflowDriver ? true : nil,
+        TerminalView.Probe(metalView: view, isVisible: options.runsWorkflowDriver ? true : nil,
+                           isInForeground: isDetached ? false : nil,
                            observe: { [weak self] in self?.observe($0) },
                            prepare: { [weak self] in await self?.prepare($0) })
     }
