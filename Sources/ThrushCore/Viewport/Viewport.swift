@@ -405,35 +405,15 @@ package struct Viewport {
     /// Resize takes the nearest of the best-agreeing lines. Replay takes one only when the most specific
     /// agreement names it alone in both snapshots, since a repeated line can't prove which copy a person
     /// was reading.
-    private final class Lines {
-        struct Line {
-            let rows: ClosedRange<Int>
-            let text: Int
-        }
-
-        struct Context: Hashable {
-            let before: Int?
-            let text: Int
-            let after: Int?
-        }
-
+    private struct Lines {
         let source: Terminal.Snapshot
-        private(set) var lines: [Line] = []
+        private(set) var lines: [(rows: ClosedRange<Int>, text: Int)] = []
         private(set) var lineAtRow: [Int] = []
         /// A number for each distinct text, keyed by its bytes, so lines compare as numbers. Lines matched
         /// against these carry on the same numbering.
         private var numbers: [[UInt8]: Int]
-        /// The line each context names, or -1 when it names more than one. Only replay asks.
-        private lazy var occurrences: [Context: Int] = {
-            var named: [Context: Int] = [:]
-            named.reserveCapacity(lines.count * 4)
-            for index in lines.indices {
-                for context in contexts(at: index) {
-                    if named.updateValue(index, forKey: context) != nil { named[context] = -1 }
-                }
-            }
-            return named
-        }()
+        /// The lines with each text, in order.
+        private var linesWithText: [[Int]]
 
         init(_ source: Terminal.Snapshot, numberedLike other: Lines? = nil) {
             self.source = source
@@ -447,29 +427,36 @@ package struct Viewport {
                 let text = numbers[line] ?? numbers.count
                 numbers[line] = text
                 lineAtRow.append(contentsOf: repeatElement(lines.count, count: rows.count))
-                lines.append(Line(rows: rows, text: text))
+                lines.append((rows, text))
                 start = rows.upperBound + 1
             }
+            linesWithText = Array(repeating: [], count: numbers.count)
+            for (index, line) in lines.enumerated() { linesWithText[line.text].append(index) }
         }
 
-        private func contexts(at index: Int) -> [Context] {
-            let text = lines[index].text
-            let before = index > 0 ? lines[index - 1].text : nil
-            let after = index + 1 < lines.count ? lines[index + 1].text : nil
-            var result = [Context(before: nil, text: text, after: nil)]
-            if let before { result.append(Context(before: before, text: text, after: nil)) }
-            if let after { result.append(Context(before: nil, text: text, after: after)) }
-            if let before, let after { result.append(Context(before: before, text: text, after: after)) }
-            return result
+        private func text(at index: Int) -> Int? { lines.indices.contains(index) ? lines[index].text : nil }
+
+        /// The one line with text `number` whose neighbours have the texts given, where `nil` takes any neighbour.
+        private func only(_ number: Int, before: Int?, after: Int?) -> Int? {
+            var found: Int?
+            for line in linesWithText[number]
+            where (before == nil || text(at: line - 1) == before) && (after == nil || text(at: line + 1) == after) {
+                if found != nil { return nil }
+                found = line
+            }
+            return found
         }
 
         /// The line here that is line `index` of `old`.
         func match(_ index: Int, from old: Lines, nearest: Bool) -> Int? {
+            let number = old.lines[index].text
             guard nearest else {
+                let above = old.text(at: index - 1), below = old.text(at: index + 1)
                 var best = -1, matched: Int?
-                for context in old.contexts(at: index) where old.occurrences[context] == index {
-                    guard let target = occurrences[context], target >= 0 else { continue }
-                    let score = (context.before == nil ? 0 : 1) + (context.after == nil ? 0 : 1)
+                for (before, after) in [(nil, nil), (above, nil), (nil, below), (above, below)] {
+                    guard old.only(number, before: before, after: after) == index,
+                          let target = only(number, before: before, after: after) else { continue }
+                    let score = (before == nil ? 0 : 1) + (after == nil ? 0 : 1)
                     if score > best { (best, matched) = (score, target) } else if score == best && matched != target { matched = nil }
                 }
                 return matched
@@ -479,9 +466,9 @@ package struct Viewport {
             }
             let start = old.lines[index].rows.lowerBound
             var best: (line: Int, score: Int, distance: Int)?
-            for (line, candidate) in lines.enumerated() where candidate.text == old.lines[index].text {
+            for line in linesWithText[number] {
                 let score = agree(line - 1, index - 1) + agree(line + 1, index + 1)
-                let distance = abs(candidate.rows.lowerBound - start)
+                let distance = abs(lines[line].rows.lowerBound - start)
                 if best.map({ (score, -distance) > ($0.score, -$0.distance) }) ?? true { best = (line, score, distance) }
             }
             return best?.line
