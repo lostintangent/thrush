@@ -171,7 +171,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         defer { syncing = false }
 
         let viewport = metalView.viewport
-        if !viewport.isScrolling { endless = metalView.programTakesScrolling && viewport.isOnScreen }
+        if !viewport.isScrolling { endless = viewport.programTakesScrolling && viewport.isOnScreen }
         let inset = points(viewport.inset)
         // The largest offset is the latest, where the screen's last row sits just above the inset. A program that
         // takes scrolling takes the scroll view's own pan and glide, so a flick there goes as far as one through history.
@@ -429,20 +429,20 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     @objc func tapped(_ gesture: UITapGestureRecognizer) {
         let point = gesture.location(in: metalView)
         let pixel = metalView.pixel(point)
-        if !metalView.isPointerReporting, metalView.viewport.isSelected(at: pixel) {
+        if !metalView.viewport.reportsPointer, metalView.viewport.isSelected(at: pixel) {
             selectionControls.beginSelection()
             selectionControls.showMenu()
             return
         }
         // A link is the reader's unless the program tracks taps, and it leaves the keyboard and selection as they are.
-        if !metalView.isPointerReporting, let hit = metalView.link(at: point) { return activate(hit) }
+        if !metalView.viewport.reportsPointer, let hit = metalView.link(at: point) { return activate(hit) }
         if gesture.modifierFlags.intersection([.shift, .alternate, .command, .control]).isEmpty,
            metalView.tapDisplacedGrid() { return }
         guard metalView.cell(at: point) != nil else { return }
         selectionControls.dismissMenu()
         metalView.selection = nil
         _ = metalView.focusInput()
-        guard metalView.isPointerReporting else { return }
+        guard metalView.viewport.reportsPointer else { return }
         metalView.pointer { $0.press(.left, clicks: 1, modifiers: [], linkModifier: false, at: pixel) }
         metalView.pointer { $0.release(.left, modifiers: [], linkModifier: false, at: pixel) }
     }
@@ -528,7 +528,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         let flags = gesture.modifierFlags
         let hovering = gesture.state == .began || gesture.state == .changed
         // A click that holds a link down keeps it as the hover ends, and a finger's link follows only the finger.
-        if !fingerPressesLink, hovering || metalView.engagedLink?.pressed != true {
+        if !fingerPressesLink, hovering || metalView.viewport.engagedLink?.pressed != true {
             metalView.updateViewport {
                 $0.engageLink(at: hovering ? pixel : nil, linkModifier: flags.contains(.command))
             }
@@ -541,8 +541,8 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         // A long press or a secondary click on a link shows the link's menu instead.
         let point = gestureRecognizer.location(in: metalView)
         if gestureRecognizer === pressGesture, metalView.link(at: point) != nil { return false }
-        if gestureRecognizer === mouseGesture, mouseGesture?.pressedButton == .right, !metalView.isPointerReporting,
-           metalView.link(at: point) != nil { return false }
+        if gestureRecognizer === mouseGesture, mouseGesture?.pressedButton == .right,
+           !metalView.viewport.reportsPointer, metalView.link(at: point) != nil { return false }
         return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 

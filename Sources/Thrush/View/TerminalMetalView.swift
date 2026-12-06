@@ -167,8 +167,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     lazy var findNavigator = PhoneFindNavigator(metalView: self)
     #endif
     var inputAvailability: InputAvailability = .live
-    /// The link the renderer draws engaged, while ⌘ is held over a link, one is pressed or a menu holds one.
-    var engagedLink: Viewport.EngagedLink? { viewport.engagedLink }
     var cursorSpinner: CursorSpinner?
 
     // MARK: - Geometry and theme

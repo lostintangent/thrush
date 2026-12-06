@@ -35,11 +35,12 @@ final class PhoneAccessibleText {
                 let element = rows[id] ?? UIAccessibilityElement(accessibilityContainer: view)
                 element.accessibilityLabel = label
                 element.accessibilityTraits = .staticText
-                let cells = Selection(anchorRow: line.rows.lowerBound, anchorColumn: 0, headRow: line.rows.upperBound,
-                                      headColumn: source.size.columns - 1)
-                element.accessibilityFrameInContainerSpace = metalView.rect(ofAbsolute: cells)
-                    .map { view.convert($0, from: metalView) } ?? .zero
-                let row = line.rows.lowerBound - viewport.top
+                let (row, last) = (line.rows.lowerBound - viewport.top, line.rows.upperBound - viewport.top)
+                let frame = metalView.cellRect(row: row, column: 0)
+                    .union(metalView.cellRect(row: last, column: source.size.columns - 1))
+                // Before the view has metrics, its cells have no size.
+                element.accessibilityFrameInContainerSpace = frame.isEmpty ? .zero
+                    : view.convert(frame, from: metalView)
                 element.accessibilityCustomActions = [
                     UIAccessibilityCustomAction(name: "Select line") { [weak view] _ in
                         guard let view else { return false }
@@ -60,10 +61,10 @@ final class PhoneAccessibleText {
                 result.append(element)
             }
         }
-        if let selected = metalView.selectedText, !selected.isEmpty {
+        if let spoken = metalView.spokenSelectedText, !spoken.isEmpty {
             let element = selectionElement ?? UIAccessibilityElement(accessibilityContainer: view)
             element.accessibilityLabel = "Selected text"
-            element.accessibilityValue = metalView.spokenSelectedText
+            element.accessibilityValue = spoken
             element.accessibilityTraits = [.staticText, .selected]
             if let selection = metalView.selection {
                 let endpoint = max(0, min(metalView.snapshot.map { $0.rows.count - 1 } ?? 0, selection.headRow))

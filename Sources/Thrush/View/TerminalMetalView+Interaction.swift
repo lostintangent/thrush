@@ -11,18 +11,9 @@ extension TerminalMetalView {
     }
 
     var acceptsTerminalInput: Bool { inputAvailability != .blocked }
-    var historyCount: Int { viewport.historyCount }
-    var isPointerReporting: Bool { viewport.reportsPointer }
-    /// Whether the program takes a scroll that the viewport passes to it. The viewport decides from the position.
-    var programTakesScrolling: Bool { viewport.programTakesScrolling }
-    var selectedText: String? { selection.map { text(in: $0) } }
+    var selectedText: String? { viewport.selection.map { viewport.source?.text(in: $0) ?? "" } }
     /// VoiceOver reads what a sighted reader sees, so concealed text is blank. Copy keeps it.
-    var spokenSelectedText: String? { selection.map { text(in: $0, spoken: true) } }
-
-    // A selection here counts rows from the first drawn row, and the snapshot counts them from the oldest in history.
-    func text(in selection: Selection, spoken: Bool = false) -> String {
-        viewport.source?.text(in: selection.shifted(by: viewport.top), spoken: spoken) ?? ""
-    }
+    var spokenSelectedText: String? { viewport.selection.map { viewport.source?.text(in: $0, spoken: true) ?? "" } }
 
     func selectLine(row: Int) { updateViewport { $0.selectLine(throughAbsoluteRow: $0.top + row) } }
 

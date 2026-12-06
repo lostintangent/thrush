@@ -176,7 +176,7 @@ private final class PannedScrollView: UIScrollView {
 
     // A file link shows an alert titled with its path, and stays pressed under it.
     tapLog()
-    #expect(opened.isEmpty && view.engagedLink?.mark == .pressed)
+    #expect(opened.isEmpty && view.viewport.engagedLink?.mark == .pressed)
     let alert = try #require(window.rootViewController?.presentedViewController as? UIAlertController)
     #expect(alert.title == "/tmp/run.log" && alert.preferredStyle == .alert)
     #expect(alert.actions.map(\.title) == ["Copy Path", "Cancel"])
@@ -196,17 +196,17 @@ private final class PannedScrollView: UIScrollView {
     #expect(lifted.view.bounds.size == cells.size && lifted.target.container === view)
     #expect(lifted.target.center == CGPoint(x: cells.midX, y: cells.midY))
     history.contextMenuInteraction(menus, willDisplayMenuFor: configuration, animator: nil)
-    #expect(view.engagedLink?.mark == .lifted)
+    #expect(view.viewport.engagedLink?.mark == .lifted)
     let returning = try #require(history.contextMenuInteraction(menus, configuration: configuration,
                                                                 dismissalPreviewForItemWithIdentifier: configuration.identifier))
     #expect(returning.view === lifted.view && returning.target.center == lifted.target.center)
     history.contextMenuInteraction(menus, willEndFor: configuration, animator: nil)
-    #expect(view.engagedLink == nil)
+    #expect(view.viewport.engagedLink == nil)
 
     // A terminal that has left the screen has nothing to show an alert from, so its link stays at rest.
     view.removeFromSuperview()
     tapLog()
-    #expect(view.engagedLink == nil)
+    #expect(view.viewport.engagedLink == nil)
 }
 
 /// Each letter typed in the find navigator finds from the newest match without stepping, the navigator's up arrow

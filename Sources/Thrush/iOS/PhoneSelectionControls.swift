@@ -144,7 +144,7 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
                              suggestedActions: [UIMenuElement]) -> UIMenu? {
         var actions: [UIMenuElement] = []
-        if metalView.selectedText != nil {
+        if metalView.viewport.selection != nil {
             actions.append(UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
                 if let text = self?.metalView.selectedText { UIPasteboard.general.string = text }
             })

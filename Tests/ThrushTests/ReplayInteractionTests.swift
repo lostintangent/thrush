@@ -15,7 +15,7 @@ import UIKit
     var shell = Terminal(size: .init(columns: 28, rows: 4))
     _ = shell.write("\u{1b}[?1000h% git".utf8)
     view.display(shell)
-    #expect(view.isPointerReporting)
+    #expect(view.viewport.reportsPointer)
     let cursor = view.cursorRect
     var writes: [[UInt8]] = []
     view.onInput = { writes.append(shell.encode($0)) }
@@ -25,13 +25,13 @@ import UIKit
     #expect(writes == [Array(" status".utf8)])
     #expect(view.cursorRect == cursor)
     #expect(view.snapshot?.cursorVisible == true)
-    #expect(!view.isPointerReporting)
+    #expect(!view.viewport.reportsPointer)
 
     _ = shell.write("\u{1b}[?25l".utf8)
     view.replaceDisplayedSnapshot(shell.snapshot(), receivedAt: nil)
     view.setInputAvailability(.live, dismissKeyboard: false)
     #expect(view.snapshot?.cursorVisible == false)
-    #expect(view.isPointerReporting)
+    #expect(view.viewport.reportsPointer)
 }
 
 @MainActor

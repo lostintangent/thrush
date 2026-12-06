@@ -110,9 +110,9 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         }
         syncHistory()
         // Output, a reset or a detach can end the engagement between pointer events.
-        if metalView.engagedLink == nil { showLinkCursor(false) }
+        if metalView.viewport.engagedLink == nil { showLinkCursor(false) }
         // Output and scrolling move text under a pointer that holds still.
-        if metalView.engagedLink != nil || modifierMonitor != nil {
+        if metalView.viewport.engagedLink != nil || modifierMonitor != nil {
             updateLink(at: pointerLocation, flags: NSEvent.modifierFlags)
         }
     }
@@ -511,9 +511,9 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     override func mouseDown(with event: NSEvent) {
         cancelDisplacedClick()
         let outcome = press(.left, event)
-        showLinkCursor(metalView.engagedLink != nil)
+        showLinkCursor(metalView.viewport.engagedLink != nil)
         // ⌘ can't reach the program, so a ⌘-click on a link is always the reader's, and leaves focus where it is.
-        if case .none = outcome, metalView.engagedLink?.pressed == true { return }
+        if case .none = outcome, metalView.viewport.engagedLink?.pressed == true { return }
         if metalView.onDisplacedTap != nil { displacedClick = event.timestamp }
         window?.makeFirstResponder(self)
         if case .select = outcome {
@@ -525,7 +525,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     override func mouseDragged(with event: NSEvent) {
         cancelDisplacedClick()
         let outcome = drag(.left, event)
-        showLinkCursor(metalView.engagedLink != nil)
+        showLinkCursor(metalView.viewport.engagedLink != nil)
         if case .select = outcome { selectionDidChange() }
     }
 
@@ -648,7 +648,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// Shows the pointing hand while a link under `point` is engaged. Off the view, the cursor is another view's.
     private func showLinkCursor(at point: CGPoint?) {
         guard point != nil else { return showingLinkCursor = false }
-        showLinkCursor(metalView.engagedLink != nil)
+        showLinkCursor(metalView.viewport.engagedLink != nil)
     }
 
     private func showLinkCursor(_ show: Bool) {
@@ -769,7 +769,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             }
             let began = heldBegan
             heldBegan = nil
-            let takes = metalView.programTakesScrolling && !event.modifierFlags.contains(.shift)
+            let takes = metalView.viewport.programTakesScrolling && !event.modifierFlags.contains(.shift)
             metalView.updateViewport { $0.beginScroll(toward: distance, programTakesScrolling: takes) }
             gesturePassed = metalView.viewport.passes && !wholeScroll
             if !metalView.viewport.passes {

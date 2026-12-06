@@ -231,7 +231,7 @@ private struct MacInputFixture {
     var writes = [[UInt8]]()
     host.view.onInput = { writes.append(terminal.encode($0)) }
     try host.mouse(.leftMouseDown, row: 0, column: 5, flags: .command)
-    #expect(host.view.engagedLink?.pressed == true)
+    #expect(host.view.viewport.engagedLink?.pressed == true)
     try host.mouse(.leftMouseUp, row: 0, column: 5, flags: .command)
     #expect(opened == [try #require(URL(string: "https://example.com/docs"))])
     #expect(writes.isEmpty)

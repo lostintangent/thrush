@@ -62,7 +62,9 @@ import Testing
     let view = canvas.metalView
     let size = try #require(view.gridSize)
     await first.emit("history in A\r\nfirst shell" + String(repeating: "\r\n", count: size.rows - 1))
-    try await waitFor("The first shell displayed.") { view.snapshot?.rows.first?.text == "first shell" && view.historyCount == 1 }
+    try await waitFor("The first shell displayed.") {
+        view.snapshot?.rows.first?.text == "first shell" && view.viewport.historyCount == 1
+    }
     #if os(macOS)
     let input = try #require(view.subviews.compactMap { $0 as? MacTerminalInput }.first)
     let type = { (text: String) in input.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
@@ -80,7 +82,7 @@ import Testing
         view.snapshot?.rows.first?.text == "second shell"
     }
     #expect(mountedCanvas(in: root) === canvas && canvas.metalView === view)
-    #expect(view.selectedText == nil && view.historyCount == 0)
+    #expect(view.selectedText == nil && view.viewport.historyCount == 0)
     // Output arriving on the old, still-owned transport cannot change the selected tab.
     await first.emit("\u{1b}]2;hidden output\u{7} only in A")
     try await waitFor("The hidden shell received the late output.") { a.title == "hidden output" }
