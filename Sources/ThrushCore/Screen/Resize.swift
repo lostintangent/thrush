@@ -114,8 +114,8 @@ extension Terminal.Buffer {
     }
 
     /// A logical line comprises its first physical row and all immediately following soft wraps.
-    /// Widening joins each logical line's rows and drops the rows it empties. The pinned server
-    /// leaves the cursor's logical line for the application to repaint.
+    /// Widening joins each logical line's rows and drops the rows it empties. Neither widening nor
+    /// narrowing rewraps the cursor's line, which the program writing it redraws at the new width.
     private func reflowWider(
         _ lines: [Terminal.Row], oldWidth: Int, newWidth: Int, cursor: Int, generation: UInt64
     ) -> [Terminal.Row] {
