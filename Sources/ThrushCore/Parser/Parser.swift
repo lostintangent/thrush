@@ -36,8 +36,6 @@ struct Parser: Sendable {
     private(set) var collected: UInt32 = 0
     /// The number naming the OSC being read, or -1 before its first digit.
     private(set) var oscIdentifier = -1
-    /// The string being read, or `.unsupported` when Thrush doesn't perform it.
-    private(set) var string = ControlFunction.unsupported
 
     /// Reads from `index` to the next piece of text or the next complete function, and returns nil
     /// once the chunk is used up. Bytes that make neither, such as half a sequence, a string's text,
@@ -169,7 +167,7 @@ struct Parser: Sendable {
         case .parameter: parameters.append(byte)
         case .escapeFinal: return ControlFunction(escape: collected << 8 | code)
         case .controlFinal: return ControlFunction(csi: collected << 8 | code)
-        case .startDCS: startString(ControlFunction.DCS(rawValue: collected << 8 | code).map(ControlFunction.dcs))
+        case .startDCS: payload.start(ControlFunction.DCS(rawValue: collected << 8 | code).map(ControlFunction.dcs))
         case .oscDigit:
             let digit = Int(code - 0x30)
             if oscIdentifier <= (Int.max - digit) / 10 {
@@ -177,13 +175,13 @@ struct Parser: Sendable {
             } else {
                 state = .invalidOSC
             }
-        case .startOSC: startString(ControlFunction.OSC(rawValue: oscIdentifier).map(ControlFunction.osc))
+        case .startOSC: payload.start(ControlFunction.OSC(rawValue: oscIdentifier).map(ControlFunction.osc))
         case .put: payload.append(code)
         case .finish:
             // An OSC can end right after its number, with an empty payload.
-            if previous == .oscIdentifier { startString(ControlFunction.OSC(rawValue: oscIdentifier).map(ControlFunction.osc)) }
+            if previous == .oscIdentifier { payload.start(ControlFunction.OSC(rawValue: oscIdentifier).map(ControlFunction.osc)) }
             clear()
-            return payload.isKept ? string : .unsupported
+            return payload.function ?? .unsupported
         case .cancel:
             clear()
             return .unsupported
@@ -196,12 +194,6 @@ struct Parser: Sendable {
         collected = 0
         oscIdentifier = -1
         parameters.removeAll()
-    }
-
-    /// Starts a string's payload, which keeps its text only for a function Thrush performs.
-    private mutating func startString(_ function: ControlFunction?) {
-        string = function ?? .unsupported
-        payload.start(keeping: function != nil)
     }
 }
 
@@ -224,12 +216,12 @@ extension Parser {
         case .csiIgnore: return esc + "[1?"
         case .oscIdentifier: return esc + "]" + (oscIdentifier < 0 ? "" : String(oscIdentifier))
         case .oscPayload:
-            guard payload.isKept else { return esc + "]999;" }
+            guard payload.function != nil else { return esc + "]999;" }
             return esc + "]" + String(oscIdentifier) + ";" + payload.text
         case .invalidOSC: return esc + "]!"
         case .dcsPayload:
             // The function's intermediate and final byte start the payload read so far.
-            guard payload.isKept, case .dcs(let function) = string else { return esc + "Pq" }
+            guard case .dcs(let function)? = payload.function else { return esc + "Pq" }
             let bytes = [8, 0].map { UInt8(truncatingIfNeeded: function.rawValue >> $0) }
             return esc + "P" + String(decoding: bytes, as: UTF8.self) + payload.text
         case .ignoredString: return esc + "_"

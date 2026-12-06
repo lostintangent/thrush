@@ -4,24 +4,25 @@ struct Payload: Sendable {
     private static let limit = 10_000_000
     /// The text so far.
     private(set) var bytes: [UInt8] = []
-    /// Whether the string is one Thrush performs and its text is still within the limit.
-    private(set) var isKept = false
+    /// The string's function, while Thrush performs it and its text is within the limit.
+    private(set) var function: ControlFunction?
     private var remainingCodeUnits = 0
 
     /// The text, for the functions that read it as a string. It stays out of line, so they share one UTF-8 decoder
     /// and the browser's module stays smaller.
     @inline(never) var text: String { String(decoding: bytes, as: UTF8.self) }
 
-    mutating func start(keeping: Bool) {
+    /// Starts a string, which keeps its text only for a function Thrush performs.
+    mutating func start(_ function: ControlFunction?) {
         // A large payload's storage goes back, and a small one's is reused.
         bytes.removeAll(keepingCapacity: bytes.capacity <= 4096)
-        isKept = keeping
+        self.function = function
         remainingCodeUnits = Self.limit
     }
 
     /// Appends a run of printable ASCII, each byte one UTF-16 code unit.
     mutating func append(_ run: Span<UInt8>) {
-        guard isKept else { return }
+        guard function != nil else { return }
         remainingCodeUnits -= run.count
         guard remainingCodeUnits >= 0 else { return drop() }
         bytes.append(addingCapacity: run.count) { text in
@@ -31,14 +32,14 @@ struct Payload: Sendable {
 
     /// Appends one scalar.
     mutating func append(_ code: UInt32) {
-        guard isKept, let scalar = Unicode.Scalar(code) else { return }
+        guard function != nil, let scalar = Unicode.Scalar(code) else { return }
         remainingCodeUnits -= scalar.utf16.count
         guard remainingCodeUnits >= 0 else { return drop() }
         bytes.append(contentsOf: scalar.utf8)
     }
 
     private mutating func drop() {
-        isKept = false
+        function = nil
         bytes = []
     }
 }
