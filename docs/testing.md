@@ -152,7 +152,7 @@ Dispatch the E2E workflow with no input to run every release smoke test, each on
 - On Mac, `window-lifecycle` and `links`.
 - The live workflows on both platforms, in the dark appearance.
 
-The simulator fails some requests before any of Thrush runs. A hung screenshot gets one more try inside the step, which `Tests/E2E/retries_test.py` checks with stubs on every push, and the job summary names it. Before a phone test, the job waits up to three minutes for the hosted Mac to tear down the runtimes it registers twice, which can otherwise crash its simulator host under a running phone (Apple's 191574717). A phone test that the host still takes down, or a `simctl` call that hung, fails naming it, so rerun that job once. Any other red release run means a Thrush bug.
+The simulator fails some requests before any of Thrush runs. A hung screenshot gets one more try inside the step, which `Tests/E2E/retries_test.py` checks with stubs on every push, and the job summary names it. Before a phone test, the job deletes the runtimes the hosted Mac registers twice and waits up to three minutes for them to go, since their teardown can otherwise crash its simulator host under a running phone (Apple's 191574717). A phone test that the host still takes down, or a `simctl` call that hung, fails naming it, so rerun that job once. Any other red release run means a Thrush bug.
 
 ```sh
 gh workflow run e2e.yml

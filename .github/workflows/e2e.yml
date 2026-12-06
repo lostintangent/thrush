@@ -74,8 +74,8 @@ jobs:
           persist-credentials: false
       # The hosted Mac registers its watchOS and tvOS 27.0 runtimes twice, from disk images. Minutes into a job it
       # tears the copies down, and SimLaunchHost, which runs every booted phone, can crash unloading them (Apple's
-      # 191574717). Waiting for that teardown to finish before a phone boots keeps it from crashing the phone.
-      - name: Wait for the simulator runtimes registered twice to go
+      # 191574717). Deleting the copies first lets that teardown finish before a phone boots. iOS runtimes stay.
+      - name: Remove the simulator runtimes registered twice
         if: matrix.phone
         continue-on-error: true
         timeout-minutes: 5
@@ -84,6 +84,7 @@ jobs:
             xcrun simctl runtime list -j | jq -r '[to_entries[] | .value + {id: .key}] | group_by(.build)
               | map(select(length > 1))[][] | select(.platformIdentifier | endswith("iphonesimulator") | not) | .id'
           }
+          for id in $(twice); do xcrun simctl runtime delete "$id" || true; done
           for _ in $(seq 60); do
             if [[ -z "$(twice)" ]] && ! mount | grep -q " on /Library/Developer/CoreSimulator/Volumes/"; then exit 0; fi
             sleep 3
