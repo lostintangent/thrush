@@ -20,7 +20,7 @@ def theme_palette(appearance):
     defaults = next(line for line in section.splitlines() if line.startswith("| Default foreground / background"))
     colors = lambda line: [v.lower() for v in re.findall(r"#(?:[a-fA-F0-9]{6})\b", line)]
     fg, bg = colors(defaults)
-    table = section if appearance == "light" else design.split("## Dark and Ember ANSI colors", 1)[1]
+    table = section if appearance == "light" else design.split("## Dark ANSI colors", 1)[1]
     normal, bright = [], []
     for name in ["Black", "Red", "Green", "Yellow", "Blue", "Magenta", "Cyan", "White"]:
         row = next(line for line in table.splitlines() if line.startswith(f"| {name} |"))
