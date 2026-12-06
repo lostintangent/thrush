@@ -62,6 +62,38 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     let input = try #require(metalView.subviews.compactMap { $0 as? MacTerminalInput }.first)
     let firstCell = input.convert(metalView.cellRect(row: 0, column: 0), to: nil)
     #expect(!firstCell.isEmpty && safe.contains(firstCell))
+}
 
+/// A SwiftUI window can lay a reopened terminal out under its toolbar before the safe area settles. AppKit insets a
+/// scroll view there, but the history takes no inset, so the terminal stays at the latest.
+@MainActor @Test func macToolbarLeavesTheHistoryAtTheLatest() throws {
+    _ = NSApplication.shared
+    let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: 480, height: 360),
+                          styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+                          backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.toolbar = NSToolbar(identifier: "Shell")
+    window.toolbarStyle = .unified
+    let host = NSView()
+    window.contentView = host
+    window.orderFront(nil)
+    defer { window.close() }
+    let safe = host.convert(window.contentLayoutRect, from: nil)
+    try #require(safe.height < host.bounds.height)
+    let view = TerminalMetalView(frame: safe)
+    host.addSubview(view)
+    host.layoutSubtreeIfNeeded()
+    var terminal = Terminal(size: try #require(view.gridSize))
+    _ = terminal.write((1...60).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
+    view.display(terminal)
+    try #require(view.viewport.historyCount > 0 && view.viewport.isAtLatest)
+
+    for frame in [host.bounds, safe] {
+        view.frame = frame
+        host.layoutSubtreeIfNeeded()
+        #expect(view.viewport.isAtLatest, "\(frame)")
+    }
+    let latest = try #require(view.subviews.lazy.flatMap(\.subviews).compactMap { $0 as? MacLatestControl }.first)
+    #expect(latest.isHidden)
 }
 #endif
