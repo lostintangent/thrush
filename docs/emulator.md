@@ -1,11 +1,11 @@
 # Emulator design
 
-A terminal turns a program's stdout into an app a person can use, much as a browser engine turns what a server sends into a page. The screen is the terminal's DOM, a grid of styled cells rather than a tree, and control functions are the calls a program makes to change it, such as moving the cursor, erasing a line or scrolling a region. The terminal performs them as they arrive and sends the person's keys and clicks back to the program as bytes.
+A terminal turns a program's stdout into an app for the user, much like a browser turns what a server sends into a page. The screen is the terminal's DOM, a grid of styled cells rather than a tree, and control functions are the calls a program makes to change it, such as moving the cursor, erasing a line or scrolling a region. The terminal performs them as they arrive and sends the user's keys and clicks back to the program as bytes (stdin).
 
-ThrushCore is that engine with no window, in three parts.
+ThrushCore is a terminal emulator with no window, in three parts.
 
 - **The terminal** is a headless state machine. A program writes bytes, the terminal's parser splits them into text and control functions, and each one updates the terminal's state and its screen.
-- **A person** uses the terminal through two pieces built on it. Input turns their keys, pastes and clicks into the bytes the program expects, and the viewport is their window onto the screen, with the scroll and selection that are theirs alone.
+- **A user** reaches the terminal through two pieces built on it. Input turns their keys, pastes and clicks into the bytes the program expects, and the viewport is their window onto the screen, with the scroll and selection that are theirs alone.
 - **Replay** lets a client attach to a terminal that's already running, by writing the bytes that bring a blank terminal to the same state.
 
 A program's output changes the terminal, and so does the app when it resizes it, sets its theme or tells it about focus. Input, the viewport and replay only read it. ThrushCore knows nothing of sockets, native views or drawing, so the same core runs in a Mac app, an iPhone app, a browser and a server.
@@ -13,7 +13,7 @@ A program's output changes the terminal, and so does the app when it resizes it,
 ```
 ┌─────────────────────────────┬──────────────┐
 │     Input and viewport      │    Replay    │   built on the terminal
-│    for a person using it    │ for a client │
+│         for a user          │ for a client │
 ├─────────────────────────────┴──────────────┤
 │                  Terminal                  │   changed by a program's
 │    Parser → control functions → Screen     │   output and by the app
@@ -118,13 +118,13 @@ ESC [ 3 2 m ~ / s r c ESC [ 0 m ␠ $ ␠
 
 Had the chunk ended with `ESC [ 6 n`, a cursor position request, `perform` would append `ESC [ 1 ; 9 R` to the reply that `write` returns.
 
-## A person at the terminal
+## A user at the terminal
 
-A person types into the terminal and reads from it, and neither changes it directly. Input sends bytes to the program, which answers with output like any other. The viewport keeps what belongs to the reader alone, such as where they've scrolled and what they've selected, and the program never sees it.
+A user types into the terminal and reads from it, and neither changes it directly. Input sends bytes to the program, which answers with output like any other. The viewport keeps what belongs to the user alone, such as where they've scrolled and what they've selected, and the program never sees it.
 
 ### Input
 
-`Terminal.encode` turns what a person does into the bytes the program expects, reading the modes its output set. A `Terminal.Input` is text, a paste, a key with modifiers, a pointer event, or a change of focus or appearance.
+`Terminal.encode` turns what a user does into the bytes the program expects, reading the modes its output set. A `Terminal.Input` is text, a paste, a key with modifiers, a pointer event, or a change of focus or appearance.
 
 - **Keys** go through one table that maps each key to its sequence, with one rule for modifiers. Up sends `ESC [ A`, or `ESC O A` once the program turns on application cursor keys. Option is Meta on a character key, so Option-B sends `ESC b`, and text that Option composes arrives as text. A program that pushes kitty keyboard flags hears the chords legacy encoding can't tell apart, as [choices beyond the reference](#choices-beyond-the-reference) describes.
 - **Pastes** turn line endings into carriage returns, and are wrapped in markers when the program asks for bracketed paste, so a shell can tell a paste from typing.
@@ -134,9 +134,9 @@ A person types into the terminal and reads from it, and neither changes it direc
 
 ### The viewport
 
-The viewport turns the screen into what a person sees, and keeps their own state over it: where they've scrolled in history, what they've selected and the press in progress. [Viewport/](../Sources/ThrushCore/Viewport) holds what every renderer shares, so every platform scrolls, selects, opens links and draws the same way. It reads the terminal only through a `Terminal.Snapshot`, and each file explains its own rules.
+The viewport turns the screen into what a user sees, and keeps their own state over it: where they've scrolled in history, what they've selected and the press in progress. [Viewport/](../Sources/ThrushCore/Viewport) holds what every renderer shares, so every platform scrolls, selects, opens links and draws the same way. It reads the terminal only through a `Terminal.Snapshot`, and each file explains its own rules.
 
-- **Scrolling.** `Viewport` decides which rows show and keeps the reader's place. At the latest output it follows what arrives, and away from it the reader's place holds through output, a resize or a replay. [Scrolling](design/scrolling.md) explains the model.
+- **Scrolling.** `Viewport` decides which rows show and keeps the user's place. At the latest output it follows what arrives, and away from it the user's place holds through output, a resize or a replay. [Scrolling](design/scrolling.md) explains the model.
 - **Pointer and selection.** [Viewport+Pointer.swift](../Sources/ThrushCore/Viewport/Viewport+Pointer.swift) decides what a press does: report it to a program that tracks the pointer, select by character, word or line, open a link, or ask for a menu. A `Selection` counts its cells from the oldest row in history, so it stays on its text as history grows.
 - **Links.** A program marks links with OSC 8, and `LinkFinder` finds `http` and `https` URLs a program prints as plain text. Where a link goes comes from its URI alone, as [Link+Destination.swift](../Sources/ThrushCore/Viewport/Link+Destination.swift) explains: a web page that opens at once, an app link that shows where it goes first, a file path to copy, or a link that only copies.
 - **Reading.** [Snapshot+Lines.swift](../Sources/ThrushCore/Viewport/Snapshot+Lines.swift) says which rows make one line across wraps. Copying, [find](design/find.md) and [AccessibleText.swift](../Sources/ThrushCore/Viewport/AccessibleText.swift), the one text VoiceOver reads, all read lines that way.
@@ -147,7 +147,7 @@ The viewport turns the screen into what a person sees, and keeps their own state
 
 When a client attaches to a shell that's already running, or reattaches after losing its connection, it needs the terminal as it is now. The server keeps a terminal for each shell, and `Terminal.replay()` writes the bytes that bring a blank terminal of the same size to that state. The client reads them through its own parser like any output.
 
-A replay isn't the bytes the program wrote. Those could run to gigabytes, most of them long since redrawn or scrolled away. A replay writes the outcome instead: the title, working directory, progress and colors, the normal screen's rows as text, with this shell's history first so it scrolls into place, the alternate screen when a program is on it, and the cursor, modes and keyboard flags. A progress bar the program redrew a thousand times replays as its last frame, and Vim's screen replays as the cells it shows rather than the edits that drew them. So a replay is lossless in what a person sees and in what the program's next bytes do, but not byte for byte.
+A replay isn't the bytes the program wrote. Those could run to gigabytes, most of them long since redrawn or scrolled away. A replay writes the outcome instead: the title, working directory, progress and colors, the normal screen's rows as text, with this shell's history first so it scrolls into place, the alternate screen when a program is on it, and the cursor, modes and keyboard flags. A progress bar the program redrew a thousand times replays as its last frame, and Vim's screen replays as the cells it shows rather than the edits that drew them. So a replay is lossless in what a user sees and in what the program's next bytes do, but not byte for byte.
 
 That sets a rule for the terminal: it keeps nothing a replay can't restore, so a client that attaches later sees what a live one sees. Where the reference keeps more, Thrush lets it go. The conformance harness holds the rule after every write and resize of every case, resuming a terminal from the replay and requiring it to match the live one, as [its replay check](../Tests/Fixtures/reference/conformance/README.md#replays) describes.
 
@@ -203,7 +203,7 @@ Where a workflow needs something the reference doesn't do, Thrush does what the 
 
 - **A theme change never undoes the program.** The colors a program sets last until it restores them, where the reference discards them when its theme changes. The server that replays a session never sees the app's theme, so keeping them is how a theme change and the next resume show the same colors. [Colors a program sets](design/README.md#colors-a-program-sets)
 - **A program can follow the app between dark and light.** A program that sets mode 2031 hears `CSI ? 997 ; 1 n` when the app's theme turns dark and `CSI ? 997 ; 2 n` when it turns light, and DECDSR 996 asks for the current one, as Contour's [color palette update notifications](https://github.com/contour-terminal/contour/blob/master/docs/vt-extensions/color-palette-update-notifications.md) define. The theme's background decides, dark when white text contrasts with it more than black does, and colors the program set never count. Where the spec is silent, Thrush does what [Ghostty](https://github.com/ghostty-org/ghostty/blob/69023b81/src/terminal/Terminal.zig) does: setting the mode sends nothing, DECRQM reports it, DECSTR keeps it and RIS clears it. A headless terminal has no theme, so it leaves DECDSR 996 unanswered.
-- **A program can copy to the device's pasteboard.** OSC 52 copies text, so a yank in Neovim, Helix or tmux reaches the device in a person's hands, even when the shell runs on another machine. Every selection a program names copies to the one pasteboard. A read with `?` goes unanswered, so a program can't see what a person copied elsewhere, and a copy is capped near 7.5 MB. XTGETTCAP answers only Ms, the capability that says how to copy, so a program that asks first, as Neovim does, learns it may. Every other name goes unanswered, so no reply carries a program's text back to the shell.
+- **A program can copy to the device's pasteboard.** OSC 52 copies text, so a yank in Neovim, Helix or tmux reaches the device in the user's hands, even when the shell runs on another machine. Every selection a program names copies to the one pasteboard. A read with `?` goes unanswered, so a program can't see what the user copied elsewhere, and a copy is capped near 7.5 MB. XTGETTCAP answers only Ms, the capability that says how to copy, so a program that asks first, as Neovim does, learns it may. Every other name goes unanswered, so no reply carries a program's text back to the shell.
 - **A program can tell Shift-Enter from Enter.** Legacy encoding sends both as a carriage return, so Claude Code and Codex ask for the [kitty keyboard protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/), which Thrush supports with flags 1 and 4. Flag 1 reports Escape and every chord legacy encoding can't tell apart as `CSI code ; modifiers u`, so Shift-Enter sends `CSI 13 ; 2 u`. Flag 4 adds the shifted key, so Control-Shift-A sends `CSI 97 : 65 ; 6 u`. Other keys keep their usual bytes, except that the cursor keys ignore application mode. Each screen keeps its own stack of up to eight pushes, which a replay hands on whole, and `CSI ? u` reports the flags Thrush applies. DECSTR and RIS empty both stacks, so a program that resets the terminal as it exits leaves keys reported the usual way.
 
 ## Where the speed lives
