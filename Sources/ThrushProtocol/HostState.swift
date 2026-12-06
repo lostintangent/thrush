@@ -93,7 +93,7 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
                 if let old = shells[i].attachment { perform(.close(old, code: 4000)) }
                 shells[i].attachment = a
                 perform(.resize(id, size))
-                restore(i, perform)
+                restore(i, a, perform)
             } else {
                 if shells.count >= limit {
                     var idlest: Int?
@@ -128,7 +128,7 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
             shells[i].timer = clock
             perform(.schedule(shells[i].id, timer: clock, milliseconds: idleTimeout))
         case .drained(let a):
-            if let i = owner(a), shells[i].behind { restore(i, perform) }
+            if let i = owner(a), shells[i].behind { restore(i, a, perform) }
         case .output(let id, let queued):
             guard let i = index(of: id) else { return }
             if let a = shells[i].attachment, !shells[i].behind, queued < Self.backlog {
@@ -163,9 +163,8 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
 
     private func owner(_ a: Int) -> Int? { shells.firstIndex { $0.attachment == a } }
 
-    /// Catches the shell's socket up with a resumed ready and a replay.
-    private mutating func restore(_ i: Int, _ perform: (Action) -> Void) {
-        guard let a = shells[i].attachment else { return }
+    /// Catches up `a`, the shell's socket, with a resumed ready and a replay.
+    private mutating func restore(_ i: Int, _ a: Int, _ perform: (Action) -> Void) {
         shells[i].behind = false
         perform(.ready(a, resumed: true))
         perform(.replay(a, shells[i].id))
