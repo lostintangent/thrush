@@ -510,11 +510,8 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     override func mouseDown(with event: NSEvent) {
         cancelDisplacedClick()
-        let point = convert(event.locationInWindow, from: nil)
-        let outcome = pointer(at: point) {
-            $0.press(.left, clicks: event.clickCount, modifiers: Self.modifiers(event.modifierFlags),
-                     linkModifier: event.modifierFlags.contains(.command), at: metalView.pixel(point))
-        }
+        let outcome = press(.left, event)
+        showLinkCursor(metalView.engagedLink != nil)
         // ⌘ can't reach the program, so a ⌘-click on a link is always the reader's, and leaves focus where it is.
         if case .none = outcome, metalView.engagedLink?.pressed == true { return }
         if metalView.onDisplacedTap != nil { displacedClick = event.timestamp }
@@ -527,19 +524,15 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     override func mouseDragged(with event: NSEvent) {
         cancelDisplacedClick()
-        let point = convert(event.locationInWindow, from: nil)
-        let outcome = pointer(at: point) {
-            $0.drag(.left, modifiers: Self.modifiers(event.modifierFlags), at: metalView.pixel(point))
-        }
+        let outcome = drag(.left, event)
+        showLinkCursor(metalView.engagedLink != nil)
         if case .select = outcome { selectionDidChange() }
     }
 
     override func mouseUp(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        let outcome = pointer(at: visibleRect.contains(point) ? point : nil) {
-            $0.release(.left, modifiers: Self.modifiers(event.modifierFlags),
-                       linkModifier: event.modifierFlags.contains(.command), at: metalView.pixel(point))
-        }
+        let outcome = release(.left, event)
+        showLinkCursor(at: visibleRect.contains(point) ? point : nil)
         switch outcome {
         case .open(let number, let link):
             activate((number, link), at: point)
@@ -635,31 +628,27 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         }
     }
 
-    private func drag(_ button: Terminal.Input.Pointer.Button, _ event: NSEvent) {
+    @discardableResult
+    private func drag(_ button: Terminal.Input.Pointer.Button, _ event: NSEvent) -> Viewport.PointerOutcome {
         let point = convert(event.locationInWindow, from: nil)
-        metalView.pointer { $0.drag(button, modifiers: Self.modifiers(event.modifierFlags), at: metalView.pixel(point)) }
+        return metalView.pointer {
+            $0.drag(button, modifiers: Self.modifiers(event.modifierFlags), at: metalView.pixel(point))
+        }
     }
 
-    private func release(_ button: Terminal.Input.Pointer.Button, _ event: NSEvent) {
+    @discardableResult
+    private func release(_ button: Terminal.Input.Pointer.Button, _ event: NSEvent) -> Viewport.PointerOutcome {
         let point = convert(event.locationInWindow, from: nil)
-        metalView.pointer {
+        return metalView.pointer {
             $0.release(button, modifiers: Self.modifiers(event.modifierFlags),
                        linkModifier: event.modifierFlags.contains(.command), at: metalView.pixel(point))
         }
     }
 
-    /// Hands a pointer event to the viewport, and shows the pointing hand while a link under `point` is engaged.
-    @discardableResult
-    private func pointer(at point: CGPoint?,
-                         _ event: (inout Viewport) -> Viewport.PointerOutcome) -> Viewport.PointerOutcome {
-        let outcome = metalView.pointer(event)
-        if point != nil {
-            showLinkCursor(metalView.engagedLink != nil)
-        } else {
-            // Off the view, the cursor is another view's.
-            showingLinkCursor = false
-        }
-        return outcome
+    /// Shows the pointing hand while a link under `point` is engaged. Off the view, the cursor is another view's.
+    private func showLinkCursor(at point: CGPoint?) {
+        guard point != nil else { return showingLinkCursor = false }
+        showLinkCursor(metalView.engagedLink != nil)
     }
 
     private func showLinkCursor(_ show: Bool) {
@@ -681,10 +670,8 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// until the button comes up, pressed only while the pointer is over it, like a button.
     private func updateLink(at point: CGPoint?, flags: NSEvent.ModifierFlags) {
         let pixel = point.map(metalView.pixel)
-        pointer(at: point) {
-            $0.engageLink(at: pixel, linkModifier: flags.contains(.command))
-            return .none
-        }
+        metalView.updateViewport { $0.engageLink(at: pixel, linkModifier: flags.contains(.command)) }
+        showLinkCursor(at: point)
     }
 
     /// Pressing ⌘ engages the link under a resting pointer, even while another view has focus.
