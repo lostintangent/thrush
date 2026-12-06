@@ -173,8 +173,10 @@ extension Integration {
         let ended = ContinuousClock.now + .seconds(5)
         while kill(pid, 0) == 0, ContinuousClock.now < ended { try await Task.sleep(for: .milliseconds(10)) }
         guard kill(pid, 0) != 0 else { throw Failure("The shell with no ID outlived its socket") }
+        let attempts = await session.actor.socketAttempts
         await session.close()
         try await expectEqual(session.actor.status, .closed, "The session once it closes")
+        try await expectEqual(session.actor.socketAttempts, attempts, "Sockets opened to close a shell that ended")
     }
 
     /// Rotates a program that paints only when asked, leaving its latest frame unread at each resize.

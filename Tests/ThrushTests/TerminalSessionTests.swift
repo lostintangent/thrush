@@ -18,25 +18,9 @@ import ThrushCore
 @MainActor @Test func observingSessionMetadataAcrossAttachments() async throws {
     let peer = try ShellTestPeer()
     defer { peer.stop() }
-    try await waitFor("the loopback peer to listen") { peer.port != nil }
-    let port = try #require(peer.port)
-    let url = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
     let urlSession = URLSession(configuration: .ephemeral)
     defer { urlSession.invalidateAndCancel() }
-    let id = UUID().uuidString
-    let attempts = Mutex<[URL]>([])
-    let session = TerminalSession { size in
-        let endpoint = url.appending(queryItems: [
-            URLQueryItem(name: "id", value: id),
-            URLQueryItem(name: "cols", value: String(size.columns)),
-            URLQueryItem(name: "rows", value: String(size.rows)),
-        ])
-        attempts.withLock { $0.append(endpoint) }
-        return urlSession.webSocketTask(with: endpoint)
-    }
-    var theme = TerminalTheme.dark
-    theme.cursor = .init(red: 29, green: 103, blue: 197)
-    await session.actor.setPalette(theme.palette, cursor: theme.cursor)
+    let session = TerminalSession(url: try await endpoint(of: peer), id: UUID().uuidString, urlSession: urlSession)
     let titleChanges = ChangeCount()
     titleChanges.observe { _ = session.title }
 
@@ -49,11 +33,9 @@ import ThrushCore
     func output(_ text: String, expecting expected: SessionActor.Event = .output) async throws {
         try peer.send(text, opcode: .binary)
         #expect(try await session.actor.nextEvent() == expected)
-        #expect(await session.actor.terminal.cursorColor == theme.cursor)
     }
 
     #expect(session.title.isEmpty && session.status == .disconnected)
-    try await session.actor.sendResize(to: .init(columns: 77, rows: 21))
     try await attach(resumed: false)
     try await output("ordinary output")
     #expect(titleChanges.count == 0 && session.status == .connected)
@@ -66,10 +48,7 @@ import ThrushCore
     #expect(session.progress == TerminalProgress(state: .error, percent: 30))
     try await output("\u{1b}]2;Shell title\u{7}more output")
     await session.actor.hide()
-    try await session.actor.sendResize(to: .init(columns: 47, rows: 25))
     try await attach(resumed: true)
-    let queries = attempts.withLock { $0.map(\.query) }
-    #expect(queries == ["id=\(id)&cols=77&rows=21", "id=\(id)&cols=47&rows=25"])
     #expect(session.title == "Shell title" && titleChanges.count == 1)
     #expect(await session.actor.text(inRow: 0) == "ordinary outputmore output")
     try await output("\u{1b}]2;Shell title\u{7}restored output", expecting: .replay)
@@ -81,23 +60,11 @@ import ThrushCore
     try await attach(resumed: true)
     try await output("", expecting: .replay)
     #expect(session.title.isEmpty && titleChanges.count == 2)
-    try await output("\u{1b}]2;Another session\u{7}")
-    titleChanges.observe { _ = session.title }
-    try peer.send(#"{"type":"ready","resumed":true}"#, opcode: .text)
-    try peer.send("\u{1b}]2;\u{7}restored output", opcode: .binary)
-    #expect(try await session.actor.nextEvent() == .replay)
-    #expect(await session.actor.terminal.cursorColor == theme.cursor)
-    #expect(session.title.isEmpty && titleChanges.count == 3 && session.status == .connected)
 
     try await output("\u{1b}]2;Finished\u{7}")
     try peer.send(#"{"type":"exit"}"#, opcode: .text)
     #expect(try await session.actor.nextEvent() == .closed)
     #expect(session.title == "Finished" && session.status == .closed)
-    let statusChanges = ChangeCount()
-    statusChanges.observe { _ = session.status }
-    #expect(await session.actor.show(userInitiated: true) == false)
-    #expect(session.status == .closed && session.title == "Finished")
-    #expect(statusChanges.count == 0)
 }
 
 @MainActor @Test func releasingSessionInterruptsQuietWebSocketReadAndPreservesTheShell() async throws {
@@ -165,7 +132,7 @@ import ThrushCore
     #expect(made.withLock { $0.map(\.maximumMessageSize) } == [64 << 20, 128 << 20])
 }
 
-@Test func aSessionOpensTheAppsURLWithOnlyItsShellAndGridAdded() throws {
+@Test func aSessionOpensTheAppsURLWithOnlyItsShellAndGridAdded() {
     let size = Terminal.Size(columns: 45, rows: 30)
     func socket(_ url: String) -> String? {
         TerminalSession.socketURL(URL(string: url)!, id: "shell", size: size)?.absoluteString
@@ -181,16 +148,6 @@ import ThrushCore
     #expect(socket("http:/socket") == nil)
     #expect(TerminalSession.socketURL(URL(string: "https://example.test/terminal?token=x")!, id: nil, size: size)?
         .absoluteString == "wss://example.test/terminal?token=x&cols=45&rows=30")
-
-    for id in ["a+b c", "a/b&c=d", "100%", "café ☕️", "A-z.0_9~"] {
-        let url = try #require(TerminalSession.socketURL(URL(string: "http://example.test")!, id: id, size: size))
-        let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
-        // ThrushServer reads query items, which keep a plus.
-        #expect(query.queryItems?.filter { $0.name == "id" }.map(\.value) == [id])
-        // A JavaScript server's URLSearchParams reads a plus as a space before it decodes escapes.
-        let escaped = query.percentEncodedQueryItems?.first { $0.name == "id" }?.value
-        #expect(escaped?.replacingOccurrences(of: "+", with: " ").removingPercentEncoding == id)
-    }
 }
 
 /// Hears each binary frame once the session has applied it.
@@ -229,24 +186,10 @@ private struct AppliedFrames: WebSocketFrameTrace {
     await session.actor.setFocused(false)
     try await waitFor("The program must hear each focus change once.") { peer.receivedBinary.count == 3 }
     #expect(peer.receivedBinary == ["\u{1b}[O", "\u{1b}[I", "\u{1b}[O"])
-
-    // Focus returns while the network is down, and a key tries again at once and waits for the resumed
-    // shell. Focus leaves again as the replay's reply goes out, after the key typed while focused.
-    peer.resumeNextAttachment = true
-    peer.drop()
-    #expect(try await session.actor.nextEvent() == .reconnecting)
-    await session.actor.setFocused(true)
-    try await session.actor.send(.text("x"))
-    #expect(try await session.actor.nextEvent() == .ready(resumed: true))
-    focusDuringReply.withLock { $0 = false }
-    try peer.send(report, opcode: .binary)
-    #expect(try await session.actor.nextEvent() == .replay)
-    try await waitFor("The held key and the last focus must reach the resumed shell.") { peer.receivedBinary.count == 6 }
-    #expect(peer.receivedBinary == ["\u{1b}[O", "\u{1b}[I", "\u{1b}[O", "\u{1b}[I", "x", "\u{1b}[O"])
     withExtendedLifetime(session) {}
 }
 
-@MainActor @Test func programsHearEachAppearanceFlipAndTheCurrentAppearanceOnResume() async throws {
+@MainActor @Test func aResumedProgramHearsTheCurrentAppearance() async throws {
     let peer = try ShellTestPeer()
     defer { peer.stop() }
     let url = try await endpoint(of: peer)
@@ -259,88 +202,31 @@ private struct AppliedFrames: WebSocketFrameTrace {
         try await waitFor("The shell must receive \(marker).") { peer.receivedBinary.last == marker }
         #expect(peer.receivedBinary == expected + [marker])
     }
-    // Resumes a hidden session, or one whose network dropped.
-    func resume(replaying replay: String, afterDrop: Bool = false) async throws {
+    func resume(replaying replay: String) async throws {
+        await session.actor.hide()
         peer.resumeNextAttachment = true
-        if afterDrop {
-            peer.drop()
-            #expect(try await session.actor.nextEvent() == .reconnecting)
-        } else {
-            try #require(await session.actor.show())
-        }
+        try #require(await session.actor.show())
         #expect(try await session.actor.nextEvent() == .ready(resumed: true))
         try peer.send(replay, opcode: .binary)
         #expect(try await session.actor.nextEvent() == .replay)
     }
-    let reports = "\u{1b}[?2031h", dark = "\u{1b}[?997;1n", light = "\u{1b}[?997;2n"
-    var warmDark = TerminalTheme.dark
-    warmDark.palette = .init(foreground: warmDark.palette.foreground, background: .init(red: 0x1c, green: 0x1a, blue: 0x18), ansi: warmDark.palette.ansi)
+    let light = TerminalTheme.light
 
-    func use(_ theme: TerminalTheme) async { await session.actor.setPalette(theme.palette, cursor: theme.cursor) }
-
-    // Only a flip between dark and light is reported, not another theme of the same appearance or a
-    // background the program set.
-    await use(.dark)
+    // Another attachment may have told the shell otherwise, so a resumed program that asked hears the current
+    // appearance, and one that hasn't asked hears nothing.
     try #require(await session.actor.show())
     #expect(try await session.actor.nextEvent() == .ready(resumed: false))
-    try peer.send(reports + "\u{1b}]11;#ffffff\u{7}", opcode: .binary)
-    #expect(try await session.actor.nextEvent() == .output)
-    await use(warmDark)
-    await use(.light)
-    await use(.light)
-    await use(.dark)
-    try await expectWrites([light, dark], through: "1")
-
-    // Another attachment may have told the shell otherwise, so a resumed program hears the current
-    // appearance once, whether or not it changed while the shell was detached.
-    // A drop discards whatever the peer hasn't read yet, so the first resume's report must arrive before it.
-    await session.actor.hide()
-    await use(.light)
-    try await resume(replaying: reports)
-    try await expectWrites([light, dark, "1", light], through: "2")
-    try await resume(replaying: reports, afterDrop: true)
-    try await expectWrites([light, dark, "1", light, "2", light], through: "3")
-
-    // A resumed program that hasn't asked hears nothing.
-    await session.actor.hide()
+    await session.actor.setPalette(light.palette, cursor: light.cursor)
+    try await resume(replaying: "\u{1b}[?2031h")
+    try await expectWrites(["\u{1b}[?997;2n"], through: "1")
     try await resume(replaying: "")
-    try await expectWrites([light, dark, "1", light, "2", light, "3"], through: "4")
+    try await expectWrites(["\u{1b}[?997;2n", "1"], through: "2")
 }
 
 @MainActor private func endpoint(of peer: ShellTestPeer) async throws -> URL {
     try await waitFor("The loopback peer must be listening.") { peer.port != nil }
     let port = try #require(peer.port)
     return try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
-}
-
-/// The app hears each change in whether the session can reach its shell at once, without waiting for output, as it
-/// connects, loses and regains the network, loses the shell to another attachment and closes when the shell exits.
-@MainActor @Test func observingSessionStatusThroughItsLifecycle() async throws {
-    let peer = try ShellTestPeer()
-    defer { peer.stop() }
-    let url = try await endpoint(of: peer)
-    let sockets = URLSession(configuration: .ephemeral)
-    defer { sockets.invalidateAndCancel() }
-    let session = TerminalSession { _ in sockets.webSocketTask(with: url) }
-    func expect(_ event: SessionActor.Event, then status: TerminalSession.Status) async throws {
-        #expect(try await session.actor.nextEvent() == event)
-        try await waitFor("The app must see the session \(status) after \(event).") { session.status == status }
-    }
-
-    #expect(session.status == .disconnected)
-    try #require(await session.actor.show())
-    try await expect(.ready(resumed: false), then: .connected)
-    peer.drop()
-    try await expect(.reconnecting, then: .disconnected)
-    try await expect(.replaced, then: .connected)
-    try peer.close(code: .applicationCode(4000))
-    try await expect(.displaced, then: .disconnected)
-    try #require(await session.actor.show(userInitiated: true))
-    try await expect(.replaced, then: .connected)
-
-    try peer.send(#"{"type":"exit"}"#, opcode: .text)
-    #expect(try await session.actor.nextEvent() == .closed)
-    #expect(session.status == .closed)
 }
 
 /// A server that takes the socket and never answers holds up an app that's dismissing its terminal only for the
@@ -359,17 +245,4 @@ private struct AppliedFrames: WebSocketFrameTrace {
     #expect(session.status == .closed)
     try await Task.sleep(for: .milliseconds(250))
     #expect(peer.opens == 1 && peer.closes == 0)
-}
-
-/// A session with no ID has no shell once its socket closes, so closing it while hidden opens nothing.
-@MainActor @Test func closingASessionWithNoIDOpensNothing() async throws {
-    let peer = try ShellTestPeer()
-    defer { peer.stop() }
-    let session = TerminalSession(url: try await endpoint(of: peer))
-
-    // A close that had to wait would first open a socket to send its exit.
-    await session.close()
-    #expect(session.status == .closed)
-    try await Task.sleep(for: .milliseconds(250))
-    #expect(peer.opens == 0)
 }

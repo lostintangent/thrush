@@ -298,7 +298,8 @@ private func assertContinuation(_ size: Terminal.Size, prefix: [UInt8], resizedT
 @Test func focusAndThemeReportOnlyChanges() {
     let e = "\u{1b}"
     var terminal = Terminal(size: .init(columns: 4, rows: 2))
-    _ = terminal.write(Array((e + "[?1004h" + e + "[?2031h").utf8))
+    // The app's theme decides the appearance, whatever background the program set.
+    _ = terminal.write(Array((e + "[?1004h" + e + "[?2031h" + e + "]11;#ffffff\u{7}").utf8))
     func sent(_ report: Terminal.Input?) -> String {
         report.map { String(decoding: terminal.encode($0), as: UTF8.self) } ?? "nothing"
     }
