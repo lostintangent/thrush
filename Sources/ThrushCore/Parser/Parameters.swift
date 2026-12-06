@@ -108,7 +108,6 @@ struct Parameters: Sendable, CustomStringConvertible {
         var keptZero = false
         // A subparameter past the limit keeps its colon, so digits that follow still land in it.
         var keepsDigits = true
-        var markedPastLimit = false
         func keep(_ byte: UInt8) {
             storage[kept] = byte
             kept += 1
@@ -121,12 +120,11 @@ struct Parameters: Sendable, CustomStringConvertible {
                 // Everything after the semicolon that would start a 33rd parameter is ignored.
                 if parameters == Self.limit { break scan }
                 parameters += 1
-                (digits, keptZero, keepsDigits, markedPastLimit) = (0, false, true, false)
+                (digits, keptZero, keepsDigits) = (0, false, true)
             case Self.colon:
+                if keepsDigits { keep(byte) }
                 subparameters += 1
                 (digits, keptZero, keepsDigits) = (0, false, subparameters <= Self.limit)
-                if keepsDigits || !markedPastLimit { keep(byte) }
-                markedPastLimit = markedPastLimit || !keepsDigits
             default:
                 guard keepsDigits else { continue }
                 if digits == 0, byte == UInt8(ascii: "0") {
