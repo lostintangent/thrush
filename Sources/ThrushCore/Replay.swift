@@ -25,16 +25,16 @@ extension Terminal {
             writer.output += String(decoding: settings, as: UTF8.self)
         }
         // The client starts on the normal screen. Each screen's keyboard flags are pushed while it's active.
-        writer.push(modes.normalKeyboard)
-        if let normal = screen.normalWhileAlternate {
+        let normal = screen.normal
+        writer.push(normal.keyboard)
+        if screen.isAlternate {
             writer.draw(normal)
             writer.position(row: normal.row, column: normal.column, in: normal)
             writer.setStyle(.init())
             writer.output += "\u{1b}[?47h"
-            writer.push(modes.alternateKeyboard)
-        }
-        if !screen.isAlternate {
-            writer.saveInactiveAlternate(screen.alternateSaved, keyboard: modes.alternateKeyboard, size: size)
+            writer.push(screen.active.keyboard)
+        } else {
+            writer.saveInactiveAlternate(screen.inactive, size: size)
         }
         writer.draw(screen.active)
         let buffer = screen.active
@@ -90,14 +90,14 @@ extension Terminal {
             currentStyle.link = link
         }
 
-        mutating func saveInactiveAlternate(_ saved: SavedCursor, keyboard: KeyboardStack, size: Size) {
-            guard saved.row != 0 || saved.column != 0 || saved.pen != .init() || saved.characterSet != .ascii
-                    || keyboard.count > 0 || openLink != 0 else { return }
-            output += csi + "?47h" + csi + "\(min(saved.row, size.rows - 1) + 1);\(min(saved.column, size.columns - 1) + 1)H"
+        mutating func saveInactiveAlternate(_ alternate: Buffer, size: Size) {
+            let saved = alternate.saved
+            guard saved != .init() || alternate.keyboard.count > 0 || openLink != 0 else { return }
+            output += csi + "?47h" + csi + "\(saved.row + 1);\(min(saved.column, size.columns - 1) + 1)H"
             // The alternate screen is discarded on the way back, so a stand-in reaches the pending wrap.
             if saved.column >= size.columns { output += "x" }
             save(saved)
-            push(keyboard)
+            push(alternate.keyboard)
             output += csi + "?47l"
         }
 

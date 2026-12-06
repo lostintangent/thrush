@@ -19,6 +19,13 @@ extension Terminal.Buffer {
     }
 
     mutating func resize(to newSize: Terminal.Size, revision: inout UInt64) {
+        // A saved cursor stays on the screen, since a replay can only save it there. It's all an inactive
+        // alternate screen has to resize.
+        defer {
+            saved.row = min(saved.row, history.currentShellCount + newSize.rows - 1)
+            saved.column = min(saved.column, newSize.columns - 1)
+        }
+        guard !rows.isEmpty else { return }
         guard history.previousShellCount > 0 else {
             resizeCurrentShell(to: newSize, revision: &revision)
             return
@@ -72,7 +79,6 @@ extension Terminal.Buffer {
             saved.row = max(0, saved.row - trim)
         }
         column = min(column, newSize.columns - 1)
-        saved.column = min(saved.column, newSize.columns - 1)
         row = min(row, newSize.rows - 1)
 
         if oldSize.columns != newSize.columns {

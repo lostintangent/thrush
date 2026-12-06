@@ -133,6 +133,21 @@ private struct ReplayFailure: Error, CustomStringConvertible {
                        thenResizedTo: .init(columns: 40, rows: 3), suffix: Array("\r\t\t\tZ".utf8))
 }
 
+/// A saved cursor on a row a shorter screen drops moves onto its last row, on either screen and whichever one
+/// shows, as a resumed terminal's does. So the two restore it alike when they grow again.
+@Test func savedCursorsStayOnAShorterScreen() {
+    let e = "\u{1b}"
+    let cases = [
+        (e + "[?47h" + e + "[4;9H" + e + "7" + e + "[?47l", e + "[?47h" + e + "8Z"),
+        (e + "[?47h" + e + "[5;9H" + e + "7" + e + "[H", e + "8Z"),
+        (e + "[5;9H" + e + "7" + e + "[H", e + "8Z"),
+    ]
+    for (prefix, suffix) in cases {
+        assertContinuation(.init(columns: 10, rows: 6), prefix: Array(prefix.utf8), resizedTo: .init(columns: 6, rows: 3),
+                           thenResizedTo: .init(columns: 10, rows: 6), suffix: Array(suffix.utf8))
+    }
+}
+
 /// An erase or scroll can leave the cursor at the pending wrap over a blank, and DECSC and HTS can act
 /// there. A resumed terminal reaches the pending wrap without changing the row, so it continues alike.
 @Test func pendingWrapOverBlankSurvivesReplay() {

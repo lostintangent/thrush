@@ -108,7 +108,7 @@ extension Terminal {
     }
 
     func encodeKey(_ key: Input.Key, modifiers: Input.Modifiers) -> [UInt8] {
-        let disambiguate = keyboard.top.contains(.disambiguate)
+        let disambiguate = screen.keyboard.top.contains(.disambiguate)
         func scalar(_ byte: UInt8) -> [UInt8] { modifiers.contains(.alt) ? [0x1b, byte] : [byte] }
 
         // Unmodified, these keep their legacy bytes, so a shell left with flags by a program that
@@ -202,7 +202,7 @@ extension Terminal {
     /// platform knows its keyboard's layout, so the encoder lowers and shifts only ASCII letters and reports
     /// any other character as the platform gives it.
     private func keyReport(_ character: Character, modifiers: Input.Modifiers) -> [UInt8]? {
-        let flags = keyboard.top
+        let flags = screen.keyboard.top
         guard !flags.isEmpty, let scalar = Self.scalar(of: character) else { return nil }
         let isCapital = (0x41...0x5a).contains(scalar.value)
         let code = isCapital ? scalar.value | 0x20 : scalar.value

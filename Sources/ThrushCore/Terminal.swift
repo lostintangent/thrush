@@ -45,10 +45,6 @@ public struct Terminal: Sendable {
         var newLine = false
         /// Mode 2031 asks the app to report each change between a dark and a light theme.
         package var reportAppearance = false
-        /// The kitty keyboard flags programs pushed on the normal screen.
-        var normalKeyboard = KeyboardStack()
-        /// The alternate screen's keyboard flags, which last from one visit to the next.
-        var alternateKeyboard = KeyboardStack()
     }
 
     /// Whether the app's theme is dark or light. The raw value is the parameter of its report.
@@ -120,14 +116,6 @@ public struct Terminal: Sendable {
     // mark or the rest of an emoji sequence joins the last character, and REP repeats it. A sequence that
     // is incomplete or ignored keeps the run.
     private(set) var followsText = false
-
-    /// The active screen's kitty keyboard flags. Each screen keeps its own stack.
-    var keyboard: KeyboardStack {
-        get { screen.isAlternate ? modes.alternateKeyboard : modes.normalKeyboard }
-        set {
-            if screen.isAlternate { modes.alternateKeyboard = newValue } else { modes.normalKeyboard = newValue }
-        }
-    }
 
     /// Creates a terminal with a blank normal screen and the colors of the app's theme.
     package init(size: Size, palette: Palette = .default, cursorColor: RGB = .white) {
@@ -672,12 +660,12 @@ public struct Terminal: Sendable {
     /// and set change them.
     private mutating func performKeyboard(_ function: ControlFunction.CSI, in chunk: Span<UInt8>, reply: inout [UInt8]) {
         switch function {
-        case .queryKeyboardFlags: reply.append(contentsOf: Reply.keyboardFlags(keyboard.top.intersection(.applied)).utf8)
-        case .pushKeyboardFlags: keyboard.push(KeyboardFlags(parameter: parser.parameters.value(0, in: chunk)))
-        case .popKeyboardFlags: keyboard.pop(parser.parameters.value(0, in: chunk, default: 1))
+        case .queryKeyboardFlags: reply.append(contentsOf: Reply.keyboardFlags(screen.keyboard.top.intersection(.applied)).utf8)
+        case .pushKeyboardFlags: screen.keyboard.push(KeyboardFlags(parameter: parser.parameters.value(0, in: chunk)))
+        case .popKeyboardFlags: screen.keyboard.pop(parser.parameters.value(0, in: chunk, default: 1))
         default:
-            keyboard.update(KeyboardFlags(parameter: parser.parameters.value(0, in: chunk)),
-                            mode: parser.parameters.value(1, in: chunk, default: 1))
+            screen.keyboard.update(KeyboardFlags(parameter: parser.parameters.value(0, in: chunk)),
+                                   mode: parser.parameters.value(1, in: chunk, default: 1))
         }
     }
 
@@ -692,6 +680,7 @@ public struct Terminal: Sendable {
         modes.reportAppearance = kept.appearance
         screen.scrollRegion = 0...(size.rows - 1)
         screen.saved = SavedCursor()
+        screen.emptyKeyboards()
     }
 
     /// RIS also resets mouse reporting and starts both screens over, without history. It keeps the title, the

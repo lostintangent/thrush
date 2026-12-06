@@ -125,7 +125,7 @@ extension Terminal {
     }
 
     /// What DECSC and its equivalents save, and DECRC restores. Each buffer keeps its own.
-    struct SavedCursor: Sendable {
+    struct SavedCursor: Equatable, Sendable {
         var row = 0  // Absolute within this shell, including its own history.
         var column = 0
         var pen = Style()
@@ -182,11 +182,13 @@ extension Terminal {
         var tabs: TabStops
         var scrollRegion: ClosedRange<Int>
         let alternate: Bool
+        var keyboard = KeyboardStack()
 
-        init(size: Size, alternate: Bool = false, generation: UInt64 = 0, style: Style = .init()) {
+        init(size: Size, alternate: Bool = false, generation: UInt64 = 0, style: Style = .init(), rows: Int? = nil) {
             self.size = size
             self.alternate = alternate
-            rows = Array(repeating: Row(columns: size.columns, generation: generation, style: style), count: size.rows)
+            let blank = Row(columns: size.columns, generation: generation, style: style)
+            self.rows = Array(repeating: blank, count: rows ?? size.rows)
             tabs = TabStops(columns: size.columns)
             scrollRegion = 0...(size.rows - 1)
         }
@@ -271,9 +273,9 @@ extension Terminal {
     /// shift within rows and cells or rows are erased. Everything else is state the functions set and read.
     package struct Screen: Sendable {
         private(set) var active: Buffer
-        private(set) var normalWhileAlternate: Buffer?
-        // Each visit to the alternate screen starts a blank buffer, but a cursor saved there outlasts it.
-        private(set) var alternateSaved = SavedCursor()
+        /// The screen that isn't showing. While the normal screen shows, the alternate one has no rows, since each
+        /// visit starts it blank, but the cursor it saved and its keyboard flags last from one visit to the next.
+        private(set) var inactive: Buffer
         // Both buffers and every shell in history share one table, so a style's link means the same
         // wherever its row goes.
         private(set) var links = Links()
@@ -284,6 +286,7 @@ extension Terminal {
         var column: Int { active.column }
         var size: Size { active.size }
         var isAlternate: Bool { active.alternate }
+        var normal: Buffer { isAlternate ? inactive : active }
 
         /// The rows LF, IND and RI scroll at its margins, and that IL, DL, SU, SD and the column edits act on.
         var scrollRegion: ClosedRange<Int> {
@@ -294,6 +297,11 @@ extension Terminal {
         var tabs: TabStops {
             get { active.tabs }
             set { active.tabs = newValue }
+        }
+
+        var keyboard: KeyboardStack {
+            get { active.keyboard }
+            set { active.keyboard = newValue }
         }
 
         /// What DECSC saved, with its row on the screen. The buffer keeps the row within the shell's lines,
@@ -313,10 +321,10 @@ extension Terminal {
         init(size: Size, generation: UInt64 = 0) {
             revision = generation
             active = Buffer(size: size, generation: generation)
+            inactive = Buffer(size: size, alternate: true, rows: 0)
         }
 
         func startingShell(at size: Size, includingCurrentShell: Bool) -> Self {
-            let normal = normalWhileAlternate ?? active
             var previousShells = normal.history
             if includingCurrentShell {
                 // Keep blank lines within the transcript and omit unused space below it.
@@ -337,7 +345,7 @@ extension Terminal {
         func snapshot(generation: UInt64, modes: Modes, palette: Palette, programColors: ProgramColors) -> Snapshot {
             Snapshot(size: size, palette: palette, programColors: programColors, modes: modes,
                      rows: active.visible, history: active.history,
-                     normalHistoryCount: normalWhileAlternate?.history.count ?? active.history.count,
+                     normalHistoryCount: normal.history.count,
                      cursorRow: row, cursorColumn: column, cursorVisible: modes.cursorVisible,
                      cursorBlink: modes.cursorBlinkOverride, cursorShape: modes.cursorShape,
                      isAlternate: isAlternate, generation: generation, resets: resets, links: links.entries)
@@ -353,8 +361,7 @@ extension Terminal {
         private func linksInUse(pen: Style) -> Links.NumberSet {
             var used = Links.NumberSet(through: links.entries.count)
             used.insert(pen.link)
-            for buffer in [active, normalWhileAlternate] {
-                guard let buffer else { continue }
+            for buffer in [active, inactive] {
                 for row in buffer.history { row.insertLinks(into: &used) }
                 for row in buffer.rows { row.insertLinks(into: &used) }
             }
@@ -372,15 +379,14 @@ extension Terminal {
             let row = active.row
             let column = active.column
             if enabled {
-                normalWhileAlternate = active
                 revision &+= 1
-                active = Buffer(size: size, alternate: true, generation: revision, style: pen.eraseStyle)
-                active.saved = alternateSaved
-            } else if let normalWhileAlternate {
-                alternateSaved = active.saved
-                active = normalWhileAlternate
-                self.normalWhileAlternate = nil
+                var alternate = Buffer(size: size, alternate: true, generation: revision, style: pen.eraseStyle)
+                alternate.saved = inactive.saved
+                alternate.keyboard = inactive.keyboard
+                inactive = alternate
             }
+            swap(&active, &inactive)
+            if !enabled { inactive.rows = [] }
             active.row = row
             active.column = column
         }
@@ -388,12 +394,14 @@ extension Terminal {
         /// RIS starts over on a blank normal screen without history. The fresh rows' generation is newer
         /// than any drawn before.
         mutating func reset() {
-            resets &+= 1
-            revision &+= 1
-            active = Buffer(size: size, generation: revision)
-            normalWhileAlternate = nil
-            alternateSaved = SavedCursor()
-            links = Links()
+            let resets = resets &+ 1
+            self = Self(size: size, generation: revision &+ 1)
+            self.resets = resets
+        }
+
+        mutating func emptyKeyboards() {
+            active.keyboard = KeyboardStack()
+            inactive.keyboard = KeyboardStack()
         }
 
         // MARK: Print
@@ -614,7 +622,7 @@ extension Terminal {
         mutating func resize(to size: Size) {
             guard size != active.size else { return }
             active.resize(to: size, revision: &revision)
-            normalWhileAlternate?.resize(to: size, revision: &revision)
+            inactive.resize(to: size, revision: &revision)
         }
     }
 }
