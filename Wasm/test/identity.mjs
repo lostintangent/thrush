@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { core as base64 } from "../out/package/module.js";
+import { compile, input, output, start } from "../src/wasm.ts";
 
 // Checks that ThrushCore behaves and draws the same in WebAssembly as natively. NativeReplay links both modules'
 // exports and makes the same calls this check makes on thrush.wasm, the view's module, and on the module
@@ -47,20 +48,8 @@ const native = spawnSync(
 rmSync(directory, { recursive: true });
 if (native.status !== 0) throw new Error(`NativeReplay failed: ${native.error ?? native.stderr}`);
 
-const instantiate = async (bytes) => {
-    let exports;
-    const wasi = {
-        random_get(pointer, length) {
-            crypto.getRandomValues(new Uint8Array(exports.memory.buffer, pointer, length));
-            return 0;
-        },
-    };
-    exports = (await WebAssembly.instantiate(bytes, { wasi_snapshot_preview1: wasi })).instance.exports;
-    exports._initialize();
-    return exports;
-};
-const thrush = await instantiate(readFileSync(new URL("../out/package/thrush.wasm", import.meta.url)));
-const core = await instantiate(Buffer.from(base64, "base64"));
+const thrush = start(new WebAssembly.Module(readFileSync(new URL("../out/package/thrush.wasm", import.meta.url))));
+const core = start(compile(base64));
 
 let offset = 0;
 let steps = 0;
@@ -78,9 +67,7 @@ const next = () => {
 /** Compares the first `count` bytes or words of `module`'s output buffer with `expected`, and returns the words. */
 const check = (module, count, expected, words = false) => {
     const length = count * (words ? 4 : 1);
-    // The first call that names the output buffer makes it, which can grow the memory and replace its buffer.
-    const start = module.thrush_output();
-    const bytes = new Uint8Array(module.memory.buffer, start, length).slice();
+    const bytes = output(module, length);
     if (!expected.equals(bytes) && mismatches.at(-1) !== at) mismatches.push(at);
     return new Uint32Array(bytes.buffer, 0, length >> 2);
 };
@@ -94,16 +81,13 @@ const layout = (terminal, width, height) =>
     record(thrush.thrush_layout(terminal, width, height, 0, 2, ...padding, ...font), true);
 const setTheme = (terminal, dark) => {
     const count = thrush.thrush_default_theme(dark ? 1 : 0);
-    const colors = new Uint8Array(thrush.memory.buffer, thrush.thrush_output(), count * 4).slice();
-    // Making room can grow the memory, which replaces its buffer.
-    const input = thrush.thrush_input(count * 4);
-    new Uint8Array(thrush.memory.buffer, input, count * 4).set(colors);
+    input(thrush, output(thrush, count * 4));
     record(thrush.thrush_theme(terminal) >> 1);
 };
 const encoder = new TextEncoder();
 const store = (text) => {
     const bytes = encoder.encode(text);
-    new Uint8Array(thrush.memory.buffer, thrush.thrush_input(bytes.length), bytes.length).set(bytes);
+    input(thrush, bytes);
     return bytes.length;
 };
 // The clock the view draws by advances a tenth of a second with each drawing, so blinks and held synchronized
@@ -169,9 +153,7 @@ for (const capture of captures) {
                 [thrush, terminal],
                 [core, server],
             ]) {
-                // Making room can grow the memory, which replaces its buffer.
-                const input = module.thrush_input(bytes.length);
-                new Uint8Array(module.memory.buffer, input, bytes.length).set(bytes);
+                input(module, bytes);
                 check(module, module.thrush_write(handle, bytes.length), next());
             }
         }
