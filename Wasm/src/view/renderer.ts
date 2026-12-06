@@ -55,7 +55,7 @@ void main() {
     gl_Position = vec4(pixel / viewport.xy * vec2(2, -2) + vec2(-1, 1), 0, 1);
     uint c = paint.x;
     ink = (c & 0x80000000u) != 0u ? vec4((c >> 16) & 255u, (c >> 8) & 255u, c & 255u, 255u) / 255.0
-                                  : texelFetch(palette, ivec2(c, 0), 0);
+                                  : vec4(texelFetch(palette, ivec2(c, 0), 0).bgr, 1);
     if ((paint.z & 1u) != 0u) ink.a *= 0.70;
     if ((paint.z & 2u) != 0u) ink.a *= viewport.w;
     if ((paint.z & 4u) != 0u) ink.a *= 0.5;
@@ -150,7 +150,8 @@ export class Renderer {
     key = "";
     private fontNumbers: number[];
     private line = [0, 0, 0, 0];
-    private background = [0, 0, 0];
+    /** The theme's background, `0xrrggbb`. */
+    private background = 0;
     private style = { font: (_bold: boolean, _italic: boolean) => "", rowHeight: 0, baseline: 0, boxStroke: 0 };
     private readonly output: CanvasRenderingContext2D;
 
@@ -278,12 +279,9 @@ export class Renderer {
             opacity = floats[10]!;
         let at = 18;
         if (flags! & 1) {
-            const table = new Uint8Array(colors * 4);
-            for (let index = 0; index < colors; index++) {
-                const color = drawing[at + index]!;
-                table.set([color >>> 16, (color >>> 8) & 255, color & 255, 255], index * 4);
-            }
-            this.background = [table[257 * 4]!, table[257 * 4 + 1]!, table[257 * 4 + 2]!];
+            // Each color is a word, `0xrrggbb`, whose bytes the texture reads as blue, green and red.
+            const table = new Uint8Array(drawing.buffer, drawing.byteOffset + at * 4, colors * 4);
+            this.background = drawing[at + 257]!;
             gl.bindTexture(gl.TEXTURE_2D, gpu.palette);
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, colors, 1, gl.RGBA, gl.UNSIGNED_BYTE, table);
             at += colors;
@@ -327,8 +325,8 @@ export class Renderer {
         if (gl.canvas.height < height) gl.canvas.height = height;
         gl.viewport(0, 0, width, height);
         gl.disable(gl.SCISSOR_TEST);
-        const [red, green, blue] = this.background;
-        gl.clearColor(red! / 255, green! / 255, blue! / 255, 1);
+        const background = this.background;
+        gl.clearColor((background >>> 16) / 255, ((background >>> 8) & 255) / 255, (background & 255) / 255, 1);
         gl.clear(gl.COLOR_BUFFER_BIT);
         if (clipBottom! > clipTop!) {
             // GL counts the scissor's rows up from the bottom.
