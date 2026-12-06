@@ -215,17 +215,6 @@ def retry_after_host(what, error):
     retried(f"{what} (the host answered after {waited:.0f} s)", error)
 
 
-def retried_in(log):
-    """Names the retries a UI test runner made, which it logs on lines that begin with RETRY."""
-    if log.is_file():
-        for line in log.read_text(errors="replace").splitlines():
-            if line.startswith(RETRY):
-                retries.append(line.removeprefix(RETRY))
-                print(line, flush=True)
-        if checks:
-            save_checks()
-
-
 def save_checks(**fields):
     """Writes checks.json with the run's retries and any other fields, keeping the fields it already has."""
     saved = json.loads(checks.read_text()) if checks.is_file() else {}

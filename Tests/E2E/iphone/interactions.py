@@ -28,11 +28,7 @@ def run_runner(plan, device, result, log):
 
 def run_gestures(device, plan, result, out, attempt):
     """Runs the native gestures and returns whether every gesture passed."""
-    log = out / "ui-gestures.log"
-    try:
-        return attempt("native gestures", run_runner, plan, device, result, log)
-    finally:
-        harness.retried_in(log)
+    return attempt("native gestures", run_runner, plan, device, result, out / "ui-gestures.log")
 
 
 def collect(phone, device, endpoint, plan, out, work, attempt):

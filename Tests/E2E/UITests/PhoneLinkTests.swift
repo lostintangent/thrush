@@ -16,7 +16,7 @@ import XCTest
         // The test starts with Safari closed, so the system launches it for the link.
         safari.terminate()
         app.launchArguments = ["--endpoint", endpoint, "--test", "links", "--hide-keyboard", "--capture-state"]
-        launchApp()
+        app.launch()
         let guide = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'Security guide'")).firstMatch
         XCTAssertTrue(guide.waitForExistence(timeout: 15), app.debugDescription)
         try screenshot("links-dark-rest")
@@ -77,33 +77,6 @@ import XCTest
 
     private func screenshot(_ name: String) throws {
         save(XCUIScreen.main.screenshot().pngRepresentation, name: name, type: "public.png")
-    }
-
-    /// The simulator can fail to start or stop the app before any of Thrush runs. A launch it fails that way gets one
-    /// more try, which this logs on a line the runner names in checks.json. Any other launch failure fails the test.
-    private static let simulatorLaunchFailures = ["does not have a process ID", "Failed to terminate"]
-    private var launchFailure: String?
-    private var retryingLaunch = false
-
-    override func record(_ issue: XCTIssue) {
-        // A launch the simulator fails can record more issues on its way out, which belong to the same failure.
-        if retryingLaunch, launchFailure != nil
-            || Self.simulatorLaunchFailures.contains(where: issue.compactDescription.contains) {
-            launchFailure = launchFailure ?? issue.compactDescription
-            return
-        }
-        super.record(issue)
-    }
-
-    private func launchApp() {
-        launchFailure = nil
-        retryingLaunch = true
-        app.launch()
-        retryingLaunch = false
-        if let launchFailure {
-            print("Retrying after the simulator failed: launch: \(launchFailure)")
-            app.launch()
-        }
     }
 
     private func save(_ data: Data, name: String, type: String) {
