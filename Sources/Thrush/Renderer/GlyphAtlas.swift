@@ -35,7 +35,6 @@ final class GlyphAtlas {
     private(set) var page: any MTLTexture
     private var nextX = 0
     private var nextY = 0
-    private var shelfHeight = 0
     private var entries: [GlyphKey: GlyphTile] = [:]
     private let boxDrawing: BoxDrawing
     private var uploads: [Upload] = []
@@ -138,8 +137,7 @@ final class GlyphAtlas {
     private func place(_ pixels: [UInt8], width: Int, height: Int, isColor: Bool) throws -> GlyphTile {
         if nextX + width > dimension {
             nextX = 0
-            nextY += shelfHeight
-            shelfHeight = 0
+            nextY += height
         }
         if nextY + height > dimension {
             page = try Self.makePage(device: device, dimension: dimension)
@@ -147,14 +145,12 @@ final class GlyphAtlas {
             entries.removeAll(keepingCapacity: true)
             nextX = 0
             nextY = 0
-            shelfHeight = 0
         }
 
         let origin = MTLOrigin(x: nextX, y: nextY, z: 0)
         uploads.append(Upload(texture: page, origin: origin, width: width, height: height, pixels: pixels))
         let tile = GlyphTile(texture: page, origin: SIMD2(Float(nextX), Float(nextY)), isColor: isColor)
         nextX += width
-        shelfHeight = max(shelfHeight, height)
         uploadCount += 1
         return tile
     }

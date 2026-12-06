@@ -59,7 +59,6 @@ export class GlyphAtlas {
     private readonly context = (raster ??= new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!);
     private nextX = 0;
     private nextY = 0;
-    private shelf = 0;
     private readonly largest: number;
     /** How much smoothing thickens text in 16 grays from black to white, as a share of how much it thickens white. */
     readonly smoothing: Float32Array;
@@ -92,7 +91,7 @@ export class GlyphAtlas {
             this.page = texture(gl, gl.RGBA8, this.dimension, this.dimension);
         }
         this.entries.clear();
-        this.nextX = this.nextY = this.shelf = 0;
+        this.nextX = this.nextY = 0;
         this.generation++;
     }
 
@@ -117,17 +116,15 @@ export class GlyphAtlas {
             let tile = this.entries.get(key);
             if (!tile) {
                 const width = words[at + 1]!;
-                if (this.nextX + width > this.dimension) {
+                if (this.nextX > 0 && this.nextX + width > this.dimension) {
                     this.nextX = 0;
-                    this.nextY += this.shelf;
-                    this.shelf = 0;
+                    this.nextY += height;
                 }
                 if (this.nextY + height <= this.dimension && width <= this.dimension) {
                     tile = [this.nextX, this.nextY, 1];
                     this.entries.set(key, tile);
                     placed.push({ tile, width, start: at, end: keyEnd });
                     this.nextX += width;
-                    this.shelf = Math.max(this.shelf, height);
                 } else if (partial) tile = none;
                 else return false;
             }
