@@ -67,7 +67,6 @@ const counted = {
   ICH: ['@', ['line start', 'last column', 'pending wrap', 'wide left half', 'wide right half']],
   DCH: ['P', ['line start', 'last column', 'pending wrap', 'wide left half', 'wide right half']],
   ECH: ['X', ['last column', 'pending wrap', 'wide left half', 'wide right half']],
-  REP: ['b', ['last column', 'pending wrap', 'bottom row']],
   CUU: ['A', ['top row', 'pending wrap', 'inside a scroll region', 'at a region top', 'below a scroll region']],
   CUD: ['B', ['bottom row', 'pending wrap', 'inside a scroll region', 'at a region bottom', 'below a scroll region']],
   CUF: ['C', ['last column', 'pending wrap', 'wide left half']],
@@ -99,8 +98,11 @@ for (const [subject, [final, places]] of Object.entries(counted)) {
 probe('REP', 'after a wide character', `${CSI}3;10H界`, `${CSI}3b`);
 probe('REP', 'after a combining mark', `${CSI}5;1He\u0301`, `${CSI}2b`);
 probe('REP', 'after a control', `${CSI}2;6H\r`, `${CSI}3b`);
-// REP repeats only a character printed right before it, so any control or sequence in between cancels it.
+// REP repeats only a character printed right before it, so any control or sequence in between cancels it. That's
+// why it isn't in the counted matrix, whose setups mostly end in a cursor move.
 probe('REP', 'after a character', `${CSI}2;6Hx`, `${CSI}3b`);
+probe('REP', 'parameter 0 after a character', `${CSI}2;6Hx`, `${CSI}0b`);
+probe('REP', 'pending wrap', positions['pending wrap'], `${CSI}3b`);
 probe('REP', 'in a style', `${CSI}2;6H${CSI}1;32mx`, `${CSI}3b`);
 probe('REP', 'past the right margin', `${CSI}2;18Hx`, `${CSI}4b`);
 probe('REP', 'after a wide character at the right margin', `${CSI}2;19H界`, `${CSI}2b`);
