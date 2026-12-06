@@ -114,7 +114,7 @@ def main():
                                                        toolchain=info["ThrushToolchain"]))
         with harness.mock_server(out) as endpoint, simulator.disposable_phone(out) as device:
             phone = simulator.Phone(device, endpoint, app, out, work)
-            failures = harness.Failures()
+            failures = {}
             def attempt(name, action, *args):
                 print(f"Running {name}", flush=True)
                 try:

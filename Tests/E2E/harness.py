@@ -36,19 +36,6 @@ if let window = windows.first(where: {
 # Seconds the Mac spent hung in a simulator request that was then tried again. That time is the host's, not
 # Thrush's, so a wait doesn't count it against its deadline.
 stalled = 0.0
-# When each of the run's failures was recorded, so a crash of the Mac's simulator host can be told apart from a
-# failure that came before it.
-failure_times = []
-
-
-class Failures(dict):
-    """A runner's failed steps by name, noting when each was recorded."""
-
-    def __setitem__(self, name, error):
-        failure_times.append(time.time())
-        super().__setitem__(name, error)
-
-
 def clock():
     """A monotonic clock that leaves out the time the host spent stalled."""
     return time.monotonic() - stalled

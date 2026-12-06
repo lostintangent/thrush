@@ -38,8 +38,7 @@ jobs:
             live simulator --appearance dark
             live mac --appearance dark
           # Each test's limit in minutes, about twice its slowest passing run, so a hung test fails in its own step
-          # and its job still uploads the evidence and shuts the phone down, while a phone test that runs again after
-          # the simulator host crashed still fits. A test not listed here gets 40.
+          # and its job still uploads the evidence and shuts the phone down. A test not listed here gets 40.
           MINUTES: >-
             {"iphone interactions": 35, "iphone links": 30, "live simulator": 35,
             "mac window-lifecycle": 15, "mac links": 10, "live mac": 10}
@@ -80,8 +79,8 @@ jobs:
           persist-credentials: false
       # The hosted Mac registers its watchOS and tvOS 27.0 runtimes twice, from disk images. Minutes into a job it
       # tears the copies down, and SimLaunchHost, which runs every booted phone, can crash unloading them (Apple's
-      # 191574717). Deleting the copies first lets that teardown finish before a phone boots. iOS runtimes stay.
-      - name: Remove the simulator runtimes registered twice
+      # 191574717). Waiting for that teardown to finish before a phone boots keeps it from crashing the phone.
+      - name: Wait for the simulator runtimes registered twice to go
         if: matrix.phone
         continue-on-error: true
         timeout-minutes: 5
@@ -90,7 +89,6 @@ jobs:
             xcrun simctl runtime list -j | jq -r '[to_entries[] | .value + {id: .key}] | group_by(.build)
               | map(select(length > 1))[][] | select(.platformIdentifier | endswith("iphonesimulator") | not) | .id'
           }
-          for id in $(twice); do xcrun simctl runtime delete "$id" || true; done
           for _ in $(seq 60); do
             if [[ -z "$(twice)" ]] && ! mount | grep -q " on /Library/Developer/CoreSimulator/Volumes/"; then exit 0; fi
             sleep 3
@@ -125,11 +123,6 @@ jobs:
           if [[ -n "$retries" ]]; then
             { echo "### Retries after the simulator failed"; sed 's/^/- /' <<< "$retries"; } >> "$GITHUB_STEP_SUMMARY"
             while read -r retry; do echo "::warning title=Simulator retry::$retry"; done <<< "$retries"
-          fi
-          first=$(cat .build/e2e/results/*/checks.json 2>/dev/null | jq -r '.firstAttempt // empty
-            | ([.firstFailure // empty] + [.failures // {} | to_entries[] | "\(.key): \(.value | split("\n")[0])"])[]')
-          if [[ -n "$first" ]]; then
-            { echo "### How the first attempt failed when the simulator host crashed"; sed 's/^/- /' <<< "$first"; } >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

@@ -2,7 +2,6 @@
 """Capture a recorded screen alone on a disposable simulator."""
 import argparse
 import contextlib
-from datetime import datetime, timezone
 import filecmp
 import json
 import os
@@ -141,20 +140,14 @@ def keep_shutdown_logs(device, out, since):
 
 
 def simulator_host_crash(out):
-    """Describes the first kept crash of SimLaunchHost, the Mac process that runs every booted phone's launchd,
-    and returns it with when it crashed."""
+    """Describes the first kept crash of SimLaunchHost, the Mac process that runs every booted phone's launchd."""
     report = min((out / "crash-reports").glob("SimLaunchHost*.ips"), default=None)
     if report is None:
-        return None, None
-    text = report.read_text(errors="replace")
-    try:
-        crashed = datetime.strptime(json.loads(text.partition("\n")[2])["captureTime"], "%Y-%m-%d %H:%M:%S.%f %z")
-    except (ValueError, KeyError):
-        crashed = datetime.fromtimestamp(report.stat().st_mtime, timezone.utc)
+        return None
     # SimLaunchHost crashes on this queue when a runtime's disk image is unmounted under the phones using it.
-    unmounting = "DiskUnmountMonitor" in text
+    unmounting = "DiskUnmountMonitor" in report.read_text(errors="replace")
     return (f"The Mac's simulator host crashed{' while a runtime disk image was unmounting' if unmounting else ''}"
-            f" and shut down the phone. See crash-reports/{report.name}."), crashed.timestamp()
+            f" and shut down the phone. See crash-reports/{report.name}.")
 
 
 def keep_crash_reports(out, since):
@@ -223,7 +216,6 @@ def disposable_phone(out):
             (out / "simulator-inventory.log").write_text(inventory.stdout + inventory.stderr)
         except (OSError, subprocess.SubprocessError) as error:
             (out / "simulator-inventory.log").write_text(str(error) + "\n")
-        failed_at = time.time()
         if booted_at and isinstance(failure, Exception):
             down = False
             try:
@@ -235,12 +227,8 @@ def disposable_phone(out):
                     keep_crash_reports(out, booted_at)
             except Exception as error:
                 print(f"Could not keep the simulator's shutdown logs: {error}", file=sys.stderr, flush=True)
-            crash, crashed = simulator_host_crash(out)
+            crash = simulator_host_crash(out)
             if crash and down:
-                # The crash is the failure only if every failure came after it. A failure before it is Thrush's.
-                if harness.checks:
-                    harness.save_checks(hostCrash=dict(report=crash, crashedAt=crashed,
-                                                       isTheFailure=min(harness.failure_times, default=failed_at) >= crashed))
                 raise RuntimeError(crash) from failure
         raise
     finally:

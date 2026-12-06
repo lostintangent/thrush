@@ -4,7 +4,6 @@ paths almost never run on a hosted Mac, and each one must still fail a Thrush fa
 the evidence the runners keep when XCTest waits on the app: its running animations and XCTest's spindump."""
 import importlib.util
 import json
-import os
 from pathlib import Path
 import shutil
 import struct
@@ -47,7 +46,6 @@ class Run(unittest.TestCase):
         self.out = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.out, ignore_errors=True)
         harness.retries.clear()
-        harness.failure_times.clear()
         harness.stalled = 0.0
         hook = sys.excepthook
         harness.report_failures(self.out)
@@ -145,98 +143,6 @@ class Screenshot(Run):
         with self.assertRaises(simulator.Hung):
             Phone(self.out).frame("log", "dark", "portrait", None, 1, None)
         self.assertEqual((len(taken), len(harness.retries)), (3, 1))
-
-
-class HostCrash(Run):
-    """`disposable_phone` says whether a crash of the Mac's simulator host is the failure, and test-e2e.sh reruns
-    the test only when it is."""
-
-    def verdict(self, *, phone_down, thrush_failed_first):
-        device = "11111111-2222-3333-4444-555555555555"
-        home = self.out / "home"
-        (home / "Library/Developer/CoreSimulator/Devices" / device / "data/Library/Preferences").mkdir(parents=True)
-        self.patch(simulator.Path, "home", staticmethod(lambda: home))
-        self.patch(simulator, "runtime", lambda: dict(name="iOS", identifier="runtime", version="27.2",
-                                                       supportedDeviceTypes=[dict(name=simulator.PHONE, identifier="d")]))
-        self.patch(simulator, "sim", lambda *args, **kwargs: subprocess.CompletedProcess(
-            args, 0, device if args[0] == "create" else "{}", ""))
-        self.patch(simulator, "subprocess", Subprocess(run=lambda *args, **kwargs: subprocess.CompletedProcess(args, 0)))
-        self.patch(simulator, "device_state", lambda udid: "Shutdown" if phone_down else "Booted")
-        crashed = []
-
-        def keep(out):
-            stamp = crashed[0]
-            when = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(stamp)) + f".{int(stamp % 1 * 10000):04d} +0000"
-            (out / "crash-reports").mkdir(exist_ok=True)
-            (out / "crash-reports/SimLaunchHost.arm64.ips").write_text("{}\n" + json.dumps({"captureTime": when}))
-        self.patch(simulator, "keep_shutdown_logs", lambda device, out, since: keep(out))
-        self.patch(simulator, "keep_crash_reports", lambda out, since: keep(out))
-        with self.assertRaises(RuntimeError):
-            with simulator.disposable_phone(self.out):
-                failures = harness.Failures()
-                if thrush_failed_first:
-                    failures["pixels"] = "Thrush drew the wrong thing"
-                    time.sleep(0.01)
-                crashed.append(time.time())
-                time.sleep(0.01)
-                raise RuntimeError("The phone went away")
-        checks = json.loads((self.out / "checks.json").read_text()) if (self.out / "checks.json").exists() else {}
-        return checks.get("hostCrash", {}).get("isTheFailure")
-
-    def test_a_crash_that_shut_the_phone_down_before_any_failure_is_the_failure(self):
-        self.assertIs(self.verdict(phone_down=True, thrush_failed_first=False), True)
-
-    def test_a_failure_before_the_crash_is_thrushs(self):
-        self.assertIs(self.verdict(phone_down=True, thrush_failed_first=True), False)
-
-    def test_a_crash_report_while_the_phone_stays_up_isnt_a_host_crash(self):
-        self.assertIsNone(self.verdict(phone_down=False, thrush_failed_first=False))
-
-    def rerun(self, *attempts):
-        """Runs test-e2e.sh on a copy of the repository whose phone test reports each attempt's verdict in turn."""
-        repo = self.out / "repo"
-        (repo / "scripts").mkdir(parents=True)
-        (repo / "Tests/E2E/iphone").mkdir(parents=True)
-        shutil.copy(HERE.parents[1] / "scripts/test-e2e.sh", repo / "scripts")
-        shutil.copy(HERE / "harness.py", repo / "Tests/E2E")
-        (repo / "Tests/E2E/iphone/simulator.py").write_text(f"""
-import json, os, sys
-from pathlib import Path
-out = Path(sys.argv[sys.argv.index("--output") + 1])
-count = Path({str(self.out / "count")!r})
-n = int(count.read_text()) + 1 if count.exists() else 1
-count.write_text(str(n))
-verdict = {list(attempts)!r}[n - 1]
-checks = dict(retries=[f"launch: attempt {{n}}"], failures={{}} if verdict == "pass" else {{"pixels": "wrong"}})
-if verdict != "pass" and verdict != "fail":
-    checks["hostCrash"] = dict(report="The Mac's simulator host crashed.", isTheFailure=verdict == "crash")
-json.dump(checks, (out / "checks.json").open("w"))
-sys.exit(0 if verdict == "pass" else 1)
-""")
-        stubs = self.out / "bin"
-        stubs.mkdir()
-        (stubs / "xcrun").write_text("#!/bin/sh\necho '{}'\n")
-        (stubs / "xcrun").chmod(0o755)
-        result = subprocess.run(["scripts/test-e2e.sh", "iphone", "editor"], cwd=repo, capture_output=True,
-                                env=dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}"))
-        checks = json.loads((repo / ".build/e2e/results/iphone-editor/checks.json").read_text())
-        return result.returncode, int((self.out / "count").read_text()), checks
-
-    def test_the_test_runs_once_more_when_the_crash_is_the_failure(self):
-        status, attempts, checks = self.rerun("crash", "pass")
-        self.assertEqual((status, attempts), (0, 2))
-        self.assertIn("simulator host crashed", checks["retries"][0])
-        self.assertIn("first attempt: launch: attempt 1", checks["retries"])
-        self.assertEqual(checks["firstAttempt"]["failures"], {"pixels": "wrong"})
-
-    def test_a_thrush_failure_before_the_crash_fails_at_once(self):
-        self.assertEqual(self.rerun("crash before", "pass")[:2], (1, 1))
-
-    def test_a_failure_without_a_crash_fails_at_once(self):
-        self.assertEqual(self.rerun("fail", "pass")[:2], (1, 1))
-
-    def test_a_second_crash_fails(self):
-        self.assertEqual(self.rerun("crash", "crash")[:2], (1, 2))
 
 
 class Spindump(Run):
