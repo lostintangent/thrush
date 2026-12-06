@@ -60,7 +60,8 @@ extension Terminal.Buffer {
         let oldSize = size
         let blank = Terminal.Row(columns: newSize.columns, generation: generation)
         var base = history.count
-        var lines = Array(history) + visible
+        var lines = history.removeRows()
+        lines.append(contentsOf: visible)
 
         let moved = Self.rowsIntoHistory(from: oldSize.rows, to: newSize.rows, cursorRow: row, history: base)
         base += moved
@@ -109,8 +110,10 @@ extension Terminal.Buffer {
             lines[index].generation = revision
         }
         let historyEnd = lines.count - newSize.rows
-        history = Terminal.History(lines[max(0, historyEnd - history.limit)..<historyEnd], limit: history.limit)
         rows = Array(lines[historyEnd...])
+        // A screen that takes every row shares their storage, so history lets it go rather than copy it.
+        if historyEnd == 0 { lines = [] } else { lines.removeSubrange(historyEnd...) }
+        history = Terminal.History(lines, limit: history.limit)
         head = 0
         size = newSize
         scrollRegion = 0...(newSize.rows - 1)
@@ -151,7 +154,10 @@ extension Terminal.Buffer {
         _ lines: inout [Terminal.Row], base: inout Int, oldWidth: Int, newSize: Terminal.Size,
         maxCount: Int, generation: UInt64
     ) {
-        var insertions: [(boundary: Int, rows: ArraySlice<Terminal.Row>)] = []
+        // A line's rows past its old ones wait in `added` until the viewport settles.
+        var insertions: [(boundary: Int, rows: Range<Int>)] = []
+        var added: [Terminal.Row] = []
+        var wrapped: [Terminal.Row] = []
         var inserted = 0
         var end = lines.count
         // Lines above the last `maxCount` rows fall out of history, so they aren't rewrapped.
@@ -165,12 +171,13 @@ extension Terminal.Buffer {
                   !group.contains(base + row) else { continue }
 
             // A narrower line never needs fewer rows, so its first rows take the place of the old ones.
-            var wrapped: [Terminal.Row] = []
+            wrapped.removeAll(keepingCapacity: true)
             appendReflowed(lines[group], oldWidth: oldWidth, newWidth: newSize.columns, generation: generation, to: &wrapped)
             lines.replaceSubrange(group, with: wrapped[..<group.count])
             let growth = wrapped.count - group.count
             if growth > 0 {
-                insertions.append((group.upperBound, wrapped[group.count...]))
+                insertions.append((group.upperBound, added.count..<(added.count + growth)))
+                added.append(contentsOf: wrapped[group.count...])
                 inserted += growth
             }
 
@@ -193,7 +200,7 @@ extension Terminal.Buffer {
                 // A removed original row can still have additional wrapped rows after it.
                 let boundary = min(insertion.boundary, lines.count)
                 expanded.append(contentsOf: lines[next..<boundary])
-                expanded.append(contentsOf: insertion.rows)
+                expanded.append(contentsOf: added[insertion.rows])
                 next = boundary
             }
             expanded.append(contentsOf: lines[next...])

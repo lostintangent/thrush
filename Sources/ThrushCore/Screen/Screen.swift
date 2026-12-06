@@ -42,6 +42,17 @@ extension Terminal {
             return storage[(head + index) % storage.count]
         }
 
+        /// Moves the rows out, oldest first, and leaves history empty, so a resize rebuilds history from
+        /// them without copying each row.
+        mutating func removeRows() -> [Row] {
+            var rows: [Row] = []
+            swap(&rows, &storage)
+            rows.rotate(rows.indices, by: -head)
+            head = 0
+            previousShellCount = 0
+            return rows
+        }
+
         /// Cleared rows count as evicted, so absolute positions stay comparable from one copy to the next.
         mutating func removeAll() {
             evictedRows &+= storage.count
