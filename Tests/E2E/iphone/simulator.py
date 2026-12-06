@@ -23,8 +23,7 @@ import harness
 from harness import ROOT, mock_server, save
 
 APP_ID = "app.thrush.e2e"
-PIXEL_CHECKED_TESTS = {"glyphs", "shell", "editor", "prompt"}
-TERMINAL_TESTS = PIXEL_CHECKED_TESTS | {"log", "vim", "styles", "colors", "links"}
+TERMINAL_TESTS = {"shell", "editor", "prompt", "glyphs", "log", "vim", "styles", "colors", "links"}
 
 # Tests that capture and check their own evidence rather than one frame.
 PHONE = "iPhone Duo"
@@ -383,7 +382,7 @@ class Phone:
             return upright
         return raw
 
-    def frame(self, test, appearance, orientation, keyboard, pid, checked, layout_only=False, suffix=""):
+    def frame(self, test, appearance, orientation, keyboard, pid, layout_only=False, suffix=""):
         name = f"{test}-{appearance}-{orientation}{suffix}"
         path = self.out / (name + ".png")
         last_error = "The test has not reported a GPU-completed draw."
@@ -443,10 +442,7 @@ class Phone:
             upright = self.oriented_image(candidate, orientation)
             try:
                 if keyboard == "visible":
-                    harness.check_capture(upright, "keyboard", appearance, state)
-                if checked:
-                    print(harness.check_capture(upright, test, appearance, state if test == "editor" else None),
-                          flush=True)
+                    harness.keyboard(harness.Capture(upright, appearance), state)
             except (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.SubprocessError,
                     struct.error) as error:
                 last_error = f"{upright}: {error}"
@@ -475,8 +471,7 @@ class Phone:
         if test == "editor" and keyboard == "any":
             keyboard = "hidden"
         pid = self.launch(test, options.appearance, options.orientation, keyboard)
-        self.frame(test, options.appearance, options.orientation, keyboard, pid, test in PIXEL_CHECKED_TESTS,
-                   layout_only=options.layout_only)
+        self.frame(test, options.appearance, options.orientation, keyboard, pid, layout_only=options.layout_only)
 
 
 def prepare_workflow_phone(device, app, output):

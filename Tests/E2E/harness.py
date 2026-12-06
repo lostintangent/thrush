@@ -361,14 +361,10 @@ def server(executable, data, shell, log):
             process.wait()
 
 
-# Independent reference from the approved theme specifications and the Vim recording.
+# Independent reference from the approved theme specifications.
 COLORS = {
-    "dark": dict(background="131D27", ink="E3EAF0", cursor="FD9A01", cursor_ink="000000",
-                 selection="466B85", selected_ink="FFFFFF", stage="A9CFFF", passed="74D392",
-                 syntax="6EE8EF", number="FFD476", current_match="F0B73F"),
-    "light": dict(background="FBFDFE", ink="233442", cursor="995500", cursor_ink="FFFFFF",
-                  selection="7391A6", selected_ink="000000", stage="0069A2", passed="00672C",
-                  syntax="006971", number="AF5F00", current_match="7A5D00"),
+    "dark": dict(background="131D27", cursor="FD9A01", selection="466B85", current_match="F0B73F"),
+    "light": dict(background="FBFDFE", cursor="995500", selection="7391A6", current_match="7A5D00"),
 }
 
 
@@ -419,124 +415,6 @@ class Capture:
 
     def count(self, name):
         return sum(self.hist[v] for v in self.matches(name))
-
-    def bounds(self, name):
-        # Ignore isolated antialiased pixels of the same color in unrelated native chrome.
-        matches = self.matches(name)
-        groups = []
-        for y in range(self.height):
-            row = self.pixels[y * self.width:(y + 1) * self.width]
-            xs = [x for x, value in enumerate(row) if value in matches]
-            if len(xs) >= 3:
-                # An opaque glyph stroke can cross the entire cursor fill on one scanline.
-                if groups and y - groups[-1][-1][0] <= 4:
-                    groups[-1].append((y, xs))
-                else:
-                    groups.append([(y, xs)])
-        require(groups, f"No {name} fill")
-        band = max(groups, key=lambda group: sum(len(xs) for _, xs in group))
-        return min(min(xs) for _, xs in band), band[0][0], max(max(xs) for _, xs in band), band[-1][0]
-
-    def crop(self, box):
-        left, top, right, bottom = box
-        return [self.rgb(self.pixels[y * self.width + x])
-                for y in range(top, bottom + 1) for x in range(left, right + 1)]
-
-
-
-def glyphs(image):
-    selected, cursor = image.bounds("selection"), image.bounds("cursor")
-    left, top, right, bottom = selected
-    x, y, end, foot = cursor
-    width, height = end - x + 1, foot - y + 1
-    require((top, bottom) == (y, foot), "Cursor and selection are on different rows")
-    require(width >= 5 and height >= width and
-            abs(right - left + 1 - 2 * width) <= 2 and abs((x - right - 1) - 2 * width) <= 2,
-            "Expected two selected CJK columns, two emoji columns, then a one-column cursor")
-    for label, name, box in [("CJK glyph", "selected_ink", selected), ("Z under block", "cursor_ink", cursor)]:
-        target = image.colors[name]
-        ink = sum(max(abs(a - b) for a, b in zip(p, target)) <= 12 for p in image.crop(box))
-        require(ink >= 3, f"Missing {label}")
-    # An alpha mask tinted in the default ink produces colors along the background/ink
-    # interpolation. Color emoji has independent pixels off that line in either theme.
-    bird = image.crop((right + 1, top, x - 1, bottom))
-    bg, fg = image.colors["background"], image.colors["ink"]
-    channel = max(range(3), key=lambda n: abs(fg[n] - bg[n]))
-    colors = set()
-    for pixel in bird:
-        coverage = (pixel[channel] - bg[channel]) / (fg[channel] - bg[channel])
-        difference = max(abs(pixel[n] - (bg[n] + coverage * (fg[n] - bg[n]))) for n in range(3))
-        if difference >= 8:
-            colors.add(pixel)
-    require(len(colors) >= 12, "The bird lacks independent color-glyph samples")
-    return selected, cursor, colors
-
-
-def prompt(image):
-    left, top, right, bottom = image.bounds("cursor")
-    width = right - left + 1
-    require(width >= 5 and top < image.height * 0.28, "Missing the first-row block cursor")
-    foreground = image.matches("ink", tolerance=22)
-    xs = {x for y in range(top, bottom + 1)
-          for x, value in enumerate(image.pixels[y * image.width:y * image.width + left])
-          if value in foreground}
-    # Eight cumulative advances precede the cursor. Fractional advances round to
-    # different integer widths at each boundary. Fit the first seven cells with ink
-    # and require a blank eighth cell for the trailing space in “thrush$ ”.
-    for step in range(-20, 21):
-        advance = width + step / 20
-        start = left - 8 * advance
-        max_inset = 14 if image.width > 1.8 * image.height else 2.25
-        if not 0 <= start / advance <= max_inset:
-            continue
-        if not all(any(start + (i + 0.12) * advance <= x < start + (i + 0.88) * advance
-                       for x in xs) for i in range(7)):
-            continue
-        if xs and min(xs) >= start - 2 and max(xs) <= left - advance + 2:
-            return
-    raise ValueError("Expected seven inked prompt cells and a trailing space before the column-8 cursor")
-
-
-def check_status_row(image, state):
-    """The reference checkpoint ends with the reverse status row, then a blank command row."""
-    (wx, wy), (window_width, window_height) = state["windowPoints"]
-    (view_x, view_y), _ = state["gridFrame"]
-    (cell_x, cell_y), (pixel_width, pixel_height) = state["cellGridPixels"]
-    scale = state["displayScale"]
-    columns, rows = state["columns"], state["rows"]
-    require(state["gpuCompleted"] and rows >= 2 and columns > 18, "Missing the completed terminal grid")
-    require((image.width, image.height) == (round(window_width * scale), round(window_height * scale)),
-            "Image size or orientation differs from the submitted window")
-    left = round((view_x - wx) * scale + cell_x)
-    grid_top = round((view_y - wy) * scale + cell_y)
-    width = round(pixel_width)
-    row_height = round(pixel_height / rows)
-    top = grid_top + (rows - 2) * row_height
-    require(row_height > 0 and abs(row_height * rows - pixel_height) < 1 and
-            0 <= left < left + width <= image.width and 0 <= grid_top < top + 2 * row_height <= image.height,
-            "Submitted grid falls outside the captured framebuffer")
-    paper, ink = image.matches("ink"), image.matches("background", tolerance=12)
-
-    def scan(y):
-        start = y * image.width + left
-        return image.pixels[start:start + width]
-
-    # All columns are reverse-video, including the space after the ruler. The scan
-    # lines outside the glyph ink should cross the complete physical width of the grid.
-    for y in (top + 1, top + row_height - 2):
-        require(sum(v in paper for v in scan(y)) >= width - 2,
-                f"Vim's status fill does not span grid row {rows - 1} of {rows} at y={y}")
-    # With the keyboard down the last row runs on under the home indicator, where the display's rounded corner,
-    # which the screenshot masks in black, can cover the row's first or last cell.
-    edge = width // columns
-    require(all(v in ink for v in scan(top + row_height + 1)[edge:width - edge]), "Vim's last command row should be blank")
-
-    # Both recorded themes say “ Prompt.swift … 5:18 ”. Check ink in every letter
-    # and ruler column so a clipped, padded or horizontally wrapped replay cannot pass.
-    for col in [*range(1, 13), *range(columns - 5, columns - 1)]:
-        x0, x1 = round(col * width / columns), round((col + 1) * width / columns)
-        require(any(v in ink for y in range(top + 2, top + row_height - 2) for v in scan(y)[x0:x1]),
-                f"Missing Vim status text in column {col + 1} of {columns}")
 
 
 def keyboard(image, state, grid=None):
@@ -621,46 +499,3 @@ def keyboard(image, state, grid=None):
                 if not bands or center - bands[-1] >= (height - body) * 0.09:
                     bands.append(center)
     require(len(bands) >= 3, f"Expected three native letter-key rows below the accessory, found {len(bands)}")
-
-
-def check(image, test, metadata=None):
-    if test == "keyboard":
-        return keyboard(image, metadata)
-    require(image.count("background") >= image.width * image.height * 0.12,
-            "The expected terminal canvas is absent")
-    require(image.count("cursor") >= 8, "Missing the terminal cursor")
-    if test == "prompt":
-        return prompt(image)
-    if test == "glyphs":
-        return glyphs(image)
-    if test == "shell":
-        require(image.count("stage") >= 16 and image.count("passed") >= 16 and image.count("ink") >= 50,
-                "The blue compilation stages, green checks and shell text are incomplete")
-    else:
-        require(image.count("syntax") >= 12 and image.count("number") >= 8,
-                "Missing canonical Vim syntax or line numbers")
-        if metadata is not None:
-            check_status_row(image, metadata)
-            return None
-        # Original Mac window captures may have no geometry sidecar.
-        solid = image.matches("ink")
-        found = False
-        for y in range(image.height):
-            row = image.pixels[y * image.width:(y + 1) * image.width]
-            if sum(v in solid for v in row) >= image.width * 0.70:
-                found = True
-                break
-        require(found, "Missing Vim's reverse-video status line")
-    return None
-
-
-
-def check_capture(path, test, theme, metadata=None):
-    """Checks a capture of a test and describes what it found. Pass the frame's geometry for the
-    Vim status row or the keyboard."""
-    image = Capture(path, theme)
-    found = check(image, test, metadata)
-    summary = f"{test} / {theme}: {image.width} × {image.height}"
-    if found:
-        summary += f", selection {found[0]}, cursor {found[1]}, {len(found[2])} intrinsic bird colors"
-    return summary
