@@ -457,7 +457,7 @@ extension Terminal {
             if width == 0 {
                 return scalar == 0xfe0f && cell.width == 1 && ColumnWidth.isNarrowEmoji(cell.scalar) ? 2 : cell.width
             }
-            let last = clusters[start].flatMap { Array($0.unicodeScalars).last }
+            let last = clusters[start].flatMap { $0.unicodeScalars.last }
             if isRegionalIndicator {
                 return ColumnWidth.isRegionalIndicator(cell.scalar) && last == nil ? 2 : nil
             }
