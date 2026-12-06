@@ -1,8 +1,8 @@
 // Writes the table of what each character past ASCII is to a URL, from the Swift standard library's Unicode data.
 // Run swift scripts/generate-link-kinds.swift > Sources/ThrushCore/Viewport/LinkFinder+Kinds.swift
 //
-// Letters, marks, decimal digits and letter numbers of any script are 0, White_Space is 1, punctuation is 2, and
-// everything else assigned is 3. An unassigned scalar takes the kind of the run it sits in.
+// Letters, marks, decimal digits and letter numbers of any script are 0, White_Space and punctuation are 1, and
+// everything else assigned is 2. An unassigned scalar takes the kind of the run it sits in.
 
 func kind(_ scalar: Unicode.Scalar) -> UInt32? {
     let properties = scalar.properties
@@ -13,11 +13,11 @@ func kind(_ scalar: Unicode.Scalar) -> UInt32? {
         return 0
     case .connectorPunctuation, .dashPunctuation, .openPunctuation, .closePunctuation, .initialPunctuation,
          .finalPunctuation, .otherPunctuation:
-        return 2
+        return 1
     case .unassigned:
         return nil
     default:
-        return 3
+        return 2
     }
 }
 

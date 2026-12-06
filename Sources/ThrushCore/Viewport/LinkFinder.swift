@@ -163,10 +163,8 @@ package struct LinkFinder {
     enum Kind: UInt32 {
         /// A letter, mark or digit of any script, which a URL reads on through.
         case letter
-        /// Unicode's White_Space.
-        case space
-        /// Unicode's punctuation, which sets a URL off from the text around it.
-        case punctuation
+        /// Unicode's White_Space or punctuation, which sets a URL off from the text around it.
+        case separator
         /// Anything else, such as a symbol, an emoji, a format character or a private use character.
         case symbol
     }

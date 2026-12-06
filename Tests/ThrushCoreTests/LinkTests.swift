@@ -291,14 +291,14 @@ private extension Viewport {
         let properties = scalar.properties
         let expected: LinkFinder.Kind
         switch properties.generalCategory {
-        case _ where properties.isWhitespace: expected = .space
+        case _ where properties.isWhitespace: expected = .separator
         case .unassigned: continue
         case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .nonspacingMark,
              .spacingMark, .enclosingMark, .decimalNumber, .letterNumber:
             expected = .letter
         case .connectorPunctuation, .dashPunctuation, .openPunctuation, .closePunctuation, .initialPunctuation,
              .finalPunctuation, .otherPunctuation:
-            expected = .punctuation
+            expected = .separator
         default: expected = .symbol
         }
         if LinkFinder.kind(scalar) != expected { mismatches.append("U+\(String(value, radix: 16))") }
