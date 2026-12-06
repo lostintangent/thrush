@@ -134,6 +134,25 @@ func historyKeepsItsTerminalsLimit(limit: Int) {
     #expect(terminal.history.map(\.text) == (max(0, 1_999 - limit)..<1_999).map(String.init))
 }
 
+/// A client takes the history limit of the server it attaches to, so its replay keeps every row the server's
+/// terminal does. A new shell with a smaller limit evicts the oldest rows, and the count of evicted rows says so.
+@Test func replayAndNewShellTakeANewHistoryLimit() {
+    let size = Terminal.Size(columns: 4, rows: 2)
+    var server = Terminal(size: size, historyLimit: 6)
+    for line in 0..<8 { _ = server.write("\(line)\r\n".utf8) }
+    var client = Terminal(size: size, historyLimit: 2)
+    client.prepareForReplay(at: size, historyLimit: 6)
+    _ = client.write(server.replay())
+    #expect(client.history.map(\.text) == (1...6).map(String.init))
+
+    let evicted = client.history.evictedRows
+    client.startNewShell(at: size, historyLimit: 3)
+    #expect(client.history.map(\.text) == ["5", "6", "7"])
+    #expect(client.history.evictedRows == evicted + 4 && client.history.currentShellCount == 0)
+    for line in 0..<5 { _ = client.write("\(line)\r\n".utf8) }
+    #expect(client.history.map(\.text) == ["1", "2", "3"])
+}
+
 @Test func scrollRegionsReuseRowsAndLeaveEarlierCopiesIntact() {
     var terminal = Terminal(size: .init(columns: 3, rows: 4))
     // Rows two through four scroll. The second row's combined glyph is a cluster that must not outlive its line.

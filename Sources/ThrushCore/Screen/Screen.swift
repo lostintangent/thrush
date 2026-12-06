@@ -22,7 +22,7 @@ extension Terminal {
         init(_ rows: some Collection<Row>, limit: Int, evictedRows: Int = 0) {
             storage = Array(rows.suffix(limit))
             self.limit = limit
-            self.evictedRows = evictedRows
+            self.evictedRows = evictedRows &+ (rows.count - storage.count)
         }
 
         /// The rows this shell added, which a taller grid can pull back onto the screen.
@@ -286,18 +286,18 @@ extension Terminal {
             links = links.linksOnly
         }
 
-        func startingShell(at size: Size, includingCurrentShell: Bool) -> Self {
-            var previousShells = normal.history
+        func startingShell(at size: Size, historyLimit: Int, includingCurrentShell: Bool) -> Self {
+            let history = includingCurrentShell ? normal.history : normal.history.retainingPreviousShells()
+            // The new shell's limit can differ, and a smaller one evicts the oldest rows.
+            var previousShells = History(history, limit: historyLimit, evictedRows: history.evictedRows)
             if includingCurrentShell {
                 // Keep blank lines within the transcript and omit unused space below it.
                 let rows = normal.visible
                 if let last = rows.lastIndex(where: { $0.hasContent || $0.isWrapped }) {
                     for var row in rows[...last] { previousShells.append(&row) }
                 }
-            } else {
-                previousShells = previousShells.retainingPreviousShells()
             }
-            var next = Self(size: size, historyLimit: normal.history.limit, generation: revision &+ 1)
+            var next = Self(size: size, historyLimit: historyLimit, generation: revision &+ 1)
             next.links = links
             next.resets = resets
             next.active.prependPreviousShells(previousShells, fromColumns: normal.size.columns, revision: &next.revision)

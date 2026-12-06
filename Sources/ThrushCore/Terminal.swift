@@ -157,17 +157,22 @@ public struct Terminal: Sendable {
     }
 
     /// Starts a replacement shell at the top of a blank grid, with the previous shell's normal screen in history.
-    package mutating func startNewShell(at size: Size) {
-        restart(at: size, includingCurrentShell: true)
+    /// History then keeps up to `historyLimit` rows, or as many as it kept before without one.
+    package mutating func startNewShell(at size: Size, historyLimit: Int? = nil) {
+        restart(at: size, historyLimit: historyLimit, includingCurrentShell: true)
     }
 
-    /// A replay supplies the current shell's history and screen. Previous shells belong to the app.
-    package mutating func prepareForReplay(at size: Size) {
-        restart(at: size, includingCurrentShell: false)
+    /// A replay supplies the current shell's history and screen. Previous shells belong to the app. History then
+    /// keeps up to `historyLimit` rows, or as many as it kept before without one.
+    package mutating func prepareForReplay(at size: Size, historyLimit: Int? = nil) {
+        restart(at: size, historyLimit: historyLimit, includingCurrentShell: false)
     }
 
-    private mutating func restart(at size: Size, includingCurrentShell: Bool) {
-        let nextScreen = screen.startingShell(at: size, includingCurrentShell: includingCurrentShell)
+    private mutating func restart(at size: Size, historyLimit: Int?, includingCurrentShell: Bool) {
+        let historyLimit = historyLimit ?? screen.normal.history.limit
+        precondition(Self.historyLimits.contains(historyLimit), "History keeps from 0 to 10,000 rows")
+        let nextScreen = screen.startingShell(at: size, historyLimit: historyLimit,
+                                              includingCurrentShell: includingCurrentShell)
         var next = Self(screen: nextScreen, palette: palette, cursorColor: cursorColor)
         next.isFocused = isFocused
         next.appearance = appearance
