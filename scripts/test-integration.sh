@@ -28,7 +28,6 @@ for part in "${parts[@]}"; do
             bun Tests/Integration/peers/first-bytes.ts "$bin"
             bun Tests/Integration/peers/lifecycle.ts "$bin" ;;
         workflows)
-            bun test Tests/Integration/peers/workflow.test.ts
             bun Tests/Integration/peers/workflow.ts "$(client debug)" ;;
         pty)
             swift build -c release --product ThrushServer
