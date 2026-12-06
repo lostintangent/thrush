@@ -269,12 +269,7 @@ def install_and_locate_app(device, app):
     # gets a long limit, and the test's own time limit catches a hang.
     print(f"Installing on {device}", flush=True)
     try:
-        try:
-            sim("install", device, str(app), timeout=600)
-        except RuntimeError as error:
-            # A bundle at fault fails its second try too, so only a failure in the simulator passes on it.
-            harness.retried("install", error)
-            sim("install", device, str(app), timeout=600)
+        sim("install", device, str(app), timeout=600)
     except subprocess.TimeoutExpired:
         # The host client may time out while MobileInstallation finishes its work.
         if not has_matching_installation(device, app):

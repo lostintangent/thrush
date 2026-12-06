@@ -5,7 +5,6 @@ import os
 from pathlib import Path
 import plistlib
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,19 +22,10 @@ PICS = ("typing-{}", "turned-{}", "control-{}-armed", "word-{}-menu", "find-{}-n
 
 
 def run_runner(plan, device, result, log):
-    """Runs the UI test runner on the phone. xcodebuild sometimes can't see the booted phone it was given, before
-    any test runs, and then gets one more try."""
-    command = ["xcodebuild", "test-without-building", "-xctestrun", plan, "-destination",
-               f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO", "-resultBundlePath", result]
-    try:
-        return run_logged(command, log, 720)
-    except RuntimeError as error:
-        if harness.DEVICE_MISSING not in log.read_text(errors="replace"):
-            raise
-        log.rename(log.with_name(log.stem + "-attempt-1.log"))
-        shutil.rmtree(result, ignore_errors=True)
-        harness.retry_after_host("xcodebuild couldn't find the booted phone", error)
-        return run_logged(command, log, 720)
+    """Runs the UI test runner on the phone."""
+    run_logged(["xcodebuild", "test-without-building", "-xctestrun", plan, "-destination",
+                f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO", "-resultBundlePath", result],
+               log, 720)
 
 
 def run_gestures(device, plan, result, out, attempt):

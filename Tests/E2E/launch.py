@@ -397,38 +397,6 @@ def run_workflow(name, upstream, work, env, app_executable, output, appearance, 
                 shutil.rmtree(driver)
 
 
-def lost_controller(output):
-    """Whether the app's workflow failed because its request to the controller, a process on this Mac, timed out.
-    No Thrush code sits on that path, so a starved host is to blame."""
-    try:
-        driver = json.loads((output / "controller.log").read_text().splitlines()[0])["driver"]
-        error = (output / "workflow-error.txt").read_text(errors="replace")
-    except (OSError, ValueError, KeyError, IndexError, TypeError):
-        return False
-    return "NSURLErrorDomain Code=-1001" in error and f"NSErrorFailingURLStringKey={driver}/state" in error
-
-
-def stopped_before_attach(output, device):
-    try:
-        observed = json.loads((output / "controller-at-failure.json").read_bytes())
-        state = observed["state"]
-        if (observed["workflow"] != output.name or state["phase"] != "attaching"
-                or state["attachments"] != 0 or state["outputBytes"] != 0
-                or observed["attachments"] != 0 or observed["inputBytes"] != 0
-                or any(observed[key] for key in ("ready", "closures", "checkpoints", "perAttachment",
-                                                 "queuedFrames", "queuedBytes", "exits", "requestedExits"))
-                or not observed["wire"] or any(observed["wire"].values())):
-            return False
-        message = (output / "app.log").read_text(errors="replace")
-        if "com.apple.CoreSimulator.SimError, code=405" not in message or "current state: Shutdown" not in message:
-            return False
-        inventory = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "--json"], timeout=15))["devices"]
-        return any(row["udid"] == device and row["isAvailable"] and row["state"] == "Shutdown"
-                   for group in inventory.values() for row in group)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
-        return False
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--platform", required=True, choices=("mac", "simulator"))
@@ -470,36 +438,9 @@ def main():
         if args.platform == "simulator":
             device = stack.enter_context(simulator.disposable_phone(out))
             documents = simulator.prepare_workflow_phone(device, app, out)
-        may_reboot = device is not None
-        may_reach_again = True
         for name in workflows:
             print(f"Running live {name} in the packaged {args.platform} host", flush=True)
-            output = out / name
-            workflow_args = (name, endpoint, work, env, app_executable, output, args.appearance, device, documents)
-            try:
-                run_workflow(*workflow_args)
-            except Exception as error:
-                # One workflow in the run gets one more try when the host stalled its app's driver.
-                if may_reach_again and lost_controller(output):
-                    may_reach_again = False
-                    first = output.rename(out / f"{name}-attempt-1")
-                    harness.retry_after_host(f"live {name}", f"the app's request to its controller timed out; see {first.name}")
-                    run_workflow(*workflow_args)
-                    continue
-                if not may_reboot or not stopped_before_attach(output, device):
-                    raise
-                may_reboot = False
-                first = output.rename(out / f"{name}-attempt-1")
-                harness.retried(f"live {name}", f"the phone shut down before the app attached; see {first.name}")
-                retry = dict(workflow=name, device=device, stateBeforeBoot="Shutdown", nextAttempt=2,
-                             firstAttemptDirectory=first.name, retryDirectory=output.name, rebootLog=f"{first.name}/reboot.log",
-                             originalError=str(error))
-                (out / "simulator-retry.json").write_text(json.dumps(retry, indent=2) + "\n")
-                print(f"Rebooting the disposable simulator to retry {name}. First attempt in {first}", flush=True)
-                with (first / "reboot.log").open("xb") as log:
-                    subprocess.run(["xcrun", "simctl", "bootstatus", device, "-b"], stdout=log,
-                                   stderr=subprocess.STDOUT, timeout=300, check=True)
-                run_workflow(*workflow_args)
+            run_workflow(name, endpoint, work, env, app_executable, out / name, args.appearance, device, documents)
     print(out)
 
 
