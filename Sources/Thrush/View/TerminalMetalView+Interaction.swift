@@ -17,10 +17,6 @@ extension TerminalMetalView {
 
     func selectLine(row: Int) { updateViewport { $0.selectLine(throughAbsoluteRow: $0.top + row) } }
 
-    func selectWord(row: Int, column: Int) {
-        selection = viewport.source?.word(row: viewport.top + row, column: column).shifted(by: -viewport.top)
-    }
-
     /// Sends input to the program from the latest. The view keeps Shift-Page Up and Shift-Page Down, which page
     /// through history once the native scroll in progress stops.
     func sendInput(_ input: Terminal.Input) {

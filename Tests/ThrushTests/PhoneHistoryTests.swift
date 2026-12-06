@@ -269,7 +269,7 @@ private final class PannedScrollView: UIScrollView {
     #expect(!offersFind() && !answers(useSelection))
     #expect(answers(#selector(UIResponderStandardEditActions.find(_:))))
 
-    view.selectWord(row: 1, column: 1)
+    view.selection = Selection(anchorRow: 1, anchorColumn: 0, headRow: 1, headColumn: 4)
     #expect(offersFind() && answers(useSelection))
     view.useSelectionForFind(nil)
     #expect(view.findNavigator.interaction.searchText == "error" && view.viewport.matches.isEmpty)

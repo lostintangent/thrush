@@ -73,7 +73,7 @@ import Testing
     #endif
     type("a")
     try await waitFor("Input reached the first shell.") { await first.writes == [Data("a".utf8)] }
-    view.selectWord(row: 0, column: 0)
+    view.selection = Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 4)
     #expect(view.selectedText == "first")
 
     selected.session = b
