@@ -1,28 +1,50 @@
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { core as base64 } from "../out/package/module.js";
 
 // Checks that ThrushCore behaves and draws the same in WebAssembly as natively. NativeReplay links both modules'
 // exports and makes the same calls this check makes on thrush.wasm, the view's module, and on the module
 // thrush/core carries in module.js, through every program capture in the reference fixtures. After every step
-// they must leave the same reply, replay, layout and drawing, byte for byte. Each module keeps its own terminal,
-// and both take each write and resize. The core's terminal has no view or theme, as a server's doesn't, and
-// replays. The view's draws, and its drawings end with a staged scroll up through its history. Then the view takes
-// keys, text and a paste, loses focus, draws in the light theme, regains focus and resets.
+// they must leave the same reply, replay, layout and drawing, byte for byte. A last capture writes numbers too large
+// for WebAssembly's 32-bit Int into every control sequence. Each module keeps its own terminal, and both take each
+// write and resize. The core's terminal has no view or theme, as a server's doesn't, and replays. The view's draws,
+// and its drawings end with a staged scroll up through its history. Then the view takes keys, text and a paste,
+// loses focus, draws in the light theme, regains focus and resets.
 // Usage: bun test/identity.mjs <path to NativeReplay>
 
 const fixtures = new URL("../../Tests/Fixtures/reference/", import.meta.url).pathname;
 const captures = readdirSync(fixtures, { recursive: true })
     .filter((path) => path.endsWith(".capture.json"))
     .sort()
-    .map((path) => ({ path, ...JSON.parse(readFileSync(join(fixtures, path), "utf8")) }))
+    .map((path) => ({ path, file: join(fixtures, path), ...JSON.parse(readFileSync(join(fixtures, path), "utf8")) }))
     .filter((capture) => capture.events);
+// Each count, alone and twice, ends in every CSI final byte, plain and with each private marker and intermediate the
+// core reads. Each follows a character for REP to repeat, in the middle of the screen.
+const counts = { path: "counts past 32 bits", columns: 80, rows: 24, events: [] };
+for (const count of ["2147483647", "2147483648", "3000000000"]) {
+    for (const parameters of [count, `${count};${count}`]) {
+        for (const prefix of ["", "?", ">", "<", "="]) {
+            for (const intermediate of ["", " ", "!", "$"]) {
+                for (let final = 0x40; final <= 0x7e; final += 1) {
+                    const sequence = `\x1b[12;40Hx\x1b[${prefix}${parameters}${intermediate}${String.fromCharCode(final)}`;
+                    counts.events.push({ bytes: Buffer.from(sequence).toString("base64") });
+                }
+            }
+        }
+    }
+}
+const directory = mkdtempSync(join(tmpdir(), "thrush-identity-"));
+counts.file = join(directory, "counts.capture.json");
+writeFileSync(counts.file, JSON.stringify(counts));
+captures.push(counts);
 const native = spawnSync(
     process.argv[2],
-    captures.map(({ path }) => join(fixtures, path)),
+    captures.map(({ file }) => file),
     { maxBuffer: 2 ** 31 },
 );
+rmSync(directory, { recursive: true });
 if (native.status !== 0) throw new Error(`NativeReplay failed: ${native.error ?? native.stderr}`);
 
 const instantiate = async (bytes) => {

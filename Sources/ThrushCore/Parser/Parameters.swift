@@ -5,6 +5,9 @@ struct Parameters: Sendable, CustomStringConvertible {
     private typealias Storage = InlineArray<1024, UInt8>
     /// Readers take at most 32 parameters, and 32 subparameters across the whole header.
     static let limit = 32
+    /// Numbers saturate here, past any grid, color or mode, so adding a count to a position can't overflow
+    /// even where `Int` has 32 bits, as in WebAssembly.
+    static let maximum = 65_535
     static let semicolon = UInt8(ascii: ";")
     static let colon = UInt8(ascii: ":")
 
@@ -55,14 +58,14 @@ struct Parameters: Sendable, CustomStringConvertible {
         return withBytes(body)
     }
 
-    /// Reads the number at `index`, saturating at `Int32.max`. An omitted number is nil.
+    /// Reads the number at `index`, saturating at ``maximum``. An omitted number is nil.
     @inline(__always)
     static func number(in bytes: Span<UInt8>, at index: inout Int) -> Int? {
         guard index < bytes.count, bytes[index] <= UInt8(ascii: "9") else { return nil }
         var value = 0
         repeat {
             // Saturating at every digit keeps the value far from overflow.
-            value = min(Int(Int32.max), value &* 10 &+ Int(bytes[index] &- UInt8(ascii: "0")))
+            value = min(Self.maximum, value &* 10 &+ Int(bytes[index] &- UInt8(ascii: "0")))
             index += 1
         } while index < bytes.count && bytes[index] <= UInt8(ascii: "9")
         return value
@@ -112,8 +115,8 @@ struct Parameters: Sendable, CustomStringConvertible {
     }
 
     /// Drops what no reader can see, so a header of any length fits: leading zeros, digits past the
-    /// eleventh, which already saturate, and fields past the limits. At most 864 bytes remain (64
-    /// numbers of up to 12 digits, 32 semicolons and 64 colons), and any bytes that follow read as
+    /// sixth, which already saturate, and fields past the limits. At most 544 bytes remain (64
+    /// numbers of up to 7 digits, 32 semicolons and 64 colons), and any bytes that follow read as
     /// they would have after the original ones.
     private mutating func compact() {
         var kept = 0
@@ -148,7 +151,7 @@ struct Parameters: Sendable, CustomStringConvertible {
                     // An omitted subparameter differs from zero, so one zero stays.
                     if !keptZero { keep(byte) }
                     keptZero = true
-                } else if digits < 11 {
+                } else if digits < 6 {
                     keep(byte)
                     digits += 1
                 }

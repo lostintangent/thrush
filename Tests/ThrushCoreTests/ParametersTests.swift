@@ -30,11 +30,12 @@ private struct Reading: Equatable {
             default:
                 guard !ignoresDigits else { continue }
                 let digit = Int(byte - UInt8(ascii: "0"))
+                let appended = { (value: Int32?) in Int32(min(Parameters.maximum, Int(value ?? 0) * 10 + digit)) }
                 let last = subparameters.count - 1
                 if let ordinal = subparameters[last].indices.last {
-                    subparameters[last][ordinal] = Int32(clamping: Int(subparameters[last][ordinal] ?? 0) * 10 + digit)
+                    subparameters[last][ordinal] = appended(subparameters[last][ordinal])
                 } else {
-                    parameters[last] = Int32(clamping: Int(parameters[last]) * 10 + digit)
+                    parameters[last] = appended(parameters[last])
                 }
             }
         }
@@ -108,7 +109,7 @@ private func expectReadings(_ storedParameters: [Parameters], of header: [UInt8]
 @Test func parametersReadAsTheyArrivedAtEverySplit() {
     var random = SplitMix(state: 1)
     var headers = (0..<400).map { _ in randomHeader(length: Int.random(in: 0...48, using: &random), using: &random) }
-    headers += ["", ";", ":", "0", "00:00", "38:2::255:128:0;1", "2147483647;2147483648;99999999999"].map { Array($0.utf8) }
+    headers += ["", ";", ":", "0", "00:00", "38:2::255:128:0;1", "65535;65536;2147483648;99999999999"].map { Array($0.utf8) }
     for header in headers {
         let splits = (0...header.count).map { [header[..<$0], header[$0...]] }
         let followed = splits.map { parameters($0) }, unfollowed = splits.map { parameters($0, followed: false) }

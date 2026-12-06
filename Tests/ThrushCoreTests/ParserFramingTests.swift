@@ -54,9 +54,9 @@ private func reads(bytes chunks: [[UInt8]]) -> [Read] {
 @Test func parameterLimitsLeaveTheFollowingSequenceAlone() {
     var parameters = Parameters()
     for byte in "0;:0::3;12345678901234;;".utf8 { parameters.append(byte) }
-    #expect((0..<parameters.count).map { parameters[$0] } == [0, 0, Int(Int32.max), 0, 0])
+    #expect((0..<parameters.count).map { parameters[$0] } == [0, 0, Parameters.maximum, 0, 0])
     #expect(parameters[0, default: 1] == 1)
-    #expect(parameters[2, default: 1] == Int(Int32.max))
+    #expect(parameters[2, default: 1] == Parameters.maximum)
     #expect(parameters[99, default: 7] == 7)
 
     let fields = (1...35).map(String.init).joined(separator: ";")

@@ -46,6 +46,8 @@ func functionsEndTheTextRun(_ between: String) {
     // OSC without a number, and SOS, PM and APC, ended by ST or swallowing BEL.
     "\u{1b}]x\u{07}", "\u{1b}]x\u{9c}", "\u{1b}_apc\u{9c}", "\u{1b}^pm\u{9c}", "\u{1b}Xsos\u{9c}",
     "\u{98}sos\u{9c}", "\u{1b}_apc\u{07}",
+    // Text past ASCII stays inside an ignored string, and inside a DCS that turns invalid.
+    "\u{1b}_aé bcdef\u{9c}", "\u{1b}P1?é bcdef\u{9c}",
 ])
 func ignoredBytesKeepTheTextRun(_ between: String) {
     #expect(rowAfterRepeating(Array(between.utf8)).allSatisfy { $0 == "AAA" })

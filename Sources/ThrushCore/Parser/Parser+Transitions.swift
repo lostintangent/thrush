@@ -5,21 +5,21 @@
 extension Parser {
     /// The diagram's states, with its `osc_string` split three ways: `oscIdentifier` reads the number
     /// that names an OSC, `oscPayload` its text, and `invalidOSC` swallows an OSC without a number.
-    /// `ignoredString` is the diagram's `sos_pm_apc_string`.
+    /// `ignoredString` is both the diagram's `sos_pm_apc_string` and its `dcs_ignore`, which read alike.
     enum State: UInt8, CaseIterable {
         case ground, escape, escapeIntermediate
         case csiEntry, csiParameters, csiIntermediate, csiIgnore
-        case dcsEntry, dcsParameters, dcsIntermediate, dcsIgnore
+        case dcsEntry, dcsParameters, dcsIntermediate
         case oscIdentifier, oscPayload, invalidOSC, dcsPayload, ignoredString
     }
 
     /// The diagram's actions. Text never enters the state machine, so there is no `print`. `cancel`
-    /// ends a string without performing it, and `cancelAndClear` also starts the sequence that
-    /// interrupted it, so each step is one table load.
+    /// ends a string without performing it and clears the header for whatever interrupted it, so each
+    /// step is one table load.
     enum Operation: UInt8 {
         case ignore, execute, collect, parameter, clear
         case escapeFinal, controlFinal, startDCS, startOSC, oscDigit
-        case put, finish, cancel, cancelAndClear
+        case put, finish, cancel
     }
 
     struct Transition {
@@ -67,7 +67,7 @@ extension Parser {
                 let dcs = state == .dcsEntry || state == .dcsParameters || state == .dcsIntermediate
                 let parameters: State = dcs ? .dcsParameters : .csiParameters
                 let intermediate: State = dcs ? .dcsIntermediate : .csiIntermediate
-                let ignoring: State = dcs ? .dcsIgnore : .csiIgnore
+                let ignoring: State = dcs ? .ignoredString : .csiIgnore
                 set(0...0x1F, state, dcs ? .ignore : .execute)
                 set(0x20...0x2F, intermediate, .collect)
                 set(0x30...0x3F, ignoring)
@@ -80,8 +80,6 @@ extension Parser {
                 set(0x20...0x3F, state)
                 set(0x7F, state)
                 set(0xA0, state)
-            case .dcsIgnore:
-                set(0...0xA0, state)
             case .oscIdentifier:
                 set(0...0x1F, state)
                 set(0x20...0xA0, .invalidOSC)
@@ -96,15 +94,15 @@ extension Parser {
                 set(0...0xA0, state, .put)
                 set(0x7F, state)
             case .ignoredString:
-                set(0...0x7F, state)
+                set(0...0xA0, state)
             }
 
             // A C1 control interrupts a string, and its introducers start a sequence from anywhere.
             let streaming = state == .oscPayload || state == .dcsPayload
             set(0x80...0x9F, .ground, .execute)
-            set(0x90, .dcsEntry, streaming ? .cancelAndClear : .clear)
-            set(0x9B, .csiEntry, streaming ? .cancelAndClear : .clear)
-            set(0x9D, .oscIdentifier, streaming ? .cancelAndClear : .clear)
+            set(0x90, .dcsEntry, streaming ? .cancel : .clear)
+            set(0x9B, .csiEntry, streaming ? .cancel : .clear)
+            set(0x9D, .oscIdentifier, streaming ? .cancel : .clear)
             for byte in [0x98, 0x9E, 0x9F] { set(byte, .ignoredString, streaming ? .cancel : .ignore) }
 
             // ST, ESC, BEL, CAN and SUB end a string, performing it or not. An OSC without a number

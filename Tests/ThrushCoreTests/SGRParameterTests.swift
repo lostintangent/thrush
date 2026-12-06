@@ -38,7 +38,7 @@ import ThrushCore
 }
 
 @Test func sgrColorComponentsSaturateAtEverySplit() {
-    // Both decimal readers stop at Int32.max, whose low byte is 255. Twenty digits would
+    // Both decimal readers stop at 65,535, whose low byte is 255. Twenty digits would
     // overflow an Int without the clamp at every digit, and 2^32 would wrap to zero.
     let bytes = Array("\u{1b}[38;5;99999999999999999999;48:2::1:4294967296:2147483647mA".utf8)
     var expected = Terminal.Style()
