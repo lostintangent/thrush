@@ -20,7 +20,6 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private var found: (query: String, matchesCase: Bool)?
     /// Where find shares its query with Safari, Xcode and the other apps that find.
     var findPasteboard = NSPasteboard(name: .find)
-    private var scrollExtent = CGSize.zero
     /// The adapter's own changes to the clip view, and a resize's, aren't scrolls.
     private var syncingHistory = false
     /// Ends the animation that carries a scroll to where it rests. While it runs, the clip view leads.
@@ -813,7 +812,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         let target = metalView.viewport.latest
         guard !metalView.reducesMotion else { return metalView.updateViewport { $0.scrollToLatest() } }
         metalView.updateViewport { $0.beginScroll(toward: target - $0.position, programTakesScrolling: false) }
-        rest(at: target) { [weak metalView] in metalView?.updateViewport { $0.scrollToLatest() } }
+        rest(at: target)
     }
 
     /// The scroll view can post after the terminal leaves its window or the window closes, when a glide's timer ends
@@ -835,12 +834,12 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             metalView.updateViewport { $0.scroll(to: target) }
             return endScroll()
         }
-        rest(at: target) { [weak metalView] in metalView?.updateViewport { $0.scrollToLatest() } }
+        rest(at: target)
     }
 
-    /// Animates the clip view to `target`, whose changes move the position, then finishes. The animation belongs
-    /// to the scroll in progress, and stops when that scroll ends.
-    private func rest(at target: Int, then finish: @escaping @MainActor () -> Void) {
+    /// Animates the clip view to `target`, whose changes move the position, then ends at the latest. The animation
+    /// belongs to the scroll in progress, and stops when that scroll ends.
+    private func rest(at target: Int) {
         stopResting()
         let origin = NSPoint(x: 0, y: CGFloat(target) / (metalView.metrics?.scale ?? 1))
         let duration = 0.2
@@ -856,7 +855,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
                 self.restingTimer = nil
                 self.history.contentView.setBoundsOrigin(origin)
                 self.history.reflectScrolledClipView(self.history.contentView)
-                finish()
+                self.metalView.updateViewport { $0.scrollToLatest() }
             }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -885,10 +884,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         let extent = CGSize(width: visible.width, height: visible.height + CGFloat(viewport.latest) / scale)
         syncingHistory = true
         defer { syncingHistory = false }
-        if extent != scrollExtent {
-            document.setFrameSize(extent)
-            scrollExtent = extent
-        }
+        if document.frame.size != extent { document.setFrameSize(extent) }
         history.verticalLineScroll = CGFloat(viewport.rowHeight) / scale
         if !viewport.isScrolling { stopResting() }
         if restingTimer == nil, Int((history.contentView.bounds.minY * scale).rounded()) != viewport.position {

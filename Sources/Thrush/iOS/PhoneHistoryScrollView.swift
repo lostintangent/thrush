@@ -173,23 +173,18 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         let viewport = metalView.viewport
         if !viewport.isScrolling { endless = metalView.programTakesScrolling && viewport.isOnScreen }
         let inset = points(viewport.inset)
-        if endless {
-            // The program takes the scroll view's own pan and glide, so a flick there goes as far as one through history.
-            let extent = CGSize(width: bounds.width, height: bounds.height + 2 * Self.endless)
-            if scroll.contentSize != extent { scroll.contentSize = extent }
-            if !viewport.isScrolling, isMoving || scroll.contentOffset.y != Self.endless { rest(at: Self.endless) }
-        } else {
-            // The largest offset is the latest, where the screen's last row sits just above the inset.
-            let extent = CGSize(width: bounds.width, height: points(viewport.latest) + bounds.height)
-            if scroll.contentSize != extent { scroll.contentSize = extent }
-            let position = viewport.position
-            let target = points(position)
-            if !viewport.isScrolling {
-                if isMoving || pixels(scroll.contentOffset.y) != position { rest(at: target) }
-            } else if animation == nil, pixels(scroll.contentOffset.y) != position {
-                // Output rose under the place during a drag or glide, so the native offset moves with it and the glide goes on.
-                scroll.contentOffset.y = target
-            }
+        // The largest offset is the latest, where the screen's last row sits just above the inset. A program that
+        // takes scrolling takes the scroll view's own pan and glide, so a flick there goes as far as one through history.
+        let travel = endless ? 2 * Self.endless : points(viewport.latest)
+        let extent = CGSize(width: bounds.width, height: bounds.height + travel)
+        if scroll.contentSize != extent { scroll.contentSize = extent }
+        let target = endless ? Self.endless : points(viewport.position)
+        let away = endless ? scroll.contentOffset.y != target : pixels(scroll.contentOffset.y) != viewport.position
+        if !viewport.isScrolling {
+            if isMoving || away { rest(at: target) }
+        } else if !endless, animation == nil, away {
+            // Output rose under the place during a drag or glide, so the native offset moves with it and the glide goes on.
+            scroll.contentOffset.y = target
         }
         scroll.showsVerticalScrollIndicator = !endless
         // Like Latest, the scroll indicator ends above the keyboard or the home indicator.
@@ -369,7 +364,6 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         guard viewport.position >= place - viewport.rowHeight / 2 else { return endScroll() }
         glideToLatest = nil
         metalView.updateViewport { $0.scrollToLatest() }
-        synchronize()
     }
 
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
@@ -782,7 +776,6 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
             return true
         }
         guard metalView.viewport.position != before else { return false }
-        synchronize()
         readPage(metalView.viewport.isAtLatest ? "Latest output" : metalView.viewport.firstLineOnCanvas())
         return true
     }
