@@ -1,13 +1,17 @@
 #!/bin/bash
-# Build the sample app, or the end-to-end test app that mounts its window, and wrap it in a launchable application.
+# Build the sample app, Thrush for Mac, or the end-to-end test app that mounts the sample's window, and wrap it in a
+# launchable application. A package's Info.plist adds to the bundle's, and its Thrush.entitlements signs it under the
+# hardened runtime, as notarization requires, in every build. A release names its Developer ID in CODESIGN_IDENTITY.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-usage="Usage: scripts/build-app.sh sample|e2e mac|simulator"
+usage="Usage: scripts/build-app.sh sample|e2e mac|simulator, or scripts/build-app.sh app mac"
 kind=${1:-}
 platform=${2:-}
 case "$kind" in
-    sample) package=examples/swiftui; product=Sample ;;
-    e2e) package=.; product=ThrushE2E ;;
+    sample) package=examples/swiftui; product=Sample; name=Sample ;;
+    # Thrush for Mac's executable is also its server and each shell's supervisor, so Activity Monitor shows them as Thrush.
+    app) package=App; product=ThrushApp; name=Thrush; [[ "$platform" == mac ]] || { echo "$usage" >&2; exit 2; } ;;
+    e2e) package=.; product=ThrushE2E; name=ThrushE2E ;;
     *) echo "$usage" >&2; exit 2 ;;
 esac
 case "$platform" in
@@ -60,9 +64,10 @@ else
     resources="$app"
 fi
 mkdir -p "$executable" "$resources"
-cp "$bin/$product" "$executable/"
+cp "$bin/$product" "$executable/$name"
 if [[ "$platform" == mac ]]; then
     sips -s format icns docs/Thrush-app-icon.png --out "$resources/Thrush.icns" >/dev/null
+    if [[ -d "$package/LaunchAgents" ]]; then mkdir -p "$bundle/Library" && cp -R "$package/LaunchAgents" "$bundle/Library/"; fi
 else
     sips -z 180 180 docs/Thrush-app-icon.png --out "$resources/Icon60@3x.png" >/dev/null
     sips -z 120 120 docs/Thrush-app-icon.png --out "$resources/Icon60@2x.png" >/dev/null
@@ -72,11 +77,12 @@ commit=$(git rev-parse HEAD 2>/dev/null || echo unknown)
 dirty=false
 if [[ -n "$(git status --porcelain 2>/dev/null)" ]]; then dirty=true; fi
 toolchain=$(xcrun swift --version | head -1)
-python3 - "$bundle/Info.plist" "$kind" "$product" "$platform" "$commit" "$dirty" "$toolchain" "$sdk_version" "$minimum" <<'PY'
+python3 - "$bundle/Info.plist" "$package" "$kind" "$name" "$platform" "$commit" "$dirty" "$toolchain" "$sdk_version" "$minimum" <<'PY'
 import plistlib
 import sys
-path, kind, product, platform, commit, dirty, toolchain, sdk, minimum = sys.argv[1:]
-info = dict(CFBundleDevelopmentRegion="en", CFBundleExecutable=product,
+from pathlib import Path
+path, package, kind, name, platform, commit, dirty, toolchain, sdk, minimum = sys.argv[1:]
+info = dict(CFBundleDevelopmentRegion="en", CFBundleExecutable=name,
             CFBundleIdentifier="app.thrush." + kind, CFBundleName="Thrush", CFBundleDisplayName="Thrush",
             CFBundlePackageType="APPL", CFBundleShortVersionString="0.1", CFBundleVersion="1",
             CFBundleInfoDictionaryVersion="6.0", ThrushGitCommit=commit, ThrushWorktreeDirty=dirty == "true",
@@ -94,6 +100,9 @@ else:
                     "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"])
 info["NSLocalNetworkUsageDescription"] = "Connect to the Thrush terminal server running on your Mac."
 info["NSAppTransportSecurity"] = {"NSAllowsLocalNetworking": True}
+own = Path(package) / "Info.plist"
+if own.exists():
+    info.update(plistlib.loads(own.read_bytes()))
 with open(path, "wb") as f:
     plistlib.dump(info, f)
 PY
@@ -101,8 +110,11 @@ if [[ -n "$(find "$app" \( -name '*.bundle' -o -name '*.metallib' \) -print -qui
     echo "Unexpected package or shader resource in the app." >&2
     exit 1
 fi
-codesign --force --sign - "$app" >/dev/null
-codesign --verify --strict "$app"
+sign=(--force --sign "${CODESIGN_IDENTITY:--}")
+if [[ -f "$package/Thrush.entitlements" ]]; then sign+=(--options runtime --timestamp --entitlements "$package/Thrush.entitlements"); fi
+codesign "${sign[@]}" "$app" >/dev/null
+# Code nested in a bundle must be signed before the bundle, and the deep check fails on any left unsigned.
+codesign --verify --strict --deep "$app"
 # Two builds of one app publish in turn, so neither moves its app into the other's.
 lockf -k "$out/.lock" sh -c 'rm -rf "$1" && mv "$2" "$1"' sh "$out/Thrush.app" "$app"
 echo "$out/Thrush.app"

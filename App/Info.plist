@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- scripts/build-app.sh adds these to the bundle's Info.plist. macOS asks the user on Thrush's behalf when a program
+     in one of its shells wants something private, and shows the matching string. A web tab is a browser, so it loads
+     any page. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>dev.thrush.desktop</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.developer-tools</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>A program running in Thrush would like to control another app.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>A program running in Thrush would like to record your Mac's audio.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>A program running in Thrush would like to use Bluetooth.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>A program running in Thrush would like to use your calendars.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>A program running in Thrush would like to use the camera.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>A program running in Thrush would like to use your contacts.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>A program running in Thrush would like to find and reach devices on your local network.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>A program running in Thrush would like to use your location.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>A program running in Thrush would like to use the microphone.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>A program running in Thrush would like to use your photos.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>A program running in Thrush would like to use your reminders.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>A program running in Thrush would like to use speech recognition.</string>
+	<key>NSSystemAdministrationUsageDescription</key>
+	<string>A program running in Thrush would like to make changes that need an administrator.</string>
+</dict>
+</plist>

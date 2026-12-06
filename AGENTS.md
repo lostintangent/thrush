@@ -68,6 +68,7 @@ Then run what covers your change. CI runs the unit and integration tests and Thr
 | ThrushCore, or a recording the comparison plays | `scripts/sync-conformance.sh` and `swift run -c release ThrushBench`, and `python3 Benchmarks/comparison/run.py` before and after |
 | The session, the WebSocket transport or `ThrushServer` | `scripts/test-integration.sh`, or name its `websocket`, `workflows` or `pty` part |
 | The public API or the sample | `scripts/test-integration.sh sample` |
+| Thrush for Mac | `scripts/build-app.sh app mac` and `swift test --package-path App`, then dogfood it |
 | The views, the renderer or input | `scripts/test-ios.sh`, then dogfood it as [shipping a change](#shipping-a-change) describes |
 | The WebAssembly package | `scripts/test-wasm.sh` |
 | The browser view, or the renderer it matches | `scripts/test-wasm.sh`, then `scripts/test-browsers.sh` |
