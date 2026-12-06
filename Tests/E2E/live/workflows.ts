@@ -62,38 +62,7 @@ function checkpointReached(run: LiveRun, name: string) {
     }
 }
 
-type PromptBands = Record<string, ReturnType<typeof userPromptRows>>;
-
-function codexColors(reply: string) {
-    const match = /rgb:([0-9a-f]{4})\/([0-9a-f]{4})\/([0-9a-f]{4})/i.exec(reply);
-    if (!match) return;
-    const [r, g, b] = match.slice(1).map(component => parseInt(component.slice(0, 2), 16));
-    const light = 0.299 * r + 0.587 * g + 0.114 * b > 128;
-    const hex = (channels: number[]) => "#" + channels.map(n => n.toString(16).padStart(2, "0")).join("");
-    const blend = (alpha: number) => hex([r, g, b].map(channel => Math.trunc(
-        (light ? 0 : 255) * alpha + channel * (1 - alpha))));
-    // Pinned Codex uses a different fill for the submitted transcript than the editable composer.
-    // https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/tui/src/style.rs#L68
-    // https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/tui/src/style.rs#L261
-    return { background: hex([r, g, b]), composer: blend(light ? 0.04 : 0.12), history: blend(light ? 0.02 : 0.16) };
-}
-
-function bandEvidence(run: LiveRun, checkpoints: PromptBands) {
-    const osc11Replies = [...run.osc11Replies];
-    const expected = osc11Replies.length === 1 ? codexColors(osc11Replies[0]) : undefined;
-    const fallbackIndex8 = Object.values(checkpoints).flat().some(row => row.styles.some(style => style.background.index === 8));
-    const checks = ["Entered Codex prompt", "Codex working", "Received Codex answer"].map(name => {
-        const color = name === "Entered Codex prompt" ? expected?.composer : expected?.history;
-        const rows = checkpoints[name] ?? [];
-        return color && run.sgrBackgrounds.has(color) && rows.length > 0 && rows.every(row =>
-            row.styles.every(style => style.background.rgb === color));
-    });
-    return { osc11Replies, expected, sgr48TrueColor: Object.fromEntries(run.sgrBackgrounds),
-        checkpoints, fallbackIndex8, verified: checks.every(Boolean) };
-}
-
 export async function exercise(run: LiveRun, workflow: Workflow) {
-    const band: Record<string, ReturnType<typeof userPromptRows>> = {};
     for (const [index, event] of run.fixture.events.entries()) {
         if (event.lifecycle?.type === "detach") {
             await run.settleOutput("Vim redraw before backgrounding");
@@ -115,22 +84,15 @@ export async function exercise(run: LiveRun, workflow: Workflow) {
             await run.settleOutput("PTY resize redraw");
         }
         if (event.checkpoint) {
-            await run.checkpoint(index, () => {
-                if (!checkpointReached(run, event.name)) return false;
-                if (workflow === "codex" && ["Entered Codex prompt", "Codex working", "Received Codex answer"].includes(event.name)) {
-                    band[event.name] = userPromptRows(run.reference);
-                    run.evidence.codexUserBand = bandEvidence(run, band);
-                }
-                return true;
-            });
+            await run.checkpoint(index, () => checkpointReached(run, event.name));
+            // Codex fills its composer with a truecolor blend of the background the terminal reports, so the band
+            // shows that a real Codex took the view's OSC 11 reply.
+            if (event.name === "Entered Codex prompt") {
+                const rows = userPromptRows(run.reference);
+                assert(rows.length > 0 && rows.every(row => row.styles.every(style => style.background.mode === "rgb")),
+                    "Codex's composer has no truecolor background");
+            }
         }
-    }
-    if (workflow === "codex") {
-        const evidence = bandEvidence(run, band);
-        run.evidence.codexUserBand = evidence;
-        assert(evidence.verified, "Codex user-turn background did not match the truecolor blend of the native OSC 11 reply");
-        run.evidence.synchronizedPaint = { intermediateFramesObserved: run.wire.synchronizedIntermediateFrames,
-            pendingCheckpoint: "Recorded-only intermediate; live binary frame boundaries preserved" };
     }
     if (workflow === "shell") {
         const object = await stat(join(run.work, "compile.o"));

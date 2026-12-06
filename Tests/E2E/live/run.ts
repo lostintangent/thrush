@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { ServerWebSocket } from "bun";
-import { openReference, referenceDocument, observeBackgrounds } from "../../Fixtures/reference/workflows/live.mjs";
+import { openReference, referenceDocument } from "../../Fixtures/reference/workflows/live.mjs";
 
 export type Grid = { columns: number; rows: number };
 export type WorkflowEvent = {
@@ -21,8 +21,6 @@ const replies = /^(?:\x1b\[(?:[?>]?[\d;$]*[cRy]|\?\d*u|[IO])|\x1b\](?:4;\d+|10|1
 
 export class LiveRun {
     readonly ready: boolean[] = [];
-    readonly sgrBackgrounds = new Map<string, number>();
-    readonly osc11Replies = new Set<string>();
     readonly perAttachment: { number: number; upstreamBytes: number; forwardedBytes: number; replayBytes: number; liveBytes: number }[] = [];
     readonly closures: Closure[] = [];
     readonly evidence: Record<string, unknown> = {};
@@ -147,7 +145,6 @@ export class LiveRun {
         } else {
             this.inputBytes += raw.byteLength;
             this.wire.clientBinaryFrames++;
-            for (const match of raw.toString("latin1").matchAll(/\x1b\]11;rgb:[0-9a-f/]+(?:\x07|\x1b\\)/gi)) this.osc11Replies.add(match[0]);
             const pending = this.expectedInput;
             if (pending && raw.length <= pending.length && raw.equals(pending.subarray(0, raw.length))) {
                 this.expectedInput = raw.length < pending.length ? pending.subarray(raw.length) : undefined;
@@ -170,7 +167,6 @@ export class LiveRun {
                 this.ready.push(control.resumed);
                 this.reference.dispose();
                 this.reference = openReference(link.grid);
-                observeBackgrounds(this.reference, this.sgrBackgrounds);
                 this.replayNext = control.resumed;
             } else if (control.type === "resize") {
                 link.grid = { columns: control.cols, rows: control.rows };

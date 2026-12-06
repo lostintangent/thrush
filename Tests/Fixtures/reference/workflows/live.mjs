@@ -45,33 +45,6 @@ export function referenceDocument(terminal, fixture, event) {
         cells: cells.values, lines: lines.values, events: [{ ...entry, copy }] };
 }
 
-// Observe parsed SGR from the real binary byte stream, including a sequence split across frames.
-// Returning false leaves the control for xterm's normal rendition handler.
-export function observeBackgrounds(terminal, colors) {
-    terminal.parser.registerCsiHandler({final: 'm'}, params => {
-        for (let i = 0; i < params.length; i++) {
-            const p = params[i];
-            let mode, values;
-            if (Array.isArray(p) && p[0] === 48) {
-                mode = p[1];
-                values = mode === 2 ? p.slice(-3) : p.slice(2, 3);
-            } else if (p === 48) {
-                mode = params[++i];
-                values = params.slice(i + 1, i + (mode === 2 ? 4 : 2));
-                i += values.length;
-            } else if (!Array.isArray(p) && (p === 38 || p === 58)) {
-                const kind = params[++i];
-                i += kind === 2 ? 3 : kind === 5 ? 1 : 0;
-            } else continue;
-            if (mode === 2 && values.length === 3 && values.every(v => Number.isInteger(v) && v >= 0 && v <= 255)) {
-                const rgb = '#' + values.map(v => v.toString(16).padStart(2, '0')).join('');
-                colors.set(rgb, (colors.get(rgb) ?? 0) + 1);
-            }
-        }
-        return false;
-    });
-}
-
 function cellColor(cell, foreground) {
     if (foreground ? cell.isFgDefault() : cell.isBgDefault()) return {mode:'default'};
     const value = foreground ? cell.getFgColor() : cell.getBgColor();
