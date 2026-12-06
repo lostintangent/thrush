@@ -95,7 +95,7 @@ package struct SessionState: Sendable {
 
     package private(set) var status = Status.idle
     /// Whether the server was full at the last try. It holds while the next try connects, so the status stays put.
-    private var full = false
+    package private(set) var full = false
     private var attachment = 0
     private var opened = false
     /// The grid the view wants.

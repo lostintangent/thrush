@@ -54,24 +54,7 @@ package actor SessionActor {
 
     let transport: any Transport
     private var state = SessionState()
-    package private(set) var status = Status.idle {
-        didSet {
-            guard status != oldValue else { return }
-            if status != .waiting {
-                retry?.cancel()
-                retry = nil
-            }
-            switch status {
-            case .resuming: emit(.ready(resumed: true))
-            case .waiting: emit(.reconnecting)
-            case .displaced: emit(.displaced)
-            case .closed: emit(.closed)
-            case .idle, .connecting, .connected, .closing: break
-            }
-        }
-    }
-    /// Whether the server was full at the last try, which the app hears as ``TerminalSession/Status/full``.
-    private var full = false
+    package var status: Status { state.status }
     package internal(set) var terminal: Terminal
     // A native action may still be queued for the screen displayed before a replacement.
     var shellRevision: UInt64 = 0
@@ -111,6 +94,8 @@ package actor SessionActor {
     private let observer: TerminalSession.MetadataObserver?
     private var reported = TerminalSession.Metadata()
     private var reportedStatus = TerminalSession.Status.disconnected
+    /// The status last sent the moment it changed, before ``publishMetadata()`` waits for the app to have it.
+    private var publishedStatus = TerminalSession.Status.disconnected
     private var metadataRevision: UInt64 = 0
 
     init(transport: any Transport, size: Terminal.Size?, palette: Terminal.Palette,
@@ -266,10 +251,7 @@ package actor SessionActor {
         case .discard:
             held.removeAll()
         case .reset(let size):
-            var next = Terminal(size: size, palette: terminal.palette, cursorColor: terminal.cursorColor)
-            next.isFocused = terminal.isFocused
-            next.appearance = terminal.appearance
-            terminal = next
+            terminal.prepareForReplay(at: size)
             hasScreen = true
             pendingReceipt = nil
             emit(.ready(resumed: false))
@@ -312,10 +294,18 @@ package actor SessionActor {
                 await self?.handle(.retry(attachment: attachment))
             }
         case .status(let next, let full):
-            let reported = TerminalSession.Status(status, full: self.full)
-            self.full = full
-            status = next
-            if TerminalSession.Status(next, full: full) != reported { publishStatus() }
+            if next != .waiting {
+                retry?.cancel()
+                retry = nil
+            }
+            switch next {
+            case .resuming: emit(.ready(resumed: true))
+            case .waiting: emit(.reconnecting)
+            case .displaced: emit(.displaced)
+            case .closed: emit(.closed)
+            case .idle, .connecting, .connected, .closing: break
+            }
+            publishStatus(TerminalSession.Status(next, full: full))
         }
     }
 
@@ -378,7 +368,7 @@ package actor SessionActor {
         guard let observer else { return }
         let metadata = TerminalSession.Metadata(title: terminal.title, workingDirectory: terminal.workingDirectory,
                                                 progress: terminal.progress)
-        let status = TerminalSession.Status(status, full: full)
+        let status = TerminalSession.Status(status, full: state.full)
         let copiedText = terminal.copiedText.take()
         guard metadata != reported || status != reportedStatus || copiedText != nil else { return }
         reported = metadata
@@ -388,10 +378,11 @@ package actor SessionActor {
     }
 
     /// Each change of status reaches the app at once, not with the session's next output.
-    private func publishStatus() {
-        guard let observer else { return }
+    private func publishStatus(_ status: TerminalSession.Status) {
+        guard let observer, status != publishedStatus else { return }
+        publishedStatus = status
         metadataRevision &+= 1
-        let metadata = reported, status = TerminalSession.Status(status, full: full), revision = metadataRevision
+        let metadata = reported, revision = metadataRevision
         Task { @MainActor in observer.apply(metadata, status: status, copiedText: nil, revision: revision) }
     }
 
