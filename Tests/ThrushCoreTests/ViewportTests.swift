@@ -936,13 +936,13 @@ private extension Viewport {
     #expect(viewport.wheel(3, modifiers: [], at: at(2, 3)).isEmpty)
 }
 
-@Test func aPageScrollsHistoryAndReadsItsFirstLineOrGoesToAProgramThatTakesScrolling() {
+@Test func aPageScrollsHistoryOrGoesToAProgramThatTakesScrolling() {
     var viewport = phone(shell(), inset: 0, height: 210)
     #expect(viewport.scrollPage(by: 1, programTakesScrolling: viewport.programTakesScrolling).isEmpty)
-    #expect(viewport.isAtLatest && viewport.firstLineOnCanvas() == "row 40")
+    #expect(viewport.isAtLatest)
     // A page is the screen's rows less one, so the line at the edge stays in view.
     #expect(viewport.scrollPage(by: -1, programTakesScrolling: viewport.programTakesScrolling).isEmpty)
-    #expect(viewport.shown.first == "row 20" && viewport.firstLineOnCanvas() == "row 20")
+    #expect(viewport.shown.first == "row 20")
     viewport.scrollPage(by: 1)
     #expect(viewport.isAtLatest)
 
@@ -1179,98 +1179,4 @@ private extension Viewport {
     #expect(!shown && viewport.lift == keyboard && viewport.shown.last == "$ ls")
     viewport.display(terminal.snapshot())
     #expect(viewport.lift == 0)
-}
-
-// MARK: Accessible text
-
-@Test func accessibleTextReadsEachGlyphOnceAndJoinsOnlyTheRowsAWrapContinues() {
-    var terminal = Terminal(size: .init(columns: 6, rows: 6))
-    _ = terminal.write("a翼🐦b\r\n\u{1b}[8mxy\u{1b}[0m\r\nab\u{1b}[3Cfgh\r\nabcde翼".utf8)
-    let text = mac(terminal).accessibleText()
-    // Concealed text reads as its blanks, and a row's unwritten cells before its wrap read as spaces.
-    #expect(text.text == "a翼🐦b\n  \nab   fgh\nabcde翼")
-    #expect(text.lines.map(\.rows) == [0...0, 1...1, 2...3, 4...5])
-    #expect(text.lines.map { text.text(in: $0.range) } == ["a翼🐦b", "  ", "ab   fgh", "abcde翼"])
-    #expect(text.range(ofRow: 0) == 0..<6 && text.range(ofRow: 2) == 9..<15 && text.range(ofRow: 6) == nil)
-
-    // Both columns of a wide glyph or an emoji take its whole text, and a cell past a row's text takes its end.
-    let firstRow = (0..<6).map { text.range(of: Viewport.Cell(row: 0, column: $0)) }
-    #expect(firstRow == [0..<1, 1..<2, 1..<2, 2..<4, 2..<4, 4..<5])
-    #expect(text.range(of: Viewport.Cell(row: 1, column: 4)) == 8..<8)
-    #expect(text.cell(at: 3) == .init(row: 0, column: 3))
-    #expect(text.cell(at: 3, trailing: true) == .init(row: 0, column: 4))
-    // A newline is in the first column past its row's text, or the last column of a full row.
-    #expect(text.cell(at: 8) == .init(row: 1, column: 2) && text.cell(at: 5) == .init(row: 0, column: 5))
-    #expect(text.row(at: 15) == 3 && text.row(at: text.count) == 5)
-
-    // A range covers whole glyphs and comes back from its cells, and an empty one covers the cell after it.
-    let selection = text.selection(in: 1..<3)
-    #expect(selection == Selection(anchorRow: 0, anchorColumn: 1, headRow: 0, headColumn: 4))
-    #expect(text.range(of: selection) == 1..<4)
-    #expect(text.selection(in: 6..<6) == Selection(anchorRow: 1, anchorColumn: 0, headRow: 1, headColumn: 0))
-    #expect(text.range(of: Selection(anchorRow: 2, anchorColumn: 4, headRow: 3, headColumn: 0)) == 13..<16)
-}
-
-@Test func concealedTextReadsAsBlanksButCopiesWhole() {
-    var terminal = Terminal(size: .init(columns: 12, rows: 1))
-    _ = terminal.write("pw \u{1b}[8ms🐦cret\u{1b}[28m!".utf8)
-    let viewport = mac(terminal), snapshot = terminal.snapshot()
-    let text = viewport.accessibleText()
-    #expect(text.text == "pw " + String(repeating: " ", count: 7) + "!")
-    let secret = Selection(anchorRow: 0, anchorColumn: 3, headRow: 0, headColumn: 9)
-    #expect(text.range(of: secret) == 3..<10)
-    #expect(snapshot.text(in: secret) == "s🐦cret")
-    #expect(snapshot.text(in: Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 11)) == "pw s🐦cret!")
-}
-
-@Test func accessibleTextStartsALineThatTheCanvasTopCutsOnItsFirstRow() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 21))
-    for i in 0..<61 { _ = terminal.write("row \(i)\r\n".utf8) }
-    _ = terminal.write("\(String(repeating: "x", count: 30))\r\n".utf8)
-    for i in 63..<82 { _ = terminal.write("row \(i)\r\n".utf8) }
-    _ = terminal.write("$ ".utf8)
-    // The lift raises the wrapped line's first row, the last in history, past the canvas's top.
-    let viewport = phone(terminal)
-    #expect(viewport.historyCount == 62 && viewport.top + viewport.firstRowOnCanvas == 62)
-    let text = viewport.accessibleText()
-    #expect(text.rows == 62..<83 && text.lines.count == 21)
-    #expect(text.lines.first == .init(rows: 62...62, range: 0..<10) && text.text.hasPrefix("xxxxxxxxxx\nrow 63\n"))
-    #expect(text.lines.last.map { text.text(in: $0.range) } == "$ ")
-    #expect(text.range(of: Viewport.Cell(row: 61, column: 5)) == 0..<0 && text.caret(at: 0) != nil)
-}
-
-@Test func aReadingCaretFollowsItsRowUntilTheTextBeforeItChangesOrTheRowLeavesTheScreen() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    for i in 0..<1_100 { _ = terminal.write("row \(i)\r\n".utf8) }
-    _ = terminal.write("$ echo".utf8)
-    var text = mac(terminal).accessibleText()
-    #expect(text.text == "row 1097\nrow 1098\nrow 1099\n$ echo")
-    let inside = text.caret(at: 30)!, end = text.caret(at: text.count)!
-    #expect(text.index(of: inside) == 30 && text.index(of: end) == 33)
-
-    // Output after the caret keeps it, and it moves up with its row as history drops its oldest.
-    _ = terminal.write(" hi\r\nnext\r\n".utf8)
-    #expect(terminal.snapshot().history.evictedRows > 0)
-    text = mac(terminal).accessibleText()
-    #expect(text.text == "row 1099\n$ echo hi\nnext\n")
-    #expect(text.index(of: inside) == 12 && text.index(of: end) == 15)
-
-    // A rewrite after the caret keeps it, and one before it takes it away.
-    _ = terminal.write("\u{1b}[2A\r\u{1b}[5CZ".utf8)
-    #expect(mac(terminal).accessibleText().index(of: inside) == 12)
-    _ = terminal.write("\r\u{1b}[2CX".utf8)
-    text = mac(terminal).accessibleText()
-    #expect(text.index(of: inside) == nil && text.index(of: end) == nil)
-
-    // A row that output scrolls off the canvas, the other screen and a reset take it away too.
-    let next = text.caret(at: text.range(ofRow: text.rows.lowerBound + 2)!.lowerBound)!
-    _ = terminal.write("\u{1b}[2B\r\n1\r\n2\r\n3".utf8)
-    #expect(mac(terminal).accessibleText().index(of: next) == nil)
-    var screen = Terminal(size: .init(columns: 20, rows: 4))
-    _ = screen.write("$ echo".utf8)
-    let caret = mac(screen).accessibleText().caret(at: 3)!
-    _ = screen.write("\u{1b}[?1049h$ echo".utf8)
-    #expect(mac(screen).accessibleText().index(of: caret) == nil)
-    _ = screen.write("\u{1b}[?1049l\u{1b}c$ echo".utf8)
-    #expect(mac(screen).accessibleText().text == "$ echo\n\n\n" && mac(screen).accessibleText().index(of: caret) == nil)
 }

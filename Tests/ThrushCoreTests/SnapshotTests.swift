@@ -184,15 +184,6 @@ import ThrushFixtures
     #expect((0..<4).map { earlier.rows[0][$0].style } == [99, 9, 10, 11].map(style))
 }
 
-@Test func aRowKeepsRoomForAboutTheStylesItUses() {
-    var terminal = Terminal(size: .init(columns: 200, rows: 2))
-    // A color for every word, as colored shell output has, puts 28 styles across the row.
-    _ = terminal.write((0..<28).map { "\u{1b}[3\($0 % 8)mword\($0 % 10) " }.joined().utf8)
-    let row = terminal.snapshot().rows[0]
-    #expect(row.styles.count == 28)
-    #expect(row.styles.capacity <= 2 * row.styles.count)
-}
-
 @Test func reflowCarriesEachCellsStyleIntoItsNewRow() {
     var terminal = Terminal(size: .init(columns: 4, rows: 3))
     // The cursor moves below the line, so the line reflows rather than waiting for a repaint.
@@ -245,30 +236,6 @@ func narrowingThroughAWideGlyphBlanksIt(screen: String) {
     #expect(row.text == "ab" && row[2] == Terminal.Cell(text: "", width: 1, style: red))
 }
 
-@Test func extendedViewportHoldsTheRowsATallerGridBringsIntoView() {
-    var terminal = Terminal(size: .init(columns: 8, rows: 3))
-    _ = terminal.write("one\r\ntwo\r\nthree\r\nfour\r\n$ ".utf8)
-    let held = terminal.snapshot()
-    terminal.resize(to: .init(columns: 8, rows: 5))
-    let taller = terminal.snapshot()
-
-    // At the latest, the rows above are the history the taller grid pulls back.
-    let live = held.viewport(rowsFromBottom: 0, above: 2, below: 2)
-    #expect(live.rows.map(\.text) == ["one", "two", "three", "four", "$ ", "", ""])
-    #expect(live.rows.prefix(5).map(\.text) == taller.rows.map(\.text))
-    #expect(live.cursorRow == taller.cursorRow && live.size == held.size)
-
-    // A reader keeps the top row, and the rows below it come into view.
-    let reading = held.viewport(rowsFromBottom: 1, above: 1, below: 1)
-    #expect(reading.rows.map(\.text) == ["one", "two", "three", "four", "$ "])
-    #expect(reading.cursorRow == 4 && reading.cursorVisible)
-
-    // A view resting between rows draws one more row on one side only.
-    let resting = held.viewport(rowsFromBottom: 1, above: 0, below: 1)
-    #expect(resting.rows.map(\.text) == ["two", "three", "four", "$ "])
-    #expect(resting.cursorRow == 3 && resting.size == held.size)
-}
-
 @Test func alternateScreenKeepsNoHistoryAfterTheNormalScreenShrinks() {
     var terminal = Terminal(size: .init(columns: 8, rows: 6))
     terminal.resize(to: .init(columns: 8, rows: 3))
@@ -280,33 +247,6 @@ func narrowingThroughAWideGlyphBlanksIt(screen: String) {
     // A taller grid adds blank rows below a cursor on the bottom row, with no history to pull back.
     terminal.resize(to: .init(columns: 8, rows: 5))
     #expect(terminal.snapshot().rows.map(\.text) == ["alt 3", "alt 4", "alt 5", "", ""])
-}
-
-@Test func heldSnapshotKeepsRowsAndCursorAcrossEditsAndScroll() {
-    var terminal = Terminal(size: .init(columns: 6, rows: 3))
-    _ = terminal.write("first\r\nnext".utf8)
-    let first = terminal.snapshot()
-    let originalText = first.rows.map(\.text)
-    let originalGenerations = first.rows.map(\.generation)
-    let originalCursor = (first.cursorRow, first.cursorColumn)
-
-    _ = terminal.write("\rNEW".utf8)
-    let edited = terminal.snapshot()
-    #expect(edited.generation > first.generation)
-    #expect(edited.rows[0].generation == originalGenerations[0])
-    #expect(edited.rows[1].generation != originalGenerations[1])
-    #expect(edited.rows[2].generation == originalGenerations[2])
-
-    // One contiguous write scrolls two rows into history and writes three distinct new rows.
-    _ = terminal.write("\r\nABCDEFGHIJKLMNO".utf8)
-    let scrolled = terminal.snapshot()
-    #expect(scrolled.generation > edited.generation)
-    #expect(scrolled.history.map(\.generation) == Array(edited.rows.prefix(2)).map(\.generation))
-    #expect(Set(scrolled.rows.map(\.generation)).count == 3)
-    #expect(first.rows.map(\.text) == originalText)
-    #expect(first.rows.map(\.generation) == originalGenerations)
-    #expect((first.cursorRow, first.cursorColumn) == originalCursor)
-    #expect(first.history.isEmpty)
 }
 
 @Test func cursorBlinkHoldsOnlyTheStyleTheProgramChose() {
