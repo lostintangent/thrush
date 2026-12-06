@@ -47,7 +47,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             updateGeometry()
         }
     }
-    /// Blinking text holds steady while this is true. It follows the system's Reduce Motion setting.
+    /// Blinking text holds steady and find's current match doesn't grow while this is true. It follows the system's
+    /// Reduce Motion setting.
     var reducesMotion = false {
         didSet {
             guard oldValue != reducesMotion else { return }

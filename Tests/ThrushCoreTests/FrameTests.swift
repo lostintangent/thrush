@@ -405,11 +405,38 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
         }
         #expect(opacities[0] == 0.45 && opacities[12]! < 0.45 && opacities[26]! < 0.01 && opacities[28] == nil)
     }
-    // With nothing selected anymore, there's nothing to light up.
+    // With nothing selected anymore, or the selection out of view, there's nothing to light up.
     var builder = RowBuilder()
     _ = draw(&builder, terminal)
     builder.copyGlow.start()
     #expect(draw(&builder, terminal).overlays.isEmpty && builder.nextFrame(after: 0) == nil)
+    builder.copyGlow.start()
+    let below = Selection(anchorRow: 5, anchorColumn: 0, headRow: 5, headColumn: 4)
+    #expect(draw(&builder, terminal, selection: below, at: 1).overlays.isEmpty)
+}
+
+@Test func findsPopGrowsIntoThePaddingAndDrawsAGlyphThatSpillsAsItsRowDoes() throws {
+    var terminal = Terminal(size: .init(columns: 10, rows: 2))
+    _ = terminal.write("a → b".utf8)
+    let match = Selection(anchorRow: 0, anchorColumn: 2, headRow: 0, headColumn: 2)
+    let canvas = metrics.canvas(for: terminal.size)
+    var builder = RowBuilder()
+    func frame(at time: Double) -> Viewport.Frame {
+        builder.frame(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width,
+                      height: canvas.height, metrics: metrics, theme: .dark, matches: [match], currentMatch: match,
+                      at: time)
+    }
+    // Find shows the match before the view's first frame, which builds the row and its arrow, which draws across
+    // the space after it.
+    builder.findPop.start()
+    #expect(!frame(at: 0).glyphs.isEmpty)
+    for refresh in 1...4 {
+        let grown = frame(at: Double(refresh) / 60)
+        let pop = try #require(grown.overlays.first)
+        #expect(pop.scale > 1 && grown.glyphs.isEmpty)
+        #expect(pop.clip.lowerBound < grown.clip.lowerBound && pop.clip.upperBound > grown.clip.upperBound)
+        #expect(pop.clip.lowerBound >= 0 && pop.clip.upperBound <= canvas.height)
+    }
 }
 
 @Test func anAnimationPausesThroughAStallRatherThanPlayingOutUnseen() {

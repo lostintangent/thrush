@@ -528,7 +528,7 @@ private final class View {
     /// the current match's number, counting from the newest at 1, or 0 when none is current.
     /// Then come the color table's 266 `0xrrggbb` words, each row's id, top as a float, quad count and quads,
     /// the cursor's quads, the overlays' count and each overlay's top as a float, quad count, scale, center's x and y
-    /// and opacity as floats, and quads, then each new glyph's key. A quad is `Quad`'s 8 fields in order. A kept
+    /// and opacity as floats, its clip's top and bottom, and quads, then each new glyph's key. A quad is `Quad`'s 8 fields in order. A kept
     /// row's quad count is `0xffffffff`, and it draws the quads it last had. A key starts with its kind, 0 for text
     /// and 1 for a box-drawing character, with 256 for bold and 512 for italic, then its tile's width. Text follows
     /// with the width its columns take, which its tile's width passes when it may draw across the next cell, then
@@ -573,7 +573,8 @@ private final class View {
         words.append(UInt32(frame.overlays.count))
         for overlay in frame.overlays {
             words += [overlay.top.bitPattern, UInt32(overlay.quads.count), overlay.scale.bitPattern,
-                      overlay.center.x.bitPattern, overlay.center.y.bitPattern, overlay.opacity.bitPattern]
+                      overlay.center.x.bitPattern, overlay.center.y.bitPattern, overlay.opacity.bitPattern,
+                      UInt32(overlay.clip.lowerBound), UInt32(overlay.clip.upperBound)]
             append(overlay.quads)
         }
         let box = BoxDrawing(light: metrics.boxStrokePixels)

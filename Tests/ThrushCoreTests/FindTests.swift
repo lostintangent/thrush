@@ -227,7 +227,7 @@ private func fourErrors() -> Terminal {
                 return frame.moves ? frame.overlays.first?.scale ?? 1 : nil
             }
         }
-        _ = scales(from: 0)
+        // The first find comes before the view's first frame, which starts its rows over, and still pops.
         for start in [1.0, 5.0] {
             // The next match pops again, from its own first frame. It grows most a third of the way through its
             // 0.22 s and ends with the first frame after, at the display's pace, so only a stall slows it.

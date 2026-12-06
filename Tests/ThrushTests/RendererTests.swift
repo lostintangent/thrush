@@ -62,8 +62,8 @@ private final class OffscreenTerminal {
 
     func draw(_ terminal: Terminal?, theme: TerminalTheme, metrics: GridMetrics = .init(scale: 2),
               width: Int = Probe.canvasWidth, height: Int = Probe.canvasHeight, part: Int = 0, selection: Selection? = nil,
-              links: [RowLinks] = [], showsCursor: Bool = true,
-              focused: Bool = true, at time: Double = 0, blinksCursor: Bool = false,
+              links: [RowLinks] = [], matches: [Selection] = [], currentMatch: Selection? = nil,
+              showsCursor: Bool = true, focused: Bool = true, at time: Double = 0, blinksCursor: Bool = false,
               reducesMotion: Bool = false, background: Terminal.RGB? = nil) throws -> Pixels {
         view.theme = theme
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width,
@@ -84,7 +84,8 @@ private final class OffscreenTerminal {
         if terminal == nil { rows.stopBlinking() }
         let frame = terminal.map {
             rows.frame($0.rows, of: $0, cursorRow: $0.cursorRow, width: width, height: height, metrics: metrics, theme: view.resolvedTheme, part: part,
-                      selection: selection, links: links, showsCursor: showsCursor, focused: focused, at: time,
+                      selection: selection, links: links, matches: matches, currentMatch: currentMatch,
+                      showsCursor: showsCursor, focused: focused, at: time,
                       blinksCursor: blinksCursor, reducesMotion: reducesMotion)
         }
         let (buffer, uploads) = try renderer.encode(frame, keys: rows.key, metrics: metrics, pass: pass)
@@ -812,6 +813,64 @@ func blinkingCursorHidesInItsOwnDrawWithoutRebuildingRows() async throws {
     #expect(try host.draw(terminal.snapshot(), theme: .dark).colors(in: 0..<2) == bare.colors(in: 0..<2))
 }
 
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func findsPopGrowsPastTheGridIntoThePaddingAndACopysGlowLightsTheSelection() async throws {
+    let host = try await OffscreenTerminal()
+    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    _ = terminal.write((escape + "?25lAB  CD").utf8)
+    let snapshot = terminal.snapshot()
+    let match = Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 1)
+    // Find shows a match on the top row before the view's first frame, which draws it at its own size.
+    host.rows.findPop.start()
+    let still = try host.draw(snapshot, theme: .dark, matches: [match], currentMatch: match)
+    let paper = still[Probe.edges[0] + 1, Probe.top + 1]
+    let above = (x: Probe.edges[1], y: Probe.top - 2), left = (x: Probe.edges[0] - 2, y: Probe.top + Probe.height / 2)
+    #expect(still[above.x, above.y] == 0x131d27 && still[left.x, left.y] == 0x131d27 && paper != 0x131d27)
+    // Four refreshes of a 60 Hz display later, it has grown by about 18%, over the padding on every side.
+    var grown = still
+    for refresh in 1...4 {
+        grown = try host.draw(snapshot, theme: .dark, matches: [match], currentMatch: match, at: Double(refresh) / 60)
+    }
+    #expect(grown[above.x, above.y] == paper && grown[left.x, left.y] == paper)
+
+    // A copy lights the selection in its text's color, at 0.45 over its paper in the glow's first frame.
+    let selection = Selection(anchorRow: 0, anchorColumn: 2, headRow: 0, headColumn: 3)
+    let blank = (x: Probe.edges[2] + 4, y: Probe.top + 4)
+    let selected = try host.draw(snapshot, theme: .dark, selection: selection, at: 1)[blank.x, blank.y]
+    host.rows.copyGlow.start()
+    let glow = try host.draw(snapshot, theme: .dark, selection: selection, at: 2)[blank.x, blank.y]
+    let ink = pack(host.view.resolvedTheme.resolvedSelectionForeground)
+    for shift in [16, 8, 0] as [UInt32] {
+        let (under, over) = (Double(selected >> shift & 255), Double(ink >> shift & 255))
+        #expect(abs(Double(glow >> shift & 255) - (under * 0.55 + over * 0.45)) <= 1, "Measured \(glow)")
+    }
+}
+
+#if os(macOS)
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func motionAndOutputTickAtTheDisplaysRateAndAFadeAtSixtyHertz() throws {
+    let view = TerminalMetalView(frame: .zero, device: try #require(MTLCreateSystemDefaultDevice()))
+    let pacer = FramePacer(view: view)
+    defer { pacer.stop() }
+    // The rate the running link ticks at, or nil while it's paused or there's none.
+    func rate() -> CAFrameRateRange? { pacer.link.flatMap { $0.isPaused ? nil : $0.preferredFrameRateRange } }
+    let fade = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60), past = CACurrentMediaTime() - 1
+    pacer.drew(next: past, moves: false)
+    #expect(rate() == fade)
+    pacer.drew(next: past, moves: true)
+    #expect(rate() == .default)
+    pacer.drew(next: nil)
+    #expect(rate() == nil)
+    // Output takes the display's rate until the refresh after it arrives, whatever the frame said.
+    pacer.drew(next: past, moves: false)
+    #expect(rate() == fade)
+    pacer.outputChanged()
+    #expect(rate() == .default)
+}
+#endif
+
 @Test func outputDrawsOncePerRefreshAfterItsWritesPause() {
     var schedule = FramePacer.Schedule()
     let interval = 1.0 / 60
@@ -937,7 +996,8 @@ private let browserReferences = ProcessInfo.processInfo.environment["THRUSH_BROW
 
 /// Draws every program capture at each checkpoint as the Mac view does, in both default themes, for
 /// Wasm/test/browser to compare the browser view with. Each frame is a PNG at the capture's path, then its event's
-/// index and theme, such as `workflows/git/12-dark.png`. `font.css` gives a browser without the system's monospaced
+/// index and theme, such as `workflows/git/12-dark.png`. Find's pop and a copy's glow, part way through, are
+/// `animations/pop-dark.png` and the like. `font.css` gives a browser without the system's monospaced
 /// font its four styles from their files, at the weight and variations Core Text draws them with.
 @MainActor
 @Test(.enabled(if: browserReferences != nil, "Set THRUSH_BROWSER_REFERENCES to a directory to write them"))
@@ -983,19 +1043,49 @@ func writesTheBrowserViewsReferences() async throws {
                 let background = snapshot.programColors.resolve(.background, palette: theme.palette, cursor: theme.cursor)
                 let pixels = try host.draw(snapshot, theme: theme, width: canvas.width, height: canvas.height,
                                            background: background)
-                // The Metal view's BGRA pixels, opaque and in sRGB.
-                let image = try #require(CGImage(
-                    width: canvas.width, height: canvas.height, bitsPerComponent: 8, bitsPerPixel: 32,
-                    bytesPerRow: canvas.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue).union(.byteOrder32Little),
-                    provider: CGDataProvider(data: Data(pixels.bytes) as CFData)!, decode: nil, shouldInterpolate: false,
-                    intent: .defaultIntent))
-                let file = directory.appending(path: "\(index)-\(name).png") as CFURL
-                let png = try #require(CGImageDestinationCreateWithURL(file, "public.png" as CFString, 1, nil))
-                CGImageDestinationAddImage(png, image, nil)
-                #expect(CGImageDestinationFinalize(png))
+                try write(pixels, width: canvas.width, height: canvas.height,
+                          to: directory.appending(path: "\(index)-\(name).png"))
             }
         }
     }
+    // Find's pop on the bottom row four refreshes of a 60 Hz display in, then a copy's glow over the match find
+    // selects as it ends, as the browser's page draws them, each theme on a view of its own.
+    let animations = output.appending(path: "animations")
+    try FileManager.default.createDirectory(at: animations, withIntermediateDirectories: true)
+    for (name, theme) in [("dark", TerminalTheme.dark), ("light", .light)] {
+        let host = try await OffscreenTerminal()
+        var terminal = Terminal(size: .init(columns: 20, rows: 2))
+        // The arrow draws across the space after it, which the match covers too.
+        _ = terminal.write((escape + "?25la \u{2192} b\r\nok \u{2192} go").utf8)
+        let snapshot = terminal.snapshot()
+        let canvas = metrics.canvas(for: terminal.size)
+        let match = Selection(anchorRow: 1, anchorColumn: 3, headRow: 1, headColumn: 6)
+        _ = try host.draw(snapshot, theme: theme, width: canvas.width, height: canvas.height, at: 6)
+        host.rows.findPop.start()
+        var pop: Pixels?
+        for refresh in 0...4 {
+            pop = try host.draw(snapshot, theme: theme, width: canvas.width, height: canvas.height, matches: [match],
+                                currentMatch: match, at: 12 + Double(refresh) / 60)
+        }
+        try write(try #require(pop), width: canvas.width, height: canvas.height,
+                  to: animations.appending(path: "pop-\(name).png"))
+        host.rows.copyGlow.start()
+        let glow = try host.draw(snapshot, theme: theme, width: canvas.width, height: canvas.height, selection: match,
+                                 at: 18)
+        try write(glow, width: canvas.width, height: canvas.height, to: animations.appending(path: "glow-\(name).png"))
+    }
+}
+
+/// Writes the Metal view's BGRA pixels, opaque and in sRGB, as a PNG.
+private func write(_ pixels: Pixels, width: Int, height: Int, to file: URL) throws {
+    let image = try #require(CGImage(
+        width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+        bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue).union(.byteOrder32Little),
+        provider: CGDataProvider(data: Data(pixels.bytes) as CFData)!, decode: nil, shouldInterpolate: false,
+        intent: .defaultIntent))
+    let png = try #require(CGImageDestinationCreateWithURL(file as CFURL, "public.png" as CFString, 1, nil))
+    CGImageDestinationAddImage(png, image, nil)
+    #expect(CGImageDestinationFinalize(png))
 }
 #endif

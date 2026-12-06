@@ -1000,11 +1000,15 @@ export class TerminalView {
         for (const turn of spinner.getAnimations()) reducedMotion.matches ? turn.pause() : turn.play();
     }
 
-    /** Draws again when an animation, blinking or held synchronized output next changes the view. */
+    /**
+     * Draws again when an animation, blinking or held synchronized output next changes the view. While one plays or
+     * a fade runs, that's the next refresh, which a timer would miss or land between.
+     */
     #schedule(time: number) {
         clearTimeout(this.#timer);
         const delay = core.thrush_next_frame(this.#handle, time);
-        if (!Number.isNaN(delay)) this.#timer = setTimeout(() => this.#requestFrame(), delay * 1000);
+        if (delay <= 0) this.#requestFrame();
+        else if (delay > 0) this.#timer = setTimeout(() => this.#requestFrame(), delay * 1000);
     }
 
     /**

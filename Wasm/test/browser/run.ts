@@ -1,6 +1,6 @@
 // Checks the browser view in Chromium and WebKit, which stands in for Safari. Each browser draws every program
-// capture at each checkpoint in both default themes, and every frame must differ from the Mac view's on under 0.5% of
-// its pixels. The Mac's frames come from `THRUSH_BROWSER_REFERENCES=<directory> swift test --filter
+// capture at each checkpoint in both default themes, then find's pop and a copy's glow, and every frame must differ
+// from the Mac view's on under 0.5% of its pixels. The Mac's frames come from `THRUSH_BROWSER_REFERENCES=<directory> swift test --filter
 // writesTheBrowserViewsReferences`, and the page draws with out/package/thrush.wasm and the Mac's font. Then it
 // draws a few captures with Menlo, the font apps bring most often, and the second browser's frames must differ from
 // the first's on under 0.5% too. Last, view.ts checks the package's TerminalView as a page uses it, and session.ts its

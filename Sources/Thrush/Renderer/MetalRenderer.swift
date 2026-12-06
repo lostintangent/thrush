@@ -114,9 +114,11 @@ final class MetalRenderer {
                 throw RendererFailure.missingEncoder
             }
             enc.setRenderPipelineState(pipeline)
-            if let clip = frame?.clip, !clip.isEmpty {
-                enc.setScissorRect(MTLScissorRect(x: 0, y: clip.lowerBound, width: target.width, height: clip.count))
+            func clip(to rows: Range<Int>) {
+                guard !rows.isEmpty else { return }
+                enc.setScissorRect(MTLScissorRect(x: 0, y: rows.lowerBound, width: target.width, height: rows.count))
             }
+            if let frame { clip(to: frame.clip) }
             enc.setVertexBuffer(colorTable, offset: 0, index: 2)
             atlas.smoothing.withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 3) }
             let decorations = metrics.decorations
@@ -143,9 +145,13 @@ final class MetalRenderer {
                 var placed = SIMD4(overlay.scale, overlay.center.x, overlay.center.y, overlay.opacity)
                 enc.setVertexBytes(&placed, length: MemoryLayout.size(ofValue: placed), index: 4)
                 enc.setVertexBuffer(geometry.buffer, offset: 0, index: 0)
+                clip(to: overlay.clip)
                 draw(geometry.batches, top: overlay.top)
             }
-            if !overlays.isEmpty { enc.setVertexBytes(&still, length: MemoryLayout.size(ofValue: still), index: 4) }
+            if let frame, !overlays.isEmpty {
+                enc.setVertexBytes(&still, length: MemoryLayout.size(ofValue: still), index: 4)
+                clip(to: frame.clip)
+            }
             // A cell is at most nine quads, well under the 4 KB `setVertexBytes` takes, so the cursor's quads go
             // with its draw and moving it allocates nothing.
             if let cursor, let top = frame?.cursor?.top, !cursor.quads.isEmpty {

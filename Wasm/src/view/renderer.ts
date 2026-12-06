@@ -105,10 +105,11 @@ out vec4 color;
 // A scaled glyph blends its tile's four nearest texels, and never its neighbor's.
 vec4 between(vec2 p) {
     p = clamp(p, bounds.xy, bounds.zw) - 0.5;
-    ivec2 i = ivec2(floor(p));
+    // At the tile's last texel the next weighs nothing, and it stays in the tile, which may end at the page's edge.
+    ivec2 i = ivec2(floor(p)), j = min(i + 1, ivec2(bounds.zw - 0.5));
     vec2 f = fract(p);
-    return mix(mix(texelFetch(atlas, i, 0), texelFetch(atlas, i + ivec2(1, 0), 0), f.x),
-               mix(texelFetch(atlas, i + ivec2(0, 1), 0), texelFetch(atlas, i + ivec2(1, 1), 0), f.x), f.y);
+    return mix(mix(texelFetch(atlas, i, 0), texelFetch(atlas, ivec2(j.x, i.y), 0), f.x),
+               mix(texelFetch(atlas, ivec2(i.x, j.y), 0), texelFetch(atlas, j, 0), f.x), f.y);
 }
 // How much of a pixel a curly or dotted underline covers. One wave spans each cell's advance, and dots are
 // squares a stroke wide and a stroke apart.
@@ -237,10 +238,10 @@ export class Renderer {
     /**
      * Takes the terminal's latest output and draws it at `time`, in seconds on the clock the page draws by. Unless
      * `focused`, a block cursor outlines its cell. With `blinksCursor`, a focused cursor blinks unless the program
-     * chose a steady one, and unless the page `reducesMotion`, blinking text fades. Unless `showsCursor`, as while a
-     * spinner covers it, the cursor doesn't draw. Unless `marksLinks`, as where a pointer finds them, a link shows
-     * nothing until it's engaged. Returns where the frame sits in the terminal's lines, as the viewport's position
-     * and its latest in device pixels.
+     * chose a steady one, and unless the page `reducesMotion`, blinking text fades and find's current match grows as
+     * it becomes current. Unless `showsCursor`, as while a spinner covers it, the cursor doesn't draw. Unless
+     * `marksLinks`, as where a pointer finds them, a link shows nothing until it's engaged. Returns where the frame
+     * sits in the terminal's lines, as the viewport's position and its latest in device pixels.
      */
     draw(
         focused = true,
@@ -322,19 +323,20 @@ export class Renderer {
         gpu.rows = next;
         if (cursorCount) upload(gl, gpu.cursor, frame, at, cursorCount);
         at += cursorCount * quadWords;
-        // Each overlay's top, scale, center and opacity, and its quads.
-        const overlays: { row: Row; top: number; placed: [number, number, number, number] }[] = [];
+        // Each overlay's top, scale, center, opacity and clip, and its quads.
+        const overlays: { row: Row; top: number; placed: [number, number, number, number]; clip: [number, number] }[] =
+            [];
         for (let index = 0, count = frame[at++]!; index < count; index++) {
             const row = (gpu.overlays[index] ??= makeRow(gl));
-            upload(gl, row, frame, at + 6, frame[at + 1]!);
+            upload(gl, row, frame, at + 8, frame[at + 1]!);
             const placed: [number, number, number, number] = [
                 floats[at + 2]!,
                 floats[at + 3]!,
                 floats[at + 4]!,
                 floats[at + 5]!,
             ];
-            overlays.push({ row, top: floats[at]!, placed });
-            at += 6 + row.count * quadWords;
+            overlays.push({ row, top: floats[at]!, placed, clip: [frame[at + 6]!, frame[at + 7]!] });
+            at += 8 + row.count * quadWords;
         }
         if (glyphCount && !atlas.add(firstGlyph!, firstGlyph! + glyphCount, frame, at, this.style, gpu.tiles)) {
             // The page can't hold the frame's new glyphs, so it starts over before drawing any, and every view in
@@ -356,10 +358,13 @@ export class Renderer {
         const background = this.background;
         gl.clearColor((background >>> 16) / 255, ((background >>> 8) & 255) / 255, (background & 255) / 255, 1);
         gl.clear(gl.COLOR_BUFFER_BIT);
-        if (clipBottom! > clipTop!) {
+        const clip = (top: number, bottom: number) => {
             // GL counts the scissor's rows up from the bottom.
+            if (bottom > top) gl.scissor(0, height - bottom, width, bottom - top);
+        };
+        if (clipBottom! > clipTop!) {
             gl.enable(gl.SCISSOR_TEST);
-            gl.scissor(0, height - clipBottom!, width, clipBottom! - clipTop!);
+            clip(clipTop!, clipBottom!);
         }
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, atlas.page);
@@ -377,11 +382,15 @@ export class Renderer {
         // Rows and the cursor draw as they are, and each overlay at its own scale and opacity.
         gl.uniform4f(context.uniforms.overlay, 1, 0, 0, 1);
         for (const [row, top] of visible) if (row.count) drawRow(row, top);
-        for (const { row, top, placed } of overlays) {
-            gl.uniform4fv(context.uniforms.overlay, placed);
-            if (row.count) drawRow(row, top);
+        for (const overlay of overlays) {
+            gl.uniform4fv(context.uniforms.overlay, overlay.placed);
+            clip(...overlay.clip);
+            if (overlay.row.count) drawRow(overlay.row, overlay.top);
         }
-        if (overlays.length) gl.uniform4f(context.uniforms.overlay, 1, 0, 0, 1);
+        if (overlays.length) {
+            gl.uniform4f(context.uniforms.overlay, 1, 0, 0, 1);
+            clip(clipTop!, clipBottom!);
+        }
         if (cursorCount) drawRow(gpu.cursor, cursorTop);
         this.output.drawImage(gl.canvas, 0, gl.canvas.height - height, width, height, 0, 0, width, height);
         return place;

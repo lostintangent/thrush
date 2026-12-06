@@ -1,4 +1,5 @@
-// Draws program captures at each checkpoint in this browser, in both default themes, and compares each frame
+// Draws program captures at each checkpoint in this browser, in both default themes, then find's pop and a copy's
+// glow part way through, and compares each frame
 // pixel by pixel with the Mac view's, or with another browser's drawn the same way. run.ts serves this page and
 // calls `compare`.
 
@@ -78,19 +79,17 @@ window.compare = async (share, comparison) => {
         if (!drawn) throw new Error(`WebGL lost its context twice drawing ${capture.path}.`);
         frames.push(...drawn);
     }
+    if (!comparison.captures) {
+        const drawn = (await animate(core, font, share, comparison)) ?? (await animate(core, font, share, comparison));
+        if (!drawn) throw new Error("WebGL lost its context twice drawing the animations.");
+        frames.push(...drawn);
+    }
     return frames;
 };
 
-/** Draws a capture on a new canvas and compares each frame, or returns nothing once WebGL loses the context. */
-async function draw(
-    core: ViewExports,
-    capture: Capture,
-    font: Font,
-    share: number,
-    comparison: Comparison,
-): Promise<Frame[] | undefined> {
-    const frames: Frame[] = [];
-    const handle = core.thrush_new(capture.columns, capture.rows, 1000);
+/** A view of a new terminal on a new canvas, laid out at 2×, and how it takes a default theme. */
+function open(core: ViewExports, columns: number, rows: number, font: Font) {
+    const handle = core.thrush_new(columns, rows, 1000);
     const canvas = document.createElement("canvas");
     document.body.append(canvas);
     const renderer = new Renderer(core, handle, canvas, font, () => {});
@@ -105,8 +104,41 @@ async function draw(
         input(core, new Uint8Array(colors.buffer));
         core.thrush_theme(handle);
     };
+    const close = () => {
+        renderer.dispose();
+        canvas.remove();
+        core.thrush_dispose(handle);
+    };
     fit();
     theme(true);
+    return { handle, canvas, renderer, fit, theme, close };
+}
+
+/** Compares the canvas's frame, which is `name`, with each frame the comparison names, and keeps it if asked. */
+async function check(canvas: HTMLCanvasElement, name: string, share: number, comparison: Comparison) {
+    const frames: Frame[] = [];
+    const { width, height } = canvas;
+    const image = canvas.getContext("2d")!.getImageData(0, 0, width, height);
+    if (comparison.keep) await fetch(`/frames/${comparison.keep}/${name}`, { method: "PUT", body: await png(canvas) });
+    for (const against of comparison.against) {
+        const other = await load(against, name);
+        const frame = { name, against, pixels: width * height, differing: differing(image, other) };
+        frames.push(frame);
+        if (share < 0 || frame.differing > frame.pixels * share) await save(`${against}/${name}`, image, other);
+    }
+    return frames;
+}
+
+/** Draws a capture on a new canvas and compares each frame, or returns nothing once WebGL loses the context. */
+async function draw(
+    core: ViewExports,
+    capture: Capture,
+    font: Font,
+    share: number,
+    comparison: Comparison,
+): Promise<Frame[] | undefined> {
+    const frames: Frame[] = [];
+    const { handle, canvas, renderer, fit, theme, close } = open(core, capture.columns, capture.rows, font);
     // The page's clock runs 6 seconds a draw, five cycles of blinking text and longer than synchronized output
     // holds the view, so each frame shows the screen with blinking text at full strength, as the Mac's do.
     let time = 0;
@@ -127,27 +159,56 @@ async function draw(
                 theme(dark);
                 // A new theme always draws, unless the context is lost.
                 if (!renderer.draw(true, (time += 6))) return undefined;
-                const { width, height } = canvas;
-                const image = canvas.getContext("2d")!.getImageData(0, 0, width, height);
                 const name = `${capture.path}/${index}-${dark ? "dark" : "light"}`;
-                if (comparison.keep)
-                    await fetch(`/frames/${comparison.keep}/${name}`, { method: "PUT", body: await png(canvas) });
-                for (const against of comparison.against) {
-                    const other = await load(against, name);
-                    const frame = { name, against, pixels: width * height, differing: differing(image, other) };
-                    frames.push(frame);
-                    if (share < 0 || frame.differing > frame.pixels * share)
-                        await save(`${against}/${name}`, image, other);
-                }
+                frames.push(...(await check(canvas, name, share, comparison)));
             }
             theme(true);
         }
         return frames;
     } finally {
-        renderer.dispose();
-        canvas.remove();
-        core.thrush_dispose(handle);
+        close();
     }
+}
+
+/**
+ * Draws find's pop on the bottom row four refreshes of a 60 Hz display in, then a copy's glow over the match find
+ * selects as it ends, at the moments the Mac's references show them, in each default theme on a view of its own.
+ * Returns nothing once WebGL loses the context.
+ */
+async function animate(
+    core: ViewExports,
+    font: Font,
+    share: number,
+    comparison: Comparison,
+): Promise<Frame[] | undefined> {
+    const frames: Frame[] = [];
+    const encoder = new TextEncoder();
+    const send = (text: string) => {
+        const bytes = encoder.encode(text);
+        input(core, bytes);
+        return bytes.length;
+    };
+    for (const dark of [true, false]) {
+        const { handle, canvas, renderer, theme, close } = open(core, 20, 2, font);
+        try {
+            theme(dark);
+            // The arrow draws across the space after it, which the match covers too.
+            core.thrush_write(handle, send("\x1b[?25la \u2192 b\r\nok \u2192 go"));
+            renderer.draw(true, 6);
+            core.thrush_find(handle, send("\u2192 go"), 0);
+            for (let refresh = 0; refresh <= 4; refresh++) {
+                if (!renderer.draw(true, 12 + refresh / 60)) return undefined;
+            }
+            frames.push(...(await check(canvas, `animations/pop-${dark ? "dark" : "light"}`, share, comparison)));
+            core.thrush_end_find(handle);
+            core.thrush_glow_copy(handle);
+            if (!renderer.draw(true, 18)) return undefined;
+            frames.push(...(await check(canvas, `animations/glow-${dark ? "dark" : "light"}`, share, comparison)));
+        } finally {
+            close();
+        }
+    }
+    return frames;
 }
 
 /** Starts the core, and adds the Mac's font faces. */

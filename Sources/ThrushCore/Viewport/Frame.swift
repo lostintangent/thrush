@@ -12,10 +12,12 @@ extension Viewport {
         }
 
         /// Quads that draw for a moment over the rows and under the cursor, such as a copy's glow or find's pop.
-        /// They draw from `top` at `opacity`, grown by `scale` about `center` on the canvas.
+        /// They draw from `top` at `opacity`, grown by `scale` about `center` on the canvas, within the pixel rows of
+        /// `clip`. A pop's clip reaches past the frame's into the padding by as far as it grows.
         package struct Overlay {
             package var top: Float
             package var quads: [Quad]
+            package var clip: Range<Int>
             package var opacity: Float = 1
             package var scale: Float = 1
             package var center = SIMD2<Float>()

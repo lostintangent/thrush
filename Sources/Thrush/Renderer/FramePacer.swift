@@ -38,7 +38,7 @@ final class FramePacer {
     var frameTime: Double { max(CACurrentMediaTime(), target) }
 
     private unowned let view: TerminalMetalView
-    private var link: CADisplayLink?
+    private(set) var link: CADisplayLink?
     /// Whether the link ticks at the display's own rate for output or motion, rather than a fade's slower one.
     private var linkAtDisplayRate: Bool?
     private var timer: DispatchSourceTimer?

@@ -140,11 +140,14 @@ package struct RowBuilder {
     }
 
     /// Starts over, as when a renderer's atlas does: the next frame builds every row, numbers glyphs from 0,
-    /// carries the color table, starts its blinks over and stops the animations. A renderer that draws another
-    /// terminal calls it too, because row generations count within one terminal, so another's rows could match ones
-    /// built here, and its cursor could sit where a hidden one blinked.
+    /// carries the color table and starts its blinks over. A renderer that draws another terminal calls it too,
+    /// because row generations count within one terminal, so another's rows could match ones built here, and its
+    /// cursor could sit where a hidden one blinked. The animations play on, so a pop that starts before the first
+    /// frame or across a resize still shows. Another terminal has no selection or current match of its own yet,
+    /// which stops them.
     package mutating func reset() {
-        stopBlinking()
+        cursorBlink.stop()
+        fades = false
         built.removeAll()
         keys.removeAll()
         numbers.removeAll()
@@ -294,23 +297,37 @@ package struct RowBuilder {
                 quads.fill(x: left, y: metrics.y(y) - Float(part), width: metrics.x(columns.upperBound) - left,
                            height: Float(metrics.rowHeightPixels), paint: Paint.selectionForeground)
             }
-            frame.overlays.append(Viewport.Frame.Overlay(top: 0, quads: quads.list, opacity: opacity))
+            guard !quads.list.isEmpty else { return }
+            frame.overlays.append(Viewport.Frame.Overlay(top: 0, quads: quads.list, clip: frame.clip, opacity: opacity))
         }
-        // Each row of the match's cells again, grown by `scale` about their middle.
+        // Each row of the match's cells again, as the row draws them, grown by `scale` about their middle. A row at
+        // the top or bottom grows into the padding.
         func pop(_ match: Selection, scale: Float) {
+            let growth = Int((Float(metrics.rowHeightPixels) * (scale - 1) / 2).rounded(.up))
+            let clip = max(0, frame.clip.lowerBound - growth)..<min(height, frame.clip.upperBound + growth)
             for y in drawn {
                 guard let columns = match.columns(in: firstRow + y, width: count) else { continue }
                 let row = rows[y]
                 let marks = links.indices.contains(y) ? links[y] : RowLinks()
                 var quads = Quads(metrics: metrics)
-                for column in columns where row.stored(at: column).width > 0 {
-                    add(row.stored(at: column), of: row, column: column, available: count - column,
+                var column = columns.lowerBound
+                while column < columns.upperBound {
+                    let cell = row.stored(at: column)
+                    let next = column + max(1, cell.width)
+                    let spills = spills(cell, of: row, into: next, count: count)
+                    if spills, next < columns.upperBound {
+                        add(row.stored(at: next), of: row, column: next, available: count - next,
+                            highlight: Paint.currentMatch, links: marks, to: &quads)
+                    }
+                    add(cell, of: row, column: column, available: count - column, spills: spills,
                         highlight: Paint.currentMatch, links: marks, to: &quads)
+                    column = next + (spills ? 1 : 0)
                 }
                 let top = metrics.y(y) - Float(part)
                 let middle = SIMD2((metrics.x(columns.lowerBound) + metrics.x(columns.upperBound)) / 2,
                                    top + Float(metrics.rowHeightPixels) / 2)
-                frame.overlays.append(Viewport.Frame.Overlay(top: top, quads: quads.list, scale: scale, center: middle))
+                frame.overlays.append(Viewport.Frame.Overlay(top: top, quads: quads.list, clip: clip, scale: scale,
+                                                             center: middle))
             }
         }
         // The animations playing at `time`, out of line so this function stays small enough for the row loop's
