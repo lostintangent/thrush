@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import type { ServerWebSocket } from "bun";
-import { openReference, referenceDocument } from "../../Fixtures/reference/workflows/live.mjs";
+import { headless } from "../../Fixtures/reference/headless.mjs";
+import { referenceDocument } from "../../Fixtures/reference/workflows/live.mjs";
 
 export type Grid = { columns: number; rows: number };
 export type WorkflowEvent = {
@@ -31,7 +32,7 @@ export class LiveRun {
     inputBytes = 0;
     outputBytes = 0;
     grid: Grid;
-    reference: ReturnType<typeof openReference>;
+    reference: ReturnType<typeof headless>;
     readonly wire = { upstreamBinaryFrames: 0, upstreamBinaryBytes: 0, forwardedBinaryFrames: 0,
         forwardedBinaryBytes: 0, replayFrames: 0, replayBytes: 0, synchronizedIntermediateFrames: 0,
         upstreamControls: 0, forwardedControls: 0, clientBinaryFrames: 0, clientControls: 0 };
@@ -51,7 +52,7 @@ export class LiveRun {
 
     constructor(readonly fixture: Recording, readonly upstream: URL, readonly work: string) {
         this.grid = { columns: fixture.columns, rows: fixture.rows };
-        this.reference = openReference(this.grid);
+        this.reference = headless(this.grid.columns, this.grid.rows);
     }
     get downstreamOpen() { return this.active?.open === true; }
     get lastCloseCode() { return this.closures.at(-1)?.code; }
@@ -166,7 +167,7 @@ export class LiveRun {
                 assert(typeof control.resumed === "boolean");
                 this.ready.push(control.resumed);
                 this.reference.dispose();
-                this.reference = openReference(link.grid);
+                this.reference = headless(link.grid.columns, link.grid.rows);
                 this.replayNext = control.resumed;
             } else if (control.type === "resize") {
                 link.grid = { columns: control.cols, rows: control.rows };

@@ -1,12 +1,7 @@
 // Observe the bytes delivered to the native view with the independent reference emulator.
 import assert from 'node:assert/strict';
-import { headless } from '../headless.mjs';
 import { Pool, pack } from '../conformance/state.mjs';
 import { state } from '../conformance/xterm.mjs';
-
-export function openReference(grid) {
-    return headless(grid.columns, grid.rows);
-}
 
 export function logicalLines(terminal, viewportOnly = false) {
     const buf = terminal.buffer.active;
@@ -46,30 +41,10 @@ export function wrappedCopy(terminal, text) {
     return { start: { row: match.first, column: 0 }, end: { row: match.last, column }, text };
 }
 
-function cellColor(cell, foreground) {
-    if (foreground ? cell.isFgDefault() : cell.isBgDefault()) return {mode:'default'};
-    const value = foreground ? cell.getFgColor() : cell.getBgColor();
-    return (foreground ? cell.isFgRGB() : cell.isBgRGB())
-        ? {mode:'rgb', rgb:'#' + value.toString(16).padStart(6, '0')}
-        : {mode:'indexed', index:value};
-}
-
-export function userPromptRows(terminal) {
+/** The cells of each row that holds the songbird prompt, as Codex draws it in its composer. */
+export function promptRows(terminal) {
     const buffer = terminal.buffer.active;
-    const rows = [];
-    for (let row = 0; row < buffer.length; row++) {
-        const line = buffer.getLine(row);
-        const text = line.translateToString(true, 0, terminal.cols);
-        if (!text.includes('Name 12 songbirds')) continue;
-        const runs = [];
-        for (let column = 0; column < terminal.cols; column++) {
-            const cell = line.getCell(column);
-            const foreground = cellColor(cell, true), background = cellColor(cell, false);
-            const key = JSON.stringify([foreground, background]);
-            if (runs.at(-1)?.key === key) runs.at(-1).endColumn = column + 1;
-            else runs.push({ key, column, endColumn:column+1, foreground, background });
-        }
-        rows.push({row, visible:row >= buffer.baseY, text, styles:runs.map(({key, ...style}) => style)});
-    }
-    return rows;
+    return Array.from({ length: buffer.length }, (_, row) => buffer.getLine(row))
+        .filter(line => line.translateToString(true).includes('Name 12 songbirds'))
+        .map(line => Array.from({ length: terminal.cols }, (_, column) => line.getCell(column)));
 }

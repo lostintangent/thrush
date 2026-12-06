@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { LiveRun, Recording } from "./run";
-import { logicalLines, userPromptRows } from "../../Fixtures/reference/workflows/live.mjs";
+import { logicalLines, promptRows } from "../../Fixtures/reference/workflows/live.mjs";
 
 export const names = { shell: "shell-workflow", vim: "vim-resume", codex: "codex-session" } as const;
 export type Workflow = keyof typeof names;
@@ -88,8 +88,8 @@ export async function exercise(run: LiveRun, workflow: Workflow) {
             // Codex fills its composer with a truecolor blend of the background the terminal reports, so the band
             // shows that a real Codex took the view's OSC 11 reply.
             if (event.name === "Entered Codex prompt") {
-                const rows = userPromptRows(run.reference);
-                assert(rows.length > 0 && rows.every(row => row.styles.every(style => style.background.mode === "rgb")),
+                const rows = promptRows(run.reference);
+                assert(rows.length > 0 && rows.every(row => row.every(cell => cell.isBgRGB())),
                     "Codex's composer has no truecolor background");
             }
         }
