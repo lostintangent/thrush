@@ -6,6 +6,7 @@
 
 import { Terminal } from "./core.ts";
 import { host as base64 } from "./module.js";
+import { control, EventQueue } from "./protocol.ts";
 import { compile, start } from "./wasm.ts";
 
 type Size = { columns: number; rows: number };
@@ -110,9 +111,7 @@ let module: WebAssembly.Module | undefined;
 export class TerminalHost {
     readonly #spawn: TerminalHostOptions["spawn"];
     readonly #state: State;
-    /** Events and what they carry, in order, until the state can take them. */
-    readonly #events: [Event, number, number, number, number, Uint8Array?, string?][] = [];
-    #handling = false;
+    readonly #events = new EventQueue();
     readonly #actions: [number, number, number, number][] = [];
     readonly #connections = new Map<number, Connection>();
     #attachments = 0;
@@ -162,7 +161,7 @@ export class TerminalHost {
                 const bytes = view(data);
                 if (bytes && isBinary !== false) return this.#handle(Event.binary, a, 0, 0, 0, bytes);
                 const text = typeof data === "string" && isBinary !== true ? data : bytes && decoder.decode(bytes);
-                const { type, cols, rows } = text === undefined ? {} : parse(text);
+                const { type, cols, rows } = text === undefined ? {} : control(text);
                 if (type === "exit") this.#handle(Event.exit, a);
                 else if (type === "resize" && Number.isInteger(cols) && Number.isInteger(rows)) {
                     this.#handle(Event.resize, a, clamp(cols as number), clamp(rows as number));
@@ -176,7 +175,7 @@ export class TerminalHost {
     async dispose() {
         if (this.#disposed) return;
         this.#disposed = true;
-        this.#events.length = 0;
+        this.#events.clear();
         for (const { socket, poll } of this.#connections.values()) {
             clearInterval(poll);
             attempt(() => socket.close(1001));
@@ -189,34 +188,17 @@ export class TerminalHost {
     #handle(event: Event, x = 0, y = 0, z = 0, w = 0, bytes?: Uint8Array, id?: string) {
         if (this.#disposed) return;
         // Bytes that wait their turn are copied, since a runtime may reuse its buffer once the call returns.
-        this.#events.push([event, x, y, z, w, this.#handling && bytes ? new Uint8Array(bytes) : bytes, id]);
-        this.#drain();
-    }
-
-    /**
-     * Hands the state each event in turn, and once it returns, performs the actions it decided on, before handing it
-     * the next. An event that comes while an action is performed, such as a detach when the host closes a socket,
-     * waits its turn.
-     */
-    #drain() {
-        if (this.#handling) return;
-        this.#handling = true;
-        try {
-            for (let next; (next = this.#events.shift());) {
-                const [event, x, , z, w, bytes, id] = next;
-                let y = next[2];
-                // The state numbers shells, and a new one takes the number of the socket that starts it. A request
-                // names a shell by its ID at its turn, since an event before it can start or end that shell.
-                if (id !== undefined) y = this.#numbers.get(id) ?? y;
-                if (event === Event.output) y = this.#queued(x);
-                this.#state.handle(event, x, y, z, w);
-                for (const action of this.#actions.splice(0)) this.#perform(action, bytes, id);
-                // A shell whose program ended is forgotten once the state has caught its socket up.
-                if (event === Event.finished) this.#forget(x);
-            }
-        } finally {
-            this.#handling = false;
-        }
+        if (this.#events.handling && bytes) bytes = new Uint8Array(bytes);
+        this.#events.push(() => {
+            // The state numbers shells, and a new one takes the number of the socket that starts it. A request names
+            // a shell by its ID at its turn, since an event before it can start or end that shell.
+            if (id !== undefined) y = this.#numbers.get(id) ?? y;
+            if (event === Event.output) y = this.#queued(x);
+            this.#state.handle(event, x, y, z, w);
+            for (const action of this.#actions.splice(0)) this.#perform(action, bytes, id);
+            // A shell whose program ended is forgotten once the state has caught its socket up.
+            if (event === Event.finished) this.#forget(x);
+        });
     }
 
     /**
@@ -420,13 +402,4 @@ const decoder = new TextDecoder();
 function view(data: unknown): Uint8Array | undefined {
     if (data instanceof ArrayBuffer) return new Uint8Array(data);
     if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-}
-
-/** A control the client sent, or nothing for one that isn't JSON. */
-function parse(text: string): { type?: unknown; cols?: unknown; rows?: unknown } {
-    try {
-        return JSON.parse(text) ?? {};
-    } catch {
-        return {};
-    }
 }

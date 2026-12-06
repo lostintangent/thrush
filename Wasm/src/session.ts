@@ -3,6 +3,7 @@
 // decides what happens, the same state a native session drives, in the view's module. The driver here
 // hands it each event and performs the actions it returns with the socket, a timer and the view's terminal.
 
+import { control, EventQueue } from "./protocol.ts";
 import { actions, startView } from "./view/module.ts";
 
 export const core = startView(await WebAssembly.compileStreaming(fetch(new URL("./thrush.wasm", import.meta.url))));
@@ -113,9 +114,7 @@ export class Driver {
     readonly #onStatus: TerminalSessionOptions["onStatus"];
     /** This session's state in the view's module. */
     readonly #state: number;
-    /** Events and the bytes they carry, in order, until the state is free to take them. */
-    readonly #events: [Event, number, number, number, Uint8Array<ArrayBuffer>?, Encode?][] = [];
-    #handling = false;
+    readonly #events = new EventQueue();
     /** Typed input that waits for a shell. */
     #held: Encode[] = [];
     #socket: WebSocket | undefined;
@@ -173,26 +172,10 @@ export class Driver {
     }
 
     #handle(event: Event, x = 0, y = 0, z = 0, bytes?: Uint8Array<ArrayBuffer>, encode?: Encode) {
-        this.#events.push([event, x, y, z, bytes, encode]);
-        this.#drain();
-    }
-
-    /**
-     * Hands the state each event in turn, and once it returns, performs the actions it decided on, before handing it
-     * the next. An event that comes while an action is performed, as from an app that hears a status, waits its turn.
-     */
-    #drain() {
-        if (this.#handling) return;
-        this.#handling = true;
-        try {
-            for (let next; (next = this.#events.shift());) {
-                const [event, x, y, z, bytes, encode] = next;
-                core.session_handle(this.#state, event, x, y, z);
-                for (const action of actions.splice(0)) this.#perform(...action, bytes, encode);
-            }
-        } finally {
-            this.#handling = false;
-        }
+        this.#events.push(() => {
+            core.session_handle(this.#state, event, x, y, z);
+            for (const action of actions.splice(0)) this.#perform(...action, bytes, encode);
+        });
     }
 
     /**
@@ -264,7 +247,7 @@ export class Driver {
         socket.onopen = () => this.#handle(Event.opened, attachment);
         socket.onmessage = ({ data }) => {
             if (typeof data !== "string") return this.#handle(Event.binary, attachment, 0, 0, new Uint8Array(data));
-            const { type, resumed, cols, rows } = parse(data);
+            const { type, resumed, cols, rows } = control(data);
             if (type === "ready" && typeof resumed === "boolean") this.#handle(Event.ready, attachment, +resumed);
             else if (type === "resize" && count(cols) && count(rows))
                 this.#handle(Event.answer, attachment, cols, rows);
@@ -313,15 +296,6 @@ export class Driver {
         if (status === this.status) return;
         this.status = status;
         this.#onStatus?.(status);
-    }
-}
-
-/** A control the server sent, or nothing for one that isn't JSON. */
-function parse(text: string): { type?: unknown; resumed?: unknown; cols?: unknown; rows?: unknown } {
-    try {
-        return JSON.parse(text) ?? {};
-    } catch {
-        return {};
     }
 }
 
