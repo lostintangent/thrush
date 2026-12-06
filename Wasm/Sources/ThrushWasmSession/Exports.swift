@@ -54,14 +54,14 @@ func handle(event: Int32, x: Int32, y: Int32, z: Int32) {
         case .discard: perform(6)
         case .reset(let size): perform(7, size.columns, size.rows)
         case .startNewShell(let size): perform(8, size.columns, size.rows)
-        case .prepareReplay(let size): perform(9, size.columns, size.rows)
-        case .write: perform(10)
-        case .resizeTerminal(let size): perform(11, size.columns, size.rows)
-        case .sendResize(let size): perform(12, size.columns, size.rows)
-        case .sendExit: perform(13)
-        case .report: perform(14)
-        case .wait(let milliseconds, let attachment): perform(15, milliseconds, attachment)
-        case .status(let status, let full): perform(16, status.rawValue, full ? 1 : 0)
+        // A replay's grid has at least two columns, so a write with none isn't a replay.
+        case .write(let replay): perform(9, replay?.columns ?? 0, replay?.rows ?? 0)
+        case .resizeTerminal(let size): perform(10, size.columns, size.rows)
+        case .sendResize(let size): perform(11, size.columns, size.rows)
+        case .sendExit: perform(12)
+        case .report: perform(13)
+        case .wait(let milliseconds, let attachment): perform(14, milliseconds, attachment)
+        case .status(let status, let full): perform(15, status.rawValue, full ? 1 : 0)
         }
     }
 }

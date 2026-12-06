@@ -236,31 +236,31 @@ export class Driver {
                 this.#held = [];
                 break;
             case 7: // reset, which a view does to its blank terminal as it would for a replay
-            case 9: // prepareReplay
                 view?.prepareReplay(x, y);
                 break;
             case 8: // startNewShell
                 view?.startNewShell(x, y);
                 break;
-            case 10: // write
+            case 9: // write, a replay at x columns by y rows unless x is zero
+                if (x) view?.prepareReplay(x, y);
                 this.#send(view?.write(bytes!));
                 break;
-            case 11: // resizeTerminal
+            case 10: // resizeTerminal
                 view?.resize(x, y);
                 break;
-            case 12: // sendResize
+            case 11: // sendResize
                 this.#socket?.send(JSON.stringify({ type: "resize", cols: x, rows: y }));
                 break;
-            case 13: // sendExit
+            case 12: // sendExit
                 this.#socket?.send(JSON.stringify({ type: "exit" }));
                 break;
-            case 14: // report
+            case 13: // report
                 this.#send(view?.report());
                 break;
-            case 15: // wait
+            case 14: // wait
                 this.#wait(x, y);
                 break;
-            case 16: // status
+            case 15: // status
                 this.#enter(x, y === 1);
         }
     }

@@ -90,7 +90,6 @@ package actor SessionActor {
     private var dropped = false
     /// Typed input that waits for a shell, encoded only once it can be sent.
     private var held: [Terminal.Input] = []
-    private var replaying = false
     private(set) var hasScreen = false
 
     private var queue: [SessionState.Event] = []
@@ -282,14 +281,14 @@ package actor SessionActor {
             hasScreen = true
             pendingReceipt = nil
             emit(.replaced)
-        case .prepareReplay(let size):
-            // The last screen stays visible until the complete replay can replace it.
-            terminal.prepareForReplay(at: size)
-            hasScreen = true
-            replaying = true
-        case .write:
+        case .write(let replay):
             guard let bytes = binary else { return }
             binary = nil
+            if let replay {
+                // The last screen stays visible until the complete replay can replace it.
+                terminal.prepareForReplay(at: replay)
+                hasScreen = true
+            }
             if pendingReceipt == nil { pendingReceipt = CACurrentMediaTime() }
             receivedBytes += bytes.count
             frameTrace?.record("accepted", attachment: socketAttempts, message: .data(bytes), received: receivedBytes)
@@ -297,8 +296,7 @@ package actor SessionActor {
             frameTrace?.record("applied", attachment: socketAttempts, message: .data(bytes), received: receivedBytes)
             // The reply reports this moment's focus, so it's queued before a later focus report can overtake it.
             if !reply.isEmpty { start(transport.write(.reply(reply), in: self)) }
-            emit(replaying ? .replay : .output)
-            replaying = false
+            emit(replay == nil ? .output : .replay)
         case .resizeTerminal(let size):
             terminal.resize(to: size)
             emit(.output)

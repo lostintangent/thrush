@@ -64,7 +64,7 @@ struct SessionStateTests {
         #expect(session(.fit(size(90, 30))) == [])
         #expect(session(.ready(attachment: 5, resumed: true)) == [.status(.resuming)])
         #expect(session(.binary(attachment: 5))
-            == [.prepareReplay(size(80, 24)), .write, .sendResize(size(90, 30)), .report, .status(.connected)])
+            == [.write(replayAt: size(80, 24)), .sendResize(size(90, 30)), .report, .status(.connected)])
         // A ready starts the backoff over.
         #expect(session(.dropped(attachment: 5, code: 1006)) == [.wait(milliseconds: 250, attachment: 6), .status(.waiting)])
     }
@@ -93,15 +93,15 @@ struct SessionStateTests {
         #expect(session(.retry(attachment: 2)) == [])
         _ = session(.ready(attachment: 3, resumed: true))
         #expect(session(.binary(attachment: 3))
-            == [.prepareReplay(size(80, 24)), .write, .report, .release, .status(.connected)])
+            == [.write(replayAt: size(80, 24)), .report, .release, .status(.connected)])
     }
 
     @Test func catchesUpAConnectedSocketAtTheSizeItHas() {
         var session = Session.connected()
         #expect(session(.ready(attachment: 1, resumed: true)) == [])
         #expect(session(.fit(size(90, 30))) == [])
-        #expect(session(.binary(attachment: 1)) == [.prepareReplay(size(80, 24)), .write, .sendResize(size(90, 30))])
-        #expect(session(.binary(attachment: 1)) == [.write])
+        #expect(session(.binary(attachment: 1)) == [.write(replayAt: size(80, 24)), .sendResize(size(90, 30))])
+        #expect(session(.binary(attachment: 1)) == [.write()])
 
         // A catch-up the socket dropped before doesn't hold back the next socket's fits.
         var dropped = Session.connected()
@@ -110,7 +110,7 @@ struct SessionStateTests {
         #expect(!dropped.state.catchingUp)
         _ = dropped(.retry(attachment: 2))
         _ = dropped(.ready(attachment: 3, resumed: true))
-        #expect(dropped(.binary(attachment: 3)) == [.prepareReplay(size(80, 24)), .write, .report, .status(.connected)])
+        #expect(dropped(.binary(attachment: 3)) == [.write(replayAt: size(80, 24)), .report, .status(.connected)])
         #expect(dropped(.fit(size(90, 30))) == [.sendResize(size(90, 30))])
 
         // Nor does a catch-up the session let go of when the server broke the protocol.

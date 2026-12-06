@@ -75,10 +75,9 @@ package struct SessionState: Sendable {
         case reset(Terminal.Size)
         /// Keeps the previous shell's screen in history and starts a new shell's screen at `size`.
         case startNewShell(Terminal.Size)
-        /// Readies the terminal at `size` for the replay the next binary message holds.
-        case prepareReplay(Terminal.Size)
-        /// Writes the binary message to the terminal, and its reply to the socket.
-        case write
+        /// Writes the binary message to the terminal, and its reply to the socket. A replay readies the terminal at
+        /// `replayAt` first.
+        case write(replayAt: Terminal.Size? = nil)
         /// Resizes the terminal, at this point in the output.
         case resizeTerminal(Terminal.Size)
         /// Sends the resize control.
@@ -156,14 +155,12 @@ package struct SessionState: Sendable {
             switch status {
             case .resuming:
                 applied = sent
-                perform(.prepareReplay(sent))
-                perform(.write)
+                perform(.write(replayAt: sent))
                 activate(perform)
             case .connected:
                 let caughtUp = catchingUp
                 catchingUp = false
-                if caughtUp { perform(.prepareReplay(applied)) }
-                perform(.write)
+                perform(.write(replayAt: caughtUp ? applied : nil))
                 if caughtUp { resizeIfNeeded(perform) }
             default: park(.idle, perform)
             }
