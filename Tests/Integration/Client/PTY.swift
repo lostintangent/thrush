@@ -66,13 +66,14 @@ private struct PTYResult: Encodable {
 extension Integration {
     /// Runs one numbered log through a real shell and writes the wire capture beside the producer's report.
     static func runPTY(at endpoint: URL, token: String, scenario: String, directory: URL) async throws {
-        let scenarios = ["paced", "live", "suspended", "resize", "full", "no-id", "directory"]
+        let scenarios = ["paced", "live", "suspended", "resize", "full", "no-id", "directory", "exit"]
         guard UUID(uuidString: token) != nil, scenarios.contains(scenario)
         else { throw Failure("Run scripts/test-integration.sh pty") }
         if scenario == "resize" { return try await runResize(at: endpoint, token: token, directory: directory) }
         if scenario == "full" { return try await runFull(at: endpoint) }
         if scenario == "no-id" { return try await runWithNoID(at: endpoint, token: token, directory: directory) }
         if scenario == "directory" { return try await runInDirectory(at: endpoint, directory: directory) }
+        if scenario == "exit" { return try await runExit(at: endpoint) }
         let capture = WireCapture(), id = UUID().uuidString
         let size = Terminal.Size(columns: 80, rows: 24)
         let socket = terminalSocket(at: endpoint, id: id)
@@ -167,6 +168,21 @@ extension Integration {
                 try await expectEqual(session.actor.nextEvent(), .output, "An event before the shell wrote \(file)")
             }
             await session.close()
+        }
+    }
+
+    /// A shell that exits says the status it exited with, and one a signal ends says the signal.
+    private static func runExit(at endpoint: URL) async throws {
+        for (command, ending) in [("exit 3", TerminalSession.Exit.status(3)), ("kill -9 $$", .signal(9))] {
+            let session = await TerminalSession(url: endpoint, id: UUID().uuidString)
+            guard await session.actor.show() else { throw Failure("The session for \(command) did not open its shell") }
+            try await expectEqual(session.actor.nextEvent(), .ready(resumed: false), "The first event for \(command)")
+            try await session.actor.send(.text("\(command)\r"))
+            while try await session.actor.nextEvent() != .closed {}
+            // The app hears how the shell ended as it hears the session closed, from the main actor.
+            let deadline = ContinuousClock.now + .seconds(5)
+            while await session.status != .closed, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            try await expectEqual(session.exit, ending, "How the shell ended after \(command)")
         }
     }
 

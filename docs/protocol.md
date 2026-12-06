@@ -17,7 +17,7 @@ Open a WebSocket at the URL the app gives, with `id=ID&cols=C&rows=R` added to i
 | Client | `{"type":"resize","cols":80,"rows":24}` | Resize the PTY and its retained terminal to the same grid so the program can redraw, then answer. |
 | Server | `{"type":"resize","cols":80,"rows":24}` | The answer. Resize the terminal to the grid, between the output before it and the output after it. |
 | Client | `{"type":"exit"}` | End the shell and its PTY, then close the socket (1000) without sending `exit`. A later attachment with this ID gets a fresh shell. |
-| Server | `{"type":"exit"}` | The shell ended on its own. Keep the final screen, mark the session closed, then accept the normal WebSocket close (1000). Send all final binary bytes before exit. |
+| Server | `{"type":"exit","status":0}` | The shell ended on its own. Keep the final screen, mark the session closed, then accept the normal WebSocket close (1000). Send all final binary bytes before exit. `status` is the status the shell exited with, or `signal` is the signal that ended it, such as `{"type":"exit","signal":9}`. A server that can't tell sends neither. |
 
 `history` is how many rows of history the server's terminal keeps for the shell, from 0 to 10,000. A native `TerminalSession` keeps as many, so a replay brings back every row the server kept. The browser's keeps 1,000, and a client keeps its own limit when a server leaves `history` out.
 

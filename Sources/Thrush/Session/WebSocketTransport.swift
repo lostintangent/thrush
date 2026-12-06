@@ -14,6 +14,8 @@ final class WebSocketTransport: SessionActor.Transport {
         let history: Int?
         let cols: Int?
         let rows: Int?
+        let status: Int32?
+        let signal: Int32?
     }
 
     private let makeSocket: Factory
@@ -125,6 +127,7 @@ final class WebSocketTransport: SessionActor.Transport {
                 guard let columns = control.cols, let rows = control.rows, columns > 0, rows > 0 else { break }
                 return .answer(attachment: attachment, .init(columns: columns, rows: rows))
             case "exit":
+                session.exit = control.status.map(TerminalSession.Exit.status) ?? control.signal.map(TerminalSession.Exit.signal)
                 return .exit(attachment: attachment)
             default:
                 return nil

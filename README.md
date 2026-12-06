@@ -62,7 +62,7 @@ For your own colors, edit a copy of `TerminalTheme.dark` or `.light` and pass it
 
 ### Show the session's status
 
-SwiftUI observes `session.title`, `session.workingDirectory`, `session.progress` and `session.status` directly. The working directory is the `file` URL a shell reports, which fish does on its own, and the progress is how far a long task such as a build says it has come, or `nil`. The status is `.connected`, `.disconnected`, `.full` or `.closed`. A session is `.full` while the server has every shell it allows open. It keeps trying and connects once one lets go. A closed session keeps its last screen and history readable, and passing a new `TerminalSession` to the same view starts over. [Session lifecycle](docs/design/lifecycle.md)
+SwiftUI observes `session.title`, `session.workingDirectory`, `session.progress`, `session.status` and `session.exit` directly. The working directory is the `file` URL a shell reports, which fish does on its own, and the progress is how far a long task such as a build says it has come, or `nil`. The status is `.connected`, `.disconnected`, `.full` or `.closed`. A session is `.full` while the server has every shell it allows open. It keeps trying and connects once one lets go. A shell that ended by itself sets `exit` to `.status(0)` for a clean exit, another `.status` for a failure, or `.signal` with the signal that ended it, and it stays `nil` when the app closes the session. A closed session keeps its last screen and history readable, and passing a new `TerminalSession` to the same view starts over. [Session lifecycle](docs/design/lifecycle.md)
 
 ```swift
 TerminalView(session)
@@ -279,7 +279,8 @@ const host = new TerminalHost((terminal) => {
         env: { ...process.env, TERM: "xterm-256color", COLORTERM: "truecolor" },
         terminal: { cols: terminal.columns, rows: terminal.rows, data: (_, bytes) => terminal.write(bytes) },
     });
-    pty.exited.then(() => terminal.close());
+    // Tell clients how the shell ended. Bun reports a signal as 128 plus its number.
+    pty.exited.then((status) => terminal.close(pty.signalCode ? { signal: status - 128 } : { status }));
     // The host writes what clients type to the PTY, resizes it and closes it, which hangs up the shell.
     return pty.terminal!;
 });

@@ -179,8 +179,8 @@ check("A socket that falls behind", slow.sent.length, 2);
 slow.bufferedAmount = 0;
 await settle(150);
 check("A socket that catches up", [slow.sent[2], decode(slow.sent[3]).includes("missed")], [ready(true), true]);
-programs[2]!.terminal.close();
-check("A shell that exits", [slow.sent[4], slow.closed], ['{"type":"exit"}', 1000]);
+programs[2]!.terminal.close({ signal: 9 });
+check("A shell that exits", [slow.sent[4], slow.closed], ['{"type":"exit","signal":9}', 1000]);
 // A socket that asks for no columns or rows gets the smallest grid, as the native server gives it.
 const least = socket();
 host.attach(least, "/terminal?id=least&cols=0&rows=-5").message('{"type":"resize","cols":0,"rows":0}');

@@ -72,6 +72,8 @@ package actor SessionActor {
     /// How many rows of history the server keeps, as its ready last said, which the terminal keeps too so a replay
     /// brings back every row. It's nil until a server says.
     var serverHistoryLimit: Int?
+    /// How the shell ended, as its server said.
+    var exit: TerminalSession.Exit?
     /// Input for the program, until the state says whether to send, hold or drop it.
     private var offered: Terminal.Input?
     private var dropped = false
@@ -368,12 +370,12 @@ package actor SessionActor {
         inputTrace = inputWrites
     }
 
-    /// Tells the app the terminal's title, working directory and progress, its status and any text the program
-    /// copied. Once this returns for a closed session, the app has heard that it closed.
+    /// Tells the app the terminal's title, working directory and progress, how the shell ended, the session's status
+    /// and any text the program copied. Once this returns for a closed session, the app has heard that it closed.
     func publishMetadata() async {
         guard let observer else { return }
         let metadata = TerminalSession.Metadata(title: terminal.title, workingDirectory: terminal.workingDirectory,
-                                                progress: terminal.progress)
+                                                progress: terminal.progress, exit: exit)
         let status = TerminalSession.Status(status, full: state.full)
         let copiedText = copiedText.take()
         guard metadata != reported || status != reportedStatus || copiedText != nil else { return }
@@ -388,7 +390,10 @@ package actor SessionActor {
         guard let observer, status != publishedStatus else { return }
         publishedStatus = status
         metadataRevision &+= 1
-        let metadata = reported, revision = metadataRevision
+        // The app hears how the shell ended as it hears the session closed.
+        var metadata = reported
+        metadata.exit = exit
+        let revision = metadataRevision
         Task { @MainActor in observer.apply(metadata, status: status, copiedText: nil, revision: revision) }
     }
 

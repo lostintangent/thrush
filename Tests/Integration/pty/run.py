@@ -240,6 +240,8 @@ def main():
                 if not (folder / "started").exists() or not (root / "full" / "work" / "fallback").exists():
                     raise RuntimeError("A shell didn't start in its URL's folder, or in the server's when that was missing")
                 print("Each shell started in its URL's folder, or in the server's when that was missing", flush=True)
+                subprocess.run([binary, "--pty", endpoint, token, "exit", root], check=True, timeout=60)
+                print("A shell that ended said its exit status or the signal that ended it", flush=True)
                 if upgrades(address, None) or upgrades(address, "wrong") or not upgrades(address, secret):
                     raise RuntimeError("The server didn't open only a socket that carried its secret")
                 print("The server opened only a socket that carried its secret", flush=True)

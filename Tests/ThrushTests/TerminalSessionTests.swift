@@ -64,9 +64,10 @@ import ThrushCore
     #expect(session.title.isEmpty && titleChanges.count == 2)
 
     try await output("\u{1b}]2;Finished\u{7}")
-    try peer.send(#"{"type":"exit"}"#, opcode: .text)
+    #expect(session.exit == nil)
+    try peer.send(#"{"type":"exit","status":3}"#, opcode: .text)
     #expect(try await session.actor.nextEvent() == .closed)
-    #expect(session.title == "Finished" && session.status == .closed)
+    #expect(session.title == "Finished" && session.status == .closed && session.exit == .status(3))
 }
 
 /// A session keeps as many rows of history as its server says it keeps, for live output and for a replay.

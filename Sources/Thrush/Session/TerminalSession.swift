@@ -23,6 +23,9 @@ import UIKit
     public private(set) var progress: TerminalProgress?
     /// Whether the session can reach its shell, or has closed. A new session starts disconnected.
     public private(set) var status = Status.disconnected
+    /// How the shell ended, set as the session closes because it did. It stays nil after ``close()``, for an
+    /// app-supplied transport and from a server that doesn't say.
+    public private(set) var exit: Exit?
 
     /// Whether the session can reach its shell.
     public enum Status: Sendable {
@@ -38,6 +41,14 @@ import UIKit
         /// never reconnects, and its final screen stays available. Create a new session to open a shell again.
         /// An expired WebSocket shell is replaced in place instead, so the session stays open.
         case closed
+    }
+
+    /// How a shell ended.
+    public enum Exit: Hashable, Sendable {
+        /// The shell exited with a status, which is 0 when it succeeded.
+        case status(Int32)
+        /// A signal ended the shell, such as 9 for SIGKILL.
+        case signal(Int32)
     }
 
     package let actor: SessionActor
@@ -131,12 +142,13 @@ import UIKit
     /// or after 3 seconds when the server or transport doesn't answer, and the request keeps trying after that.
     public func close() async { await actor.closeShell() }
 
-    /// What the program set for the app to show beside the terminal.
+    /// What the program set for the app to show beside the terminal, and how its shell ended.
     struct Metadata: Equatable, Sendable {
         var title = ""
         /// The URL as the shell sent it, which is empty until it sends one.
         var workingDirectory = ""
         var progress: TerminalProgress?
+        var exit: Exit?
     }
 
     /// A transport read can finish after the app releases the session.
@@ -153,6 +165,7 @@ import UIKit
             let workingDirectory = URL(string: metadata.workingDirectory)
             if session.workingDirectory != workingDirectory { session.workingDirectory = workingDirectory }
             if session.progress != metadata.progress { session.progress = metadata.progress }
+            if session.exit != metadata.exit { session.exit = metadata.exit }
             if session.status != status { session.status = status }
         }
 
