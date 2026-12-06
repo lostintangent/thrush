@@ -408,30 +408,15 @@ func restartCursorBlink(handle: Int32, time: Double) -> Int32 {
 }
 
 /// Starts over with a blank terminal for a replay or a new shell, which keeps the app's theme, its focus and the
-/// view's layout. The view shows the last screen until it next draws, and then finds the reader's place in the
-/// replay written before it.
+/// view's layout. Zero columns keep the terminal's own grid, as a manual reset does. A new shell's screen starts
+/// below the previous shell's in history, where the reader's place stays. Otherwise the view shows the last screen
+/// until it next draws, and then finds the reader's place in the replay written before it.
 @_expose(wasm, "thrush_reset")
-func reset(handle: Int32) {
+func reset(handle: Int32, columns: Int32, rows: Int32, newShell: Bool) {
     let index = Int(handle)
-    terminals[index]!.prepareForReplay(at: terminals[index]!.size)
-    views[index]?.replaces = .replay
-}
-
-/// Starts over at `columns` by `rows` for the replay a session writes next, as `thrush_reset` does.
-@_expose(wasm, "thrush_prepare_replay")
-func prepareReplay(handle: Int32, columns: Int32, rows: Int32) {
-    let index = Int(handle)
-    terminals[index]!.prepareForReplay(at: .init(columns: Int(columns), rows: Int(rows)))
-    views[index]?.replaces = .replay
-}
-
-/// Starts a session's new shell at `columns` by `rows` on a blank screen, with the previous shell's screen kept in
-/// history above it, where the reader's place stays.
-@_expose(wasm, "thrush_start_new_shell")
-func startNewShell(handle: Int32, columns: Int32, rows: Int32) {
-    let index = Int(handle)
-    terminals[index]!.startNewShell(at: .init(columns: Int(columns), rows: Int(rows)))
-    views[index]?.replaces = .newShell
+    let size = columns == 0 ? terminals[index]!.size : .init(columns: Int(columns), rows: Int(rows))
+    if newShell { terminals[index]!.startNewShell(at: size) } else { terminals[index]!.prepareForReplay(at: size) }
+    views[index]?.replaces = newShell ? .newShell : .replay
 }
 
 /// Leaves the terminal's progress, title and working directory in the output buffer when any of them changed since

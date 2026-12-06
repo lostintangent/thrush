@@ -58,9 +58,7 @@ export interface ViewExports extends Exports {
     ): number;
     thrush_next_draw(handle: number, time: number): number;
     thrush_restart_cursor_blink(handle: number, time: number): number;
-    thrush_reset(handle: number): void;
-    thrush_prepare_replay(handle: number, columns: number, rows: number): void;
-    thrush_start_new_shell(handle: number, columns: number, rows: number): void;
+    thrush_reset(handle: number, columns: number, rows: number, newShell: number): void;
     thrush_report(handle: number): number;
     thrush_changes(handle: number): number;
     thrush_reset_rows(handle: number): void;

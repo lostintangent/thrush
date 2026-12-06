@@ -125,7 +125,7 @@ for path in CommandLine.arguments.dropFirst() {
     setTheme(terminal, dark: false)
     draw(terminal, focused: false)
     record(focus(handle: terminal, focused: true))
-    reset(handle: terminal)
+    reset(handle: terminal, columns: 0, rows: 0, newShell: false)
     draw(terminal)
     dispose(handle: terminal)
     dispose(handle: server)

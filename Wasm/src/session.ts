@@ -60,10 +60,8 @@ export interface View {
     /** Writes the program's output to the terminal, and returns the terminal's reply, if any. */
     write(bytes: Uint8Array): Uint8Array<ArrayBuffer> | undefined;
     resize(columns: number, rows: number): void;
-    /** Starts over at a grid for the replay the driver writes next. */
-    prepareReplay(columns: number, rows: number): void;
-    /** Starts a new shell's screen at a grid, below the previous shell's in history. */
-    startNewShell(columns: number, rows: number): void;
+    /** Starts over at a grid for the replay the driver writes next, or for a new shell below the last one's screen. */
+    reset(columns: number, rows: number, newShell: boolean): void;
     /** The theme's appearance, for a program that asked to hear it, if any. */
     report(): Uint8Array<ArrayBuffer> | undefined;
     /** Shows where the session is, as each time it changes, and as it is when the view starts to show it. */
@@ -226,14 +224,12 @@ export class Driver {
             case 6: // discard
                 this.#held = [];
                 break;
-            case 7: // reset, which a view does to its blank terminal as it would for a replay
-                view?.prepareReplay(x, y);
-                break;
+            case 7: // reset
             case 8: // startNewShell
-                view?.startNewShell(x, y);
+                view?.reset(x, y, action === 8);
                 break;
             case 9: // write, a replay at x columns by y rows unless x is zero
-                if (x) view?.prepareReplay(x, y);
+                if (x) view?.reset(x, y, false);
                 this.#send(view?.write(bytes!));
                 break;
             case 10: // resizeTerminal

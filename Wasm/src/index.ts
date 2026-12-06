@@ -386,17 +386,16 @@ export class TerminalView {
         if (driver) {
             // The session's actions change the terminal through these, as the view's public methods would for an app.
             const handle = this.#handle;
-            const grid = (change: typeof core.thrush_resize) => (columns: number, rows: number) => {
-                change(handle, columns, rows);
-                this.#requestFrame();
-            };
             driver.view = {
                 write: (bytes) => this.#write(bytes),
-                resize: grid(core.thrush_resize),
-                prepareReplay: grid(core.thrush_prepare_replay),
-                startNewShell: (columns, rows) => {
-                    grid(core.thrush_start_new_shell)(columns, rows);
-                    this.#tell();
+                resize: (columns, rows) => {
+                    core.thrush_resize(handle, columns, rows);
+                    this.#requestFrame();
+                },
+                reset: (columns, rows, newShell) => {
+                    core.thrush_reset(handle, columns, rows, +newShell);
+                    this.#requestFrame();
+                    if (newShell) this.#tell();
                 },
                 report: () => this.#output(core.thrush_report(handle)),
                 status: (status) => this.#status(status),
@@ -596,7 +595,7 @@ export class TerminalView {
      */
     reset() {
         this.#own();
-        core.thrush_reset(this.#handle);
+        core.thrush_reset(this.#handle, 0, 0, 0);
         this.#requestFrame();
         queueMicrotask(() => {
             if (this.#handle >= 0) this.#tell();
