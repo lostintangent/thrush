@@ -275,7 +275,7 @@ extension Terminal {
     package struct Screen: Sendable {
         private(set) var active: Buffer
         private(set) var normalWhileAlternate: Buffer?
-        // The reference keeps one alternate buffer, so its saved cursor outlasts each visit.
+        // Each visit to the alternate screen starts a blank buffer, but a cursor saved there outlasts it.
         private(set) var alternateSaved = SavedCursor()
         // Both buffers and every shell in history share one table, so a style's link means the same
         // wherever its row goes.

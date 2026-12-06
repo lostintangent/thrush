@@ -415,7 +415,7 @@ public struct Terminal: Sendable {
             if screen.isAlternate { restrict() }
             screen.scroll(screen.scrollRegion, up: parser.parameters[0, default: 1], style: pen.eraseStyle)
         case .scrollDown:
-            // SD opens rows in the default background, as the reference does.
+            // Unlike SU, SD opens rows in the default background rather than the pen's.
             if screen.isAlternate { restrict() }
             screen.scroll(screen.scrollRegion, down: parser.parameters[0, default: 1], style: Style())
         case .eraseCharacters:
@@ -647,9 +647,8 @@ public struct Terminal: Sendable {
         }
     }
 
-    /// DECSC saves the position, the pen and the character set. It leaves out origin mode, as the
-    /// reference does, since no workflow needs it. A restore keeps the open link, so the saved pen
-    /// leaves it out.
+    /// DECSC saves the position, the pen and the character set. It leaves out origin mode, since no
+    /// workflow needs it saved. A restore keeps the open link, so the saved pen leaves it out.
     private mutating func saveCursor() {
         var saved = SavedCursor(row: screen.row, column: screen.column, pen: pen, characterSet: characterSets.active)
         saved.pen.link = 0
@@ -699,8 +698,8 @@ public struct Terminal: Sendable {
         progress = nil
     }
 
-    /// Both resets return the modes, the pen and the character sets to their defaults. LNM and the blink
-    /// that DECSET 12 chose survive, as they do in the reference, where the app sets them.
+    /// Both resets return the modes, the pen and the character sets to their defaults, except LNM and the
+    /// blink that DECSET 12 chose, which survive.
     private mutating func resetModes() {
         var reset = Modes()
         reset.cursorBlink = modes.cursorBlink
@@ -754,7 +753,7 @@ public struct Terminal: Sendable {
         case .mouseMotion: ModeState(modes.mouseTracking == .all)
         case .sendFocus: ModeState(modes.sendFocus)
         case .mouseSGR: ModeState(modes.mouseSGR)
-        // The reference reports 1048 as set, whatever was saved.
+        // 1048 saves and restores the cursor rather than holding a state, so it reports as set.
         case .saveCursor: .set
         case .alternateScreenOnly, .alternateScreenClearing, .alternateScreen: ModeState(screen.isAlternate)
         case .bracketedPaste: ModeState(modes.bracketedPaste)

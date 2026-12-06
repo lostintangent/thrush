@@ -49,7 +49,7 @@ extension Terminal {
 
     /// The links that styles refer to by number. A link with an id keeps one number, so text a program
     /// redraws or splits across rows stays one link. A link without one gets a new number each time it
-    /// opens, as in the reference.
+    /// opens, so two runs of the same URI stay separate links.
     package struct Links: Sendable {
         /// The URI and id lengths VTE and iTerm2 accept. A longer one opens no link.
         package static let uriLimit = 2083

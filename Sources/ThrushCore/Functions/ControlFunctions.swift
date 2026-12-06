@@ -43,7 +43,8 @@ enum ControlFunction: Equatable {
         case lockingShift2 = 0x6e
         /// LS3, ESC o, prints with G3.
         case lockingShift3 = 0x6f
-        /// LS3R, ESC |. Without a right half, the reference prints with G3 as LS3 does.
+        /// LS3R, ESC |, prints with G3. Input is UTF-8, so there's no right half, and each right shift acts as
+        /// its left one does.
         case lockingShift3Right = 0x7c
         /// LS2R, ESC }, prints with G2.
         case lockingShift2Right = 0x7d
@@ -54,7 +55,7 @@ enum ControlFunction: Equatable {
         /// DOCS, ESC % G. Input is always UTF-8, so this also returns to ASCII in G0.
         case selectUTF8 = 0x25_47
 
-        /// The 8-bit forms of IND, NEL and HTS. The reference executes no other C1 control.
+        /// The 8-bit forms of IND, NEL and HTS, the only C1 controls the terminal performs.
         init?(c1 byte: UInt8) {
             guard byte == 0x84 || byte == 0x85 || byte == 0x88 else { return nil }
             self.init(rawValue: UInt32(byte - 0x40))
@@ -213,7 +214,7 @@ enum ControlFunction: Equatable {
     /// Performs nothing, and still ends the text run.
     case unsupported
 
-    /// A C0 control, or one of the three C1 controls the reference executes, named as its escape form.
+    /// A C0 control, or one of the three C1 controls the terminal performs, named as its escape form.
     init(executing byte: UInt8) {
         if let function = C0(rawValue: byte) {
             self = .c0(function)
@@ -241,7 +242,7 @@ enum ControlFunction: Equatable {
         self = CSI(rawValue: identifier).map(Self.csi) ?? .unsupported
     }
 
-    /// The slot an SCS intermediate designates into. The reference ignores `/`, which names a 96-character G3.
+    /// The slot an SCS intermediate designates into. `/`, which names a 96-character G3, designates nothing.
     private static func designatedSlot(_ intermediates: UInt32) -> Int? {
         switch intermediates {
         case 0x28: 0  // (
@@ -298,7 +299,8 @@ extension Terminal {
         }
 
         /// XTGETTCAP names capabilities in hex, separated by semicolons. The terminal answers only Ms, which
-        /// tells a program it can copy with OSC 52, and leaves every other name unanswered, as Ghostty does.
+        /// tells a program it can copy with OSC 52, and leaves every other name unanswered, so no reply echoes
+        /// a name the terminal doesn't know.
         static func capabilities(_ payload: [UInt8]) -> [UInt8] {
             var answer: [UInt8] = []
             for name in Fields(payload[...]) where isMs(name) {
@@ -366,7 +368,7 @@ extension Terminal {
         case wraparound = 7
         case cursorBlink = 12
         case cursorVisible = 25
-        /// Switches screens without saving the cursor or clearing the alternate screen first.
+        /// Switches screens without saving or restoring the cursor. Entering starts a blank alternate screen.
         case alternateScreenOnly = 47
         case applicationKeypad = 66
         case mousePress = 1000
@@ -374,7 +376,7 @@ extension Terminal {
         case mouseMotion = 1003
         case sendFocus = 1004
         case mouseSGR = 1006
-        /// Behaves as 47 in the reference.
+        /// Behaves as 47, since the alternate screen is blank on each entry.
         case alternateScreenClearing = 1047
         case saveCursor = 1048
         case alternateScreen = 1049

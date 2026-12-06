@@ -66,8 +66,8 @@ extension Terminal.Snapshot {
 extension Terminal {
     func encodePointer(_ event: Input.Pointer) -> [UInt8] {
         if modes.mouseTracking == .off {
-            // As in the reference, the alternate screen turns scrolling into Up and Down without
-            // modifiers or position. The reference sends one per wheel event, and Thrush one per row.
+            // On the alternate screen, each wheel press, one per row of travel, becomes Up or Down without
+            // modifiers or position, so a long swipe moves as far as it would through history.
             guard screen.isAlternate, event.action == .press, event.button == .wheelUp || event.button == .wheelDown
             else { return [] }
             return encodeKey(event.button == .wheelUp ? .up : .down, modifiers: [])

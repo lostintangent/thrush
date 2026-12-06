@@ -244,8 +244,8 @@ extension Terminal {
 
         /// Prints the character that ends before `column` in the cursor's row again, in the client's active
         /// character set. Returns false over a blank, which has no character to print.
-        /// The client's cursor is on `index`, the row's place on its screen. CUP moves along it, since the
-        /// reference adds the top margin to the row for CHA in origin mode.
+        /// The client's cursor is on `index`, the row's place on its screen. CUP moves along it, naming the
+        /// row as well, since a terminal may move CHA's row by the top margin in origin mode.
         @discardableResult
         mutating func reprint(endingBefore column: Int, in row: Row, at index: Int, insert: Bool,
                               characterSet: CharacterSet) -> Bool {
