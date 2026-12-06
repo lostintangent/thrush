@@ -5,7 +5,7 @@ import ThrushCore
 /// in the shader source in ShaderPipeline.swift field for field, so the GPU reads these bytes directly.
 struct Quad {
     var rect: SIMD4<Float>
-    var uv: SIMD4<Float> = .zero
+    var uv: SIMD2<Float>
     var paint: SIMD4<UInt32>
 }
 
@@ -32,18 +32,17 @@ struct RowGeometry {
     init(_ quads: [ThrushCore.Quad], tiles: [GlyphTile], metrics: GridMetrics) {
         self.quads.reserveCapacity(quads.count)
         for quad in quads {
-            var uv = SIMD4<Float>.zero
+            var uv = SIMD2<Float>.zero
             var material = quad.material
             var texture: (any MTLTexture)?
             switch quad.material {
             case Material.glyph:
                 let tile = tiles[Int(quad.glyph)]
-                uv = tile.uv
-                uv.z *= quad.width / tile.pixelSize.x
+                uv = tile.origin
                 if tile.isColor { material = Material.color }
                 texture = tile.texture
             case Material.curl, Material.dots:
-                uv = SIMD4(quad.x - metrics.x(0), -quad.height / 2, quad.width, quad.height)
+                uv = SIMD2(quad.x - metrics.x(0), -quad.height / 2)
             default:
                 break
             }

@@ -42,18 +42,17 @@ import ThrushCore
     }
 }
 
-private func read(_ tile: GlyphTile, after uploads: GlyphAtlas, device: any MTLDevice) throws -> [UInt8] {
+/// The pixels of a tile `width` pixels wide and a row tall.
+private func read(_ tile: GlyphTile, width: Int, after uploads: GlyphAtlas, device: any MTLDevice) throws -> [UInt8] {
     let queue = try #require(device.makeCommandQueue())
     let command = try #require(queue.makeCommandBuffer())
     try uploads.encodeUploads(into: command)
 
-    let width = Int(tile.pixelSize.x)
-    let height = Int(tile.pixelSize.y)
+    let height = uploads.metrics.rowHeightPixels
     let rowBytes = (width * 4 + 255) / 256 * 256
     let readback = try #require(device.makeBuffer(length: rowBytes * height, options: .storageModeShared))
     let blit = try #require(command.makeBlitCommandEncoder())
-    let origin = MTLOrigin(x: Int((tile.uv.x * Float(tile.texture.width)).rounded()),
-                           y: Int((tile.uv.y * Float(tile.texture.height)).rounded()), z: 0)
+    let origin = MTLOrigin(x: Int(tile.origin.x), y: Int(tile.origin.y), z: 0)
     blit.copy(from: tile.texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: origin,
               sourceSize: MTLSize(width: width, height: height, depth: 1), to: readback,
               destinationOffset: 0, destinationBytesPerRow: rowBytes, destinationBytesPerImage: rowBytes * height)
@@ -77,26 +76,25 @@ func shapedFallbackColorAndPageRollover() throws {
     let row = snapshot.rows[0]
     #expect(snapshot.cursorColumn == 6)
     #expect((0..<6).map { row[$0].width } == [1, 2, 0, 2, 0, 1])
-    var tiles: [GlyphTile] = []
+    var tiles: [(tile: GlyphTile, width: Int)] = []
     for column in [0, 1, 3, 5] {
         let cell = row[column]
         let key = GlyphKey.text(cell.text, columns: cell.width, room: cell.width, bold: false, italic: false)
         let tile = try atlas.glyph(for: key)
-        #expect(tile.pixelSize.x == Float(ceil(metrics.advancePixels * CGFloat(cell.width))))
         let before = atlas.uploadCount
-        #expect(try atlas.glyph(for: key).uv == tile.uv)
+        #expect(try atlas.glyph(for: key).origin == tile.origin)
         #expect(atlas.uploadCount == before)
-        tiles.append(tile)
+        tiles.append((tile, key.width(in: metrics)))
     }
-    #expect(tiles.map(\.isColor) == [false, false, true, false])
+    #expect(tiles.map(\.tile.isColor) == [false, false, true, false])
     #expect(atlas.uploadCount == 4)
     #expect(atlas.pageGeneration > 0)
     #expect(atlas.residentGlyphCount <= 2)
     #expect(atlas.residentBytes == 48 * 48 * 4)
     // Read after all rollovers. Drawing an earlier tile must see the original glyph.
     var rasters: [[UInt8]] = []
-    for tile in tiles {
-        let bytes = try read(tile, after: atlas, device: device)
+    for (tile, width) in tiles {
+        let bytes = try read(tile, width: width, after: atlas, device: device)
         let offsets = stride(from: 0, to: bytes.count, by: 4)
         #expect(offsets.contains { bytes[$0 + 3] > 100 })
         let chromatic = offsets.contains { abs(Int(bytes[$0]) - Int(bytes[$0 + 2])) > 20 }
@@ -111,9 +109,9 @@ func atlasRasterBeginsAtTopOfCell() throws {
     let device = try #require(MTLCreateSystemDefaultDevice())
     let metrics = GridMetrics(scale: 2)
     let atlas = try GlyphAtlas(device: device, metrics: metrics)
-    let tile = try atlas.glyph(for: GlyphKey.text("T", columns: 1, room: 1, bold: false, italic: false))
-    let width = Int(tile.pixelSize.x)
-    let bytes = try read(tile, after: atlas, device: device)
+    let key = GlyphKey.text("T", columns: 1, room: 1, bold: false, italic: false)
+    let width = key.width(in: metrics)
+    let bytes = try read(atlas.glyph(for: key), width: width, after: atlas, device: device)
     let ink = (0..<metrics.rowHeightPixels).map { y in
         (0..<width).filter { x in bytes[(y * width + x) * 4 + 3] > 80 }.count
     }
@@ -137,8 +135,9 @@ func fontRenditionsAndCombiningMarksReachTheAtlas() throws {
         GlyphKey.text("翼", columns: 2, room: 2, bold: false, italic: false),
         GlyphKey.text("\u{10ffff}", columns: 2, room: 2, bold: false, italic: false)
     ]
-    let tiles = try keys.map(atlas.glyph)
-    let rasters = try tiles.map { try read($0, after: atlas, device: device) }
+    let rasters = try keys.map {
+        try read(atlas.glyph(for: $0), width: $0.width(in: atlas.metrics), after: atlas, device: device)
+    }
     #expect(Set(rasters.prefix(5)).count == 5)
     #expect(rasters[5] != rasters[6]) // The CJK fallback produced a defined glyph.
 }

@@ -9,7 +9,7 @@ using namespace metal;
 // Each rectangle is local to its row. Moving a row only changes the vertex uniform.
 struct Quad {
     float4 rect;
-    float4 uv;
+    float2 uv;
     uint4 paint;  // color token, material (solid / mask / curl / dots / RGBA), effects (1 dim, 2 blink, 4 link mark, 8 press), unused
 };
 
@@ -31,7 +31,7 @@ vertex Raster terminalVertex(uint corner [[vertex_id]], uint instance [[instance
     float2 pixel = q.rect.xy + q.rect.zw * unit + float2(0, viewport.z);
     Raster out;
     out.position = float4(pixel / viewport.xy * float2(2, -2) + float2(-1, 1), 0, 1);
-    out.uv = q.uv.xy + q.uv.zw * unit;
+    out.uv = q.uv + q.rect.zw * unit;
     uint c = q.paint.x;
     out.ink = (c & 0x80000000) ? float4((c >> 16) & 255, (c >> 8) & 255, c & 255, 255) / 255.0 : palette[c];
     if (q.paint.z & 1) out.ink.a *= 0.70;
@@ -69,8 +69,7 @@ fragment float4 terminalFragment(Raster in [[stage_in]], texture2d<float> atlas 
         float coverage = decoration(in.material, in.uv, line) * in.ink.a;
         return float4(in.ink.rgb * coverage, coverage);
     }
-    constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::nearest);
-    float4 glyph = atlas.sample(s, in.uv);
+    float4 glyph = atlas.read(uint2(in.uv));
     if (in.material == 4) return glyph * in.ink.a;
     // A text tile holds what dark ink covers in green and what light ink covers in alpha.
     float coverage = mix(glyph.g, glyph.a, in.light) * in.ink.a;

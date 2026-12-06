@@ -6,8 +6,8 @@ import ThrushCore
 
 struct GlyphTile {
     let texture: any MTLTexture
-    let uv: SIMD4<Float>          // Normalized top-left origin and extent.
-    let pixelSize: SIMD2<Float>
+    /// The tile's top left on its page, in pixels.
+    let origin: SIMD2<Float>
     let isColor: Bool
 }
 
@@ -152,8 +152,7 @@ final class GlyphAtlas {
 
         let origin = MTLOrigin(x: nextX, y: nextY, z: 0)
         uploads.append(Upload(texture: page, origin: origin, width: width, height: height, pixels: pixels))
-        let uv = SIMD4(Float(nextX), Float(nextY), Float(width), Float(height)) / Float(dimension)
-        let tile = GlyphTile(texture: page, uv: uv, pixelSize: SIMD2(Float(width), Float(height)), isColor: isColor)
+        let tile = GlyphTile(texture: page, origin: SIMD2(Float(nextX), Float(nextY)), isColor: isColor)
         nextX += width
         shelfHeight = max(shelfHeight, height)
         uploadCount += 1
