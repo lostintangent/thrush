@@ -48,14 +48,7 @@ fi
 mkdir -p "$executable" "$resources"
 cp "$bin/$product" "$executable/"
 if [[ "$platform" == mac ]]; then
-    iconset="$stage/thrush.iconset"
-    mkdir "$iconset"
-    for size in 16 32 128 256 512; do
-        sips -z "$size" "$size" docs/Thrush-app-icon.png --out "$iconset/icon_${size}x${size}.png" >/dev/null
-        double=$((size * 2))
-        sips -z "$double" "$double" docs/Thrush-app-icon.png --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
-    done
-    iconutil -c icns "$iconset" -o "$resources/Thrush.icns"
+    sips -s format icns docs/Thrush-app-icon.png --out "$resources/Thrush.icns" >/dev/null
 else
     sips -z 180 180 docs/Thrush-app-icon.png --out "$resources/Icon60@3x.png" >/dev/null
     sips -z 120 120 docs/Thrush-app-icon.png --out "$resources/Icon60@2x.png" >/dev/null
@@ -96,25 +89,6 @@ if [[ -n "$(find "$app" \( -name '*.bundle' -o -name '*.metallib' \) -print -qui
 fi
 codesign --force --sign - "$app" >/dev/null
 codesign --verify --strict "$app"
-# Publish the signed directory atomically. Two simultaneous builds can both finish without
-# leaving a partially replaced app. On a swap, the EXIT trap removes the previous package.
-python3 - "$app" "$out/Thrush.app" <<'PUBLISH'
-import ctypes
-import errno
-import os
-import sys
-
-source, target = sys.argv[1:]
-try:
-    os.rename(source, target)
-except OSError as error:
-    if error.errno not in (errno.ENOTEMPTY, errno.EEXIST):
-        raise
-    rename = ctypes.CDLL(None, use_errno=True).renamex_np
-    rename.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
-    rename_swap = 0x00000002  # <stdio.h> RENAME_SWAP
-    if rename(os.fsencode(source), os.fsencode(target), rename_swap) != 0:
-        code = ctypes.get_errno()
-        raise OSError(code, os.strerror(code), target)
-PUBLISH
+# Two builds of one app publish in turn, so neither moves its app into the other's.
+lockf -k "$out/.lock" sh -c 'rm -rf "$1" && mv "$2" "$1"' sh "$out/Thrush.app" "$app"
 echo "$out/Thrush.app"
