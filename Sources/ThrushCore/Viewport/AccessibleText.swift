@@ -14,7 +14,7 @@ package struct AccessibleText {
 
     /// Where a reader rests without selecting. It stays on its row as output moves the row through history, and it's
     /// gone once the row's text up to it changes, the row leaves the canvas, or the screens switch or start over.
-    package struct Caret: Equatable {
+    package struct Caret {
         /// The row counted from the first the terminal had, so output that drops history's oldest rows doesn't move it.
         fileprivate let row: Int
         fileprivate let offset: Int
@@ -116,7 +116,7 @@ package struct AccessibleText {
     /// The cell a character is in: its glyph's first column, or its last when `trailing`. A character past a row's
     /// text, such as its newline, is in the row's first column past the text, or in its last column when the text
     /// fills the row.
-    package func cell(at index: Int, trailing: Bool = false) -> Viewport.Cell {
+    private func cell(at index: Int, trailing: Bool = false) -> Viewport.Cell {
         let row = row(at: index)
         guard rows.contains(row) else { return Viewport.Cell(row: row, column: 0) }
         let first = (row - rows.lowerBound) * columns

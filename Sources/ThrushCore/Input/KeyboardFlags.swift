@@ -26,7 +26,7 @@ extension Terminal {
     /// One screen's keyboard flags, with the latest push on top. Each screen keeps its own stack, so a
     /// full-screen program's flags leave with it. The stack holds eight entries and forgets the oldest
     /// one past that.
-    struct KeyboardStack: Equatable, Sendable {
+    struct KeyboardStack: Sendable {
         private(set) var entries = InlineArray<8, KeyboardFlags>(repeating: [])
         private(set) var count = 0
 
@@ -57,10 +57,6 @@ extension Terminal {
             case 2: entries[count - 1].formUnion(flags)
             default: entries[count - 1].subtract(flags)
             }
-        }
-
-        static func == (lhs: Self, rhs: Self) -> Bool {
-            lhs.count == rhs.count && (0..<lhs.count).allSatisfy { lhs.entries[$0] == rhs.entries[$0] }
         }
     }
 }
