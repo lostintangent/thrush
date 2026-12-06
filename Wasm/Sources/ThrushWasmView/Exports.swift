@@ -19,44 +19,44 @@ nonisolated(unsafe) private var output = Bytes()
 
 /// Makes a blank terminal and returns its handle, reusing a disposed terminal's.
 @_expose(wasm, "thrush_new")
-func newTerminal(columns: Int32, rows: Int32) -> Int32 {
-    let terminal = Terminal(size: .init(columns: Int(columns), rows: Int(rows)))
+func newTerminal(columns: Int, rows: Int) -> Int {
+    let terminal = Terminal(size: .init(columns: columns, rows: rows))
     if let free = terminals.firstIndex(where: { $0 == nil }) {
         terminals[free] = terminal
-        return Int32(free)
+        return free
     }
     terminals.append(terminal)
     #if VIEW
     views.append(nil)
     #endif
-    return Int32(terminals.count - 1)
+    return terminals.count - 1
 }
 
 @_expose(wasm, "thrush_dispose")
-func dispose(handle: Int32) {
-    terminals[Int(handle)] = nil
+func dispose(handle: Int) {
+    terminals[handle] = nil
     #if VIEW
-    views[Int(handle)] = nil
+    views[handle] = nil
     #endif
 }
 
 /// The input buffer, with room for at least `count` bytes.
 @_expose(wasm, "thrush_input")
-func inputBuffer(count: Int32) -> UnsafeMutablePointer<UInt8> {
-    input.reserve(Int(count))
+func inputBuffer(count: Int) -> UnsafeMutablePointer<UInt8> {
+    input.reserve(count)
 }
 
 /// Writes the first `count` bytes of the input buffer to a terminal, and returns the length of
 /// the reply it leaves in the output buffer.
 @_expose(wasm, "thrush_write")
-func write(handle: Int32, count: Int32) -> Int32 {
-    let bytes = UnsafeBufferPointer(start: input.base, count: Int(count))
-    return output.store(terminals[Int(handle)]!.write(bytes))
+func write(handle: Int, count: Int) -> Int {
+    let bytes = UnsafeBufferPointer(start: input.base, count: count)
+    return output.store(terminals[handle]!.write(bytes))
 }
 
 @_expose(wasm, "thrush_resize")
-func resize(handle: Int32, columns: Int32, rows: Int32) {
-    terminals[Int(handle)]!.resize(to: .init(columns: Int(columns), rows: Int(rows)))
+func resize(handle: Int, columns: Int, rows: Int) {
+    terminals[handle]!.resize(to: .init(columns: columns, rows: rows))
 }
 
 @_expose(wasm, "thrush_output")
@@ -68,8 +68,8 @@ func outputBuffer() -> UnsafeMutablePointer<UInt8> {
 /// Leaves the bytes that redraw this terminal on a blank one in the output buffer, and returns
 /// their length.
 @_expose(wasm, "thrush_replay")
-func replay(handle: Int32) -> Int32 {
-    output.store(terminals[Int(handle)]!.replay())
+func replay(handle: Int) -> Int {
+    output.store(terminals[handle]!.replay())
 }
 #endif
 
@@ -84,50 +84,49 @@ func replay(handle: Int32) -> Int32 {
 /// Down, Right, Left, Home, End, Page Up, Page Down, Delete, Enter, Escape, Backspace, Tab and Insert from 0, then
 /// F1 to F12.
 @_expose(wasm, "thrush_key")
-func key(handle: Int32, key: Int32, modifiers: Int32) -> Int32 {
+func key(handle: Int, key: Int, modifiers: Int) -> Int {
     let keys: [Terminal.Input.Key] = [.up, .down, .right, .left, .home, .end, .pageUp, .pageDown, .delete, .enter,
                                       .escape, .backspace, .tab, .insert]
-    let index = Int(key)
-    return type(handle, .key(index < keys.count ? keys[index] : .function(index - keys.count + 1),
+    return type(handle, .key(key < keys.count ? keys[key] : .function(key - keys.count + 1),
                              modifiers: .init(rawValue: UInt8(truncatingIfNeeded: modifiers))))
 }
 
 /// Encodes a chord on the key that types `scalar`, such as Control-C, with `modifiers` as `thrush_key` takes them.
 @_expose(wasm, "thrush_character_key")
-func characterKey(handle: Int32, scalar: Int32, modifiers: Int32) -> Int32 {
-    guard let scalar = Unicode.Scalar(UInt32(bitPattern: scalar)) else { return 0 }
+func characterKey(handle: Int, scalar: Int, modifiers: Int) -> Int {
+    guard let scalar = Unicode.Scalar(scalar) else { return 0 }
     return type(handle, .key(.character(Character(scalar)),
                              modifiers: .init(rawValue: UInt8(truncatingIfNeeded: modifiers))))
 }
 
 /// Encodes the first `count` bytes of the input buffer as typed text, or as a paste.
 @_expose(wasm, "thrush_text")
-func text(handle: Int32, count: Int32, paste: Bool) -> Int32 {
-    let text = String(decoding: UnsafeBufferPointer(start: input.base, count: Int(count)), as: UTF8.self)
+func text(handle: Int, count: Int, paste: Bool) -> Int {
+    let text = String(decoding: UnsafeBufferPointer(start: input.base, count: count), as: UTF8.self)
     return type(handle, paste ? .paste(text) : .text(text))
 }
 
 /// Records whether the view has keyboard focus, and encodes the report a program asked for with mode 1004.
 @_expose(wasm, "thrush_focus")
-func focus(handle: Int32, focused: Bool) -> Int32 {
-    terminals[Int(handle)]!.setFocused(focused).map { encode(handle, $0) } ?? 0
+func focus(handle: Int, focused: Bool) -> Int {
+    terminals[handle]!.setFocused(focused).map { encode(handle, $0) } ?? 0
 }
 
 /// Records whether the program hears input. While it doesn't, as while a session waits for its shell, the pointer
 /// and every scroll are the reader's.
 @_expose(wasm, "thrush_program_listens")
-func programListens(handle: Int32, listens: Bool) {
-    views[Int(handle)]?.viewport.programListens = listens
+func programListens(handle: Int, listens: Bool) {
+    views[handle]?.viewport.programListens = listens
 }
 
 // Out of line, so the exports that send input share one copy.
 @inline(never)
-private func encode(_ handle: Int32, _ action: Terminal.Input) -> Int32 {
-    output.store(terminals[Int(handle)]!.encode(action))
+private func encode(_ handle: Int, _ action: Terminal.Input) -> Int {
+    output.store(terminals[handle]!.encode(action))
 }
 
-private func type(_ handle: Int32, _ action: Terminal.Input) -> Int32 {
-    let view = views[Int(handle)]
+private func type(_ handle: Int, _ action: Terminal.Input) -> Int {
+    let view = views[handle]
     if let pages = Viewport.pages(for: action) {
         view?.viewport.scrollPage(by: pages)
         return -1
@@ -151,8 +150,8 @@ private func type(_ handle: Int32, _ action: Terminal.Input) -> Int32 {
 /// engaged link changed, and what follows: 1 a report, 2 a selection, 3 the menu, 4 opening a link and 5 a plain
 /// click that did none of those.
 @_expose(wasm, "thrush_pointer")
-func pointer(handle: Int32, event: Int32, button: Int32, clicks: Int32, modifiers: Int32, x: Double,
-             y: Double) -> Int32 {
+func pointer(handle: Int, event: Int, button: Int, clicks: Int, modifiers: Int, x: Double,
+             y: Double) -> Int {
     let flags = UInt8(truncatingIfNeeded: modifiers)
     let (modifiers, linkModifier) = (Terminal.Input.Modifiers(rawValue: flags & 7), flags & 8 != 0)
     let button: Terminal.Input.Pointer.Button = button == 0 ? .left : button == 1 ? .middle : .right
@@ -162,7 +161,7 @@ func pointer(handle: Int32, event: Int32, button: Int32, clicks: Int32, modifier
         switch event {
         case 0, 5:
             if event == 5, viewport.pressLink(at: (x, y)) { break }
-            outcome = viewport.press(button, clicks: Int(clicks), modifiers: modifiers, linkModifier: linkModifier,
+            outcome = viewport.press(button, clicks: clicks, modifiers: modifiers, linkModifier: linkModifier,
                                      at: (x, y))
         case 1: outcome = viewport.drag(button, modifiers: modifiers, at: (x, y))
         case 2: outcome = viewport.release(button, modifiers: modifiers, linkModifier: linkModifier, at: (x, y))
@@ -170,7 +169,7 @@ func pointer(handle: Int32, event: Int32, button: Int32, clicks: Int32, modifier
             viewport.engageLink(at: (x, y), linkModifier: linkModifier)
             if event == 3 { outcome = viewport.hover(modifiers: modifiers, at: (x, y)) }
         }
-        var result: Int32 = (viewport.engagedLink == nil ? 0 : 16)
+        var result: Int = (viewport.engagedLink == nil ? 0 : 16)
             | (before == (viewport.selection, viewport.engagedLink) ? 0 : 8)
         switch outcome {
         case .report(let pointer): result |= encode(handle, .pointer(pointer)) << 5 | 1
@@ -189,19 +188,19 @@ func pointer(handle: Int32, event: Int32, button: Int32, clicks: Int32, modifier
 /// ends, and leaves its steps for the program in the output buffer and returns their length. Otherwise it returns -1,
 /// and the page's scroller takes the scroll.
 @_expose(wasm, "thrush_wheel")
-func wheel(handle: Int32, distance: Int32, modifiers: Int32, x: Double, y: Double) -> Int32 {
+func wheel(handle: Int, distance: Int, modifiers: Int, x: Double, y: Double) -> Int {
     let modifiers = Terminal.Input.Modifiers(rawValue: UInt8(truncatingIfNeeded: modifiers))
     return withViewport(handle) { viewport in
         let joins = viewport.isScrolling
-        viewport.beginScroll(offering: modifiers.contains(.shift) ? nil : Int(distance))
+        viewport.beginScroll(offering: modifiers.contains(.shift) ? nil : distance)
         guard viewport.passes else {
             if !joins { viewport.endScroll() }
             return -1
         }
-        let rows = viewport.pass(Int(distance))
+        let rows = viewport.pass(distance)
         var bytes: [UInt8] = []
         for step in viewport.wheel(rows, modifiers: modifiers, at: (x, y)) {
-            bytes += terminals[Int(handle)]!.encode(.pointer(step))
+            bytes += terminals[handle]!.encode(.pointer(step))
         }
         return output.store(bytes)
     } ?? -1
@@ -211,7 +210,7 @@ func wheel(handle: Int32, distance: Int32, modifiers: Int32, x: Double, y: Doubl
 /// and height of the link's run there in the output buffer, as floats in device pixels from the canvas's top-left
 /// corner, then its URI as UTF-8, and returns the URI's length. Returns 0 off such a link.
 @_expose(wasm, "thrush_link")
-func link(handle: Int32, x: Double, y: Double) -> Int32 {
+func link(handle: Int, x: Double, y: Double) -> Int {
     withViewport(handle) { viewport in
         guard let metrics = viewport.metrics, let cell = viewport.cell(at: (x, y)),
               let hit = viewport.link(at: (x, y)) else { return 0 }
@@ -230,13 +229,13 @@ func link(handle: Int32, x: Double, y: Double) -> Int32 {
         words += repeatElement(0, count: (uri.count + 3) / 4)
         for (index, byte) in uri.enumerated() { words[4 + index / 4] |= UInt32(byte) << (index % 4 * 8) }
         _ = output.store(words: words)
-        return Int32(uri.count)
+        return uri.count
     } ?? 0
 }
 
 /// Leaves the selected text in the output buffer as UTF-8, and returns its length, which is 0 with no selection.
 @_expose(wasm, "thrush_selected_text")
-func selectedText(handle: Int32) -> Int32 {
+func selectedText(handle: Int) -> Int {
     withViewport(handle) { viewport in
         guard let selection = viewport.selection, let source = viewport.source else { return 0 }
         return output.store(source.text(in: selection))
@@ -246,14 +245,14 @@ func selectedText(handle: Int32) -> Int32 {
 /// Leaves the terminal's last `lines` lines in the output buffer as UTF-8, as a copy of them reads, and returns
 /// their length. It reads the terminal, so it doesn't wait for the view to draw.
 @_expose(wasm, "thrush_last_lines")
-func lastLines(handle: Int32, lines: Int32) -> Int32 {
-    output.store(terminals[Int(handle)]!.snapshot().text(lastLines: Int(lines)))
+func lastLines(handle: Int, lines: Int) -> Int {
+    output.store(terminals[handle]!.snapshot().text(lastLines: lines))
 }
 
 /// Works on a view's viewport in place. Reading a member that doesn't change it straight from the view copies the
 /// whole viewport first.
-private func withViewport(_ handle: Int32, _ body: (inout Viewport) -> Int32) -> Int32? {
-    guard let view = views[Int(handle)] else { return nil }
+private func withViewport(_ handle: Int, _ body: (inout Viewport) -> Int) -> Int? {
+    guard let view = views[handle] else { return nil }
     return body(&view.viewport)
 }
 
@@ -265,19 +264,19 @@ private func withViewport(_ handle: Int32, _ body: (inout Viewport) -> Int32) ->
 /// Finds the first `count` bytes of the input buffer as UTF-8 and makes the next match current, or with `flags` 2
 /// the previous one, matching case with `flags` 1. The view shows it at the next drawing.
 @_expose(wasm, "thrush_find")
-func find(handle: Int32, count: Int32, flags: Int32) {
-    let query = String(decoding: UnsafeBufferPointer(start: input.base, count: Int(count)), as: UTF8.self)
+func find(handle: Int, count: Int, flags: Int) {
+    let query = String(decoding: UnsafeBufferPointer(start: input.base, count: count), as: UTF8.self)
     if flags & 2 == 0 {
-        views[Int(handle)]?.viewport.findNext(query, matchCase: flags & 1 != 0)
+        views[handle]?.viewport.findNext(query, matchCase: flags & 1 != 0)
     } else {
-        views[Int(handle)]?.viewport.findPrevious(query, matchCase: flags & 1 != 0)
+        views[handle]?.viewport.findPrevious(query, matchCase: flags & 1 != 0)
     }
 }
 
 /// Clears the query and selects the current match.
 @_expose(wasm, "thrush_end_find")
-func endFind(handle: Int32) {
-    views[Int(handle)]?.viewport.endFind()
+func endFind(handle: Int) {
+    views[handle]?.viewport.endFind()
 }
 
 // MARK: Drawing
@@ -294,23 +293,22 @@ func endFind(handle: Int32) {
 /// - 7, 8, 9: the advance, a line's thickness and how far a curly underline swings, as floats
 /// - 10: the grid's left edge, where curly and dotted underlines start their pattern, as a float
 @_expose(wasm, "thrush_layout")
-func layout(handle: Int32, width: Int32, height: Int32, inset: Int32, scale: Double, paddingTop: Double,
+func layout(handle: Int, width: Int, height: Int, inset: Int, scale: Double, paddingTop: Double,
             paddingRight: Double, paddingBottom: Double, paddingLeft: Double, pointSize: Double, lineHeight: Double,
             advance: Double, ascent: Double, xHeight: Double, ascender: Double, underlinePosition: Double,
-            underlineThickness: Double, boxStroke: Double) -> Int32 {
+            underlineThickness: Double, boxStroke: Double) -> Int {
     let metrics = GridMetrics(scale: scale, pointSize: pointSize, lineHeight: lineHeight,
                               padding: (paddingTop, paddingRight, paddingBottom, paddingLeft), advance: advance,
                               ascent: ascent, xHeight: xHeight, ascender: ascender,
                               underline: underlinePosition.isNaN || underlineThickness.isNaN
                                   ? nil : (underlinePosition, underlineThickness),
                               boxStroke: boxStroke.isNaN ? nil : boxStroke)
-    let index = Int(handle)
-    let view = views[index] ?? View()
-    view.width = Int(width)
-    view.viewport.layout(height: Int(height), metrics: metrics, inset: Int(inset))
-    views[index] = view
-    let fits = metrics.size(width: Int(width), height: Int(height), inset: Int(inset))
-    let canvas = metrics.canvas(for: terminals[index]!.size)
+    let view = views[handle] ?? View()
+    view.width = width
+    view.viewport.layout(height: height, metrics: metrics, inset: inset)
+    views[handle] = view
+    let fits = metrics.size(width: width, height: height, inset: inset)
+    let canvas = metrics.canvas(for: terminals[handle]!.size)
     let decorations = metrics.decorations
     return output.store(words: [
         UInt32(fits.columns), UInt32(fits.rows), UInt32(canvas.width), UInt32(canvas.height),
@@ -326,7 +324,7 @@ func layout(handle: Int32, width: Int32, height: Int32, inset: Int32, scale: Dou
 /// background decides whether the theme is dark or light. Leaves the report a program asked for with mode 2031 in
 /// the output buffer when that changes, and returns its length shifted left 1, plus 1 when the theme is dark.
 @_expose(wasm, "thrush_theme")
-func theme(handle: Int32) -> Int32 {
+func theme(handle: Int) -> Int {
     func color(_ index: Int) -> Terminal.RGB {
         let word = UnsafeRawPointer(input.base).loadUnaligned(fromByteOffset: index * 4, as: UInt32.self)
         return Terminal.RGB(red: UInt8(truncatingIfNeeded: word >> 16), green: UInt8(truncatingIfNeeded: word >> 8),
@@ -341,17 +339,16 @@ func theme(handle: Int32) -> Int32 {
         cursor: color(18), cursorForeground: derived(19), selection: color(20), selectionForeground: derived(21),
         match: derived(22), currentMatch: derived(23)
     )
-    let index = Int(handle)
-    if views[index] == nil { views[index] = View() }
-    views[index]!.theme = theme
-    let report = terminals[index]!.setPalette(theme.palette, cursor: theme.cursor).map { encode(handle, $0) } ?? 0
-    return report << 1 | (terminals[index]!.appearance == .dark ? 1 : 0)
+    if views[handle] == nil { views[handle] = View() }
+    views[handle]!.theme = theme
+    let report = terminals[handle]!.setPalette(theme.palette, cursor: theme.cursor).map { encode(handle, $0) } ?? 0
+    return report << 1 | (terminals[handle]!.appearance == .dark ? 1 : 0)
 }
 
 /// Leaves the built-in dark or light theme in the output buffer as the 24 words `thrush_theme` takes, and
 /// returns their count.
 @_expose(wasm, "thrush_default_theme")
-func defaultTheme(dark: Bool) -> Int32 {
+func defaultTheme(dark: Bool) -> Int {
     let theme = dark ? TerminalTheme.dark : TerminalTheme.light
     let palette = ([theme.palette.foreground, theme.palette.background] + theme.palette.ansi).map(word)
     return output.store(words: palette + [word(theme.cursor), theme.cursorForeground.map(word) ?? .max,
@@ -361,8 +358,8 @@ func defaultTheme(dark: Bool) -> Int32 {
 
 /// Returns the color of the view's selected text, `0xrrggbb`, which the key row's chosen modifier takes too.
 @_expose(wasm, "thrush_selection_foreground")
-func selectionForeground(handle: Int32) -> UInt32 {
-    word(views[Int(handle)]!.theme.resolvedSelectionForeground)
+func selectionForeground(handle: Int) -> UInt32 {
+    word(views[handle]!.theme.resolvedSelectionForeground)
 }
 
 private func word(_ color: Terminal.RGB) -> UInt32 {
@@ -376,11 +373,10 @@ private func word(_ color: Terminal.RGB) -> UInt32 {
 /// Unless `focused`, a block cursor outlines its cell. With `blinksCursor`, a focused cursor blinks unless the
 /// program chose a steady one, and unless the view `reducesMotion`, blinking text fades.
 @_expose(wasm, "thrush_draw")
-func draw(handle: Int32, marksLinks: Bool, showsCursor: Bool, focused: Bool, time: Double, blinksCursor: Bool,
-          reducesMotion: Bool) -> Int32 {
-    let index = Int(handle)
-    guard let view = views[index], let metrics = view.viewport.metrics else { return 0 }
-    view.display(terminals[index]!.snapshot(), at: time)
+func draw(handle: Int, marksLinks: Bool, showsCursor: Bool, focused: Bool, time: Double, blinksCursor: Bool,
+          reducesMotion: Bool) -> Int {
+    guard let view = views[handle], let metrics = view.viewport.metrics else { return 0 }
+    view.display(terminals[handle]!.snapshot(), at: time)
     return output.store(words: view.draw(metrics: metrics, marksLinks: marksLinks, showsCursor: showsCursor,
                                          focused: focused, at: time, blinksCursor: blinksCursor,
                                          reducesMotion: reducesMotion))
@@ -389,8 +385,8 @@ func draw(handle: Int32, marksLinks: Bool, showsCursor: Bool, focused: Bool, tim
 /// How many seconds after `time` the view next changes on its own, as blinking or held synchronized output makes
 /// it, or NaN when nothing waits.
 @_expose(wasm, "thrush_next_draw")
-func nextDraw(handle: Int32, time: Double) -> Double {
-    guard let view = views[Int(handle)] else { return .nan }
+func nextDraw(handle: Int, time: Double) -> Double {
+    guard let view = views[handle] else { return .nan }
     let next = min(view.viewport.rows.nextDraw(after: time) ?? .infinity, view.gate.deadline ?? .infinity)
     return next.isFinite ? max(0, next - time) : .nan
 }
@@ -399,8 +395,8 @@ func nextDraw(handle: Int32, time: Double) -> Double {
 /// hidden, or input since the last restart took the view to the latest or let go of the selection, so the view
 /// draws again at once. Otherwise the picture is the one already drawn.
 @_expose(wasm, "thrush_restart_cursor_blink")
-func restartCursorBlink(handle: Int32, time: Double) -> Int32 {
-    guard let view = views[Int(handle)] else { return 0 }
+func restartCursorBlink(handle: Int, time: Double) -> Int {
+    guard let view = views[handle] else { return 0 }
     defer { view.redraws = false }
     return view.viewport.rows.restartCursorBlink(at: time) || view.redraws ? 1 : 0
 }
@@ -410,24 +406,23 @@ func restartCursorBlink(handle: Int32, time: Double) -> Int32 {
 /// below the previous shell's in history, where the reader's place stays. Otherwise the view shows the last screen
 /// until it next draws, and then finds the reader's place in the replay written before it.
 @_expose(wasm, "thrush_reset")
-func reset(handle: Int32, columns: Int32, rows: Int32, newShell: Bool) {
-    let index = Int(handle)
-    let size = columns == 0 ? terminals[index]!.size : .init(columns: Int(columns), rows: Int(rows))
-    if newShell { terminals[index]!.startNewShell(at: size) } else { terminals[index]!.prepareForReplay(at: size) }
-    views[index]?.replaces = newShell ? .newShell : .replay
+func reset(handle: Int, columns: Int, rows: Int, newShell: Bool) {
+    let size = columns == 0 ? terminals[handle]!.size : .init(columns: columns, rows: rows)
+    if newShell { terminals[handle]!.startNewShell(at: size) } else { terminals[handle]!.prepareForReplay(at: size) }
+    views[handle]?.replaces = newShell ? .newShell : .replay
 }
 
 /// Leaves the terminal's progress, title and working directory in the output buffer when any of them changed since
 /// the last call, and returns their length, or 0 when none did. The progress is its OSC 9;4 state, 0 without one,
 /// and its percent, then the title and the working directory follow as UTF-8 with a NUL between, which neither holds.
 @_expose(wasm, "thrush_changes")
-func changes(handle: Int32) -> Int32 {
-    let index = Int(handle), progress = terminals[index]!.progress
+func changes(handle: Int) -> Int {
+    let progress = terminals[handle]!.progress
     var report = [UInt8(progress?.state.number ?? 0), UInt8(progress?.percent ?? 0)]
-    report += terminals[index]!.title.utf8
+    report += terminals[handle]!.title.utf8
     report.append(0)
-    report += terminals[index]!.workingDirectory.utf8
-    guard let view = views[index], report != view.report else { return 0 }
+    report += terminals[handle]!.workingDirectory.utf8
+    guard let view = views[handle], report != view.report else { return 0 }
     view.report = report
     return output.store(report)
 }
@@ -435,15 +430,15 @@ func changes(handle: Int32) -> Int32 {
 /// Leaves the theme's appearance in the output buffer for a program that asked to hear it with mode 2031, which a
 /// shell a session comes back to hears again, and returns its length.
 @_expose(wasm, "thrush_report")
-func report(handle: Int32) -> Int32 {
-    terminals[Int(handle)]!.appearance.map { encode(handle, .appearance($0)) } ?? 0
+func report(handle: Int) -> Int {
+    terminals[handle]!.appearance.map { encode(handle, .appearance($0)) } ?? 0
 }
 
 /// Builds every row again in the next drawing and numbers its glyphs from 0, for a renderer whose atlas
 /// starts over.
 @_expose(wasm, "thrush_reset_rows")
-func resetRows(handle: Int32) {
-    views[Int(handle)]?.viewport.rows.reset()
+func resetRows(handle: Int) {
+    views[handle]?.viewport.rows.reset()
 }
 
 // MARK: Scrolling
@@ -454,27 +449,27 @@ func resetRows(handle: Int32) {
 
 /// Moves the view to `position`, beginning a scroll or joining the one in progress.
 @_expose(wasm, "thrush_scroll_to")
-func scroll(handle: Int32, to position: Int32) {
-    views[Int(handle)]?.viewport.beginScroll()
-    views[Int(handle)]?.viewport.scroll(to: Int(position))
+func scroll(handle: Int, to position: Int) {
+    views[handle]?.viewport.beginScroll()
+    views[handle]?.viewport.scroll(to: position)
 }
 
 /// How far the scroll in progress carries on when it stops where it is, which is to the latest within half a row
 /// of it.
 @_expose(wasm, "thrush_resting")
-func resting(handle: Int32) -> Int32 {
-    guard let viewport = views[Int(handle)]?.viewport else { return 0 }
-    return Int32(viewport.resting(at: viewport.position) - viewport.position)
+func resting(handle: Int) -> Int {
+    guard let viewport = views[handle]?.viewport else { return 0 }
+    return viewport.resting(at: viewport.position) - viewport.position
 }
 
 @_expose(wasm, "thrush_end_scroll")
-func endScroll(handle: Int32) {
-    views[Int(handle)]?.viewport.endScroll()
+func endScroll(handle: Int) {
+    views[handle]?.viewport.endScroll()
 }
 
 @_expose(wasm, "thrush_scroll_to_latest")
-func scrollToLatest(handle: Int32) {
-    views[Int(handle)]?.viewport.scrollToLatest()
+func scrollToLatest(handle: Int) {
+    views[handle]?.viewport.scrollToLatest()
 }
 
 /// The viewport onto a terminal's lines, which draws them with the metrics and theme a browser gives.
@@ -614,19 +609,19 @@ private struct Bytes {
         return base
     }
 
-    mutating func store(_ bytes: [UInt8]) -> Int32 {
+    mutating func store(_ bytes: [UInt8]) -> Int {
         let base = reserve(bytes.count)
         bytes.withUnsafeBufferPointer { if let start = $0.baseAddress { base.update(from: start, count: $0.count) } }
-        return Int32(bytes.count)
+        return bytes.count
     }
 
     /// Stores `text` as UTF-8, and returns its length.
-    mutating func store(_ text: String) -> Int32 { store(Array(text.utf8)) }
+    mutating func store(_ text: String) -> Int { store(Array(text.utf8)) }
 
     /// Stores `words` in the machine's byte order, which is little-endian in WebAssembly, and returns the count.
-    mutating func store(words: [UInt32]) -> Int32 {
+    mutating func store(words: [UInt32]) -> Int {
         let base = UnsafeMutableRawPointer(reserve(words.count * 4))
         words.withUnsafeBytes { if let start = $0.baseAddress { base.copyMemory(from: start, byteCount: $0.count) } }
-        return Int32(words.count)
+        return words.count
     }
 }

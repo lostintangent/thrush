@@ -9,8 +9,8 @@ nonisolated(unsafe) private var state = HostState<Int>(idleTimeout: 5 * 60_000, 
 
 /// Starts the host over, with its idle timeout in milliseconds and how many shells it keeps.
 @_expose(wasm, "start")
-func start(idleTimeout: Int32, limit: Int32) {
-    state = HostState(idleTimeout: Int(idleTimeout), limit: Int(limit))
+func start(idleTimeout: Int, limit: Int) {
+    state = HostState(idleTimeout: idleTimeout, limit: limit)
 }
 
 /// Hands the host `event` with its numbers, as the driver numbers them, and calls `perform` for each action it
@@ -30,8 +30,7 @@ func start(idleTimeout: Int32, limit: Int32) {
 /// | 9 expire | shell | timer | | |
 /// | 10 attach with no ID | attachment | shell | columns | rows |
 @_expose(wasm, "handle")
-func handle(event: Int32, x: Int32, y: Int32, z: Int32, w: Int32) {
-    let (x, y, z, w) = (Int(x), Int(y), Int(z), Int(w))
+func handle(event: Int, x: Int, y: Int, z: Int, w: Int) {
     let event: HostState<Int>.Event = switch event {
     case 0: .attach(x, y, .clamped(columns: z, rows: w))
     case 1: .binary(x)
@@ -65,14 +64,10 @@ func handle(event: Int32, x: Int32, y: Int32, z: Int32, w: Int32) {
 
 /// The socket attached to a shell, or -1 when none is, so the driver can tell how much it has queued.
 @_expose(wasm, "attachment")
-func attachment(of shell: Int32) -> Int32 {
-    Int32(state.attachment(of: Int(shell)) ?? -1)
+func attachment(of shell: Int) -> Int {
+    state.attachment(of: shell) ?? -1
 }
 
 /// Hands the driver an action, numbered as Wasm/src/host.ts lists them, with its numbers.
-private func perform(_ action: Int, _ x: Int = 0, _ y: Int = 0, _ z: Int = 0) {
-    performAction(Int32(action), Int32(x), Int32(y), Int32(z))
-}
-
 @_extern(wasm, module: "thrush", name: "perform")
-private func performAction(_ action: Int32, _ x: Int32, _ y: Int32, _ z: Int32)
+private func perform(_ action: Int, _ x: Int = 0, _ y: Int = 0, _ z: Int = 0)
