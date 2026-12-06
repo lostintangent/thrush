@@ -667,8 +667,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         return heldGrid != nil
     }
 
-    /// Backstop for a frame waiting on a lift animation, matching the turn's frameWait so the hold always ends.
-    package var liftWait = PhoneCanvasController.frameWait
     private var liftReleaseTask: Task<Void, Never>?
 
     /// Whether Core Animation has an active transform animation moving the lift. While it runs, a frame that
@@ -695,9 +693,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     private func armLiftHoldBackstop() {
         guard liftReleaseTask == nil else { return }
-        let wait = liftWait
+        // A backstop matching the turn's frameWait, so a frame waiting on a lift animation is always released.
         liftReleaseTask = Task { [weak self] in
-            do { try await Task.sleep(for: wait) } catch { return }
+            do { try await Task.sleep(for: PhoneCanvasController.frameWait) } catch { return }
             self?.releaseLiftHold(force: true)
         }
     }
