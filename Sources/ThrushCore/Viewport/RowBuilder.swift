@@ -129,8 +129,6 @@ package struct RowBuilder {
     private var scalarNumbers: [UInt64: UInt32] = [:]
     private var colors: Colors?
     private var metrics: GridMetrics?
-    private var size: Terminal.Size?
-    private var isAlternate = false
     private var cursorBlink = CursorBlink()
     /// Whether the latest drawing's blinking text fades.
     private var fades = false
@@ -173,11 +171,6 @@ package struct RowBuilder {
         if self.metrics != metrics {
             reset()
             self.metrics = metrics
-        }
-        if size != snapshot.size || isAlternate != snapshot.isAlternate {
-            built.removeAll()
-            size = snapshot.size
-            isAlternate = snapshot.isAlternate
         }
         let firstGlyph = UInt32(keys.count)
         var drawing = Drawing(glyphs: firstGlyph..<firstGlyph, clip: metrics.clip(height: height))

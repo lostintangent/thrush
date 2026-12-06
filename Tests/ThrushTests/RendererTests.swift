@@ -45,6 +45,8 @@ private struct Pixels {
     }
 }
 
+/// A view drawing offscreen, with the rows its viewport keeps. A viewport starts its rows over when it shows another
+/// terminal, so each terminal draws with a host of its own.
 @MainActor
 private final class OffscreenTerminal {
     let device: any MTLDevice
@@ -184,7 +186,7 @@ func rowsDrawPartWayUpAndClipAtThePadding() async throws {
     }
 
     // Live, the strip under the last whole row stays background.
-    expectRows(try host.draw(screen(rows: 3), theme: .dark), part: 0, rows: 3)
+    expectRows(try await OffscreenTerminal().draw(screen(rows: 3), theme: .dark), part: 0, rows: 3)
     // Reading, the next row fills that strip and stops at the padding.
     let reading = screen(rows: 5)
     let rest = try host.draw(reading, theme: .dark)
@@ -271,7 +273,6 @@ func textCarriesTheInkOfAnAppsOwnText() async throws {
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
 func dimInkMaintainsContrastOnCodexComposerBackgrounds() async throws {
-    let host = try await OffscreenTerminal()
     // Foreground and composer background bytes from the dark and light themes.
     // Expected glyph interiors use 70% foreground and 30% background in the UNORM target.
     let cases: [(TerminalTheme, String, UInt32, UInt32, UInt32)] = [
@@ -289,6 +290,7 @@ func dimInkMaintainsContrastOnCodexComposerBackgrounds() async throws {
         return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
     }
     for (theme, sgrBackground, background, foreground, expectedDim) in cases {
+        let host = try await OffscreenTerminal()
         var terminal = Terminal(size: .init(columns: 8, rows: 2))
         _ = terminal.write((escape + "?25l" + escape + "48;2;" + sgrBackground + "mH").utf8)
         let normal = try host.draw(terminal.snapshot(), theme: theme)
@@ -540,7 +542,7 @@ func boxDrawingCharactersMeetTheirNeighborsWithNoSeam() async throws {
     // the block cursor keeps a half block's shape in its ink.
     var lines = Terminal(size: .init(columns: 8, rows: 2))
     _ = lines.write(("────────\r\n│┃▄" + escape + "2;3H").utf8)
-    let drawn = try host.draw(lines.snapshot(), theme: theme)
+    let drawn = try await OffscreenTerminal().draw(lines.snapshot(), theme: theme)
     func rows(_ x: Int) -> [Int] { (Probe.top..<(Probe.top + Probe.height)).filter { drawn[x, $0] == ink } }
     let line = rows(Probe.edges[0])
     #expect(!line.isEmpty)

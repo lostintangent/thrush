@@ -31,14 +31,10 @@ package struct LinkFinder {
     private static let first: UInt32 = 1 << 31
     private var next = first
 
-    /// A soft-wrapped line, known by its rows' revisions, which change with any change to their cells.
-    private struct Line: Hashable {
-        let columns: Int
-        let revisions: [UInt64]
-    }
-    /// What the last call found in each line it read, so a line keeps its links and their numbers
-    /// until its rows change or it leaves the viewport.
-    private var lines: [Line: [Found]] = [:]
+    /// What the last call found in each line it read, known by the revisions of its soft-wrapped rows, which change
+    /// with any change to their cells. A line keeps its links and their numbers until its rows change or it leaves
+    /// the viewport.
+    private var lines: [[UInt64]: [Found]] = [:]
 
     package init() {}
 
@@ -55,7 +51,7 @@ package struct LinkFinder {
         var start = top
         while start > max(0, top - reach), transcript.row(atAbsoluteIndex: start).isWrapped { start -= 1 }
         var found: [Found] = []
-        var read: [Line: [Found]] = [:]
+        var read: [[UInt64]: [Found]] = [:]
         while start < bottom {
             var rows = [transcript.row(atAbsoluteIndex: start)]
             while start + rows.count < min(transcript.history.count + transcript.rows.count, bottom + reach) {
@@ -63,7 +59,7 @@ package struct LinkFinder {
                 guard row.isWrapped else { break }
                 rows.append(row)
             }
-            let line = Line(columns: columns, revisions: rows.map { $0.generation })
+            let line = rows.map { $0.generation }
             let matches = read[line] ?? lines[line] ?? scan(rows, from: start, in: transcript)
             read[line] = matches
             for match in matches {
