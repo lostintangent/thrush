@@ -41,16 +41,15 @@ jobs:
           swift test
       - name: Check the end-to-end runners' retries with stubs
         run: python3 -B Tests/E2E/retries_test.py
-      - name: Build the Mac and iPhone Simulator end-to-end test apps
-        # Each app has its own scratch path, so the two build side by side.
+      - name: Build the end-to-end test apps and Thrush for Mac, and run Thrush for Mac's tests
+        # Each app has its own scratch path, so they build side by side.
         run: |
           scripts/build-app.sh e2e mac & mac=$!
+          scripts/build-app.sh app mac & app=$!
           scripts/build-app.sh e2e simulator
-          wait $mac
-      - name: Build Thrush for Mac and run its tests
-        run: |
-          scripts/build-app.sh app mac
           swift test --package-path App
+          wait $mac
+          wait $app
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: canary
