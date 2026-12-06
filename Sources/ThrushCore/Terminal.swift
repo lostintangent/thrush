@@ -133,7 +133,8 @@ public struct Terminal: Sendable {
     private(set) var screen: Screen
     private(set) var pen = Style()
     private(set) var characterSets = CharacterSets()
-    private var generation: UInt64 = 0
+    /// Advances with every change a view would show, so a view that has drawn one generation can skip it.
+    package private(set) var generation: UInt64 = 0
     // Printed text runs up to the cursor until a control function is performed. Until then a combining
     // mark or the rest of an emoji sequence joins the last character, and REP repeats it. A sequence that
     // is incomplete or ignored keeps the run.
@@ -227,10 +228,44 @@ public struct Terminal: Sendable {
         return screen[row: row].text
     }
 
-    /// A single, read-only generation for drawing, selection and accessibility.
-    package func snapshot() -> Snapshot {
-        screen.snapshot(generation: generation, modes: modes, palette: palette, programColors: programColors)
+    /// A copy for a reader to hold while this terminal goes on writing, as a view holds the one it draws. It shares
+    /// the rows and history, and the next write copies only the rows it changes. Whatever else the copy shared, the
+    /// next write would copy whole, so it leaves out what only writing needs: the parser's payload, which can hold
+    /// megabytes of an OSC 52 copy still arriving, the ring the screen's rows turn in, and the bookkeeping that
+    /// numbers new links.
+    package consuming func snapshot() -> Terminal {
+        parser.dropPayload()
+        screen.keepForReading()
+        return consume self
     }
+
+    // MARK: Reading
+
+    /// The screen's rows, top to bottom.
+    package var rows: [Row] { screen.active.visible }
+    /// The rows above the screen, oldest first. The alternate buffer keeps none.
+    package var history: History { screen.active.history }
+    /// History's rows and the screen's, which ``row(atAbsoluteIndex:)`` counts through.
+    package var rowCount: Int { screen.active.history.count + screen.size.rows }
+    /// The rows in the normal buffer's history, even while the alternate buffer shows.
+    package var normalHistoryCount: Int { screen.normal.history.count }
+    package var cursorRow: Int { screen.row }
+    /// The cursor's column, which is one past the last while a wrap is pending.
+    package var cursorColumn: Int { screen.column }
+    package var isAlternate: Bool { screen.isAlternate }
+    /// How many times RIS has started the screens over. Rows, links and their numbers after one are new.
+    package var resets: UInt64 { screen.resets }
+
+    /// Zero is the oldest row in history, and the screen's rows follow it. Out of line, so the finder, hit testing
+    /// and the viewport's lines share one copy.
+    @inline(never)
+    package func row(atAbsoluteIndex index: Int) -> Row {
+        let history = screen.active.history.count
+        return index < history ? screen.active.history[index] : screen[row: index - history]
+    }
+
+    /// The link a cell's text belongs to.
+    package func link(for style: Style) -> Link? { screen.links[style.link] }
 
     /// Text prints in runs only when each character lands in the next cell as itself. Insert mode,
     /// disabled autowrap and a character set other than ASCII print one character at a time.

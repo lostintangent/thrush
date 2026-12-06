@@ -148,9 +148,10 @@ package struct RowBuilder {
         colors = nil
     }
 
-    /// The drawing of `snapshot` on a canvas `width` × `height` pixels, with every row, its cursor, selection,
-    /// find's matches and links `part` pixels above its place. The rows of `selection`, `matches` and `currentMatch`
-    /// count from `firstRow`, the snapshot's first. `links` holds each row's found addresses and engaged
+    /// The drawing of `rows` of `terminal` on a canvas `width` × `height` pixels, with every row, the cursor in row
+    /// `cursorRow` of them, the selection, find's matches and links `part` pixels above its place. The rows of
+    /// `selection`, `matches` and `currentMatch` count from `firstRow`, the first of `rows`. `links` holds each row's
+    /// found addresses and engaged
     /// link, which its cells' styles don't carry. `matches` are in order and include `currentMatch`. Each cell takes
     /// the first colors that cover it of the cursor, the selection, the current match, a match and its own. Unless
     /// `focused`, a block cursor outlines its cell and leaves the glyph's colors.
@@ -158,7 +159,8 @@ package struct RowBuilder {
     /// The drawing shows at `time`, in seconds on the clock the view draws by, which sets blinking text's opacity
     /// unless the view `reducesMotion`. With `blinksCursor`, a focused cursor blinks unless the program chose a
     /// steady one.
-    package mutating func draw(_ snapshot: Terminal.Snapshot, width: Int, height: Int, metrics: GridMetrics,
+    package mutating func draw(_ rows: [Terminal.Row], of terminal: Terminal, cursorRow: Int,
+                               width: Int, height: Int, metrics: GridMetrics,
                                theme: TerminalTheme, part: Int = 0, firstRow: Int = 0, selection: Selection? = nil,
                                links: [RowLinks] = [], matches: [Selection] = [], currentMatch: Selection? = nil,
                                showsCursor: Bool = true, focused: Bool = true,
@@ -170,20 +172,20 @@ package struct RowBuilder {
         let firstGlyph = UInt32(keys.count)
         var drawing = Drawing(glyphs: firstGlyph..<firstGlyph, clip: metrics.clip(height: height))
         // Rows keep color tokens, so a theme or program color change sends only this table.
-        let colors = Colors(theme: theme, program: snapshot.programColors)
+        let colors = Colors(theme: theme, program: terminal.programColors)
         if self.colors != colors {
             drawing.colors = Paint.table(theme, colors.program)
             self.colors = colors
         }
-        let columns = snapshot.size.columns
+        let columns = terminal.size.columns
         let count = min(columns, metrics.size(width: width, height: height).columns)
-        let drawn = metrics.rows(part: part, height: height).clamped(to: snapshot.rows.indices)
+        let drawn = metrics.rows(part: part, height: height).clamped(to: rows.indices)
         var next: [Key: Built] = [:]
         // Matches don't overlap, so only the one before the first that starts in the drawn rows can reach into them.
         let firstDrawn = Viewport.Cell(row: firstRow + drawn.lowerBound, column: 0)
         var firstMatch = max(0, matches.count(startingBefore: firstDrawn) - 1)
         for y in drawn {
-            let row = snapshot.rows[y], line = firstRow + y
+            let row = rows[y], line = firstRow + y
             let range = selection?.columns(in: line, width: count)
             let marks = links.indices.contains(y) ? links[y] : RowLinks()
             while firstMatch < matches.count, matches[firstMatch].headRow < line { firstMatch += 1 }
@@ -242,14 +244,14 @@ package struct RowBuilder {
         }
         built = next
         // A pending wrap puts the logical cursor just beyond the right margin.
-        var x = min(snapshot.cursorColumn, columns - 1)
-        let drawsCursor = showsCursor && snapshot.cursorVisible && drawn.contains(snapshot.cursorRow)
+        var x = min(terminal.cursorColumn, columns - 1)
+        let drawsCursor = showsCursor && terminal.modes.cursorVisible && drawn.contains(cursorRow)
             && x >= 0 && x < count
-        let blinking = drawsCursor && blinksCursor && focused && snapshot.modes.cursorBlinkOverride != false
+        let blinking = drawsCursor && blinksCursor && focused && terminal.modes.cursorBlinkOverride != false
         // The cursor has its own quads, so its blink builds no row.
-        let hidden = cursorBlink.hides(blinking ? SIMD2(snapshot.cursorColumn, snapshot.cursorRow) : nil, at: time)
+        let hidden = cursorBlink.hides(blinking ? SIMD2(terminal.cursorColumn, cursorRow) : nil, at: time)
         if drawsCursor, !hidden {
-            let row = snapshot.rows[snapshot.cursorRow]
+            let row = rows[cursorRow]
             if x > 0, row[x].width == 0, row[x - 1].width == 2 { x -= 1 }
             var quads = Quads(metrics: metrics)
             let span = x..<(x + max(1, row[x].width))
@@ -257,9 +259,9 @@ package struct RowBuilder {
             let right = metrics.x(min(count, span.upperBound))
             let thickness = max(1, Float((2 * metrics.scale).rounded()))
             let height = Float(metrics.rowHeightPixels)
-            let selected = selection?.columns(in: firstRow + snapshot.cursorRow, width: count)?.overlaps(span) == true
+            let selected = selection?.columns(in: firstRow + cursorRow, width: count)?.overlaps(span) == true
             let paint = selected ? Paint.selectionForeground : Paint.cursor
-            switch snapshot.modes.cursorShape {
+            switch terminal.modes.cursorShape {
             case .block where !focused:
                 let edge = max(1, Float(metrics.scale.rounded()))
                 quads.fill(x: left, y: 0, width: right - left, height: edge, paint: paint)
@@ -267,7 +269,7 @@ package struct RowBuilder {
                 quads.fill(x: left, y: edge, width: edge, height: height - 2 * edge, paint: paint)
                 quads.fill(x: right - edge, y: edge, width: edge, height: height - 2 * edge, paint: paint)
             case .block:
-                let marks = links.indices.contains(snapshot.cursorRow) ? links[snapshot.cursorRow] : RowLinks()
+                let marks = links.indices.contains(cursorRow) ? links[cursorRow] : RowLinks()
                 let cell = row.stored(at: x)
                 add(cell, of: row, column: x, available: count - x,
                     spills: spills(cell, of: row, into: span.upperBound, count: count), underCursor: true,
@@ -277,7 +279,7 @@ package struct RowBuilder {
             case .underline:
                 quads.fill(x: left, y: height - thickness, width: right - left, height: thickness, paint: paint)
             }
-            drawing.cursor = (top: metrics.y(snapshot.cursorRow) - Float(part), quads: quads.list)
+            drawing.cursor = (top: metrics.y(cursorRow) - Float(part), quads: quads.list)
         }
         drawing.glyphs = firstGlyph..<UInt32(keys.count)
         fades = drawing.blinks && !reducesMotion

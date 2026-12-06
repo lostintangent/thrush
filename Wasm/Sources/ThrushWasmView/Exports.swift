@@ -246,7 +246,7 @@ func selectedText(handle: Int) -> Int {
 /// their length. It reads the terminal, so it doesn't wait for the view to draw.
 @_expose(wasm, "thrush_last_lines")
 func lastLines(handle: Int, lines: Int) -> Int {
-    output.store(terminals[handle]!.snapshot().text(lastLines: lines))
+    output.store(terminals[handle]!.text(lastLines: lines))
 }
 
 /// Works on a view's viewport in place. Reading a member that doesn't change it straight from the view copies the
@@ -479,7 +479,7 @@ private final class View {
     var gate = SynchronizedOutputGate()
     var theme = TerminalTheme.dark
     var width = 0
-    /// What the next snapshot replaces the content the view shows with, if anything.
+    /// What the terminal's next copy replaces the content the view shows with, if anything.
     var replaces: Replacement?
     /// The progress, title and working directory `thrush_changes` last reported.
     var report: [UInt8] = []
@@ -495,17 +495,17 @@ private final class View {
         case newShell
     }
 
-    /// Takes the terminal's latest snapshot at `time`, unless synchronized output holds it.
-    func display(_ snapshot: Terminal.Snapshot, at time: Double) {
+    /// Takes the terminal's latest copy at `time`, unless synchronized output holds it.
+    func display(_ terminal: Terminal, at time: Double) {
         if let replacement = replaces {
             replaces = nil
-            generation = snapshot.generation
+            generation = terminal.generation
             gate.reset()
-            viewport.replace(snapshot, keepingPreviousShell: replacement == .newShell)
+            viewport.replace(terminal, keepingPreviousShell: replacement == .newShell)
             return
         }
-        let shown = snapshot.generation != generation ? gate.submit(snapshot, at: time) : gate.release(at: time)
-        generation = snapshot.generation
+        let shown = terminal.generation != generation ? gate.submit(terminal, at: time) : gate.release(at: time)
+        generation = terminal.generation
         if let shown { viewport.display(shown) }
     }
 
@@ -536,9 +536,8 @@ private final class View {
         var words: [UInt32] = []
         words.reserveCapacity(21 + drawing.rows.count * 3)
         var cell = (x: Float.nan, y: Float.nan)
-        if let shown = viewport.shown, shown.rows.indices.contains(shown.cursorRow) {
-            cell = (metrics.x(min(shown.cursorColumn, shown.size.columns - 1)),
-                    metrics.y(shown.cursorRow) - Float(viewport.part))
+        if let cursor = viewport.cursor {
+            cell = (metrics.x(cursor.column), metrics.y(cursor.row) - Float(viewport.part))
         }
         words += [drawing.colors == nil ? 0 : 1, UInt32(drawing.clip.lowerBound), UInt32(drawing.clip.upperBound),
                   drawing.glyphs.lowerBound, UInt32(drawing.glyphs.count), UInt32(drawing.rows.count),

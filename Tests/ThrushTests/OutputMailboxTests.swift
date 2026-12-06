@@ -38,7 +38,7 @@ import ThrushCore
     let encode = try #require(mailbox.take())
     #expect(encode.screen.rows.map(\.text) == ["~ # clear", ""])
     view.display(encode.screen)
-    #expect(view.snapshot?.generation == encode.screen.generation)
+    #expect(view.viewport.source?.generation == encode.screen.generation)
 
     // Drawing takes the latest frame without queuing a second wakeup.
     _ = terminal.write("X".utf8)
@@ -76,7 +76,7 @@ import ThrushCore
         switch update.event {
         case .output:
             #expect(await actor.snapshot().generation == screen.generation)
-            let state = screen.synchronizedOutputID == nil ? "released " : "synchronized "
+            let state = screen.modes.synchronizedOutput ? "synchronized " : "released "
             seen.append(state + screen.rows[0].text)
         case .replay: seen.append("replay " + screen.rows[0].text)
         case .closed:

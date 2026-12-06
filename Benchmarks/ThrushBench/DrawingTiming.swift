@@ -27,10 +27,14 @@ struct DrawingTiming: Encodable {
     static func measure() throws -> [DrawingTiming] {
         let (width, height) = metrics.canvas(for: grid.size)
 
-        let styled = styledScreen(grid).snapshot()
+        let styled = styledScreen(grid), styledRows = styled.rows
         let styledDrawing = try measure("Styled screen", grid) {
             var builder = RowBuilder()
-            return { (builder.draw(styled, width: width, height: height, metrics: metrics, theme: .dark), 0) }
+            return {
+                let drawing = builder.draw(styledRows, of: styled, cursorRow: styled.cursorRow, width: width,
+                                           height: height, metrics: metrics, theme: .dark)
+                return (drawing, 0)
+            }
         }
         // Every row ends in a box character, so a canvas that cut the last column would leave it out.
         let right = metrics.x(grid.columns)
@@ -38,18 +42,21 @@ struct DrawingTiming: Encodable {
             $0.quads?.contains { $0.material == Material.glyph && $0.x + $0.width == right } == true
         }) else { throw BenchmarkError("The styled \(grid) drawing must reach its last column on every row.") }
 
-        let shell = shellOutput(grid).snapshot()
+        let shell = shellOutput(grid), shellRows = shell.rows
         let shellDrawing = try measure("Shell output", grid) {
             var builder = RowBuilder()
-            return { (builder.draw(shell, width: width, height: height, metrics: metrics, theme: .dark), 0) }
+            return {
+                let drawing = builder.draw(shellRows, of: shell, cursorRow: shell.cursorRow, width: width,
+                                           height: height, metrics: metrics, theme: .dark)
+                return (drawing, 0)
+            }
         }
 
         let (log, urls) = linkedLog(grid)
-        let logSnapshot = log.snapshot()
         let logDrawing = try measure("Linked log", grid) {
             var viewport = Viewport()
             viewport.layout(height: height, metrics: metrics, inset: 0)
-            viewport.display(logSnapshot)
+            viewport.display(log.snapshot())
             return {
                 let drawing = viewport.draw(width: width, height: height, theme: .dark)!
                 return (drawing, viewport.foundLinks.count)

@@ -170,7 +170,7 @@ extension Terminal {
             self.columns = columns
             self.generation = generation
             isWrapped = wrapped
-            // A snapshot that still shares the cells, styles or clusters keeps them. This row copies
+            // A reader's copy that still shares the cells, styles or clusters keeps them. This row copies
             // the cells when it next writes, and its styles and clusters start over in new storage.
             length = 0
             if !styles.isEmpty { styles.removeAll(keepingCapacity: true) }

@@ -69,16 +69,16 @@ extension Viewport {
     @inline(never)
     mutating func findMatches() {
         matches.removeAll()
-        guard let source, !query.isEmpty else { return }
-        source.appendMatches(of: query, foldingCase: !matchesCase, from: Cell(row: 0, column: 0), to: &matches)
+        guard let box, !query.isEmpty else { return }
+        box.terminal.appendMatches(of: query, foldingCase: !matchesCase, from: Cell(row: 0, column: 0), to: &matches)
     }
 
     /// Updates the matches after output on the same grid and screen, from `old` and the rows evicted since. A row in
     /// history never changes, so the matches that end before the old screen's first row stay where they were, and
     /// only the rest are found again. That finds what finding them all again would, except in a line that eviction
     /// cut, which keeps the matches it had.
-    mutating func updateMatches(from old: Terminal.Snapshot, discarded: Int) {
-        guard let source, !query.isEmpty else { return }
+    mutating func updateMatches(from old: Box, discarded: Int) {
+        guard let box, !query.isEmpty else { return }
         let evicted = matches.count(startingBefore: Cell(row: discarded, column: 0))
         var kept = matches.count - evicted
         if discarded > 0 {
@@ -88,20 +88,20 @@ extension Viewport {
             }
             for index in evicted..<matches.count { matches[index - evicted] = matches[index].shifted(by: -discarded) }
         }
-        let screen = max(0, old.history.count - discarded)
+        let screen = max(0, old.terminal.history.count - discarded)
         while kept > 0, matches[kept - 1].headRow >= screen { kept -= 1 }
         while matches.count > kept { matches.removeLast() }
         // A match can cross into the old screen from as many columns before it as twice the query's scalars, when
         // each is a wide character, so the scan starts that far back along the line, or at its start.
         // Each row a line wraps from gives it at least all its columns but one.
         var row = screen
-        while row > 0, (screen - row) * (source.size.columns - 1) < 2 * query.count,
-              source.row(atAbsoluteIndex: row).isWrapped {
+        while row > 0, (screen - row) * (box.terminal.size.columns - 1) < 2 * query.count,
+              box.terminal.row(atAbsoluteIndex: row).isWrapped {
             row -= 1
         }
         var start = Cell(row: row, column: 0)
         if let last = matches.last { start = max(start, Cell(row: last.headRow, column: last.headColumn + 1)) }
-        source.appendMatches(of: query, foldingCase: !matchesCase, from: start, to: &matches)
+        box.terminal.appendMatches(of: query, foldingCase: !matchesCase, from: start, to: &matches)
     }
 
     /// Appends the values of `text`'s scalars, with their case folded when `foldingCase`. Out of line, so the query
@@ -156,7 +156,7 @@ extension [Selection] {
     }
 }
 
-extension Terminal.Snapshot {
+extension Terminal {
     /// Appends the matches of `query`'s scalars that start at or after `start`, reading each line from `start`'s
     /// row to the end of the content as a copy does. A blank cell reads as a space, a wide cell's second column adds
     /// nothing and a cluster adds each of its scalars. A match starts and ends on cell boundaries, and the scan
@@ -167,7 +167,7 @@ extension Terminal.Snapshot {
         // shifted left by 1, with 1 when the cell is wide.
         var text: [UInt32] = [], cells: [UInt32] = []
         var row = start.row
-        while row < count {
+        while row < rowCount {
             let line = row
             // Emptied in place, which keeps their storage in less code than `removeAll(keepingCapacity:)`.
             text.removeSubrange(text.indices)
@@ -194,7 +194,7 @@ extension Terminal.Snapshot {
                     column += max(1, cell.width)
                 }
                 row += 1
-            } while row < count && self.row(atAbsoluteIndex: row).isWrapped
+            } while row < rowCount && self.row(atAbsoluteIndex: row).isWrapped
             var index = 0
             if line == start.row { while index < cells.count, cells[index] < UInt32(start.column) << 1 { index += 1 } }
             while index + query.count <= text.count {

@@ -165,7 +165,7 @@ extension TerminalSession {
     /// An event and the screen from the same turn of the session actor.
     struct Update: Sendable {
         let event: SessionActor.Event
-        let screen: Terminal.Snapshot
+        let screen: Terminal
         /// Whether this update includes bytes from the wire, as a resize answer doesn't.
         let carriesBytes: Bool
         /// The shell that input typed over this screen belongs to.
@@ -176,7 +176,7 @@ extension TerminalSession {
     struct Showing: Sendable {
         let status: SessionActor.Status
         /// The screen the session kept, nil until a shell has drawn. A closed session always has its final screen.
-        let screen: Terminal.Snapshot?
+        let screen: Terminal?
         /// The shell that input typed over this screen belongs to.
         let shellRevision: UInt64
     }
@@ -202,7 +202,7 @@ extension SessionActor {
             let update = update(try await nextEvent())
             try Task.checkCancellation()
             let wasSynchronized = synchronized
-            synchronized = update.screen.synchronizedOutputID != nil
+            synchronized = update.screen.modes.synchronizedOutput
             if update.event == .output, !wasSynchronized, !synchronized {
                 if output.offer(update.screen, carriesBytes: update.carriesBytes) { Task { @MainActor in notify() } }
                 continue

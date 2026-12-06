@@ -2,7 +2,7 @@ import Testing
 @testable import ThrushCore
 import ThrushFixtures
 
-@Test func snapshotSharesUnchangedRowsAndKeepsItsCursor() throws {
+@Test func aReadersCopySharesUnchangedRowsAndKeepsItsCursor() throws {
     let fixture = try Recording.load(named: "first-bytes")
     let prompt = try #require(fixture.events.first)
     var terminal = Terminal(size: .init(columns: fixture.columns, rows: fixture.rows))
@@ -24,6 +24,21 @@ import ThrushFixtures
         latest.rows[0].cells.withUnsafeBufferPointer { new in old.baseAddress == new.baseAddress }
     }
     #expect(shared)
+}
+
+@Test func aReadersCopyLeavesOutWhatOnlyWritingNeeds() {
+    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    // A linked word, then the first half of "hello" on its way to the clipboard.
+    _ = terminal.write("\u{1b}]8;id=a;https://a.io\u{7}word\u{1b}]8;;\u{7}\u{1b}]52;c;aGVs".utf8)
+    let copy = terminal.snapshot()
+    // Sharing the parser's payload would have the next write copy all of it while the reader holds this copy.
+    #expect(copy.parser.payload.bytes.isEmpty && !terminal.parser.payload.bytes.isEmpty)
+    #expect(copy.link(for: copy.rows[0][0].style) == Terminal.Link(id: "a", uri: "https://a.io"))
+    _ = terminal.write("bG8=\u{7}".utf8)
+    #expect(terminal.copiedText == "hello")
+    // The terminal still knows the link by its id, so the word it links again keeps its number.
+    _ = terminal.write("\u{1b}]8;id=a;https://a.io\u{7}more\u{1b}]8;;\u{7}".utf8)
+    #expect(terminal.rows[0][4].style.link == copy.rows[0][0].style.link)
 }
 
 @Test func fullResetRedrawsEveryRowOnAFreshNormalScreen() {
@@ -66,7 +81,7 @@ import ThrushFixtures
     #expect(terminal.snapshot().generation == changed.generation)
 }
 
-@Test func recycledAndErasedRowsLeaveEarlierSnapshotsIntact() {
+@Test func recycledAndErasedRowsLeaveEarlierCopiesIntact() {
     var terminal = Terminal(size: .init(columns: 4, rows: 2))
     let limit = Terminal.History.limit
     // The oldest line ends in a combining mark, so its row carries a cluster in its second column.
@@ -92,7 +107,7 @@ import ThrushFixtures
     #expect(recycled.rows[1].text == "X")
 }
 
-@Test func scrollRegionsReuseRowsAndLeaveEarlierSnapshotsIntact() {
+@Test func scrollRegionsReuseRowsAndLeaveEarlierCopiesIntact() {
     var terminal = Terminal(size: .init(columns: 3, rows: 4))
     // Rows two through four scroll. The second row's combined glyph is a cluster that must not outlive its line.
     _ = terminal.write("top\r\ne\u{301}\r\nb\r\nc\u{1b}[2;4r".utf8)
@@ -137,25 +152,25 @@ import ThrushFixtures
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
     let start = "\u{1b}[?2026h", end = "\u{1b}[?2026l"
     let visible = terminal.snapshot()
-    #expect(visible.synchronizedOutputID == nil)
+    #expect(visible.modes.synchronizedOutputID == nil)
 
     // The terminal advances the grid and returns CPR while synchronized output is active.
     #expect(terminal.write((start + "A\u{1b}[6n").utf8) == Array("\u{1b}[1;2R".utf8))
     let first = terminal.snapshot()
-    let batch = try #require(first.synchronizedOutputID)
+    let batch = try #require(first.modes.synchronizedOutputID)
     _ = terminal.write("B".utf8)
-    #expect(terminal.snapshot().synchronizedOutputID == batch)
+    #expect(terminal.snapshot().modes.synchronizedOutputID == batch)
     #expect(terminal.text(inRow: 0) == "AB")
     #expect(visible.rows[0].text.isEmpty)
     #expect(first.rows[0].text == "A")
 
     // A repeat begin is a new token for a presenter whose previous hold may already have timed out.
     _ = terminal.write((start + "C").utf8)
-    let repeated = try #require(terminal.snapshot().synchronizedOutputID)
+    let repeated = try #require(terminal.snapshot().modes.synchronizedOutputID)
     #expect(repeated != batch)
     _ = terminal.write(end.utf8)
     let released = terminal.snapshot()
-    #expect(released.synchronizedOutputID == nil)
+    #expect(released.modes.synchronizedOutputID == nil)
     #expect(released.rows[0].text == "ABC")
 }
 

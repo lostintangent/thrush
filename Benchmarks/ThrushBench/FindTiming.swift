@@ -26,7 +26,7 @@ struct FindTiming: Encodable {
         let lines = try recordedLines()
         var log = Terminal(size: grid.size)
         var played = 0
-        while log.snapshot().history.count < 1_000 {
+        while log.history.count < 1_000 {
             _ = log.write(lines[played % lines.count])
             played += 1
         }
@@ -49,16 +49,16 @@ struct FindTiming: Encodable {
         return lines + (line.isEmpty ? [] : [line])
     }
 
-    private static func viewport(showing snapshot: Terminal.Snapshot) -> Viewport {
+    private static func viewport(showing terminal: Terminal) -> Viewport {
         let (width, height) = metrics.canvas(for: grid.size)
         var viewport = Viewport()
         viewport.layout(height: height, metrics: metrics, inset: 0)
-        viewport.display(snapshot)
+        viewport.display(terminal)
         _ = viewport.draw(width: width, height: height, theme: .dark)
         return viewport
     }
 
-    private static func typing(_ log: Terminal.Snapshot) throws -> FindTiming {
+    private static func typing(_ log: Terminal) throws -> FindTiming {
         let (width, height) = metrics.canvas(for: grid.size)
         // A copy holds each line once, so the query's count in it is what find must find.
         let text = log.text(in: Selection(anchorRow: 0, anchorColumn: 0, headRow: log.history.count + grid.rows - 1,

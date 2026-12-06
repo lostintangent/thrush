@@ -19,8 +19,16 @@ package struct Viewport {
         }
     }
 
-    package private(set) var source: Terminal.Snapshot? {
+    /// The terminal the viewport shows, as a reader's copy holds it.
+    package var source: Terminal? { box?.terminal }
+    /// The source, which the viewport reads in place.
+    var box: Box? {
         didSet { (taken, found) = (nil, nil) }
+    }
+    /// Keeps the viewport small, so its copies don't move the whole terminal.
+    final class Box: Sendable {
+        let terminal: Terminal
+        init(_ terminal: consuming Terminal) { self.terminal = terminal }
     }
     /// The height at the canvas's bottom that something covers. The grid is the rows that fit above it.
     package private(set) var inset = 0
@@ -56,8 +64,8 @@ package struct Viewport {
     /// What each row draws, which keeps the rows a renderer already has.
     package var rows = RowBuilder()
     var finder = LinkFinder()
-    /// The rows last taken from the content, while the position sits above the screen or a turn holds the drawing.
-    var taken: (offset: Int, around: Int, below: Int, rows: Terminal.Snapshot)?
+    /// The rows last taken from the content for the drawing.
+    var taken: (offset: Int, around: Int, below: Int, rows: [Terminal.Row])?
     /// The URLs last found in the shown rows.
     var found: (top: Int, count: Int, links: [LinkFinder.Found])?
     /// What find looks for, as scalars folded unless it matches case. It's empty when find has no query.
@@ -83,15 +91,15 @@ package struct Viewport {
 
     package init(lifts: Bool = false) { self.lifts = lifts }
 
-    package var historyCount: Int { source?.history.count ?? 0 }
+    package var historyCount: Int { box?.terminal.history.count ?? 0 }
     private var screenTop: Int { historyCount * rowHeight }
 
     /// The position that shows the newest output with its cursor: the screen's top, where the whole screen shows
     /// above the inset. While a resize waits for the program's answer, it's where the new grid will put the
     /// screen's top, so the answer moves nothing. Before the canvas is laid out, the screen fits.
     package var latest: Int {
-        guard let source, height > 0 else { return screenTop }
-        return screenTop + source.rowsIntoHistory(resizingTo: rows(fitting: height - inset)) * rowHeight
+        guard let box, height > 0 else { return screenTop }
+        return screenTop + box.terminal.rowsIntoHistory(resizingTo: rows(fitting: height - inset)) * rowHeight
     }
 
     package var isAtLatest: Bool { abs(position - latest) <= rowHeight / 2 }
@@ -100,8 +108,8 @@ package struct Viewport {
     package var isOnScreen: Bool { position >= min(screenTop, latest) }
     /// Rows of history that fit with the screen in the canvas. The drawing rests on them with the screen.
     private var rowsAtRest: Int {
-        guard lifts, let source, height > 0 else { return 0 }
-        return max(0, min(source.history.count, rows(fitting: height) - source.size.rows))
+        guard lifts, let box, height > 0 else { return 0 }
+        return max(0, min(box.terminal.history.count, rows(fitting: height) - box.terminal.size.rows))
     }
     // Out of line, so the scrolls and layouts that read it share one copy.
     private var restTop: Int { @inline(never) get { screenTop - rowsAtRest * rowHeight } }
@@ -159,21 +167,23 @@ package struct Viewport {
     package mutating func endHold() { (heldHeight, rowsAround) = (nil, 0) }
 
     /// The content changes.
-    package mutating func display(_ next: Terminal.Snapshot) {
+    package mutating func display(_ next: consuming Terminal) {
         // A program that changes how it tracks the pointer hears it afresh.
-        if source?.modes.mouseTracking != next.modes.mouseTracking { forgetPointer() }
+        if box?.terminal.modes.mouseTracking != next.modes.mouseTracking { forgetPointer() }
         // A reset starts both screens over, with new rows and links that can take old links' numbers.
-        guard let old = source, old.isAlternate == next.isAlternate, old.resets == next.resets else {
+        guard let old = box, old.terminal.isAlternate == next.isAlternate, old.terminal.resets == next.resets else {
             return switchScreen(to: next)
         }
         let holds = holdsPlace
         let place = lineAtTop
-        source = next
+        let resized = old.terminal.size != next.size
+        let discarded = max(0, next.history.evictedRows &- old.terminal.history.evictedRows)
+        box = Box(next)
         var row = place.row
-        if old.size != next.size {
+        if resized {
             endPress()
             if holds || selection != nil || currentMatchStart != nil {
-                let before = Lines(old), after = Lines(next, numberedLike: before)
+                let before = Lines(old.terminal), after = Lines(box!.terminal, numberedLike: before)
                 func find(_ cell: Cell) -> Cell? { after.cell(of: cell, from: before, nearest: true) }
                 row = after.row(of: row, from: before, nearest: true)
                 if let range = selection {
@@ -183,7 +193,6 @@ package struct Viewport {
             }
             findMatches()
         } else {
-            let discarded = max(0, next.history.evictedRows &- old.history.evictedRows)
             row -= discarded
             if let range = selection, discarded > 0 {
                 let shifted = range.shifted(by: -discarded)
@@ -198,7 +207,7 @@ package struct Viewport {
     /// Shows `next` through ``display(_:)``, or ``replace(_:keepingPreviousShell:)`` if `replacing`, unless it would
     /// lower the lift, and returns whether it did. A host animating the lift holds content that would lower it until
     /// the animation ends.
-    package mutating func showIfLiftHolds(_ next: Terminal.Snapshot, replacing: Bool = false,
+    package mutating func showIfLiftHolds(_ next: consuming Terminal, replacing: Bool = false,
                                           keepingPreviousShell: Bool = false) -> Bool {
         var after = self
         if replacing { after.replace(next, keepingPreviousShell: keepingPreviousShell) } else { after.display(next) }
@@ -207,7 +216,7 @@ package struct Viewport {
         return true
     }
 
-    package mutating func replace(_ next: Terminal.Snapshot, keepingPreviousShell: Bool = false) {
+    package mutating func replace(_ next: Terminal, keepingPreviousShell: Bool = false) {
         // The next terminal's row generations count on their own, so its rows could match ones built or read here.
         rows.reset()
         finder.reset()
@@ -228,15 +237,15 @@ package struct Viewport {
         }
         // Serialized replay has its own history indexes. Identify surviving rows by their logical text.
         let holds = holdsPlace
-        guard let old = source, old.isAlternate == next.isAlternate,
+        guard let old = box, old.terminal.isAlternate == next.isAlternate,
               holds || selection != nil || currentMatchStart != nil
         else { return switchScreen(to: next) }
 
-        let before = Lines(old), after = Lines(next, numberedLike: before)
+        let before = Lines(old.terminal), after = Lines(next, numberedLike: before)
         func find(_ cell: Cell) -> Cell? { after.cell(of: cell, from: before, nearest: false) }
         let place = lineAtTop
         let previous = selection
-        source = next
+        box = Box(next)
         selection = nil
         restore(place, at: after.row(of: place.row, from: before, nearest: false), holdingPlace: holds, from: old)
         currentMatchStart = currentMatchStart.flatMap(find)
@@ -245,7 +254,7 @@ package struct Viewport {
         guard let previous, let a = find(previous.anchor), let b = find(previous.head),
               (previous.anchor <= previous.head) == (a <= b) else { return }
         let candidate = Selection(anchor: a, head: b)
-        if next.text(in: candidate).utf8.elementsEqual(old.text(in: previous).utf8) { selection = candidate }
+        if next.text(in: candidate).utf8.elementsEqual(old.terminal.text(in: previous).utf8) { selection = candidate }
     }
 
     // MARK: Scrolls
@@ -289,7 +298,7 @@ package struct Viewport {
     /// Whole rows of travel for the program, toward newer lines when positive. The remainder waits for the
     /// next call. Nothing goes once the program no longer takes scrolling.
     package mutating func pass(_ distance: Int) -> Int {
-        guard isScrolling, passes, source?.programTakesScrolling == true else { return 0 }
+        guard isScrolling, passes, box?.terminal.programTakesScrolling == true else { return 0 }
         if unpassed != 0, (unpassed < 0) != (distance < 0) { unpassed = 0 }
         unpassed += distance
         let rows = unpassed / rowHeight
@@ -321,7 +330,7 @@ package struct Viewport {
     /// and puts the first of them in the middle of that band at once, as far as the content goes. The alternate
     /// screen has no history to scroll through.
     mutating func reveal(_ rows: ClosedRange<Int>, barHeight: Int) {
-        guard let band = shownBand(barHeight: barHeight), source?.isAlternate == false,
+        guard let band = shownBand(barHeight: barHeight), box?.terminal.isAlternate == false,
               rows.lowerBound * rowHeight < band.top || (rows.upperBound + 1) * rowHeight > band.bottom
         else { return }
         (isScrolling, passes) = (false, false)
@@ -349,11 +358,11 @@ package struct Viewport {
     private var lineAtTop: (row: Int, part: Int) { (position / rowHeight, position % rowHeight) }
 
     /// After the content changes, puts `place`, now at absolute `row`, back at the canvas's top.
-    private mutating func restore(_ place: (row: Int, part: Int), at row: Int, holdingPlace: Bool, from old: Terminal.Snapshot) {
+    private mutating func restore(_ place: (row: Int, part: Int), at row: Int, holdingPlace: Bool, from old: Box) {
         // A full-screen page's lines are its rows, so the position holds still as the program scrolls it.
-        if holdingPlace, !old.isAlternate {
+        if holdingPlace, !old.terminal.isAlternate {
             // With no history left, a place in history is gone, so the view goes to the latest.
-            guard place.row >= old.history.count || historyCount > 0 else { return settle(holdingPlace: false) }
+            guard place.row >= old.terminal.history.count || historyCount > 0 else { return settle(holdingPlace: false) }
             position = max(0, row * rowHeight + place.part)
         }
         settle(holdingPlace: holdingPlace)
@@ -376,9 +385,9 @@ package struct Viewport {
     /// The other screen, or a reset one, replaces the content and your place with it, so any scroll ends and the view
     /// goes to the latest from its top. The selection, the current match, the press, the engaged link and the link a
     /// menu holds were in the content. A find before the view showed anything starts on the first content.
-    private mutating func switchScreen(to next: Terminal.Snapshot) {
-        let isFirst = source == nil
-        source = next
+    private mutating func switchScreen(to next: consuming Terminal) {
+        let isFirst = box == nil
+        box = Box(next)
         selection = nil
         currentMatchStart = nil
         findMatches()
@@ -393,13 +402,13 @@ package struct Viewport {
 
     private func clamp(_ value: Int) -> Int { min(max(value, 0), latest) }
 
-    /// A snapshot's logical lines, each known by its text and its neighbours' text. Resize and replay
+    /// A terminal's logical lines, each known by its text and its neighbours' text. Resize and replay
     /// rebuild every row, so both find a line again by its text and as many of its neighbours as agree.
     /// Resize takes the nearest of the best-agreeing lines. Replay takes one only when the most specific
-    /// agreement names it alone in both snapshots, since a repeated line can't prove which copy a person
+    /// agreement names it alone in both terminals, since a repeated line can't prove which copy a person
     /// was reading.
     private struct Lines {
-        let source: Terminal.Snapshot
+        let source: Terminal
         private(set) var lines: [(rows: ClosedRange<Int>, text: Int)] = []
         private(set) var lineAtRow: [Int] = []
         /// A number for each distinct text, keyed by its bytes, so lines compare as numbers. Lines matched
@@ -408,13 +417,13 @@ package struct Viewport {
         /// The lines with each text, in order.
         private var linesWithText: [[Int]]
 
-        init(_ source: Terminal.Snapshot, numberedLike other: Lines? = nil) {
+        init(_ source: Terminal, numberedLike other: Lines? = nil) {
             self.source = source
             numbers = other?.numbers ?? [:]
-            numbers.reserveCapacity(numbers.count + source.count)
-            lineAtRow.reserveCapacity(source.count)
+            numbers.reserveCapacity(numbers.count + source.rowCount)
+            lineAtRow.reserveCapacity(source.rowCount)
             var start = 0
-            while start < source.count {
+            while start < source.rowCount {
                 let rows = source.logicalRows(containing: start)
                 let line = source.text(of: rows)
                 let text = numbers[line] ?? numbers.count
@@ -496,7 +505,7 @@ package struct Viewport {
     }
 }
 
-private extension Terminal.Snapshot {
+private extension Terminal {
     func cellOffset(of cell: Viewport.Cell, in rows: ClosedRange<Int>) -> Int {
         (rows.lowerBound..<cell.row).reduce(cell.column) { $0 + textEnd(in: $1) }
     }

@@ -98,7 +98,7 @@ enum PhoneCapture {
                 keys: keyFrames(of: accessory, in: root), selection: selection)
             state.cursorCellFrame = view.cursorCellFrameInWindow
             state.showsLatest = showsLatest(in: root)
-            let drawing = Drawing(state: state, generation: view.snapshot?.generation, size: view.snapshot?.size,
+            let drawing = Drawing(state: state, generation: view.viewport.source?.generation, size: view.viewport.source?.size,
                                   drawableSize: view.drawableSize, fontSize: view.fontSize,
                                   theme: view.resolvedTheme, historyOffset: view.viewport.offset)
             return (state, drawing)

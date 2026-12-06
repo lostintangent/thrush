@@ -344,7 +344,7 @@ import ThrushCore
             case .connected:
                 // The shell stayed connected while this view wasn't reading, as an app transport's does while hidden.
                 if let screen = showing.screen {
-                    metalView.replaceDisplayedSnapshot(screen)
+                    metalView.replaceDisplayedTerminal(screen)
                     hasScreen = true
                 }
                 becomeConnected()
@@ -398,7 +398,7 @@ import ThrushCore
             case .replaced:
                 shellRevision = update.shellRevision
                 metalView?.cancelPendingInput()
-                metalView?.replaceDisplayedSnapshot(screen, keepingPreviousShell: true)
+                metalView?.replaceDisplayedTerminal(screen, keepingPreviousShell: true)
                 hasScreen = true
                 becomeConnected()
                 probe.observe?(.ready(resumed: false))
@@ -408,7 +408,7 @@ import ThrushCore
             case .output:
                 present(Output(screen: screen, carriesBytes: update.carriesBytes))
             case .replay:
-                metalView?.replaceDisplayedSnapshot(screen)
+                metalView?.replaceDisplayedTerminal(screen)
                 hasScreen = true
                 if phase != .connected { becomeConnected() }
                 if update.carriesBytes { probe.observe?(.output) }
@@ -430,7 +430,7 @@ import ThrushCore
             await apply(status, stamp: stamp)
         }
 
-        private func finishClose(_ final: Terminal.Snapshot, stamp: UInt64) async {
+        private func finishClose(_ final: Terminal, stamp: UInt64) async {
             guard lifetime == stamp, active, !deliveredClose, finishingCloseStamp != stamp else { return }
             finishingCloseStamp = stamp
             let announceClose = phase != .idle && phase != .closed
@@ -449,9 +449,9 @@ import ThrushCore
 
         /// A view without a screen shows the one the session kept, so a parked shell reattaches under its last output.
         /// Replacing a screen already on display would drop captured buttons, the pointer and held synchronized output.
-        private func restore(_ screen: Terminal.Snapshot?) {
+        private func restore(_ screen: Terminal?) {
             guard !hasScreen, let screen else { return }
-            metalView?.replaceDisplayedSnapshot(screen)
+            metalView?.replaceDisplayedTerminal(screen)
             hasScreen = true
         }
 

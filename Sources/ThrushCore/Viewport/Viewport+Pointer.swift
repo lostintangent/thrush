@@ -43,17 +43,17 @@ extension Viewport {
 
     /// Whether the program hears the pointer: it listens and tracks the pointer, and the screen shows.
     package var reportsPointer: Bool {
-        programListens && isOnScreen && source.map { $0.modes.mouseTracking != .off } == true
+        programListens && isOnScreen && box.map { $0.terminal.modes.mouseTracking != .off } == true
     }
 
     /// Whether the program takes a scroll that the viewport passes to it.
-    package var programTakesScrolling: Bool { programListens && source?.programTakesScrolling == true }
+    package var programTakesScrolling: Bool { programListens && box?.terminal.programTakesScrolling == true }
 
     /// The cell under a point, in absolute rows. A point beside the grid or below it takes the nearest cell, and one
     /// over rows the lift raised past the canvas's top takes the first row on the canvas.
     package func cell(at point: (x: Double, y: Double)) -> Cell? {
-        guard let metrics, let source else { return nil }
-        let columns = source.size.columns
+        guard let metrics, let box else { return nil }
+        let columns = box.terminal.size.columns
         let row = Int(((point.y + Double(part) - Double(metrics.y(0))) / Double(rowHeight)).rounded(.down))
         var column = max(0, min(columns - 1, Int(((point.x - Double(metrics.x(0))) / metrics.advancePixels).rounded(.down))))
         // Rounded edges can fall either side of the nominal advance.
@@ -62,7 +62,7 @@ extension Viewport {
         } else if column > 0, point.x < Double(metrics.x(column)) {
             column -= 1
         }
-        return Cell(row: top + min(max(row, firstRowOnCanvas), source.rows.count + below - 1), column: column)
+        return Cell(row: top + min(max(row, firstRowOnCanvas), shownCount - 1), column: column)
     }
 
     /// The link whose text is under a point. Unlike ``cell(at:)``, the point must be inside one of the link's cells,
@@ -79,11 +79,11 @@ extension Viewport {
     /// the lookups that walk a link's cells share one copy.
     @inline(never)
     package mutating func link(in cell: Cell) -> (number: UInt32, link: Terminal.Link)? {
-        guard let source, (0..<source.size.columns).contains(cell.column) else { return nil }
+        guard let box, (0..<box.terminal.size.columns).contains(cell.column) else { return nil }
         let row = cell.row - top
-        guard row >= 0, row < source.rows.count + below else { return nil }
-        let style = source.row(atAbsoluteIndex: cell.row)[cell.column].style
-        if let link = source.link(for: style) { return (style.link, link) }
+        guard row >= 0, row < shownCount else { return nil }
+        let style = box.terminal.row(atAbsoluteIndex: cell.row)[cell.column].style
+        if let link = box.terminal.link(for: style) { return (style.link, link) }
         return foundLinks.first { $0.runs.contains { $0.row == row && $0.columns.contains(cell.column) } }
             .map { ($0.number, $0.link) }
     }
@@ -96,7 +96,7 @@ extension Viewport {
     /// selection, two select a word and three a line, and Shift extends the selection there is.
     package mutating func press(_ button: Terminal.Input.Pointer.Button, clicks: Int, modifiers: Terminal.Input.Modifiers,
                                 linkModifier: Bool, at point: (x: Double, y: Double)) -> PointerOutcome {
-        guard let source, let cell = cell(at: point) else { return .none }
+        guard let box, let cell = cell(at: point) else { return .none }
         if button == .left { endPress() }
         if button == .left, linkModifier, let hit = link(at: point) {
             press = Press(anchor: cell, clicks: clicks, link: hit.number, plain: false)
@@ -115,8 +115,8 @@ extension Viewport {
         }
         switch clicks {
         case ...1: selection = nil
-        case 2: selection = source.word(row: cell.row, column: cell.column)
-        default: selection = source.line(through: cell.row)
+        case 2: selection = box.terminal.word(row: cell.row, column: cell.column)
+        default: selection = box.terminal.line(through: cell.row)
         }
         let plain = clicks == 1 && modifiers.isEmpty && !linkModifier
         press = Press(anchor: cell, clicks: clicks, initial: selection, link: nil, plain: plain)
@@ -137,13 +137,13 @@ extension Viewport {
                 return .none
             }
             self.press = press
-            guard let source, let cell = cell(at: point) else { return .none }
+            guard let box, let cell = cell(at: point) else { return .none }
             let before = selection
             if let initial = press.initial {
                 let extent = switch press.clicks {
                 case ...1: Selection(anchor: cell, head: cell)
-                case 2: source.word(row: cell.row, column: cell.column)
-                default: source.line(through: cell.row)
+                case 2: box.terminal.word(row: cell.row, column: cell.column)
+                default: box.terminal.line(through: cell.row)
                 }
                 let first = min(initial.anchor, initial.head), last = max(initial.anchor, initial.head)
                 selection = cell < first ? Selection(anchor: last, head: extent.anchor)
@@ -271,7 +271,7 @@ extension Viewport {
     @discardableResult
     package mutating func scrollPage(by pages: Int, offeringToProgram: Bool = false) -> [Terminal.Input.Pointer] {
         endScroll()
-        guard let size = source?.size else { return [] }
+        guard let size = box?.terminal.size else { return [] }
         let rows = scroll(by: pages * max(1, size.rows - 1) * rowHeight, offeringToProgram: offeringToProgram)
         return wheel(rows, modifiers: [], at: Cell(row: historyCount + size.rows / 2, column: size.columns / 2))
     }

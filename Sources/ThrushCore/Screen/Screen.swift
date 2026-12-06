@@ -7,9 +7,9 @@ extension Terminal {
     package struct History: RandomAccessCollection, Sendable {
         private var storage: [Row] = []
         private var head = 0
-        /// How many rows history has dropped, so a row's index plus this count stays comparable across
-        /// snapshots. It wraps rather than overflow, as it can after 2^31 rows where `Int` has 32 bits, so
-        /// compare two counts only by their difference.
+        /// How many rows history has dropped, so a row's index plus this count stays comparable from one copy
+        /// of the terminal to the next. It wraps rather than overflow, as it can after 2^31 rows where `Int` has
+        /// 32 bits, so compare two counts only by their difference.
         package private(set) var evictedRows = 0
         /// The oldest rows, which came from a previous shell. Scrolling or ED 3 evicts them through the
         /// same ring as the current shell's rows.
@@ -40,7 +40,7 @@ extension Terminal {
             return storage[(head + index) % storage.count]
         }
 
-        /// Cleared rows count as evicted, so absolute positions stay comparable across snapshots.
+        /// Cleared rows count as evicted, so absolute positions stay comparable from one copy to the next.
         mutating func removeAll() {
             evictedRows &+= storage.count
             previousShellCount = 0
@@ -65,58 +65,6 @@ extension Terminal {
         private mutating func grow(with row: inout Row) {
             storage.append(row)
             row = Row(columns: row.columns, generation: row.generation)
-        }
-    }
-
-    package struct Snapshot: Sendable {
-        package let size: Size
-        /// The palette of the app's theme. Draw through ``programColors`` to show what the program set.
-        package let palette: Palette
-        /// The colors the program set over the app's theme.
-        package let programColors: ProgramColors
-        package let modes: Modes
-        package private(set) var rows: [Row]
-        package let history: History
-        package let normalHistoryCount: Int
-        package private(set) var cursorRow: Int
-        package let cursorColumn: Int
-        package private(set) var cursorVisible: Bool
-        package let isAlternate: Bool
-        package let generation: UInt64
-        /// How many times RIS has started the screens over. Rows, links and their numbers after one are new.
-        package let resets: UInt64
-        // Number `n` is `links[n - 1]`.
-        let links: [Link?]
-        /// A presenter can coalesce these snapshots and release the most recent one on reset or timeout.
-        package var synchronizedOutputID: UInt64? { modes.synchronizedOutputID }
-
-        /// Zero is the oldest retained row. The first live row follows the active history. Out of line, so the
-        /// finder, hit testing and `Lines` share one copy.
-        @inline(never)
-        package func row(atAbsoluteIndex index: Int) -> Row {
-            index < history.count ? history[index] : rows[index - history.count]
-        }
-
-        /// The link a cell's text belongs to.
-        package func link(for style: Style) -> Link? {
-            style.link == 0 || style.link > links.count ? nil : links[Int(style.link) - 1]
-        }
-
-        /// Shows the rows `offset` rows above the screen's top, with `above` and `below` them as many more, in
-        /// the same immutable generation, so a view can draw what a scroll, a taller canvas or a resize's wait
-        /// brings into view before the program answers. Above the screen is history, and blank rows stand in
-        /// for rows it doesn't have. The size stays the program's, and the live case shares its row array.
-        package func viewport(rowsFromBottom offset: Int, above: Int = 0, below: Int = 0) -> Self {
-            let first = history.count - min(max(0, offset), history.count) - above
-            guard first != history.count || below > 0 else { return self }
-            var result = self
-            result.rows = (first..<(first + rows.count + above + below)).map { index in
-                index >= 0 && index < history.count + rows.count
-                    ? row(atAbsoluteIndex: index) : Row(columns: size.columns, generation: 0)
-            }
-            result.cursorRow += history.count - first
-            result.cursorVisible = cursorVisible && result.cursorRow < result.rows.count
-            return result
         }
     }
 
@@ -276,7 +224,7 @@ extension Terminal {
         // wherever its row goes.
         private(set) var links = Links()
         private var revision: UInt64 = 0
-        private var resets: UInt64 = 0
+        private(set) var resets: UInt64 = 0
 
         var row: Int { active.row }
         var column: Int { active.column }
@@ -320,6 +268,14 @@ extension Terminal {
             inactive = Buffer(size: size, alternate: true, rows: 0)
         }
 
+        /// Leaves a reader's copy only what reading needs: the rows in order in an array of their own rather than
+        /// the ring the screen turns, so the reader takes them whole, and the links without the bookkeeping that
+        /// numbers new ones.
+        mutating func keepForReading() {
+            (active.rows, active.head) = (active.visible, 0)
+            links = links.linksOnly
+        }
+
         func startingShell(at size: Size, includingCurrentShell: Bool) -> Self {
             var previousShells = normal.history
             if includingCurrentShell {
@@ -336,14 +292,6 @@ extension Terminal {
             next.resets = resets
             next.active.prependPreviousShells(previousShells, fromColumns: normal.size.columns, revision: &next.revision)
             return next
-        }
-
-        func snapshot(generation: UInt64, modes: Modes, palette: Palette, programColors: ProgramColors) -> Snapshot {
-            Snapshot(size: size, palette: palette, programColors: programColors, modes: modes,
-                     rows: active.visible, history: active.history,
-                     normalHistoryCount: normal.history.count,
-                     cursorRow: row, cursorColumn: column, cursorVisible: modes.cursorVisible,
-                     isAlternate: isAlternate, generation: generation, resets: resets, links: links.entries)
         }
 
         /// Returns the number that styles store for `link`, or zero when the table has no room for it.

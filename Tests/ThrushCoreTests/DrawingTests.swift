@@ -8,8 +8,8 @@ private let escape = "\u{1b}["
 private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: GridMetrics = metrics,
                   theme: TerminalTheme = .dark, selection: Selection? = nil, focused: Bool = true, at time: Double = 0,
                   blinksCursor: Bool = false, reducesMotion: Bool = false) -> Drawing {
-    let canvas = metrics.canvas(for: terminal.snapshot().size)
-    return builder.draw(terminal.snapshot(), width: canvas.width, height: canvas.height, metrics: metrics, theme: theme,
+    let canvas = metrics.canvas(for: terminal.size)
+    return builder.draw(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width, height: canvas.height, metrics: metrics, theme: theme,
                         selection: selection, focused: focused, at: time, blinksCursor: blinksCursor,
                         reducesMotion: reducesMotion)
 }
@@ -83,14 +83,14 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
 @Test func findsMatchesDrawUnderTheSelectionOverTheProgramsColorsAndRebuildOnlyTheRowsTheyChange() throws {
     var terminal = Terminal(size: .init(columns: 6, rows: 3))
     _ = terminal.write((escape + "41mabab" + escape + "0m\r\nabab\r\nab").utf8)
-    // The rows count from 4, as if history held 4 more, and the first match starts on the row above the snapshot's.
+    // The rows count from 4, as if history held 4 more, and the first match starts on the row above the screen's.
     let row4 = [Selection(anchorRow: 3, anchorColumn: 4, headRow: 4, headColumn: 1),
                 Selection(anchorRow: 4, anchorColumn: 2, headRow: 4, headColumn: 3)]
     let row5 = Selection(anchorRow: 5, anchorColumn: 0, headRow: 5, headColumn: 1)
     var builder = RowBuilder()
     func drawing(current: Selection) -> Drawing {
-        let canvas = metrics.canvas(for: terminal.snapshot().size)
-        return builder.draw(terminal.snapshot(), width: canvas.width, height: canvas.height, metrics: metrics,
+        let canvas = metrics.canvas(for: terminal.size)
+        return builder.draw(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width, height: canvas.height, metrics: metrics,
                             theme: .dark, firstRow: 4,
                             selection: Selection(anchorRow: 4, anchorColumn: 2, headRow: 4, headColumn: 2),
                             matches: row4 + [row5], currentMatch: current, showsCursor: false)
@@ -119,9 +119,9 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     _ = terminal.write((escape + "6 qa\r\nb").utf8)
     let canvas = metrics.canvas(for: terminal.size)
     var builder = RowBuilder()
-    // A row of history sits above the snapshot's rows, so the bar cursor is on the content's row 2.
+    // A row of history sits above the screen's rows, so the bar cursor is on the content's row 2.
     func cursorPaint(selecting row: Int) -> UInt32? {
-        builder.draw(terminal.snapshot(), width: canvas.width, height: canvas.height, metrics: metrics, theme: .dark,
+        builder.draw(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width, height: canvas.height, metrics: metrics, theme: .dark,
                      firstRow: 1, selection: Selection(anchorRow: row, anchorColumn: 0, headRow: row, headColumn: 3))
             .cursor?.quads.first?.paint
     }
@@ -392,13 +392,14 @@ private func pictured(_ drawing: Drawing?) -> [String] {
     drawing?.rows.map { "\($0.top) \($0.quads ?? [])" } ?? []
 }
 
-/// What a fresh `RowBuilder` draws for `rows` on the canvas for `size`, or for their own grid, with the selection and
-/// links given by hand.
-private func expected(_ rows: Terminal.Snapshot, on size: Terminal.Size? = nil, selection: Selection? = nil,
-                      links: [RowLinks]) -> [String] {
+/// What a fresh `RowBuilder` draws for the terminal's screen, or for `rows` of it with the cursor on `cursorRow` of
+/// them, on the canvas for `size` or for the terminal's own grid, with the selection and links given by hand.
+private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorRow: Int? = nil,
+                      on size: Terminal.Size? = nil, selection: Selection? = nil, links: [RowLinks]) -> [String] {
     var builder = RowBuilder()
-    let canvas = metrics.canvas(for: size ?? rows.size)
-    return pictured(builder.draw(rows, width: canvas.width, height: canvas.height, metrics: metrics, theme: .dark,
+    let canvas = metrics.canvas(for: size ?? terminal.size)
+    return pictured(builder.draw(rows ?? terminal.rows, of: terminal, cursorRow: cursorRow ?? terminal.cursorRow,
+                                 width: canvas.width, height: canvas.height, metrics: metrics, theme: .dark,
                                  selection: selection, links: links))
 }
 
@@ -438,17 +439,18 @@ private func expected(_ rows: Terminal.Snapshot, on size: Terminal.Size? = nil, 
     viewport.beginHold()
     viewport.layout(height: metrics.canvas(for: .init(columns: 16, rows: 3)).height, metrics: metrics, inset: 0)
     let source = try #require(viewport.source)
-    #expect(viewport.top == 2 && viewport.shown?.rows.count == 3 && viewport.rowsAround == 1)
+    #expect(viewport.top == 2 && viewport.shown.count == 3 && viewport.rowsAround == 1)
     viewport.selection = source.line(through: 2)
     viewport.engagedLink = .init(number: viewport.foundLinks[0].number, pressed: false)
 
-    // A row above and below the shown ones, so the held rows start at row 1 of the content, on a canvas the held
-    // grid's 2 rows and the 2 around them fill.
-    let held = source.viewport(rowsFromBottom: viewport.offset, above: 1, below: 2)
+    // A row above and below the shown ones, so the held rows start at row 1 of the content and end on the cursor's,
+    // on a canvas the held grid's 2 rows and the 2 around them fill.
+    let held = (1..<source.rowCount).map(source.row(atAbsoluteIndex:))
     let size = Terminal.Size(columns: 16, rows: 4)
     let canvas = metrics.canvas(for: size)
     let drawing = viewport.draw(width: canvas.width, height: canvas.height, theme: .dark)
-    #expect(pictured(drawing) == expected(held, on: size, selection: source.line(through: 2).shifted(by: -1),
+    #expect(pictured(drawing) == expected(source, rows: held, cursorRow: held.count - 1, on: size,
+                                          selection: source.line(through: 2).shifted(by: -1),
                                           links: [RowLinks(found: [0..<14]), RowLinks(),
                                                   RowLinks(found: [0..<14], engaged: [0..<14]), RowLinks(),
                                                   RowLinks()]))
@@ -457,7 +459,7 @@ private func expected(_ rows: Terminal.Snapshot, on size: Terminal.Size? = nil, 
     #expect(viewport.rowsAround == 0)
     // The turn ends on a canvas that takes as many rows below as the held drawing did, without the row above.
     viewport.layout(height: metrics.canvas(for: .init(columns: 16, rows: 4)).height, metrics: metrics, inset: 0)
-    #expect(viewport.top == 2 && viewport.shown?.rows.count == 4)
+    #expect(viewport.top == 2 && viewport.shown.count == 4)
 }
 
 @Test func theSpinnerTakesTheCursorsColorWhereverItIs() {

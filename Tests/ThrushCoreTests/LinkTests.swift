@@ -140,7 +140,7 @@ private func terminal(_ text: String, columns: Int = 12, rows: Int = 3) -> Termi
     }
 }
 
-private func expectSameLinks(_ before: Terminal.Snapshot, _ after: Terminal.Snapshot) {
+private func expectSameLinks(_ before: Terminal, _ after: Terminal) {
     #expect(before.history.count == after.history.count)
     // Numbers can differ, but text in one link stays in one link.
     var numbers: [UInt32: UInt32] = [:], originals: [UInt32: UInt32] = [:]

@@ -37,6 +37,10 @@ struct Parser: Sendable {
     /// The number naming the OSC being read, or -1 before its first digit.
     private(set) var oscIdentifier = -1
 
+    /// Empties the payload. A reader's copy never parses, so it lets go of a sequence's bytes rather than share them
+    /// with the live parser, whose next byte would copy them whole.
+    mutating func dropPayload() { payload = Payload() }
+
     /// Reads from `index` to the next piece of text or the next complete function, and returns nil
     /// once the chunk is used up. Bytes that make neither, such as half a sequence, a string's text,
     /// DEL or an ignored sequence, are consumed on the way.

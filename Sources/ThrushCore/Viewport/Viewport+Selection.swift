@@ -5,8 +5,8 @@ extension Viewport {
     /// Selects the word under a point. Returns whether a cell is there.
     @discardableResult
     package mutating func selectWord(at point: (x: Double, y: Double)) -> Bool {
-        guard let source, let cell = cell(at: point) else { return false }
-        selection = source.word(row: cell.row, column: cell.column)
+        guard let box, let cell = cell(at: point) else { return false }
+        selection = box.terminal.word(row: cell.row, column: cell.column)
         return true
     }
 
@@ -21,7 +21,7 @@ extension Viewport {
 
     /// Selects the logical line through a row, in absolute rows like the selection.
     package mutating func selectLine(throughAbsoluteRow row: Int) {
-        selection = source?.line(through: row)
+        selection = box?.terminal.line(through: row)
     }
 
     /// Drags one end of the selection to the cell under a point, its start if `movingStart`, while the other end stays.
@@ -38,17 +38,17 @@ extension Viewport {
 
     /// Whether the cell under a point is selected.
     package func isSelected(at point: (x: Double, y: Double)) -> Bool {
-        guard let selection, let source, let cell = cell(at: point) else { return false }
-        return selection.columns(in: cell.row, of: source)?.contains(cell.column) == true
+        guard let selection, let box, let cell = cell(at: point) else { return false }
+        return selection.columns(in: cell.row, of: box.terminal)?.contains(cell.column) == true
     }
 
     /// Where the selection starts and ends, as a caret would sit: before its first cell and after its last, with a wide
     /// glyph whole. An end on a row that isn't on the canvas is nil.
     package func selectionEdges() -> (start: (x: Double, top: Double, bottom: Double)?,
                                       end: (x: Double, top: Double, bottom: Double)?) {
-        guard let selection, let source, let metrics else { return (nil, nil) }
+        guard let selection, let box, let metrics else { return (nil, nil) }
         func edge(_ row: Int, after: Bool) -> (x: Double, top: Double, bottom: Double)? {
-            guard rowsOnCanvas.contains(row), let columns = selection.columns(in: row, of: source) else { return nil }
+            guard rowsOnCanvas.contains(row), let columns = selection.columns(in: row, of: box.terminal) else { return nil }
             let y = Double(metrics.y(row - top)) - Double(part)
             return (Double(metrics.x(after ? columns.upperBound : columns.lowerBound)), y, y + Double(rowHeight))
         }
@@ -59,10 +59,10 @@ extension Viewport {
     /// The bounds of a selection's cells on the canvas, with wide glyphs whole, or nil when none are on it. A host
     /// places a menu at the selection's, and VoiceOver's frames at the cells of a line or of a range of text.
     package func bounds(of selection: Selection) -> (left: Double, top: Double, right: Double, bottom: Double)? {
-        guard let source, let metrics else { return nil }
+        guard let box, let metrics else { return nil }
         var bounds: (left: Double, top: Double, right: Double, bottom: Double)?
         for row in rowsOnCanvas {
-            guard let selected = selection.columns(in: row, of: source) else { continue }
+            guard let selected = selection.columns(in: row, of: box.terminal) else { continue }
             let y = Double(metrics.y(row - top)) - Double(part)
             let (left, right) = (Double(metrics.x(selected.lowerBound)), Double(metrics.x(selected.upperBound)))
             bounds = (min(bounds?.left ?? left, left), bounds?.top ?? y, max(bounds?.right ?? right, right), y + Double(rowHeight))
@@ -72,6 +72,6 @@ extension Viewport {
 
     /// The drawn rows on the canvas, in absolute rows. The lift raises the rows above them past the canvas's top.
     var rowsOnCanvas: Range<Int> {
-        top + firstRowOnCanvas..<top + max(firstRowOnCanvas, (source?.rows.count ?? 0) + below)
+        top + firstRowOnCanvas..<top + max(firstRowOnCanvas, shownCount)
     }
 }

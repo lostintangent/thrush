@@ -3,7 +3,7 @@
 extension Viewport {
     /// A link the reader is about to open: under the pointer with the link modifier held, or pressed.
     package struct EngagedLink: Equatable {
-        /// The link's number in the snapshot, which every cell of the link carries in its style.
+        /// The link's number in the terminal, which every cell of the link carries in its style.
         package let number: UInt32
         /// Whether a press or a menu holds the link down.
         package let pressed: Bool
@@ -19,30 +19,50 @@ extension Viewport {
 
     /// The rows the drawing shows, from ``top``. Rows above the screen push its last rows down, so away from the
     /// screen's top it takes as many more as cross the canvas, down to the screen's last.
-    package var shown: Terminal.Snapshot? { mutating get { shown(around: 0) } }
+    package var shown: [Terminal.Row] { mutating get { shown(around: 0) } }
+    /// How many rows ``shown`` holds, without taking them.
+    package var shownCount: Int { (box?.terminal.size.rows ?? 0) + below }
 
-    /// The shown rows with `around` more above and below them, as the drawing takes them while a turn holds it.
-    private mutating func shown(around: Int) -> Terminal.Snapshot? {
-        guard let source, offset > 0 || around > 0 else { return source }
+    /// The shown rows with `around` more above and below them, as the drawing takes them while a turn holds it,
+    /// so a scroll, a taller canvas or a resize's wait draws what it brings into view before the program answers.
+    /// Blank rows stand in for rows above history and below the screen.
+    private mutating func shown(around: Int) -> [Terminal.Row] {
+        guard let box else { return [] }
         let below = self.below + around
         if let taken, taken.offset == offset, taken.around == around, taken.below == below { return taken.rows }
-        let rows = source.viewport(rowsFromBottom: offset, above: around, below: below)
+        let rows: [Terminal.Row]
+        if offset == 0 && around == 0 {
+            rows = box.terminal.rows
+        } else {
+            let first = top - around, blank = Terminal.Row(columns: box.terminal.size.columns, generation: 0)
+            rows = (first..<(first + box.terminal.size.rows + around + below)).map {
+                (0..<box.terminal.rowCount).contains($0) ? box.terminal.row(atAbsoluteIndex: $0) : blank
+            }
+        }
         taken = (offset, around, below, rows)
         return rows
     }
 
+    /// Where the cursor sits in the shown rows, whether or not it shows, with a pending wrap in the last column.
+    /// It's nil while the cursor's row isn't one of them.
+    package var cursor: (row: Int, column: Int)? {
+        guard let box, offset + box.terminal.cursorRow < shownCount else { return nil }
+        return (offset + box.terminal.cursorRow, min(box.terminal.cursorColumn, box.terminal.size.columns - 1))
+    }
+
     /// The rows past the screen's top rows that the drawing takes, while rows above the screen push them down.
     var below: Int {
-        guard let source, offset > 0 else { return 0 }
-        return min(offset, max(0, reach - source.size.rows))
+        guard let box, offset > 0 else { return 0 }
+        return min(offset, max(0, reach - box.terminal.size.rows))
     }
 
     /// The URLs found in the shown rows' plain text, read the first time something asks after the rows change.
     package var foundLinks: [LinkFinder.Found] {
         mutating get {
-            guard let source, let count = shown?.rows.count else { return [] }
+            guard let box else { return [] }
+            let count = shownCount
             if let found, found.top == top, found.count == count { return found.links }
-            let links = finder.find(in: source, top: top, count: count)
+            let links = finder.find(in: box.terminal, top: top, count: count)
             found = (top, count, links)
             return links
         }
@@ -54,7 +74,7 @@ extension Viewport {
     package mutating func linkRuns(of number: UInt32? = nil) -> [LinkRun] {
         let first = firstRowOnCanvas
         var runs: [LinkRun] = []
-        if number.map(LinkFinder.isFound) != true, let shown {
+        if number.map(LinkFinder.isFound) != true {
             runs = programLinkRuns(in: shown, of: number).filter { $0.row >= first }
         }
         if number.map(LinkFinder.isFound) != false {
@@ -84,10 +104,10 @@ extension Viewport {
     /// The text a link shows across `runs`, as VoiceOver speaks it, with a space where it goes on in another row
     /// rather than wrapping onto it.
     package mutating func linkText(_ runs: [LinkRun]) -> String {
-        guard let shown else { return "" }
+        let shown = self.shown
         var text = ""
         for (index, run) in runs.enumerated() {
-            let row = shown.rows[run.row]
+            let row = shown[run.row]
             if index > 0 {
                 let previous = runs[index - 1]
                 let wraps = row.isWrapped && run.row == previous.row + 1 && run.columns.lowerBound == 0
@@ -111,12 +131,13 @@ extension Viewport {
     package mutating func draw(width: Int, height: Int, theme: TerminalTheme,
                                marksLinks: Bool = true, showsCursor: Bool = true, focused: Bool = true,
                                at time: Double = 0, blinksCursor: Bool = false, reducesMotion: Bool = false) -> Drawing? {
-        guard let drawn = shown(around: rowsAround), let metrics else {
+        guard let box, let metrics else {
             rows.stopBlinking()
             return nil
         }
-        let first = top - rowsAround
-        return rows.draw(drawn, width: width, height: height, metrics: metrics, theme: theme, part: part,
+        let drawn = shown(around: rowsAround), first = top - rowsAround
+        return rows.draw(drawn, of: box.terminal, cursorRow: historyCount + box.terminal.cursorRow - first, width: width,
+                         height: height, metrics: metrics, theme: theme, part: part,
                          firstRow: first, selection: selection,
                          links: links(in: drawn, from: first, marked: marksLinks), matches: matches,
                          currentMatch: currentMatch.map { matches[$0] }, showsCursor: showsCursor, focused: focused,
@@ -127,23 +148,23 @@ extension Viewport {
     /// cursor while the session loads, so it covers the cursor's cell while the cursor is visible in those rows,
     /// otherwise the first cell, and takes the cursor's color wherever it is, as the cursor does.
     package mutating func spinner(theme: TerminalTheme) -> (row: Int, column: Int, ink: Terminal.RGB) {
-        let shown = self.shown
-        let ink = (shown?.programColors ?? .init()).resolve(.cursor, palette: theme.palette, cursor: theme.cursor)
-        guard let shown, shown.cursorVisible, shown.rows.indices.contains(shown.cursorRow) else { return (0, 0, ink) }
-        return (shown.cursorRow, min(shown.cursorColumn, shown.size.columns - 1), ink)
+        let ink = (box?.terminal.programColors ?? .init()).resolve(.cursor, palette: theme.palette,
+                                                                   cursor: theme.cursor)
+        guard box?.terminal.modes.cursorVisible == true, let cursor else { return (0, 0, ink) }
+        return (cursor.row, cursor.column, ink)
     }
 
     /// What each row of `drawn`, which starts at row `first` of the content, shows of the links its cells' styles
     /// don't name: the URLs found in its text, and the engaged link's columns. Unless `marked`, its other links
     /// show nothing.
-    private mutating func links(in drawn: Terminal.Snapshot, from first: Int, marked: Bool) -> [RowLinks] {
-        var links = Array(repeating: RowLinks(restingMark: marked ? .resting : .none), count: drawn.rows.count)
+    private mutating func links(in drawn: [Terminal.Row], from first: Int, marked: Bool) -> [RowLinks] {
+        var links = Array(repeating: RowLinks(restingMark: marked ? .resting : .none), count: drawn.count)
         let found: [LinkFinder.Found]
         // The rows held around the shown ones read on from the same lines, so the shown rows' links keep
         // their numbers.
         let start = max(0, first)
-        if first != top, let source {
-            found = finder.find(in: source, top: start, count: drawn.rows.count - (start - first))
+        if first != top, let box {
+            found = finder.find(in: box.terminal, top: start, count: drawn.count - (start - first))
         } else {
             found = foundLinks
         }
@@ -164,10 +185,10 @@ extension Viewport {
     }
 
     /// The runs of the program's links in `rows`, or only those of `number`: each stretch of cells whose styles name
-    /// one link. The snapshot holds every link a row's styles name, so only rows whose styles name one hold a run.
-    private func programLinkRuns(in rows: Terminal.Snapshot, of number: UInt32?) -> [LinkRun] {
+    /// one link. The terminal holds every link a row's styles name, so only rows whose styles name one hold a run.
+    private func programLinkRuns(in rows: [Terminal.Row], of number: UInt32?) -> [LinkRun] {
         var runs: [LinkRun] = []
-        for (y, row) in rows.rows.enumerated()
+        for (y, row) in rows.enumerated()
         where row.styles.contains(where: { $0.link != 0 && (number == nil || $0.link == number) }) {
             let end = row.trimmedLength
             var x = 0

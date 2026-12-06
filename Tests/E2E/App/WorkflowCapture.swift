@@ -1,5 +1,6 @@
 import CoreGraphics
 import Thrush
+import ThrushFixtures
 
 #if os(macOS)
 import AppKit
@@ -71,12 +72,12 @@ struct WorkflowCapture: Encodable {
     /// Window rectangles of the view's own controls over the grid, such as Latest while reading history.
     let overlays: [[CGFloat]]
 
-    /// `snapshot` is the drawing in the layout's frame, which can show rows above and below the grid.
-    init(name: String, eventIndex: Int, view: TerminalMetalView, snapshot: Terminal.Snapshot, layout: Layout, copied: String?) {
+    /// `terminal` is what the view shows, and its drawing in the layout's frame can show rows above and below the grid.
+    init(name: String, eventIndex: Int, view: TerminalMetalView, terminal: Terminal, layout: Layout, copied: String?) {
         self.name = name
         self.eventIndex = eventIndex
-        columns = snapshot.size.columns
-        rows = snapshot.size.rows
+        columns = terminal.size.columns
+        rows = terminal.size.rows
         appearance = view.resolvedTheme == .light ? "light" : "dark"
         windowSize = layout.windowSize
         gridInWindow = layout.gridInWindow
@@ -85,8 +86,8 @@ struct WorkflowCapture: Encodable {
         selection = view.selection.map { [$0.anchorRow - first, $0.anchorColumn, $0.headRow - first, $0.headColumn] }
         copiedText = copied
         overlays = Self.overlays(over: view)
-        inkMask = snapshot.rows.dropFirst(first).prefix(snapshot.size.rows).map { row in
-            var bytes = [UInt8](repeating: 48, count: snapshot.size.columns)
+        inkMask = view.viewport.shownRows.dropFirst(first).prefix(terminal.size.rows).map { row in
+            var bytes = [UInt8](repeating: 48, count: terminal.size.columns)
             for col in bytes.indices {
                 let cell = row[col]
                 if cell.width > 0, !cell.style.invisible, !cell.text.isEmpty, cell.text != " " {
@@ -138,7 +139,7 @@ extension TerminalMetalView {
 
     /// The drawn rows the grid shows.
     var gridRows: [String] {
-        guard let snapshot, let rows = viewport.source?.size.rows else { return [] }
-        return snapshot.rows.dropFirst(firstGridRow).prefix(rows).map(\.text)
+        guard let rows = viewport.source?.size.rows else { return [] }
+        return viewport.shownRows.dropFirst(firstGridRow).prefix(rows).map(\.text)
     }
 }

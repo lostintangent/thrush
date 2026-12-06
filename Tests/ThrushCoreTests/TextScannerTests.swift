@@ -33,7 +33,7 @@ func scannerStopsAtTheFirstNonPrintableByte(length: Int) {
     _ = whole.write(stream.span)
     for byte in stream { _ = single.write([byte].span) }
 
-    let cells = { (snapshot: Terminal.Snapshot) in
+    let cells = { (snapshot: Terminal) in
         snapshot.rows.map { row in (0..<12).map { "\(row[$0].text)/\(row[$0].width)" } }
     }
     #expect(cells(whole.snapshot()) == cells(single.snapshot()))

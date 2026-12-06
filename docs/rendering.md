@@ -4,9 +4,9 @@
 
 ## From output to a frame
 
-The session reads shell output on its own actor and never waits for the view. After each read, it applies the bytes to its `Terminal` and offers the screen snapshot to the view's `OutputMailbox`. The new snapshot replaces any snapshot still waiting there, and at most one wakeup to the main actor is queued at a time. Each frame starts by taking whatever is waiting, before it measures its layout, so it shows everything that arrived before it started and a held grid that the output completes releases in the same frame. A resize reaches the view the same way, as the server's answer or as an app transport's own resize, so no screen from before it can draw after it.
+The session reads shell output on its own actor and never waits for the view. After each read, it applies the bytes to its `Terminal` and offers a reader's copy of it, which `Terminal.snapshot()` makes, to the view's `OutputMailbox`. The new copy replaces any copy still waiting there, and at most one wakeup to the main actor is queued at a time. Each frame starts by taking whatever is waiting, before it measures its layout, so it shows everything that arrived before it started and a held grid that the output completes releases in the same frame. A resize reaches the view the same way, as the server's answer or as an app transport's own resize, so no screen from before it can draw after it.
 
-Some updates have to arrive in order rather than as the latest snapshot. These are the start and end of synchronized output, replay, shell replacement and exit. The view presents any waiting output before it applies one of them.
+Some updates have to arrive in order rather than as the latest copy. These are the start and end of synchronized output, replay, shell replacement and exit. The view presents any waiting output before it applies one of them.
 
 ## When a frame draws
 

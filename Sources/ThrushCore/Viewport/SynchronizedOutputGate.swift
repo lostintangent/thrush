@@ -9,19 +9,19 @@ package struct SynchronizedOutputGate {
     private var active: Bool
     private var group: UInt64?
     private var expiry: Double?
-    private var held: Terminal.Snapshot?
+    private var held: Terminal?
     /// The latest output that would have shown while inactive.
-    private var ready: Terminal.Snapshot?
+    private var ready: Terminal?
 
     package init(active: Bool = true) { self.active = active }
 
     /// When held output shows even though its group hasn't ended, or nil when nothing waits for it.
     package var deadline: Double? { active ? expiry : nil }
 
-    /// Takes the terminal's latest snapshot at `time`, and returns the output to show now, if any.
-    package mutating func submit(_ snapshot: Terminal.Snapshot, at time: Double) -> Terminal.Snapshot? {
-        var released: Terminal.Snapshot?
-        let id = snapshot.synchronizedOutputID
+    /// Takes the terminal's latest output at `time`, and returns the output to show now, if any.
+    package mutating func submit(_ terminal: Terminal, at time: Double) -> Terminal? {
+        var released: Terminal?
+        let id = terminal.modes.synchronizedOutputID
         if id != group {
             if id == nil {
                 expiry = nil
@@ -35,15 +35,15 @@ package struct SynchronizedOutputGate {
         }
         guard expiry != nil else {
             held = nil
-            return publish(snapshot)
+            return publish(terminal)
         }
-        held = snapshot
+        held = terminal
         return released ?? release(at: time)
     }
 
     /// The held output, once its deadline has passed at `time`. Out of line, so its callers share one copy.
     @inline(never)
-    package mutating func release(at time: Double) -> Terminal.Snapshot? {
+    package mutating func release(at time: Double) -> Terminal? {
         guard let expiry, let held, time >= expiry else { return nil }
         self.expiry = nil
         self.held = nil
@@ -51,7 +51,7 @@ package struct SynchronizedOutputGate {
     }
 
     /// Starts or stops handing over output, and returns what shows when it starts again.
-    package mutating func setActive(_ active: Bool, at time: Double) -> Terminal.Snapshot? {
+    package mutating func setActive(_ active: Bool, at time: Double) -> Terminal? {
         guard self.active != active else { return nil }
         self.active = active
         guard active else { return nil }
@@ -69,12 +69,12 @@ package struct SynchronizedOutputGate {
         ready = nil
     }
 
-    private mutating func publish(_ snapshot: Terminal.Snapshot) -> Terminal.Snapshot? {
+    private mutating func publish(_ terminal: Terminal) -> Terminal? {
         guard active else {
-            ready = snapshot
+            ready = terminal
             return nil
         }
         ready = nil
-        return snapshot
+        return terminal
     }
 }

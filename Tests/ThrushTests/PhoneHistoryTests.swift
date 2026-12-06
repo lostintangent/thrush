@@ -1,5 +1,6 @@
 #if os(iOS)
 import Testing
+import ThrushFixtures
 import ThrushCore
 @testable import Thrush
 import UIKit
@@ -36,7 +37,7 @@ import UIKit
     latest.sendActions(for: .touchUpInside)
     #expect(view.viewport.isAtLatest)
     #expect(latest.isHidden && !view.viewport.isScrolling)
-    #expect(view.snapshot?.rows.last?.text == "Row 7")
+    #expect(view.viewport.shownRows.last?.text == "Row 7")
 }
 
 /// A hardware keyboard's Shift-Page Up and Shift-Page Down page through history, as on Mac, and send nothing.

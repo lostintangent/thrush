@@ -54,7 +54,7 @@ struct DragTiming: Encodable {
         }
     }
 
-    private static func viewport(showing log: Terminal.Snapshot) -> Viewport {
+    private static func viewport(showing log: Terminal) -> Viewport {
         let (width, height) = metrics.canvas(for: grid.size)
         var viewport = Viewport()
         viewport.layout(height: height, metrics: metrics, inset: 0)

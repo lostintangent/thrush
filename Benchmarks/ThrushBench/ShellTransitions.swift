@@ -37,7 +37,7 @@ struct ShellTransitions: Encodable {
 
         for pass in 0...measured {
             var terminal = Terminal(size: grid.size)
-            guard terminal.write(oldOutput).isEmpty, terminal.snapshot().history.count == 992 else {
+            guard terminal.write(oldOutput).isEmpty, terminal.history.count == 992 else {
                 throw BenchmarkError("Previous shell requires 992 history rows and 24 occupied screen rows.")
             }
 
@@ -47,7 +47,7 @@ struct ShellTransitions: Encodable {
             try verifyFreshShell(&terminal, history: retained, prompt: prompt)
 
             guard terminal.write(currentOutput).isEmpty,
-                  terminal.snapshot().history.lazy.map(\.text).elementsEqual(mixedHistory) else {
+                  terminal.history.lazy.map(\.text).elementsEqual(mixedHistory) else {
                 throw BenchmarkError("Expected 992 previous-shell rows followed by eight current-shell rows before replay.")
             }
 
@@ -68,12 +68,11 @@ struct ShellTransitions: Encodable {
 
     private static func verifyFreshShell(_ terminal: inout Terminal, history: ArraySlice<String>,
                                          prompt: Recording.Event) throws {
-        let fresh = terminal.snapshot()
-        guard fresh.history.lazy.map(\.text).elementsEqual(history) else {
+        guard terminal.history.lazy.map(\.text).elementsEqual(history) else {
             throw BenchmarkError("Expected \(history.count) previous-shell rows in their original order.")
         }
-        guard !fresh.isAlternate, fresh.cursorRow == 0, fresh.cursorColumn == 0, fresh.cursorVisible,
-              !fresh.modes.bracketedPaste, fresh.rows.allSatisfy({ $0.text.isEmpty }) else {
+        guard !terminal.isAlternate, terminal.cursorRow == 0, terminal.cursorColumn == 0, terminal.modes.cursorVisible,
+              !terminal.modes.bracketedPaste, terminal.rows.allSatisfy({ $0.text.isEmpty }) else {
             throw BenchmarkError("Shell transition did not restore a fresh screen, cursor and input modes.")
         }
         let reply = terminal.write(prompt.bytes)
@@ -81,9 +80,10 @@ struct ShellTransitions: Encodable {
             throw BenchmarkError("Shell prompt reply: expected \(Checkpoint.printable(prompt.reply)), "
                                  + "got \(Checkpoint.printable(reply))")
         }
-        let drawn = terminal.snapshot()
-        guard drawn.rows[0].text == promptText, drawn.rows.dropFirst().allSatisfy({ $0.text.isEmpty }),
-              drawn.cursorRow == 0, drawn.cursorColumn == promptText.utf8.count, drawn.modes.bracketedPaste, drawn.history.count == history.count else {
+        let drawn = terminal.rows
+        guard drawn[0].text == promptText, drawn.dropFirst().allSatisfy({ $0.text.isEmpty }), terminal.cursorRow == 0,
+              terminal.cursorColumn == promptText.utf8.count, terminal.modes.bracketedPaste,
+              terminal.history.count == history.count else {
             throw BenchmarkError("Recorded shell prompt or its bracketed-paste mode failed after a shell transition.")
         }
     }

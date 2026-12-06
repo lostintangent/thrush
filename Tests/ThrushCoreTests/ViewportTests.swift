@@ -38,7 +38,7 @@ private func selectedText(_ viewport: Viewport) -> String? { viewport.selection.
     for i in 1_100..<1_112 { _ = terminal.write("row \(i)\r\n".utf8) }
     viewport.display(terminal.snapshot())
     #expect(viewport.offset == 17)
-    #expect(viewport.source?.viewport(rowsFromBottom: viewport.offset).rows[0].text == firstLine)
+    #expect(viewport.shown[0].text == firstLine)
     #expect(selectedText(viewport) == selectedLine)
     viewport.scroll(by: viewport.offset)
     #expect(selectedText(viewport) == selectedLine)
@@ -59,11 +59,11 @@ private func selectedText(_ viewport: Viewport) -> String? { viewport.selection.
     #expect(selected == "0128  units/café/界/long-source-path")
     terminal.resize(to: .init(columns: 11, rows: 4))
     viewport.display(terminal.snapshot())
-    #expect(viewport.source?.viewport(rowsFromBottom: viewport.offset).rows[0].text == "0128  units")
+    #expect(viewport.shown[0].text == "0128  units")
     #expect(selectedText(viewport) == selected)
 }
 
-private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -> Terminal.Snapshot {
+private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -> Terminal {
     var terminal = Terminal(size: .init(columns: columns, rows: rows))
     _ = terminal.write(lines.joined(separator: "\r\n").utf8)
     return terminal.snapshot()
@@ -77,7 +77,7 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     #expect(selectedText(reader) == "89ab")
 
     reader.replace(replayScreen(["new", "old", "0123456789abcdef", "after", "tail", "extra", "$"], columns: 4))
-    #expect(reader.source?.viewport(rowsFromBottom: reader.offset).rows.first?.text == "89ab")
+    #expect(reader.shown.first?.text == "89ab")
     #expect(reader.selection == .init(anchorRow: reader.top, anchorColumn: 3, headRow: reader.top, headColumn: 0))
     #expect(selectedText(reader) == "89ab")
 }
@@ -88,12 +88,12 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     reader.scroll(by: -(reader.historyCount - 2))
     reader.selection = reader.source?.line(through: reader.top)
     reader.replace(replayScreen(["first", "elm", "spruce", "birch", "end"]))
-    #expect(reader.source?.viewport(rowsFromBottom: reader.offset).rows.first?.text == "elm")
+    #expect(reader.shown.first?.text == "elm")
     #expect(reader.selection == nil)
 
     reader.replace(replayScreen(["from scratch", "row two", "three", "four", "five"]))
     #expect(reader.offset == reader.historyCount)
-    #expect(reader.source?.viewport(rowsFromBottom: reader.offset).rows.first?.text == "from scratch")
+    #expect(reader.shown.first?.text == "from scratch")
 }
 
 @Test func replacingReplayUsesUniqueNeighborsAndRejectsAmbiguousEndpoints() {
@@ -103,10 +103,10 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     reader.selection = reader.source?.line(through: reader.top)
     reader.replace(replayScreen(["new", "one", "repeat", "two", "tag", "repeat", "end", "live"]))
     #expect(selectedText(reader) == "repeat")
-    #expect(reader.source?.viewport(rowsFromBottom: reader.offset).rows[1].text == "two")
+    #expect(reader.shown[1].text == "two")
 
-    // The retained copy in the new snapshot cannot identify which of two identical
-    // occurrences in the old snapshot a person selected.
+    // The rows the new terminal kept can't identify which of two identical
+    // occurrences in the old one a person selected.
     reader = Viewport()
     reader.display(replayScreen(["a", "repeat", "b", "a", "repeat", "b", "live"]))
     reader.scroll(by: -(reader.historyCount - 1))
@@ -143,7 +143,7 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
 }
 
 @Test func anotherTerminalsURLsAreFoundAfreshAndNumberedPastHeldOnes() throws {
-    func replayed(_ text: String) -> Terminal.Snapshot {
+    func replayed(_ text: String) -> Terminal {
         var original = Terminal(size: .init(columns: 32, rows: 2))
         _ = original.write(text.utf8)
         var resumed = Terminal(size: original.size)
@@ -200,10 +200,10 @@ private extension Viewport {
     }
 
     /// The lines above the inset, from the canvas's top: the rows the view draws at the offset, raised by the lift.
-    var shown: [String] {
+    var canvasLines: [String] {
         guard let source else { return [] }
-        let rows = max(1, (height - inset) / rowHeight), raised = firstRowOnCanvas
-        return source.viewport(rowsFromBottom: offset, below: raised + rows).rows.dropFirst(raised).prefix(rows).map(\.text)
+        let rows = max(1, (height - inset) / rowHeight), first = top + firstRowOnCanvas
+        return (first..<(first + rows)).map { $0 < source.rowCount ? source.row(atAbsoluteIndex: $0).text : "" }
     }
 }
 
@@ -228,11 +228,11 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     #expect(viewport.isAtLatest && viewport.position == 400)
     // History fills the canvas under the keyboard, so the drawing rests 19 rows up and the lift raises them away.
     #expect(viewport.offset == 19 && viewport.lift == keyboard)
-    #expect(viewport.shown == (40..<60).map { "row \($0)" } + ["$ "])
+    #expect(viewport.canvasLines == (40..<60).map { "row \($0)" } + ["$ "])
 
     let page = phone(agent())
     #expect(page.isAtLatest && page.position == 0 && page.lift == 0)
-    #expect(page.shown.first == "turn 0" && page.shown.suffix(3) == ["> ", "footer", "model"])
+    #expect(page.canvasLines.first == "turn 0" && page.canvasLines.suffix(3) == ["> ", "footer", "model"])
 }
 
 @Test func aMovingCursorOrACompletionListAtTheLatestMovesNothing() {
@@ -250,7 +250,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     viewport = phone(terminal)
     _ = terminal.write("\r\ncd\r\nls\u{1b}[2A\u{1b}[3G".utf8)
     viewport.display(terminal.snapshot())
-    #expect(viewport.position == 0 && viewport.shown[10...12] == ["$ ", "cd", "ls"])
+    #expect(viewport.position == 0 && viewport.canvasLines[10...12] == ["$ ", "cd", "ls"])
 }
 
 @Test func aShorterGridsWaitKeepsTheCursorsRowAboveTheKeyboardAndTheAnswerMovesNothing() {
@@ -259,10 +259,10 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
         var terminal = shell(rows: 40, lines: lines)
         var viewport = phone(terminal, inset: 0)
         viewport.cover(keyboard)
-        #expect(viewport.isAtLatest && viewport.shown.first == top && viewport.shown.contains("$ "), "\(lines) lines")
-        let (shown, lift) = (viewport.shown, viewport.lift)
+        #expect(viewport.isAtLatest && viewport.canvasLines.first == top && viewport.canvasLines.contains("$ "), "\(lines) lines")
+        let (shown, lift) = (viewport.canvasLines, viewport.lift)
         viewport.answer(&terminal)
-        #expect(viewport.isAtLatest && viewport.shown == shown, "\(lines) lines")
+        #expect(viewport.isAtLatest && viewport.canvasLines == shown, "\(lines) lines")
         if lines == 60 { #expect(viewport.lift == lift, "A cursor on the bottom row leaves the lift as it was.") }
     }
 }
@@ -280,11 +280,11 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
         _ = terminal.write("\u{1b}[\(row + 1);1H".utf8)
         viewport.display(terminal.snapshot())
         #expect(viewport.position == position && viewport.isAtLatest, "Cursor at row \(row)")
-        #expect(viewport.shown.first == "line \(position / 10)", "Cursor at row \(row)")
+        #expect(viewport.canvasLines.first == "line \(position / 10)", "Cursor at row \(row)")
     }
-    let shown = viewport.shown
+    let shown = viewport.canvasLines
     viewport.answer(&terminal)
-    #expect(viewport.shown == shown && viewport.position == 0 && viewport.lift == 0)
+    #expect(viewport.canvasLines == shown && viewport.position == 0 && viewport.lift == 0)
 }
 
 @Test func aTallerGridsWaitShowsTheHistoryItPullsBackAndTheAnswerMovesNothing() {
@@ -295,10 +295,10 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
         if rowsUp > 0 { _ = terminal.write("\u{1b}[\(rowsUp)A".utf8) }
         var viewport = phone(terminal)
         viewport.cover(0)
-        #expect(viewport.isAtLatest && viewport.lift == lift && viewport.shown.first == top, "\(lines) lines")
-        let shown = viewport.shown
+        #expect(viewport.isAtLatest && viewport.lift == lift && viewport.canvasLines.first == top, "\(lines) lines")
+        let shown = viewport.canvasLines
         viewport.answer(&terminal)
-        #expect(viewport.isAtLatest && viewport.shown == shown, "\(lines) lines")
+        #expect(viewport.isAtLatest && viewport.canvasLines == shown, "\(lines) lines")
     }
 }
 
@@ -310,10 +310,10 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     var viewport = phone(terminal)
     viewport.cover(0)
     #expect(viewport.isAtLatest && viewport.lift == 0)
-    #expect(viewport.shown == (5..<26).map { "page \($0)" } + Array(repeating: "", count: 19))
-    let shown = viewport.shown
+    #expect(viewport.canvasLines == (5..<26).map { "page \($0)" } + Array(repeating: "", count: 19))
+    let shown = viewport.canvasLines
     viewport.answer(&terminal)
-    #expect(viewport.isAtLatest && viewport.position == 0 && viewport.shown == shown)
+    #expect(viewport.isAtLatest && viewport.position == 0 && viewport.canvasLines == shown)
 }
 
 @Test func onMacAWaitShowsTheOldGridFromTheLatestWithoutALift() {
@@ -322,16 +322,16 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     var viewport = Viewport()
     viewport.layout(height: 400, metrics: cells, inset: 0)
     viewport.display(terminal.snapshot())
-    #expect(viewport.isAtLatest && viewport.offset == 19 && viewport.shown.first == "row 21")
-    let shown = viewport.shown
+    #expect(viewport.isAtLatest && viewport.offset == 19 && viewport.canvasLines.first == "row 21")
+    let shown = viewport.canvasLines
     viewport.answer(&terminal)
-    #expect(viewport.offset == 0 && viewport.shown == shown)
+    #expect(viewport.offset == 0 && viewport.canvasLines == shown)
 
     // The window shrinks, and the old grid shows from its top until the answer.
     viewport.layout(height: 210, metrics: cells, inset: 0)
-    #expect(viewport.isAtLatest && viewport.offset == 0 && viewport.lift == 0 && viewport.shown.first == "row 21")
+    #expect(viewport.isAtLatest && viewport.offset == 0 && viewport.lift == 0 && viewport.canvasLines.first == "row 21")
     viewport.answer(&terminal)
-    #expect(viewport.isAtLatest && viewport.shown.first == "row 40")
+    #expect(viewport.isAtLatest && viewport.canvasLines.first == "row 40")
 }
 
 @Test func onMacAShorterGridsWaitKeepsTheScreensTopRowUnderThePointer() {
@@ -356,7 +356,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     _ = terminal.write("\u{1b}[H\u{1b}[2J$ ".utf8)
     viewport.display(terminal.snapshot())
     let screenTop = viewport.historyCount * 10
-    #expect(viewport.position == screenTop && viewport.isAtLatest && viewport.shown.first == "$ ")
+    #expect(viewport.position == screenTop && viewport.isAtLatest && viewport.canvasLines.first == "$ ")
     viewport.scroll(by: 50)
     #expect(viewport.position == screenTop)
     viewport.scroll(by: -50)
@@ -375,7 +375,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     viewport.scroll(to: 150)
     for i in 30..<33 { _ = terminal.write("\r\nrow \(i)".utf8) }
     viewport.display(terminal.snapshot())
-    #expect(viewport.position == 150 && viewport.shown.first == "row 15")
+    #expect(viewport.position == 150 && viewport.canvasLines.first == "row 15")
     viewport.endScroll()
     #expect(viewport.position == 150 && !viewport.isAtLatest)
 
@@ -415,20 +415,20 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     var terminal = shell()
     var viewport = phone(terminal)
     viewport.scroll(by: -50)
-    #expect(viewport.shown.first == "row 35" && !viewport.isAtLatest)
+    #expect(viewport.canvasLines.first == "row 35" && !viewport.isAtLatest)
     viewport.beginHold()
     viewport.layout(height: 200, metrics: cells, inset: 120)
-    #expect(viewport.shown.first == "row 35" && !viewport.isAtLatest)
+    #expect(viewport.canvasLines.first == "row 35" && !viewport.isAtLatest)
     viewport.endHold()
     viewport.layout(height: 400, metrics: cells, inset: keyboard)
-    #expect(viewport.shown.first == "row 35" && !viewport.isAtLatest)
+    #expect(viewport.canvasLines.first == "row 35" && !viewport.isAtLatest)
 
     viewport.scrollToLatest()
     viewport.layout(height: 200, metrics: cells, inset: 120)
-    #expect(viewport.isAtLatest && viewport.shown == (53..<60).map { "row \($0)" } + ["$ "])
-    let shown = viewport.shown
+    #expect(viewport.isAtLatest && viewport.canvasLines == (53..<60).map { "row \($0)" } + ["$ "])
+    let shown = viewport.canvasLines
     viewport.answer(&terminal)
-    #expect(viewport.isAtLatest && viewport.shown == shown)
+    #expect(viewport.isAtLatest && viewport.canvasLines == shown)
 }
 
 @Test func aTurnDrawsTheRowsItsNewCanvasShowsPastTheHeldGridUntilItEnds() {
@@ -480,11 +480,11 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
         viewport.replace(terminal.snapshot(), keepingPreviousShell: true)
         viewport.beginHold()
         viewport.layout(height: 400, metrics: cells, inset: 0)
-        let shown = viewport.shown
+        let shown = viewport.canvasLines
         #expect(viewport.isAtLatest && shown.contains(terminal.snapshot().rows[19].text), "\(name)")
         viewport.answer(&terminal, columns: 30)
         viewport.endHold()
-        #expect(viewport.isAtLatest && viewport.shown == shown, "\(name)")
+        #expect(viewport.isAtLatest && viewport.canvasLines == shown, "\(name)")
     }
 }
 
@@ -496,20 +496,20 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
         var viewport = phone(terminal, inset: before.1, height: before.0)
         viewport.beginHold()
         viewport.layout(height: after.0, metrics: cells, inset: after.1)
-        let shown = viewport.shown
+        let shown = viewport.canvasLines
         #expect(viewport.isAtLatest && shown.last == "$ ", "\(rows) rows")
         viewport.answer(&terminal, columns: 30)
         viewport.endHold()
-        #expect(viewport.isAtLatest && viewport.shown == shown, "\(rows) rows")
+        #expect(viewport.isAtLatest && viewport.canvasLines == shown, "\(rows) rows")
     }
 }
 
 @Test func aKeyboardTallerThanTheCanvasLeavesTheCursorsRowInView() {
     var terminal = shell()
     var viewport = phone(terminal, inset: 500, height: 400)
-    #expect(viewport.isAtLatest && viewport.shown == ["$ "])
+    #expect(viewport.isAtLatest && viewport.canvasLines == ["$ "])
     viewport.answer(&terminal)
-    #expect(terminal.size.rows == 1 && viewport.isAtLatest && viewport.shown == ["$ "])
+    #expect(terminal.size.rows == 1 && viewport.isAtLatest && viewport.canvasLines == ["$ "])
 }
 
 @Test func aPassGoesQuietWhenTheProgramStopsTakingScrollingAndAScrollFromHistoryStaysOnTheView() {
@@ -539,7 +539,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     for row in 0..<18 { _ = terminal.write("\u{1b}[\(row + 1);1Hturn \(row)".utf8) }
     _ = terminal.write("\u{1b}[20;1Hfooter\u{1b}[19;1H> ".utf8)
     viewport.display(terminal.snapshot())
-    #expect(!viewport.isScrolling && viewport.position == 0 && viewport.shown.first == "turn 0")
+    #expect(!viewport.isScrolling && viewport.position == 0 && viewport.canvasLines.first == "turn 0")
     _ = terminal.write("\u{1b}[?1049l".utf8)
     viewport.display(terminal.snapshot())
     #expect(viewport.lift == keyboard && viewport.isAtLatest)
@@ -579,13 +579,13 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     var viewport = Viewport()
     viewport.display(old.snapshot())
     viewport.scroll(by: -2)
-    #expect(viewport.shown.first == "Line 19")
+    #expect(viewport.canvasLines.first == "Line 19")
 
     var next = Terminal(size: .init(columns: 20, rows: 5))
     for i in 0..<24 { _ = next.write("\(i == 19 ? "Changed 19" : "Line \(i)")\r\n".utf8) }
     viewport.display(next.snapshot())
     // The edited line is gone, so the view rests on the nearest line that remains, not history's oldest.
-    #expect(viewport.shown.first == "Line 20")
+    #expect(viewport.canvasLines.first == "Line 20")
 }
 
 // MARK: Pointer
@@ -941,7 +941,7 @@ private extension Viewport {
     #expect(viewport.isAtLatest)
     // A page is the screen's rows less one, so the line at the edge stays in view.
     #expect(viewport.scrollPage(by: -1, offeringToProgram: true).isEmpty)
-    #expect(viewport.shown.first == "row 20")
+    #expect(viewport.canvasLines.first == "row 20")
     viewport.scrollPage(by: 1)
     #expect(viewport.isAtLatest)
 
@@ -964,7 +964,7 @@ private extension Viewport {
     #expect(Viewport.pages(for: .key(.pageUp, modifiers: .shift)) == -1 && Viewport.pages(for: .key(.pageDown, modifiers: .shift)) == 1)
     #expect(Viewport.pages(for: .key(.pageUp, modifiers: [])) == nil)
     viewport.scrollPage(by: -1)
-    #expect(viewport.shown.first == "row 40" && !viewport.isAtLatest)
+    #expect(viewport.canvasLines.first == "row 40" && !viewport.isAtLatest)
     viewport.selection = viewport.source?.line(through: viewport.top)
     viewport.prepareForInput()
     #expect(viewport.isAtLatest && viewport.selection == nil)
@@ -1173,10 +1173,10 @@ private extension Viewport {
     var viewport = phone(terminal)
     _ = terminal.write("ls".utf8)
     var shown = viewport.showIfLiftHolds(terminal.snapshot())
-    #expect(shown && viewport.lift == keyboard && viewport.shown.last == "$ ls")
+    #expect(shown && viewport.lift == keyboard && viewport.canvasLines.last == "$ ls")
     _ = terminal.write("\u{1b}[?1049h".utf8)
     shown = viewport.showIfLiftHolds(terminal.snapshot()) || viewport.showIfLiftHolds(agent().snapshot(), replacing: true)
-    #expect(!shown && viewport.lift == keyboard && viewport.shown.last == "$ ls")
+    #expect(!shown && viewport.lift == keyboard && viewport.canvasLines.last == "$ ls")
     viewport.display(terminal.snapshot())
     #expect(viewport.lift == 0)
 }

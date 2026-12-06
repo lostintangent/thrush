@@ -39,15 +39,15 @@ package struct AccessibleText {
     private let isAlternate: Bool
     private let resets: UInt64
 
-    init(_ source: Terminal.Snapshot?, rows: Range<Int>) {
+    init(_ box: Viewport.Box?, rows: Range<Int>) {
         var units: [UInt16] = [], rowTexts: [Range<Int>] = [], cells: [Range<Int>] = [], lines: [Line] = []
-        let columns = source?.size.columns ?? 0
-        if let source {
+        let columns = box?.terminal.size.columns ?? 0
+        if let box {
             cells.reserveCapacity(rows.count * columns)
             for index in rows {
-                let row = source.row(atAbsoluteIndex: index)
+                let row = box.terminal.row(atAbsoluteIndex: index)
                 let start = units.count
-                let end = source.textEnd(in: index)
+                let end = box.terminal.textEnd(in: index)
                 var column = 0
                 while column < end {
                     let cell = row[column]
@@ -66,16 +66,16 @@ package struct AccessibleText {
                 } else {
                     lines.append(Line(rows: index...index, range: text))
                 }
-                if index + 1 < rows.upperBound, !source.row(atAbsoluteIndex: index + 1).isWrapped {
+                if index + 1 < rows.upperBound, !box.terminal.row(atAbsoluteIndex: index + 1).isWrapped {
                     units.append(UInt16(UInt8(ascii: "\n")))
                 }
             }
         }
-        self.rows = source == nil ? rows.lowerBound..<rows.lowerBound : rows
+        self.rows = box == nil ? rows.lowerBound..<rows.lowerBound : rows
         (self.units, self.rowTexts, self.cells, self.lines, self.columns) = (units, rowTexts, cells, lines, columns)
-        evictedRows = source?.history.evictedRows ?? 0
-        isAlternate = source?.isAlternate ?? false
-        resets = source?.resets ?? 0
+        evictedRows = box?.terminal.history.evictedRows ?? 0
+        isAlternate = box?.terminal.isAlternate ?? false
+        resets = box?.terminal.resets ?? 0
     }
 
     /// The length of the text.
@@ -159,7 +159,7 @@ package struct AccessibleText {
 
 extension Viewport {
     /// The rows on the canvas as a screen reader reads them.
-    package func accessibleText() -> AccessibleText { AccessibleText(source, rows: rowsOnCanvas) }
+    package func accessibleText() -> AccessibleText { AccessibleText(box, rows: rowsOnCanvas) }
 
     /// The first line on the canvas with text, as VoiceOver reads its lines, which a page announces.
     package func firstLineOnCanvas() -> String? {

@@ -3,6 +3,7 @@ import AppKit
 import SwiftUI
 import Synchronization
 import Testing
+import ThrushFixtures
 @testable import Thrush
 
 @MainActor private struct SessionTestView: View {
@@ -53,7 +54,7 @@ import Testing
     defer { window.close() }
 
     await transport.emit("first\r\n")
-    try await waitFor("the first native grid") { metalView(in: hostingView)?.snapshot?.rows.first?.text == "first" }
+    try await waitFor("the first native grid") { metalView(in: hostingView)?.viewport.shownRows.first?.text == "first" }
     let firstView = try #require(metalView(in: hostingView))
     let measured = try #require(firstView.gridSize)
     #expect(measured.columns > 1 && measured.rows > 1)
@@ -69,7 +70,8 @@ import Testing
     hostingView.rootView = SessionTestView(session: session, shown: true)
     hostingView.layoutSubtreeIfNeeded()
     try await waitFor("the new native grid") {
-        guard let view = metalView(in: hostingView), view !== firstView, let rows = view.snapshot?.rows else { return false }
+        guard let view = metalView(in: hostingView), view !== firstView else { return false }
+        let rows = view.viewport.shownRows
         return rows.prefix(2).map(\.text) == ["first", "second"]
     }
     #expect(opens.withLock { $0 } == [measured])
@@ -109,7 +111,7 @@ import Testing
     opening.continuation.yield()
     usleep(400_000)
     let view = try #require(metalView(in: hostingView))
-    try await waitFor("the fresh shell") { view.snapshot != nil }
+    try await waitFor("the fresh shell") { view.viewport.source != nil }
     try await Task.sleep(for: .milliseconds(100))
     #expect(view.cursorSpinnerFrameInWindow == nil)
     #expect(!view.subviews.contains { $0 is CursorSpinner })
@@ -123,7 +125,7 @@ import Testing
     let (hostingView, window) = mount(SessionTestView(session: session, shown: true))
     defer { window.close() }
     await transport.emit("first")
-    try await waitFor("the first native grid") { metalView(in: hostingView)?.snapshot?.rows.first?.text == "first" }
+    try await waitFor("the first native grid") { metalView(in: hostingView)?.viewport.shownRows.first?.text == "first" }
     let view = try #require(metalView(in: hostingView))
     let first = try #require(view.gridSize)
 
@@ -137,7 +139,7 @@ import Testing
 
     try await waitFor("the settled grid") { await transport.resizes.last == settled }
     #expect(await transport.resizes == [settled])
-    try await waitFor("the settled grid on screen") { view.snapshot?.size == settled }
+    try await waitFor("the settled grid on screen") { view.viewport.source?.size == settled }
     await session.close()
 }
 

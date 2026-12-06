@@ -3,7 +3,7 @@ import Testing
 
 private let csi = "\u{1b}["
 
-@Test func rowEditsMoveCompleteStyledCellsAndPreserveEarlierSnapshots() {
+@Test func rowEditsMoveCompleteStyledCellsAndPreserveEarlierCopies() {
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
     _ = terminal.write(("A" + csi + "1;31;44m界\u{301}BC" + csi + "0mDE").utf8)
     let original = terminal.snapshot()

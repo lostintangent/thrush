@@ -60,7 +60,7 @@ struct Integration {
         let id = "thrush + session/1 & 100%"
         let session = await SessionActor(size: size, makeSocket: terminalSocket(at: endpoint, id: id))
         try await expectEqual(session.nextEvent(), .ready(resumed: false), "The first event")
-        var last: Terminal.Snapshot?
+        var last: Terminal?
         for event in fixture.events {
             if let input = event.semanticInput {
                 try await session.send(input)

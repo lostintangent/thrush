@@ -71,7 +71,7 @@ extension TerminalMetalView {
 
     package override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         switch action {
-        case #selector(find(_:)), #selector(findNext(_:)), #selector(findPrevious(_:)): snapshot != nil
+        case #selector(find(_:)), #selector(findNext(_:)), #selector(findPrevious(_:)): viewport.source != nil
         case #selector(useSelectionForFind(_:)): findableSelection != nil
         default: super.canPerformAction(action, withSender: sender)
         }

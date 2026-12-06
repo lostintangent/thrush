@@ -67,7 +67,7 @@ final class PhoneAccessibleText {
             element.accessibilityValue = spoken
             element.accessibilityTraits = [.staticText, .selected]
             if let selection = metalView.selection {
-                let endpoint = max(0, min(metalView.snapshot.map { $0.rows.count - 1 } ?? 0, selection.headRow))
+                let endpoint = max(0, min(metalView.viewport.shownCount - 1, selection.headRow))
                 element.accessibilityFrameInContainerSpace = view.convert(metalView.cellRect(row: endpoint, column: selection.headColumn),
                                                                           from: metalView)
             }

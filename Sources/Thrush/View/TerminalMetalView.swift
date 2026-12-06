@@ -2,7 +2,7 @@ import Accessibility
 import MetalKit
 import ThrushCore
 
-/// The Metal view inside a terminal view. It takes the terminal's snapshots and draws them at the viewport's
+/// The Metal view inside a terminal view. It takes copies of the terminal and draws them at the viewport's
 /// position. Its input, links and waiting spinner extend it in `TerminalMetalView+Interaction.swift`,
 /// `TerminalMetalView+Links.swift` and `CursorSpinner.swift`.
 @MainActor
@@ -347,9 +347,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// A pointer engages a link with ⌘ held, so links show nothing at rest.
     private static let marksLinks = false
     #endif
-    /// The rows the drawing shows. Drawing and hit testing both take them with the viewport's part, so the cells
-    /// under a touch are the ones drawn there.
-    package var snapshot: Terminal.Snapshot? { viewport.shown }
     /// The link whose text is under `point`. Unlike ``cell(at:)``, the point must be inside a cell of
     /// the link, so the space beside a link and the margins around the grid aren't part of it.
     func link(at point: CGPoint) -> (number: UInt32, link: Terminal.Link)? { viewport.link(at: pixel(point)) }
@@ -447,7 +444,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         updateViewport { $0.scroll(by: ($0.historyCount - rows) * $0.rowHeight - $0.position) }
     }
 
-    // MARK: - Taking snapshots
+    // MARK: - Taking the terminal
 
     /// Follows the colors the displayed program set over the theme.
     private func showProgramColors() {
@@ -463,12 +460,11 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private var finalFrameWaiter: CheckedContinuation<Void, Never>?
 
     /// Displays the latest state of the terminal, preserving the viewport's selection and scroll position when possible.
-    func display(_ terminal: Terminal) { display(terminal.snapshot()) }
-
-    func display(_ next: Terminal.Snapshot) { show(synchronizedOutput.submit(next, at: CACurrentMediaTime())) }
+    /// A session hands it the copy `Terminal.snapshot()` makes, so the view holds none of what only writing needs.
+    func display(_ next: Terminal) { show(synchronizedOutput.submit(next, at: CACurrentMediaTime())) }
 
     /// Shows what synchronized output released, and has the pacer wake at the deadline of what it holds.
-    private func show(_ released: Terminal.Snapshot?) {
+    private func show(_ released: Terminal?) {
         framePacer.deadline = synchronizedOutput.deadline
         if let released { accept(released) }
     }
@@ -481,23 +477,23 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         framePacer.deadline = nil
     }
 
-    private func accept(_ next: Terminal.Snapshot, holdsForLift: Bool = true) {
+    private func accept(_ next: Terminal, holdsForLift: Bool = true) {
         #if os(iOS)
-        if waitingFrame == nil, let last = snapshot, last.generation == next.generation { return }
+        if waitingFrame == nil, viewport.source?.generation == next.generation { return }
         #else
-        if let last = snapshot, last.generation == next.generation { return }
+        if viewport.source?.generation == next.generation { return }
         #endif
         guard applyToViewport(next, holdsForLift: holdsForLift) else { return }
         updateDisplayedFrame()
     }
 
     /// Install a replay, retained screen, or new shell without disturbing its native responder.
-    func replaceDisplayedSnapshot(_ next: Terminal.Snapshot, keepingPreviousShell: Bool = false) {
+    func replaceDisplayedTerminal(_ next: Terminal, keepingPreviousShell: Bool = false) {
         forgetSynchronizedOutput()
         replace(next, keepingPreviousShell: keepingPreviousShell)
     }
 
-    private func replace(_ next: Terminal.Snapshot, keepingPreviousShell: Bool, holdsForLift: Bool = true) {
+    private func replace(_ next: Terminal, keepingPreviousShell: Bool, holdsForLift: Bool = true) {
         guard applyToViewport(next, replaces: true, keepingPreviousShell: keepingPreviousShell,
                               holdsForLift: holdsForLift) else { return }
         #if os(macOS)
@@ -507,11 +503,11 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     }
 
     /// Applies `next` to `viewport`, or holds it until the turn or lift animation ends.
-    private func applyToViewport(_ next: Terminal.Snapshot, replaces: Bool = false, keepingPreviousShell: Bool = false,
+    private func applyToViewport(_ next: Terminal, replaces: Bool = false, keepingPreviousShell: Bool = false,
                                  holdsForLift: Bool = true) -> Bool {
         #if os(iOS)
         if holdsGridGeometry {
-            if waitingFrame != nil || next.size != snapshot?.size {
+            if waitingFrame != nil || next.size != viewport.source?.size {
                 holdFrame(next, replaces: replaces, keepingPreviousShell: keepingPreviousShell)
                 if next.size == heldGrid {
                     heldGrid = nil
@@ -556,7 +552,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     /// Flush synchronized output and publish the final drawable before dismissing input.
     /// Simulator provides the GPU completion callback in place of a drawable presentation handler.
-    func presentFinal(_ next: Terminal.Snapshot) async {
+    func presentFinal(_ next: Terminal) async {
         forgetSynchronizedOutput()
         accept(next, holdsForLift: false)
         guard isInOpenWindow, device != nil else { return }
@@ -636,7 +632,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// A frame the held picture can't show waits for the turn or lift animation to end, and a later frame takes
     /// its place. It remembers whether a frame it took the place of replaced the screen, as a replay does.
     private struct WaitingFrame {
-        var screen: Terminal.Snapshot
+        var screen: Terminal
         var replaces: Bool
         var keepingPreviousShell: Bool
     }
@@ -647,11 +643,13 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// waits for a frame at that grid. It doesn't once the newest frame, waiting or shown, is at it, as when a turn
     /// and its reverse coalesce into no resize at all.
     func publishHeldGrid(for viewport: CGSize) -> Bool {
-        guard holdsGridGeometry, let metrics, snapshot != nil, viewport.width > 0, viewport.height > 0 else { return false }
+        guard holdsGridGeometry, let metrics, self.viewport.source != nil, viewport.width > 0, viewport.height > 0 else {
+            return false
+        }
         let next = metrics.size(in: viewport, inset: canvasLayout?.inset ?? 0)
         publishGrid(next)
         // Measured after publishing, so a frame that answers at once counts.
-        heldGrid = (waitingFrame?.screen ?? snapshot)?.size != next ? next : nil
+        heldGrid = (waitingFrame?.screen ?? self.viewport.source)?.size != next ? next : nil
         return heldGrid != nil
     }
 
@@ -665,7 +663,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         return layer.animationKeys()?.contains(where: { $0.hasPrefix("transform") }) == true
     }
 
-    private func holdFrame(_ next: Terminal.Snapshot, replaces: Bool, keepingPreviousShell: Bool) {
+    private func holdFrame(_ next: Terminal, replaces: Bool, keepingPreviousShell: Bool) {
         let earlier = waitingFrame
         waitingFrame = WaitingFrame(screen: next, replaces: replaces || earlier?.replaces == true,
                                     keepingPreviousShell: keepingPreviousShell || earlier?.keepingPreviousShell == true)
@@ -949,7 +947,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                 if frame.gpuCompleted { finishFinalFrame() } else { invalidateFrame() }
             }
             let timing = presented == nil && onFrameCompleted == nil ? nil : FrameTiming(
-                .init(generation: snapshot?.generation ?? 0, submittedAt: submitted),
+                .init(generation: viewport.source?.generation ?? 0, submittedAt: submitted),
                 drawable: drawable, completed: onFrameCompleted, presented: presented)
             buffer.addCompletedHandler { [weak self] command in
                 let completed = command.status == .completed
@@ -978,7 +976,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             #endif
             if let onFrameSubmitted {
                 // The screen's cells, below the rows the drawing shows above them.
-                let (size, top) = (snapshot?.size, viewport.offset)
+                let (size, top) = (viewport.source?.size, viewport.offset)
                 let grid = CGRect(x: CGFloat(metrics.x(0)), y: CGFloat(metrics.y(top) - Float(viewport.part)),
                                   width: CGFloat(metrics.x(size?.columns ?? 0) - metrics.x(0)),
                                   height: CGFloat(metrics.y(top + (size?.rows ?? 0)) - metrics.y(top)))

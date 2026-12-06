@@ -338,7 +338,7 @@ package actor SessionActor {
     }
 
     package func text(inRow row: Int) -> String { terminal.text(inRow: row) }
-    package func snapshot() -> Terminal.Snapshot { terminal.snapshot() }
+    package func snapshot() -> Terminal { terminal.snapshot() }
 
     /// Applies the app's theme. Its background decides whether the theme is dark or light, whatever
     /// colors the program set, and a program that set mode 2031 hears each change.

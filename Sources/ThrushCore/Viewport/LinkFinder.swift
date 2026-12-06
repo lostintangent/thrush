@@ -44,9 +44,9 @@ package struct LinkFinder {
 
     /// The URLs in the `count` rows from `top` in `transcript`, where row zero is the oldest in history.
     /// A URL that starts above the viewport or ends below it is read whole, as far as a URI can run.
-    package mutating func find(in transcript: Terminal.Snapshot, top: Int, count: Int) -> [Found] {
+    package mutating func find(in transcript: Terminal, top: Int, count: Int) -> [Found] {
         let columns = transcript.size.columns
-        let bottom = min(transcript.history.count + transcript.rows.count, top + count)
+        let bottom = min(transcript.rowCount, top + count)
         let reach = Terminal.Links.uriLimit / max(1, columns) + 1
         var start = top
         while start > max(0, top - reach), transcript.row(atAbsoluteIndex: start).isWrapped { start -= 1 }
@@ -54,7 +54,7 @@ package struct LinkFinder {
         var read: [[UInt64]: [Found]] = [:]
         while start < bottom {
             var rows = [transcript.row(atAbsoluteIndex: start)]
-            while start + rows.count < min(transcript.history.count + transcript.rows.count, bottom + reach) {
+            while start + rows.count < min(transcript.rowCount, bottom + reach) {
                 let row = transcript.row(atAbsoluteIndex: start + rows.count)
                 guard row.isWrapped else { break }
                 rows.append(row)
@@ -76,7 +76,7 @@ package struct LinkFinder {
     }
 
     /// Reads `rows`, which start at row `first` of `transcript`.
-    private mutating func scan(_ rows: [Terminal.Row], from first: Int, in transcript: Terminal.Snapshot) -> [Found] {
+    private mutating func scan(_ rows: [Terminal.Row], from first: Int, in transcript: Terminal) -> [Found] {
         let columns = transcript.size.columns
         // Each cell's first scalar and its place. A blank cell reads as a space, and a wide cell's second
         // column is skipped.

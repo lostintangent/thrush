@@ -20,7 +20,7 @@ struct ReplayTiming: Encodable {
         let output = linkedOutput()
         let links = try [BenchmarkGrid.desktop, .portrait].map { grid in
             var terminal = Terminal(size: grid.size)
-            guard terminal.write(output).isEmpty, terminal.snapshot().history.count == 1_000 else {
+            guard terminal.write(output).isEmpty, terminal.history.count == 1_000 else {
                 throw BenchmarkError("The links screen at \(grid) must fill 1000 history rows without a reply.")
             }
             return try measure(terminal, screen: "links")
@@ -53,7 +53,7 @@ struct ReplayTiming: Encodable {
             if let before, let after = instructionsRetired() { fewest = min(fewest, after - before) }
             guard bytes == replay else { throw BenchmarkError("The \(screen) replay at \(grid) changed between passes.") }
         }
-        return ReplayTiming(screen: screen, grid: grid, historyRows: terminal.snapshot().history.count,
+        return ReplayTiming(screen: screen, grid: grid, historyRows: terminal.history.count,
                             replayBytes: replay.count, measuredPasses: measured, timing: Timing(times),
                             instructions: fewest == .max ? nil : fewest)
     }
@@ -67,7 +67,7 @@ struct ReplayTiming: Encodable {
             if let resize = event.resize { terminal.resize(to: .init(columns: resize.columns, rows: resize.rows)) }
             _ = terminal.write(event.bytes)
         }
-        guard let last = fixture.events.last, last.checkpoint != nil, terminal.snapshot().history.count > 0 else {
+        guard let last = fixture.events.last, last.checkpoint != nil, terminal.history.count > 0 else {
             throw BenchmarkError("\(fixture.name) must end on a checkpoint with history.")
         }
         try last.verify(terminal)

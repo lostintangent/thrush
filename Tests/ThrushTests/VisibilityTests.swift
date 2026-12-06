@@ -4,6 +4,7 @@ import Foundation
 import SwiftUI
 import Synchronization
 import Testing
+import ThrushFixtures
 import ThrushCore
 @testable import Thrush
 
@@ -120,16 +121,16 @@ import ThrushCore
     var terminal = Terminal(size: .init(columns: 40, rows: 10))
     _ = terminal.write("Build running\r\n".utf8)
     view.display(terminal)
-    let initial = try #require(view.snapshot?.generation)
+    let initial = try #require(view.viewport.source?.generation)
     let submissions = view.submissionCount
     view.setDrawingVisible(false)
     for line in 1...60 {
         _ = terminal.write("Completed step \(line)\r\n".utf8)
         view.display(terminal)
     }
-    #expect(view.snapshot?.generation == initial)
+    #expect(view.viewport.source?.generation == initial)
     #expect(view.submissionCount == submissions)
     view.setDrawingVisible(true)
-    #expect(view.snapshot?.generation == terminal.snapshot().generation)
-    #expect(view.snapshot?.rows.contains { $0.text == "Completed step 60" } == true)
+    #expect(view.viewport.source?.generation == terminal.generation)
+    #expect(view.viewport.shownRows.contains { $0.text == "Completed step 60" })
 }

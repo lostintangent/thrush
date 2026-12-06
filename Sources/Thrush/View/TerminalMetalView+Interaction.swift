@@ -183,8 +183,8 @@ extension TerminalMetalView {
     }
 
     var cursorRect: CGRect {
-        guard let snapshot, snapshot.rows.indices.contains(snapshot.cursorRow) else { return .zero }
-        return cellRect(row: snapshot.cursorRow, column: min(snapshot.size.columns - 1, snapshot.cursorColumn))
+        guard let cursor = viewport.cursor else { return .zero }
+        return cellRect(row: cursor.row, column: cursor.column)
     }
 
     func cellFrameInWindow(row: Int, column: Int) -> CGRect? {

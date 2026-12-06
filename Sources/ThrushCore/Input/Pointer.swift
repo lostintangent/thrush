@@ -57,13 +57,11 @@ extension Terminal.Input {
     }
 }
 
-extension Terminal.Snapshot {
+extension Terminal {
     /// Scrolling goes to the program when it reports the mouse, or when it draws the
     /// alternate screen, which keeps no history to scroll.
     package var programTakesScrolling: Bool { modes.mouseTracking != .off || isAlternate }
-}
 
-extension Terminal {
     func encodePointer(_ event: Input.Pointer) -> [UInt8] {
         if modes.mouseTracking == .off {
             // On the alternate screen, each wheel press, one per row of travel, becomes Up or Down without

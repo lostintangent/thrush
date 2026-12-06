@@ -132,39 +132,31 @@ package struct Checkpoint: Codable, Equatable, Sendable {
 
 extension Checkpoint {
     package init(_ terminal: Terminal, name: String, includesHistory: Bool, replies: [UInt8]? = nil) {
-        let snapshot = terminal.snapshot()
-        var normal: Terminal.Snapshot?
-        if snapshot.isAlternate && includesHistory {
+        var normal: Terminal?
+        if terminal.isAlternate && includesHistory {
             // Leaving the alternate screen on a copy reveals the normal screen as the user returns to it.
             var copy = terminal
             _ = copy.write(Array("\u{1b}[?1049l".utf8))
-            normal = copy.snapshot()
+            normal = copy
         }
-        self.init(snapshot, name: name, includesHistory: includesHistory, title: terminal.title, normal: normal)
-        self.replies = replies.map { String(String.UnicodeScalarView($0.map(Unicode.Scalar.init))) }
-    }
-
-    /// What a snapshot shows. It holds neither the title nor the normal screen behind the alternate one,
-    /// so a terminal supplies those.
-    package init(_ snapshot: Terminal.Snapshot, name: String, includesHistory: Bool, title: String = "",
-                 normal: Terminal.Snapshot? = nil) {
-        let modes = snapshot.modes
+        let modes = terminal.modes
         self.name = name
-        size = [snapshot.size.columns, snapshot.size.rows]
-        cursor = Cursor(row: snapshot.cursorRow, column: snapshot.cursorColumn, visible: snapshot.cursorVisible,
+        size = [terminal.size.columns, terminal.size.rows]
+        cursor = Cursor(row: terminal.cursorRow, column: terminal.cursorColumn, visible: modes.cursorVisible,
                         shape: modes.cursorShape.rawValue, blink: modes.cursorBlinkOverride ?? modes.cursorBlink)
-        buffer = snapshot.isAlternate ? "alternate" : "normal"
+        buffer = terminal.isAlternate ? "alternate" : "normal"
         self.modes = Modes(
             applicationCursorKeys: modes.applicationCursorKeys, applicationKeypad: modes.applicationKeypad,
             bracketedPaste: modes.bracketedPaste, insert: modes.insert, origin: modes.origin,
             wraparound: modes.wraparound, cursorBlink: modes.cursorBlink, sendFocus: modes.sendFocus,
             synchronizedOutput: modes.synchronizedOutput,
             mouseTracking: "\(modes.mouseTracking)", mouseEncoding: modes.mouseSGR ? "sgr" : "default")
-        self.title = title
+        title = terminal.title
         var styles = Styles()
-        active = Screen(snapshot, includesHistory: includesHistory, styles: &styles)
+        active = Screen(terminal, includesHistory: includesHistory, styles: &styles)
         self.normal = normal.map { Screen($0, includesHistory: true, styles: &styles) }
         links = styles.links.isEmpty ? nil : styles.links
+        self.replies = replies.map { String(String.UnicodeScalarView($0.map(Unicode.Scalar.init))) }
     }
 
     /// Names styles as checkpoints write them. Links are numbered in the order they first appear, so
@@ -176,19 +168,19 @@ extension Checkpoint {
         private var numbers: [UInt32: Int] = [:]
         private(set) var links: [String] = []
 
-        mutating func name(of style: Terminal.Style, in snapshot: Terminal.Snapshot) -> String {
+        mutating func name(of style: Terminal.Style, in terminal: Terminal) -> String {
             if style == last.style { return last.name }
             if let name = names[style] {
                 last = (style, name)
             } else {
-                last = (style, Checkpoint.style(style, link: number(of: style, in: snapshot)))
+                last = (style, Checkpoint.style(style, link: number(of: style, in: terminal)))
                 names[style] = last.name
             }
             return last.name
         }
 
-        private mutating func number(of style: Terminal.Style, in snapshot: Terminal.Snapshot) -> Int? {
-            guard let link = snapshot.link(for: style) else { return nil }
+        private mutating func number(of style: Terminal.Style, in terminal: Terminal) -> Int? {
+            guard let link = terminal.link(for: style) else { return nil }
             if let number = numbers[style.link] { return number }
             links.append("\(link.id ?? "");\(link.uri)")
             numbers[style.link] = links.count
@@ -198,18 +190,18 @@ extension Checkpoint {
 }
 
 extension Checkpoint.Screen {
-    init(_ snapshot: Terminal.Snapshot, includesHistory: Bool, styles: inout Checkpoint.Styles) {
-        history = includesHistory ? snapshot.history.map { Checkpoint.Line($0, in: snapshot, styles: &styles) } : nil
-        visible = snapshot.rows.map { Checkpoint.Line($0, in: snapshot, styles: &styles) }
+    init(_ terminal: Terminal, includesHistory: Bool, styles: inout Checkpoint.Styles) {
+        history = includesHistory ? terminal.history.map { Checkpoint.Line($0, in: terminal, styles: &styles) } : nil
+        visible = terminal.rows.map { Checkpoint.Line($0, in: terminal, styles: &styles) }
     }
 }
 
 extension Checkpoint.Line {
-    init(_ row: Terminal.Row, in snapshot: Terminal.Snapshot, styles: inout Checkpoint.Styles) {
+    init(_ row: Terminal.Row, in terminal: Terminal, styles: inout Checkpoint.Styles) {
         wrapped = row.isWrapped
-        cells = (0..<snapshot.size.columns).map { column in
+        cells = (0..<terminal.size.columns).map { column in
             let cell = row[column]
-            return Checkpoint.Cell(text: cell.text, width: cell.width, style: styles.name(of: cell.style, in: snapshot))
+            return Checkpoint.Cell(text: cell.text, width: cell.width, style: styles.name(of: cell.style, in: terminal))
         }
         while cells.last == .blank { cells.removeLast() }
     }

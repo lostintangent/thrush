@@ -60,9 +60,8 @@ struct WorkloadRun: Encodable {
             let made = allocations.map { $0() - allocated! }
             measured.append(Pass(wall: wall, allocations: made))
         }
-        let snapshot = terminal.snapshot()
-        let state = State(cursor: [snapshot.cursorRow, snapshot.cursorColumn], history: snapshot.history.count,
-                          alternate: snapshot.isAlternate, rows: snapshot.rows.map(\.text))
+        let state = State(cursor: [terminal.cursorRow, terminal.cursorColumn], history: terminal.history.count,
+                          alternate: terminal.isAlternate, rows: terminal.rows.map(\.text))
         let replay = SHA256.hash(data: Data(terminal.replay())).map { String(format: "%02x", $0) }.joined()
         let json = try JSONEncoder().encode(WorkloadRun(passes: measured, state: state, replay: replay))
         FileHandle.standardOutput.write(json + Data([0x0A]))

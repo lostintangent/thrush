@@ -58,7 +58,7 @@ extension Terminal {
         static let countLimit = 65_536
         static let textLimit = 4 << 20
 
-        // Number `n` is `entries[n - 1]`, and `nil` marks a free number. A snapshot holds only these,
+        // Number `n` is `entries[n - 1]`, and `nil` marks a free number. A reader's copy holds only these,
         // so opening a link after a frame copies them and none of the bookkeeping below.
         private(set) var entries: [Link?] = []
         private var free: [UInt32] = []
@@ -72,6 +72,13 @@ extension Terminal {
 
         subscript(number: UInt32) -> Link? {
             number == 0 || number > entries.count ? nil : entries[Int(number) - 1]
+        }
+
+        /// The same links without the bookkeeping that numbers new ones, for a copy that only reads them.
+        var linksOnly: Links {
+            var table = Links()
+            table.entries = entries
+            return table
         }
 
         /// Whether the table should free the numbers no style holds before it adds `link`.

@@ -3,6 +3,7 @@ import Foundation
 import Network
 import SwiftUI
 import Testing
+import ThrushFixtures
 import UIKit
 @testable import Thrush
 
@@ -57,7 +58,7 @@ import UIKit
     #expect(peer.closes == 0)
     let prompt = "foreground shell"
     try peer.send(prompt, opcode: .binary)
-    try await waitFor("the live shell's first row") { metalView.snapshot?.rows.first?.text == prompt }
+    try await waitFor("the live shell's first row") { metalView.viewport.shownRows.first?.text == prompt }
 
     // Control Center briefly deactivates the scene and then dismisses, without
     // entering background. The mounted view pauses Metal and retains its live PTY.
@@ -86,11 +87,11 @@ import UIKit
     deliver(UIScene.willEnterForegroundNotification)
     deliver(UIScene.didActivateNotification)
     try await waitFor("the resumed foreground socket") { await session.actor.status == .resuming && peer.opens == 2 }
-    #expect(metalView.snapshot?.rows.first?.text == prompt)
+    #expect(metalView.viewport.shownRows.first?.text == prompt)
     let output = "while hidden"
     try peer.send("\(prompt)\r\n\(output)", opcode: .binary)
     try await waitFor("the foreground replay") {
-        await session.actor.status == .connected && metalView.snapshot?.rows.dropFirst().first?.text == output
+        await session.actor.status == .connected && metalView.viewport.shownRows.dropFirst().first?.text == output
     }
     #expect(session.status != .closed && peer.opens == 2 && peer.closes == 1)
 }

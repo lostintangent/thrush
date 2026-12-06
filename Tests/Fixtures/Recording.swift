@@ -170,14 +170,6 @@ package struct Recording: Sendable {
             try check(Checkpoint(terminal, name: name, includesHistory: true), against: checkpoint)
         }
 
-        package func verify(_ snapshot: Terminal.Snapshot) throws {
-            guard var expected = checkpoint else { return }
-            // A snapshot holds neither the title nor the normal screen behind the alternate one.
-            expected.title = ""
-            expected.normal = nil
-            try check(Checkpoint(snapshot, name: name, includesHistory: true), against: expected)
-        }
-
         private func check(_ actual: Checkpoint, against expected: Checkpoint) throws {
             let differences = actual.differences(from: expected)
             guard differences.isEmpty else {

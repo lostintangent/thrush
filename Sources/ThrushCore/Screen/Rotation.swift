@@ -10,7 +10,7 @@ extension Array {
     /// slots the slide left behind. Each typed move hands its elements to the destination and leaves the
     /// source uninitialized, so every element keeps its one owner and nothing is retained or released.
     /// Nothing between the moves can throw or read the array, and taking the buffer first copies it when
-    /// a snapshot shares it.
+    /// a reader's copy shares it.
     mutating func rotate(_ range: Range<Int>, by offset: Int) {
         precondition(range.lowerBound >= 0 && range.upperBound <= self.count, "Rotation out of bounds")
         let count = range.count

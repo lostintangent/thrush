@@ -1,7 +1,7 @@
 // Reflows soft-wrapped lines on the normal screen when the column count changes.
 // The alternate screen keeps fixed row positions so an application can redraw its layout.
 
-extension Terminal.Snapshot {
+extension Terminal {
     /// How many rows a grid `rows` tall moves from the screen into history, or back out when it's negative. The
     /// core's resize moves its rows by it, so a view that puts the old grid's rows where the new grid will show
     /// them moves nothing when the resized screen arrives. Columns that change too reflow the rows afterward.

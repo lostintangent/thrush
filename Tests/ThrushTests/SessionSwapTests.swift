@@ -1,5 +1,6 @@
 import SwiftUI
 import Testing
+import ThrushFixtures
 @testable import Thrush
 
 #if os(macOS)
@@ -63,7 +64,7 @@ import Testing
     let size = try #require(view.gridSize)
     await first.emit("history in A\r\nfirst shell" + String(repeating: "\r\n", count: size.rows - 1))
     try await waitFor("The first shell displayed.") {
-        view.snapshot?.rows.first?.text == "first shell" && view.viewport.historyCount == 1
+        view.viewport.shownRows.first?.text == "first shell" && view.viewport.historyCount == 1
     }
     #if os(macOS)
     let input = try #require(view.subviews.compactMap { $0 as? MacTerminalInput }.first)
@@ -79,7 +80,7 @@ import Testing
     selected.session = b
     await second.emit("second shell")
     try await waitFor("The same native view displayed the second shell.") {
-        view.snapshot?.rows.first?.text == "second shell"
+        view.viewport.shownRows.first?.text == "second shell"
     }
     #expect(mountedCanvas(in: root) === canvas && canvas.metalView === view)
     #expect(view.selectedText == nil && view.viewport.historyCount == 0)
@@ -89,7 +90,7 @@ import Testing
     type("b")
     try await waitFor("Input reached the second shell.") { await second.writes == [Data("b".utf8)] }
     #expect(await first.writes == [Data("a".utf8)])
-    #expect(view.snapshot?.rows.first?.text == "second shell")
+    #expect(view.viewport.shownRows.first?.text == "second shell")
     await a.close()
     await b.close()
 }

@@ -182,7 +182,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         metalView.findNavigator.update()
         layoutLatest()
         reading.invalidate()
-        if let page = pageSentToProgram, metalView.snapshot?.generation != page.generation {
+        if let page = pageSentToProgram, metalView.viewport.source?.generation != page.generation {
             pageSentToProgram = nil
             if CACurrentMediaTime() < page.deadline { readPage(metalView.viewport.firstLineOnCanvas()) }
         }
@@ -737,7 +737,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         }
         if !steps.isEmpty {
             for step in steps { metalView.onInput?(.pointer(step)) }
-            pageSentToProgram = (metalView.snapshot?.generation ?? 0, CACurrentMediaTime() + 2)
+            pageSentToProgram = (metalView.viewport.source?.generation ?? 0, CACurrentMediaTime() + 2)
             return true
         }
         guard metalView.viewport.position != before else { return false }

@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import Testing
+import ThrushFixtures
 import ThrushCore
 @testable import Thrush
 
@@ -189,12 +190,12 @@ private struct MacInputFixture {
     _ = terminal.write((1...10).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
     host.view.display(terminal)
     try host.key(116, characters: "\u{F72C}", flags: .shift)
-    #expect(host.view.snapshot?.rows.first?.text == "Line 4")
+    #expect(host.view.viewport.shownRows.first?.text == "Line 4")
     let latest = try #require(host.input.subviews.compactMap { $0 as? MacLatestControl }.first)
     latest.performClick(nil)
     waitUntil { !host.view.viewport.isScrolling }
     #expect(host.view.viewport.isAtLatest && latest.isHidden)
-    #expect(host.view.snapshot?.rows.first?.text == "Line 7")
+    #expect(host.view.viewport.shownRows.first?.text == "Line 7")
 }
 
 /// Wheels and trackpads scroll a program that takes scrolling, and Shift keeps them local.

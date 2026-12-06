@@ -63,7 +63,7 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
     let fresh = terminal.snapshot()
     #expect(fresh.palette == palette && terminal.cursorColor == cursor && terminal.isFocused)
     #expect(fresh.modes == Terminal(size: size).modes)
-    #expect(fresh.cursorVisible && fresh.cursorRow == 0 && fresh.cursorColumn == 0)
+    #expect(fresh.modes.cursorVisible && fresh.cursorRow == 0 && fresh.cursorColumn == 0)
     #expect(terminal.programColors.isEmpty && terminal.title.isEmpty)
     _ = terminal.write([0x8c, 0x07, UInt8(ascii: "q")])
     #expect(terminal.title.isEmpty && terminal.text(inRow: 0) == "q")

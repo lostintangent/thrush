@@ -8,28 +8,28 @@ enum WorkflowCheckpoint {
     /// The rendered generation comes from the successful completion of that frame's Metal command buffer.
     static func verify(
         _ event: Recording.Event,
-        snapshot: Terminal.Snapshot,
+        terminal: Terminal,
         nativePalette: Terminal.Palette,
-        accepted: Terminal.Snapshot?,
+        accepted: Terminal?,
         renderedGeneration: UInt64?,
         copiedText: String? = nil
     ) throws {
         func failure(_ message: String) -> Failure { Failure("\(event.name): \(message)") }
 
         guard event.checkpoint != nil else { throw failure("missing recorded checkpoint") }
-        try event.verify(snapshot)
-        guard snapshot.palette == nativePalette else { throw failure("terminal palette differs from the native view") }
+        try event.verify(terminal)
+        guard terminal.palette == nativePalette else { throw failure("terminal palette differs from the native view") }
 
-        guard let accepted else { throw failure("the native view has not accepted a snapshot") }
+        guard let accepted else { throw failure("the native view has not accepted any output") }
         guard let renderedGeneration else { throw failure("the native view has not rendered a frame") }
-        if snapshot.synchronizedOutputID != nil {
-            guard accepted.synchronizedOutputID == nil, accepted.generation < snapshot.generation,
+        if terminal.modes.synchronizedOutput {
+            guard !accepted.modes.synchronizedOutput, accepted.generation < terminal.generation,
                   renderedGeneration <= accepted.generation else {
-                throw failure("synchronized repaint at \(snapshot.generation) must retain a coherent frame, accepted \(accepted.generation), GPU-completed \(renderedGeneration)")
+                throw failure("synchronized repaint at \(terminal.generation) must retain a coherent frame, accepted \(accepted.generation), GPU-completed \(renderedGeneration)")
             }
         } else {
-            guard accepted.generation == snapshot.generation, renderedGeneration == snapshot.generation else {
-                throw failure("expected frame \(snapshot.generation), accepted \(accepted.generation), GPU-completed \(renderedGeneration)")
+            guard accepted.generation == terminal.generation, renderedGeneration == terminal.generation else {
+                throw failure("expected frame \(terminal.generation), accepted \(accepted.generation), GPU-completed \(renderedGeneration)")
             }
             guard accepted.palette == nativePalette else { throw failure("the accepted frame uses a stale palette") }
             try event.verify(accepted)

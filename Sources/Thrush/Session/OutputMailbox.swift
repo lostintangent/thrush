@@ -1,14 +1,14 @@
 import Synchronization
 import ThrushCore
 
-/// A snapshot, and whether bytes from the wire changed it, as a resize answer's don't.
+/// A copy of the terminal, and whether bytes from the wire changed it, as a resize answer's don't.
 struct Output: Sendable {
-    let screen: Terminal.Snapshot
+    let screen: Terminal
     let carriesBytes: Bool
 }
 
 /// The session keeps reading while the main actor presents the latest ordinary output.
-/// Rows travel as an immutable snapshot.
+/// Rows travel in the copy of the terminal that `Terminal.snapshot()` makes for a reader.
 final class OutputMailbox: Sendable {
     private struct State: Sendable {
         var output: Output?
@@ -17,7 +17,7 @@ final class OutputMailbox: Sendable {
     private let state = Mutex(State())
 
     /// Returns true when the view needs a wakeup. At most one wakeup can be queued.
-    func offer(_ screen: Terminal.Snapshot, carriesBytes: Bool) -> Bool {
+    func offer(_ screen: Terminal, carriesBytes: Bool) -> Bool {
         state.withLock { state in
             state.output = Output(screen: screen, carriesBytes: carriesBytes || state.output?.carriesBytes == true)
             guard !state.notified else { return false }

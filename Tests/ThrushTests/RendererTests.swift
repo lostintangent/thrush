@@ -60,7 +60,7 @@ private final class OffscreenTerminal {
         view = TerminalMetalView(frame: .zero, device: device)
     }
 
-    func draw(_ snapshot: Terminal.Snapshot?, theme: TerminalTheme, metrics: GridMetrics = .init(scale: 2),
+    func draw(_ terminal: Terminal?, theme: TerminalTheme, metrics: GridMetrics = .init(scale: 2),
               width: Int = Probe.canvasWidth, height: Int = Probe.canvasHeight, part: Int = 0, selection: Selection? = nil,
               links: [RowLinks] = [], showsCursor: Bool = true,
               focused: Bool = true, at time: Double = 0, blinksCursor: Bool = false,
@@ -81,9 +81,9 @@ private final class OffscreenTerminal {
         } ?? view.clearColor
         if renderer.startedOver { rows.reset() }
         // Like the viewport, a frame with nothing to show stops the blinks.
-        if snapshot == nil { rows.stopBlinking() }
-        let drawing = snapshot.map {
-            rows.draw($0, width: width, height: height, metrics: metrics, theme: view.resolvedTheme, part: part,
+        if terminal == nil { rows.stopBlinking() }
+        let drawing = terminal.map {
+            rows.draw($0.rows, of: $0, cursorRow: $0.cursorRow, width: width, height: height, metrics: metrics, theme: view.resolvedTheme, part: part,
                       selection: selection, links: links, showsCursor: showsCursor, focused: focused, at: time,
                       blinksCursor: blinksCursor, reducesMotion: reducesMotion)
         }
@@ -163,7 +163,7 @@ func rowsDrawPartWayUpAndClipAtThePadding() async throws {
     let host = try await OffscreenTerminal()
     // Five rows of different backgrounds, for a canvas where three whole rows fit.
     let fills: [UInt32] = [0x400000, 0x004000, 0x000040, 0x404000, 0x004040]
-    func screen(rows: Int) -> Terminal.Snapshot {
+    func screen(rows: Int) -> Terminal {
         var terminal = Terminal(size: .init(columns: 8, rows: rows))
         var output = ""
         for (row, fill) in fills.prefix(rows).enumerated() {
@@ -355,7 +355,7 @@ func livePaletteChangesRecolorCachedRows() async throws {
 func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async throws {
     let host = try await OffscreenTerminal()
     let canvas = CanvasView(metalView: host.view)
-    // A mounted view displays each snapshot as it arrives. A dark title bar overlaps the canvas on the Mac, and a
+    // A mounted view displays each copy of the terminal as it arrives. A dark title bar overlaps the canvas on the Mac, and a
     // navigation bar does on iPhone.
     #if os(macOS)
     _ = NSApplication.shared
@@ -560,7 +560,7 @@ func wideCellsAndSelectionCoverTheirPhysicalColumns() async throws {
 
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func cursorShapeMovesWithItsSnapshot() async throws {
+func cursorShapeMovesWithItsCopy() async throws {
     let host = try await OffscreenTerminal()
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
     var theme = TerminalTheme.dark
@@ -592,7 +592,7 @@ func cursorShapeMovesWithItsSnapshot() async throws {
     #expect(underline[x, y + Probe.height - 4] == 0x822030)
     #expect(underline[Probe.edges[3] - 1, y + Probe.height - 1] == 0x822030)
 
-    // Submit the retained old snapshot after the newer one. Its H and block must return together.
+    // Draw the first copy again after the newer ones. Its H and block must return together.
     let retained = try host.draw(first, theme: theme)
     #expect(retained.bytes == block.bytes)
 }
@@ -979,7 +979,7 @@ func writesTheBrowserViewsReferences() async throws {
             let snapshot = terminal.snapshot()
             let canvas = metrics.canvas(for: terminal.size)
             for (name, theme) in [("dark", TerminalTheme.dark), ("light", .light)] {
-                // The view clears with the background a program sets, once it takes the snapshot in a window.
+                // The view clears with the background a program sets, once it takes the copy in a window.
                 let background = snapshot.programColors.resolve(.background, palette: theme.palette, cursor: theme.cursor)
                 let pixels = try host.draw(snapshot, theme: theme, width: canvas.width, height: canvas.height,
                                            background: background)

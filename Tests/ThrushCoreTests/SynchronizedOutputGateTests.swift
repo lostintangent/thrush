@@ -17,7 +17,7 @@ private struct Gate {
 
     mutating func setActive(_ active: Bool, at time: Double) { record(gate.setActive(active, at: time)) }
 
-    private mutating func record(_ output: Terminal.Snapshot?) {
+    private mutating func record(_ output: Terminal?) {
         guard let output else { return }
         outputs.append(output.rows[0].text)
     }
@@ -26,7 +26,7 @@ private struct Gate {
 private let escape = "\u{1b}["
 private let begin = escape + "?2026h", end = escape + "?2026l"
 
-@Test func endOfSynchronizedOutputShowsTheClosingSnapshotAtOnce() {
+@Test func endOfSynchronizedOutputShowsTheClosingOutputAtOnce() {
     var g = Gate()
     g.send("ready", at: 0)
     g.send("half", begin, at: 0)

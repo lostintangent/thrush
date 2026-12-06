@@ -55,11 +55,10 @@ struct BulkText: Encodable {
                     }
                 }
                 // The fixture generator checks these same rows, wraps, history and cursor reply.
-                let snapshot = terminal.snapshot()
                 let wrapped = grid.columns < line.count
                 let expected = String(decoding: wrapped ? line.dropFirst(grid.columns) : line[...], as: UTF8.self)
-                guard snapshot.history.count == 1_000, snapshot.rows[grid.rows - 2].text == expected,
-                      snapshot.rows[grid.rows - 2].isWrapped == wrapped, terminal.text(inRow: grid.rows - 1).isEmpty,
+                let row = terminal.rows[grid.rows - 2]
+                guard terminal.history.count == 1_000, row.text == expected, row.isWrapped == wrapped, terminal.text(inRow: grid.rows - 1).isEmpty,
                       terminal.write(Array("\u{1b}[6n".utf8)) == Array("\u{1b}[\(grid.rows);1R".utf8) else {
                     throw BenchmarkError("Bulk-text reference mismatch at \(grid).")
                 }

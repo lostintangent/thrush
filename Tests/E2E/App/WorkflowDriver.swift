@@ -121,10 +121,10 @@ final class WorkflowDriver {
         let originalSubmitHook = view.onFrameSubmitted
         view.onFrameSubmitted = { [weak self] time, size, grid in
             originalSubmitHook?(time, size, grid)
-            guard let self, size != nil, let snapshot = view.snapshot,
+            guard let self, size != nil, let shown = view.viewport.source,
                   let layout = WorkflowCapture.Layout(view: view, drawableGrid: grid) else { return }
-            submittedGeneration = snapshot.generation
-            inFlight[time] = SubmittedFrame(submittedAt: time, generation: snapshot.generation,
+            submittedGeneration = shown.generation
+            inFlight[time] = SubmittedFrame(submittedAt: time, generation: shown.generation,
                                             drawableSize: view.drawableSize, drawableGrid: grid, layout: layout)
         }
         let originalCompletionHook = view.onFrameCompleted
@@ -253,7 +253,7 @@ final class WorkflowDriver {
         while ContinuousClock.now < deadline {
             let received = await session.actor.receivedBytes
             if received == state.outputBytes {
-                let snapshot = await session.actor.snapshot()
+                let live = await session.actor.snapshot()
                 // The content the view shows, without the rows the drawing adds around the screen.
                 let accepted = view.viewport.source
                 // MTKView's initial on-demand draw can run before a drawable becomes available.
@@ -263,8 +263,8 @@ final class WorkflowDriver {
                     view.draw()
                 }
                 do {
-                    if let copy = expected.copy, copied == nil, accepted?.generation == snapshot.generation,
-                       lastFrame?.generation == snapshot.generation {
+                    if let copy = expected.copy, copied == nil, accepted?.generation == live.generation,
+                       lastFrame?.generation == live.generation {
                         copiedAt = CACurrentMediaTime()
                         copied = try NativeWorkflowActions.copy(copy, view: view)
                     }
@@ -272,25 +272,25 @@ final class WorkflowDriver {
                     if let copiedAt, frame.submittedAt < copiedAt { throw Failure("Waiting for the native selection highlight.") }
                     if expected.lifecycle?.resumed == true {
                         // A continuing session keeps its previous screen until the replay arrives.
-                        guard let previous = lastCheckpoint, snapshot.generation == accepted.generation,
+                        guard let previous = lastCheckpoint, live.generation == accepted.generation,
                               accepted.generation == frame.generation else {
                             throw Failure("The view lost its pre-detach frame while waiting for replay.")
                         }
-                        try previous.verify(snapshot)
+                        try previous.verify(live)
                         try previous.verify(accepted)
                     } else {
-                        try WorkflowCheckpoint.verify(expected, snapshot: snapshot, nativePalette: view.resolvedTheme.palette,
+                        try WorkflowCheckpoint.verify(expected, terminal: live, nativePalette: view.resolvedTheme.palette,
                                                       accepted: accepted, renderedGeneration: frame.generation, copiedText: copied)
                     }
                     try verifyShowsScreen(accepted)
-                    return Entry(name: expected.name, eventIndex: state.eventIndex, columns: snapshot.size.columns,
-                                 rows: snapshot.size.rows, receivedBytes: received,
-                                 attachments: state.attachments, generation: snapshot.generation,
+                    return Entry(name: expected.name, eventIndex: state.eventIndex, columns: live.size.columns,
+                                 rows: live.size.rows, receivedBytes: received,
+                                 attachments: state.attachments, generation: live.generation,
                                  acceptedGeneration: accepted.generation, renderedGeneration: frame.generation,
-                                 synchronized: snapshot.synchronizedOutputID != nil, hasPresentationTime: lastTimedSubmission == frame.submittedAt,
+                                 synchronized: live.modes.synchronizedOutput, hasPresentationTime: lastTimedSubmission == frame.submittedAt,
                                  copiedText: copied, keyboard: NativeWorkflowActions.keyboardIsUp(view))
                 } catch {
-                    detail = "\(error) (session cursor row \(snapshot.cursorRow), displayed \(accepted?.cursorRow ?? -1), history offset \(view.viewport.offset))"
+                    detail = "\(error) (session cursor row \(live.cursorRow), displayed \(accepted?.cursorRow ?? -1), history offset \(view.viewport.offset))"
                 }
             } else {
                 detail = "controller sent \(state.outputBytes), session received \(received)"
@@ -303,7 +303,7 @@ final class WorkflowDriver {
     }
 
     /// The grid shows the screen at the latest, so the pixels a capture checks are the rows the checkpoint verified.
-    private func verifyShowsScreen(_ screen: Terminal.Snapshot?) throws {
+    private func verifyShowsScreen(_ screen: Terminal?) throws {
         guard view.viewport.isAtLatest else { throw Failure("The view is scrolled away from the latest") }
         guard let screen, view.gridRows == screen.rows.map(\.text) else {
             throw Failure("The grid shows other rows than the screen's, from drawn row \(view.firstGridRow)")
@@ -321,13 +321,13 @@ final class WorkflowDriver {
 
     private func capture(_ entry: Entry) async throws {
         let base = String(format: "capture-%03d", entry.eventIndex), name = entry.name
-        guard let accepted = view.snapshot, accepted.generation == entry.acceptedGeneration,
+        guard let accepted = view.viewport.source, accepted.generation == entry.acceptedGeneration,
               let frame = lastFrame, frame.generation == entry.renderedGeneration else {
             throw Failure("Missing the submitted grid for " + name)
         }
         try verifyShowsScreen(view.viewport.source)
         let marker = WorkflowCapture(name: name, eventIndex: entry.eventIndex, view: view,
-                                     snapshot: accepted, layout: frame.layout, copied: entry.copiedText)
+                                     terminal: accepted, layout: frame.layout, copied: entry.copiedText)
         try save(marker, as: base + ".json")
         let ack = output.appending(path: base + ".done")
         // Longer than the runner's longest capture, CHECKPOINT_LIMIT in Tests/E2E/iphone/simulator.py, which includes

@@ -39,25 +39,25 @@ package struct Selection: Equatable, Sendable {
         return lo <= hi ? lo..<(hi + 1) : nil
     }
 
-    /// The columns the selection covers in `row` of `snapshot`, with a wide glyph at either end whole.
-    package func columns(in row: Int, of snapshot: Terminal.Snapshot) -> Range<Int>? {
-        let width = snapshot.size.columns
+    /// The columns the selection covers in `row` of `terminal`, with a wide glyph at either end whole.
+    package func columns(in row: Int, of terminal: Terminal) -> Range<Int>? {
+        let width = terminal.size.columns
         guard let selected = columns(in: row, width: width) else { return nil }
-        let cells = snapshot.row(atAbsoluteIndex: row)
+        let cells = terminal.row(atAbsoluteIndex: row)
         let lower = selected.lowerBound > 0 && cells[selected.lowerBound - 1].width == 2 ? selected.lowerBound - 1 : selected.lowerBound
         let upper = cells[selected.upperBound - 1].width == 2 ? min(width, selected.upperBound + 1) : selected.upperBound
         return lower..<upper
     }
 }
 
-/// What a selection reads in a snapshot, and the word or line a double or triple click selects.
-extension Terminal.Snapshot {
+/// What a selection reads in a terminal, and the word or line a double or triple click selects.
+extension Terminal {
     /// Like a terminal emulator's line translation, keep printed spaces and omit unused trailing cells.
     /// Copied text keeps concealed characters, so selecting and copying reveals them as in other
     /// terminals. Spoken text reads them as the blank cells they show.
     package func text(in selection: Selection, spoken: Bool = false) -> String {
         let a = min(selection.anchor, selection.head), b = max(selection.anchor, selection.head)
-        let lo = max(0, a.row), hi = min(count - 1, b.row)
+        let lo = max(0, a.row), hi = min(rowCount - 1, b.row)
         guard lo <= hi else { return "" }
         var result = ""
         for y in lo...hi {
@@ -79,7 +79,7 @@ extension Terminal.Snapshot {
     /// one copy.
     @inline(never)
     package func line(through row: Int) -> Selection {
-        let rows = logicalRows(containing: min(max(row, 0), count - 1))
+        let rows = logicalRows(containing: min(max(row, 0), rowCount - 1))
         return Selection(anchorRow: rows.lowerBound, anchorColumn: 0, headRow: rows.upperBound,
                          headColumn: max(0, textEnd(in: rows.upperBound) - 1))
     }
@@ -87,7 +87,7 @@ extension Terminal.Snapshot {
     /// The run of cells in the logical line through a cell that group with it: letters and digits, spaces, or one
     /// bracket or quote.
     package func word(row: Int, column: Int) -> Selection {
-        let y = min(max(row, 0), count - 1)
+        let y = min(max(row, 0), rowCount - 1)
         let target = Viewport.Cell(row: y, column: min(max(column, 0), size.columns - 1))
         // Walk the line's glyphs, a wide one as one, until the group that holds the target ends.
         var group: Int?, start = target, end = target

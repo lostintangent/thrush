@@ -1,14 +1,11 @@
 /// A logical line is a row and the soft-wrapped rows that continue it. Row indexes here count from the
 /// oldest row in history.
-extension Terminal.Snapshot {
-    /// History's rows and the screen's.
-    package var count: Int { history.count + rows.count }
-
+extension Terminal {
     /// The rows of the logical line that holds row `index`.
     package func logicalRows(containing index: Int) -> ClosedRange<Int> {
         var first = index, last = index
         while first > 0 && row(atAbsoluteIndex: first).isWrapped { first -= 1 }
-        while last + 1 < count && row(atAbsoluteIndex: last + 1).isWrapped { last += 1 }
+        while last + 1 < rowCount && row(atAbsoluteIndex: last + 1).isWrapped { last += 1 }
         return first...last
     }
 
@@ -18,7 +15,7 @@ extension Terminal.Snapshot {
     @inline(never)
     package func textEnd(in index: Int) -> Int {
         let line = row(atAbsoluteIndex: index)
-        guard index + 1 < count, row(atAbsoluteIndex: index + 1).isWrapped else { return line.trimmedLength }
+        guard index + 1 < rowCount, row(atAbsoluteIndex: index + 1).isWrapped else { return line.trimmedLength }
         if line.trimmedLength < size.columns && row(atAbsoluteIndex: index + 1)[0].width == 2 { return size.columns - 1 }
         return size.columns
     }
@@ -26,7 +23,7 @@ extension Terminal.Snapshot {
     /// The last `count` lines, as a copy of them reads, where a line the program wrapped counts once. Blank rows
     /// below the last text don't count.
     package func text(lastLines count: Int) -> String {
-        var last = self.count - 1
+        var last = rowCount - 1
         while last >= 0 && row(atAbsoluteIndex: last).trimmedLength == 0 { last -= 1 }
         var first = last + 1, lines = 0
         while lines < count && first > 0 {

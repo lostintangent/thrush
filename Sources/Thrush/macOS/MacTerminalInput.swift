@@ -87,10 +87,10 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     func refresh() {
         if !metalView.acceptsTerminalInput { discardComposition() }
-        if previousGeneration != metalView.snapshot?.generation || previousOffset != metalView.viewport.offset {
+        if previousGeneration != metalView.viewport.source?.generation || previousOffset != metalView.viewport.offset {
             accessibilityText = nil
             accessibleLinks = nil
-            previousGeneration = metalView.snapshot?.generation
+            previousGeneration = metalView.viewport.source?.generation
             previousOffset = metalView.viewport.offset
             if isInOpenWindow, NSWorkspace.shared.isVoiceOverEnabled {
                 NSAccessibility.post(element: self, notification: .valueChanged)
@@ -360,7 +360,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
 
     override func selectAll(_ sender: Any?) {
-        guard let size = metalView.snapshot?.size else { return }
+        guard let size = metalView.viewport.source?.size else { return }
         metalView.selection = .init(anchorRow: 0, anchorColumn: 0, headRow: size.rows - 1, headColumn: size.columns - 1)
         selectionDidChange()
     }
@@ -369,7 +369,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         switch menuItem.action {
         case #selector(copy(_:)): metalView.selectedText?.isEmpty == false
         case #selector(paste(_:)): metalView.acceptsTerminalInput && NSPasteboard.general.availableType(from: [.string]) != nil
-        case #selector(selectAll(_:)): metalView.snapshot != nil
+        case #selector(selectAll(_:)): metalView.viewport.source != nil
         case #selector(performTextFinderAction(_:)), #selector(performFindPanelAction(_:)):
             NSTextFinder.Action(rawValue: menuItem.tag).map(canFind) ?? false
         default: true
@@ -419,7 +419,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
 
     private func canFind(_ action: NSTextFinder.Action) -> Bool {
-        guard metalView.snapshot != nil else { return false }
+        guard metalView.viewport.source != nil else { return false }
         switch action {
         case .showFindInterface, .nextMatch, .previousMatch: return true
         case .setSearchString: return metalView.findableSelection != nil
@@ -733,7 +733,8 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// streaming output, so the tooltip rects follow at most four times a second, and each tooltip reads
     /// the link under the pointer when it shows.
     private func installLinkToolTips(at time: TimeInterval) {
-        let layout = LinkToolTipLayout(generation: metalView.snapshot?.generation, offset: metalView.viewport.offset,
+        let viewport = metalView.viewport
+        let layout = LinkToolTipLayout(generation: viewport.source?.generation, offset: viewport.offset,
                                        cell: metalView.cellRect(row: 0, column: 0))
         if let linkToolTips, linkToolTips.layout == layout || time - linkToolTips.installed < 0.25 { return }
         linkToolTips = (layout, time)

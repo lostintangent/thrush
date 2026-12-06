@@ -48,7 +48,7 @@ package struct ConformanceCase: Decodable, Sendable {
                 continue
             }
             replies += terminal.perform(step)
-            drawing.draw(terminal.snapshot())
+            drawing.draw(terminal)
         }
         return checkpoints
     }
@@ -60,9 +60,9 @@ package struct ConformanceCase: Decodable, Sendable {
         /// The first cell since the previous checkpoint that shows a drawing of other cells.
         var misdrawn: Checkpoint.Misdrawn?
 
-        mutating func draw(_ snapshot: Terminal.Snapshot) {
-            for (index, row) in snapshot.rows.enumerated() {
-                let cells = (0..<snapshot.size.columns).map { row[$0] }
+        mutating func draw(_ terminal: Terminal) {
+            for (index, row) in terminal.rows.enumerated() {
+                let cells = (0..<terminal.size.columns).map { row[$0] }
                 guard let drawn = rows[row.generation] else {
                     rows[row.generation] = cells
                     continue

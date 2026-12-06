@@ -116,7 +116,7 @@ struct Lifecycle {
         await SessionActor(size: size, palette: palette, makeSocket: terminalSocket(at: endpoint, id: "thrush lifecycle", in: session))
     }
 
-    private func expectReady(_ session: SessionActor, resumed: Bool, retaining previous: Terminal.Snapshot? = nil,
+    private func expectReady(_ session: SessionActor, resumed: Bool, retaining previous: Terminal? = nil,
                              fileID: String = #fileID, line: Int = #line) async throws {
         try await expectEqual(session.nextEvent(), .ready(resumed: resumed), "The attachment's first event", fileID: fileID, line: line)
         let grid = await session.snapshot()
@@ -138,7 +138,7 @@ struct Lifecycle {
     }
 
     /// The session keeps the screen it had until the replay arrives.
-    private func expectRetained(_ previous: Terminal.Snapshot, in current: Terminal.Snapshot,
+    private func expectRetained(_ previous: Terminal, in current: Terminal,
                                 fileID: String = #fileID, line: Int = #line) throws {
         try expectEqual(current.generation, previous.generation, "The retained generation", fileID: fileID, line: line)
         try expectEqual(current.size, previous.size, "The retained grid", fileID: fileID, line: line)
