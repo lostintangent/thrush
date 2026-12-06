@@ -209,6 +209,18 @@ import ThrushFixtures
     #expect(colors() == [[.indexed(1), .indexed(2)], [.indexed(3), .indexed(4)], [.indexed(5)]])
 }
 
+@Test func narrowingAWrappedLineKeepsItsFillPastTheText() {
+    var terminal = Terminal(size: .init(columns: 8, rows: 3))
+    // The line's second row is filled red to the edge, as a diff or a prompt fills a line.
+    _ = terminal.write("abcdefghi\u{1b}[41m\u{1b}[K\u{1b}[m\r\n".utf8)
+    terminal.resize(to: .init(columns: 6, rows: 3))
+    var red = Terminal.Style()
+    red.background = .indexed(1)
+    let rows = terminal.snapshot().rows
+    #expect(rows[0].text == "abcdef" && rows[1].text == "ghi")
+    #expect((3..<6).map { rows[1][$0] } == Array(repeating: Terminal.Cell(text: "", width: 1, style: red), count: 3))
+}
+
 @Test func narrowingALongWrappedLineKeepsItsTailInHistory() {
     var terminal = Terminal(size: .init(columns: 48, rows: 2))
     let glyphs = (0..<2048).map { String(Unicode.Scalar(0x4e00 + $0)!) }

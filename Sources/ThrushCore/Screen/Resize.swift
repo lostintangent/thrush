@@ -213,6 +213,7 @@ extension Terminal.Buffer {
         _ source: ArraySlice<Terminal.Row>, oldWidth: Int, newWidth: Int,
         generation: UInt64, to result: inout [Terminal.Row]
     ) {
+        let first = result.count
         var dest = source.first!
         var used = 0
         for index in source.indices {
@@ -239,6 +240,11 @@ extension Terminal.Buffer {
                     used = 0
                 }
             }
+        }
+        // A narrowed line that keeps its rows keeps what its last row held past the text, such as a background
+        // filled to the edge.
+        if newWidth < oldWidth, result.count - first + 1 == source.count {
+            dest.copy(used..<newWidth, from: source.last!, to: used)
         }
         result.append(dest)
     }
