@@ -105,12 +105,9 @@ export function start<T extends { readonly memory: WebAssembly.Memory; _initiali
     return core;
 }
 
-/** Compiles a module from the base64 `thrush/core` carries it in. */
+/** Compiles a module from the base64 `thrush/core` carries it in, which Bun and Node decode themselves. */
 export function compile(base64: string): WebAssembly.Module {
-    const text = atob(base64);
-    const bytes = new Uint8Array(text.length);
-    for (let index = 0; index < text.length; index++) bytes[index] = text.charCodeAt(index);
-    return new WebAssembly.Module(bytes);
+    return new WebAssembly.Module(Buffer.from(base64, "base64"));
 }
 
 // Every terminal is a handle into one instance of a module, which shares its 4 GiB of memory among them. At
