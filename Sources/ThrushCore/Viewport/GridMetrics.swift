@@ -100,12 +100,12 @@ package struct GridMetrics: Equatable {
         return first..<max(first, last)
     }
 
-    /// The grid that fits a canvas `width` by `height` pixels above the `inset` that covers its bottom.
+    /// The grid that fits a canvas `width` by `height` pixels above the `inset` that covers its bottom. Its columns
+    /// are those whose right edge, snapped as ``x(_:)`` snaps it, falls inside the canvas.
     package func size(width: Int, height: Int, inset: Int = 0) -> Terminal.Size {
-        let width = max(0, Double(width) - paddingLeft - paddingRight)
-        // Count the same rounded edges the renderer uses. A subpixel remainder can
-        // still fit the next edge when the cumulative advance rounds down.
-        let columns = Int(((width + 0.5) / advancePixels).rounded(.up)) - 1
+        // Rounding moves an edge by at most half a pixel, so at most one more column than the unsnapped ones fits.
+        var columns = Int(max(0, Double(width) - paddingLeft - paddingRight) / advancePixels)
+        if Double(x(columns + 1)) <= Double(width) - paddingRight { columns += 1 }
         return Terminal.Size(columns: max(2, columns), rows: rows(fitting: height - inset))
     }
 

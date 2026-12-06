@@ -15,7 +15,8 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
 }
 
 @Test func theCanvasAGridNeedsFitsThatGridAndNoMore() {
-    for advance in [7.2, 7.8, 7.83, 8.4] {
+    // Some of these advances put an edge on a half pixel, where `x` and any formula of its own could round apart.
+    for advance in stride(from: 5.0, through: 8.5, by: 0.01) {
         for scale in [1.0, 2.0, 3.0] {
             let metrics = GridMetrics(scale: scale, pointSize: 13, lineHeight: 1.3, padding: (5, 6, 4, 4),
                                       advance: advance, ascent: 12, xHeight: 6, ascender: 9.5)
