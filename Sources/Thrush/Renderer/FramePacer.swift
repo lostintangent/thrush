@@ -25,7 +25,7 @@ final class FramePacer {
             updateLink()
         }
     }
-    /// When synchronized output that hasn't ended shows anyway. The pacer calls `release` then.
+    /// When synchronized output that hasn't ended shows anyway. The pacer has the view release it then.
     var deadline: Double? {
         didSet { if deadline != oldValue { armWake() } }
     }
@@ -36,9 +36,6 @@ final class FramePacer {
     var frameTime: Double { max(CACurrentMediaTime(), target) }
 
     private unowned let view: TerminalMetalView
-    private let draw: @MainActor () -> Void
-    private let redraw: @MainActor () -> Void
-    private let release: @MainActor (Double) -> Void
     private var link: CADisplayLink?
     /// Whether the link ticks at the display's own rate for output, rather than a fade's slower one.
     private(set) var linkFollowsOutput: Bool?
@@ -60,13 +57,7 @@ final class FramePacer {
     /// The next tick draws a frame, one that couldn't draw or one that wakes the compositor.
     private var tickDraws = false
 
-    init(view: TerminalMetalView, draw: @escaping @MainActor () -> Void,
-         redraw: @escaping @MainActor () -> Void, release: @escaping @MainActor (Double) -> Void) {
-        self.view = view
-        self.draw = draw
-        self.redraw = redraw
-        self.release = release
-    }
+    init(view: TerminalMetalView) { self.view = view }
 
     isolated deinit {
         link?.invalidate()
@@ -77,14 +68,12 @@ final class FramePacer {
     /// Schedules newly arrived output, which draws once its writes pause.
     func outputChanged() {
         lastOutput = CACurrentMediaTime()
-        changed()
+        frameChanged()
     }
 
     /// Schedules a change the user or the app made, such as a scroll. It joins any output waiting to draw, and
     /// otherwise draws at once unless the coming refresh already has a frame.
-    func frameChanged() { changed() }
-
-    private func changed() {
+    func frameChanged() {
         awaitingTick = true
         updateLink()
         let now = CACurrentMediaTime()
@@ -152,16 +141,8 @@ final class FramePacer {
     }
 
     private func arm(_ time: Double) {
-        let timer = self.timer ?? {
-            let timer = DispatchSource.makeTimerSource(flags: .strict, queue: .main)
-            timer.setEventHandler { [weak self] in
-                MainActor.assumeIsolated { self?.fire() }
-            }
-            timer.activate()
-            self.timer = timer
-            return timer
-        }()
-        timer.schedule(deadline: Self.uptime(time), leeway: .microseconds(50))
+        timer = timer ?? Self.timer(flags: .strict) { [weak self] in self?.fire() }
+        timer?.schedule(deadline: Self.uptime(time), leeway: .microseconds(50))
     }
 
     /// Sleeps until the next blink or the synchronized output deadline. A blink's frame waits for a tick anyway,
@@ -173,16 +154,8 @@ final class FramePacer {
             wake?.schedule(deadline: .distantFuture)
             return
         }
-        let wake = self.wake ?? {
-            let wake = DispatchSource.makeTimerSource(queue: .main)
-            wake.setEventHandler { [weak self] in
-                MainActor.assumeIsolated { self?.woke() }
-            }
-            wake.activate()
-            self.wake = wake
-            return wake
-        }()
-        wake.schedule(deadline: Self.uptime(time), leeway: .milliseconds(4))
+        wake = wake ?? Self.timer { [weak self] in self?.woke() }
+        wake?.schedule(deadline: Self.uptime(time), leeway: .milliseconds(4))
     }
 
     private func woke() {
@@ -190,13 +163,22 @@ final class FramePacer {
         if let deadline, deadline <= now + 0.0001 {
             // The view sets the gate's next deadline as it releases this one.
             self.deadline = nil
-            release(max(now, deadline))
+            view.releaseSynchronizedOutput(at: max(now, deadline))
         }
         if !changing, let nextDraw, nextDraw <= now + 0.0001 {
             changing = true
             updateLink()
         }
         armWake()
+    }
+
+    /// A timer on the main queue that calls `fire`, once it's scheduled.
+    private static func timer(flags: DispatchSource.TimerFlags = [],
+                              fire: @escaping @MainActor () -> Void) -> DispatchSourceTimer {
+        let timer = DispatchSource.makeTimerSource(flags: flags, queue: .main)
+        timer.setEventHandler { MainActor.assumeIsolated(fire) }
+        timer.activate()
+        return timer
     }
 
     /// Dispatch uptime and the media clock both count host time since boot.
@@ -210,7 +192,7 @@ final class FramePacer {
         // Output arrived after the timer fired and before this ran, so wait for it to pause.
         if time > CACurrentMediaTime() + 0.0001 { return arm(time) }
         due = time
-        draw()
+        view.draw()
         due = nil
         // A frame that couldn't draw, such as with three already in flight, draws when one completes.
         self.pending = nil
@@ -235,7 +217,7 @@ final class FramePacer {
             }
         } else if changing || draws {
             // A fade draws at every tick, unless a waiting frame draws this refresh with it.
-            redraw()
+            view.redraw()
         }
         updateLink()
     }

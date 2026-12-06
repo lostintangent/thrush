@@ -479,6 +479,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         if let released { accept(released.snapshot, receivedAt: released.receivedAt) }
     }
 
+    /// Shows the held synchronized output, once its deadline has passed at `time`.
+    func releaseSynchronizedOutput(at time: Double) { show(synchronizedOutput.release(at: time)) }
+
     private func forgetSynchronizedOutput() {
         synchronizedOutput.reset()
         framePacer.deadline = nil
@@ -745,12 +748,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private var firstContentStart = CACurrentMediaTime()
     private var firstCompilation: Double?
     private var hasSubmittedContent = false
-    private(set) lazy var framePacer = FramePacer(
-        view: self, draw: { [weak self] in self?.draw() }, redraw: { [weak self] in self?.redraw() },
-        release: { [weak self] time in
-            guard let self else { return }
-            show(synchronizedOutput.release(at: time))
-        })
+    private(set) lazy var framePacer = FramePacer(view: self)
     private var showsBlinkingText = false
     var beforeOutputDraw: (() -> Void)?
     private var takingOutput = false
@@ -904,7 +902,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// Draws the refresh the display link ticked for, as a fade's next step, a frame that couldn't draw or a frame
     /// that wakes the compositor. On the Mac the tick draws it, which keeps the link at the fade's rate. On iPhone
     /// MetalKit's display pass does.
-    private func redraw() {
+    func redraw() {
         #if os(macOS)
         dirty = true
         draw()
