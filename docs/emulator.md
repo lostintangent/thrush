@@ -2,13 +2,13 @@
 
 A terminal turns a program's stdout into an app for the user, much like a browser turns what a server sends into a page. The screen is the terminal's DOM, a grid of styled cells rather than a tree, and control functions are the calls a program makes to change it, such as moving the cursor, erasing a line or scrolling a region. The terminal performs them as they arrive and sends the user's keys and clicks back to the program as bytes (stdin).
 
-ThrushCore is a terminal emulator with no window. Thrush is built from three things, and the core holds every part of them that's the same on every platform.
+ThrushCore is a terminal emulator with no window. Thrush is built from three things, and ThrushCore holds the terminal and the parts of the other two that read it, so every platform shares them.
 
-- **The terminal** is a headless state machine. A program writes bytes, the terminal's parser splits them into text and control functions, and each one updates the terminal's state and its screen. The core holds all of it.
+- **The terminal** is a headless state machine. A program writes bytes, the terminal's parser splits them into text and control functions, and each one updates the terminal's state and its screen.
 - **The view** shows the terminal to the user and takes their keys, pastes and clicks. The core holds input, which turns what the user does into the bytes the program expects, and the viewport, the user's window onto the screen, with the scroll and selection that are theirs alone. Each platform's view brings its own events and renderer.
 - **The session** keeps the terminal in step with a program, which may run somewhere else, such as a shell on a server. The core holds replay, which brings the session's terminal to the same state as the server's when it attaches, or reattaches after losing its connection. Each platform's session brings its own transport.
 
-A program's output changes the terminal, and so does the app when it resizes it, sets its theme or tells it about focus. Input, the viewport and replay only read it. ThrushCore knows nothing of sockets, native views or drawing, so the same core runs in a Mac app, an iPhone app, a browser and a server.
+A program's output changes the terminal, and so does the app when it resizes it, sets its theme or tells it about focus. ThrushCore knows nothing of sockets, native views or drawing, so the same core runs in a Mac app, an iPhone app, a browser and a server.
 
 ```
 ┌─────────────────────────────┬──────────────┐

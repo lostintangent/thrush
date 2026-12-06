@@ -1,41 +1,23 @@
 # Thrush
 
-Thrush is a general-purpose Swift terminal for macOS and iOS apps. [docs/plan.md](docs/plan.md) is the source of truth for requirements, the ontology, contracts and budgets. When work changes a decision the plan records, update the plan in the same change.
+Thrush is an embeddable terminal emulator for macOS, iOS and web apps. One emulator core, written in Swift, runs natively and as WebAssembly, with a Metal view for Mac and iPhone apps and a WebGL view for the browser. [docs/plan.md](docs/plan.md) is the source of truth for requirements, the ontology, contracts and budgets. When work changes a decision the plan records, update the plan in the same change.
 
 ## Subsystems
 
-Thrush is built from three things: the terminal, the view and the session. ThrushCore holds the terminal whole, and every part of the view and the session that's the same on every platform. Each platform brings the rest.
+Thrush is built from three things: the terminal, the view and the session. ThrushCore holds the terminal and the parts of the view and the session that read it, so every platform shares them. Each platform brings the rest.
 
-- **The terminal** turns a program's output into a screen, and answers the program's queries.
-- **The view** shows the terminal to the user and takes what they do. The core holds input, which turns a key, paste or click into the bytes the program expects, and the viewport, the user's window onto the screen. Each platform brings its events, its renderer and VoiceOver.
-- **The session** keeps the terminal in step with a program, through the app's transport or a WebSocket to a server. The core holds replay, which brings a session's terminal to the server's state when it attaches, and ThrushProtocol holds the decisions both ends make. Each platform brings its transport.
+- **The terminal** turns a program's output into a screen and answers its queries. Its parser splits bytes into text and control functions, and each one changes the terminal's state, its screen or both.
+- **The view** shows the terminal to the user and takes what they do. Input turns keys, pastes and clicks into the bytes the program expects. The viewport is the user's window onto the screen. It keeps their scroll, selection and find, which the program never sees, and lays out what every renderer draws. Each platform brings its events, its renderer and VoiceOver.
+- **The session** keeps the terminal in step with a program, through the app's transport or a WebSocket to a server. When it attaches to a server, a replay rebuilds the server's terminal on it. ThrushProtocol holds the decisions both ends make, and each platform brings its transport.
 
-Together they run four flows.
+The core knows nothing of sockets, native views or drawing. [The emulator design](docs/emulator.md) explains it.
 
-| Flow | Path | What happens |
-| --- | --- | --- |
-| Output | program → Session → Parser → Terminal → Renderer → pixels | The session reads a program's bytes. The parser splits them into text and control functions, the terminal prints the text and performs each function, and the renderer draws the rows the view shows. |
-| Input | user → View → Input → Session → program | A platform's view turns a user's keys, text, pastes and clicks into a `Terminal.Input`. Input encodes it as the bytes the program expects, from the modes its output set, and the session writes them. The terminal's replies to a program's queries go back the same way. |
-| Reading | user → View → Viewport → Renderer → pixels | A user scrolls through history, selects and copies text, follows links and listens with VoiceOver. The core's viewport decides which rows show, and none of it reaches the program. When a program reports the mouse, its clicks and scrolls become input instead, and so do scrolls on the alternate screen. |
-| Replay | Terminal → Replay → Session | A server keeps a terminal for each shell. When a session attaches, the server sends the bytes that redraw that terminal, history and modes included, and the session takes them through its own output flow. |
-
-The terminal is a state machine with two parts inside it. The parser is a small state machine of its own. Its state is where it is in a sequence, and it reads bytes until it has a run of text or a complete control function. The screen isn't a machine. It's the grid the terminal edits, the cells in rows, the cursor, margins, tab stops, history, links and both buffers. The terminal holds everything else a program sets, such as modes, the pen, character sets, colors and the title. It pulls each token from the parser and prints the text on the screen or performs the function. Each is one transition, which updates the terminal's own state, its screen or both, and may produce a reply. The screen's cells and cursor change through five operations, print, move, scroll, shift and erase, and only a resize, a switch of buffers or a reset rebuilds the grid as a whole. Functions set the rest, such as margins, directly. So the screen never sees an escape sequence. Input, the viewport and replay only read the terminal's state, and the core knows nothing of sockets, native views or drawing.
-
-- [`Sources/ThrushCore`](Sources/ThrushCore) is the headless emulator. It uses only the standard library, so it also ships as WebAssembly. [The emulator design](docs/emulator.md) explains it.
-  - [`Parser/`](Sources/ThrushCore/Parser) finds where text ends and where a control function starts and ends, across any split, and how many columns each character takes.
-  - [`Terminal.swift`](Sources/ThrushCore/Terminal.swift) and [`Functions/`](Sources/ThrushCore/Functions) perform each control function, with the pen, modes, colors, character sets, links and copies it sets.
-  - [`Screen/`](Sources/ThrushCore/Screen) holds the cells, rows, cursor, margins, history and both buffers, and resizes them.
-  - [`Input/`](Sources/ThrushCore/Input) turns a key, paste or click into the bytes a program expects, from the modes its output set.
-  - [`Replay.swift`](Sources/ThrushCore/Replay.swift) turns a terminal into the bytes that redraw it exactly.
-  - [`Viewport/`](Sources/ThrushCore/Viewport) is the user's window onto the grid, the layout and hit testing behind every renderer. It lays out which rows show over history, where the grid falls in a canvas's pixels and the quads each row draws, box drawing and the theme's colors included, and when a blink or held synchronized output next changes the picture. It hit-tests points against that layout, so a press finds a cell or a link, URLs found in plain text included, and becomes a selection, a link to open or a report for a program that tracks the pointer. It keeps the user's scroll, selection, find and press, and reads the emulator only through a snapshot. [Scrolling](docs/design/scrolling.md) explains the viewport.
-- [`Sources/ThrushProtocol`](Sources/ThrushProtocol) holds both ends of [the protocol](docs/protocol.md) as state machines, `SessionState` for a client's session and `HostState` for a server's shells. Each hears an event and returns the actions to perform, and touches no socket, timer or terminal, so the native and browser sessions, `ThrushServer` and `TerminalHost` all decide the same way.
-- [`Sources/Thrush`](Sources/Thrush) is the library an app imports.
-  - [`Session/`](Sources/Thrush/Session) attaches a terminal to a program through the app's transport or a WebSocket, and resumes it when a WebSocket reattaches. [The protocol](docs/protocol.md) and [the session lifecycle](docs/design/lifecycle.md) explain it.
-  - [`Renderer/`](Sources/Thrush/Renderer) draws the core's quads with Metal, from measuring the font and rasterizing glyphs to frame pacing and measurement. [Rendering](docs/rendering.md) explains it.
-  - [`View/`](Sources/Thrush/View) holds `TerminalView`, its canvas and the Metal view, which shows the terminal through the core's viewport.
-  - [`macOS/`](Sources/Thrush/macOS) and [`iOS/`](Sources/Thrush/iOS) adapt each platform. Their native views turn keys, text, gestures and scrolls into the terminal's input and the viewport's scrolls, and give VoiceOver its text. [Thrush on Mac and iPhone](docs/design/README.md) shows them.
-- [`Sources/ThrushServer`](Sources/ThrushServer) runs each shell in a pseudoterminal and serves it over [the protocol](docs/protocol.md).
-- [`Wasm`](Wasm) packages ThrushCore and ThrushProtocol as WebAssembly, with the browser's WebGL `TerminalView` and its `TerminalSession`, and a `TerminalHost` for JavaScript servers. [`examples/swiftui`](examples/swiftui) is the sample app.
+- [`Sources/ThrushCore`](Sources/ThrushCore) holds the terminal (`Parser/`, `Terminal.swift`, `Functions/` and `Screen/`), `Input/`, `Replay.swift` and `Viewport/`.
+- [`Sources/ThrushProtocol`](Sources/ThrushProtocol) holds both ends of [the protocol](docs/protocol.md), `SessionState` and `HostState`, as state machines that touch no socket, timer or terminal.
+- [`Sources/Thrush`](Sources/Thrush) is the library an app imports, with `Session/`, the Metal `Renderer/`, `View/`, and the `macOS/` and `iOS/` views. [Rendering](docs/rendering.md), [the session lifecycle](docs/design/lifecycle.md) and [Thrush on Mac and iPhone](docs/design/README.md) explain them.
+- [`Sources/ThrushServer`](Sources/ThrushServer) runs each shell in a pseudoterminal and serves it over the protocol.
+- [`Wasm`](Wasm) packages ThrushCore and ThrushProtocol as WebAssembly, with the browser's WebGL `TerminalView`, its `TerminalSession`, and a `TerminalHost` for JavaScript servers.
+- [`examples/swiftui`](examples/swiftui) is the sample app.
 - [`Tests`](Tests) and [`Benchmarks`](Benchmarks) hold the checks [Testing Thrush](docs/testing.md) describes.
 
 ## Principles
@@ -92,7 +74,7 @@ Then run what covers your change. CI runs the unit and integration tests and Thr
 
 `scripts/sync-conformance.sh --write` regenerates the conformance cases after the reference or a recording changes. See [the shell and Vim fixture reference](Tests/Fixtures/reference/shell-and-vim/README.md).
 
-The Release benchmark writes `.build/benchmarks/headless.json`. See [headless profiling and measurements](Benchmarks/headless.md). The comparison measures ThrushCore against libghostty-vt and @xterm/headless on the same workloads, and with `--wasm` it times the package `Wasm/build.ts` writes against xterm under Node and Bun. It downloads and builds the pinned libghostty-vt with Zig on first use, checks that every core ends on the same screen, and writes `.build/benchmarks/comparison.json`. To see where ThrushCore spends its time on those workloads, run the Benchmark profile workflow, which samples it on a hosted Mac with `Benchmarks/comparison/profile.py`. See [the comparison report](Benchmarks/comparison.md).
+ThrushBench writes `.build/benchmarks/headless.json` and the comparison writes `.build/benchmarks/comparison.json`. [Headless measurements](Benchmarks/headless.md) and [the comparison report](Benchmarks/comparison.md) explain them and how to profile the core.
 
 Some apps build for Mac with only Command Line Tools, so Thrush must build without Xcode. CI checks this, and you can run the same build in a fresh shell with `DEVELOPER_DIR=/Library/Developer/CommandLineTools swift build -c release --target Thrush --scratch-path .build/command-line-tools`. The separate scratch path keeps it from rebuilding the Xcode toolchain's products.
 
