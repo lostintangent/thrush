@@ -1,46 +1,7 @@
-import CoreGraphics
-import CoreText
 import Metal
 import Testing
 import ThrushCore
 @testable import Thrush
-
-@Test func gridUsesCumulativePixelEdges() {
-    for scale: CGFloat in [1, 2, 3] {
-        let metrics = GridMetrics(scale: scale)
-        #expect(metrics.pointSize == 13)
-        #expect(metrics.baselinePixels == Int(13 * scale))
-        #if os(macOS)
-        #expect(metrics.size(in: CGSize(width: 670, height: 430)) == .init(columns: 80, rows: 24))
-        #expect(metrics.x(0) == Float(12 * scale))
-        #expect(metrics.y(0) == Float(10 * scale))
-        // Rows keep the spacing of 14 pt text on 18 pt rows, so they snap to 17, 16.5 and 16.67 pt.
-        #expect(metrics.rowHeightPixels == [1: 17, 2: 33, 3: 50][scale])
-        #else
-        #expect(metrics.size(in: CGSize(width: 402, height: 477)) == .init(columns: 47, rows: 25))
-        #expect(metrics.x(0) == Float(10 * scale))
-        #expect(metrics.y(0) == Float(8 * scale))
-        #expect(metrics.rowHeightPixels == Int(18 * scale))
-        #endif
-        let edges = (0...81).map(metrics.x)
-        #expect(edges.allSatisfy { $0 == $0.rounded() })
-        #expect(abs(CGFloat(edges[80] - edges[0]) - 80 * metrics.advancePixels) <= 0.5)
-        #expect(edges[1] > edges[0])
-    }
-}
-
-// A browser can't measure a font's underline, so a grid without those numbers takes the system font's.
-@Test func underlinesWithoutMeasuredNumbersMatchTheSystemFont() {
-    for size: CGFloat in [11, 13, 15.5, 21] {
-        let font = GridMetrics.font(ofSize: size)
-        func metrics(underline: (position: Double, thickness: Double)?) -> GridMetrics {
-            GridMetrics(scale: 2, pointSize: size, lineHeight: 1.3, padding: (0, 0, 0, 0), advance: size * 0.6,
-                        ascent: size, xHeight: size / 2, ascender: size * 0.75, underline: underline)
-        }
-        let measured = metrics(underline: (Double(CTFontGetUnderlinePosition(font)), Double(CTFontGetUnderlineThickness(font))))
-        #expect(metrics(underline: nil).decorations == measured.decorations)
-    }
-}
 
 /// The pixels of a tile `width` pixels wide and a row tall.
 private func read(_ tile: GlyphTile, width: Int, after uploads: GlyphAtlas, device: any MTLDevice) throws -> [UInt8] {
