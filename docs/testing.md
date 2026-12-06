@@ -158,6 +158,12 @@ The simulator fails some requests before any of Thrush runs. A hung screenshot g
 gh workflow run e2e.yml
 ```
 
+The Thrush for Mac workflow signs an app with the Developer ID in the repository's secrets under the hardened runtime, notarizes and staples it in `Thrush.dmg`, and keeps the image with its run. It builds the sample for now and publishes nothing. Dispatch it to check the secrets. Without them, it signs ad hoc.
+
+```sh
+gh workflow run app.yml
+```
+
 ## Dogfooding
 
 The agent who changes what a view draws, how it lays out or how it takes input uses the change before asking for review, as [AGENTS.md](../AGENTS.md#shipping-a-change) describes, and attaches what it saw.

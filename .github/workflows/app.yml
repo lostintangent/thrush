@@ -1,0 +1,95 @@
+name: Thrush for Mac
+
+# Signs an app with the Developer ID in the repository's secrets under the hardened runtime, notarizes and staples it
+# in Thrush.dmg, and keeps the image with the run. It builds the sample for now and publishes nothing. With no
+# Developer ID it signs ad hoc as a dry run.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: Sign and notarize
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      APP: .build/sample/mac/Thrush.app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # codesign reads the identity from a keychain, and one of the job's own asks for no password.
+      - name: Add the Developer ID to a keychain
+        id: identity
+        env:
+          CERTIFICATE: ${{ secrets.DEVELOPER_ID_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
+        run: |
+          if [[ -z "$CERTIFICATE" ]]; then
+            echo "::notice title=Dry run::With no Developer ID, the app is signed ad hoc and isn't notarized."
+            echo "identity=-" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(openssl rand -hex 24)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          base64 --decode <<< "$CERTIFICATE" > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk '/"Developer ID Application: / { print $2; exit }')
+          if [[ -z "$identity" ]]; then echo "::error::The certificate holds no Developer ID Application identity."; exit 1; fi
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+      - name: Build the app
+        run: scripts/build-app.sh sample mac
+      # Notarization needs the hardened runtime and a secure timestamp on every executable in the app. Anything nested
+      # is signed before the app that holds it, and the deep check fails on anything left unsigned.
+      - name: Sign it under the hardened runtime
+        env:
+          IDENTITY: ${{ steps.identity.outputs.identity }}
+        run: |
+          codesign --force --sign "$IDENTITY" --options runtime --timestamp --entitlements App/Thrush.entitlements "$APP"
+          codesign --verify --strict --deep --verbose=2 "$APP"
+          codesign --display --verbose --entitlements - "$APP"
+      - name: Put it in a disk image beside a link to Applications
+        env:
+          IDENTITY: ${{ steps.identity.outputs.identity }}
+        run: |
+          stage="$RUNNER_TEMP/image"
+          mkdir "$stage"
+          ditto "$APP" "$stage/Thrush.app"
+          ln -s /Applications "$stage/Applications"
+          hdiutil create -volname Thrush -srcfolder "$stage" -format ULFO Thrush.dmg
+          codesign --sign "$IDENTITY" --timestamp Thrush.dmg
+      # Notarizing the disk image notarizes the app inside it too, and stapling the ticket lets a Mac without a
+      # connection open it.
+      - name: Notarize and staple it
+        if: steps.identity.outputs.identity != '-'
+        env:
+          KEY: ${{ secrets.NOTARY_API_KEY }}
+          KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
+          ISSUER: ${{ secrets.NOTARY_API_ISSUER }}
+        run: |
+          key="$RUNNER_TEMP/notary.p8"
+          (umask 077 && printf '%s\n' "$KEY" > "$key")
+          credentials=(--key "$key" --key-id "$KEY_ID" --issuer "$ISSUER")
+          result=$(xcrun notarytool submit Thrush.dmg "${credentials[@]}" --wait --timeout 30m --output-format json) || true
+          echo "$result"
+          if [[ "$(jq -r .status <<< "$result")" != Accepted ]]; then
+            xcrun notarytool log "$(jq -r .id <<< "$result")" "${credentials[@]}" || true
+            exit 1
+          fi
+          xcrun stapler staple Thrush.dmg
+          spctl --assess --type open --context context:primary-signature --verbose Thrush.dmg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: thrush-mac-${{ github.run_id }}
+          path: Thrush.dmg
+          if-no-files-found: error
+          overwrite: true
