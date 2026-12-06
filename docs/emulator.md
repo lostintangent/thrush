@@ -2,20 +2,20 @@
 
 A terminal turns a program's stdout into an app for the user, much like a browser turns what a server sends into a page. The screen is the terminal's DOM, a grid of styled cells rather than a tree, and control functions are the calls a program makes to change it, such as moving the cursor, erasing a line or scrolling a region. The terminal performs them as they arrive and sends the user's keys and clicks back to the program as bytes (stdin).
 
-ThrushCore is a terminal emulator with no window, in three parts.
+ThrushCore is a terminal emulator with no window, and three roles meet in it.
 
 - **The terminal** is a headless state machine. A program writes bytes, the terminal's parser splits them into text and control functions, and each one updates the terminal's state and its screen.
-- **A user** reaches the terminal through two pieces built on it. Input turns their keys, pastes and clicks into the bytes the program expects, and the viewport is their window onto the screen, with the scroll and selection that are theirs alone.
-- **Replay** lets a client attach to a terminal that's already running, by writing the bytes that bring a blank terminal to the same state.
+- **The user** reaches the terminal through input, which turns their keys, pastes and clicks into the bytes the program expects, and the viewport, their window onto the screen, with the scroll and selection that are theirs alone.
+- **The client** is an app showing a shell that runs somewhere else, such as on a server. When it attaches, or reattaches after losing its connection, a replay brings its terminal to the same state as the server's.
 
 A program's output changes the terminal, and so does the app when it resizes it, sets its theme or tells it about focus. Input, the viewport and replay only read it. ThrushCore knows nothing of sockets, native views or drawing, so the same core runs in a Mac app, an iPhone app, a browser and a server.
 
 ```
 ┌─────────────────────────────┬──────────────┐
-│     Input and viewport      │    Replay    │   built on the terminal
-│         for a user          │ for a client │
+│           The user          │  The client  │   served by what's
+│    input and the viewport   │    replay    │   built on the terminal
 ├─────────────────────────────┴──────────────┤
-│                  Terminal                  │   changed by a program's
+│                The terminal                │   changed by a program's
 │    Parser → control functions → Screen     │   output and by the app
 └────────────────────────────────────────────┘
 ```
@@ -118,9 +118,9 @@ ESC [ 3 2 m ~ / s r c ESC [ 0 m ␠ $ ␠
 
 Had the chunk ended with `ESC [ 6 n`, a cursor position request, `perform` would append `ESC [ 1 ; 9 R` to the reply that `write` returns.
 
-## A user at the terminal
+## The user
 
-A user types into the terminal and reads from it, and neither changes it directly. Input sends bytes to the program, which answers with output like any other. The viewport keeps what belongs to the user alone, such as where they've scrolled and what they've selected, and the program never sees it.
+The user types into the terminal and reads from it, and neither changes it directly. Input sends bytes to the program, which answers with output like any other. The viewport keeps what belongs to the user alone, such as where they've scrolled and what they've selected, and the program never sees it.
 
 ### Input
 
@@ -143,9 +143,9 @@ The viewport turns the screen into what a user sees, and keeps their own state o
 - **Drawing.** `GridMetrics` turns a font's measurements into whole-pixel cells. `RowBuilder` turns the rows that show, with the selection, matches and links, into quads for backgrounds, glyphs and lines, and `BoxDrawing` shapes the characters programs build boxes and bars from. `TerminalTheme` and `Paint` resolve the app's colors with the program's. [Rendering](rendering.md#row-buffers) explains how a renderer draws them.
 - **Time.** The core reads no clock. `TextBlink`, `CursorBlink` and `SynchronizedOutputGate` say what shows at a frame's time and when that next changes, as [when a frame draws](rendering.md#when-a-frame-draws) explains.
 
-## Replay
+## The client
 
-When a client attaches to a shell that's already running, or reattaches after losing its connection, it needs the terminal as it is now. The server keeps a terminal for each shell, and `Terminal.replay()` writes the bytes that bring a blank terminal of the same size to that state. The client reads them through its own parser like any output.
+A client is an app showing a shell that runs somewhere else. The server keeps a terminal for each shell, and when a client attaches, or reattaches after losing its connection, it needs that terminal as it is now. A replay serves it. `Terminal.replay()` writes the bytes that bring a blank terminal of the same size to that state. The client reads them through its own parser like any output.
 
 A replay isn't the bytes the program wrote. Those could run to gigabytes, most of them long since redrawn or scrolled away. A replay writes the outcome instead: the title, working directory, progress and colors, the normal screen's rows as text, with this shell's history first so it scrolls into place, the alternate screen when a program is on it, and the cursor, modes and keyboard flags. A progress bar the program redrew a thousand times replays as its last frame, and Vim's screen replays as the cells it shows rather than the edits that drew them. So a replay is lossless in what a user sees and in what the program's next bytes do, but not byte for byte.
 
