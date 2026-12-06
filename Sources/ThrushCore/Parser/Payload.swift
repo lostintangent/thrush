@@ -50,7 +50,7 @@ typealias Field = ArraySlice<UInt8>
 /// A payload's semicolon-separated fields, including empty ones.
 struct Fields: Sequence, IteratorProtocol {
     /// The bytes after the last field read, or nil after the final field.
-    private(set) var rest: Field?
+    private var rest: Field?
 
     init(_ payload: Field) { rest = payload }
 

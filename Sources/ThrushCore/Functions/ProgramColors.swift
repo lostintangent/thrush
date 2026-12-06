@@ -84,7 +84,7 @@ extension Terminal {
             switch command {
             case .indexedColor:
                 // Fields pair an index with a specification. A trailing index without one is ignored.
-                while let index = fields.next(), fields.rest != nil, let specification = fields.next() {
+                while let index = fields.next(), let specification = fields.next() {
                     if let index = Self.index(index) { setOrReport(.indexed(index), specification) }
                 }
             case .foregroundColor, .backgroundColor, .cursorColor:
