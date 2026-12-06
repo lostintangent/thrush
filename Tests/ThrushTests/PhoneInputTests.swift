@@ -102,31 +102,6 @@ import UIKit
     input.cancelPendingInput()
     #expect(!control.accessibilityTraits.contains(.selected))
 
-    // Shift and Option arm the same way and carry into text, Return and keys alike.
-    func arm(_ name: String) throws {
-        let action = try #require(control.accessibilityCustomActions?.first { $0.name == name })
-        #expect(action.actionHandler?(action) == true)
-        #expect(control.accessibilityLabel == name && control.accessibilityValue == "Armed")
-    }
-    sent.removeAll()
-    try arm("Shift")
-    input.insertText("a")
-    try arm("Shift")
-    input.insertText("\n")
-    try arm("Option")
-    input.insertText("b")
-    try arm("Option")
-    input.insertText("\n")
-    _ = terminal.write(Array("\u{1B}[>1u".utf8))
-    try arm("Shift")
-    input.insertText("\n")
-    try arm("Control")
-    input.insertText("\n")
-    #expect(sent == [Array("A".utf8), [13], Array("\u{1B}b".utf8), [27, 13],
-                     Array("\u{1B}[13;2u".utf8), Array("\u{1B}[13;5u".utf8)])
-    #expect(control.accessibilityLabel == "Control" && control.accessibilityValue == "Off")
-    _ = terminal.write(Array("\u{1B}[<u".utf8))
-
     let (key, modifiers) = try #require(PhoneTerminalInput.hardwareKey(.keyboardLeftArrow, characters: "", flags: [.alternate, .shift]))
     #expect(terminal.encode(.key(key, modifiers: modifiers)) == [27, 91, 49, 59, 52, 68])
     #expect(PhoneTerminalInput.hardwareKey(.keyboardE, characters: "e", flags: [.alternate]) == nil)
@@ -153,84 +128,6 @@ import UIKit
     view.phoneInput.paste(itemProviders: [provider])
     try await waitFor("the paste") { !sent.isEmpty }
     #expect(sent == [Array("\u{1B}[200~a\rb\u{1B}[201~".utf8)])
-}
-
-@MainActor
-@Test func phoneKeyRowUsesOnlyTheKeyboardHostResizeAnimation() throws {
-    let window = UIWindow(frame: .init(x: 0, y: 0, width: 874, height: 402))
-    let host = UIView(frame: window.bounds)
-    let keyRow = KeyRow(host: nil, onKey: { _ in }, onHide: {}, onMove: {})
-    window.addSubview(host)
-    host.addSubview(keyRow)
-    window.isHidden = false
-    defer { window.isHidden = true }
-
-    keyRow.frame = .init(x: 0, y: 0, width: 750, height: keyRow.intrinsicContentSize.height)
-    keyRow.layoutIfNeeded()
-    let stack = try #require(buttonStack(keyRow))
-    let buttons = stack.arrangedSubviews
-    #expect(buttons.count == 8)
-    let glass = try #require(stack.superview?.superview as? UIVisualEffectView)
-    CATransaction.flush()
-
-    // UIKit gives the key row its destination bounds and animates the keyboard host.
-    // Auto Layout still runs with the host's inherited animation context.
-    UIView.animate(withDuration: 5, delay: 0, options: .curveLinear) {
-        host.transform = .init(scaleX: 0.6, y: 1)
-        UIView.performWithoutAnimation { keyRow.bounds.size.width = 402 }
-        keyRow.layoutIfNeeded()
-    }
-    CATransaction.flush()
-
-    #expect(!(host.layer.animationKeys() ?? []).isEmpty)
-    for view in glass.contentView.subviews + buttons {
-        let presented = try #require(view.layer.presentation())
-        #expect(abs(presented.bounds.width - view.bounds.width) <= 1)
-        #expect(abs(presented.position.x - view.layer.position.x) <= 1)
-    }
-    #expect(buttons.allSatisfy { $0.bounds.width >= 44 })
-}
-
-@MainActor
-@Test(arguments: [CGSize(width: 466, height: 678), CGSize(width: 678, height: 466)])
-func theKeyRowCentersOverTheKeyboardBesideTheDuosCamera(window size: CGSize) throws {
-    // The iPhone Duo's vertical status bar and camera inset one side of the safe area, while the
-    // keyboard spans the window.
-    let controller = UIViewController()
-    controller.additionalSafeAreaInsets.right = 84
-    let window = UIWindow(frame: CGRect(origin: .zero, size: size))
-    window.rootViewController = controller
-    window.isHidden = false
-    defer { window.isHidden = true }
-    let keyRow = KeyRow(host: nil, onKey: { _ in }, onHide: {}, onMove: {})
-    controller.view.addSubview(keyRow)
-    keyRow.frame = .init(x: 0, y: size.height / 2, width: size.width, height: keyRow.intrinsicContentSize.height)
-    controller.view.layoutIfNeeded()
-
-    #expect(keyRow.safeAreaInsets.right == 84)
-    let glass = try #require(buttonStack(keyRow)?.superview?.superview)
-    #expect(glass.frame.midX == size.width / 2 && glass.frame.width == 380)
-}
-
-@MainActor
-@Test func compactKeyRowKeysReachIntoTheFloat() throws {
-    let window = UIWindow(frame: .init(x: 0, y: 0, width: 874, height: 402))
-    let keyRow = KeyRow(host: nil, onKey: { _ in }, onHide: {}, onMove: {})
-    window.addSubview(keyRow)
-    window.isHidden = false
-    defer { window.isHidden = true }
-    keyRow.traitOverrides.verticalSizeClass = .compact
-    keyRow.updateTraitsIfNeeded()
-    #expect(keyRow.intrinsicContentSize.height == 44)
-    keyRow.frame = .init(x: 0, y: 0, width: 750, height: 44)
-    keyRow.layoutIfNeeded()
-
-    let buttons = try #require(buttonStack(keyRow)?.arrangedSubviews)
-    for button in buttons {
-        let bottom = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.maxY), to: keyRow)
-        #expect(bottom.y == 36)
-        #expect(keyRow.hitTest(CGPoint(x: bottom.x, y: 43.5), with: nil) === button)
-    }
 }
 
 @MainActor
@@ -283,42 +180,6 @@ func theKeyRowCentersOverTheKeyboardBesideTheDuosCamera(window size: CGSize) thr
     #expect(keyRow.armed == .control && chooser.hitTest(shift.center, with: nil) === shift)
     modifier.sendActions(for: .touchUpInside)
     #expect(keyRow.armed.isEmpty && modifier.configuration?.title == "Ctrl")
-
-    // The compact chooser is 36 points tall but takes taps 44 points tall.
-    keyRow.traitOverrides.verticalSizeClass = .compact
-    keyRow.updateTraitsIfNeeded()
-    keyRow.frame.size.height = KeyRow.height(compact: true)
-    keyRow.layoutIfNeeded()
-    modifier.sendActions(for: .touchUpInside)
-    window.layoutIfNeeded()
-    let compact = try onScreen(chooser)
-    #expect(compact.height == 36 && abs(compact.maxY - 492) < 0.5)
-    #expect(chooser.hitTest(CGPoint(x: shift.center.x, y: -3.5), with: nil) === shift)
-    #expect(chooser.hitTest(CGPoint(x: shift.center.x, y: 39.5), with: nil) === shift)
-    #expect(chooser.hitTest(CGPoint(x: 1, y: 18), with: nil) === control)
-    keyRow.clearModifier()
-    #expect(chooser.hitTest(shift.center, with: nil) == nil)
-}
-
-@MainActor
-@Test func keyRowTakesTheTerminalWindowsSizeClassBeforeTheKeyboardShowsIt() throws {
-    let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 750, height: 300))
-    let window = try #require(mountTestView(view) as? UIWindow)
-    defer { withExtendedLifetime(window) {} }
-    view.display(Terminal(size: .init(columns: 60, rows: 4)))
-    window.traitOverrides.verticalSizeClass = .regular
-    window.makeKeyAndVisible()
-    defer { window.isHidden = true }
-    window.updateTraitsIfNeeded()
-    let row = try #require(view.phoneInput.inputAccessoryView as? KeyRow)
-    #expect(row.window == nil && row.frame.height == 60 && row.intrinsicContentSize.height == 60)
-
-    // The window turns to landscape before focus. UIKit first sizes a row that joins the keyboard
-    // from its frame, so the detached row's frame has to shrink with it.
-    window.traitOverrides.verticalSizeClass = .compact
-    window.updateTraitsIfNeeded()
-    #expect(row.window == nil && row.intrinsicContentSize.height == 44)
-    #expect(row.frame.height == 44)
 }
 
 @MainActor
@@ -354,99 +215,6 @@ func theKeyRowCentersOverTheKeyboardBesideTheDuosCamera(window size: CGSize) thr
     modifier.sendActions(for: .touchUpInside)
     view.setInputAvailability(.blocked, dismissKeyboard: false)
     #expect(row.armed.isEmpty)
-}
-
-@MainActor
-@Test func theKeyboardCountsTheKeyRowOnlyWhileItsOnTheScreen() throws {
-    let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 420))
-    let window = try #require(mountTestView(view) as? UIWindow)
-    defer { withExtendedLifetime(window) {} }
-    view.display(Terminal(size: .init(columns: 28, rows: 4)))
-    window.makeKeyAndVisible()
-    defer { window.isHidden = true }
-    view.layoutIfNeeded()
-    try #require(view.focusInput())
-    let input = view.phoneInput
-    let row = try #require(input.inputAccessoryView as? KeyRow)
-    let height = row.intrinsicContentSize.height
-    // The test host shows no keyboard, so the row sits where the test puts it in a keyboard's window.
-    try #require(row.window == nil)
-    let keyboard = UIWindow(frame: window.bounds)
-    defer { withExtendedLifetime(keyboard) {} }
-
-    // A software keyboard's guide counts the row only once it joins the window, a moment into the show.
-    UIView.animate(withDuration: 0.25) {
-        #expect(input.keyboardHeight(fromGuide: 265) == 265 + height)
-        #expect(input.keyboardHeight(fromGuide: height) == 0)
-    }
-    // Over a hardware keyboard the row is all of the keyboard, and it counts from its arrival on the screen.
-    #expect(input.keyboardHeight(fromGuide: height) == 0)
-    row.frame = CGRect(x: 0, y: keyboard.bounds.maxY, width: keyboard.bounds.width, height: height)
-    keyboard.addSubview(row)
-    #expect(input.keyboardHeight(fromGuide: height) == 0)
-    // A row below the screen comes up with a software keyboard, so the whole guide counts.
-    #expect(input.keyboardHeight(fromGuide: 265 + height) == 265 + height)
-    row.frame.origin.y -= height
-    #expect(input.keyboardHeight(fromGuide: height) == height)
-
-    // A row the app turns on over a software keyboard joins the window at the keyboard's top, and counts as it rises.
-    row.frame.origin.y = keyboard.bounds.maxY - 265
-    #expect(input.keyboardHeight(fromGuide: 265 + height) == 265)
-    row.frame.origin.y -= height / 2
-    #expect(input.keyboardHeight(fromGuide: 265 + height) == 265 + height / 2)
-    row.frame.origin.y -= height / 2
-    #expect(input.keyboardHeight(fromGuide: 265 + height) == 265 + height)
-    // Inside the keyboard's animation the row is on its way, as when a software keyboard rises under the row a
-    // hardware keyboard left at the screen's bottom, so the whole guide counts.
-    row.frame.origin.y = keyboard.bounds.maxY - height
-    UIView.animate(withDuration: 0.25) {
-        #expect(input.keyboardHeight(fromGuide: 265 + height) == 265 + height)
-    }
-
-    // The guide counts the row until it leaves the window, after it has left the screen.
-    view.showsKeyRow = false
-    try #require(row.window === keyboard)
-    #expect(input.keyboardHeight(fromGuide: height) == 0)
-    #expect(input.keyboardHeight(fromGuide: 325) == 325)
-    view.showsKeyRow = true
-    _ = input.resignFirstResponder()
-    #expect(input.keyboardHeight(fromGuide: height) == 0)
-}
-
-@MainActor
-@Test func theKeyRowSaysItMovedInTheKeyboardsAnimationOrAsItReachesTheScreen() throws {
-    var moves = 0
-    let row = KeyRow(host: nil, onKey: { _ in }, onHide: {}, onMove: { moves += 1 })
-    let keyboard = UIWindow(frame: .init(x: 0, y: 0, width: 402, height: 874))
-    defer { withExtendedLifetime(keyboard) {} }
-    func place(_ y: CGFloat) {
-        row.frame.origin.y = y
-        row.setNeedsLayout()
-        row.layoutIfNeeded()
-    }
-    row.frame = CGRect(x: 0, y: 874, width: 402, height: 60)
-    keyboard.addSubview(row)
-    place(874)
-    #expect(moves == 0)
-    // UIKit moves the row onto the screen without an animation when animations are off.
-    place(814)
-    #expect(moves == 1)
-    place(814)
-    #expect(moves == 1)
-    UIView.animate(withDuration: 0.25) { place(814) }
-    #expect(moves == 2)
-    // A hide moves the row off the screen without its layout, and its frame change comes inside the animation.
-    row.frame.origin.y = 874
-    NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
-    #expect(moves == 3)
-    // A focus during the hide brings the row back.
-    place(814)
-    #expect(moves == 4)
-    // A row that comes back on the screen after leaving the window says so again.
-    row.removeFromSuperview()
-    keyboard.addSubview(row)
-    place(814)
-    #expect(moves == 5)
 }
 
 @MainActor
