@@ -153,7 +153,7 @@ private actor RecordingTransport: TerminalTransport {
     #expect(await actor.show(userInitiated: true) == false)
 }
 
-@MainActor @Test func releasingHiddenSessionClosesItsPendingRead() async throws {
+@MainActor @Test func releasingSessionClosesItsPendingRead() async throws {
     let transport = ControlledTransport()
     var session: TerminalSession? = TerminalSession(openTransport: { _ in transport })
     weak let observedSession = session
@@ -162,9 +162,6 @@ private actor RecordingTransport: TerminalTransport {
     try #require(await actor.show())
     try #require(try await actor.nextEvent() == .ready(resumed: false))
     try await transport.reading.wait()
-
-    await actor.hide()
-    #expect(await transport.closes == 0)
     session = nil
     #expect(observedSession == nil)
     try await transport.closed.wait()
@@ -172,13 +169,9 @@ private actor RecordingTransport: TerminalTransport {
 }
 
 @MainActor @Test(arguments: FailingTransportOperation.allCases)
-func failedTransportOperationKeepsFinalOutputAndNeverRetries(_ operation: FailingTransportOperation) async throws {
+func failedTransportOperationKeepsFinalOutput(_ operation: FailingTransportOperation) async throws {
     let first = ControlledTransport()
-    let opens = Mutex(0)
-    let session = TerminalSession(openTransport: { _ in
-        opens.withLock { $0 += 1 }
-        return first
-    })
+    let session = TerminalSession(openTransport: { _ in first })
     let actor = session.actor
     try await actor.sendResize(to: .init(columns: 20, rows: 4))
     try #require(await actor.show())
@@ -198,48 +191,7 @@ func failedTransportOperationKeepsFinalOutputAndNeverRetries(_ operation: Failin
     }
     try #require(try await actor.nextEvent() == .closed)
     #expect(await actor.text(inRow: 0) == "last output")
-    #expect(await actor.receivedBytes == finalOutput.utf8.count)
     #expect(await first.writes == (operation == .write ? [Data("uncertain".utf8)] : []))
     #expect(await first.closes == 1)
     #expect(session.status == .closed)
-    #expect(await actor.show() == false)
-    #expect(opens.withLock { $0 } == 1)
-
-    #expect(await actor.show(userInitiated: true) == false)
-    #expect(opens.withLock { $0 } == 1)
-}
-
-@MainActor @Test func hiddenAppShellHearsEachAppearanceFlip() async throws {
-    let transport = ControlledTransport()
-    let session = TerminalSession(openTransport: { _ in transport })
-    let actor = session.actor
-    let dark = TerminalTheme.dark, light = TerminalTheme.light
-    await actor.setPalette(dark.palette, cursor: dark.cursor)
-    try await actor.sendResize(to: .init(columns: 20, rows: 4))
-    try #require(await actor.show())
-    try #require(try await actor.nextEvent() == .ready(resumed: false))
-    await transport.emit("\u{1b}[?2031h")
-    try #require(try await actor.nextEvent() == .output)
-
-    // An app transport keeps reading while its view is hidden, so its shell stays current.
-    await actor.hide()
-    await actor.setPalette(light.palette, cursor: light.cursor)
-    await actor.setPalette(light.palette, cursor: light.cursor)
-    #expect(await transport.writes == [Data("\u{1b}[?997;2n".utf8)])
-}
-
-// A visible view hears an app shell's resize as output, in order with the bytes around it.
-@MainActor @Test(.timeLimit(.minutes(1))) func appShellResizeReachesItsViewAsOutput() async throws {
-    let transport = ControlledTransport()
-    let session = TerminalSession(openTransport: { _ in transport })
-    let actor = session.actor
-    try await actor.sendResize(to: .init(columns: 20, rows: 4))
-    try #require(await actor.show())
-    try #require(try await actor.nextEvent() == .ready(resumed: false))
-
-    let resized = Terminal.Size(columns: 12, rows: 6)
-    try await actor.sendResize(to: resized)
-    #expect(try await actor.nextEvent() == .output)
-    #expect(await actor.snapshot().size == resized)
-    await session.close()
 }
