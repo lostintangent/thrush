@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { source, terminal, write } from '../reference.mjs';
+import { wrappedCopy } from './live.mjs';
 
 const { SelectionService } = await source('browser/services/SelectionService');
 const recording = JSON.parse(readFileSync(0, 'utf8'));
@@ -27,22 +28,14 @@ for (const event of recording.events) {
   }
 }
 assert.equal(commands.size,0,'Missing command-line editing checkpoint.');
-const buffer = t.buffer.normal;
 const text = '0128  compile units/café/界/e\u0301/long-dependency/with/nested-source-folders/unit-0128.h';
-const row = Array.from({length:buffer.length}, (_, i) => i).find(i =>
-  buffer.getLine(i).translateToString(true).startsWith('0128  compile '));
-assert.notEqual(row, undefined);
-let last = row;
-while (buffer.getLine(last + 1)?.isWrapped) last++;
-assert(last > row && row >= buffer.baseY, 'The copied output must wrap within the visible viewport.');
-let endColumn = t.cols;
-while (endColumn > 0 && buffer.getLine(last).getCell(endColumn - 1).getChars() === '') endColumn--;
+const copy = wrappedCopy(t, text);
+assert(copy.start.row >= t.buffer.active.baseY, 'The copied output must wrap within the visible viewport.');
 const selected = Object.getOwnPropertyDescriptor(SelectionService.prototype, 'selectionText').get.call({
-  _model:{finalSelectionStart:[0,row], finalSelectionEnd:[endColumn,last]},
+  _model:{finalSelectionStart:[0,copy.start.row], finalSelectionEnd:[copy.end.column,copy.end.row]},
   _bufferService:t._core._bufferService
 });
 assert.equal(selected, text, 'The browser must copy the complete path with its exact Unicode and no inserted newline.');
-const copy = {start:{row, column:0}, end:{row:last, column:endColumn}, text:selected};
 if (recording.events.at(-1).copy) assert.deepEqual(copy,recording.events.at(-1).copy);
 console.log(JSON.stringify(copy));
 t.dispose();

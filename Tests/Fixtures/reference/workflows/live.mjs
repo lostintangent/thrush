@@ -31,18 +31,19 @@ export function referenceDocument(terminal, fixture, event) {
     const cells = new Pool(), lines = new Pool();
     const entry = { name: event.name, offsetMicroseconds: 0, checkpoint: pack(expected, { cells, lines }),
         lifecycle: event.lifecycle };
-    let copy;
-    if (event.copy) {
-        const text = event.copy.text;
-        const match = logicalLines(terminal).find(line => line.text === text);
-        assert(match && match.first < match.last, 'The native grid must soft-wrap the selected compiler path');
-        const end = terminal.buffer.active.getLine(match.last);
-        let column = terminal.cols;
-        while (column > 0 && end.getCell(column - 1).getChars() === '') column--;
-        copy = { start: { row: match.first, column: 0 }, end: { row: match.last, column }, text };
-    }
+    const copy = event.copy && wrappedCopy(terminal, event.copy.text);
     return { version: 1, name: fixture.name, columns: terminal.cols, rows: terminal.rows,
         cells: cells.values, lines: lines.values, events: [{ ...entry, copy }] };
+}
+
+/** The range a copy of this soft-wrapped text selects, from its first row's start to its last character. */
+export function wrappedCopy(terminal, text) {
+    const match = logicalLines(terminal).find(line => line.text === text);
+    assert(match && match.first < match.last, 'The grid must soft-wrap the selected compiler path');
+    const end = terminal.buffer.active.getLine(match.last);
+    let column = terminal.cols;
+    while (column > 0 && end.getCell(column - 1).getChars() === '') column--;
+    return { start: { row: match.first, column: 0 }, end: { row: match.last, column }, text };
 }
 
 function cellColor(cell, foreground) {
