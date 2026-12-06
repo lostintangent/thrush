@@ -39,7 +39,7 @@ for part in "${parts[@]}"; do
             # An app for a physical iPhone needs a provisioning profile, so that build stops at linking.
             xcrun swift build -c release --package-path examples/swiftui --scratch-path .build/sample/swiftpm/iphoneos \
                 --sdk "$(xcrun --sdk iphoneos --show-sdk-path)" --triple arm64-apple-ios27.2 \
-                --explicit-target-dependency-import-check error --product Sample & iphone=$!
+                --product Sample & iphone=$!
             failed=0
             for build in $mac $simulator $iphone; do wait $build || failed=1; done
             (( failed == 0 )) ;;

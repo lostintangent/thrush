@@ -6,9 +6,8 @@ usage="Usage: scripts/build-app.sh sample|e2e mac|simulator"
 kind=${1:-}
 platform=${2:-}
 case "$kind" in
-    # The sample is its own package, so it builds against only the public Thrush product.
-    sample) package=(--package-path examples/swiftui --explicit-target-dependency-import-check error); product=Sample ;;
-    e2e) package=(); product=ThrushE2E ;;
+    sample) package=examples/swiftui; product=Sample ;;
+    e2e) package=.; product=ThrushE2E ;;
     *) echo "$usage" >&2; exit 2 ;;
 esac
 case "$platform" in
@@ -23,6 +22,21 @@ case "$platform" in
     *) echo "$usage" >&2; exit 2 ;;
 esac
 
+# A package beside Thrush, as the sample is, sees Thrush only through its products, as any app does. The Release
+# build rejects @testable. This rejects @_spi, an import of a module no product holds, and a file linked in from outside.
+if [[ "$package" != . ]]; then
+    targets=$(swift package dump-package)
+    modules=$(jq -r '[.targets[].name] | join("|")' <<< "$targets")
+    hidden=$(jq -r '[.products[].targets[]] as $public | [.targets[].name | select(IN($public[]) | not)] | join("|")' <<< "$targets")
+    import="^[[:space:]]*(@[^[:space:]]+[[:space:]]+)*([a-z]+[[:space:]]+)?import[[:space:]]+([a-z]+[[:space:]]+)?"
+    end="([.;[:space:]]|$)"
+    if grep -rnE --include='*.swift' --exclude-dir=.build -e "$import($hidden)$end" -e "@(testable|_spi).*import.*($modules)$end" "$package" ||
+        find "$package" -path "$package/.build" -prune -o -type l -print | grep .; then
+        echo "$package reaches Thrush other than through its products." >&2
+        exit 1
+    fi
+fi
+
 out="$PWD/.build/$kind/$platform"
 mkdir -p "$out"
 stage=$(mktemp -d "$out/package.XXXXXX")
@@ -32,7 +46,7 @@ sdk_path=$(xcrun --sdk "$sdk" --show-sdk-path)
 sdk_version=$(xcrun --sdk "$sdk" --show-sdk-version)
 scratch="$out/swiftpm"
 if [[ "$kind" == sample ]]; then scratch="$PWD/.build/sample/swiftpm/$sdk"; fi
-build=(xcrun swift build -c release ${package[@]+"${package[@]}"} --scratch-path "$scratch" --sdk "$sdk_path" --triple "$triple"
+build=(xcrun swift build -c release --package-path "$package" --scratch-path "$scratch" --sdk "$sdk_path" --triple "$triple"
        --product "$product")
 "${build[@]}"
 bin=$("${build[@]}" --show-bin-path)
