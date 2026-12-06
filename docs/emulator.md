@@ -240,5 +240,5 @@ Because ThrushCore uses only the standard library, it also builds with Embedded 
 ## Adding a key
 
 1. Add a case to `Terminal.Input.Key` in [Input.swift](../Sources/ThrushCore/Input/Input.swift) and route the native key event to it. Keep committed text on the input method’s existing path.
-2. In `encodeKey(_:modifiers:)`, choose the family and final byte or number. For example, Up uses `.cursor(UInt8(ascii: "A"))`, F1 uses `.ss3(UInt8(ascii: "P"))` and F5 uses `.numbered(15)`. The shared encoder applies the active cursor mode, the modifier parameter and any keyboard flags the program pushed. Numbered keys can specify which modifiers the view handles locally.
+2. In `encodeKey(_:modifiers:)`, return the key's letter or number. For example, Up returns `letter("A", ss3: modes.applicationCursorKeys)`, F1 returns `letter("P", ss3: true)` and F5 returns `numbered(15)`. The two forms add the modifier parameter and follow any keyboard flags the program pushed. A numbered key can name the modifiers it ignores outside the kitty protocol.
 3. Record plain and modified presses using the reference keyboard evaluator. Add them to the [key encoding checks](../Tests/ThrushCoreTests/KeySequenceTests.swift) and the recorded input for the program that uses them.

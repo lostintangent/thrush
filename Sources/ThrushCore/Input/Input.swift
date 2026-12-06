@@ -31,9 +31,9 @@ extension Terminal {
             case home
             /// The End key.
             case end
-            /// The Page Up key. Shift–Page Up scrolls the app's viewport locally.
+            /// The Page Up key. Outside the kitty protocol, only a chord with Control reports its modifiers.
             case pageUp
-            /// The Page Down key. Shift–Page Down scrolls the app's viewport locally.
+            /// The Page Down key. Outside the kitty protocol, only a chord with Control reports its modifiers.
             case pageDown
             /// The forward Delete key.
             case delete
@@ -116,29 +116,45 @@ extension Terminal {
         func reportIfModified(_ code: UInt32, otherwise legacy: [UInt8]) -> [UInt8] {
             disambiguate && !modifiers.isEmpty ? Self.keyReport(code, modifiers: modifiers) : legacy
         }
-        let sequence: KeySequence
+        // A chord sends `CSI 1 ; modifiers letter`. Alone, a letter key sends SS3 where `ss3` asks for it and the
+        // kitty protocol is off, and CSI otherwise.
+        func letter(_ final: Unicode.Scalar, ss3: Bool) -> [UInt8] {
+            if !modifiers.isEmpty { return Array("\u{1b}[1;\(modifiers.rawValue + 1)\(final)".utf8) }
+            return Array("\u{1b}\(ss3 && !disambiguate ? "O" : "[")\(final)".utf8)
+        }
+        // Outside the kitty protocol, a chord of only `ignored` modifiers sends the bare key. Any other chord reports
+        // them all.
+        func numbered(_ number: Int, ignoring ignored: Input.Modifiers = []) -> [UInt8] {
+            var sequence = "\u{1b}[\(number)"
+            if !modifiers.isSubset(of: disambiguate ? [] : ignored) { sequence += ";\(modifiers.rawValue + 1)" }
+            return Array((sequence + "~").utf8)
+        }
         switch key {
-        case .up: sequence = .cursor(UInt8(ascii: "A"))
-        case .down: sequence = .cursor(UInt8(ascii: "B"))
-        case .right: sequence = .cursor(UInt8(ascii: "C"))
-        case .left: sequence = .cursor(UInt8(ascii: "D"))
-        case .home: sequence = .cursor(UInt8(ascii: "H"))
-        case .end: sequence = .cursor(UInt8(ascii: "F"))
-        case .insert: sequence = .numbered(2, modifyOn: [])
-        case .delete: sequence = .numbered(3)
-        case .pageUp: sequence = .numbered(5, modifyOn: .control)
-        case .pageDown: sequence = .numbered(6, modifyOn: .control)
+        case .up: return letter("A", ss3: modes.applicationCursorKeys)
+        case .down: return letter("B", ss3: modes.applicationCursorKeys)
+        case .right: return letter("C", ss3: modes.applicationCursorKeys)
+        case .left: return letter("D", ss3: modes.applicationCursorKeys)
+        case .home: return letter("H", ss3: modes.applicationCursorKeys)
+        case .end: return letter("F", ss3: modes.applicationCursorKeys)
+        case .insert: return numbered(2, ignoring: [.shift, .alt, .control])
+        case .delete: return numbered(3)
+        case .pageUp: return numbered(5, ignoring: [.shift, .alt])
+        case .pageDown: return numbered(6, ignoring: [.shift, .alt])
         case .function(let number):
-            guard let function = KeySequence.function(number) else { return [] }
-            sequence = function
+            // F1 to F4 send SS3 like the keypad, and F5 to F12 are numbered with gaps from the VT220's keyboard.
+            // The kitty protocol numbers F3, because `CSI 1 ; 2 R` would read as a cursor position report.
+            switch number {
+            case 3 where disambiguate: return numbered(13)
+            case 1...4: return letter(Array("PQRS".unicodeScalars)[number - 1], ss3: true)
+            case 5...12: return numbered([15, 17, 18, 19, 20, 21, 23, 24][number - 5])
+            default: return []
+            }
         case .enter: return reportIfModified(13, otherwise: scalar(0x0d))
         case .escape: return disambiguate ? Self.keyReport(27, modifiers: modifiers) : scalar(0x1b)
         case .backspace: return reportIfModified(127, otherwise: scalar(modifiers.contains(.control) ? 0x08 : 0x7f))
         case .tab: return reportIfModified(9, otherwise: modifiers.contains(.shift) ? [0x1b, 0x5b, 0x5a] : [0x09])
         case .character(let character): return encodeCharacter(character, modifiers: modifiers)
         }
-        if disambiguate { return sequence.disambiguated.encode(applicationCursorKeys: false, modifiers: modifiers) }
-        return sequence.encode(applicationCursorKeys: modes.applicationCursorKeys, modifiers: modifiers)
     }
 
     /// A kitty key report, `CSI code u`, with the shifted key after a colon and the modifiers after a semicolon.
@@ -149,61 +165,6 @@ extension Terminal {
         if let shifted { report += ":\(shifted)" }
         if !modifiers.isEmpty { report += ";\(modifiers.rawValue + 1)" }
         return Array((report + "u").utf8)
-    }
-
-    /// The wire sequence for a cursor, function or numbered editing key.
-    enum KeySequence {
-        case cursor(UInt8)
-        case ss3(UInt8)
-        /// A chord that holds any of `modifyOn` reports all its modifiers, and any other chord sends the bare key.
-        case numbered(UInt8, modifyOn: Input.Modifiers = [.shift, .alt, .control])
-
-        /// F1 to F4 send SS3 like the keypad, and F5 to F12 are numbered with gaps from the VT220's keyboard.
-        static func function(_ number: Int) -> Self? {
-            switch number {
-            case 1...4: .ss3(Array("PQRS".utf8)[number - 1])
-            case 5...12: .numbered([15, 17, 18, 19, 20, 21, 23, 24][number - 5])
-            default: nil
-            }
-        }
-
-        /// The kitty protocol reports every modifier and sends F1 to F4 as CSI. F3 becomes numbered,
-        /// because `CSI 1 ; 2 R` would read as a cursor position report.
-        var disambiguated: Self {
-            switch self {
-            case .cursor: self
-            case .ss3(UInt8(ascii: "R")): .numbered(13)
-            case .ss3(let final): .cursor(final)
-            case .numbered(let number, _): .numbered(number)
-            }
-        }
-
-        func encode(applicationCursorKeys: Bool, modifiers: Input.Modifiers) -> [UInt8] {
-            func csi(_ number: UInt8, final: UInt8, modifiers: Input.Modifiers) -> [UInt8] {
-                let digit = UInt8(ascii: "0") + number % 10
-                let modifier = UInt8(ascii: "1") + modifiers.rawValue
-                // Construct the common one-digit report in one allocation.
-                var bytes: [UInt8] = modifiers.isEmpty
-                    ? [0x1b, 0x5b, digit, final]
-                    : [0x1b, 0x5b, digit, 0x3b, modifier, final]
-                // Key numbers stay under 100, so the tens place is one digit.
-                if number >= 10 { bytes.insert(UInt8(ascii: "0") + number / 10, at: 2) }
-                return bytes
-            }
-
-            func letter(_ final: UInt8, ss3: Bool) -> [UInt8] {
-                if modifiers.isEmpty { return [0x1b, ss3 ? 0x4f : 0x5b, final] }
-                return csi(1, final: final, modifiers: modifiers)
-            }
-
-            switch self {
-            case .cursor(let final): return letter(final, ss3: applicationCursorKeys)
-            case .ss3(let final): return letter(final, ss3: true)
-            case .numbered(let number, let modifyOn):
-                let wireModifiers: Input.Modifiers = modifiers.isDisjoint(with: modifyOn) ? [] : modifiers
-                return csi(number, final: UInt8(ascii: "~"), modifiers: wireModifiers)
-            }
-        }
     }
 
     private func encodeCharacter(_ character: Character, modifiers: Input.Modifiers) -> [UInt8] {
