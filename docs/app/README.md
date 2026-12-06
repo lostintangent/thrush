@@ -123,13 +123,13 @@ These are out of scope: a config file language, plugins, an AI chat, a connectio
 
 The app is a separate Swift package in `App`, beside the sample. It imports only Thrush's public products, as any app would, so anything it needs from Thrush becomes a library feature that every app gets. CI checks that it imports nothing else from Thrush.
 
-**One app, two processes.** The app's executable is also its server. Launched normally, it shows windows. Registered as a login item with `SMAppService`, the same executable runs as the server, so shells keep running when the windows quit. The app talks to its server over a socket only the user can open.
+**One app, two processes.** The app's executable is also its server. Launched normally, it shows windows. Registered as a login item with `SMAppService`, the same executable runs as the server, so shells keep running when the windows quit. The app talks to its server over loopback, with a secret only the user's files hold.
 
 **The server.** The PTY server today is a development tool. It runs a fixed shell in an empty folder, ends a detached shell after five minutes and lets any local process connect. The app needs it to:
 
 - start each shell as the user's login shell, in their home folder or a folder the app names, with their environment
 - keep detached shells until they end, and recreate a shell under its ID after a restart, in its last folder
-- accept only the user who owns it, through a secret the app holds or a socket only they can open
+- accept only the user who owns it, through a secret the app keeps in a file only they can read
 - report each shell's running program, so a tab can show it and closing can name it
 
 That makes the server a library product with a small public API, so the app and any other Mac app can embed it.
@@ -146,7 +146,7 @@ That makes the server a library product with a small public API, so the app and 
 | Notifications | OSC 9, OSC 777 and the bell, reported on `TerminalSession` | Core and Connection |
 | Background tabs | A hidden `TerminalView` keeps its session attached and its terminal current, drawing nothing until it shows, as the browser's does, and the session says when output arrives | Demo and Connection |
 | Keys | Option as Meta for either Option key, and dragging files to type their paths | Demo |
-| Server | The server as an embeddable product, with login shells, chosen folders, no idle expiry, the owner's secret and the running program | Connection |
+| Server | `TerminalHost` in a `ThrushHost` product, with login shells, chosen folders, no idle expiry, the owner's secret and the running program | Connection |
 
 Links need nothing new. `TerminalView` opens them through SwiftUI's `openURL`, so the app routes them to its web tabs.
 
