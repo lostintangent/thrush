@@ -31,6 +31,8 @@ const keys = [
     ...["Escape", "Backspace", "Tab", "Insert"],
     ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`),
 ];
+/** Whether a key or text is one character, a single code point. */
+const isCharacter = (text: string) => /^.$/su.test(text);
 /** A fill that isn't a color, so `rgb` sees when the canvas keeps it. */
 const unset = scratch.createLinearGradient(0, 0, 0, 0);
 /** How brightly each of the spinner's spokes draws, from the one it turns toward back around the trail. */
@@ -621,7 +623,7 @@ export class TerminalView {
     sendKey(event: { key: string; ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean }) {
         this.#live();
         const { key, ctrlKey, altKey } = event,
-            character = [...key].length === 1;
+            character = isCharacter(key);
         if (!character && !keys.includes(key)) throw new TypeError(`${key} isn't a key the view sends.`);
         if (!this.#sendKey(key, modifiers(event), !!(ctrlKey || altKey)) && character) this.#text(key, false);
     }
@@ -1188,7 +1190,7 @@ export class TerminalView {
         // A hardware keyboard's plain character types from its keydown, so its echo needn't wait for the frame a
         // change to the textarea takes. Dead keys, Option's characters and a touch screen's keyboard, which corrects
         // and predicts, type through the textarea.
-        if (hovers.matches && !chord && !altKey && [...key].length === 1) {
+        if (hovers.matches && !chord && !altKey && isCharacter(key)) {
             event.preventDefault();
             return this.#text(key, false);
         }
@@ -1203,7 +1205,7 @@ export class TerminalView {
         const named = keys.indexOf(key);
         flags |= this.#armed;
         if (named >= 0) return this.#keyed(() => core.thrush_key(this.#handle, named, flags));
-        if (!chord || [...key].length !== 1) return false;
+        if (!chord || !isCharacter(key)) return false;
         const scalar = key.codePointAt(0)!;
         return this.#keyed(() => core.thrush_character_key(this.#handle, scalar, flags));
     }
@@ -1247,12 +1249,11 @@ export class TerminalView {
 
     #text(text: string, paste: boolean) {
         if (!text) return;
-        const flags = this.#armed,
-            [character = "", ...rest] = text,
-            shifted = character.toUpperCase();
-        if (flags && !paste && !rest.length) {
-            // An armed Shift types what the keyboard's own Shift would.
-            const scalar = (flags === 1 && [...shifted].length === 1 ? shifted : character).codePointAt(0)!;
+        const flags = this.#armed;
+        if (flags && !paste && isCharacter(text)) {
+            // An armed Shift types what the keyboard's own Shift would, when that's still one character.
+            const shifted = flags === 1 ? text.toUpperCase() : text,
+                scalar = (isCharacter(shifted) ? shifted : text).codePointAt(0)!;
             this.#keyed(() => core.thrush_character_key(this.#handle, scalar, flags));
             return;
         }
