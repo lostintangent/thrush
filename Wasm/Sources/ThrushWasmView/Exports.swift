@@ -517,14 +517,13 @@ private final class View {
     /// The drawing at the viewport's position, packed into words for JavaScript. Floats are their bit patterns,
     /// and text is UTF-8, padded with zeros to a whole word.
     ///
-    /// It starts with 18 words: flags, where 1 means the color table follows, 2 that the cursor draws and 4
-    /// that a row blinks, then the clip's top and bottom, the first new glyph number and how many there are,
-    /// how many rows follow, the cursor's top as a float and its quad count, the position, the latest, the
-    /// opacity blinking text draws at, and the left and top of the cursor's cell, all three as floats. The cell's
-    /// are NaN while its row isn't shown, and it's there whether or not the cursor draws. Then come the left and
-    /// top of the cell the spinner covers while the session waits, as floats, and its ink as `0xrrggbb`, as
-    /// `Viewport.spinner` gives them, and last how many matches find has and the current match's number, counting
-    /// from the newest at 1, or 0 when none is current.
+    /// It starts with 18 words: 1 when the color table follows or else 0, then the clip's top and bottom, the
+    /// first new glyph number and how many there are, how many rows follow, the cursor's top as a float and its
+    /// quad count, the position, the latest, the opacity blinking text draws at, and the left and top of the
+    /// cursor's cell, all three as floats. The cell's are NaN while its row isn't shown, and it's there whether or
+    /// not the cursor draws. Then come the left and top of the cell the spinner covers while the session waits, as
+    /// floats, and its ink as `0xrrggbb`, as `Viewport.spinner` gives them, and last how many matches find has and
+    /// the current match's number, counting from the newest at 1, or 0 when none is current.
     /// Then come the color table's 266 `0xrrggbb` words, each row's id, top as a float, quad count and quads,
     /// the cursor's quads and each new glyph's key. A quad is `Quad`'s 8 fields in order. A kept row's quad
     /// count is `0xffffffff`, and it draws the quads it last had. A key starts with its kind, 0 for text and 1
@@ -541,13 +540,12 @@ private final class View {
         else { return [] }
         var words: [UInt32] = []
         words.reserveCapacity(21 + drawing.rows.count * 3)
-        let flags = (drawing.colors == nil ? 0 : 1) | (drawing.cursor == nil ? 0 : 2) | (drawing.blinks ? 4 : 0)
         var cell = (x: Float.nan, y: Float.nan)
         if let shown = viewport.shown, shown.rows.indices.contains(shown.cursorRow) {
             cell = (metrics.x(min(shown.cursorColumn, shown.size.columns - 1)),
                     metrics.y(shown.cursorRow) - Float(viewport.part))
         }
-        words += [UInt32(flags), UInt32(drawing.clip.lowerBound), UInt32(drawing.clip.upperBound),
+        words += [drawing.colors == nil ? 0 : 1, UInt32(drawing.clip.lowerBound), UInt32(drawing.clip.upperBound),
                   drawing.glyphs.lowerBound, UInt32(drawing.glyphs.count), UInt32(drawing.rows.count),
                   (drawing.cursor?.top ?? 0).bitPattern, UInt32(drawing.cursor?.quads.count ?? 0),
                   UInt32(viewport.position), UInt32(viewport.latest), drawing.blinkOpacity.bitPattern,

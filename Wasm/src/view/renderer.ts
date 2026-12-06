@@ -265,7 +265,7 @@ export class Renderer {
         // there.
         const drawing = words(core, count);
         const floats = new Float32Array(drawing.buffer, drawing.byteOffset, count);
-        const [flags, clipTop, clipBottom, firstGlyph, glyphCount, rowCount] = drawing;
+        const [hasColors, clipTop, clipBottom, firstGlyph, glyphCount, rowCount] = drawing;
         const cursorTop = floats[6]!,
             cursorCount = drawing[7]!,
             place = {
@@ -277,7 +277,7 @@ export class Renderer {
             },
             opacity = floats[10]!;
         let at = 18;
-        if (flags! & 1) {
+        if (hasColors) {
             // Each color is a word, `0xrrggbb`, whose bytes the texture reads as blue, green and red.
             const table = new Uint8Array(drawing.buffer, drawing.byteOffset + at * 4, colors * 4);
             this.background = drawing[at + 257]!;
@@ -346,7 +346,7 @@ export class Renderer {
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, row.count);
         };
         for (const [row, top] of visible) if (row.count) drawRow(row, top);
-        if (flags! & 2 && cursorCount) drawRow(gpu.cursor, cursorTop);
+        if (cursorCount) drawRow(gpu.cursor, cursorTop);
         this.output.drawImage(gl.canvas, 0, gl.canvas.height - height, width, height, 0, 0, width, height);
         return place;
     }
