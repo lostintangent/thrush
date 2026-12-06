@@ -1,9 +1,9 @@
 import Testing
 @testable import ThrushCore
 
-@Test func copyIncludesWholeGlyphsAndJoinsOnlySoftWraps() {
+@Test func copyIncludesWholeAndConcealedGlyphsAndJoinsOnlySoftWraps() {
     var terminal = Terminal(size: .init(columns: 5, rows: 5))
-    _ = terminal.write("abcd翼🐦e\u{301}Z\r\nnext  ".utf8)
+    _ = terminal.write("abcd\u{1b}[8m翼🐦\u{1b}[28me\u{301}Z\r\nnext  ".utf8)
     let snapshot = terminal.snapshot()
     #expect(snapshot.text(in: .init(anchorRow: 1, anchorColumn: 1, headRow: 1, headColumn: 2)) == "翼🐦")
     #expect(snapshot.text(in: .init(anchorRow: 4, anchorColumn: 0, headRow: 0, headColumn: 0))
