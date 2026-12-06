@@ -63,14 +63,13 @@ A case reads its arguments from the parser and is written in the screen's five o
 
 ### The screen
 
-The screen is the grid a program draws on, the terminal's DOM, and it never sees an escape sequence. It holds:
+The screen is the grid a program draws on, the terminal's DOM, and it never sees an escape sequence. It has two buffers and shows one at a time. The *normal buffer*, where most programs print, is the only one with history. The *alternate buffer* is where full-screen programs such as Vim, less and htop draw, and they switch back when they quit. Control functions only ever edit the buffer that shows. Each buffer holds:
 
 - **Cells in rows.** A cell holds one character and its style. A wide character such as 中 takes two cells, and a row remembers whether a wrap continued it from the row above, so a copy or a resize can put the line back together.
 - **The cursor**, where the next character prints. Once a character fills the last column, the cursor waits at a *pending wrap*, and only the next character wraps.
 - **The scroll region**, the rows that scrolling moves between. It's the whole screen until a program fences off rows that should stay put, such as a status line.
 - **Tab stops**, every eight columns until a program sets its own.
-- **History**, up to 1,000 rows that new lines pushed off the top of a region starting at the top row. A row in history stays as it was, apart from a resize, which rewraps it, and a program erasing history, as `clear` does in many shells.
-- **Two screens.** The *normal screen*, where most programs print, is the only one with history. The *alternate screen*, where Vim, less and htop draw, starts blank each time a program switches to it, with the whole screen as its region and a tab stop every eight columns. Switching back finds the normal screen's cells, region and tab stops as they were. The cursor keeps its place across the switch, unless the program used mode 1049, which saves the cursor on the way in and restores it on the way out. Each screen keeps its own saved cursor and keyboard flags, and the alternate screen's last from one visit to the next.
+- **History**, in the normal buffer only, up to 1,000 rows that new lines pushed off the top of a region starting at the top row. A row in history stays as it was, apart from a resize, which rewraps it, and a program erasing history, as `clear` does in many shells.
 
 ```
 ┌──────────────────────────┐
@@ -83,6 +82,8 @@ The screen is the grid a program draws on, the terminal's DOM, and it never sees
 │ [=======>       ] 40%    │   a status line that stays put
 └──────────────────────────┘
 ```
+
+The alternate buffer starts blank each time a program switches to it, with the whole screen as its region and a tab stop every eight columns. Only its saved cursor and keyboard flags last from one visit to the next. Switching back finds the normal buffer's cells, region and tab stops as they were. The cursor keeps its place across the switch, unless the program used mode 1049, which saves the cursor on the way in and restores it on the way out.
 
 Control functions change the cells and cursor through five operations.
 
@@ -98,9 +99,9 @@ A line feed, for one, is a `move` down, or a `scroll` when the cursor is on the 
 
 Three changes rebuild the grid whole instead:
 
-- **Resize.** The normal screen rewraps its lines at the new width, history included, apart from the cursor's line, which the program redraws. A shorter screen takes rows off the bottom, as far as the cursor's row, then moves rows from the top into history until the cursor fits. A taller one pulls the current program's history back down while the cursor is on the bottom row. The alternate screen clips, since its program redraws it. The scroll region resets to the whole screen, and the program sets its own again once it hears the new size.
-- **Switching** to the alternate screen and back.
-- **Reset**, which starts over on a blank normal screen with no history.
+- **Resize.** The normal buffer rewraps its lines at the new width, history included, apart from the cursor's line, which the program redraws. A shorter screen takes rows off the bottom, as far as the cursor's row, then moves rows from the top into history until the cursor fits. A taller one pulls the current program's history back down while the cursor is on the bottom row. The alternate buffer clips, since its program redraws it. The scroll region resets to the whole screen, and the program sets its own again once it hears the new size.
+- **Switching** to the alternate buffer and back.
+- **Reset**, which starts over on a blank normal buffer with no history.
 
 ### Following one chunk
 
@@ -129,7 +130,7 @@ The user types into the terminal and reads from it, and neither changes it direc
 - **Keys** go through one table that maps each key to its sequence, with one rule for modifiers. Up sends `ESC [ A`, or `ESC O A` once the program turns on application cursor keys. Option is Meta on a character key, so Option-B sends `ESC b`, and text that Option composes arrives as text. A program that pushes kitty keyboard flags hears the chords legacy encoding can't tell apart, as [choices beyond the reference](#choices-beyond-the-reference) describes.
 - **Pastes** turn line endings into carriage returns, and are wrapped in markers when the program asks for bracketed paste, so a program can tell a paste from typing.
 - **Pointer events** become reports only while the program tracks the mouse, in the format it chose.
-- **Scrolling** reaches a program that reports the mouse, as wheel reports, or one on the alternate screen, as Up and Down, one per row of travel. Otherwise a scroll moves the viewport and the program never hears it.
+- **Scrolling** reaches a program that reports the mouse, as wheel reports, or one on the alternate buffer, as Up and Down, one per row of travel. Otherwise a scroll moves the viewport and the program never hears it.
 - **Focus and appearance** reach a program that set mode 1004 or 2031.
 
 ### The viewport
@@ -147,7 +148,7 @@ The viewport turns the screen into what a user sees, and keeps their own state o
 
 A client is an app showing a program that runs somewhere else. The server keeps a terminal for each program it runs, and when a client attaches, or reattaches after losing its connection, it needs that terminal as it is now. A replay serves it. `Terminal.replay()` writes the bytes that bring a blank terminal of the same size to that state. The client reads them through its own parser like any output.
 
-A replay isn't the bytes the program wrote. Those could run to gigabytes, most of them long since redrawn or scrolled away. A replay writes the outcome instead: the title, working directory, progress and colors, the normal screen's rows as text, with the current program's history first so it scrolls into place, the alternate screen when a program is on it, and the cursor, modes and keyboard flags. A progress bar the program redrew a thousand times replays as its last frame, and Vim's screen replays as the cells it shows rather than the edits that drew them. So a replay is lossless in what a user sees and in what the program's next bytes do, but not byte for byte.
+A replay isn't the bytes the program wrote. Those could run to gigabytes, most of them long since redrawn or scrolled away. A replay writes the outcome instead: the title, working directory, progress and colors, the normal buffer's rows as text, with the current program's history first so it scrolls into place, the alternate buffer when a program is on it, and the cursor, modes and keyboard flags. A progress bar the program redrew a thousand times replays as its last frame, and Vim's screen replays as the cells it shows rather than the edits that drew them. So a replay is lossless in what a user sees and in what the program's next bytes do, but not byte for byte.
 
 That sets a rule for the terminal: it keeps nothing a replay can't restore, so a client that attaches later sees what a live one sees. Where the reference keeps more, Thrush lets it go. The conformance harness holds the rule after every write and resize of every case, resuming a terminal from the replay and requiring it to match the live one, as [its replay check](../Tests/Fixtures/reference/conformance/README.md#replays) describes.
 
@@ -156,7 +157,7 @@ Some states have no sequence of their own, so `Terminal.ReplayWriter` finds a wa
 - An empty cell is redrawn by erasing it. Every blank the screen makes holds only a background, whether erased, scrolled or shifted in, or left where half a wide character was overwritten, so erasing rebuilds it exactly.
 - A link opens where its text starts and closes where other text comes between. A link without an id gets one, so its pieces stay one link on the client.
 - A cluster's whole text is written, so it joins again. Two cells a function kept apart, such as 🇯 and 🇵 printed with a color change between, would join if printed side by side, so the writer breaks the run of text before any cell that `joinsPrevious(at:)` says would join.
-- No control moves the cursor to a pending wrap, so the writer prints the character before it again. Over a blank it prints an `x` and erases it in the blank's style, or prints the `x` on the alternate screen and switches back, since the cursor keeps its place and the alternate screen is discarded.
+- No control moves the cursor to a pending wrap, so the writer prints the character before it again. Over a blank it prints an `x` and erases it in the blank's style, or prints the `x` on the alternate buffer and switches back, since the cursor keeps its place and the alternate buffer is discarded.
 - It ends with the control or character the last read left unfinished, which the parser keeps, so the next live byte completes it.
 
 The writer also tracks the client's pen, so neighboring cells in one style need no SGR between them.
@@ -204,7 +205,7 @@ Where a workflow needs something the reference doesn't do, Thrush does what the 
 - **A theme change never undoes the program.** The colors a program sets last until it restores them, where the reference discards them when its theme changes. The server that replays a session never sees the app's theme, so keeping them is how a theme change and the next resume show the same colors. [Colors a program sets](design/README.md#colors-a-program-sets)
 - **A program can follow the app between dark and light.** A program that sets mode 2031 hears `CSI ? 997 ; 1 n` when the app's theme turns dark and `CSI ? 997 ; 2 n` when it turns light, and DECDSR 996 asks for the current one, as Contour's [color palette update notifications](https://github.com/contour-terminal/contour/blob/master/docs/vt-extensions/color-palette-update-notifications.md) define. The theme's background decides, dark when white text contrasts with it more than black does, and colors the program set never count. Where the spec is silent, Thrush does what [Ghostty](https://github.com/ghostty-org/ghostty/blob/69023b81/src/terminal/Terminal.zig) does: setting the mode sends nothing, DECRQM reports it, DECSTR keeps it and RIS clears it. A headless terminal has no theme, so it leaves DECDSR 996 unanswered.
 - **A program can copy to the device's pasteboard.** OSC 52 copies text, so a yank in Neovim, Helix or tmux reaches the device in the user's hands, even when the program runs on another machine. Every selection a program names copies to the one pasteboard. A read with `?` goes unanswered, so a program can't see what the user copied elsewhere, and a copy is capped near 7.5 MB. XTGETTCAP answers only Ms, the capability that says how to copy, so a program that asks first, as Neovim does, learns it may. Every other name goes unanswered, so no reply carries a program's text back to it as input.
-- **A program can tell Shift-Enter from Enter.** Legacy encoding sends both as a carriage return, so Claude Code and Codex ask for the [kitty keyboard protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/), which Thrush supports with flags 1 and 4. Flag 1 reports Escape and every chord legacy encoding can't tell apart as `CSI code ; modifiers u`, so Shift-Enter sends `CSI 13 ; 2 u`. Flag 4 adds the shifted key, so Control-Shift-A sends `CSI 97 : 65 ; 6 u`. Other keys keep their usual bytes, except that the cursor keys ignore application mode. Each screen keeps its own stack of up to eight pushes, which a replay hands on whole, and `CSI ? u` reports the flags Thrush applies. DECSTR and RIS empty both stacks, so a program that resets the terminal as it exits leaves keys reported the usual way.
+- **A program can tell Shift-Enter from Enter.** Legacy encoding sends both as a carriage return, so Claude Code and Codex ask for the [kitty keyboard protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/), which Thrush supports with flags 1 and 4. Flag 1 reports Escape and every chord legacy encoding can't tell apart as `CSI code ; modifiers u`, so Shift-Enter sends `CSI 13 ; 2 u`. Flag 4 adds the shifted key, so Control-Shift-A sends `CSI 97 : 65 ; 6 u`. Other keys keep their usual bytes, except that the cursor keys ignore application mode. Each buffer keeps its own stack of up to eight pushes, which a replay hands on whole, and `CSI ? u` reports the flags Thrush applies. DECSTR and RIS empty both stacks, so a program that resets the terminal as it exits leaves keys reported the usual way.
 
 ## Where the speed lives
 
@@ -267,7 +268,7 @@ Storage is shaped so that printing writes each cell once, scrolling moves no cel
 - **A link is a number in the style.** OSC 8 opens a link, and the screen's link table gives it a number that the pen carries until OSC 8 closes it. SGR 0 and restoring the cursor leave the open link alone, and erased cells hold no link. A link with an id keeps one number, so text a program redraws or splits across rows stays one link. The table frees a number once no cell on either screen or in history holds it and the pen doesn't, and checks only now and then, so the cost per link stays small. A target longer than 2,083 bytes or an id longer than 250 opens no link, the lengths VTE and iTerm2 accept. A snapshot holds only the table's entries, and `snapshot.link(for: style)` returns a cell's link.
 - **A line feed recycles a row.** Once history is full, `History.append` hands back the row it evicts, and the scroll clears it in place as the new bottom row. It keeps its reserved width, so scrolling at full speed allocates nothing. Erasing the display clears whole rows in place the same way.
 - **A scroll region rotates.** Scrolling inside a region rotates the row slots between its margins, and the row that leaves becomes the new blank row, cleared in place. No row is copied, retained or released. Index, reverse index, inserting and deleting lines and scrolling up and down share the same rotation.
-- **The screen and history are rings.** The visible rows rotate through a circular index, so a full-height scroll moves one index. History is a ring of up to 1,000 rows that keeps its oldest row at index zero. When a new program replaces one that ended, the session moves the previous program's normal screen into the same ring. The first live row starts blank. An absolute index marks where previous programs end, so eviction advances through older and newer output in order. A reconnect reconstructs only the current program from the server's replay. A resize reflows the previous programs' rows at the new width and keeps them above the live screen.
+- **The screen and history are rings.** The visible rows rotate through a circular index, so a full-height scroll moves one index. History is a ring of up to 1,000 rows that keeps its oldest row at index zero. When a new program replaces one that ended, the session moves the previous program's normal buffer into the same ring. The first live row starts blank. An absolute index marks where previous programs end, so eviction advances through older and newer output in order. A reconnect reconstructs only the current program from the server's replay. A resize reflows the previous programs' rows at the new width and keeps them above the live screen.
 
 ### What a snapshot holds
 
