@@ -50,8 +50,9 @@ func shapedFallbackColorAndPageRollover() throws {
     #expect(tiles.map(\.tile.isColor) == [false, false, true, false])
     #expect(atlas.uploadCount == 4)
     #expect(atlas.pageGeneration > 0)
-    #expect(atlas.residentGlyphCount <= 2)
-    #expect(atlas.residentBytes == 48 * 48 * 4)
+    // A rollover forgets the glyphs on earlier pages, so the first one draws again.
+    _ = try atlas.glyph(for: .text("A", columns: 1, room: 1, bold: false, italic: false))
+    #expect(atlas.uploadCount == 5)
     // Read after all rollovers. Drawing an earlier tile must see the original glyph.
     var rasters: [[UInt8]] = []
     for (tile, width) in tiles {

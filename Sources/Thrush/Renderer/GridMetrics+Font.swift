@@ -63,8 +63,6 @@ extension GridMetrics {
         #endif
     }
 
-    var font: CTFont { Self.font(ofSize: pointSize) }
-
     /// The font in a style. Bold is the font's bold weight, as Terminal.app and Safari draw it, rather than the
     /// semibold Core Text's bold trait picks for the system's monospaced font.
     func font(bold: Bool, italic: Bool) -> CTFont {

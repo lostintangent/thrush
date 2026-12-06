@@ -3,7 +3,7 @@ import MetalKit
 import ThrushCore
 
 enum RendererFailure: Error {
-    case allocation, missingEncoder, missingRenderTarget
+    case allocation, invalidDimensions, missingEncoder, missingRenderTarget
 }
 
 @MainActor

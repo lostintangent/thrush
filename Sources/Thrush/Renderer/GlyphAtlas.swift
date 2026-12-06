@@ -11,10 +11,6 @@ struct GlyphTile {
     let isColor: Bool
 }
 
-enum GlyphAtlasError: Error {
-    case invalidDimensions, allocationFailed
-}
-
 /// One append-only 4 MiB page under the default configuration. A rollover starts an
 /// empty page. Previously issued tiles stay valid for the passes referencing them.
 /// The renderer uses pageGeneration to trim row caches that reference retired pages.
@@ -43,36 +39,36 @@ final class GlyphAtlas {
     /// How much smoothing thickens text at each of the five steps Core Text smooths in, as a share of how much it
     /// thickens white. The shader looks up its ink's step here to mix a text tile's coverages.
     let smoothing: [Float]
-    var residentGlyphCount: Int { entries.count }
-    var residentBytes: Int { dimension * dimension * 4 }
 
     init(device: any MTLDevice, metrics: GridMetrics, dimension: Int = 1024) throws {
-        guard dimension > 0, dimension <= 16384 else { throw GlyphAtlasError.invalidDimensions }
+        guard dimension > 0, dimension <= 16384 else { throw RendererFailure.invalidDimensions }
         self.dimension = dimension
         self.device = device
         self.metrics = metrics
-        let font = metrics.font
         boxDrawing = BoxDrawing(light: metrics.boxStrokePixels)
         self.page = try Self.makePage(device: device, dimension: dimension)
         // Attributed strings may include combining marks in a different fallback face.
         // Shape with the Core Text cascade for each variant.
         fonts = (0..<4).map { metrics.font(bold: $0 & 1 != 0, italic: $0 & 2 != 0) }
         #if os(macOS)
-        // The digits in the gray of each step, at a luminance of each quarter, each in a bitmap a row tall.
+        // The digits in the gray of each step, at a luminance of each quarter, a row apart from the top down.
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: "0123456789", attributes: [
-            NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTFontAttributeName as String): fonts[0],
             NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true
         ]))
         let width = Int((CTLineGetTypographicBounds(line, nil, nil, nil) * metrics.scale).rounded(.up))
-        let inks = try [0, 0.25, 0.5, 0.75, 1].map { luminance in
-            let white = pow(luminance, 1 / 2.2)
-            let pixels = try Self.bitmap(width: width, height: metrics.rowHeightPixels) { context in
+        let height = metrics.rowHeightPixels, strip = width * height * 4
+        let pixels = try Self.bitmap(width: width, height: 5 * height) { context in
+            context.scaleBy(x: metrics.scale, y: metrics.scale)
+            for step in 0..<5 {
+                let white = pow(Double(step) / 4, 1 / 2.2)
                 context.setFillColor(red: white, green: white, blue: white, alpha: 1)
-                context.scaleBy(x: metrics.scale, y: metrics.scale)
-                context.textPosition = CGPoint(x: 0, y: CGFloat(metrics.rowHeightPixels - metrics.baselinePixels) / metrics.scale)
+                context.textPosition = CGPoint(x: 0, y: CGFloat((5 - step) * height - metrics.baselinePixels) / metrics.scale)
                 CTLineDraw(line, context)
             }
-            return Float(stride(from: 3, to: pixels.count, by: 4).reduce(0) { $0 + Int(pixels[$1]) })
+        }
+        let inks = (0..<5).map { step in
+            Float(stride(from: step * strip + 3, to: (step + 1) * strip, by: 4).reduce(0) { $0 + Int(pixels[$1]) })
         }
         let white = inks[4] - inks[0]
         smoothing = inks.map { white > 0 ? ($0 - inks[0]) / white : 0 }
@@ -102,7 +98,7 @@ final class GlyphAtlas {
         descriptor.storageMode = .private
         descriptor.usage = .shaderRead
         guard let texture = device.makeTexture(descriptor: descriptor) else {
-            throw GlyphAtlasError.allocationFailed
+            throw RendererFailure.allocation
         }
         texture.label = "Thrush glyph atlas"
         return texture
@@ -116,13 +112,13 @@ final class GlyphAtlas {
         let tile: GlyphTile
         switch key {
         case .text(let text, let columns, _, let bold, let italic):
-            guard (1...2).contains(columns) else { throw GlyphAtlasError.invalidDimensions }
-            guard width <= dimension, height <= dimension else { throw GlyphAtlasError.invalidDimensions }
+            guard (1...2).contains(columns) else { throw RendererFailure.invalidDimensions }
+            guard width <= dimension, height <= dimension else { throw RendererFailure.invalidDimensions }
             let bitmap = try rasterize(text, bold: bold, italic: italic, width: GlyphKey.width(of: columns, in: metrics),
                                        room: width, height: height)
             tile = try place(bitmap.pixels, width: width, height: height, isColor: bitmap.isColor)
         case .box(let character, _):
-            guard (1...dimension).contains(width), height <= dimension else { throw GlyphAtlasError.invalidDimensions }
+            guard (1...dimension).contains(width), height <= dimension else { throw RendererFailure.invalidDimensions }
             let shapes = boxDrawing.shapes(character, width: width, height: height)
             let pixels = try Self.bitmap(width: width, height: height) { context in
                 draw(shapes, in: context, height: height)
@@ -163,7 +159,7 @@ final class GlyphAtlas {
         // A 256-byte pitch supports both discrete Mac GPUs and Apple GPUs.
         let lengths = uploads.map { (($0.width * 4 + 255) / 256 * 256) * $0.height }
         guard let staging = device.makeBuffer(length: lengths.reduce(0, +), options: .storageModeShared),
-              let blit = commandBuffer.makeBlitCommandEncoder() else { throw GlyphAtlasError.allocationFailed }
+              let blit = commandBuffer.makeBlitCommandEncoder() else { throw RendererFailure.allocation }
         staging.label = "Thrush glyph upload"
         blit.label = "Upload shaped glyphs"
         var offset = 0
@@ -276,7 +272,7 @@ final class GlyphAtlas {
             guard let context = CGContext(data: bytes.baseAddress, width: width, height: height,
                                           bitsPerComponent: 8, bytesPerRow: width * 4,
                                           space: colorSpace, bitmapInfo: format) else {
-                throw GlyphAtlasError.allocationFailed
+                throw RendererFailure.allocation
             }
             context.setShouldAntialias(true)
             draw(context)
