@@ -24,7 +24,7 @@ nonisolated(unsafe) private var state = SessionState()
 /// | 9 retry | attachment | | |
 /// | 10 input | byte count | typed | |
 /// | 11 fit | columns | rows | |
-/// | 12 close | | | |
+/// | 12 close | can reattach | | |
 @_expose(wasm, "handle")
 func handle(event: Int32, x: Int32, y: Int32, z: Int32) {
     let (x, y, z) = (Int(x), Int(y), Int(z))
@@ -41,28 +41,27 @@ func handle(event: Int32, x: Int32, y: Int32, z: Int32) {
     case 9: .retry(attachment: x)
     case 10: .input(count: x, typed: y != 0)
     case 11: .fit(.clamped(columns: x, rows: y))
-    default: .close
+    default: .close(canReattach: x != 0)
     }
     state.handle(event) { action in
         switch action {
         case .connect(let attachment, let size): perform(0, attachment, size.columns, size.rows)
-        case .exitShell(let attachment, let size): perform(1, attachment, size.columns, size.rows)
-        case .disconnect: perform(2)
-        case .send: perform(3)
-        case .hold: perform(4)
-        case .drop: perform(5)
-        case .release: perform(6)
-        case .discard: perform(7)
-        case .reset(let size): perform(8, size.columns, size.rows)
-        case .startNewShell(let size): perform(9, size.columns, size.rows)
-        case .prepareReplay(let size): perform(10, size.columns, size.rows)
-        case .write: perform(11)
-        case .resizeTerminal(let size): perform(12, size.columns, size.rows)
-        case .sendResize(let size): perform(13, size.columns, size.rows)
-        case .sendExit: perform(14)
-        case .report: perform(15)
-        case .wait(let milliseconds, let attachment): perform(16, milliseconds, attachment)
-        case .status(let status, let full): perform(17, status.rawValue, full ? 1 : 0)
+        case .disconnect: perform(1)
+        case .send: perform(2)
+        case .hold: perform(3)
+        case .drop: perform(4)
+        case .release: perform(5)
+        case .discard: perform(6)
+        case .reset(let size): perform(7, size.columns, size.rows)
+        case .startNewShell(let size): perform(8, size.columns, size.rows)
+        case .prepareReplay(let size): perform(9, size.columns, size.rows)
+        case .write: perform(10)
+        case .resizeTerminal(let size): perform(11, size.columns, size.rows)
+        case .sendResize(let size): perform(12, size.columns, size.rows)
+        case .sendExit: perform(13)
+        case .report: perform(14)
+        case .wait(let milliseconds, let attachment): perform(15, milliseconds, attachment)
+        case .status(let status, let full): perform(16, status.rawValue, full ? 1 : 0)
         }
     }
 }

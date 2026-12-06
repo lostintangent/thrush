@@ -183,32 +183,40 @@ struct SessionStateTests {
 
     @Test func closeEndsTheShellFromEveryStatus() {
         var idle = Session()
-        #expect(idle(.close) == [.exitShell(attachment: 1, size(80, 24)), .status(.closing)])
+        #expect(idle(.close(canReattach: true)) == [.connect(attachment: 1, size(80, 24)), .status(.closing)])
         #expect(idle(.input(count: 1, typed: true)) == [.drop])
         #expect(idle(.opened(attachment: 1)) == [.sendExit, .disconnect, .status(.closed)])
 
         var connecting = Session()
         _ = connecting(.show(reclaim: false))
         _ = connecting(.input(count: 1, typed: true))
-        #expect(connecting(.close) == [.discard, .status(.closing)])
+        #expect(connecting(.close(canReattach: true)) == [.discard, .status(.closing)])
         #expect(connecting(.dropped(attachment: 1, code: 1006)) == [.status(.closed)])
 
         var opened = Session()
         _ = opened(.show(reclaim: false))
         _ = opened(.opened(attachment: 1))
-        #expect(opened(.close) == [.sendExit, .disconnect, .status(.closed)])
+        #expect(opened(.close(canReattach: true)) == [.sendExit, .disconnect, .status(.closed)])
 
         var connected = Session.connected()
-        #expect(connected(.close) == [.sendExit, .disconnect, .status(.closed)])
-        #expect(connected(.close) == [])
+        #expect(connected(.close(canReattach: false)) == [.sendExit, .disconnect, .status(.closed)])
+        #expect(connected(.close(canReattach: false)) == [])
 
         var waiting = Session.connected()
         _ = waiting(.dropped(attachment: 1, code: 1006))
-        #expect(waiting(.close) == [.exitShell(attachment: 3, size(80, 24)), .status(.closing)])
+        #expect(waiting(.close(canReattach: true)) == [.connect(attachment: 3, size(80, 24)), .status(.closing)])
 
         var displaced = Session.connected()
         _ = displaced(.dropped(attachment: 1, code: 4000))
-        #expect(displaced(.close) == [.exitShell(attachment: 3, size(80, 24)), .status(.closing)])
+        #expect(displaced(.close(canReattach: true)) == [.connect(attachment: 3, size(80, 24)), .status(.closing)])
+
+        // A shell that ended with its socket, or an app's transport, has nothing to open again.
+        var anonymous = Session.connected()
+        _ = anonymous(.dropped(attachment: 1, code: 1006))
+        #expect(anonymous(.close(canReattach: false)) == [.status(.closed)])
+        #expect(anonymous(.retry(attachment: 2)) == [])
+        var unopened = Session()
+        #expect(unopened(.close(canReattach: false)) == [.status(.closed)])
     }
 
     @Test func keepsTheFinalScreenAfterExit() {

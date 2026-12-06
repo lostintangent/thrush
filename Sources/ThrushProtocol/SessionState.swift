@@ -51,16 +51,14 @@ package struct SessionState: Sendable {
         case input(count: Int, typed: Bool)
         /// The view's grid changed.
         case fit(Terminal.Size)
-        /// The app ends the shell.
-        case close
+        /// The app ends the shell. `canReattach` says whether the shell outlives its socket, so ending it while no
+        /// socket is open takes a new one to send exit on.
+        case close(canReattach: Bool)
     }
 
     package enum Action: Equatable, Sendable {
         /// Opens a socket at `size` for attachment `attachment`.
         case connect(attachment: Int, Terminal.Size)
-        /// Opens a socket only to end the shell. It attaches at `size` as usual, and the exit control ends the shell once
-        /// it opens. An app's transport has no shell to come back to, so it ends without opening.
-        case exitShell(attachment: Int, Terminal.Size)
         /// Closes the current socket.
         case disconnect
         /// Sends the input.
@@ -206,13 +204,14 @@ package struct SessionState: Sendable {
         case .fit(let size):
             requested = size.clamped
             if status == .connected && !catchingUp { resizeIfNeeded(perform) }
-        case .close:
+        case .close(let canReattach):
             switch status {
             case .closing, .closed: return
             case .idle, .waiting, .displaced:
+                guard canReattach else { return park(.closed, perform) }
                 discardHeld(perform)
                 newAttachment()
-                perform(.exitShell(attachment: attachment, requested))
+                perform(.connect(attachment: attachment, requested))
                 enter(.closing, perform)
             case .connecting, .resuming, .connected:
                 discardHeld(perform)

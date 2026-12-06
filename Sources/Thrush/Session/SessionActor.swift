@@ -33,8 +33,10 @@ package actor SessionActor {
     /// Connects the session to its shell, over a WebSocket or the app's own transport, and reports what happens as
     /// ``SessionState`` events. Each transport runs on its session's actor.
     protocol Transport: AnyObject {
-        /// Connects for `attachment`. An `exit` connection only ends the shell, once it opens.
-        func connect(attachment: Int, at size: Terminal.Size, exit: Bool, in session: isolated SessionActor)
+        /// Whether the shell outlives its connection, so ending it while none is open takes a new one.
+        var canReattach: Bool { get }
+        /// Connects for `attachment`.
+        func connect(attachment: Int, at size: Terminal.Size, in session: isolated SessionActor)
         /// Lets go of the connection. Returns the work that finishes letting go, if any remains.
         func disconnect(in session: isolated SessionActor) -> Task<Void, Error>?
         /// Queues a write on the connection, or returns nil when there's none.
@@ -188,7 +190,7 @@ package actor SessionActor {
     /// Ends the shell from any status. The session is closed, or closes once its socket opens, when this returns.
     /// It returns once the exit has gone out, or after 3 seconds, while an exit still on its way keeps trying.
     package func closeShell() async {
-        let writes = handle(.close)
+        let writes = handle(.close(canReattach: transport.canReattach))
         // A server that doesn't answer mustn't hold up an app that's dismissing its terminal.
         let (finished, finish) = AsyncStream<Never>.makeStream()
         Task {
@@ -249,9 +251,7 @@ package actor SessionActor {
     private func perform(_ action: SessionState.Action) {
         switch action {
         case .connect(let attachment, let size):
-            transport.connect(attachment: attachment, at: size, exit: false, in: self)
-        case .exitShell(let attachment, let size):
-            transport.connect(attachment: attachment, at: size, exit: true, in: self)
+            transport.connect(attachment: attachment, at: size, in: self)
         case .disconnect:
             start(transport.disconnect(in: self))
             // A write stuck on the old connection mustn't hold up the next one's.

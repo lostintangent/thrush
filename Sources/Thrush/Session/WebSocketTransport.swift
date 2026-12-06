@@ -25,22 +25,16 @@ final class WebSocketTransport: SessionActor.Transport {
     private var exiting = false
 
     /// Whether the session names its shell. A shell with no ID ends with its socket, so there's none to come back to.
-    private let hasID: Bool
+    let canReattach: Bool
 
     init(hasID: Bool = true, makeSocket: @escaping Factory) {
-        self.hasID = hasID
+        canReattach = hasID
         self.makeSocket = makeSocket
     }
 
     deinit { socket?.cancel(with: .goingAway, reason: nil) }
 
-    /// A socket that only ends the shell attaches as usual, and the session sends exit once it opens.
-    func connect(attachment: Int, at size: Terminal.Size, exit: Bool, in session: isolated SessionActor) {
-        // A shell with no ID ended with its socket, so ending it needs nothing opened.
-        if exit, !hasID {
-            session.handle(.exit(attachment: attachment))
-            return
-        }
+    func connect(attachment: Int, at size: Terminal.Size, in session: isolated SessionActor) {
         session.socketAttempts += 1
         self.attachment = attachment
         number = session.socketAttempts

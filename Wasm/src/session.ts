@@ -180,7 +180,7 @@ export class Driver {
     }
 
     close() {
-        this.#handle(Event.close);
+        this.#handle(Event.close, +this.#hasID);
     }
 
     #handle(event: Event, x = 0, y = 0, z = 0, bytes?: Uint8Array<ArrayBuffer>, encode?: Encode) {
@@ -216,56 +216,51 @@ export class Driver {
             case 0: // connect
                 this.#connect(x, this.#socketURL(y, z));
                 break;
-            case 1: // exitShell
-                // It attaches as usual and sends exit once the socket opens. A shell with no ID ended with its socket.
-                if (this.#hasID) this.#connect(x, this.#socketURL(y, z));
-                else this.#handle(Event.exit, x);
-                break;
-            case 2: // disconnect
+            case 1: // disconnect
                 this.#disconnect();
                 break;
-            case 3: // send
+            case 2: // send
                 this.#send(bytes);
                 break;
-            case 4: // hold
+            case 3: // hold
                 this.#held.push(encode!);
                 break;
-            case 5: // drop
+            case 4: // drop
                 break;
-            case 6: // release
+            case 5: // release
                 // The program's modes by now decide each key's bytes.
                 for (const encode of this.#held) this.#send(encode());
                 this.#held = [];
                 break;
-            case 7: // discard
+            case 6: // discard
                 this.#held = [];
                 break;
-            case 8: // reset, which a view does to its blank terminal as it would for a replay
-            case 10: // prepareReplay
+            case 7: // reset, which a view does to its blank terminal as it would for a replay
+            case 9: // prepareReplay
                 view?.prepareReplay(x, y);
                 break;
-            case 9: // startNewShell
+            case 8: // startNewShell
                 view?.startNewShell(x, y);
                 break;
-            case 11: // write
+            case 10: // write
                 this.#send(view?.write(bytes!));
                 break;
-            case 12: // resizeTerminal
+            case 11: // resizeTerminal
                 view?.resize(x, y);
                 break;
-            case 13: // sendResize
+            case 12: // sendResize
                 this.#socket?.send(JSON.stringify({ type: "resize", cols: x, rows: y }));
                 break;
-            case 14: // sendExit
+            case 13: // sendExit
                 this.#socket?.send(JSON.stringify({ type: "exit" }));
                 break;
-            case 15: // report
+            case 14: // report
                 this.#send(view?.report());
                 break;
-            case 16: // wait
+            case 15: // wait
                 this.#wait(x, y);
                 break;
-            case 17: // status
+            case 16: // status
                 this.#enter(x, y === 1);
         }
     }
@@ -322,6 +317,8 @@ export class Driver {
             this.#retry = undefined;
             document.removeEventListener("visibilitychange", this.#visible);
         }
+        // A closed session holds no socket, not even one that closed while it waited to try again.
+        if (next === Status.closed) this.#disconnect();
         this.#phase = next;
         this.view?.status(next);
         const reach = next === Status.connected ? "connected" : next >= Status.closing ? "closed" : "disconnected";

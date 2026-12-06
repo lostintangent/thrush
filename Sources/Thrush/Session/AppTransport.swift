@@ -13,15 +13,12 @@ final class AppTransport: SessionActor.Transport {
     /// The attachment the open transport belongs to, or 0 when there's none.
     fileprivate var attachment = 0
     private var reader: Task<Void, Never>?
+    /// Without a server, a shell that isn't open has nothing to come back to.
+    let canReattach = false
 
     init(open: @escaping Open) { self.open = open }
 
-    func connect(attachment: Int, at size: Terminal.Size, exit: Bool, in session: isolated SessionActor) {
-        // Without a server, ending a shell that isn't open needs nothing opened.
-        if exit {
-            session.handle(.exit(attachment: attachment))
-            return
-        }
+    func connect(attachment: Int, at size: Terminal.Size, in session: isolated SessionActor) {
         self.attachment = attachment
         // A suspended read or open must not retain the session and its screen.
         reader = Task { [weak session, open] in
