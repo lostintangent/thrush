@@ -132,7 +132,7 @@ def build(tools, wasm):
     if not bun:
         raise SystemExit("Bun is required")
     subprocess.run([bun, "install", "--cwd", REFERENCE, "--frozen-lockfile", "--silent"], check=True)
-    xterm = [str(HERE / "xterm.mjs")]
+    xterm = [str(HERE / "javascript.mjs"), "xterm"]
     commands = {
         "thrush": [str(ROOT / ".build" / "release" / "ThrushBench"), "--workload"],
         "ghostty": [str(out / "ghostty")],
@@ -142,8 +142,8 @@ def build(tools, wasm):
     if wasm:
         if not (wasm / "core.js").exists():
             raise SystemExit(f"{wasm} isn't an unpacked thrush package. Wasm/build.ts writes one to Wasm/out/package.")
-        commands["wasm-node"] = [node, str(HERE / "wasm.mjs"), str(wasm)]
-        commands["wasm-bun"] = [bun, str(HERE / "wasm.mjs"), str(wasm)]
+        commands["wasm-node"] = [node, str(HERE / "javascript.mjs"), str(wasm)]
+        commands["wasm-bun"] = [bun, str(HERE / "javascript.mjs"), str(wasm)]
     return commands, out
 
 
