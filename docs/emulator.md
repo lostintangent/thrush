@@ -2,17 +2,17 @@
 
 A terminal turns a program's stdout into an app for the user, much like a browser turns what a server sends into a page. The screen is the terminal's DOM, a grid of styled cells rather than a tree, and control functions are the calls a program makes to change it, such as moving the cursor, erasing a line or scrolling a region. The terminal performs them as they arrive and sends the user's keys and clicks back to the program as bytes (stdin).
 
-ThrushCore is a terminal emulator with no window, and three roles meet in it.
+ThrushCore is a terminal emulator with no window. Thrush is built from three things, and the core holds every part of them that's the same on every platform.
 
-- **The terminal** is a headless state machine. A program writes bytes, the terminal's parser splits them into text and control functions, and each one updates the terminal's state and its screen.
-- **The user** reaches the terminal through input, which turns their keys, pastes and clicks into the bytes the program expects, and the viewport, their window onto the screen, with the scroll and selection that are theirs alone.
-- **The client** is an app showing a program that runs somewhere else, such as a shell on a server. When it attaches, or reattaches after losing its connection, a replay brings its terminal to the same state as the server's.
+- **The terminal** is a headless state machine. A program writes bytes, the terminal's parser splits them into text and control functions, and each one updates the terminal's state and its screen. The core holds all of it.
+- **The view** shows the terminal to the user and takes their keys, pastes and clicks. The core holds input, which turns what the user does into the bytes the program expects, and the viewport, the user's window onto the screen, with the scroll and selection that are theirs alone. Each platform's view brings its own events and renderer.
+- **The session** keeps the terminal in step with a program, which may run somewhere else, such as a shell on a server. The core holds replay, which brings the session's terminal to the same state as the server's when it attaches, or reattaches after losing its connection. Each platform's session brings its own transport.
 
 A program's output changes the terminal, and so does the app when it resizes it, sets its theme or tells it about focus. Input, the viewport and replay only read it. ThrushCore knows nothing of sockets, native views or drawing, so the same core runs in a Mac app, an iPhone app, a browser and a server.
 
 ```
 ┌─────────────────────────────┬──────────────┐
-│           The user          │  The client  │   served by what's
+│           The view          │  The session │   the core's part of each,
 │    input and the viewport   │    replay    │   built on the terminal
 ├─────────────────────────────┴──────────────┤
 │                The terminal                │   changed by a program's
@@ -119,9 +119,9 @@ ESC [ 3 2 m ~ / s r c ESC [ 0 m ␠ $ ␠
 
 Had the chunk ended with `ESC [ 6 n`, a cursor position request, `perform` would append `ESC [ 1 ; 9 R` to the reply that `write` returns.
 
-## The user
+## The view
 
-The user types into the terminal and reads from it, and neither changes it directly. Input sends bytes to the program, which answers with output like any other. The viewport keeps what belongs to the user alone, such as where they've scrolled and what they've selected, and the program never sees it.
+A view shows the terminal to the user and takes what they do. Each platform's view brings its own events, renderer and accessibility, and the core holds the two parts every view shares, input and the viewport. Neither changes the terminal. Input sends bytes to the program, which answers with output like any other. The viewport keeps what belongs to the user alone, such as where they've scrolled and what they've selected, and the program never sees it.
 
 ### Input
 
@@ -144,23 +144,23 @@ The viewport turns the screen into what a user sees, and keeps their own state o
 - **Drawing.** `GridMetrics` turns a font's measurements into whole-pixel cells. `RowBuilder` turns the rows that show, with the selection, matches and links, into quads for backgrounds, glyphs and lines, and `BoxDrawing` shapes the characters programs build boxes and bars from. `TerminalTheme` and `Paint` resolve the app's colors with the program's. [Rendering](rendering.md#row-buffers) explains how a renderer draws them.
 - **Time.** The core reads no clock. `TextBlink`, `CursorBlink` and `SynchronizedOutputGate` say what shows at a frame's time and when that next changes, as [when a frame draws](rendering.md#when-a-frame-draws) explains.
 
-## The client
+## The session
 
-A client is an app showing a program that runs somewhere else. The server keeps a terminal for each program it runs, and when a client attaches, or reattaches after losing its connection, it needs that terminal as it is now. A replay serves it. `Terminal.replay()` writes the bytes that bring a blank terminal of the same size to that state. The client reads them through its own parser like any output.
+A session keeps a terminal in step with a program. When the program runs somewhere else, the server keeps a terminal for each program it runs, and a session that attaches, or reattaches after losing its connection, needs that terminal as it is now. A replay serves it. `Terminal.replay()` writes the bytes that bring a blank terminal of the same size to that state. The session's terminal reads them through its own parser like any output.
 
 A replay isn't the bytes the program wrote. Those could run to gigabytes, most of them long since redrawn or scrolled away. A replay writes the outcome instead: the title, working directory, progress and colors, the normal buffer's rows as text, with the current program's history first so it scrolls into place, the alternate buffer when a program is on it, and the cursor, modes and keyboard flags. A progress bar the program redrew a thousand times replays as its last frame, and Vim's screen replays as the cells it shows rather than the edits that drew them. So a replay is lossless in what a user sees and in what the program's next bytes do, but not byte for byte.
 
-That sets a rule for the terminal: it keeps nothing a replay can't restore, so a client that attaches later sees what a live one sees. Where the reference keeps more, Thrush lets it go. The conformance harness holds the rule after every write and resize of every case, resuming a terminal from the replay and requiring it to match the live one, as [its replay check](../Tests/Fixtures/reference/conformance/README.md#replays) describes.
+That sets a rule for the terminal: it keeps nothing a replay can't restore, so a session that attaches later sees what a live one sees. Where the reference keeps more, Thrush lets it go. The conformance harness holds the rule after every write and resize of every case, resuming a terminal from the replay and requiring it to match the live one, as [its replay check](../Tests/Fixtures/reference/conformance/README.md#replays) describes.
 
 Some states have no sequence of their own, so `Terminal.ReplayWriter` finds a way there:
 
 - An empty cell is redrawn by erasing it. Every blank the screen makes holds only a background, whether erased, scrolled or shifted in, or left where half a wide character was overwritten, so erasing rebuilds it exactly.
-- A link opens where its text starts and closes where other text comes between. A link without an id gets one, so its pieces stay one link on the client.
+- A link opens where its text starts and closes where other text comes between. A link without an id gets one, so its pieces stay one link in the session's terminal.
 - A cluster's whole text is written, so it joins again. Two cells a function kept apart, such as 🇯 and 🇵 printed with a color change between, would join if printed side by side, so the writer breaks the run of text before any cell that `joinsPrevious(at:)` says would join.
 - No control moves the cursor to a pending wrap, so the writer prints the character before it again. Over a blank it prints an `x` and erases it in the blank's style, or prints the `x` on the alternate buffer and switches back, since the cursor keeps its place and the alternate buffer is discarded.
 - It ends with the control or character the last read left unfinished, which the parser keeps, so the next live byte completes it.
 
-The writer also tracks the client's pen, so neighboring cells in one style need no SGR between them.
+The writer also tracks the pen its bytes have set so far, so neighboring cells in one style need no SGR between them.
 
 ## Widths and clusters
 
