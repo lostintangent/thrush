@@ -79,27 +79,24 @@ extension Terminal.Snapshot {
     /// bracket or quote.
     package func word(row: Int, column: Int) -> Selection {
         let y = min(max(row, 0), count - 1)
-        let x = min(max(column, 0), size.columns - 1)
-        // Gather cells of just this logical line. The two halves of a wide glyph occupy one token.
-        var spans: [(start: Viewport.Cell, end: Viewport.Cell, group: Int)] = []
-        var selected = 0
+        let target = Viewport.Cell(row: y, column: min(max(column, 0), size.columns - 1))
+        // Walk the line's glyphs, a wide one as one, until the group that holds the target ends.
+        var group: Int?, start = target, end = target
         for index in logicalRows(containing: y) {
             let row = self.row(atAbsoluteIndex: index)
-            let end = max(textEnd(in: index), index == y ? x + 1 : 0)
+            let limit = max(textEnd(in: index), index == y ? target.column + 1 : 0)
             var c = 0
-            while c < end {
-                let cell = row[c]
-                let last = c + max(1, cell.width) - 1
-                if index == y, (c...last).contains(x) { selected = spans.count }
-                spans.append((.init(row: index, column: c), .init(row: index, column: last), Self.wordGroup(cell.text)))
-                c = last + 1
+            while c < limit {
+                let cell = row[c], next = Self.wordGroup(cell.text)
+                if next != group {
+                    if group != nil, end >= target { return Selection(anchor: start, head: end) }
+                    (group, start) = (next, .init(row: index, column: c))
+                }
+                c += max(1, cell.width)
+                end = .init(row: index, column: c - 1)
             }
         }
-        var first = selected, last = selected
-        let group = spans[selected].group
-        while first > 0 && spans[first - 1].group == group { first -= 1 }
-        while last + 1 < spans.count && spans[last + 1].group == group { last += 1 }
-        return Selection(anchor: spans[first].start, head: spans[last].end)
+        return Selection(anchor: start, head: end)
     }
 
     private static func wordGroup(_ text: String) -> Int {
