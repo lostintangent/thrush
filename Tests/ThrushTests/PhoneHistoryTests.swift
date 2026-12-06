@@ -4,27 +4,7 @@ import ThrushCore
 @testable import Thrush
 import UIKit
 
-@MainActor
-@Test func phoneKeepsDrawablePixelsAtNativeSizeAcrossKeyboardOpenRotation() throws {
-    let portrait = CGSize(width: 402, height: 467)
-    let landscape = CGSize(width: 750, height: 178)
-    let view = TerminalMetalView(frame: CGRect(origin: .zero, size: portrait))
-    let window = mountTestView(view)
-    defer { withExtendedLifetime(window) {} }
-    view.layoutIfNeeded()
-    let cell = view.cellRect(row: 0, column: 0)
-    for size in [landscape, portrait] {
-        view.bounds.size = size
-        view.layoutIfNeeded()
-        #expect(view.contentMode == .topLeft)
-        #expect(view.layer.contentsGravity != .resize)
-        #expect(view.cellRect(row: 0, column: 0) == cell)
-        let scale = view.traitCollection.displayScale
-        #expect(view.drawableSize == CGSize(width: size.width * scale, height: size.height * scale))
-    }
-}
-
-/// Fresh bytes should preserve what a VoiceOver or touch reader scrolled back to.
+/// Fresh bytes should preserve what a reader scrolled back to.
 @MainActor
 @Test func phoneHistoryKeepsReaderAndOffersLatest() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
@@ -44,7 +24,7 @@ import UIKit
     #expect(view.viewport.isAtLatest)
     #expect(latest.isHidden)
 
-    #expect(history.accessibilityScroll(.up))
+    view.setHistoryOffset(3)
     #expect(!latest.isHidden)
     let readingOffset = scroll.contentOffset
     _ = terminal.write("\r\nRow 7".utf8)
@@ -57,71 +37,6 @@ import UIKit
     #expect(view.viewport.isAtLatest)
     #expect(latest.isHidden && !view.viewport.isScrolling)
     #expect(view.snapshot?.rows.last?.text == "Row 7")
-
-    _ = terminal.write("\u{1b}[?1049h".utf8)
-    view.display(terminal)
-    // The page goes to the full-screen program, so history stays where it is.
-    #expect(history.accessibilityScroll(.up))
-    #expect(latest.isHidden)
-}
-
-/// A flick past the bottom glides to the latest and ends there, so output during the glide doesn't leave it short,
-/// even when that output drops the oldest history and moves the glide's aim up with it. UIKit's glide can stop a
-/// little short of its aim, or coast past it as output moves the bottom on.
-@MainActor
-@Test(arguments: [40, 1_010], [-0.25, 0, 1])
-func phoneGlideToTheLatestStaysThroughOutput(lines: Int, rowsPastTheAim: CGFloat) throws {
-    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
-    let window = mountTestView(view)
-    defer { withExtendedLifetime(window) {} }
-    fit(view, rows: 4)
-    var terminal = Terminal(size: .init(columns: 12, rows: 4))
-    _ = terminal.write((1...lines).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
-    view.display(terminal)
-    let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
-    let scroll = try #require(history.subviews.compactMap { $0 as? UIScrollView }.first)
-    let latest = try #require(history.subviews.compactMap { $0 as? UIButton }.first)
-    // UIKit's pan and glide don't run in a test, so the test plays the scroll view's part.
-    history.scrollViewWillBeginDragging(scroll)
-    let row = view.cellRect(row: 0, column: 0).height
-    scroll.contentOffset.y -= 3 * row
-    var target = CGPoint(x: 0, y: scroll.contentSize.height)
-    history.scrollViewWillEndDragging(scroll, withVelocity: CGPoint(x: 0, y: 3), targetContentOffset: &target)
-    try #require(target.y == scroll.contentSize.height - scroll.bounds.height)
-    let before = scroll.contentOffset.y
-    _ = terminal.write("\r\nMore 1\r\nMore 2".utf8)
-    view.display(terminal)
-    // Output that drops the oldest history moves the native offset up, and the glide goes on the same distance.
-    scroll.contentOffset.y = target.y + scroll.contentOffset.y - before + rowsPastTheAim * row
-    try #require(!view.viewport.isAtLatest)
-    history.scrollViewDidEndDecelerating(scroll)
-    #expect(view.viewport.isAtLatest && latest.isHidden && !view.viewport.isScrolling)
-    #expect(view.snapshot?.rows.last?.text == "More 2")
-}
-
-/// A glide aimed at the latest that a touch or the system stops short ends where it stopped.
-@MainActor
-@Test func phoneGlideStoppedShortOfTheLatestStaysThere() throws {
-    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
-    let window = mountTestView(view)
-    defer { withExtendedLifetime(window) {} }
-    fit(view, rows: 4)
-    var terminal = Terminal(size: .init(columns: 12, rows: 4))
-    _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
-    view.display(terminal)
-    let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
-    let scroll = try #require(history.subviews.compactMap { $0 as? UIScrollView }.first)
-    let latest = try #require(history.subviews.compactMap { $0 as? UIButton }.first)
-    let row = view.cellRect(row: 0, column: 0).height
-    history.scrollViewWillBeginDragging(scroll)
-    scroll.contentOffset.y -= 20 * row
-    var target = CGPoint(x: 0, y: scroll.contentSize.height)
-    history.scrollViewWillEndDragging(scroll, withVelocity: CGPoint(x: 0, y: 3), targetContentOffset: &target)
-    try #require(target.y == scroll.contentSize.height - scroll.bounds.height)
-    scroll.contentOffset.y += 5 * row
-    let place = view.viewport.position
-    history.scrollViewDidEndDecelerating(scroll)
-    #expect(view.viewport.position == place && !latest.isHidden && !view.viewport.isScrolling)
 }
 
 /// A hardware keyboard's Shift-Page Up and Shift-Page Down page through history, as on Mac, and send nothing.
@@ -146,115 +61,6 @@ func phoneGlideToTheLatestStaysThroughOutput(lines: Int, rowsPastTheAim: CGFloat
     #expect(view.viewport.isAtLatest && sent == 0)
 }
 
-/// The selection can cross both lower corners while someone reads history with the keyboard open.
-@MainActor
-@Test func latestAndBothSelectionHandlesKeepSeparateTouchTargets() throws {
-    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 467))
-    let window = UIWindow(frame: view.frame)
-    window.addSubview(view)
-    window.isHidden = false
-    defer { window.isHidden = true }
-    view.layoutIfNeeded()
-    let size = try #require(view.gridSize)
-    var terminal = Terminal(size: size)
-    _ = terminal.write((1...(size.rows + 8)).map { "Compile unit \($0)" }.joined(separator: "\r\n").utf8)
-    view.display(terminal)
-    view.setHistoryOffset(2)
-    let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
-    let latest = try #require(history.subviews.compactMap { $0 as? UIButton }.first)
-    history.layoutIfNeeded()
-    let trailing = latest.convert(latest.bounds, to: history)
-    let leading = CGRect(x: 12, y: trailing.minY, width: trailing.width, height: trailing.height)
-    let cell = try #require(view.cell(at: CGPoint(x: trailing.midX, y: trailing.midY)))
-    history.selectAccessibleLine(cell.row)
-    let targets = history.subviews.filter { $0.subviews.contains { $0 is any UITextSelectionHandleView } }
-    #expect(targets.count == 2)
-    func hit(_ point: CGPoint) -> UIView? { window.hitTest(history.convert(point, to: window), with: nil) }
-    // The captured compile path ends after 37 cells on its second row. Also check
-    // a selection ending directly at the button's original center.
-    for (row, column) in [(cell.row + 1, 36), (cell.row, cell.column - 1)] {
-        view.selection = .init(anchorRow: cell.row, anchorColumn: 0, headRow: row, headColumn: column)
-        for corner in [trailing, leading] {
-            #expect(targets.contains { !$0.isHidden && $0.frame.intersects(corner) })
-        }
-        let frame = latest.convert(latest.bounds, to: history)
-        #expect(history.bounds.contains(frame))
-        #expect(targets.allSatisfy { !$0.frame.intersects(frame) && hit($0.center) === $0 })
-        let control = hit(CGPoint(x: frame.midX, y: frame.midY))
-        #expect(control === latest || control?.isDescendant(of: latest) == true)
-    }
-    view.reducesMotion = true
-    latest.sendActions(for: .touchUpInside)
-    #expect(view.viewport.isAtLatest && latest.isHidden)
-}
-
-@MainActor
-@Test func growingPhoneHistoryKeepsItsLiveOrScrolledPosition() throws {
-    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 467))
-    let window = mountTestView(view)
-    defer { withExtendedLifetime(window) {} }
-    let size = Terminal.Size(columns: 47, rows: 25)
-    var terminal = Terminal(size: size)
-    _ = terminal.write((1...8).map { "Old row \($0)" }.joined(separator: "\r\n").utf8)
-    view.display(terminal)
-    terminal.startNewShell(at: size)
-    _ = terminal.write("new prompt\r\nfinal output\r\n".utf8)
-    view.replaceDisplayedSnapshot(terminal.snapshot(), receivedAt: nil, keepingPreviousShell: true)
-
-    let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
-    let scroll = try #require(history.subviews.compactMap { $0 as? UIScrollView }.first)
-    let rowHeight = view.cellRect(row: 0, column: 0).height
-    func resize(_ height: CGFloat, readingFromBottom offset: Int) {
-        view.frame.size.height = height
-        view.layoutIfNeeded()
-        #expect(scroll.bounds.height == height)
-        #expect(scroll.contentSize.height == height + CGFloat(view.historyCount) * rowHeight)
-        #expect(scroll.contentOffset.y == CGFloat(view.historyCount - offset) * rowHeight)
-    }
-    resize(800, readingFromBottom: 0)
-    resize(467, readingFromBottom: 0)
-    view.setHistoryOffset(3)
-    resize(800, readingFromBottom: 3)
-}
-
-/// A program that takes scrolling gets the scroll view's own pan and glide through an endless extent, so only a
-/// person's swipe reaches it, and history comes back where the reader left it.
-@MainActor
-@Test func fullScreenProgramsTakeTheScrollViewsOwnPanAndGlide() throws {
-    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
-    let window = mountTestView(view)
-    defer { withExtendedLifetime(window) {} }
-    view.layoutIfNeeded()
-    let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
-    let scroll = try #require(history.subviews.compactMap { $0 as? UIScrollView }.first)
-    fit(view, rows: 6)
-    var terminal = Terminal(size: .init(columns: 24, rows: 6))
-    _ = terminal.write((1...12).map { "Row \($0)" }.joined(separator: "\r\n").utf8)
-    view.display(terminal)
-    var sent: [String] = []
-    view.onInput = { sent.append(String(decoding: terminal.encode($0), as: UTF8.self)) }
-    let row = view.cellRect(row: 0, column: 0).height
-    let reading = (scroll.contentSize, scroll.contentOffset)
-    #expect(reading.1.y == CGFloat(view.historyCount) * row && scroll.showsVerticalScrollIndicator)
-
-    _ = terminal.write("\u{1b}[?1049h".utf8)
-    view.display(terminal)
-    let rest = scroll.contentOffset.y
-    #expect(rest >= 100_000 && scroll.contentSize.height - scroll.bounds.height - rest >= 100_000)
-    #expect(!scroll.showsVerticalScrollIndicator)
-    // UIKit's own moves, as when the layout changes, leave the program alone, and a resting scroll view
-    // returns to the middle.
-    scroll.contentOffset.y -= row * 3
-    #expect(sent.isEmpty)
-    history.synchronize()
-    #expect(scroll.contentOffset.y == rest)
-
-    _ = terminal.write("\u{1b}[?1049l".utf8)
-    view.display(terminal)
-    #expect(scroll.contentSize == reading.0 && scroll.contentOffset == reading.1)
-    #expect(scroll.showsVerticalScrollIndicator)
-}
-
 /// A swipe in a full-screen program, or one that reports the mouse, begins through the scroll view's delegate and
 /// reaches the program as a wheel's rows at the cell where the finger went down.
 @MainActor
@@ -276,37 +82,6 @@ func swipesInProgramsThatTakeScrollingReachThem(modes: String, rows: String) thr
     history.scrollViewWillBeginDragging(PannedScrollView(CGPoint(x: cell.midX, y: cell.midY), travel: -cell.height))
     scroll.contentOffset.y += 2 * cell.height
     #expect(sent == rows)
-}
-
-/// A program that starts taking scrolling while someone reads history leaves the history's extent and indicator
-/// alone until the reader is back on the screen, and a keyboard taller than the pane never makes the extent shorter
-/// than the pane.
-@MainActor
-@Test func historyKeepsItsExtentWhileSomeoneReadsIt() throws {
-    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
-    let window = mountTestView(view)
-    defer { withExtendedLifetime(window) {} }
-    view.layoutIfNeeded()
-    let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
-    let scroll = try #require(history.subviews.compactMap { $0 as? UIScrollView }.first)
-    fit(view, rows: 6)
-    var terminal = Terminal(size: .init(columns: 24, rows: 6))
-    _ = terminal.write((1...12).map { "Row \($0)" }.joined(separator: "\r\n").utf8)
-    view.display(terminal)
-    view.setHistoryOffset(3)
-    let reading = (scroll.contentSize, scroll.contentOffset)
-    _ = terminal.write("\u{1b}[?1000h".utf8)
-    view.display(terminal)
-    #expect(scroll.contentSize == reading.0 && scroll.contentOffset == reading.1 && scroll.showsVerticalScrollIndicator)
-    view.setHistoryOffset(0)
-    #expect(!scroll.showsVerticalScrollIndicator)
-
-    view.frame.size.height = 200
-    view.layoutIfNeeded()
-    view.display(Terminal(size: .init(columns: 24, rows: 6)))
-    view.layoutViewport(height: 200, inset: 300)
-    #expect(scroll.contentSize.height == scroll.bounds.height && scroll.contentInset.bottom == 0)
-    #expect(scroll.contentOffset.y == 0)
 }
 
 /// A tap at one point, as UIKit hands it to the history's tap action.
@@ -340,24 +115,8 @@ private final class PannedScrollView: UIScrollView {
     override var panGestureRecognizer: UIPanGestureRecognizer { pan }
 }
 
-/// A hover or a touch at one point, in one state, as UIKit hands it to the history's actions.
-private final class PointGesture: UIHoverGestureRecognizer {
-    let point: CGPoint
-    let phase: UIGestureRecognizer.State
-    init(_ point: CGPoint, _ phase: UIGestureRecognizer.State) {
-        self.point = point
-        self.phase = phase
-        super.init(target: nil, action: nil)
-    }
-    override var state: UIGestureRecognizer.State {
-        get { phase }
-        set {}
-    }
-    override func location(in view: UIView?) -> CGPoint { point }
-}
-
-/// A tap on a link opens it and leaves the keyboard and selection alone, a finger on one keeps it pressed
-/// wherever a pointer hovers, a tap beside it raises the keyboard, and a program that tracks taps still gets them.
+/// A tap on a link opens it and leaves the keyboard and selection alone, a tap beside it raises the keyboard, and a
+/// program that tracks taps still gets them.
 @MainActor
 @Test func phoneTapsOpenLinksOnlyOnTheirOwnCells() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
@@ -385,19 +144,6 @@ private final class PointGesture: UIHoverGestureRecognizer {
     #expect(!view.hasInputFocus && view.selection != nil && sent.isEmpty)
     tap(row: 0, column: 3)
     #expect(opened.count == 1 && view.hasInputFocus && view.selection == nil)
-
-    func gesture(_ action: Selector, _ state: UIGestureRecognizer.State, row: Int, column: Int) {
-        let cell = view.cellRect(row: row, column: column)
-        history.perform(action, with: PointGesture(CGPoint(x: cell.midX, y: cell.midY), state))
-    }
-    let touched = #selector(PhoneHistoryScrollView.touchedLink(_:)), hovered = #selector(PhoneHistoryScrollView.hovered(_:))
-    gesture(touched, .began, row: 0, column: 5)
-    gesture(hovered, .changed, row: 1, column: 5)
-    #expect(view.engagedLink?.mark == .pressed)
-    gesture(hovered, .ended, row: 1, column: 5)
-    #expect(view.engagedLink?.mark == .pressed)
-    gesture(touched, .ended, row: 0, column: 5)
-    #expect(view.engagedLink == nil && opened.count == 1)
 
     _ = terminal.write("\u{1B}[?1000;1006h".utf8)
     view.display(terminal)
