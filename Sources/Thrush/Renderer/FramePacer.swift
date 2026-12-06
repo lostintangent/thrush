@@ -13,7 +13,7 @@ import UIKit
 /// "When a frame draws" in docs/rendering.md explains the schedule.
 @MainActor
 final class FramePacer {
-    private(set) var schedule = Schedule()
+    private var schedule = Schedule()
     /// When the frame in progress was due, so its cost includes any wait past that.
     private(set) var due: Double?
     /// When the picture next changes on its own, from the latest drawing. At or before the frame time, the picture
@@ -38,7 +38,7 @@ final class FramePacer {
     private unowned let view: TerminalMetalView
     private var link: CADisplayLink?
     /// Whether the link ticks at the display's own rate for output, rather than a fade's slower one.
-    private(set) var linkFollowsOutput: Bool?
+    private var linkFollowsOutput: Bool?
     private var timer: DispatchSourceTimer?
     /// Sleeps until the picture next changes or held output must show.
     private var wake: DispatchSourceTimer?
@@ -259,14 +259,14 @@ extension FramePacer {
         static let slack = 0.001
 
         /// The latest refresh the display link reported.
-        private(set) var refresh: Double?
+        private var refresh: Double?
         /// The measured time between refreshes. It averages over every refresh since `epoch`, so a
         /// paused link still predicts refreshes on the display's own cadence.
         private(set) var interval = 1.0 / 60
         private var epoch: Double?
         /// The slowest recent frame, from when it was due until its GPU work ended. It rises to a
         /// slower frame at once and settles back over about ten frames.
-        private(set) var cost = 0.002
+        private var cost = 0.002
 
         /// How long before a refresh its frame must start. It never takes more than three quarters of a refresh.
         var margin: Double { min(cost + Self.slack, interval * 0.75) }

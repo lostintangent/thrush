@@ -727,7 +727,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private var renderer: MetalRenderer?
     private var preparingDeviceID: UInt64?
     private var prepareTask: Task<Void, Never>?
-    private(set) lazy var framePacer = FramePacer(view: self)
+    private lazy var framePacer = FramePacer(view: self)
     private var showsBlinkingText = false
     var beforeOutputDraw: (() -> Void)?
     private var takingOutput = false

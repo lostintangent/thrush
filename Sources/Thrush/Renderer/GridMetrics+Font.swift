@@ -12,12 +12,6 @@ import UIKit
 extension GridMetrics {
     /// The point size a view draws at until its app sets one, before Dynamic Type on iPhone.
     static let defaultPointSize: CGFloat = 13
-    /// Each row's height as a multiple of the point size.
-    #if os(macOS)
-    static let lineHeightMultiple: CGFloat = 18 / 14
-    #else
-    static let lineHeightMultiple: CGFloat = 18 / 13
-    #endif
 
     #if os(iOS)
     /// The default size scales with Dynamic Type the way body text does, up to the largest standard size.
@@ -30,9 +24,9 @@ extension GridMetrics {
 
     init(scale: CGFloat, pointSize size: CGFloat = defaultPointSize) {
         #if os(macOS)
-        let padding = (top: 10.0, right: 12.0, bottom: 10.0, left: 12.0)
+        let padding = (top: 10.0, right: 12.0, bottom: 10.0, left: 12.0), lineHeight = 18.0 / 14
         #else
-        let padding = (top: 8.0, right: 10.0, bottom: 8.0, left: 10.0)
+        let padding = (top: 8.0, right: 10.0, bottom: 8.0, left: 10.0), lineHeight = 18.0 / 13
         #endif
         let font = Self.font(ofSize: size)
         func glyph(_ character: Character) -> CGGlyph {
@@ -45,7 +39,7 @@ extension GridMetrics {
         var letter = glyph("l")
         var bar: UniChar = 0x2502
         var stem: CGGlyph = 0
-        self.init(scale: scale, pointSize: size, lineHeight: Self.lineHeightMultiple, padding: padding,
+        self.init(scale: scale, pointSize: size, lineHeight: lineHeight, padding: padding,
                   advance: CTFontGetAdvancesForGlyphs(font, .horizontal, &digit, nil, 1),
                   ascent: CTFontGetAscent(font), xHeight: CTFontGetXHeight(font),
                   ascender: CTFontGetBoundingRectsForGlyphs(font, .horizontal, &letter, nil, 1).maxY,
@@ -55,7 +49,7 @@ extension GridMetrics {
                       ? CTFontGetBoundingRectsForGlyphs(font, .horizontal, &stem, nil, 1).width : nil)
     }
 
-    static func font(ofSize size: CGFloat, bold: Bool = false) -> CTFont {
+    private static func font(ofSize size: CGFloat, bold: Bool = false) -> CTFont {
         #if os(macOS)
         NSFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular) as CTFont
         #else
