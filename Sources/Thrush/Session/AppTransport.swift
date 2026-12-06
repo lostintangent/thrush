@@ -84,11 +84,6 @@ final class AppTransport: SessionActor.Transport {
 }
 
 extension SessionActor {
-    init(observer: TerminalSession.MetadataObserver, openTransport: @escaping AppTransport.Open) {
-        self.init(transport: AppTransport(open: openTransport), size: nil, palette: .default,
-                  sleepForRetry: { try await Task.sleep(for: $0) }, observer: observer)
-    }
-
     fileprivate var app: AppTransport? { transport as? AppTransport }
 
     /// Returns whether the session took the transport, or nil once the session is gone.

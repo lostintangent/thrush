@@ -98,8 +98,9 @@ package actor SessionActor {
     private var publishedStatus = TerminalSession.Status.disconnected
     private var metadataRevision: UInt64 = 0
 
-    init(transport: any Transport, size: Terminal.Size?, palette: Terminal.Palette,
-         sleepForRetry: @escaping @Sendable (Duration) async throws -> Void, observer: TerminalSession.MetadataObserver?) {
+    init(transport: any Transport, size: Terminal.Size? = nil, palette: Terminal.Palette = .default,
+         sleepForRetry: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+         observer: TerminalSession.MetadataObserver? = nil) {
         self.transport = transport
         self.sleepForRetry = sleepForRetry
         self.observer = observer

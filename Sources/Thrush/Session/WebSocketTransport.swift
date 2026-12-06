@@ -147,16 +147,10 @@ extension SessionActor {
                              sleepForRetry: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
                              makeSocket: @escaping @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask) async {
         self.init(transport: WebSocketTransport(makeSocket: makeSocket), size: size, palette: palette,
-                  sleepForRetry: sleepForRetry, observer: nil)
+                  sleepForRetry: sleepForRetry)
         guard let size else { return }
         await handle(.fit(size))
         await show()
-    }
-
-    init(observer: TerminalSession.MetadataObserver, sleepForRetry: @escaping @Sendable (Duration) async throws -> Void,
-         hasID: Bool = true, makeSocket: @escaping WebSocketTransport.Factory) {
-        self.init(transport: WebSocketTransport(hasID: hasID, makeSocket: makeSocket), size: nil, palette: .default,
-                  sleepForRetry: sleepForRetry, observer: observer)
     }
 
     fileprivate var webSocket: WebSocketTransport? { transport as? WebSocketTransport }

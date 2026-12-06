@@ -57,9 +57,10 @@ import UIKit
         precondition(Self.socketURL(url, id: id, size: Terminal.Size(columns: 80, rows: 24)) != nil,
                      "A terminal socket's URL needs a host and an http, https, ws or wss scheme, not \(url)")
         self.init { observer in
-            SessionActor(observer: observer, sleepForRetry: { try await Task.sleep(for: $0) }, hasID: id != nil) { size in
+            let transport = WebSocketTransport(hasID: id != nil) { size in
                 urlSession.webSocketTask(with: TerminalSession.socketURL(url, id: id, size: size)!)
             }
+            return SessionActor(transport: transport, observer: observer)
         }
     }
 
@@ -87,9 +88,7 @@ import UIKit
     /// Opens a socket the app's code supplies on each attachment, for tests that script the server.
     convenience init(sleepForRetry: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
                      makeSocket: @escaping @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask) {
-        self.init { observer in
-            SessionActor(observer: observer, sleepForRetry: sleepForRetry, makeSocket: makeSocket)
-        }
+        self.init { SessionActor(transport: WebSocketTransport(makeSocket: makeSocket), sleepForRetry: sleepForRetry, observer: $0) }
     }
 
     /// Creates a session on a transport supplied by the app.
@@ -98,7 +97,7 @@ import UIKit
     /// keeps reading while the view is hidden. EOF, a transport failure, or an explicit
     /// close closes the session. Create a new session to open another transport.
     public convenience init(openTransport: @escaping @Sendable (Terminal.Size) async throws -> any TerminalTransport) {
-        self.init { observer in SessionActor(observer: observer, openTransport: openTransport) }
+        self.init { SessionActor(transport: AppTransport(open: openTransport), observer: $0) }
     }
 
     private init(makeActor: (MetadataObserver) -> SessionActor) {
