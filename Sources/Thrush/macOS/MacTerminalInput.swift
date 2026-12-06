@@ -348,6 +348,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         guard let text = metalView.selectedText, !text.isEmpty else { return }
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
+        metalView.glowCopy()
     }
 
     @objc func paste(_ sender: Any?) { paste(from: .general) }

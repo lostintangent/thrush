@@ -515,6 +515,10 @@ export class TerminalView {
                     if (!text) return;
                     event.preventDefault();
                     (event as ClipboardEvent).clipboardData?.setData("text/plain", text);
+                    if (type === "copy") {
+                        core.thrush_glow_copy(this.#handle);
+                        this.#requestFrame();
+                    }
                 },
                 { signal },
             );
@@ -996,7 +1000,7 @@ export class TerminalView {
         for (const turn of spinner.getAnimations()) reducedMotion.matches ? turn.pause() : turn.play();
     }
 
-    /** Draws again when blinking or held synchronized output next changes the view. */
+    /** Draws again when an animation, blinking or held synchronized output next changes the view. */
     #schedule(time: number) {
         clearTimeout(this.#timer);
         const delay = core.thrush_next_frame(this.#handle, time);

@@ -146,7 +146,9 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
         var actions: [UIMenuElement] = []
         if metalView.viewport.selection != nil {
             actions.append(UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
-                if let text = self?.metalView.selectedText { UIPasteboard.general.string = text }
+                guard let self, let text = metalView.selectedText else { return }
+                UIPasteboard.general.string = text
+                metalView.glowCopy()
             })
             actions.append(UIAction(title: "Select Line", image: UIImage(systemName: "text.line.first.and.arrowtriangle.forward"),
                                     attributes: .keepsMenuPresented) { [weak self] _ in

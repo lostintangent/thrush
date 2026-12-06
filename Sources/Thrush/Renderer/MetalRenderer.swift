@@ -66,6 +66,7 @@ final class MetalRenderer {
         do {
             var visible: [(top: Float, geometry: RowGeometry)] = []
             var cursor: RowGeometry?
+            var overlays: [(overlay: Viewport.Frame.Overlay, geometry: RowGeometry)] = []
             if let frame {
                 if let colors = frame.colors {
                     let table = colors.map(\.vector)
@@ -95,6 +96,13 @@ final class MetalRenderer {
                 if let quads = frame.cursor?.quads {
                     cursor = RowGeometry(quads, tiles: tiles, metrics: metrics)
                 }
+                // An overlay makes a buffer in every frame it plays. That suits an animation that ends in a moment,
+                // and not anything drawn in every frame, such as the cursor, whose quads travel with its draw call.
+                for overlay in frame.overlays where !overlay.quads.isEmpty {
+                    var geometry = RowGeometry(overlay.quads, tiles: tiles, metrics: metrics)
+                    try geometry.upload(to: device)
+                    overlays.append((overlay, geometry))
+                }
             } else {
                 // A blank frame lists no rows to keep.
                 discardGeometry()
@@ -115,6 +123,9 @@ final class MetalRenderer {
             var line = SIMD4(decorations.thickness, decorations.curl, Float(metrics.advancePixels), 0)
             enc.setFragmentBytes(&line, length: MemoryLayout.size(ofValue: line), index: 0)
             let blinkOpacity = frame?.blinkOpacity ?? 1
+            // Rows and the cursor draw as they are, and each overlay at its own scale and opacity.
+            var still = SIMD4<Float>(1, 0, 0, 1)
+            enc.setVertexBytes(&still, length: MemoryLayout.size(ofValue: still), index: 4)
             func draw(_ batches: [RowGeometry.Batch], top: Float) {
                 var params = SIMD4(Float(viewport.width), Float(viewport.height), top, blinkOpacity)
                 enc.setVertexBytes(&params, length: MemoryLayout.size(ofValue: params), index: 1)
@@ -128,6 +139,13 @@ final class MetalRenderer {
                 enc.setVertexBuffer(row.geometry.buffer, offset: 0, index: 0)
                 draw(row.geometry.batches, top: row.top)
             }
+            for (overlay, geometry) in overlays {
+                var placed = SIMD4(overlay.scale, overlay.center.x, overlay.center.y, overlay.opacity)
+                enc.setVertexBytes(&placed, length: MemoryLayout.size(ofValue: placed), index: 4)
+                enc.setVertexBuffer(geometry.buffer, offset: 0, index: 0)
+                draw(geometry.batches, top: overlay.top)
+            }
+            if !overlays.isEmpty { enc.setVertexBytes(&still, length: MemoryLayout.size(ofValue: still), index: 4) }
             // A cell is at most nine quads, well under the 4 KB `setVertexBytes` takes, so the cursor's quads go
             // with its draw and moving it allocates nothing.
             if let cursor, let top = frame?.cursor?.top, !cursor.quads.isEmpty {

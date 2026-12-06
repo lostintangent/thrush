@@ -83,6 +83,7 @@ export interface ViewExports extends Exports {
     thrush_wheel(handle: number, distance: number, modifiers: number, x: number, y: number): number;
     thrush_link(handle: number, x: number, y: number): number;
     thrush_selected_text(handle: number): number;
+    thrush_glow_copy(handle: number): void;
     thrush_last_lines(handle: number, lines: number): number;
     thrush_find(handle: number, count: number, flags: number): void;
     thrush_end_find(handle: number): void;

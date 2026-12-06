@@ -48,9 +48,9 @@ extension Viewport {
         showMatch(older: isNew ? nil : older, barHeight: barHeight)
     }
 
-    /// Makes a match current and shows it below the canvas's top `barHeight` pixels: the one `older` or newer than
-    /// the current match, or with `older` nil the newest that starts at or before the current match's start, or
-    /// else the end of the last row shown.
+    /// Makes a match current, pops it and shows it below the canvas's top `barHeight` pixels: the one `older` or
+    /// newer than the current match, or with `older` nil the newest that starts at or before the current match's
+    /// start, or else the end of the last row shown.
     mutating func showMatch(older: Bool?, barHeight: Int = 0) {
         guard !matches.isEmpty else { return }
         // The matches that start at or before the current match's start, or the end of the last row shown.
@@ -62,6 +62,7 @@ extension Viewport {
             index = ((older ? before - 1 - (isCurrent ? 1 : 0) : before) + matches.count) % matches.count
         }
         currentMatchStart = matches[index].anchor
+        rows.findPop.start()
         reveal(matches[index].anchorRow...matches[index].headRow, barHeight: barHeight)
     }
 

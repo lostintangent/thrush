@@ -210,6 +210,38 @@ private func fourErrors() -> Terminal {
     #expect(viewport.matches.last.map { viewport.source?.text(in: $0) } == "error" && viewport.currentMatch == nil)
 }
 
+@Test func eachMatchFindShowsPopsAndSettlesUnlessTheViewReducesMotion() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 2))
+    _ = terminal.write("an error, an error".utf8)
+    for reducesMotion in [false, true] {
+        var viewport = mac(terminal)
+        // The scale of the match in a frame at each refresh of a 120 Hz display from `start` while it plays, which
+        // is its own size in a frame with no overlay. While it plays, it moves and asks for the next frame.
+        func scales(from start: Double, refreshes: Int = 0) -> [Float?] {
+            (0...refreshes).map { refresh in
+                let time = start + Double(refresh) / 120
+                let frame = viewport.frame(width: 200, height: 20, theme: .dark, at: time,
+                                           reducesMotion: reducesMotion)!
+                #expect(frame.moves || frame.overlays.isEmpty)
+                #expect(frame.nextFrame == (frame.moves ? time : nil))
+                return frame.moves ? frame.overlays.first?.scale ?? 1 : nil
+            }
+        }
+        _ = scales(from: 0)
+        for start in [1.0, 5.0] {
+            // The next match pops again, from its own first frame. It grows most a third of the way through its
+            // 0.22 s and ends with the first frame after, at the display's pace, so only a stall slows it.
+            viewport.findNext("error", matchCase: false)
+            let popped = scales(from: start, refreshes: 27)
+            if reducesMotion {
+                #expect(popped.allSatisfy { $0 == nil })
+            } else {
+                #expect(popped[0] == 1 && abs(popped[9]! - 1.18) < 0.001 && popped[26] != nil && popped[27] == nil)
+            }
+        }
+    }
+}
+
 @Test func endingFindSelectsTheCurrentMatchAndLeavesTheViewWhereItIs() {
     var viewport = mac(fourErrors())
     viewport.findNext("error", matchCase: false)

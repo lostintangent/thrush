@@ -260,6 +260,13 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         expect("the last two lines", latest, `line ${rows * 2 - 1}\nline ${rows * 2}`);
         const screen = ["hello world", "see https://example.com/a here", "new", lines(rows + 4, rows * 2)];
         expect("every line", every, [lines(1, rows), ...screen].join("\n").replaceAll("\r", ""));
+        // The copy's glow draws until it has played, and then typing draws again to let go of the selection.
+        await tab.evaluate(async () => {
+            do {
+                window.drew = false;
+                await new Promise((done) => setTimeout(done, 100));
+            } while (window.drew);
+        });
         expect("typing after a selection", await typeWatching("x"), ["x", true]);
 
         // ⌘-click and a middle click hand the link under the pointer to the app in the browser's place, with how each

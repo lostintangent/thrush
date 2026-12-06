@@ -42,6 +42,10 @@ The colors come from the theme alone, as the selection's do. A theme can set `ma
 | Thrush Dark | `#f0b73f`, black text, 11.6:1 | `#60532f`, white text, 7.6:1 | 2.3:1 |
 | Thrush Light | `#7a5d00`, white text, 6.2:1 | `#cec5a5`, black text, 12.2:1 | 1.7:1 |
 
+### The pop
+
+Each time a match becomes current, the current match grows quickly by up to 18% about its middle and eases back to rest over 0.22 s, as Safari's does, so the eye finds it after a jump. Its cells draw over their neighbours while it grows, and nothing else moves. Next, previous and each change to the query pop it, and so does the first content a find before the view showed anything starts on. With Reduce Motion it doesn't grow.
+
 ## Platforms
 
 On the Mac and iPhone, VoiceOver announces the count as it changes and reads the current match's line.

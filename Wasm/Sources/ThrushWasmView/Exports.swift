@@ -242,6 +242,12 @@ func selectedText(handle: Int) -> Int {
     } ?? 0
 }
 
+/// Glows the selection from the next frame, as a copy does.
+@_expose(wasm, "thrush_glow_copy")
+func glowCopy(handle: Int) {
+    views[handle]?.viewport.rows.copyGlow.start()
+}
+
 /// Leaves the terminal's last `lines` lines in the output buffer as UTF-8, as a copy of them reads, and returns
 /// their length. It reads the terminal, so it doesn't wait for the view to draw.
 @_expose(wasm, "thrush_last_lines")
@@ -382,8 +388,8 @@ func frame(handle: Int, marksLinks: Bool, showsCursor: Bool, focused: Bool, time
                                           reducesMotion: reducesMotion))
 }
 
-/// How many seconds after `time` the view next changes on its own, as blinking or held synchronized output makes
-/// it, or NaN when nothing waits.
+/// How many seconds after `time` the view next changes on its own, as an animation, blinking or held synchronized
+/// output makes it, or NaN when nothing waits.
 @_expose(wasm, "thrush_next_frame")
 func nextFrame(handle: Int, time: Double) -> Double {
     guard let view = views[handle] else { return .nan }
@@ -520,9 +526,10 @@ private final class View {
     /// floats, and its ink as `0xrrggbb`, as `Viewport.spinner` gives them, and last how many matches find has and
     /// the current match's number, counting from the newest at 1, or 0 when none is current.
     /// Then come the color table's 266 `0xrrggbb` words, each row's id, top as a float, quad count and quads,
-    /// the cursor's quads and each new glyph's key. A quad is `Quad`'s 8 fields in order. A kept row's quad
-    /// count is `0xffffffff`, and it draws the quads it last had. A key starts with its kind, 0 for text and 1
-    /// for a box-drawing character, with 256 for bold and 512 for italic, then its tile's width. Text follows
+    /// the cursor's quads, the overlays' count and each overlay's top as a float, quad count, scale, center's x and y
+    /// and opacity as floats, and quads, then each new glyph's key. A quad is `Quad`'s 8 fields in order. A kept
+    /// row's quad count is `0xffffffff`, and it draws the quads it last had. A key starts with its kind, 0 for text
+    /// and 1 for a box-drawing character, with 256 for bold and 512 for italic, then its tile's width. Text follows
     /// with the width its columns take, which its tile's width passes when it may draw across the next cell, then
     /// its byte count and its bytes. A box-drawing character follows with its steps' word count, then each step as
     /// 0 to fill at an alpha, x, y, width and height, 1 to move or 2 to draw a line to x and y, 3 for an arc's x1,
@@ -562,6 +569,12 @@ private final class View {
             append(row.quads ?? [])
         }
         append(frame.cursor?.quads ?? [])
+        words.append(UInt32(frame.overlays.count))
+        for overlay in frame.overlays {
+            words += [overlay.top.bitPattern, UInt32(overlay.quads.count), overlay.scale.bitPattern,
+                      overlay.center.x.bitPattern, overlay.center.y.bitPattern, overlay.opacity.bitPattern]
+            append(overlay.quads)
+        }
         let box = BoxDrawing(light: metrics.boxStrokePixels)
         for number in frame.glyphs {
             let key = viewport.rows.key(number)

@@ -125,6 +125,10 @@ package struct RowBuilder {
     private var colors: Colors?
     private var metrics: GridMetrics?
     private var cursorBlink = CursorBlink()
+    /// A copy's selection lights up in its text's color and settles back, which a copy starts.
+    package var copyGlow = Viewport.Animation(duration: 0.45)
+    /// Find's current match grows a little and settles, as Safari's does, which find starts when it shows a match.
+    package var findPop = Viewport.Animation(duration: 0.22)
     /// Whether the latest frame's blinking text fades.
     private var fades = false
 
@@ -136,9 +140,9 @@ package struct RowBuilder {
     }
 
     /// Starts over, as when a renderer's atlas does: the next frame builds every row, numbers glyphs from 0,
-    /// carries the color table and starts its blinks over. A renderer that draws another terminal calls it too,
-    /// because row generations count within one terminal, so another's rows could match ones built here, and its
-    /// cursor could sit where a hidden one blinked.
+    /// carries the color table, starts its blinks over and stops the animations. A renderer that draws another
+    /// terminal calls it too, because row generations count within one terminal, so another's rows could match ones
+    /// built here, and its cursor could sit where a hidden one blinked.
     package mutating func reset() {
         stopBlinking()
         built.removeAll()
@@ -156,9 +160,9 @@ package struct RowBuilder {
     /// the first colors that cover it of the cursor, the selection, the current match, a match and its own. Unless
     /// `focused`, a block cursor outlines its cell and leaves the glyph's colors.
     ///
-    /// The frame shows at `time`, in seconds on the clock the view draws by, which sets blinking text's opacity
-    /// unless the view `reducesMotion`. With `blinksCursor`, a focused cursor blinks unless the program chose a
-    /// steady one.
+    /// The frame shows at `time`, in seconds on the clock the view draws by, which sets blinking text's opacity and
+    /// how far a copy's glow and find's pop have played. When the view `reducesMotion`, blinking text holds still and
+    /// the pop doesn't play. With `blinksCursor`, a focused cursor blinks unless the program chose a steady one.
     package mutating func frame(_ rows: [Terminal.Row], of terminal: Terminal, cursorRow: Int,
                                 width: Int, height: Int, metrics: GridMetrics,
                                 theme: TerminalTheme, part: Int = 0, firstRow: Int = 0, selection: Selection? = nil,
@@ -281,6 +285,51 @@ package struct RowBuilder {
             }
             frame.cursor = (top: metrics.y(cursorRow) - Float(part), quads: quads.list)
         }
+        // The selection's rows in its text's color at `opacity`, over the selection's paper.
+        func glow(_ selection: Selection, opacity: Float) {
+            var quads = Quads(metrics: metrics)
+            for y in drawn {
+                guard let columns = selection.columns(in: firstRow + y, width: count) else { continue }
+                let left = metrics.x(columns.lowerBound)
+                quads.fill(x: left, y: metrics.y(y) - Float(part), width: metrics.x(columns.upperBound) - left,
+                           height: Float(metrics.rowHeightPixels), paint: Paint.selectionForeground)
+            }
+            frame.overlays.append(Viewport.Frame.Overlay(top: 0, quads: quads.list, opacity: opacity))
+        }
+        // Each row of the match's cells again, grown by `scale` about their middle.
+        func pop(_ match: Selection, scale: Float) {
+            for y in drawn {
+                guard let columns = match.columns(in: firstRow + y, width: count) else { continue }
+                let row = rows[y]
+                let marks = links.indices.contains(y) ? links[y] : RowLinks()
+                var quads = Quads(metrics: metrics)
+                for column in columns where row.stored(at: column).width > 0 {
+                    add(row.stored(at: column), of: row, column: column, available: count - column,
+                        highlight: Paint.currentMatch, links: marks, to: &quads)
+                }
+                let top = metrics.y(y) - Float(part)
+                let middle = SIMD2((metrics.x(columns.lowerBound) + metrics.x(columns.upperBound)) / 2,
+                                   top + Float(metrics.rowHeightPixels) / 2)
+                frame.overlays.append(Viewport.Frame.Overlay(top: top, quads: quads.list, scale: scale, center: middle))
+            }
+        }
+        // The animations playing at `time`, out of line so this function stays small enough for the row loop's
+        // lookups to inline, which keeps every frame as fast as one with no animation.
+        @inline(never) func animate() {
+            // An animation with nothing to show stops, so the view doesn't draw for it.
+            if selection == nil { copyGlow.stop() }
+            if currentMatch == nil || reducesMotion { findPop.stop() }
+            if let t = copyGlow.progress(at: time), let selection {
+                glow(selection, opacity: Float(0.45 * (1 - t) * (1 - t)))
+            }
+            // The pop begins at the match's own size, so its first frame draws the rows alone. It grows quickly to
+            // 18% a third of the way in, then eases back and comes to rest with no speed left, like Safari's.
+            if let t = findPop.progress(at: time), t > 0, let currentMatch {
+                pop(currentMatch, scale: Float(1 + 1.215 * t * (1 - t) * (1 - t)))
+            }
+            frame.moves = findPop.isPlaying
+        }
+        animate()
         frame.glyphs = firstGlyph..<UInt32(keys.count)
         fades = frame.blinks && !reducesMotion
         if fades { frame.blinkOpacity = TextBlink.opacity(at: time) }
@@ -288,9 +337,11 @@ package struct RowBuilder {
         return frame
     }
 
-    /// When the picture next changes on its own after `time`: at once during a fade of the latest frame's
-    /// blinking text, otherwise at its next fade or the cursor's next switch. It's nil when nothing blinks.
+    /// When the picture next changes on its own after `time`: at once while an animation plays or during a fade of
+    /// the latest frame's blinking text, otherwise at its next fade or the cursor's next switch. It's nil when
+    /// nothing plays or blinks.
     package func nextFrame(after time: Double) -> Double? {
+        if copyGlow.isPlaying || findPop.isPlaying { return time }
         let fade = fades ? TextBlink.nextFade(from: time) : nil
         guard let cursor = cursorBlink.next(after: time) else { return fade }
         return min(fade ?? cursor, cursor)
@@ -300,9 +351,12 @@ package struct RowBuilder {
     /// cursor was hidden, so the view draws again at once.
     package mutating func restartCursorBlink(at time: Double) -> Bool { cursorBlink.restart(at: time) }
 
-    /// Stops both blinks until the next frame, which starts the cursor shown, as when a hidden view shows again.
+    /// Stops both blinks until the next frame, which starts the cursor shown, as when a hidden view shows again,
+    /// and stops the animations.
     package mutating func stopBlinking() {
         cursorBlink.stop()
+        copyGlow.stop()
+        findPop.stop()
         fades = false
     }
 

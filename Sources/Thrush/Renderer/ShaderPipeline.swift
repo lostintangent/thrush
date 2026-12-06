@@ -18,21 +18,29 @@ struct Raster {
     float4 ink;
     float light [[flat]];
     uint material [[flat]];
+    // The glyph's tile, inset half a texel, while the quad draws scaled.
+    float4 tile [[flat]];
+    bool scaled [[flat]];
 };
 
 vertex Raster terminalVertex(uint corner [[vertex_id]], uint instance [[instance_id]],
                              const device Quad *quads [[buffer(0)]],
                              constant float4 &viewport [[buffer(1)]],  // drawable size, row top, blink opacity
                              constant float4 *palette [[buffer(2)]],
-                             constant float *smoothing [[buffer(3)]]) {
+                             constant float *smoothing [[buffer(3)]],
+                             constant float4 &overlay [[buffer(4)]]) {  // scale, the point it grows from, opacity
     float2 unit = float2(corner & 1, corner >> 1);
     Quad q = quads[instance];
     float2 pixel = q.rect.xy + q.rect.zw * unit + float2(0, viewport.z);
+    pixel = overlay.yz + (pixel - overlay.yz) * overlay.x;
     Raster out;
     out.position = float4(pixel / viewport.xy * float2(2, -2) + float2(-1, 1), 0, 1);
     out.uv = q.uv + q.rect.zw * unit;
+    out.tile = float4(q.uv + 0.5, q.uv + q.rect.zw - 0.5);
+    out.scaled = overlay.x != 1;
     uint c = q.paint.x;
     out.ink = (c & 0x80000000) ? float4((c >> 16) & 255, (c >> 8) & 255, c & 255, 255) / 255.0 : palette[c];
+    out.ink.a *= overlay.w;
     if (q.paint.z & 1) out.ink.a *= 0.70;
     if (q.paint.z & 2) out.ink.a *= viewport.w;
     if (q.paint.z & 4) out.ink.a *= 0.5;
@@ -68,7 +76,9 @@ fragment float4 terminalFragment(Raster in [[stage_in]], texture2d<float> atlas 
         float coverage = decoration(in.material, in.uv, line) * in.ink.a;
         return float4(in.ink.rgb * coverage, coverage);
     }
-    float4 glyph = atlas.read(uint2(in.uv));
+    // A scaled glyph blends its tile's nearest texels, and never its neighbor's.
+    constexpr sampler between(coord::pixel, filter::linear);
+    float4 glyph = in.scaled ? atlas.sample(between, clamp(in.uv, in.tile.xy, in.tile.zw)) : atlas.read(uint2(in.uv));
     if (in.material == 4) return glyph * in.ink.a;
     // A text tile holds what dark ink covers in green and what light ink covers in alpha.
     float coverage = mix(glyph.g, glyph.a, in.light) * in.ink.a;

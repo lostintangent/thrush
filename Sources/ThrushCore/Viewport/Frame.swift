@@ -1,7 +1,7 @@
 extension Viewport {
     /// What a renderer draws for one frame of the viewport, which the view asks for as the terminal changes, the
-    /// reader acts or time moves a blink. Rows come as ids, with their quads the first time a frame lists them, so
-    /// a renderer keeps one buffer for each id and drops the ones a frame no longer lists.
+    /// reader acts or time moves an animation or a blink. Rows come as ids, with their quads the first time a frame
+    /// lists them, so a renderer keeps one buffer for each id and drops the ones a frame no longer lists.
     package struct Frame {
         package struct Row {
             package let id: UInt32
@@ -11,11 +11,23 @@ extension Viewport {
             package let quads: [Quad]?
         }
 
+        /// Quads that draw for a moment over the rows and under the cursor, such as a copy's glow or find's pop.
+        /// They draw from `top` at `opacity`, grown by `scale` about `center` on the canvas.
+        package struct Overlay {
+            package var top: Float
+            package var quads: [Quad]
+            package var opacity: Float = 1
+            package var scale: Float = 1
+            package var center = SIMD2<Float>()
+        }
+
         /// The rows that draw anything, top to bottom.
         package var rows: [Row] = []
         /// The cursor's quads and its row's top, while it shows. They draw on their own, so a moving or blinking
         /// cursor builds no row.
         package var cursor: (top: Float, quads: [Quad])?
+        /// The overlays an animation draws, which are new quads in every frame.
+        package var overlays: [Overlay] = []
         /// The color table, when it changed since the last frame: 256 indexed colors, then the foreground,
         /// background, cursor, cursor foreground, selection and selection foreground, as `Paint` numbers them.
         package var colors: [Terminal.RGB]?
@@ -34,6 +46,9 @@ extension Viewport {
         package var nextFrame: Double?
         /// How many rows this frame built rather than took from earlier ones.
         package var rowsBuilt = 0
+        /// Whether something moves until the next frame, as find's pop does. Motion looks smooth only at the
+        /// display's own rate, where a fade looks smooth at 60 frames a second.
+        package var moves = false
     }
 }
 

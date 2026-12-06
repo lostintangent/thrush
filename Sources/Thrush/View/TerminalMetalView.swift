@@ -897,6 +897,12 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         }
     }
 
+    /// Lights up the selection that was just copied, and lets it settle back.
+    func glowCopy() {
+        viewport.rows.copyGlow.start()
+        invalidateFrame()
+    }
+
     /// Schedules a new frame when MetalKit changes the drawable size.
     package func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { invalidateFrame() }
 
@@ -963,7 +969,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                 }
             }
             dirty = false
-            framePacer.drew(next: viewportFrame?.nextFrame)
+            framePacer.drew(next: viewportFrame?.nextFrame, moves: viewportFrame?.moves ?? false)
             inFlight += 1
             submissionCount += 1
             #if os(iOS)

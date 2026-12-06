@@ -269,6 +269,7 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
     override func copy(_ sender: Any?) {
         if let selected = metalView?.selectedText, !selected.isEmpty {
             UIPasteboard.general.string = selected
+            metalView?.glowCopy()
         }
     }
 

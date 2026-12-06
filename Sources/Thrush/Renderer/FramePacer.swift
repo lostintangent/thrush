@@ -31,14 +31,16 @@ final class FramePacer {
     }
     /// Whether the picture changes at every refresh, as during a fade, so every tick draws.
     private(set) var changing = false
+    /// Whether the latest frame moves something, which looks smooth only at the display's own rate.
+    private var moves = false
     /// When a frame drawn now shows on the media clock: the refresh the link last ticked for, or now once that
     /// has passed.
     var frameTime: Double { max(CACurrentMediaTime(), target) }
 
     private unowned let view: TerminalMetalView
     private var link: CADisplayLink?
-    /// Whether the link ticks at the display's own rate for output, rather than a fade's slower one.
-    private var linkFollowsOutput: Bool?
+    /// Whether the link ticks at the display's own rate for output or motion, rather than a fade's slower one.
+    private var linkAtDisplayRate: Bool?
     private var timer: DispatchSourceTimer?
     /// Sleeps until the picture next changes or held output must show.
     private var wake: DispatchSourceTimer?
@@ -83,13 +85,14 @@ final class FramePacer {
         arm(schedule.drawTime(for: refresh, change: firstChange, output: lastOutput))
     }
 
-    /// Follows a submitted frame, which includes all waiting output and says the picture next changes at `next`.
-    /// Only a frame that draws ends a fade, so a fade's last frame never goes missing. It also stands in for a frame
-    /// the next tick would draw.
-    func drew(next: Double?) {
+    /// Follows a submitted frame, which includes all waiting output, says the picture next changes at `next` and
+    /// says whether it `moves` something. Only a frame that draws ends a fade, so a fade's last frame never goes
+    /// missing. It also stands in for a frame the next tick would draw.
+    func drew(next: Double?, moves: Bool = false) {
         drawn = pending ?? schedule.refresh(after: CACurrentMediaTime(), past: drawn)
         cancel()
         tickDraws = false
+        self.moves = moves
         nextFrame = next
     }
 
@@ -236,14 +239,16 @@ final class FramePacer {
             link = view.window?.windowScene?.displayLink(target: tick, selector: #selector(Tick.fire(_:)))
             #endif
             link?.add(to: .main, forMode: .common)
-            linkFollowsOutput = nil
+            linkAtDisplayRate = nil
         }
         guard let link else { return }
-        if linkFollowsOutput != output {
-            linkFollowsOutput = output
-            // Output follows the display's own rate. An opacity fade looks smooth at 60 Hz, and
+        let displayRate = output || changing && moves
+        if linkAtDisplayRate != displayRate {
+            linkAtDisplayRate = displayRate
+            // Output and motion follow the display's own rate. An opacity fade looks smooth at 60 Hz, and
             // ProMotion would spend twice the frames.
-            link.preferredFrameRateRange = output ? .default : CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+            link.preferredFrameRateRange = displayRate ? .default
+                : CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         }
         link.isPaused = false
     }

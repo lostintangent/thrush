@@ -45,17 +45,21 @@ uniform highp sampler2D palette;
 uniform highp usampler2D tiles;
 uniform float smoothing[5];
 uniform bool encodedLuminance;
+uniform vec4 overlay;  // scale, the point it grows from, opacity
 out vec2 uv;
 out vec4 ink;
 flat out float light;
 flat out uint material;
+flat out vec4 bounds;  // the glyph's tile, inset half a texel
 void main() {
     vec2 unit = vec2(gl_VertexID & 1, gl_VertexID >> 1);
     vec2 pixel = rect.xy + rect.zw * unit + vec2(0, viewport.z);
+    pixel = overlay.yz + (pixel - overlay.yz) * overlay.x;
     gl_Position = vec4(pixel / viewport.xy * vec2(2, -2) + vec2(-1, 1), 0, 1);
     uint c = paint.x;
     ink = (c & 0x80000000u) != 0u ? vec4((c >> 16) & 255u, (c >> 8) & 255u, c & 255u, 255u) / 255.0
                                   : vec4(texelFetch(palette, ivec2(c, 0), 0).bgr, 1);
+    ink.a *= overlay.w;
     if ((paint.z & 1u) != 0u) ink.a *= 0.70;
     if ((paint.z & 2u) != 0u) ink.a *= viewport.w;
     if ((paint.z & 4u) != 0u) ink.a *= 0.5;
@@ -78,6 +82,7 @@ void main() {
         // the page or its table couldn't hold has no tile, and draws nothing.
         uvec4 tile = texelFetch(tiles, ivec2(paint.w & 1023u, paint.w >> 10), 0);
         uv = vec2(tile.xy) + rect.zw * unit;
+        bounds = vec4(vec2(tile.xy) + 0.5, vec2(tile.xy) + rect.zw - 0.5);
         if (tile.z == 2u) material = 4u;
         if (tile.z == 0u) ink = vec4(0);
     } else {
@@ -92,9 +97,19 @@ in vec2 uv;
 in vec4 ink;
 flat in float light;
 flat in uint material;
+flat in vec4 bounds;
 uniform sampler2D atlas;
 uniform vec4 line;
+uniform vec4 overlay;
 out vec4 color;
+// A scaled glyph blends its tile's four nearest texels, and never its neighbor's.
+vec4 between(vec2 p) {
+    p = clamp(p, bounds.xy, bounds.zw) - 0.5;
+    ivec2 i = ivec2(floor(p));
+    vec2 f = fract(p);
+    return mix(mix(texelFetch(atlas, i, 0), texelFetch(atlas, i + ivec2(1, 0), 0), f.x),
+               mix(texelFetch(atlas, i + ivec2(0, 1), 0), texelFetch(atlas, i + ivec2(1, 1), 0), f.x), f.y);
+}
 // How much of a pixel a curly or dotted underline covers. One wave spans each cell's advance, and dots are
 // squares a stroke wide and a stroke apart.
 float decoration(vec2 p) {
@@ -114,7 +129,7 @@ void main() {
         float coverage = decoration(uv) * ink.a;
         color = vec4(ink.rgb * coverage, coverage);
     } else {
-        vec4 glyph = texelFetch(atlas, ivec2(uv), 0);
+        vec4 glyph = overlay.x == 1.0 ? texelFetch(atlas, ivec2(uv), 0) : between(uv);
         float coverage = mix(glyph.g, glyph.a, light) * ink.a;
         color = material == 4u ? glyph * ink.a : vec4(ink.rgb * coverage, coverage);
     }
@@ -307,6 +322,20 @@ export class Renderer {
         gpu.rows = next;
         if (cursorCount) upload(gl, gpu.cursor, frame, at, cursorCount);
         at += cursorCount * quadWords;
+        // Each overlay's top, scale, center and opacity, and its quads.
+        const overlays: { row: Row; top: number; placed: [number, number, number, number] }[] = [];
+        for (let index = 0, count = frame[at++]!; index < count; index++) {
+            const row = (gpu.overlays[index] ??= makeRow(gl));
+            upload(gl, row, frame, at + 6, frame[at + 1]!);
+            const placed: [number, number, number, number] = [
+                floats[at + 2]!,
+                floats[at + 3]!,
+                floats[at + 4]!,
+                floats[at + 5]!,
+            ];
+            overlays.push({ row, top: floats[at]!, placed });
+            at += 6 + row.count * quadWords;
+        }
         if (glyphCount && !atlas.add(firstGlyph!, firstGlyph! + glyphCount, frame, at, this.style, gpu.tiles)) {
             // The page can't hold the frame's new glyphs, so it starts over before drawing any, and every view in
             // the font builds its rows again. A page starts small, since most views show few glyphs, and a larger one
@@ -345,7 +374,14 @@ export class Renderer {
             gl.bindVertexArray(row.vertices);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, row.count);
         };
+        // Rows and the cursor draw as they are, and each overlay at its own scale and opacity.
+        gl.uniform4f(context.uniforms.overlay, 1, 0, 0, 1);
         for (const [row, top] of visible) if (row.count) drawRow(row, top);
+        for (const { row, top, placed } of overlays) {
+            gl.uniform4fv(context.uniforms.overlay, placed);
+            if (row.count) drawRow(row, top);
+        }
+        if (overlays.length) gl.uniform4f(context.uniforms.overlay, 1, 0, 0, 1);
         if (cursorCount) drawRow(gpu.cursor, cursorTop);
         this.output.drawImage(gl.canvas, 0, gl.canvas.height - height, width, height, 0, 0, width, height);
         return place;
@@ -366,7 +402,7 @@ export class Renderer {
         const gpu = this.gpu;
         if (!gpu) return;
         const gl = context!.gl;
-        for (const row of [gpu.cursor, ...gpu.rows.values(), ...gpu.spares]) {
+        for (const row of [gpu.cursor, ...gpu.overlays, ...gpu.rows.values(), ...gpu.spares]) {
             gl.deleteVertexArray(row.vertices);
             gl.deleteBuffer(row.buffer);
         }
@@ -433,7 +469,12 @@ function setUp(canvas = new OffscreenCanvas(1, 1)) {
     return {
         gl,
         lose: gl.getExtension("WEBGL_lose_context"),
-        uniforms: { viewport: uniform("viewport"), line: uniform("line"), smoothing: uniform("smoothing") },
+        uniforms: {
+            viewport: uniform("viewport"),
+            line: uniform("line"),
+            smoothing: uniform("smoothing"),
+            overlay: uniform("overlay"),
+        },
         atlases: new Map<string, GlyphAtlas>(),
     };
 }
@@ -444,6 +485,8 @@ function objects(gl: WebGL2RenderingContext) {
         palette: texture(gl, gl.RGBA8, colors, 1),
         tiles: tileTable(gl),
         cursor: makeRow(gl),
+        /** The overlays' quads, kept to draw the next overlays with. */
+        overlays: [] as Row[],
         rows: new Map<number, Row>(),
         spares: [] as Row[],
         /** The atlas's generation the view's tiles belong to. */

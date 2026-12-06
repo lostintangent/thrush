@@ -387,6 +387,40 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     #expect(builder.nextFrame(after: 0) == nil)
 }
 
+@Test func aCopysGlowFadesFromItsFirstFrameEvenWhenTheViewReducesMotionAndThenAsksForNoFrame() {
+    var terminal = Terminal(size: .init(columns: 10, rows: 2))
+    _ = terminal.write("hello".utf8)
+    let selection = Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 4)
+    for reducesMotion in [false, true] {
+        var builder = RowBuilder()
+        _ = draw(&builder, terminal, selection: selection)
+        // A copy comes while the view is idle, so the glow begins with the next frame, whenever that is, and then
+        // plays over a frame at each refresh of a 60 Hz display, which its 0.45 s spans 27 of.
+        builder.copyGlow.start()
+        let opacities = (0...28).map { refresh in
+            let time = 3 + Double(refresh) / 60
+            let frame = draw(&builder, terminal, selection: selection, at: time, reducesMotion: reducesMotion)
+            #expect(frame.nextFrame == (frame.overlays.isEmpty ? nil : time) && !frame.moves)
+            return frame.overlays.first?.opacity
+        }
+        #expect(opacities[0] == 0.45 && opacities[12]! < 0.45 && opacities[26]! < 0.01 && opacities[28] == nil)
+    }
+    // With nothing selected anymore, there's nothing to light up.
+    var builder = RowBuilder()
+    _ = draw(&builder, terminal)
+    builder.copyGlow.start()
+    #expect(draw(&builder, terminal).overlays.isEmpty && builder.nextFrame(after: 0) == nil)
+}
+
+@Test func anAnimationPausesThroughAStallRatherThanPlayingOutUnseen() {
+    var pop = Viewport.Animation(duration: 0.22)
+    pop.start()
+    #expect(pop.progress(at: 10) == 0)
+    // UIKit holds the main thread for longer than the whole pop, just after its first frame, as find's bar shows.
+    #expect(pop.progress(at: 10.3) == Viewport.Animation.longestStep / 0.22)
+    #expect(pop.progress(at: 10.31)! > Viewport.Animation.longestStep / 0.22 && pop.isPlaying)
+}
+
 /// The rows of a frame: where each sits and what it draws.
 private func pictured(_ frame: Viewport.Frame?) -> [String] {
     frame?.rows.map { "\($0.top) \($0.quads ?? [])" } ?? []
