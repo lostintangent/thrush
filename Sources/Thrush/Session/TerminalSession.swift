@@ -86,9 +86,8 @@ import UIKit
     }
 
     /// Opens a socket the app's code supplies on each attachment, for tests that script the server.
-    convenience init(sleepForRetry: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-                     makeSocket: @escaping @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask) {
-        self.init { SessionActor(transport: WebSocketTransport(makeSocket: makeSocket), sleepForRetry: sleepForRetry, observer: $0) }
+    convenience init(makeSocket: @escaping @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask) {
+        self.init { SessionActor(transport: WebSocketTransport(makeSocket: makeSocket), observer: $0) }
     }
 
     /// Creates a session on a transport supplied by the app.
