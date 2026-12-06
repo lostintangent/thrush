@@ -48,7 +48,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         }
     }
     /// Blinking text holds steady while this is true. It follows the system's Reduce Motion setting.
-    package var reducesMotion = false {
+    var reducesMotion = false {
         didSet {
             guard oldValue != reducesMotion else { return }
             updateCursorSpinner()
@@ -718,7 +718,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private var nextFramePresentsWithTransaction = false
     /// The last frame's commands. A frame that presents the other way waits for them, since the queue finishes
     /// frames in order.
-    private(set) var lastFrameCommands: MTLCommandBuffer?
+    private var lastFrameCommands: MTLCommandBuffer?
     #endif
     private(set) var active = true
     private var dirty = true

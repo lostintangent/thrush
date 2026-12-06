@@ -498,7 +498,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         }
     }
 
-    @objc func hovered(_ gesture: UIHoverGestureRecognizer) {
+    @objc private func hovered(_ gesture: UIHoverGestureRecognizer) {
         let pixel = metalView.pixel(gesture.location(in: metalView))
         let flags = gesture.modifierFlags
         let hovering = gesture.state == .began || gesture.state == .changed
@@ -598,7 +598,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
 
     /// A finger on a link presses it until the finger lifts, slides off or starts a scroll. While a program
     /// tracks taps, the tap is the program's and only a long press reaches the link.
-    @objc func touchedLink(_ gesture: UIGestureRecognizer) {
+    @objc private func touchedLink(_ gesture: UIGestureRecognizer) {
         let pixel = metalView.pixel(gesture.location(in: metalView))
         switch gesture.state {
         case .began:

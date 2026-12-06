@@ -29,14 +29,6 @@ struct NativeInteractionProbe {
         }
     }
 
-    /// Calls `edited` with the input's text each time the software keyboard changes it, while UIKit makes the change.
-    func observeEdits(_ edited: @escaping @MainActor @Sendable (String) -> Void) -> any NSObjectProtocol {
-        NotificationCenter.default.addObserver(forName: UITextView.textDidChangeNotification, object: input,
-                                               queue: nil) { [input] _ in
-            MainActor.assumeIsolated { edited(input.text) }
-        }
-    }
-
     func paste(_ text: String) throws {
         let board = UIPasteboard.withUniqueName()
         defer { UIPasteboard.remove(withName: board.name) }
