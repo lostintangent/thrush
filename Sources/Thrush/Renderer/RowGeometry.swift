@@ -15,10 +15,11 @@ extension Material {
     static let color: UInt32 = 4
 }
 
-/// A row's quads in the shader's layout, and its draws: one for each run of quads that share an atlas page.
+/// A row's quads in the shader's layout, and its draws: one for each run of quads whose glyphs share an atlas page.
 struct RowGeometry {
     struct Batch {
-        let texture: any MTLTexture
+        /// The page its glyphs read, or nil when it has none and any page will do.
+        var texture: (any MTLTexture)?
         let first: Int
         var count: Int
     }
@@ -28,7 +29,7 @@ struct RowGeometry {
 
     /// A glyph's quad samples its tile, one tile pixel for each device pixel, and a curl or dots reads each
     /// pixel's offset from the grid's left edge and from its band's center.
-    init(_ quads: [ThrushCore.Quad], tiles: [GlyphTile], metrics: GridMetrics, solid: any MTLTexture) {
+    init(_ quads: [ThrushCore.Quad], tiles: [GlyphTile], metrics: GridMetrics) {
         self.quads.reserveCapacity(quads.count)
         for quad in quads {
             var uv = SIMD4<Float>.zero
@@ -46,11 +47,12 @@ struct RowGeometry {
             default:
                 break
             }
-            // A solid rectangle or pattern can use whichever atlas page is bound.
-            if let last = batches.last, texture == nil || last.texture === texture {
+            // A solid rectangle or pattern reads no page, so only a glyph on another page starts a draw.
+            if let last = batches.last, texture == nil || last.texture == nil || last.texture === texture {
                 batches[batches.count - 1].count += 1
+                batches[batches.count - 1].texture = last.texture ?? texture
             } else {
-                batches.append(Batch(texture: texture ?? solid, first: self.quads.count, count: 1))
+                batches.append(Batch(texture: texture, first: self.quads.count, count: 1))
             }
             self.quads.append(Quad(rect: SIMD4(quad.x, quad.y, quad.width, quad.height), uv: uv,
                                    paint: SIMD4(quad.paint, material, quad.effects, 0)))

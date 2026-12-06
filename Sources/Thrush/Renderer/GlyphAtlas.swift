@@ -32,7 +32,7 @@ final class GlyphAtlas {
     let metrics: GridMetrics
     private let fonts: [CTFont]
     private let dimension: Int
-    private var page: any MTLTexture
+    private(set) var page: any MTLTexture
     private var nextX = 0
     private var nextY = 0
     private var shelfHeight = 0

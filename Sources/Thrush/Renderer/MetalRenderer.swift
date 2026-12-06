@@ -11,7 +11,6 @@ final class MetalRenderer {
     let device: any MTLDevice
     let queue: any MTLCommandQueue
     private let pipeline: any MTLRenderPipelineState
-    private let solid: any MTLTexture
     private var colorTable: (any MTLBuffer)?
     private var atlas: GlyphAtlas?
     /// The atlas tile for each glyph number the core has given.
@@ -31,13 +30,11 @@ final class MetalRenderer {
 
     init(device: any MTLDevice, pipeline: ShaderPipeline) throws {
         self.device = device
-        guard let queue = Self.queues[device.registryID] ?? device.makeCommandQueue(),
-              let solid = device.makeTexture(descriptor: .texture2DDescriptor(pixelFormat: .rgba8Unorm,
-                                                                              width: 1, height: 1, mipmapped: false))
-        else { throw RendererFailure.allocation }
+        guard let queue = Self.queues[device.registryID] ?? device.makeCommandQueue() else {
+            throw RendererFailure.allocation
+        }
         Self.queues[device.registryID] = queue
         self.queue = queue
-        self.solid = solid
         self.pipeline = pipeline.state
     }
 
@@ -84,7 +81,7 @@ final class MetalRenderer {
                 for row in drawing.rows {
                     let built: RowGeometry
                     if let quads = row.quads {
-                        var fresh = RowGeometry(quads, tiles: tiles, metrics: metrics, solid: solid)
+                        var fresh = RowGeometry(quads, tiles: tiles, metrics: metrics)
                         try fresh.upload(to: device)
                         built = fresh
                     } else if let kept = next[row.id] ?? geometry[row.id] {
@@ -97,7 +94,7 @@ final class MetalRenderer {
                 }
                 geometry = next
                 if let quads = drawing.cursor?.quads {
-                    cursor = RowGeometry(quads, tiles: tiles, metrics: metrics, solid: solid)
+                    cursor = RowGeometry(quads, tiles: tiles, metrics: metrics)
                 }
             } else {
                 // A blank frame lists no rows to keep.
@@ -123,7 +120,7 @@ final class MetalRenderer {
                 var params = SIMD4(Float(viewport.width), Float(viewport.height), top, blinkOpacity)
                 enc.setVertexBytes(&params, length: MemoryLayout.size(ofValue: params), index: 1)
                 for batch in batches {
-                    enc.setFragmentTexture(batch.texture, index: 0)
+                    enc.setFragmentTexture(batch.texture ?? atlas.page, index: 0)
                     enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4,
                                        instanceCount: batch.count, baseInstance: batch.first)
                 }
