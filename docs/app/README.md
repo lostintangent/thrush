@@ -153,12 +153,12 @@ Links need nothing new. `TerminalView` opens them through SwiftUI's `openURL`, s
 
 - **We use it.** The team and the user use Thrush for Mac as their only terminal for two weeks before its first public release, and every annoyance becomes a task.
 - **The workflows pass.** Each workflow above runs end to end in a few smoke tests of the app, and in a dogfooding pass before each release.
-- **It's fast.** The app's own benchmark measures it on the reference Mac at 120 Hz:
+- **It's fast.** The app's own benchmark measures it on the reference Mac. It plays a scripted run of every motion from the command line, at real speed with a half-second rest between motions, and reads the app's own frame timestamps:
   - The app draws its restored windows in under 300 ms, their shells take keys in under half a second, and 20 tabs of 10,000 rows each restore in under a second.
   - A key, click or shortcut changes the screen in the next frame, and a keystroke's echo draws within the library's budget.
-  - Every tab and split motion, divider drag and window resize holds the display's rate, with no dropped frame in a scripted minute of each.
+  - Every tab and split motion, divider drag and window resize finishes each frame's work in under 8.3 ms, so it holds 120 Hz, with no dropped frame in a scripted minute of each. The reference Mac's display runs at 60 Hz, so the user confirms 120 Hz on a ProMotion display before each release, as with the iPhone passes.
   - With 20 tabs open and nothing changing, the app draws no frames and uses no CPU, and a hidden tab streaming a build costs less than a shown one.
-- **It's polished.** Every surface and motion is signed off against [the design](design.md) in light and dark, with Reduce Transparency and Reduce Motion, from 120 fps recordings of the built app stepped through frame by frame. A frame that stretches, flickers, jumps or lags the pointer is a bug, and the app is held to the best Mac apps rather than to other terminals.
+- **It's polished.** Every surface and motion is signed off against [the design](design.md) in light and dark, with Reduce Transparency and Reduce Motion, from recordings of the benchmark's scripted run stepped through frame by frame, so the frames signed off are the frames measured. A frame that stretches, flickers, jumps or lags the pointer is a bug, and the app is held to the best Mac apps rather than to other terminals.
 - **It keeps Thrush honest.** The app uses only public API, and the library's line count and benchmarks hold.
 
 ## Milestones
