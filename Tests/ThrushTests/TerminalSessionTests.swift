@@ -115,6 +115,21 @@ import ThrushCore
     #expect(await actor.status == .idle)
 }
 
+/// The session takes text a program copies as the terminal applies it, so a view's copy can't keep megabytes of it.
+@MainActor @Test func aViewsCopyHoldsNoTextForThePasteboard() async throws {
+    let peer = try ShellTestPeer()
+    defer { peer.stop() }
+    let url = try await endpoint(of: peer)
+    let sockets = URLSession(configuration: .ephemeral)
+    defer { sockets.invalidateAndCancel() }
+    // With no app to hear of it, the copy never reaches the pasteboard.
+    let actor = await SessionActor(size: .init(columns: 8, rows: 2)) { _ in sockets.webSocketTask(with: url) }
+    #expect(try await actor.nextEvent() == .ready(resumed: false))
+    try peer.send("\u{1b}]52;c;aGk=\u{7}", opcode: .binary)
+    #expect(try await actor.nextEvent() == .output)
+    #expect(await actor.snapshot().copiedText == nil)
+}
+
 @Test func everySocketCanReceiveAWholeReplay() async {
     let sockets = URLSession(configuration: .ephemeral)
     defer { sockets.invalidateAndCancel() }

@@ -128,7 +128,7 @@ public struct Terminal: Sendable {
     /// How far the program says a long task has come, which it reports with OSC 9;4.
     package private(set) var progress: TerminalProgress?
     /// Text the program copied with OSC 52 that the app hasn't put on the pasteboard yet. Each copy
-    /// replaces the one before, so the app takes it after applying output.
+    /// replaces the one before, so the app takes it after applying output, before a reader's copy can keep it alive.
     package var copiedText: String?
     private(set) var screen: Screen
     private(set) var pen = Style()
@@ -230,11 +230,12 @@ public struct Terminal: Sendable {
 
     /// A copy for a reader to hold while this terminal goes on writing, as a view holds the one it draws. It shares
     /// the rows and history, and the next write copies only the rows it changes. Whatever else the copy shared, the
-    /// next write would copy whole, so it leaves out what only writing needs: the parser's payload, which can hold
-    /// megabytes of an OSC 52 copy still arriving, the ring the screen's rows turn in, and the bookkeeping that
-    /// numbers new links.
+    /// next write would copy whole, so it leaves out what only writing needs: a sequence still arriving, which can hold
+    /// megabytes of an OSC 52 copy, the ring the screen's rows turn in, and the bookkeeping that numbers new links.
+    ///
+    /// A copy is for reading. Writing to it, replaying from it or starting a shell in it isn't supported.
     package consuming func snapshot() -> Terminal {
-        parser.dropPayload()
+        parser.returnToGround()
         screen.keepForReading()
         return consume self
     }
@@ -247,8 +248,10 @@ public struct Terminal: Sendable {
     package var history: History { screen.active.history }
     /// History's rows and the screen's, which ``row(atAbsoluteIndex:)`` counts through.
     package var rowCount: Int { screen.active.history.count + screen.size.rows }
-    /// The rows in the normal buffer's history, even while the alternate buffer shows.
-    package var normalHistoryCount: Int { screen.normal.history.count }
+    /// The normal buffer's rows, even while the alternate buffer shows.
+    package var normalRows: [Row] { screen.normal.visible }
+    /// The normal buffer's history, even while the alternate buffer shows.
+    package var normalHistory: History { screen.normal.history }
     package var cursorRow: Int { screen.row }
     /// The cursor's column, which is one past the last while a wrap is pending.
     package var cursorColumn: Int { screen.column }

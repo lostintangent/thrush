@@ -216,7 +216,7 @@ package struct Viewport {
         return true
     }
 
-    package mutating func replace(_ next: Terminal, keepingPreviousShell: Bool = false) {
+    package mutating func replace(_ next: consuming Terminal, keepingPreviousShell: Bool = false) {
         // The next terminal's row generations count on their own, so its rows could match ones built or read here.
         rows.reset()
         finder.reset()
@@ -227,11 +227,12 @@ package struct Viewport {
         engagedLink = nil
         if keepingPreviousShell {
             // The previous shell's rows keep their positions in history, including identical prompts.
+            let history = next.history.count
             display(next)
-            if let range = selection, max(range.anchorRow, range.headRow) >= next.history.count {
+            if let range = selection, max(range.anchorRow, range.headRow) >= history {
                 selection = nil // The old screen's unused trailing rows were discarded.
             }
-            if let start = currentMatchStart, start.row >= next.history.count { currentMatchStart = nil }
+            if let start = currentMatchStart, start.row >= history { currentMatchStart = nil }
             // History can lose those rows without evicting any, so the matches can't follow from what it evicted.
             return findMatches()
         }
@@ -241,11 +242,11 @@ package struct Viewport {
               holds || selection != nil || currentMatchStart != nil
         else { return switchScreen(to: next) }
 
-        let before = Lines(old.terminal), after = Lines(next, numberedLike: before)
-        func find(_ cell: Cell) -> Cell? { after.cell(of: cell, from: before, nearest: false) }
         let place = lineAtTop
         let previous = selection
         box = Box(next)
+        let before = Lines(old.terminal), after = Lines(box!.terminal, numberedLike: before)
+        func find(_ cell: Cell) -> Cell? { after.cell(of: cell, from: before, nearest: false) }
         selection = nil
         restore(place, at: after.row(of: place.row, from: before, nearest: false), holdingPlace: holds, from: old)
         currentMatchStart = currentMatchStart.flatMap(find)
@@ -254,7 +255,8 @@ package struct Viewport {
         guard let previous, let a = find(previous.anchor), let b = find(previous.head),
               (previous.anchor <= previous.head) == (a <= b) else { return }
         let candidate = Selection(anchor: a, head: b)
-        if next.text(in: candidate).utf8.elementsEqual(old.terminal.text(in: previous).utf8) { selection = candidate }
+        let text = box!.terminal.text(in: candidate)
+        if text.utf8.elementsEqual(old.terminal.text(in: previous).utf8) { selection = candidate }
     }
 
     // MARK: Scrolls

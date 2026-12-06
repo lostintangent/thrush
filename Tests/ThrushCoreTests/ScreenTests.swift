@@ -31,8 +31,9 @@ import ThrushFixtures
     // A linked word, then the first half of "hello" on its way to the clipboard.
     _ = terminal.write("\u{1b}]8;id=a;https://a.io\u{7}word\u{1b}]8;;\u{7}\u{1b}]52;c;aGVs".utf8)
     let copy = terminal.snapshot()
-    // Sharing the parser's payload would have the next write copy all of it while the reader holds this copy.
-    #expect(copy.parser.payload.bytes.isEmpty && !terminal.parser.payload.bytes.isEmpty)
+    // The next write would copy a sequence the copy shared, so the copy forgets it.
+    #expect(copy.parser.state == .ground && copy.parser.payload.bytes.isEmpty)
+    #expect(!terminal.parser.payload.bytes.isEmpty)
     #expect(copy.link(for: copy.rows[0][0].style) == Terminal.Link(id: "a", uri: "https://a.io"))
     _ = terminal.write("bG8=\u{7}".utf8)
     #expect(terminal.copiedText == "hello")

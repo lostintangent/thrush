@@ -132,13 +132,6 @@ package struct Checkpoint: Codable, Equatable, Sendable {
 
 extension Checkpoint {
     package init(_ terminal: Terminal, name: String, includesHistory: Bool, replies: [UInt8]? = nil) {
-        var normal: Terminal?
-        if terminal.isAlternate && includesHistory {
-            // Leaving the alternate screen on a copy reveals the normal screen as the user returns to it.
-            var copy = terminal
-            _ = copy.write(Array("\u{1b}[?1049l".utf8))
-            normal = copy
-        }
         let modes = terminal.modes
         self.name = name
         size = [terminal.size.columns, terminal.size.rows]
@@ -153,8 +146,11 @@ extension Checkpoint {
             mouseTracking: "\(modes.mouseTracking)", mouseEncoding: modes.mouseSGR ? "sgr" : "default")
         title = terminal.title
         var styles = Styles()
-        active = Screen(terminal, includesHistory: includesHistory, styles: &styles)
-        self.normal = normal.map { Screen($0, includesHistory: true, styles: &styles) }
+        active = Screen(rows: terminal.rows, history: includesHistory ? terminal.history : nil, in: terminal,
+                        styles: &styles)
+        // The normal screen as the user returns to it, which leaving the alternate screen doesn't change.
+        normal = terminal.isAlternate && includesHistory
+            ? Screen(rows: terminal.normalRows, history: terminal.normalHistory, in: terminal, styles: &styles) : nil
         links = styles.links.isEmpty ? nil : styles.links
         self.replies = replies.map { String(String.UnicodeScalarView($0.map(Unicode.Scalar.init))) }
     }
@@ -190,9 +186,9 @@ extension Checkpoint {
 }
 
 extension Checkpoint.Screen {
-    init(_ terminal: Terminal, includesHistory: Bool, styles: inout Checkpoint.Styles) {
-        history = includesHistory ? terminal.history.map { Checkpoint.Line($0, in: terminal, styles: &styles) } : nil
-        visible = terminal.rows.map { Checkpoint.Line($0, in: terminal, styles: &styles) }
+    init(rows: [Terminal.Row], history: Terminal.History?, in terminal: Terminal, styles: inout Checkpoint.Styles) {
+        self.history = history?.map { Checkpoint.Line($0, in: terminal, styles: &styles) }
+        visible = rows.map { Checkpoint.Line($0, in: terminal, styles: &styles) }
     }
 }
 

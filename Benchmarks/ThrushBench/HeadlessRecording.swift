@@ -144,7 +144,7 @@ struct HeadlessRecording: Encodable {
                     guard event.checkpoint != nil else { throw BenchmarkError("Missing resize checkpoint at \(event.name).") }
                     let from = BenchmarkGrid(columns: terminal.size.columns, rows: terminal.size.rows)
                     let requested = BenchmarkGrid(columns: resize.columns, rows: resize.rows)
-                    let (history, normalHistory) = (terminal.history.count, terminal.normalHistoryCount)
+                    let (history, normalHistory) = (terminal.history.count, terminal.normalHistory.count)
                     let alternate = terminal.isAlternate
                     guard history == event.historyRowsBefore, normalHistory == event.normalHistoryRowsBefore else {
                         throw BenchmarkError("Pre-resize history differs from the reference at \(event.name).")

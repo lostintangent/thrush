@@ -127,7 +127,7 @@ struct Lifecycle {
             try expectEqual(grid.palette, palette, "A new shell's palette", fileID: fileID, line: line)
             try expectEqual(grid.rows.map(\.text), ["", "", ""], "A new shell's rows", fileID: fileID, line: line)
             try expectEqual(grid.history.map(\.text), [], "A new shell's history", fileID: fileID, line: line)
-            try expectEqual(grid.normalHistoryCount, 0, "A new shell's saved history", fileID: fileID, line: line)
+            try expectEqual(grid.normalHistory.count, 0, "A new shell's saved history", fileID: fileID, line: line)
             try expectEqual(grid.isAlternate, false, "A new shell's alternate screen", fileID: fileID, line: line)
             try expectEqual([grid.cursorRow, grid.cursorColumn], [0, 0], "A new shell's cursor", fileID: fileID, line: line)
         }
@@ -166,7 +166,7 @@ struct Lifecycle {
         let grid = await session.snapshot()
         try expectEqual(grid.rows.map(\.text), [row, "", ""], "The replayed editor's rows", fileID: fileID, line: line)
         try expectEqual(grid.isAlternate, true, "The replayed alternate screen", fileID: fileID, line: line)
-        try expectEqual(grid.normalHistoryCount, 1, "Saved shell history under the editor", fileID: fileID, line: line)
+        try expectEqual(grid.normalHistory.count, 1, "Saved shell history under the editor", fileID: fileID, line: line)
         try expectEqual([grid.cursorRow, grid.cursorColumn], [0, row.utf8.count], "The replayed cursor", fileID: fileID, line: line)
     }
 

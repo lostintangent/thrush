@@ -75,6 +75,9 @@ package actor SessionActor {
     /// Typed input that waits for a shell, encoded only once it can be sent.
     private var held: [Terminal.Input] = []
     private(set) var hasScreen = false
+    /// Text the program copied that the app hasn't heard of yet. The session takes it from the terminal as each write
+    /// returns, so a view's copy never keeps it alive.
+    private var copiedText: String?
 
     private var queue: [SessionState.Event] = []
     private var started: [Task<Void, Error>] = []
@@ -272,6 +275,7 @@ package actor SessionActor {
             pendingBytes = true
             receivedBytes += bytes.count
             let reply = terminal.write(Span(viewing: bytes.bytes))
+            if let text = terminal.copiedText.take() { copiedText = text }
             appliedTrace?(bytes)
             // The reply reports this moment's focus, so it's queued before a later focus report can overtake it.
             if !reply.isEmpty { start(transport.write(.reply(reply), in: self)) }
@@ -367,7 +371,7 @@ package actor SessionActor {
         let metadata = TerminalSession.Metadata(title: terminal.title, workingDirectory: terminal.workingDirectory,
                                                 progress: terminal.progress)
         let status = TerminalSession.Status(status, full: state.full)
-        let copiedText = terminal.copiedText.take()
+        let copiedText = copiedText.take()
         guard metadata != reported || status != reportedStatus || copiedText != nil else { return }
         reported = metadata
         metadataRevision &+= 1
