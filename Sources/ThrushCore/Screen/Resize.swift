@@ -104,8 +104,7 @@ extension Terminal.Buffer {
             lines[index].generation = revision
         }
         let historyEnd = lines.count - newSize.rows
-        history = Terminal.History(capacity: historyLimit)
-        for var line in lines[max(0, historyEnd - historyLimit)..<historyEnd] { history.append(&line) }
+        history = Terminal.History(lines[max(0, historyEnd - historyLimit)..<historyEnd])
         rows = Array(lines[historyEnd...])
         head = 0
         size = newSize

@@ -15,12 +15,10 @@ extension Terminal {
         /// same ring as the current shell's rows.
         private(set) var previousShellCount = 0
         static let limit = 1_000
-        let capacity: Int
 
-        init(capacity: Int = Self.limit) { self.capacity = capacity }
+        init() {}
 
         init(_ rows: some Collection<Row>, evictedRows: Int = 0) {
-            self.init()
             storage = Array(rows)
             self.evictedRows = evictedRows
         }
@@ -53,19 +51,18 @@ extension Terminal {
         /// Moves `row` into history and leaves in its place a row the caller can clear and reuse.
         /// Once history is full, that's the oldest row, which this append evicts.
         mutating func append(_ row: inout Row) {
-            guard storage.count == capacity, capacity > 0 else { return grow(with: &row) }
+            guard storage.count == Self.limit else { return grow(with: &row) }
             evictedRows &+= 1
             previousShellCount = Swift.max(0, previousShellCount - 1)
             swap(&row, &storage[head])
             head += 1
-            if head == capacity { head = 0 }
+            if head == Self.limit { head = 0 }
         }
 
         /// Until history is full, it keeps each row and the caller gets a new one. Out of line, so the
         /// full ring's swap stays small enough to inline into every scroll.
         @inline(never)
         private mutating func grow(with row: inout Row) {
-            guard capacity > 0 else { return }
             storage.append(row)
             row = Row(columns: row.columns, generation: row.generation)
         }
@@ -189,7 +186,6 @@ extension Terminal {
         init(size: Size, alternate: Bool = false, generation: UInt64 = 0, style: Style = .init()) {
             self.size = size
             self.alternate = alternate
-            history = History(capacity: alternate ? 0 : History.limit)
             rows = Array(repeating: Row(columns: size.columns, generation: generation, style: style), count: size.rows)
             tabs = TabStops(columns: size.columns)
             scrollRegion = 0...(size.rows - 1)
@@ -206,15 +202,16 @@ extension Terminal {
             return visible
         }
 
-        /// Moves the rows in `region` up and clears the rows that arrive at its bottom. With `intoHistory`,
-        /// the rows leaving the top of the screen go to history. `wrapped` marks the arriving rows as
-        /// continuing the line above them, as a wrap does.
+        /// Moves the rows in `region` up and clears the rows that arrive at its bottom. With `intoHistory`, the
+        /// rows leaving the top of the screen go to history, though the alternate screen keeps none. `wrapped`
+        /// marks the arriving rows as continuing the line above them, as a wrap does.
         ///
         /// Rows are recycled rather than allocated. The whole screen turns by moving the ring's head, so its
         /// top row becomes its bottom row, and a smaller region rotates its rows within the ring.
         mutating func scroll(_ region: ClosedRange<Int>, up count: Int, style: Style, intoHistory: Bool,
                              wrapped: Bool, generation: UInt64) {
             let count = min(count, region.count)
+            let intoHistory = intoHistory && !alternate && region.lowerBound == 0
             if region.count == size.rows {
                 for _ in 0..<count {
                     if intoHistory { history.append(&rows[head]) }
@@ -223,7 +220,7 @@ extension Terminal {
                 }
                 return
             }
-            if intoHistory, region.lowerBound == 0 {
+            if intoHistory {
                 for row in 0..<count { history.append(&rows[index(of: row)]) }
             }
             rotate(region, by: -count)
