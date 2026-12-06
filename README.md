@@ -104,7 +104,7 @@ let session = TerminalSession(openTransport: { size in
 TerminalView(session)
 ```
 
-Return `nil` from `read()` after the last output, and make `close()` release the transport and wake pending reads. When the transport ends, the session closes with its last screen intact.
+Return `nil` from `read()` after the last output, and make `close()` release the transport and wake pending reads. When the transport ends, the session closes with its last screen intact. The session keeps 1,000 rows of history, and `TerminalSession(historyLimit:openTransport:)` keeps up to 10,000.
 
 ## Add a terminal to a web app
 
@@ -318,7 +318,7 @@ To change the defaults, pass `{ spawn, idleTimeout, limit }` instead, with `idle
 
 ### Use a protocol of your own
 
-Keep a `Terminal` for each shell. Its replay redraws the screen on any VT client, such as Thrush or xterm.js.
+Keep a `Terminal` for each shell. It keeps 1,000 rows of history, and `new Terminal(80, 24, historyLimit)` keeps up to 10,000. Its replay redraws the screen on any VT client, such as Thrush or xterm.js.
 
 ```ts
 import { Terminal } from "thrush/core";
