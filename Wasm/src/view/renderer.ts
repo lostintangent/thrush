@@ -307,7 +307,7 @@ export class Renderer {
         gpu.rows = next;
         if (cursorCount) upload(gl, gpu.cursor, drawing, at, cursorCount);
         at += cursorCount * quadWords;
-        if (!atlas.add(firstGlyph!, firstGlyph! + glyphCount!, drawing, at, this.style, gpu.tiles)) {
+        if (glyphCount && !atlas.add(firstGlyph!, firstGlyph! + glyphCount, drawing, at, this.style, gpu.tiles)) {
             // The page can't hold the drawing's new glyphs, so it starts over before drawing any, and every view in
             // the font builds its rows again. A page starts small, since most views show few glyphs, and a larger one
             // starts in its place until it's 2048 pixels on a side, and after that only when a page that just started
