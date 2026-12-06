@@ -205,7 +205,7 @@ package actor SessionActor {
     }
 
     func releaseSession() async {
-        hide()
+        beginLifetime(shown: false)
         await transport.release(in: self)
     }
 
