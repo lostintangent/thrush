@@ -88,6 +88,15 @@ export interface ViewExports extends Exports {
     thrush_end_find(handle: number): void;
 }
 
+/** The actions the view's module performs during a session's `session_handle`, which its driver takes right after. */
+export const actions: [number, number, number, number][] = [];
+
+/** Starts thrush.wasm, which adds each action it performs to `actions`. */
+export function startView(module: WebAssembly.Module): ViewExports {
+    const perform = (action: number, x: number, y: number, z: number) => actions.push([action, x, y, z]);
+    return start<ViewExports>(module, { thrush: { perform } });
+}
+
 /** Starts an instance of a module, with any imports it has besides the system call. */
 export function start<T extends { readonly memory: WebAssembly.Memory; _initialize(): void }>(
     module: WebAssembly.Module,

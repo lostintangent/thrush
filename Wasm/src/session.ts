@@ -4,7 +4,7 @@
 // hands it each event and performs the actions it returns with the socket, a timer and the view's terminal.
 
 import { control, EventQueue } from "./protocol.ts";
-import { actions, startView } from "./view/module.ts";
+import { actions, startView } from "./wasm.ts";
 
 export const core = startView(await WebAssembly.compileStreaming(fetch(new URL("./thrush.wasm", import.meta.url))));
 const sessions = new FinalizationRegistry((handle: number) => core.session_dispose(handle));

@@ -4,8 +4,7 @@
 
 import { css, type Font, macFont } from "../../src/view/font.ts";
 import { Renderer } from "../../src/view/renderer.ts";
-import { input, type ViewExports, words } from "../../src/wasm.ts";
-import { startView } from "../../src/view/module.ts";
+import { input, startView, type ViewExports, words } from "../../src/wasm.ts";
 
 interface Event {
     bytes?: string;
