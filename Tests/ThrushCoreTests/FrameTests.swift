@@ -7,9 +7,9 @@ private let escape = "\u{1b}["
 
 private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: GridMetrics = metrics,
                   theme: TerminalTheme = .dark, selection: Selection? = nil, focused: Bool = true, at time: Double = 0,
-                  blinksCursor: Bool = false, reducesMotion: Bool = false) -> Drawing {
+                  blinksCursor: Bool = false, reducesMotion: Bool = false) -> Viewport.Frame {
     let canvas = metrics.canvas(for: terminal.size)
-    return builder.draw(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width, height: canvas.height, metrics: metrics, theme: theme,
+    return builder.frame(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width, height: canvas.height, metrics: metrics, theme: theme,
                         selection: selection, focused: focused, at: time, blinksCursor: blinksCursor,
                         reducesMotion: reducesMotion)
 }
@@ -37,7 +37,7 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     _ = terminal.write((escape + "41mab" + escape + "0m ab\r\nab").utf8)
     var builder = RowBuilder()
     let first = draw(&builder, terminal)
-    // The empty third row draws nothing, so the drawing leaves it out.
+    // The empty third row draws nothing, so the frame leaves it out.
     #expect(first.rowsBuilt == 3 && first.rows.count == 2 && first.rows.allSatisfy { $0.quads != nil })
     #expect(first.colors == Paint.table(.dark, .init()) && first.glyphs == 0..<2)
 
@@ -62,11 +62,11 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     // The colors of the block cursor's glyph and of the selected glyph beside it.
     func inks() throws -> [Terminal.RGB] {
         var builder = RowBuilder()
-        let drawing = draw(&builder, terminal, theme: theme,
+        let frame = draw(&builder, terminal, theme: theme,
                            selection: Selection(anchorRow: 0, anchorColumn: 1, headRow: 0, headColumn: 1))
-        let colors = try #require(drawing.colors)
-        let cursor = try #require(drawing.cursor?.quads.first { $0.material == Material.glyph })
-        let selected = try #require(drawing.rows[0].quads?.first { $0.material == Material.glyph && $0.x == metrics.x(1) })
+        let colors = try #require(frame.colors)
+        let cursor = try #require(frame.cursor?.quads.first { $0.material == Material.glyph })
+        let selected = try #require(frame.rows[0].quads?.first { $0.material == Material.glyph && $0.x == metrics.x(1) })
         return [colors[Int(cursor.paint)], colors[Int(selected.paint)]]
     }
     #expect(try inks() == [black, white])
@@ -88,9 +88,9 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
                 Selection(anchorRow: 4, anchorColumn: 2, headRow: 4, headColumn: 3)]
     let row5 = Selection(anchorRow: 5, anchorColumn: 0, headRow: 5, headColumn: 1)
     var builder = RowBuilder()
-    func drawing(current: Selection) -> Drawing {
+    func frame(current: Selection) -> Viewport.Frame {
         let canvas = metrics.canvas(for: terminal.size)
-        return builder.draw(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width, height: canvas.height, metrics: metrics,
+        return builder.frame(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width, height: canvas.height, metrics: metrics,
                             theme: .dark, firstRow: 4,
                             selection: Selection(anchorRow: 4, anchorColumn: 2, headRow: 4, headColumn: 2),
                             matches: row4 + [row5], currentMatch: current, showsCursor: false)
@@ -100,7 +100,7 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
         Dictionary(grouping: (quads ?? []).filter { $0.material != Material.solid || $0.height > 4 },
                    by: { quad in (0..<6).last { metrics.x($0) <= quad.x }! }).mapValues { $0.map(\.paint) }
     }
-    let first = drawing(current: row5)
+    let first = frame(current: row5)
     let black = Terminal.RGB(red: 0, green: 0, blue: 0), white = Terminal.RGB(red: 255, green: 255, blue: 255)
     // The dark theme's yellow, and it mixed 35% over the background, each with the ink that reads on it.
     #expect(Array(first.colors?[262...265] ?? []) == [.init(red: 0x60, green: 0x53, blue: 0x2f), white,
@@ -110,8 +110,8 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
                                             3: [Paint.match, Paint.match + 1]])
     #expect(paints(first.rows[1].quads) == [0: [Paint.currentMatch, Paint.currentMatch + 1],
                                             1: [Paint.currentMatch, Paint.currentMatch + 1], 2: [Paint.foreground], 3: [Paint.foreground]])
-    #expect(drawing(current: row5).rowsBuilt == 0)
-    #expect(drawing(current: row4[0]).rowsBuilt == 2)
+    #expect(frame(current: row5).rowsBuilt == 0)
+    #expect(frame(current: row4[0]).rowsBuilt == 2)
 }
 
 @Test func theCursorTakesTheSelectionsInkOnlyWhenItsOwnRowIsSelected() {
@@ -121,7 +121,7 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     var builder = RowBuilder()
     // A row of history sits above the screen's rows, so the bar cursor is on the content's row 2.
     func cursorPaint(selecting row: Int) -> UInt32? {
-        builder.draw(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width, height: canvas.height, metrics: metrics, theme: .dark,
+        builder.frame(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width, height: canvas.height, metrics: metrics, theme: .dark,
                      firstRow: 1, selection: Selection(anchorRow: row, anchorColumn: 0, headRow: row, headColumn: 3))
             .cursor?.quads.first?.paint
     }
@@ -131,25 +131,25 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
 
 @Test func rowsWithTheSameCellsAndMarksShareOneId() {
     var builder = RowBuilder()
-    let drawing = draw(&builder, Terminal(size: .init(columns: 4, rows: 3)),
+    let frame = draw(&builder, Terminal(size: .init(columns: 4, rows: 3)),
                        selection: Selection(anchorRow: 0, anchorColumn: 0, headRow: 2, headColumn: 3))
-    #expect(drawing.rowsBuilt == 1 && Set(drawing.rows.map(\.id)).count == 1)
-    #expect(drawing.rows.map { $0.quads != nil } == [true, false, false])
-    #expect(drawing.rows.map(\.top) == [metrics.y(0), metrics.y(1), metrics.y(2)])
+    #expect(frame.rowsBuilt == 1 && Set(frame.rows.map(\.id)).count == 1)
+    #expect(frame.rows.map { $0.quads != nil } == [true, false, false])
+    #expect(frame.rows.map(\.top) == [metrics.y(0), metrics.y(1), metrics.y(2)])
     // The selection's last fill ends at the grid's right edge, so the canvas holds every column.
-    #expect(drawing.rows[0].quads?.last.map { $0.x + $0.width } == metrics.x(4))
+    #expect(frame.rows[0].quads?.last.map { $0.x + $0.width } == metrics.x(4))
 }
 
 @Test func glyphNumbersNameTheirKeysUntilTheBuilderStartsOver() {
     var terminal = Terminal(size: .init(columns: 8, rows: 1))
     _ = terminal.write(("翼a" + escape + "1ma" + escape + "0m─a").utf8)
     var builder = RowBuilder()
-    let drawing = draw(&builder, terminal)
+    let frame = draw(&builder, terminal)
     let box = Int(metrics.x(5) - metrics.x(4))
-    #expect(drawing.glyphs.map(builder.key) == [.text("翼", columns: 2, room: 2, bold: false, italic: false),
+    #expect(frame.glyphs.map(builder.key) == [.text("翼", columns: 2, room: 2, bold: false, italic: false),
                                                 .text("a", columns: 1, room: 1, bold: false, italic: false),
                                                 .text("a", columns: 1, room: 1, bold: true, italic: false), .box("─", width: box)])
-    let glyphs = drawing.rows[0].quads!.filter { $0.material == Material.glyph }
+    let glyphs = frame.rows[0].quads!.filter { $0.material == Material.glyph }
     #expect(glyphs.map(\.glyph) == [0, 1, 2, 3, 1])
     // A wide glyph's tile is its columns' advance rounded up, and its quad never samples past the cells' edge.
     #expect(glyphs[0].width == min(metrics.x(2) - metrics.x(0), Float((2 * metrics.advancePixels).rounded(.up))))
@@ -158,7 +158,7 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     builder.reset()
     let again = draw(&builder, terminal)
     #expect(again.glyphs == 0..<4 && again.colors != nil && again.rowsBuilt == 1)
-    #expect(again.rows[0].id != drawing.rows[0].id)
+    #expect(again.rows[0].id != frame.rows[0].id)
 
     let other = GridMetrics(scale: 3, pointSize: 13, lineHeight: 1.3, padding: (5, 6, 4, 6), advance: 7.8,
                             ascent: 12, xHeight: 6, ascender: 9.5)
@@ -170,8 +170,8 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     var terminal = Terminal(size: .init(columns: 5, rows: 1))
     _ = terminal.write("e\u{301} \u{301}e👨‍👩‍👧".utf8)
     var builder = RowBuilder()
-    let drawing = draw(&builder, terminal)
-    #expect(drawing.glyphs.map(builder.key) == [.text("e\u{301}", columns: 1, room: 1, bold: false, italic: false),
+    let frame = draw(&builder, terminal)
+    #expect(frame.glyphs.map(builder.key) == [.text("e\u{301}", columns: 1, room: 1, bold: false, italic: false),
                                                 .text(" \u{301}", columns: 1, room: 1, bold: false, italic: false),
                                                 .text("e", columns: 1, room: 1, bold: false, italic: false),
                                                 .text("👨‍👩‍👧", columns: 2, room: 2, bold: false, italic: false)])
@@ -181,14 +181,14 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
     _ = terminal.write(("⚠" + escape + "41m " + escape + "0m⚠b翼 ⚠\r\na").utf8)
     var builder = RowBuilder()
-    let drawing = draw(&builder, terminal)
+    let frame = draw(&builder, terminal)
     func text(_ text: String, _ columns: Int, room: Int) -> GlyphKey {
         .text(text, columns: columns, room: room, bold: false, italic: false)
     }
     // A blank next cell is room, and a filled one or the row's end isn't. ASCII fits its own cell.
-    #expect(drawing.glyphs.map(builder.key) == [text("⚠", 1, room: 2), text("⚠", 1, room: 1), text("b", 1, room: 1),
+    #expect(frame.glyphs.map(builder.key) == [text("⚠", 1, room: 2), text("⚠", 1, room: 1), text("b", 1, room: 1),
                                                 text("翼", 2, room: 3), text("a", 1, room: 1)])
-    let quads = try #require(drawing.rows[0].quads)
+    let quads = try #require(frame.rows[0].quads)
     let glyphs = quads.filter { $0.material == Material.glyph }
     func reach(_ columns: Range<Int>) -> Float {
         min(metrics.x(columns.upperBound) - metrics.x(columns.lowerBound),
@@ -289,13 +289,13 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
         for offset in [0.001, 0.1, 0.2, 0.299] {
             let time = start + hiddenFrom + offset
             var fresh = RowBuilder()
-            let drawing = draw(&fresh, terminal, at: time)
-            #expect(drawing.blinks && drawing.blinkOpacity == 0, "At \(time)")
+            let frame = draw(&fresh, terminal, at: time)
+            #expect(frame.blinks && frame.blinkOpacity == 0, "At \(time)")
             // It sleeps until the fade in.
-            #expect(abs(drawing.nextDraw! - (start + hiddenUntil)) < 1e-6, "At \(time)")
+            #expect(abs(frame.nextFrame! - (start + hiddenUntil)) < 1e-6, "At \(time)")
             // A view that last drew mid-fade, and missed every frame since, still draws it hidden.
             let fading = draw(&jumping, terminal, at: start + TextBlink.shown + TextBlink.fadeOut / 2)
-            #expect(fading.blinkOpacity > 0 && fading.blinkOpacity < 1 && fading.nextDraw == start + TextBlink.shown + TextBlink.fadeOut / 2)
+            #expect(fading.blinkOpacity > 0 && fading.blinkOpacity < 1 && fading.nextFrame == start + TextBlink.shown + TextBlink.fadeOut / 2)
             #expect(draw(&jumping, terminal, at: time).blinkOpacity == 0, "At \(time)")
         }
     }
@@ -315,16 +315,16 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
 @Test func aFocusedCursorBlinksEachHalfSecondAndShowsWhenItMovesOrAKeyGoesToTheProgram() {
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
     var builder = RowBuilder()
-    func frame(at time: Double) -> Drawing { draw(&builder, terminal, at: time, blinksCursor: true) }
+    func frame(at time: Double) -> Viewport.Frame { draw(&builder, terminal, at: time, blinksCursor: true) }
     let start = 1_000.25, interval = CursorBlink.interval
     let first = frame(at: start)
-    #expect(first.cursor != nil && first.nextDraw == start + interval)
+    #expect(first.cursor != nil && first.nextFrame == start + interval)
     // Between switches the frame holds.
     #expect(frame(at: start + 0.3).cursor != nil)
     for time in [start + interval, start + 0.9] {
         let hidden = frame(at: time)
         // The blink builds no row.
-        #expect(hidden.cursor == nil && hidden.rowsBuilt == 0 && hidden.nextDraw == start + 2 * interval)
+        #expect(hidden.cursor == nil && hidden.rowsBuilt == 0 && hidden.nextFrame == start + 2 * interval)
     }
     #expect(frame(at: start + 2 * interval).cursor != nil)
 
@@ -332,31 +332,31 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     let keystroke = start + 1.6
     let showed = builder.restartCursorBlink(at: keystroke)
     #expect(showed)
-    #expect(builder.nextDraw(after: keystroke) == keystroke + interval)
+    #expect(builder.nextFrame(after: keystroke) == keystroke + interval)
     #expect(frame(at: keystroke + 0.01).cursor != nil && frame(at: keystroke + interval).cursor == nil)
     // One while it shows moves the next switch later.
     let again = keystroke + 1.2
     let showedAgain = builder.restartCursorBlink(at: again)
     #expect(!showedAgain)
-    #expect(builder.nextDraw(after: again) == again + interval)
+    #expect(builder.nextFrame(after: again) == again + interval)
 
     // Moving the cursor shows it and starts its cycle where it moved.
     let moved = again + 0.6
     #expect(frame(at: moved - 0.1).cursor == nil)
     _ = terminal.write("x".utf8)
     let after = frame(at: moved)
-    #expect(after.cursor != nil && after.nextDraw == moved + interval)
+    #expect(after.cursor != nil && after.nextFrame == moved + interval)
 
     // A view that hides stops the blink, so it starts shown when it draws again.
     builder.stopBlinking()
     let restarted = builder.restartCursorBlink(at: moved)
-    #expect(builder.nextDraw(after: moved) == nil && !restarted)
+    #expect(builder.nextFrame(after: moved) == nil && !restarted)
     #expect(frame(at: moved + interval).cursor != nil)
 
     // Another terminal with its cursor in the same cell starts shown, and asks for no frame before it draws.
     #expect(frame(at: moved + 2 * interval).cursor == nil)
     builder.reset()
-    #expect(builder.nextDraw(after: moved + 2 * interval) == nil)
+    #expect(builder.nextFrame(after: moved + 2 * interval) == nil)
     terminal = Terminal(size: .init(columns: 8, rows: 2))
     _ = terminal.write("x".utf8)
     #expect(frame(at: moved + 2 * interval + 0.1).cursor != nil)
@@ -369,7 +369,7 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
         let first = draw(&builder, terminal, focused: focused, at: 0, blinksCursor: blinksCursor)
         let later = draw(&builder, terminal, focused: focused, at: CursorBlink.interval, blinksCursor: blinksCursor)
         #expect(first.cursor != nil)
-        #expect((first.nextDraw != nil) == (later.cursor == nil))
+        #expect((first.nextFrame != nil) == (later.cursor == nil))
         return later.cursor == nil
     }
     #expect(blinks() && !blinks(blinksCursor: false))
@@ -384,12 +384,12 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     _ = terminal.write((escape + "?25l").utf8)
     var builder = RowBuilder()
     _ = draw(&builder, terminal, at: 0, blinksCursor: true)
-    #expect(builder.nextDraw(after: 0) == nil)
+    #expect(builder.nextFrame(after: 0) == nil)
 }
 
-/// The rows of a drawing: where each sits and what it draws.
-private func pictured(_ drawing: Drawing?) -> [String] {
-    drawing?.rows.map { "\($0.top) \($0.quads ?? [])" } ?? []
+/// The rows of a frame: where each sits and what it draws.
+private func pictured(_ frame: Viewport.Frame?) -> [String] {
+    frame?.rows.map { "\($0.top) \($0.quads ?? [])" } ?? []
 }
 
 /// What a fresh `RowBuilder` draws for the terminal's screen, or for `rows` of it with the cursor on `cursorRow` of
@@ -398,7 +398,7 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
                       on size: Terminal.Size? = nil, selection: Selection? = nil, links: [RowLinks]) -> [String] {
     var builder = RowBuilder()
     let canvas = metrics.canvas(for: size ?? terminal.size)
-    return pictured(builder.draw(rows ?? terminal.rows, of: terminal, cursorRow: cursorRow ?? terminal.cursorRow,
+    return pictured(builder.frame(rows ?? terminal.rows, of: terminal, cursorRow: cursorRow ?? terminal.cursorRow,
                                  width: canvas.width, height: canvas.height, metrics: metrics, theme: .dark,
                                  selection: selection, links: links))
 }
@@ -413,7 +413,7 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
     viewport.display(snapshot)
     func draw() -> [String] {
         viewport.rows.reset()
-        return pictured(viewport.draw(width: canvas.width, height: canvas.height, theme: .dark))
+        return pictured(viewport.frame(width: canvas.width, height: canvas.height, theme: .dark))
     }
     let found = viewport.foundLinks
     #expect(found.map(\.link.uri) == ["https://a.io/x"])
@@ -435,7 +435,7 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
     viewport.layout(height: metrics.canvas(for: terminal.size).height, metrics: metrics, inset: 0)
     viewport.display(terminal.snapshot())
     viewport.scroll(by: -2 * viewport.rowHeight)
-    // A turn holds the 2-row drawing while the canvas grows by a row, which draws around the held rows.
+    // A turn holds the 2-row frame while the canvas grows by a row, which draws around the held rows.
     viewport.beginHold()
     viewport.layout(height: metrics.canvas(for: .init(columns: 16, rows: 3)).height, metrics: metrics, inset: 0)
     let source = try #require(viewport.source)
@@ -448,16 +448,16 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
     let held = (1..<source.rowCount).map(source.row(atAbsoluteIndex:))
     let size = Terminal.Size(columns: 16, rows: 4)
     let canvas = metrics.canvas(for: size)
-    let drawing = viewport.draw(width: canvas.width, height: canvas.height, theme: .dark)
-    #expect(pictured(drawing) == expected(source, rows: held, cursorRow: held.count - 1, on: size,
+    let frame = viewport.frame(width: canvas.width, height: canvas.height, theme: .dark)
+    #expect(pictured(frame) == expected(source, rows: held, cursorRow: held.count - 1, on: size,
                                           selection: source.line(through: 2).shifted(by: -1),
                                           links: [RowLinks(found: [0..<14]), RowLinks(),
                                                   RowLinks(found: [0..<14], engaged: [0..<14]), RowLinks(),
                                                   RowLinks()]))
-    #expect(pictured(drawing).count == 4)
+    #expect(pictured(frame).count == 4)
     viewport.endHold()
     #expect(viewport.rowsAround == 0)
-    // The turn ends on a canvas that takes as many rows below as the held drawing did, without the row above.
+    // The turn ends on a canvas that takes as many rows below as the held frame did, without the row above.
     viewport.layout(height: metrics.canvas(for: .init(columns: 16, rows: 4)).height, metrics: metrics, inset: 0)
     #expect(viewport.top == 2 && viewport.shown.count == 4)
 }

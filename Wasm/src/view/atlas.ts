@@ -16,7 +16,7 @@ type Tile = [number, number, number];
 
 const none: Tile = [0, 0, 0];
 
-/** A glyph new to the page: its tile, its width, and where its key starts and ends in a drawing's words. */
+/** A glyph new to the page: its tile, its width, and where its key starts and ends in a frame's words. */
 interface Placed {
     tile: Tile;
     width: number;
@@ -104,7 +104,7 @@ export class GlyphAtlas {
         const height = style.rowHeight,
             tiles: Tile[] = [],
             placed: Placed[] = [];
-        // Every new glyph finds its tile before any draws, so a drawing the page can't hold costs no drawing.
+        // Every new glyph finds its tile before any draws, so a frame the page can't hold costs no drawing.
         for (let number = first, at = start; number < last; number++) {
             const kind = words[at]!,
                 keyEnd = at + (kind & 255 ? 3 + words[at + 2]! : 4 + Math.ceil(words[at + 3]! / 4)),

@@ -893,7 +893,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             invalidateFrame()
         } else if !framePacer.changing {
             // The next switch comes later, and a wake for the old one would draw an unchanged frame.
-            framePacer.nextDraw = viewport.rows.nextDraw(after: now)
+            framePacer.nextFrame = viewport.rows.nextFrame(after: now)
         }
     }
 
@@ -932,12 +932,14 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         }
         // The viewport lists rows and glyphs by what the renderer kept, so it starts over when the renderer did.
         if renderer.startedOver { viewport.rows.reset() }
-        let drawing = viewport.draw(width: target.width, height: target.height, theme: resolvedTheme,
-                                    marksLinks: Self.marksLinks, showsCursor: acceptsTerminalInput && cursorSpinner == nil,
-                                    focused: drawsFocused, at: framePacer.frameTime,
-                                    blinksCursor: blinksCursor && !prefersNonBlinkingCursor, reducesMotion: reducesMotion)
+        let viewportFrame = viewport.frame(width: target.width, height: target.height, theme: resolvedTheme,
+                                           marksLinks: Self.marksLinks,
+                                           showsCursor: acceptsTerminalInput && cursorSpinner == nil,
+                                           focused: drawsFocused, at: framePacer.frameTime,
+                                           blinksCursor: blinksCursor && !prefersNonBlinkingCursor,
+                                           reducesMotion: reducesMotion)
         do {
-            let buffer = try renderer.encode(drawing, keys: viewport.rows.key, metrics: metrics, pass: pass).buffer
+            let buffer = try renderer.encode(viewportFrame, keys: viewport.rows.key, metrics: metrics, pass: pass).buffer
             let submitted = CACurrentMediaTime()
             let finalRevision = finalFrameWaiter == nil ? nil : finalFrameRevision
             let report = onFrame
@@ -961,7 +963,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                 }
             }
             dirty = false
-            framePacer.drew(next: drawing?.nextDraw)
+            framePacer.drew(next: viewportFrame?.nextFrame)
             inFlight += 1
             submissionCount += 1
             #if os(iOS)
@@ -975,7 +977,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             }
             #endif
             if let onFrameSubmitted {
-                // The screen's cells, below the rows the drawing shows above them.
+                // The screen's cells, below the rows the viewport shows above them.
                 let (size, top) = (viewport.source?.size, viewport.offset)
                 let grid = CGRect(x: CGFloat(metrics.x(0)), y: CGFloat(metrics.y(top) - Float(viewport.part)),
                                   width: CGFloat(metrics.x(size?.columns ?? 0) - metrics.x(0)),
@@ -993,7 +995,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                 buffer.present(drawable)
                 buffer.commit()
             }
-            showsBlinkingText = drawing?.blinks ?? false
+            showsBlinkingText = viewportFrame?.blinks ?? false
         } catch {
             renderer.discardResources()
             NSLog("Thrush Metal frame failed: %@", String(describing: error))

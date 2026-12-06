@@ -2,7 +2,7 @@ import ThrushCore
 
 // The JavaScript classes reach each terminal by its handle and pass bytes through linear memory. A call copies
 // a chunk, a key, text or a theme into the input buffer, and reads a reply, input for the program, a replay, a
-// layout or a drawing from the output buffer. Each buffer stays put until the next call that names it, which may
+// layout or a frame from the output buffer. Each buffer stays put until the next call that names it, which may
 // move it to grow.
 //
 // Two modules compile this file. ThrushWasmView sets VIEW for the exports a browser's views call, and
@@ -258,11 +258,11 @@ private func withViewport(_ handle: Int, _ body: (inout Viewport) -> Int) -> Int
 
 // MARK: Finding
 
-// A find before the view's first drawing keeps its query, and that drawing makes a match current. Each drawing
+// A find before the view's first frame keeps its query, and that frame makes a match current. Each frame
 // reports the matches, and docs/design/find.md describes the rest.
 
 /// Finds the first `count` bytes of the input buffer as UTF-8 and makes the next match current, or with `flags` 2
-/// the previous one, matching case with `flags` 1. The view shows it at the next drawing.
+/// the previous one, matching case with `flags` 1. The view shows it at the next frame.
 @_expose(wasm, "thrush_find")
 func find(handle: Int, count: Int, flags: Int) {
     let query = String(decoding: UnsafeBufferPointer(start: input.base, count: count), as: UTF8.self)
@@ -366,28 +366,28 @@ private func word(_ color: Terminal.RGB) -> UInt32 {
     UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue)
 }
 
-/// Takes the terminal's latest output into the view and draws it at `time`, in seconds on the clock the browser
-/// draws by. Leaves the drawing in the output buffer as words, as `View.draw` lays them out, and returns their count,
-/// which is 0 until the view has something to show. Unless `marksLinks`, as where a pointer finds them, a link
-/// shows nothing until it's engaged. Unless `showsCursor`, as while a spinner covers it, the cursor doesn't draw.
-/// Unless `focused`, a block cursor outlines its cell. With `blinksCursor`, a focused cursor blinks unless the
-/// program chose a steady one, and unless the view `reducesMotion`, blinking text fades.
-@_expose(wasm, "thrush_draw")
-func draw(handle: Int, marksLinks: Bool, showsCursor: Bool, focused: Bool, time: Double, blinksCursor: Bool,
-          reducesMotion: Bool) -> Int {
+/// Takes the terminal's latest output into the view and makes its frame at `time`, in seconds on the clock the browser
+/// draws by. Leaves the frame in the output buffer as words, as `View.frame` lays them out, and returns their count,
+/// which is 0 until the view has something to show. Unless `marksLinks`, as where a pointer finds them, a link shows
+/// nothing until it's engaged. Unless `showsCursor`, as while a spinner covers it, the cursor doesn't draw. Unless
+/// `focused`, a block cursor outlines its cell. With `blinksCursor`, a focused cursor blinks unless the program chose a
+/// steady one, and unless the view `reducesMotion`, blinking text fades.
+@_expose(wasm, "thrush_frame")
+func frame(handle: Int, marksLinks: Bool, showsCursor: Bool, focused: Bool, time: Double, blinksCursor: Bool,
+           reducesMotion: Bool) -> Int {
     guard let view = views[handle], let metrics = view.viewport.metrics else { return 0 }
     view.display(terminals[handle]!.snapshot(), at: time)
-    return output.store(words: view.draw(metrics: metrics, marksLinks: marksLinks, showsCursor: showsCursor,
-                                         focused: focused, at: time, blinksCursor: blinksCursor,
-                                         reducesMotion: reducesMotion))
+    return output.store(words: view.frame(metrics: metrics, marksLinks: marksLinks, showsCursor: showsCursor,
+                                          focused: focused, at: time, blinksCursor: blinksCursor,
+                                          reducesMotion: reducesMotion))
 }
 
 /// How many seconds after `time` the view next changes on its own, as blinking or held synchronized output makes
 /// it, or NaN when nothing waits.
-@_expose(wasm, "thrush_next_draw")
-func nextDraw(handle: Int, time: Double) -> Double {
+@_expose(wasm, "thrush_next_frame")
+func nextFrame(handle: Int, time: Double) -> Double {
     guard let view = views[handle] else { return .nan }
-    let next = min(view.viewport.rows.nextDraw(after: time) ?? .infinity, view.gate.deadline ?? .infinity)
+    let next = min(view.viewport.rows.nextFrame(after: time) ?? .infinity, view.gate.deadline ?? .infinity)
     return next.isFinite ? max(0, next - time) : .nan
 }
 
@@ -434,7 +434,7 @@ func report(handle: Int) -> Int {
     terminals[handle]!.appearance.map { encode(handle, .appearance($0)) } ?? 0
 }
 
-/// Builds every row again in the next drawing and numbers its glyphs from 0, for a renderer whose atlas
+/// Builds every row again in the next frame and numbers its glyphs from 0, for a renderer whose atlas
 /// starts over.
 @_expose(wasm, "thrush_reset_rows")
 func resetRows(handle: Int) {
@@ -444,7 +444,7 @@ func resetRows(handle: Int) {
 // MARK: Scrolling
 
 // A person scrolls the view through the terminal's lines on the page's own scroller, which only moves the view, as
-// docs/design/scrolling.md describes. Positions are in device pixels, and each drawing reports the position and
+// docs/design/scrolling.md describes. Positions are in device pixels, and each frame reports the position and
 // the latest beside its rows.
 
 /// Moves the view to `position`, beginning a scroll or joining the one in progress.
@@ -475,7 +475,7 @@ func scrollToLatest(handle: Int) {
 /// The viewport onto a terminal's lines, which draws them with the metrics and theme a browser gives.
 private final class View {
     var viewport = Viewport()
-    /// Starts active, since the browser asks for a drawing only while the page shows.
+    /// Starts active, since the browser asks for a frame only while the page shows.
     var gate = SynchronizedOutputGate()
     var theme = TerminalTheme.dark
     var width = 0
@@ -509,7 +509,7 @@ private final class View {
         if let shown { viewport.display(shown) }
     }
 
-    /// The drawing at the viewport's position, packed into words for JavaScript. Floats are their bit patterns,
+    /// The frame at the viewport's position, packed into words for JavaScript. Floats are their bit patterns,
     /// and text is UTF-8, padded with zeros to a whole word.
     ///
     /// It starts with 18 words: 1 when the color table follows or else 0, then the clip's top and bottom, the
@@ -527,28 +527,28 @@ private final class View {
     /// its byte count and its bytes. A box-drawing character follows with its steps' word count, then each step as
     /// 0 to fill at an alpha, x, y, width and height, 1 to move or 2 to draw a line to x and y, 3 for an arc's x1,
     /// y1, x2, y2 and radius, all floats, or 4 to stroke.
-    func draw(metrics: GridMetrics, marksLinks: Bool, showsCursor: Bool, focused: Bool, at time: Double,
-              blinksCursor: Bool, reducesMotion: Bool) -> [UInt32] {
-        guard let drawing = viewport.draw(width: width, height: viewport.height, theme: theme, marksLinks: marksLinks,
+    func frame(metrics: GridMetrics, marksLinks: Bool, showsCursor: Bool, focused: Bool, at time: Double,
+               blinksCursor: Bool, reducesMotion: Bool) -> [UInt32] {
+        guard let frame = viewport.frame(width: width, height: viewport.height, theme: theme, marksLinks: marksLinks,
                                           showsCursor: showsCursor, focused: focused, at: time,
                                           blinksCursor: blinksCursor, reducesMotion: reducesMotion)
         else { return [] }
         var words: [UInt32] = []
-        words.reserveCapacity(21 + drawing.rows.count * 3)
+        words.reserveCapacity(21 + frame.rows.count * 3)
         var cell = (x: Float.nan, y: Float.nan)
         if let cursor = viewport.cursor {
             cell = (metrics.x(cursor.column), metrics.y(cursor.row) - Float(viewport.part))
         }
-        words += [drawing.colors == nil ? 0 : 1, UInt32(drawing.clip.lowerBound), UInt32(drawing.clip.upperBound),
-                  drawing.glyphs.lowerBound, UInt32(drawing.glyphs.count), UInt32(drawing.rows.count),
-                  (drawing.cursor?.top ?? 0).bitPattern, UInt32(drawing.cursor?.quads.count ?? 0),
-                  UInt32(viewport.position), UInt32(viewport.latest), drawing.blinkOpacity.bitPattern,
+        words += [frame.colors == nil ? 0 : 1, UInt32(frame.clip.lowerBound), UInt32(frame.clip.upperBound),
+                  frame.glyphs.lowerBound, UInt32(frame.glyphs.count), UInt32(frame.rows.count),
+                  (frame.cursor?.top ?? 0).bitPattern, UInt32(frame.cursor?.quads.count ?? 0),
+                  UInt32(viewport.position), UInt32(viewport.latest), frame.blinkOpacity.bitPattern,
                   cell.x.bitPattern, cell.y.bitPattern]
         let spinner = viewport.spinner(theme: theme)
         words += [metrics.x(spinner.column).bitPattern, (metrics.y(spinner.row) - Float(viewport.part)).bitPattern,
                   UInt32(spinner.ink.red) << 16 | UInt32(spinner.ink.green) << 8 | UInt32(spinner.ink.blue)]
         words += [UInt32(viewport.matches.count), UInt32(viewport.currentMatchNumber)]
-        for color in drawing.colors ?? [] {
+        for color in frame.colors ?? [] {
             words.append(UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue))
         }
         func append(_ quads: [Quad]) {
@@ -557,13 +557,13 @@ private final class View {
                           quad.paint, quad.material, quad.effects, quad.glyph]
             }
         }
-        for row in drawing.rows {
+        for row in frame.rows {
             words += [row.id, row.top.bitPattern, row.quads.map { UInt32($0.count) } ?? .max]
             append(row.quads ?? [])
         }
-        append(drawing.cursor?.quads ?? [])
+        append(frame.cursor?.quads ?? [])
         let box = BoxDrawing(light: metrics.boxStrokePixels)
-        for number in drawing.glyphs {
+        for number in frame.glyphs {
             let key = viewport.rows.key(number)
             switch key {
             case .text(let text, let columns, _, let bold, let italic):

@@ -54,7 +54,7 @@ struct FindTiming: Encodable {
         var viewport = Viewport()
         viewport.layout(height: height, metrics: metrics, inset: 0)
         viewport.display(terminal)
-        _ = viewport.draw(width: width, height: height, theme: .dark)
+        _ = viewport.frame(width: width, height: height, theme: .dark)
         return viewport
     }
 
@@ -72,7 +72,7 @@ struct FindTiming: Encodable {
             for letters in 1...query.count {
                 let start = DispatchTime.now().uptimeNanoseconds
                 viewport.findNext(String(query.prefix(letters)), matchCase: false)
-                _ = viewport.draw(width: width, height: height, theme: .dark)
+                _ = viewport.frame(width: width, height: height, theme: .dark)
                 let time = DispatchTime.now().uptimeNanoseconds - start
                 if pass >= warmups { samples.append(time) }
             }
@@ -105,7 +105,7 @@ struct FindTiming: Encodable {
                     let before = instructionsRetired()
                     let start = DispatchTime.now().uptimeNanoseconds
                     viewport.display(snapshot)
-                    _ = viewport.draw(width: width, height: height, theme: .dark)
+                    _ = viewport.frame(width: width, height: height, theme: .dark)
                     let time = DispatchTime.now().uptimeNanoseconds - start
                     if let before, let after = instructionsRetired() { retired += after - before }
                     if pass >= warmups {

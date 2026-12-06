@@ -1,5 +1,5 @@
 /// What the viewport hands a renderer and the reading surfaces: the rows it shows, the links in them with their runs on
-/// the canvas, and the drawing `RowBuilder` makes of those rows with the selection, the links and the part.
+/// the canvas, and the frame `RowBuilder` makes of those rows with the selection, the links and the part.
 extension Viewport {
     /// A link the reader is about to open: under the pointer with the link modifier held, or pressed.
     package struct EngagedLink: Equatable {
@@ -17,13 +17,13 @@ extension Viewport {
         package var mark: LinkMark { lifted ? .lifted : pressed ? .pressed : .engaged }
     }
 
-    /// The rows the drawing shows, from ``top``. Rows above the screen push its last rows down, so away from the
+    /// The rows the frame shows, from ``top``. Rows above the screen push its last rows down, so away from the
     /// screen's top it takes as many more as cross the canvas, down to the screen's last.
     package var shown: [Terminal.Row] { mutating get { shown(around: 0) } }
     /// How many rows ``shown`` holds, without taking them.
     package var shownCount: Int { (box?.terminal.size.rows ?? 0) + below }
 
-    /// The shown rows with `around` more above and below them, as the drawing takes them while a turn holds it,
+    /// The shown rows with `around` more above and below them, as the frame takes them while a turn holds it,
     /// so a scroll, a taller canvas or a resize's wait draws what it brings into view before the program answers.
     /// Blank rows stand in for rows above history and below the screen.
     private mutating func shown(around: Int) -> [Terminal.Row] {
@@ -50,7 +50,7 @@ extension Viewport {
         return (offset + box.terminal.cursorRow, min(box.terminal.cursorColumn, box.terminal.size.columns - 1))
     }
 
-    /// The rows past the screen's top rows that the drawing takes, while rows above the screen push them down.
+    /// The rows past the screen's top rows that the frame takes, while rows above the screen push them down.
     var below: Int {
         guard let box, offset > 0 else { return 0 }
         return min(offset, max(0, reach - box.terminal.size.rows))
@@ -123,25 +123,25 @@ extension Viewport {
         return text
     }
 
-    /// The drawing of the shown rows on a canvas `width` × `height` pixels at the metrics of the last layout, with
-    /// the selection, find's matches, the found and engaged links and the part, as `RowBuilder.draw` describes.
+    /// The frame of the shown rows on a canvas `width` × `height` pixels at the metrics of the last layout, with
+    /// the selection, find's matches, the found and engaged links and the part, as `RowBuilder.frame` describes.
     /// Unless `marksLinks`, as where a pointer finds them, a link shows nothing until it's engaged.
-    /// While a turn holds the drawing, ``rowsAround`` more rows draw above and below them. With no content or before
-    /// a layout there's no drawing and nothing blinks, so the next terminal starts its blinks over.
-    package mutating func draw(width: Int, height: Int, theme: TerminalTheme,
-                               marksLinks: Bool = true, showsCursor: Bool = true, focused: Bool = true,
-                               at time: Double = 0, blinksCursor: Bool = false, reducesMotion: Bool = false) -> Drawing? {
+    /// While a turn holds the frame, ``rowsAround`` more rows draw above and below them. With no content or before
+    /// a layout there's no frame and nothing blinks, so the next terminal starts its blinks over.
+    package mutating func frame(width: Int, height: Int, theme: TerminalTheme,
+                                marksLinks: Bool = true, showsCursor: Bool = true, focused: Bool = true, at time: Double = 0,
+                                blinksCursor: Bool = false, reducesMotion: Bool = false) -> Frame? {
         guard let box, let metrics else {
             rows.stopBlinking()
             return nil
         }
         let drawn = shown(around: rowsAround), first = top - rowsAround
-        return rows.draw(drawn, of: box.terminal, cursorRow: historyCount + box.terminal.cursorRow - first, width: width,
-                         height: height, metrics: metrics, theme: theme, part: part,
-                         firstRow: first, selection: selection,
-                         links: links(in: drawn, from: first, marked: marksLinks), matches: matches,
-                         currentMatch: currentMatch.map { matches[$0] }, showsCursor: showsCursor, focused: focused,
-                         at: time, blinksCursor: blinksCursor, reducesMotion: reducesMotion)
+        return rows.frame(drawn, of: box.terminal, cursorRow: historyCount + box.terminal.cursorRow - first,
+                          width: width, height: height, metrics: metrics, theme: theme, part: part,
+                          firstRow: first, selection: selection,
+                          links: links(in: drawn, from: first, marked: marksLinks), matches: matches,
+                          currentMatch: currentMatch.map { matches[$0] }, showsCursor: showsCursor, focused: focused,
+                          at: time, blinksCursor: blinksCursor, reducesMotion: reducesMotion)
     }
 
     /// Where a view draws its spinner while the session waits, in the shown rows, and its ink. The spinner is the

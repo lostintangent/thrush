@@ -226,7 +226,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
 @Test func latestShowsTheWholeScreenAboveTheKeyboard() {
     let viewport = phone(shell())
     #expect(viewport.isAtLatest && viewport.position == 400)
-    // History fills the canvas under the keyboard, so the drawing rests 19 rows up and the lift raises them away.
+    // History fills the canvas under the keyboard, so the frame rests 19 rows up and the lift raises them away.
     #expect(viewport.offset == 19 && viewport.lift == keyboard)
     #expect(viewport.canvasLines == (40..<60).map { "row \($0)" } + ["$ "])
 
@@ -446,7 +446,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     viewport.endHold()
     #expect(viewport.rowsAround == 0)
     viewport.layout(height: 400, metrics: cells, inset: 0)
-    #expect(viewport.rowsAround == 0, "Without a turn the drawing fits the canvas")
+    #expect(viewport.rowsAround == 0, "Without a turn the frame fits the canvas")
 
     // A shorter grid's wait lifts the held grid by the rows it sends to history, so the held grid fills the canvas.
     terminal = shell(rows: 40)

@@ -82,7 +82,7 @@ package struct RowLinks: Hashable {
 
 /// Builds the quads each row draws and remembers the rows it built, so a row that hasn't changed draws again
 /// from the buffer a renderer kept for its id. It numbers each glyph key the first time a row draws it, and keeps
-/// the color table's inputs, so a drawing carries only what changed.
+/// the color table's inputs, so a frame carries only what changed.
 package struct RowBuilder {
     /// What a row's quads depend on besides the metrics, which start everything over.
     private struct Key: Hashable {
@@ -125,17 +125,17 @@ package struct RowBuilder {
     private var colors: Colors?
     private var metrics: GridMetrics?
     private var cursorBlink = CursorBlink()
-    /// Whether the latest drawing's blinking text fades.
+    /// Whether the latest frame's blinking text fades.
     private var fades = false
 
     package init() {}
 
-    /// The key a drawing's glyph number names.
+    /// The key a frame's glyph number names.
     package func key(_ number: UInt32) -> GlyphKey {
         keys[Int(number)]
     }
 
-    /// Starts over, as when a renderer's atlas does: the next drawing builds every row, numbers glyphs from 0,
+    /// Starts over, as when a renderer's atlas does: the next frame builds every row, numbers glyphs from 0,
     /// carries the color table and starts its blinks over. A renderer that draws another terminal calls it too,
     /// because row generations count within one terminal, so another's rows could match ones built here, and its
     /// cursor could sit where a hidden one blinked.
@@ -148,7 +148,7 @@ package struct RowBuilder {
         colors = nil
     }
 
-    /// The drawing of `rows` of `terminal` on a canvas `width` × `height` pixels, with every row, the cursor in row
+    /// The frame of `rows` of `terminal` on a canvas `width` × `height` pixels, with every row, the cursor in row
     /// `cursorRow` of them, the selection, find's matches and links `part` pixels above its place. The rows of
     /// `selection`, `matches` and `currentMatch` count from `firstRow`, the first of `rows`. `links` holds each row's
     /// found addresses and engaged
@@ -156,25 +156,25 @@ package struct RowBuilder {
     /// the first colors that cover it of the cursor, the selection, the current match, a match and its own. Unless
     /// `focused`, a block cursor outlines its cell and leaves the glyph's colors.
     ///
-    /// The drawing shows at `time`, in seconds on the clock the view draws by, which sets blinking text's opacity
+    /// The frame shows at `time`, in seconds on the clock the view draws by, which sets blinking text's opacity
     /// unless the view `reducesMotion`. With `blinksCursor`, a focused cursor blinks unless the program chose a
     /// steady one.
-    package mutating func draw(_ rows: [Terminal.Row], of terminal: Terminal, cursorRow: Int,
-                               width: Int, height: Int, metrics: GridMetrics,
-                               theme: TerminalTheme, part: Int = 0, firstRow: Int = 0, selection: Selection? = nil,
-                               links: [RowLinks] = [], matches: [Selection] = [], currentMatch: Selection? = nil,
-                               showsCursor: Bool = true, focused: Bool = true,
-                               at time: Double = 0, blinksCursor: Bool = false, reducesMotion: Bool = false) -> Drawing {
+    package mutating func frame(_ rows: [Terminal.Row], of terminal: Terminal, cursorRow: Int,
+                                width: Int, height: Int, metrics: GridMetrics,
+                                theme: TerminalTheme, part: Int = 0, firstRow: Int = 0, selection: Selection? = nil,
+                                links: [RowLinks] = [], matches: [Selection] = [], currentMatch: Selection? = nil,
+                                showsCursor: Bool = true, focused: Bool = true, at time: Double = 0,
+                                blinksCursor: Bool = false, reducesMotion: Bool = false) -> Viewport.Frame {
         if self.metrics != metrics {
             reset()
             self.metrics = metrics
         }
         let firstGlyph = UInt32(keys.count)
-        var drawing = Drawing(glyphs: firstGlyph..<firstGlyph, clip: metrics.clip(height: height))
+        var frame = Viewport.Frame(glyphs: firstGlyph..<firstGlyph, clip: metrics.clip(height: height))
         // Rows keep color tokens, so a theme or program color change sends only this table.
         let colors = Colors(theme: theme, program: terminal.programColors)
         if self.colors != colors {
-            drawing.colors = Paint.table(theme, colors.program)
+            frame.colors = Paint.table(theme, colors.program)
             self.colors = colors
         }
         let columns = terminal.size.columns
@@ -200,8 +200,8 @@ package struct RowBuilder {
             let top = metrics.y(y) - Float(part)
             if let row = next[key] ?? built[key] {
                 next[key] = row
-                if row.drawsAnything { drawing.rows.append(Drawing.Row(id: row.id, top: top, quads: nil)) }
-                drawing.blinks = drawing.blinks || row.blinks
+                if row.drawsAnything { frame.rows.append(Viewport.Frame.Row(id: row.id, top: top, quads: nil)) }
+                frame.blinks = frame.blinks || row.blinks
                 continue
             }
             var quads = Quads(metrics: metrics)
@@ -238,9 +238,9 @@ package struct RowBuilder {
             let id = nextRow
             nextRow &+= 1
             next[key] = Built(id: id, drawsAnything: !quads.list.isEmpty, blinks: quads.blinks)
-            if !quads.list.isEmpty { drawing.rows.append(Drawing.Row(id: id, top: top, quads: quads.list)) }
-            drawing.blinks = drawing.blinks || quads.blinks
-            drawing.rowsBuilt += 1
+            if !quads.list.isEmpty { frame.rows.append(Viewport.Frame.Row(id: id, top: top, quads: quads.list)) }
+            frame.blinks = frame.blinks || quads.blinks
+            frame.rowsBuilt += 1
         }
         built = next
         // A pending wrap puts the logical cursor just beyond the right margin.
@@ -279,18 +279,18 @@ package struct RowBuilder {
             case .underline:
                 quads.fill(x: left, y: height - thickness, width: right - left, height: thickness, paint: paint)
             }
-            drawing.cursor = (top: metrics.y(cursorRow) - Float(part), quads: quads.list)
+            frame.cursor = (top: metrics.y(cursorRow) - Float(part), quads: quads.list)
         }
-        drawing.glyphs = firstGlyph..<UInt32(keys.count)
-        fades = drawing.blinks && !reducesMotion
-        if fades { drawing.blinkOpacity = TextBlink.opacity(at: time) }
-        drawing.nextDraw = nextDraw(after: time)
-        return drawing
+        frame.glyphs = firstGlyph..<UInt32(keys.count)
+        fades = frame.blinks && !reducesMotion
+        if fades { frame.blinkOpacity = TextBlink.opacity(at: time) }
+        frame.nextFrame = nextFrame(after: time)
+        return frame
     }
 
-    /// When the picture next changes on its own after `time`: at once during a fade of the latest drawing's
+    /// When the picture next changes on its own after `time`: at once during a fade of the latest frame's
     /// blinking text, otherwise at its next fade or the cursor's next switch. It's nil when nothing blinks.
-    package func nextDraw(after time: Double) -> Double? {
+    package func nextFrame(after time: Double) -> Double? {
         let fade = fades ? TextBlink.nextFade(from: time) : nil
         guard let cursor = cursorBlink.next(after: time) else { return fade }
         return min(fade ?? cursor, cursor)
@@ -300,7 +300,7 @@ package struct RowBuilder {
     /// cursor was hidden, so the view draws again at once.
     package mutating func restartCursorBlink(at time: Double) -> Bool { cursorBlink.restart(at: time) }
 
-    /// Stops both blinks until the next drawing, which starts the cursor shown, as when a hidden view shows again.
+    /// Stops both blinks until the next frame, which starts the cursor shown, as when a hidden view shows again.
     package mutating func stopBlinking() {
         cursorBlink.stop()
         fades = false
@@ -318,7 +318,7 @@ package struct RowBuilder {
     /// A cell's quads: its background, its glyph, then the lines drawn with its text. When the glyph `spills`, its
     /// quad crosses the next cell too, except under the cursor, which keeps its copy in the cell's own columns. A
     /// `highlight` is the paper of the selection or the match that covers the cell, whose text takes the paint after
-    /// it. Kept out of line, a drawing retires fewer instructions and the browser view's module is smaller.
+    /// it. Kept out of line, a frame retires fewer instructions and the browser view's module is smaller.
     @inline(never)
     private mutating func add(_ cell: Terminal.StoredCell, of row: Terminal.Row, column: Int, available: Int,
                               spills: Bool = false, underCursor: Bool = false, highlight: UInt32?, links: RowLinks,

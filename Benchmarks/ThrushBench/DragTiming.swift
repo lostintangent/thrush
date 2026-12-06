@@ -6,14 +6,14 @@ import ThrushCore
 /// to its last cell. A long press holds the first word and drags by cell to the last cell while the program prints a
 /// line each time the finger reaches another row. History is full, so each line drops the oldest row and the press
 /// moves up with its word. Then the selection's end handle drags back to the first cell. The report gives p50 and p95
-/// for one move with its drawing, over every move of every measured pass.
+/// for one move with its frame, over every move of every measured pass.
 struct DragTiming: Encodable {
     let gesture: String
     let grid: BenchmarkGrid
     let moves: Int
     /// The moves that changed the selection and so drew.
     let drawn: Int
-    /// The most rows one move's drawing rebuilt.
+    /// The most rows one move's frame rebuilt.
     let mostRowsBuilt: Int
     let measuredPasses: Int
     let move: Timing
@@ -37,13 +37,13 @@ struct DragTiming: Encodable {
         var samples: [UInt64] = [], drawn = 0, mostRowsBuilt = 0
         let measuring: Bool
 
-        /// Times one move and the drawing it asks for.
+        /// Times one move and the frame it asks for.
         mutating func time(_ viewport: inout Viewport, _ move: (inout Viewport) -> Bool) {
             let (width, height) = metrics.canvas(for: grid.size)
             let start = DispatchTime.now().uptimeNanoseconds
             var built = 0
             if move(&viewport) {
-                built = viewport.draw(width: width, height: height, theme: .dark)!.rowsBuilt
+                built = viewport.frame(width: width, height: height, theme: .dark)!.rowsBuilt
                 drawn += 1
             }
             let time = DispatchTime.now().uptimeNanoseconds - start
@@ -59,7 +59,7 @@ struct DragTiming: Encodable {
         var viewport = Viewport()
         viewport.layout(height: height, metrics: metrics, inset: 0)
         viewport.display(log)
-        _ = viewport.draw(width: width, height: height, theme: .dark)
+        _ = viewport.frame(width: width, height: height, theme: .dark)
         return viewport
     }
 
@@ -73,7 +73,7 @@ struct DragTiming: Encodable {
                   viewport.selection == Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 3) else {
                 throw BenchmarkError("A double click on the linked \(grid) log must select its first word.")
             }
-            _ = viewport.draw(width: width, height: height, theme: .dark)
+            _ = viewport.frame(width: width, height: height, theme: .dark)
             var moves = Moves(measuring: pass >= warmups)
             for cell in points {
                 moves.time(&viewport) {
@@ -108,13 +108,13 @@ struct DragTiming: Encodable {
                   viewport.selection == Selection(anchorRow: top, anchorColumn: 0, headRow: top, headColumn: 3) else {
                 throw BenchmarkError("A long press on the linked \(grid) log must select its first word.")
             }
-            _ = viewport.draw(width: width, height: height, theme: .dark)
+            _ = viewport.frame(width: width, height: height, theme: .dark)
             var moves = Moves(measuring: pass >= warmups)
             for cell in points {
                 if cell.row > 0, cell.column == 0 {
                     _ = terminal.write(Array("\r\noutput \(cell.row)".utf8))
                     viewport.display(terminal.snapshot())
-                    _ = viewport.draw(width: width, height: height, theme: .dark)
+                    _ = viewport.frame(width: width, height: height, theme: .dark)
                 }
                 moves.time(&viewport) {
                     if case .select = $0.drag(.left, modifiers: [], at: point(cell)) { true } else { false }

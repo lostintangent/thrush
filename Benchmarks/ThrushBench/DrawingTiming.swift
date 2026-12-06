@@ -2,10 +2,10 @@ import Dispatch
 import ThrushCore
 
 /// A full screen drawn as a renderer asks for it. Cold, every row builds its quads and every glyph takes a number,
-/// as after a resize or a new font. Warm, nothing changed, as when the cursor blinks, so the drawing only lists the
+/// as after a resize or a new font. Warm, nothing changed, as when the cursor blinks, so the frame only lists the
 /// rows a renderer kept. The styled screen and the shell output draw their rows as they are. The linked log draws
 /// through a viewport, which first finds the URLs in its plain text, as every view does. The report also gives the
-/// fewest instructions a cold drawing retired.
+/// fewest instructions a cold frame retired.
 struct DrawingTiming: Encodable {
     let screen: String
     let grid: BenchmarkGrid
@@ -31,9 +31,9 @@ struct DrawingTiming: Encodable {
         let styledDrawing = try measure("Styled screen", grid) {
             var builder = RowBuilder()
             return {
-                let drawing = builder.draw(styledRows, of: styled, cursorRow: styled.cursorRow, width: width,
-                                           height: height, metrics: metrics, theme: .dark)
-                return (drawing, 0)
+                let frame = builder.frame(styledRows, of: styled, cursorRow: styled.cursorRow, width: width,
+                                          height: height, metrics: metrics, theme: .dark)
+                return (frame, 0)
             }
         }
         // Every row ends in a box character, so a canvas that cut the last column would leave it out.
@@ -46,9 +46,9 @@ struct DrawingTiming: Encodable {
         let shellDrawing = try measure("Shell output", grid) {
             var builder = RowBuilder()
             return {
-                let drawing = builder.draw(shellRows, of: shell, cursorRow: shell.cursorRow, width: width,
-                                           height: height, metrics: metrics, theme: .dark)
-                return (drawing, 0)
+                let frame = builder.frame(shellRows, of: shell, cursorRow: shell.cursorRow, width: width,
+                                          height: height, metrics: metrics, theme: .dark)
+                return (frame, 0)
             }
         }
 
@@ -58,8 +58,8 @@ struct DrawingTiming: Encodable {
             viewport.layout(height: height, metrics: metrics, inset: 0)
             viewport.display(log.snapshot())
             return {
-                let drawing = viewport.draw(width: width, height: height, theme: .dark)!
-                return (drawing, viewport.foundLinks.count)
+                let frame = viewport.frame(width: width, height: height, theme: .dark)!
+                return (frame, viewport.foundLinks.count)
             }
         }
         guard logDrawing.timing.foundLinks == urls else {
@@ -69,9 +69,9 @@ struct DrawingTiming: Encodable {
     }
 
     /// Draws `screen` cold with a drawer `fresh` makes for each pass, then warm with the same drawer. A drawer
-    /// returns its drawing and the URLs it found.
-    private static func measure(_ screen: String, _ grid: BenchmarkGrid,
-                                fresh: () -> () -> (Drawing, links: Int)) throws -> (timing: DrawingTiming, first: Drawing) {
+    /// returns its frame and the URLs it found.
+    private static func measure(_ screen: String, _ grid: BenchmarkGrid, fresh: () -> () -> (Viewport.Frame, links: Int))
+        throws -> (timing: DrawingTiming, first: Viewport.Frame) {
         let draw = fresh()
         let (first, links) = draw()
         let quads = first.rows.reduce(0) { $0 + ($1.quads?.count ?? 0) } + (first.cursor?.quads.count ?? 0)

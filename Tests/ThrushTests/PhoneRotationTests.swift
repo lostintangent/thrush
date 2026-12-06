@@ -103,7 +103,7 @@ private extension CanvasView {
     let scale = try #require(metalView.metrics).scale
     var drawn: [(lift: Int, ty: CGFloat)] = []
     metalView.onFrameSubmitted = { _, _, _ in drawn.append((metalView.viewport.lift, metalView.transform.ty)) }
-    // At the latest, the drawing shows the rows at rest above the screen, so this scroll goes past them.
+    // At the latest, the frame shows the rows at rest above the screen, so this scroll goes past them.
     metalView.setHistoryOffset(metalView.viewport.offset + 3)
     #expect(metalView.viewport.lift == 0 && metalView.transform == lifted)
     try await host.drawFrame()

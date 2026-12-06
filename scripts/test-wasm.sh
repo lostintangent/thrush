@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds the thrush package and checks it. Its TypeScript must be formatted, lint clean and type-check. Through
 # every program capture, both WebAssembly modules return the same replies as native ThrushCore, the core's module
-# the same replays and the view's the same drawings, byte for byte. The packed tarball then installs, type-checks
+# the same replays and the view's the same frames, byte for byte. The packed tarball then installs, type-checks
 # and runs under Bun, under Node 22.18 or later and as a Bun-compiled binary. Wasm/build.ts lists what the build
 # needs, and the native build uses the swift on the PATH.
 set -euo pipefail

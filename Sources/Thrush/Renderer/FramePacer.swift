@@ -7,7 +7,7 @@ import UIKit
 #endif
 
 /// When the view draws: program output once its writes pause for a millisecond and at most once per refresh, and
-/// a blink when the latest drawing said the picture next changes. On the Mac every other change draws through it
+/// a blink when the latest frame said the picture next changes. On the Mac every other change draws through it
 /// too, at most once per refresh. It runs the view's one display link only while a change or a fade needs ticks,
 /// and sleeps on a timer otherwise.
 /// "When a frame draws" in docs/rendering.md explains the schedule.
@@ -16,11 +16,11 @@ final class FramePacer {
     private var schedule = Schedule()
     /// When the frame in progress was due, so its cost includes any wait past that.
     private(set) var due: Double?
-    /// When the picture next changes on its own, from the latest drawing. At or before the frame time, the picture
-    /// changes at every refresh, so each tick draws until a drawing says otherwise.
-    var nextDraw: Double? {
+    /// When the picture next changes on its own, from the latest frame. At or before the frame time, the picture
+    /// changes at every refresh, so each tick draws until a frame says otherwise.
+    var nextFrame: Double? {
         didSet {
-            changing = nextDraw.map { $0 <= frameTime } ?? false
+            changing = nextFrame.map { $0 <= frameTime } ?? false
             armWake()
             updateLink()
         }
@@ -83,14 +83,14 @@ final class FramePacer {
         arm(schedule.drawTime(for: refresh, change: firstChange, output: lastOutput))
     }
 
-    /// Follows a submitted frame, which includes all waiting output, and whose drawing changes next at `next`.
+    /// Follows a submitted frame, which includes all waiting output and says the picture next changes at `next`.
     /// Only a frame that draws ends a fade, so a fade's last frame never goes missing. It also stands in for a frame
     /// the next tick would draw.
     func drew(next: Double?) {
         drawn = pending ?? schedule.refresh(after: CACurrentMediaTime(), past: drawn)
         cancel()
         tickDraws = false
-        nextDraw = next
+        nextFrame = next
     }
 
     func record(cost: Double) { schedule.drew(cost: cost) }
@@ -128,7 +128,7 @@ final class FramePacer {
         cancel()
         awaitingTick = false
         tickDraws = false
-        nextDraw = nil
+        nextFrame = nil
         deadline = nil
         link?.invalidate()
         link = nil
@@ -149,7 +149,7 @@ final class FramePacer {
     /// so this timer needn't be strict.
     private func armWake() {
         var time = deadline
-        if !changing, let nextDraw { time = min(time ?? nextDraw, nextDraw) }
+        if !changing, let nextFrame { time = min(time ?? nextFrame, nextFrame) }
         guard let time else {
             wake?.schedule(deadline: .distantFuture)
             return
@@ -165,7 +165,7 @@ final class FramePacer {
             self.deadline = nil
             view.releaseSynchronizedOutput(at: max(now, deadline))
         }
-        if !changing, let nextDraw, nextDraw <= now + 0.0001 {
+        if !changing, let nextFrame, nextFrame <= now + 0.0001 {
             changing = true
             updateLink()
         }

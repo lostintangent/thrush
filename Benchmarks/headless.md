@@ -77,7 +77,7 @@ Before any timing, a fresh terminal resumes from each replay and must match the 
 
 Every renderer draws the rows ThrushCore builds. [Rendering](../docs/rendering.md#row-buffers) explains them. The runner draws a 200 × 60 screen of source code, listings and links in every style a program sets, with wide characters, emoji and box drawing, at 2× scale. It draws a 200 × 60 screen of a command's output, short lines with a colored count, a wide character and a combining accent that end far from the right edge, as most lines a shell prints do. It also draws a 200 × 60 build log through a viewport, as every view draws, with 150 plain URLs to find, one of them across each line's soft wrap. A cold drawing builds every row and numbers every glyph, as after a resize or a new font, and for the log it first finds the URLs. A warm drawing finds nothing changed, as when the cursor blinks, so it only lists the rows the renderer kept. Each pass must build every row and then none, every row of the styled screen must reach the last column, and the log must find all its URLs.
 
-The table gives p50 and p95 over 25 passes after three warmups, and the fewest instructions a cold drawing retired. These ran on the Mac above with a one-minute load near 29, so the times are rough, and the instructions aren't.
+The table gives p50 and p95 over 25 passes after three warmups, and the fewest instructions a cold frame retired. These ran on the Mac above with a one-minute load near 29, so the times are rough, and the instructions aren't.
 
 | Screen | Grid | Quads | Glyphs | Links | Cold p50 (ms) | Cold p95 (ms) | Cold instructions | Warm p50 (µs) | Warm p95 (µs) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

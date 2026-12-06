@@ -40,14 +40,14 @@ package struct Viewport {
     package var rowHeight: Int { @inline(never) get { metrics?.rowHeightPixels ?? 1 } }
     /// The canvas's height, which the grid and its padding fill.
     package private(set) var height = 0
-    /// Whether the drawing rests on the rows at rest and the terminal view lifts from them to the position, as on
-    /// iPhone. On Mac the drawing starts at the position.
+    /// Whether the frame rests on the rows at rest and the terminal view lifts from them to the position, as on
+    /// iPhone. On Mac the frame starts at the position.
     package let lifts: Bool
-    /// The canvas's height when a turn began, which the drawing keeps until the turn ends.
+    /// The canvas's height when a turn began, which the frame keeps until the turn ends.
     private var heldHeight: Int?
-    /// The rows the drawing adds above and below the held grid while a turn holds it, so the rows the new canvas
+    /// The rows the frame adds above and below the held grid while a turn holds it, so the rows the new canvas
     /// shows past the held grid are drawn before the program answers. There are as many above as below, so a host
-    /// that centers the drawing on the held grid keeps it in place. They only grow while the hold lasts.
+    /// that centers the frame on the held grid keeps it in place. They only grow while the hold lasts.
     package private(set) var rowsAround = 0
     package private(set) var isScrolling = false
     /// Whether the scroll in progress goes to the program. A scroll picks when it begins.
@@ -58,13 +58,13 @@ package struct Viewport {
     private var unpassed = 0
     /// The selected cells, in absolute rows so the selection stays on its text.
     package var selection: Selection?
-    /// The link the drawing shows engaged: the one under the pointer while the link modifier is held, the one a press
+    /// The link the frame shows engaged: the one under the pointer while the link modifier is held, the one a press
     /// holds down, or the one a menu holds, which only the menu's close lets go.
     package internal(set) var engagedLink: EngagedLink?
     /// What each row draws, which keeps the rows a renderer already has.
     package var rows = RowBuilder()
     var finder = LinkFinder()
-    /// The rows last taken from the content for the drawing.
+    /// The rows last taken from the content for the frame.
     var taken: (offset: Int, around: Int, below: Int, rows: [Terminal.Row])?
     /// The URLs last found in the shown rows.
     var found: (top: Int, count: Int, links: [LinkFinder.Found])?
@@ -106,7 +106,7 @@ package struct Viewport {
     /// Whether the position is at or past the screen's top, or the latest when a taller grid's wait puts it above.
     /// A scroll that begins here goes to the program while the program takes scrolling.
     package var isOnScreen: Bool { position >= min(screenTop, latest) }
-    /// Rows of history that fit with the screen in the canvas. The drawing rests on them with the screen.
+    /// Rows of history that fit with the screen in the canvas. The frame rests on them with the screen.
     private var rowsAtRest: Int {
         guard lifts, let box, height > 0 else { return 0 }
         return max(0, min(box.terminal.history.count, rows(fitting: height) - box.terminal.size.rows))
@@ -119,13 +119,13 @@ package struct Viewport {
     /// The first drawn row on the canvas. The lift raises the rows above it past the canvas's top, so nothing reads,
     /// links or touches them.
     package var firstRowOnCanvas: Int { lift / rowHeight }
-    /// Rows the drawing shows above the screen, counted from its bottom.
+    /// Rows the frame shows above the screen, counted from its bottom.
     package var offset: Int { historyCount - min(position, restTop) / rowHeight }
-    /// How far into its first row the drawing starts, while the position sits above the rows at rest.
+    /// How far into its first row the frame starts, while the position sits above the rows at rest.
     package var part: Int { position < restTop ? position % rowHeight : 0 }
     /// The first drawn row, in absolute rows.
     package var top: Int { historyCount - offset }
-    /// How many rows the drawing takes from its first: each that crosses the canvas less its padding.
+    /// How many rows the frame takes from its first: each that crosses the canvas less its padding.
     var reach: Int { metrics?.rows(part: part, height: height).upperBound ?? 0 }
     /// Out of line, so its callers share one copy.
     @inline(never)
@@ -134,7 +134,7 @@ package struct Viewport {
     // MARK: Changes
 
     /// Another terminal replaces the content. The canvas, the inset and find's query stay. Row generations count
-    /// within one terminal, so the next drawing builds every row and the links are read again.
+    /// within one terminal, so the next frame builds every row and the links are read again.
     package mutating func reset() {
         var next = Viewport(lifts: lifts)
         (next.height, next.metrics, next.inset) = (height, metrics, inset)
@@ -157,7 +157,7 @@ package struct Viewport {
         settle(holdingPlace: holds)
     }
 
-    /// A turn holds the drawing at the canvas's height while the canvas takes its new size, until the turn ends.
+    /// A turn holds the frame at the canvas's height while the canvas takes its new size, until the turn ends.
     /// The wait already places the held grid where the new grid will put its rows.
     package mutating func beginHold() {
         guard heldHeight == nil else { return }
@@ -374,7 +374,7 @@ package struct Viewport {
         holdRowsAround()
     }
 
-    /// While a turn holds the drawing, the rows the canvas shows below the held grid, raised by the lift, draw around
+    /// While a turn holds the frame, the rows the canvas shows below the held grid, raised by the lift, draw around
     /// it.
     private mutating func holdRowsAround() {
         guard let heldHeight else { return }

@@ -82,12 +82,12 @@ private final class OffscreenTerminal {
         if renderer.startedOver { rows.reset() }
         // Like the viewport, a frame with nothing to show stops the blinks.
         if terminal == nil { rows.stopBlinking() }
-        let drawing = terminal.map {
-            rows.draw($0.rows, of: $0, cursorRow: $0.cursorRow, width: width, height: height, metrics: metrics, theme: view.resolvedTheme, part: part,
+        let frame = terminal.map {
+            rows.frame($0.rows, of: $0, cursorRow: $0.cursorRow, width: width, height: height, metrics: metrics, theme: view.resolvedTheme, part: part,
                       selection: selection, links: links, showsCursor: showsCursor, focused: focused, at: time,
                       blinksCursor: blinksCursor, reducesMotion: reducesMotion)
         }
-        let (buffer, uploads) = try renderer.encode(drawing, keys: rows.key, metrics: metrics, pass: pass)
+        let (buffer, uploads) = try renderer.encode(frame, keys: rows.key, metrics: metrics, pass: pass)
 
         let size = width * height * 4
         let memory = try #require(device.makeBuffer(length: size, options: .storageModeShared))
@@ -101,7 +101,7 @@ private final class OffscreenTerminal {
         buffer.waitUntilCompleted()
         try #require(buffer.status == .completed)
         return Pixels(width: width, bytes: Array(UnsafeBufferPointer(start: memory.contents().assumingMemoryBound(to: UInt8.self),
-                                                      count: size)), rowsPrepared: drawing?.rowsBuilt ?? 0, uploads: uploads)
+                                                      count: size)), rowsPrepared: frame?.rowsBuilt ?? 0, uploads: uploads)
     }
 }
 

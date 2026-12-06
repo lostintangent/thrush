@@ -18,9 +18,9 @@ final class MetalRenderer {
     /// The atlas's page generation the renderer's tiles and rows were built on, since another view can start the
     /// atlas they share over.
     private var pageGeneration: UInt64 = 0
-    /// The buffer for each row id the last drawing listed.
+    /// The buffer for each row id the last frame listed.
     private var geometry: [UInt32: RowGeometry] = [:]
-    /// Whether the renderer dropped its tiles or row buffers since it last kept a whole drawing. A drawing lists rows
+    /// Whether the renderer dropped its tiles or row buffers since it last kept a whole frame. A frame lists rows
     /// and glyphs by what the renderer kept, so the viewport's rows start over before the next one.
     private(set) var startedOver = true
 
@@ -47,15 +47,14 @@ final class MetalRenderer {
 
     func discardResources() { discardGeometry(); atlas = nil }
 
-    /// Encode one frame of `drawing`, made for `pass`'s target since the renderer last started over, or a blank
-    /// frame, and return its command buffer and how many glyphs it uploads. `keys` names each glyph number the
-    /// drawing gives. Blinking ink takes the drawing's opacity and the cursor has its own draw, so neither blink
+    /// Encode `frame`, made for `pass`'s target since the renderer last started over, or a blank frame, and return
+    /// its command buffer and how many glyphs it uploads. `keys` names each glyph number the frame gives. Blinking ink takes the frame's opacity and the cursor has its own draw, so neither blink
     /// builds a row again.
-    func encode(_ drawing: Drawing?, keys: (UInt32) -> GlyphKey, metrics: GridMetrics,
+    func encode(_ frame: Viewport.Frame?, keys: (UInt32) -> GlyphKey, metrics: GridMetrics,
                 pass: MTLRenderPassDescriptor) throws -> (buffer: any MTLCommandBuffer, glyphUploads: Int) {
         guard let target = pass.colorAttachments[0].texture else { throw RendererFailure.missingRenderTarget }
         let viewport = CGSize(width: target.width, height: target.height)
-        // New metrics start the drawing's rows and glyph numbers over too.
+        // New metrics start the frame's rows and glyph numbers over too.
         if atlas?.metrics != metrics {
             discardResources()
             atlas = try GlyphAtlas.shared(on: device, for: metrics)
@@ -63,22 +62,22 @@ final class MetalRenderer {
         guard let atlas, let buffer = queue.makeCommandBuffer() else { throw RendererFailure.allocation }
         let initialUploads = atlas.uploadCount
         if startedOver { pageGeneration = atlas.pageGeneration }
-        // A renderer that can't follow the drawing the core has moved on to starts over.
+        // A renderer that can't follow the frame the core has moved on to starts over.
         do {
             var visible: [(top: Float, geometry: RowGeometry)] = []
             var cursor: RowGeometry?
-            if let drawing {
-                if let colors = drawing.colors {
+            if let frame {
+                if let colors = frame.colors {
                     let table = colors.map(\.vector)
                     colorTable = table.withUnsafeBytes { bytes in
                         device.makeBuffer(bytes: bytes.baseAddress!, length: bytes.count, options: .storageModeShared)
                     }
                     guard colorTable != nil else { throw RendererFailure.allocation }
                 }
-                tiles.removeSubrange(Int(drawing.glyphs.lowerBound)...)
-                for number in drawing.glyphs { tiles.append(try atlas.glyph(for: keys(number))) }
+                tiles.removeSubrange(Int(frame.glyphs.lowerBound)...)
+                for number in frame.glyphs { tiles.append(try atlas.glyph(for: keys(number))) }
                 var next: [UInt32: RowGeometry] = [:]
-                for row in drawing.rows {
+                for row in frame.rows {
                     let built: RowGeometry
                     if let quads = row.quads {
                         var fresh = RowGeometry(quads, tiles: tiles, metrics: metrics)
@@ -93,7 +92,7 @@ final class MetalRenderer {
                     visible.append((row.top, built))
                 }
                 geometry = next
-                if let quads = drawing.cursor?.quads {
+                if let quads = frame.cursor?.quads {
                     cursor = RowGeometry(quads, tiles: tiles, metrics: metrics)
                 }
             } else {
@@ -107,7 +106,7 @@ final class MetalRenderer {
                 throw RendererFailure.missingEncoder
             }
             enc.setRenderPipelineState(pipeline)
-            if let clip = drawing?.clip, !clip.isEmpty {
+            if let clip = frame?.clip, !clip.isEmpty {
                 enc.setScissorRect(MTLScissorRect(x: 0, y: clip.lowerBound, width: target.width, height: clip.count))
             }
             enc.setVertexBuffer(colorTable, offset: 0, index: 2)
@@ -115,7 +114,7 @@ final class MetalRenderer {
             let decorations = metrics.decorations
             var line = SIMD4(decorations.thickness, decorations.curl, Float(metrics.advancePixels), 0)
             enc.setFragmentBytes(&line, length: MemoryLayout.size(ofValue: line), index: 0)
-            let blinkOpacity = drawing?.blinkOpacity ?? 1
+            let blinkOpacity = frame?.blinkOpacity ?? 1
             func draw(_ batches: [RowGeometry.Batch], top: Float) {
                 var params = SIMD4(Float(viewport.width), Float(viewport.height), top, blinkOpacity)
                 enc.setVertexBytes(&params, length: MemoryLayout.size(ofValue: params), index: 1)
@@ -131,7 +130,7 @@ final class MetalRenderer {
             }
             // A cell is at most nine quads, well under the 4 KB `setVertexBytes` takes, so the cursor's quads go
             // with its draw and moving it allocates nothing.
-            if let cursor, let top = drawing?.cursor?.top, !cursor.quads.isEmpty {
+            if let cursor, let top = frame?.cursor?.top, !cursor.quads.isEmpty {
                 cursor.quads.withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 0) }
                 draw(cursor.batches, top: top)
             }
@@ -143,8 +142,8 @@ final class MetalRenderer {
         if pageGeneration != atlas.pageGeneration {
             // Row buffers from a retired page survive through this command, then the next frame builds them again.
             discardGeometry()
-        } else if drawing != nil {
-            // The renderer keeps everything this drawing listed, so the next one can list only what changes.
+        } else if frame != nil {
+            // The renderer keeps everything this frame listed, so the next one can list only what changes.
             startedOver = false
         }
         return (buffer, atlas.uploadCount - initialUploads)

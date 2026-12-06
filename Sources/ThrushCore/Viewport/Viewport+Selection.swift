@@ -1,6 +1,6 @@
 /// The selection verbs beside the pointer's: selecting a word or a line, dragging an end of the selection, and where
 /// the selection's cells and ends lie on the canvas, so a host can show handles and a menu at them. Points and places
-/// are in the canvas's device pixels from its top-left corner, shifted by the part like the drawing.
+/// are in the canvas's device pixels from its top-left corner, shifted by the part like the frame.
 extension Viewport {
     /// Selects the word under a point. Returns whether a cell is there.
     @discardableResult

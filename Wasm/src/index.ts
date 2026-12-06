@@ -261,7 +261,7 @@ export class TerminalView {
     /** The canvas's size in device pixels, and the device pixels in a CSS pixel. */
     #pixels = { width: 0, height: 0, scale: 1 };
     #fits = { columns: 0, rows: 0 };
-    /** Where the last drawing sat. */
+    /** Where the last frame sat. */
     #place: Place = {
         position: 0,
         latest: 0,
@@ -269,7 +269,7 @@ export class TerminalView {
         spinner: { x: 0, y: 0, ink: 0 },
         matches: [0, 0],
     };
-    /** Whether a find waits for the next drawing to tell the app its matches. */
+    /** Whether a find waits for the next frame to tell the app its matches. */
     #finding = false;
     #rowHeight = 0;
     #advance = 0;
@@ -980,7 +980,7 @@ export class TerminalView {
     }
 
     /**
-     * Keeps the spinner on the cell the drawing gives it, at the font's size, in the cursor's color, and still while
+     * Keeps the spinner on the cell the frame gives it, at the font's size, in the cursor's color, and still while
      * the page reduces motion.
      */
     #placeSpinner() {
@@ -999,7 +999,7 @@ export class TerminalView {
     /** Draws again when blinking or held synchronized output next changes the view. */
     #schedule(time: number) {
         clearTimeout(this.#timer);
-        const delay = core.thrush_next_draw(this.#handle, time);
+        const delay = core.thrush_next_frame(this.#handle, time);
         if (!Number.isNaN(delay)) this.#timer = setTimeout(() => this.#requestFrame(), delay * 1000);
     }
 

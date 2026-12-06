@@ -33,7 +33,7 @@ extension Viewport {
         /// Whether the pointer is over the press's link.
         var onLink = true
 
-        /// The press's link as the drawing shows it: pressed while the pointer is over it. Off it, a press with the link
+        /// The press's link as the frame shows it: pressed while the pointer is over it. Off it, a press with the link
         /// modifier leaves it up but engaged, as the modifier shows it, and a finger's leaves nothing.
         var engaged: EngagedLink? {
             guard let link else { return nil }

@@ -19,7 +19,7 @@ export interface Layout {
     advance: number;
 }
 
-/** Where a drawing sits in the terminal's lines, in device pixels from the oldest line's top. */
+/** Where a frame sits in the terminal's lines, in device pixels from the oldest line's top. */
 export interface Place {
     /** The canvas's top. */
     position: number;
@@ -224,7 +224,7 @@ export class Renderer {
      * `focused`, a block cursor outlines its cell. With `blinksCursor`, a focused cursor blinks unless the program
      * chose a steady one, and unless the page `reducesMotion`, blinking text fades. Unless `showsCursor`, as while a
      * spinner covers it, the cursor doesn't draw. Unless `marksLinks`, as where a pointer finds them, a link shows
-     * nothing until it's engaged. Returns where the drawing sits in the terminal's lines, as the viewport's position
+     * nothing until it's engaged. Returns where the frame sits in the terminal's lines, as the viewport's position
      * and its latest in device pixels.
      */
     draw(
@@ -250,7 +250,7 @@ export class Renderer {
             core.thrush_reset_rows(this.handle);
             gpu.generation = atlas.generation;
         }
-        const count = core.thrush_draw(
+        const count = core.thrush_frame(
             this.handle,
             marksLinks ? 1 : 0,
             showsCursor ? 1 : 0,
@@ -261,26 +261,26 @@ export class Renderer {
         );
         if (count === 0) return;
         const fresh = atlas.empty;
-        // The drawing stays in the module's memory until the next call into it, and its quads go to the GPU from
+        // The frame stays in the module's memory until the next call into it, and its quads go to the GPU from
         // there.
-        const drawing = words(core, count);
-        const floats = new Float32Array(drawing.buffer, drawing.byteOffset, count);
-        const [hasColors, clipTop, clipBottom, firstGlyph, glyphCount, rowCount] = drawing;
+        const frame = words(core, count);
+        const floats = new Float32Array(frame.buffer, frame.byteOffset, count);
+        const [hasColors, clipTop, clipBottom, firstGlyph, glyphCount, rowCount] = frame;
         const cursorTop = floats[6]!,
-            cursorCount = drawing[7]!,
+            cursorCount = frame[7]!,
             place = {
-                position: drawing[8]!,
-                latest: drawing[9]!,
+                position: frame[8]!,
+                latest: frame[9]!,
                 cursor: { x: floats[11]!, y: floats[12]! },
-                spinner: { x: floats[13]!, y: floats[14]!, ink: drawing[15]! },
-                matches: [drawing[16]!, drawing[17]!] as [number, number],
+                spinner: { x: floats[13]!, y: floats[14]!, ink: frame[15]! },
+                matches: [frame[16]!, frame[17]!] as [number, number],
             },
             opacity = floats[10]!;
         let at = 18;
         if (hasColors) {
             // Each color is a word, `0xrrggbb`, whose bytes the texture reads as blue, green and red.
-            const table = new Uint8Array(drawing.buffer, drawing.byteOffset + at * 4, colors * 4);
-            this.background = drawing[at + 257]!;
+            const table = new Uint8Array(frame.buffer, frame.byteOffset + at * 4, colors * 4);
+            this.background = frame[at + 257]!;
             gl.bindTexture(gl.TEXTURE_2D, gpu.palette);
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, colors, 1, gl.RGBA, gl.UNSIGNED_BYTE, table);
             at += colors;
@@ -288,14 +288,14 @@ export class Renderer {
         const next = new Map<number, Row>();
         const visible: [Row, number][] = [];
         for (let index = 0; index < rowCount!; index++) {
-            const id = drawing[at]!,
+            const id = frame[at]!,
                 top = floats[at + 1]!,
-                quads = drawing[at + 2]!;
+                quads = frame[at + 2]!;
             at += 3;
             let row = next.get(id) ?? gpu.rows.get(id);
             if (quads !== keptRow) {
                 row ??= gpu.spares.pop() ?? makeRow(gl);
-                upload(gl, row, drawing, at, quads);
+                upload(gl, row, frame, at, quads);
                 at += quads * quadWords;
             }
             if (!row) continue;
@@ -305,13 +305,13 @@ export class Renderer {
         }
         gpu.spares.push(...gpu.rows.values());
         gpu.rows = next;
-        if (cursorCount) upload(gl, gpu.cursor, drawing, at, cursorCount);
+        if (cursorCount) upload(gl, gpu.cursor, frame, at, cursorCount);
         at += cursorCount * quadWords;
-        if (glyphCount && !atlas.add(firstGlyph!, firstGlyph! + glyphCount, drawing, at, this.style, gpu.tiles)) {
-            // The page can't hold the drawing's new glyphs, so it starts over before drawing any, and every view in
+        if (glyphCount && !atlas.add(firstGlyph!, firstGlyph! + glyphCount, frame, at, this.style, gpu.tiles)) {
+            // The page can't hold the frame's new glyphs, so it starts over before drawing any, and every view in
             // the font builds its rows again. A page starts small, since most views show few glyphs, and a larger one
             // starts in its place until it's 2048 pixels on a side, and after that only when a page that just started
-            // over can't hold one drawing's glyphs. A page that can't grow draws what fits, so this tries a few times
+            // over can't hold one frame's glyphs. A page that can't grow draws what fits, so this tries a few times
             // at most.
             atlas.clear(fresh || atlas.dimension < 2048);
             return this.draw(focused, time, blinksCursor, reducesMotion, showsCursor, marksLinks);
@@ -465,11 +465,11 @@ function makeRow(gl: WebGL2RenderingContext): Row {
     return { vertices, buffer, count: 0 };
 }
 
-function upload(gl: WebGL2RenderingContext, row: Row, drawing: Uint32Array, start: number, count: number) {
+function upload(gl: WebGL2RenderingContext, row: Row, frame: Uint32Array, start: number, count: number) {
     row.count = count;
     if (!count) return;
     gl.bindBuffer(gl.ARRAY_BUFFER, row.buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, drawing, gl.STATIC_DRAW, start, count * quadWords);
+    gl.bufferData(gl.ARRAY_BUFFER, frame, gl.STATIC_DRAW, start, count * quadWords);
 }
 
 export type Padding = [top: number, right: number, bottom: number, left: number];

@@ -1,6 +1,6 @@
 // ThrushCore's WebAssembly modules, whose exports Wasm/Sources/ThrushWasmView/Exports.swift documents. Bytes cross
 // through a module's memory: a call copies a chunk, a key, text or a theme into its input buffer, and reads a reply,
-// input for the program, a replay, a layout or a drawing from its output buffer.
+// input for the program, a replay, a layout or a frame from its output buffer.
 
 /** The exports both modules have. A handle names a terminal, and a count is bytes or 32-bit words. */
 export interface Exports {
@@ -47,7 +47,7 @@ export interface ViewExports extends Exports {
     thrush_theme(handle: number): number;
     thrush_default_theme(dark: number): number;
     thrush_selection_foreground(handle: number): number;
-    thrush_draw(
+    thrush_frame(
         handle: number,
         marksLinks: number,
         showsCursor: number,
@@ -56,7 +56,7 @@ export interface ViewExports extends Exports {
         blinksCursor: number,
         reducesMotion: number,
     ): number;
-    thrush_next_draw(handle: number, time: number): number;
+    thrush_next_frame(handle: number, time: number): number;
     thrush_restart_cursor_blink(handle: number, time: number): number;
     thrush_reset(handle: number, columns: number, rows: number, newShell: number): void;
     thrush_report(handle: number): number;

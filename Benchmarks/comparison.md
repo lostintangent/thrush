@@ -168,7 +168,7 @@ Each part below is how much a module grows by holding it. Leaving `thrush_replay
 | Replay | Core | 27,143 | 12,243 |
 | Swift runtime and allocator | Both | 8,628 | 3,671 |
 
-- **Two exports hold 24% of the view's code.** Of the 320,495 bytes in its function bodies, `thrush_write`, with the parser and dispatch inlined into it, takes 43,948 and `thrush_draw` takes 32,972. In the core's module, `thrush_replay` takes 11,583.
+- **Two exports hold 24% of the view's code.** Of the 320,495 bytes in its function bodies, `thrush_write`, with the parser and dispatch inlined into it, takes 43,948 and `thrush_frame` takes 32,972. In the core's module, `thrush_replay` takes 11,583.
 - **The standard library's Unicode tables stay out.** ThrushCore measures widths and joins combining marks with its own tables, and compares and hashes text by its bytes. In Embedded Swift, `String`'s `==` and hashing link Unicode normalization, iterating `Character`s links grapheme breaking and a scalar's `properties` link the property table. Together they would add about 50,000 bytes gzipped.
 
 ## Lines

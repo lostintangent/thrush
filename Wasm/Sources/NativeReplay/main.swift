@@ -50,13 +50,13 @@ func store(_ text: String) -> Int {
     return bytes.count
 }
 
-// The clock the view draws by advances a tenth of a second with each drawing, so blinks and held synchronized
+// The clock the view draws by advances a tenth of a second with each frame, so blinks and held synchronized
 // output change between them.
 nonisolated(unsafe) var clock = 0.0
 @discardableResult
 func draw(_ terminal: Int, focused: Bool = true) -> [UInt32] {
     clock += 0.1
-    return record(draw(handle: terminal, marksLinks: true, showsCursor: true, focused: focused, time: clock,
+    return record(frame(handle: terminal, marksLinks: true, showsCursor: true, focused: focused, time: clock,
                        blinksCursor: true, reducesMotion: false), words: true)
 }
 
@@ -77,7 +77,7 @@ for path in CommandLine.arguments.dropFirst() {
     var canvas = layout(terminal, 0, 0)
     canvas = layout(terminal, canvas[2], canvas[3])
     setTheme(terminal, dark: true)
-    var drawing = draw(terminal)
+    var frame = draw(terminal)
     for event in capture.events {
         if let size = event.resize {
             // The first layout finds the new grid's canvas, and the second lays the view out on it.
@@ -94,10 +94,10 @@ for path in CommandLine.arguments.dropFirst() {
             }
         }
         record(replay(handle: server))
-        drawing = draw(terminal)
+        frame = draw(terminal)
     }
     // Scrolls up through history to its top in steps that land between rows, then goes back to the latest.
-    let latest = Int(drawing[9])
+    let latest = Int(frame[9])
     let step = latest / 8 + 3
     var target = latest
     while target > 0 {

@@ -8,10 +8,10 @@ import { compile, input, output, start, startView } from "../src/wasm.ts";
 // Checks that ThrushCore behaves and draws the same in WebAssembly as natively. NativeReplay links both modules'
 // exports and makes the same calls this check makes on thrush.wasm, the view's module, and on the module
 // thrush/core carries in module.js, through every program capture in the reference fixtures. After every step
-// they must leave the same reply, replay, layout and drawing, byte for byte. A last capture writes numbers too large
+// they must leave the same reply, replay, layout and frame, byte for byte. A last capture writes numbers too large
 // for WebAssembly's 32-bit Int into every control sequence. Each module keeps its own terminal, and both take each
 // write and resize. The core's terminal has no view or theme, as a server's doesn't, and replays. The view's draws,
-// and its drawings end with a staged scroll up through its history. Then the view takes keys, text and a paste,
+// and its frames end with a staged scroll up through its history. Then the view takes keys, text and a paste,
 // loses focus, draws in the light theme, regains focus and resets.
 // Usage: bun test/identity.mjs <path to NativeReplay>
 
@@ -53,7 +53,7 @@ const core = start(compile(base64));
 
 let offset = 0;
 let steps = 0;
-let drawings = 0;
+let frames = 0;
 const mismatches = [];
 let at = "";
 /** NativeReplay's next record. */
@@ -90,13 +90,13 @@ const store = (text) => {
     input(thrush, bytes);
     return bytes.length;
 };
-// The clock the view draws by advances a tenth of a second with each drawing, so blinks and held synchronized
+// The clock the view draws by advances a tenth of a second with each frame, so blinks and held synchronized
 // output change between them.
 let clock = 0;
 const draw = (terminal, focused = true) => {
-    drawings += 1;
+    frames += 1;
     clock += 0.1;
-    return record(thrush.thrush_draw(terminal, 1, 1, focused ? 1 : 0, clock, 1, 0), true);
+    return record(thrush.thrush_frame(terminal, 1, 1, focused ? 1 : 0, clock, 1, 0), true);
 };
 /**
  * Keys that type no character, as `thrush_key` counts them, and the characters of chords, each with its
@@ -137,7 +137,7 @@ for (const capture of captures) {
     let canvas = layout(terminal, 0, 0);
     canvas = layout(terminal, canvas[2], canvas[3]);
     setTheme(terminal, true);
-    let drawing = draw(terminal);
+    let frame = draw(terminal);
     capture.events.forEach((event, index) => {
         at = `${capture.path} after event ${index}`;
         if (event.resize) {
@@ -158,10 +158,10 @@ for (const capture of captures) {
             }
         }
         check(core, core.thrush_replay(server), next());
-        drawing = draw(terminal);
+        frame = draw(terminal);
     });
     at = `${capture.path} scrolling its history`;
-    const latest = drawing[9];
+    const latest = frame[9];
     const step = Math.floor(latest / 8) + 3;
     for (let target = latest; target > 0;) {
         target = Math.max(0, target - step);
@@ -202,6 +202,6 @@ for (const capture of captures) {
 }
 
 if (offset !== native.stdout.length) mismatches.push("NativeReplay took more steps than the Wasm modules");
-console.log(`${steps} steps through ${captures.length} captures, ${drawings} of them drawings`);
+console.log(`${steps} steps through ${captures.length} captures, ${frames} of them frames`);
 for (const mismatch of mismatches.slice(0, 20)) console.log(`differs from native: ${mismatch}`);
 process.exit(mismatches.length === 0 ? 0 : 1);
