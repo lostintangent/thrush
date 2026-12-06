@@ -47,8 +47,8 @@ typealias PlatformView = UIView
     private weak var titlebar: NSView?
     /// Whether everything in the title bar over the canvas took the appearance the canvas last asked for.
     private var titlebarFollows: (dark: Bool, follows: Bool)?
-    /// The pending check that the title bar followed, which tests await rather than guess when it runs.
-    private(set) var titlebarCheck: Task<Void, Never>?
+    /// The pending check that the title bar followed.
+    private var titlebarCheck: Task<Void, Never>?
     /// The canvas that set each title bar's appearance, so a canvas leaving it clears only its own.
     private static let titlebarOwners = NSMapTable<NSView, CanvasView>.weakToWeakObjects()
     var titlebarAppearance: NSAppearance.Name? { window.flatMap(Self.titlebar(of:))?.appearance?.name }

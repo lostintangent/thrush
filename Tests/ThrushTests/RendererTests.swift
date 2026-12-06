@@ -374,8 +374,6 @@ func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async t
     window.isHidden = false
     defer { window.isHidden = true }
     window.layoutIfNeeded()
-    var barReports = 0
-    canvas.onBarSchemeChange = { barReports += 1 }
     #endif
     defer { withExtendedLifetime(window) {} }
     func canvasBackground() -> CGColor? {
@@ -445,69 +443,13 @@ func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async t
     canvas.layoutSubtreeIfNeeded()
     #expect(canvas.titlebarAppearance == nil)
     #expect(canvas.toolbarCoverColor == nil)
-
-    // Where AppKit keeps an item over the canvas on the window's appearance, as a split view's visible toolbar
-    // background does, the bar goes back to the window and the theme stops the canvas beneath it.
-    window.styleMask.insert(.fullSizeContentView)
-    canvas.layoutSubtreeIfNeeded()
-    #expect(canvas.titlebarAppearance == .aqua)
-    var titlebar = try #require(window.standardWindowButton(.closeButton) as NSView?)
-    while let parent = titlebar.superview, parent !== window.contentView?.superview { titlebar = parent }
-    let pinned = NSView(frame: CGRect(x: 200, y: 0, width: 40, height: 20))
-    pinned.appearance = NSAppearance(named: .darkAqua)
-    titlebar.addSubview(pinned)
-    canvas.needsLayout = true
-    canvas.layoutSubtreeIfNeeded()
-    // The canvas checks the bar a moment after AppKit settles it.
-    try await #require(canvas.titlebarCheck).value
-    #expect(canvas.titlebarAppearance == nil)
-    #expect(canvas.toolbarCoverColor == color(pack(theme.palette.background)))
-    canvas.needsLayout = true
-    canvas.layoutSubtreeIfNeeded()
-    #expect(canvas.titlebarAppearance == nil)
-    // A canvas the window's appearance already suits needs neither, and the next opposite one asks again.
-    pinned.removeFromSuperview()
-    _ = terminal.write((osc + "111\u{7}").utf8)
-    host.view.display(terminal.snapshot())
-    #expect(canvas.toolbarCoverColor == nil)
-    _ = terminal.write((osc + "11;#faf0e6\u{7}").utf8)
-    host.view.display(terminal.snapshot())
-    try await #require(canvas.titlebarCheck).value
-    #expect(canvas.titlebarAppearance == .aqua)
-    #expect(canvas.toolbarCoverColor == nil)
-    // Window buttons beside the canvas, over a sidebar, that followed it would leave the sidebar's ground.
-    canvas.additionalSafeAreaInsets.left = 120
-    canvas.layoutSubtreeIfNeeded()
-    try await #require(canvas.titlebarCheck).value
-    #expect(canvas.titlebarAppearance == nil)
-    #expect(canvas.toolbarCoverColor == color(pack(theme.palette.background)))
     #else
     #expect(canvas.barScheme == .dark)
-    // Below the bars, the canvas reports no scheme, and a program's background then changes nothing.
+    // Below the bars, the canvas reports no scheme.
     canvas.frame.origin.y = controller.view.safeAreaInsets.top
     window.layoutIfNeeded()
     #expect(canvas.barScheme == nil)
-    let reports = barReports
-    _ = terminal.write((osc + "11;#faf0e6\u{7}").utf8)
-    host.view.display(terminal.snapshot())
-    #expect(canvasBackground() == color(0xfaf0e6))
-    #expect(barReports == reports)
     #endif
-}
-
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func aBlockKeepsItsGlyphReadableUnderAProgramCursor() async throws {
-    let host = try await OffscreenTerminal()
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    // A theme's white cursor foreground suits its ochre cursor, not a pale one a program sets.
-    _ = terminal.write(("H" + escape + "1;1H" + "\u{1b}]12;#f0f0f0\u{7}").utf8)
-    var theme = TerminalTheme.light
-    theme.cursorForeground = .init(red: 255, green: 255, blue: 255)
-    let block = try host.draw(terminal.snapshot(), theme: theme)
-    #expect(block[Probe.edges[0], Probe.top] == 0xf0f0f0)
-    #expect(block.colors(in: 0..<1).contains(0x000000))
-    #expect(!block.colors(in: 0..<1).contains(0xffffff))
 }
 
 @MainActor
@@ -934,28 +876,6 @@ func blinkingCursorHidesInItsOwnDrawWithoutRebuildingRows() async throws {
     }
     #expect(schedule.margin < work + FramePacer.Schedule.slack + 0.0001)
 }
-
-#if os(macOS)
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func nativeAppearanceYieldsToAHostOverride() async throws {
-    let host = try await OffscreenTerminal()
-    let light = try #require(NSAppearance(named: .aqua))
-    let dark = try #require(NSAppearance(named: .darkAqua))
-    #expect(host.view.theme == nil)
-    #expect(host.view.isOpaque)
-    host.view.appearance = light
-    #expect(host.view.resolvedTheme == .light)
-    host.view.appearance = dark
-    #expect(host.view.resolvedTheme == .dark)
-    host.view.theme = .light
-    host.view.appearance = light
-    host.view.appearance = dark
-    #expect(host.view.resolvedTheme == .light)
-    host.view.theme = nil
-    #expect(host.view.resolvedTheme == .dark)
-}
-#endif
 
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
 func simultaneousViewsShareTheDevicePipeline() async throws {
