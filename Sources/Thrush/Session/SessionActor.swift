@@ -93,7 +93,6 @@ package actor SessionActor {
     private(set) var hasScreen = false
 
     private var queue: [SessionState.Event] = []
-    private var handling = false
     private var started: [Task<Void, Error>] = []
     private var lastWrite: Task<Void, Error>?
     private let sleepForRetry: @Sendable (Duration) async throws -> Void
@@ -218,14 +217,11 @@ package actor SessionActor {
     func handle(_ event: SessionState.Event) -> [Task<Void, Error>] {
         queue.append(event)
         // A transport can report an event while an action runs, which the state hears once it's done with this one.
-        guard !handling else { return [] }
-        handling = true
-        while !queue.isEmpty {
-            var actions: [SessionState.Action] = []
-            state.handle(queue.removeFirst()) { actions.append($0) }
-            for action in actions { perform(action) }
+        guard queue.count == 1 else { return [] }
+        while let event = queue.first {
+            state.handle(event) { perform($0) }
+            queue.removeFirst()
         }
-        handling = false
         wake()
         defer { started.removeAll() }
         return started
