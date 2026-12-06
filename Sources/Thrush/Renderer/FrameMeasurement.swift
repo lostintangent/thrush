@@ -1,19 +1,11 @@
 import Metal
 
 /// Timing from the monotonic media clock used by CAMetalDrawable.presentedTime.
-package struct FrameMeasurement: Sendable, Encodable {
+package struct FrameMeasurement: Sendable {
     package let generation: UInt64
     package internal(set) var gpuCompleted = false
-    package let cpuPreparationSeconds: Double
-    package let shaderCompileSeconds: Double?
-    package let firstFrameSeconds: Double?
-    package internal(set) var gpuSeconds: Double?
     package internal(set) var presentedTime: Double?
-    /// When the first bytes the frame draws arrived, or nil when it draws none.
-    package let receivedAt: Double?
     package let submittedAt: Double
-    package let glyphUploads: Int
-    package let rowsPrepared: Int
 }
 
 /// Fills in one frame's measurement as its GPU work ends and its drawable presents. `completed` hears as soon as the
@@ -48,9 +40,8 @@ final class FrameTiming {
         #endif
     }
 
-    /// The frame's commands finished after `gpuSeconds` of GPU work, or failed, so the frame never presents.
-    func complete(gpuSeconds: Double, succeeded: Bool) {
-        frame.gpuSeconds = gpuSeconds > 0 ? gpuSeconds : nil
+    /// The frame's commands finished, or failed, so the frame never presents.
+    func complete(succeeded: Bool) {
         frame.gpuCompleted = succeeded
         gpuKnown = true
         completed?(frame)

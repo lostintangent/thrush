@@ -885,9 +885,7 @@ func simultaneousViewsShareTheDevicePipeline() async throws {
     async let next = cache.pipeline(for: device)
     let (a, b) = try await (first, next)
     let warmed = try await cache.pipeline(for: device)
-    #expect(a.state === b.state && b.state === warmed.state)
-    #expect(a.startedAt == warmed.startedAt)
-    #expect(a.compileSeconds > 0)
+    #expect(a === b && b === warmed)
 }
 
 @MainActor

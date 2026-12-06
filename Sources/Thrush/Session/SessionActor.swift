@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 import ThrushCore
 import ThrushProtocol
 
@@ -58,8 +57,8 @@ package actor SessionActor {
     package internal(set) var terminal: Terminal
     // A native action may still be queued for the screen displayed before a replacement.
     var shellRevision: UInt64 = 0
-    /// When the first bytes that no update has carried yet arrived.
-    var pendingReceipt: CFTimeInterval?
+    /// Whether bytes arrived that no update has carried yet.
+    var pendingBytes = false
     /// The terminal applies every byte in the same turn that receives it.
     package private(set) var receivedBytes = 0
     /// Includes failed opens and retries.
@@ -254,13 +253,13 @@ package actor SessionActor {
         case .reset(let size):
             terminal.prepareForReplay(at: size)
             hasScreen = true
-            pendingReceipt = nil
+            pendingBytes = false
             emit(.ready(resumed: false))
         case .startNewShell(let size):
             shellRevision &+= 1
             terminal.startNewShell(at: size)
             hasScreen = true
-            pendingReceipt = nil
+            pendingBytes = false
             emit(.replaced)
         case .write(let replay):
             guard let bytes = binary else { return }
@@ -270,7 +269,7 @@ package actor SessionActor {
                 terminal.prepareForReplay(at: replay)
                 hasScreen = true
             }
-            if pendingReceipt == nil { pendingReceipt = CACurrentMediaTime() }
+            pendingBytes = true
             receivedBytes += bytes.count
             let reply = terminal.write(Span(viewing: bytes.bytes))
             appliedTrace?(bytes)

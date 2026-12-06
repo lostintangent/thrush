@@ -1,11 +1,10 @@
 import Synchronization
 import ThrushCore
 
-/// A snapshot with when its first undrawn bytes arrived. A newer snapshot keeps the earlier receipt, so a frame's
-/// latency counts from the first bytes it draws.
+/// A snapshot, and whether bytes from the wire changed it, as a resize answer's don't.
 struct Output: Sendable {
     let screen: Terminal.Snapshot
-    let receipt: Double?
+    let carriesBytes: Bool
 }
 
 /// The session keeps reading while the main actor presents the latest ordinary output.
@@ -18,9 +17,9 @@ final class OutputMailbox: Sendable {
     private let state = Mutex(State())
 
     /// Returns true when the view needs a wakeup. At most one wakeup can be queued.
-    func offer(_ screen: Terminal.Snapshot, receivedAt receipt: Double?) -> Bool {
+    func offer(_ screen: Terminal.Snapshot, carriesBytes: Bool) -> Bool {
         state.withLock { state in
-            state.output = Output(screen: screen, receipt: state.output?.receipt ?? receipt)
+            state.output = Output(screen: screen, carriesBytes: carriesBytes || state.output?.carriesBytes == true)
             guard !state.notified else { return false }
             state.notified = true
             return true

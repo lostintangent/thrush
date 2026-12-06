@@ -167,8 +167,8 @@ extension TerminalSession {
     struct Update: Sendable {
         let event: SessionActor.Event
         let screen: Terminal.Snapshot
-        /// When the first bytes this update includes arrived, or nil when it includes none, like a resize answer.
-        let receivedAt: TimeInterval?
+        /// Whether this update includes bytes from the wire, as a resize answer doesn't.
+        let carriesBytes: Bool
         /// The shell that input typed over this screen belongs to.
         let shellRevision: UInt64
     }
@@ -205,7 +205,7 @@ extension SessionActor {
             let wasSynchronized = synchronized
             synchronized = update.screen.synchronizedOutputID != nil
             if update.event == .output, !wasSynchronized, !synchronized {
-                if output.offer(update.screen, receivedAt: update.receivedAt) { Task { @MainActor in notify() } }
+                if output.offer(update.screen, carriesBytes: update.carriesBytes) { Task { @MainActor in notify() } }
                 continue
             }
             guard await deliver(update) else { return }
@@ -221,8 +221,8 @@ extension SessionActor {
     }
 
     private func update(_ event: Event) -> TerminalSession.Update {
-        defer { pendingReceipt = nil }
-        return .init(event: event, screen: snapshot(), receivedAt: pendingReceipt, shellRevision: shellRevision)
+        defer { pendingBytes = false }
+        return .init(event: event, screen: snapshot(), carriesBytes: pendingBytes, shellRevision: shellRevision)
     }
 
     func statusAfterError() -> TerminalSession.Update? {

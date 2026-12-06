@@ -526,14 +526,9 @@ private final class View {
             replaces = nil
             return replace(snapshot, keepingPreviousShell: replacement == .newShell)
         }
-        var shown: SynchronizedOutputGate.Output?
-        if snapshot.generation != generation {
-            generation = snapshot.generation
-            shown = gate.submit(snapshot, receivedAt: nil, at: time)
-        } else {
-            shown = gate.release(at: time)
-        }
-        if let shown { viewport.display(shown.snapshot) }
+        let shown = snapshot.generation != generation ? gate.submit(snapshot, at: time) : gate.release(at: time)
+        generation = snapshot.generation
+        if let shown { viewport.display(shown) }
     }
 
     /// Shows another terminal's content, dropping whatever the gate held.

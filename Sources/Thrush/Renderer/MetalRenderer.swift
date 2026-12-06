@@ -28,14 +28,14 @@ final class MetalRenderer {
     /// read it only within one queue.
     private static var queues: [UInt64: any MTLCommandQueue] = [:]
 
-    init(device: any MTLDevice, pipeline: ShaderPipeline) throws {
+    init(device: any MTLDevice, pipeline: any MTLRenderPipelineState) throws {
         self.device = device
         guard let queue = Self.queues[device.registryID] ?? device.makeCommandQueue() else {
             throw RendererFailure.allocation
         }
         Self.queues[device.registryID] = queue
         self.queue = queue
-        self.pipeline = pipeline.state
+        self.pipeline = pipeline
     }
 
     /// Builds every row again in the next frame, and numbers its glyphs from the start.

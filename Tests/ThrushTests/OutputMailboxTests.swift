@@ -25,27 +25,24 @@ import ThrushCore
 
     // The first Oshen Return message wakes the view. It can invalidate the view immediately.
     _ = terminal.write("\r\u{1b}[2K\u{1b}[32m~\u{1b}[0m # ".utf8)
-    #expect(mailbox.offer(terminal.snapshot(), receivedAt: 1))
+    #expect(mailbox.offer(terminal.snapshot(), carriesBytes: true))
     let first = try #require(mailbox.take(notification: true))
-    #expect(first.screen.rows.last?.text == "~ # " && first.receipt == 1)
-    view.display(first.screen, receivedAt: first.receipt)
-    #expect(view.received == 1)
+    #expect(first.screen.rows.last?.text == "~ # ")
+    view.display(first.screen)
 
     // These two reads can complete while the main actor is obtaining its drawable.
     _ = terminal.write("\u{1b}[32mclear\u{1b}[0m".utf8)
-    #expect(mailbox.offer(terminal.snapshot(), receivedAt: 1.000026))
+    #expect(mailbox.offer(terminal.snapshot(), carriesBytes: true))
     _ = terminal.write("\r\n".utf8)
-    #expect(!mailbox.offer(terminal.snapshot(), receivedAt: 1.000033))
+    #expect(!mailbox.offer(terminal.snapshot(), carriesBytes: true))
     let encode = try #require(mailbox.take())
     #expect(encode.screen.rows.map(\.text) == ["~ # clear", ""])
-    #expect(encode.receipt == 1.000026)
-    view.display(encode.screen, receivedAt: encode.receipt)
-    #expect(view.received == 1)
+    view.display(encode.screen)
     #expect(view.snapshot?.generation == encode.screen.generation)
 
     // Drawing takes the latest frame without queuing a second wakeup.
     _ = terminal.write("X".utf8)
-    #expect(!mailbox.offer(terminal.snapshot(), receivedAt: 2))
+    #expect(!mailbox.offer(terminal.snapshot(), carriesBytes: true))
     #expect(mailbox.take(notification: true)?.screen.rows.last?.text == "X")
     #expect(mailbox.take() == nil)
 }

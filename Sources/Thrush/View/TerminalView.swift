@@ -344,7 +344,7 @@ import ThrushCore
             case .connected:
                 // The shell stayed connected while this view wasn't reading, as an app transport's does while hidden.
                 if let screen = showing.screen {
-                    metalView.replaceDisplayedSnapshot(screen, receivedAt: nil)
+                    metalView.replaceDisplayedSnapshot(screen)
                     hasScreen = true
                 }
                 becomeConnected()
@@ -380,9 +380,9 @@ import ThrushCore
         }
 
         private func present(_ output: Output) {
-            metalView?.display(output.screen, receivedAt: output.receipt)
+            metalView?.display(output.screen)
             hasScreen = true
-            if output.receipt != nil { probe.observe?(.output) }
+            if output.carriesBytes { probe.observe?(.output) }
         }
 
         @discardableResult
@@ -398,7 +398,7 @@ import ThrushCore
             case .replaced:
                 shellRevision = update.shellRevision
                 metalView?.cancelPendingInput()
-                metalView?.replaceDisplayedSnapshot(screen, receivedAt: nil, keepingPreviousShell: true)
+                metalView?.replaceDisplayedSnapshot(screen, keepingPreviousShell: true)
                 hasScreen = true
                 becomeConnected()
                 probe.observe?(.ready(resumed: false))
@@ -406,12 +406,12 @@ import ThrushCore
             case .ready(resumed: true):
                 probe.observe?(.ready(resumed: true))
             case .output:
-                present(Output(screen: screen, receipt: update.receivedAt))
+                present(Output(screen: screen, carriesBytes: update.carriesBytes))
             case .replay:
-                metalView?.replaceDisplayedSnapshot(screen, receivedAt: update.receivedAt)
+                metalView?.replaceDisplayedSnapshot(screen)
                 hasScreen = true
                 if phase != .connected { becomeConnected() }
-                if update.receivedAt != nil { probe.observe?(.output) }
+                if update.carriesBytes { probe.observe?(.output) }
             case .reconnecting:
                 becomeConnecting()
             case .displaced:
@@ -451,7 +451,7 @@ import ThrushCore
         /// Replacing a screen already on display would drop captured buttons, the pointer and held synchronized output.
         private func restore(_ screen: Terminal.Snapshot?) {
             guard !hasScreen, let screen else { return }
-            metalView?.replaceDisplayedSnapshot(screen, receivedAt: nil)
+            metalView?.replaceDisplayedSnapshot(screen)
             hasScreen = true
         }
 

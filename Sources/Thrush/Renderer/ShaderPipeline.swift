@@ -1,5 +1,4 @@
 import Metal
-import QuartzCore
 
 /// Statically linked apps carry this source in the binary, including Command Line Tools builds.
 private let gridShader = #"""
@@ -77,22 +76,15 @@ fragment float4 terminalFragment(Raster in [[stage_in]], texture2d<float> atlas 
 }
 """#
 
-struct ShaderPipeline: Sendable {
-    let state: any MTLRenderPipelineState
-    let startedAt: Double
-    let compileSeconds: Double
-}
-
 /// Concurrent views share the in-progress build and the finished program for their GPU.
 actor ShaderPipelines {
     static let shared = ShaderPipelines()
-    private var tasks: [UInt64: Task<ShaderPipeline, any Error>] = [:]
+    private var tasks: [UInt64: Task<any MTLRenderPipelineState, any Error>] = [:]
 
-    func pipeline(for device: any MTLDevice) async throws -> ShaderPipeline {
+    func pipeline(for device: any MTLDevice) async throws -> any MTLRenderPipelineState {
         let id = device.registryID
         if let task = tasks[id] { return try await task.value }
         let task = Task.detached(priority: .userInitiated) {
-            let start = CACurrentMediaTime()
             let library = try await device.makeLibrary(source: gridShader, options: nil)
             let desc = MTLRenderPipelineDescriptor()
             desc.label = "Thrush cell grid"
@@ -105,8 +97,7 @@ actor ShaderPipelines {
             color.destinationRGBBlendFactor = .oneMinusSourceAlpha
             color.sourceAlphaBlendFactor = .one
             color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
-            let state = try await device.makeRenderPipelineState(descriptor: desc)
-            return ShaderPipeline(state: state, startedAt: start, compileSeconds: CACurrentMediaTime() - start)
+            return try await device.makeRenderPipelineState(descriptor: desc)
         }
         tasks[id] = task
         do { return try await task.value }
