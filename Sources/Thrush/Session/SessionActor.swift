@@ -69,6 +69,9 @@ package actor SessionActor {
 
     /// The binary message a transport heard, until the state says what to do with it.
     var binary: Data?
+    /// How many rows of history the server keeps, as its ready last said, which the terminal keeps too so a replay
+    /// brings back every row. It's nil until a server says.
+    var serverHistoryLimit: Int?
     /// Input for the program, until the state says whether to send, hold or drop it.
     private var offered: Terminal.Input?
     private var dropped = false
@@ -255,13 +258,13 @@ package actor SessionActor {
         case .discard:
             held.removeAll()
         case .reset(let size):
-            terminal.prepareForReplay(at: size)
+            terminal.prepareForReplay(at: size, historyLimit: serverHistoryLimit)
             hasScreen = true
             pendingBytes = false
             emit(.ready(resumed: false))
         case .startNewShell(let size):
             shellRevision &+= 1
-            terminal.startNewShell(at: size)
+            terminal.startNewShell(at: size, historyLimit: serverHistoryLimit)
             hasScreen = true
             pendingBytes = false
             emit(.replaced)
@@ -270,7 +273,7 @@ package actor SessionActor {
             binary = nil
             if let replay {
                 // The last screen stays visible until the complete replay can replace it.
-                terminal.prepareForReplay(at: replay)
+                terminal.prepareForReplay(at: replay, historyLimit: serverHistoryLimit)
                 hasScreen = true
             }
             pendingBytes = true

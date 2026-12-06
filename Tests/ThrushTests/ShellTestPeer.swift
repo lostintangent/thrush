@@ -8,6 +8,8 @@ import Testing
     private var sockets: [NWConnection] = []
     var automaticallySendsReady = true
     var resumeNextAttachment = false
+    /// The history limit each ready names, or nil for a ready that names none.
+    var history: Int?
     private(set) var port: UInt16?
     private(set) var opens = 0
     private(set) var closes = 0
@@ -41,7 +43,8 @@ import Testing
                 self.opens += 1
                 guard self.answers else { return self.awaitHangUp(socket) }
                 if self.automaticallySendsReady {
-                    let ready = #"{"type":"ready","resumed":\#(self.resumeNextAttachment)}"#
+                    let history = self.history.map { #","history":\#($0)"# } ?? ""
+                    let ready = #"{"type":"ready","resumed":\#(self.resumeNextAttachment)\#(history)}"#
                     self.send(ready, opcode: .text, to: socket)
                 }
                 self.receive(socket)

@@ -69,6 +69,31 @@ import ThrushCore
     #expect(session.title == "Finished" && session.status == .closed)
 }
 
+/// A session keeps as many rows of history as its server says it keeps, for live output and for a replay.
+@MainActor @Test func aSessionKeepsTheHistoryItsServerKeeps() async throws {
+    let peer = try ShellTestPeer()
+    defer { peer.stop() }
+    let url = try await endpoint(of: peer)
+    let sockets = URLSession(configuration: .ephemeral)
+    defer { sockets.invalidateAndCancel() }
+    let rows = String(repeating: "row\r\n", count: 1_500)
+    peer.history = 2_000
+    let session = await SessionActor(size: .init(columns: 10, rows: 2)) { _ in sockets.webSocketTask(with: url) }
+    #expect(try await session.nextEvent() == .ready(resumed: false))
+    try peer.send(rows, opcode: .binary)
+    #expect(try await session.nextEvent() == .output)
+    #expect(await session.snapshot().history.count == 1_499)
+
+    peer.history = 5
+    peer.resumeNextAttachment = true
+    await session.hide()
+    await session.show()
+    #expect(try await session.nextEvent() == .ready(resumed: true))
+    try peer.send(rows, opcode: .binary)
+    #expect(try await session.nextEvent() == .replay)
+    #expect(await session.snapshot().history.count == 5)
+}
+
 @MainActor @Test func releasingSessionInterruptsQuietWebSocketReadAndPreservesTheShell() async throws {
     let peer = try ShellTestPeer()
     defer { peer.stop() }

@@ -10,14 +10,16 @@ Open a WebSocket at the URL the app gives, with `id=ID&cols=C&rows=R` added to i
 
 | Sender | Message | Receiver action |
 | --- | --- | --- |
-| Server | `{"type":"ready","resumed":false}` | The server started a fresh shell. On a first attachment, start with a blank terminal at the requested size. On reattach, keep the previous shell's normal screen in history, discard held input and adopt the new shell. |
-| Server | `{"type":"ready","resumed":true}` | The **next binary message** is the replay. Apply it to a fresh terminal at the negotiated size, then apply subsequent output. An empty screen still gets a replay message. |
+| Server | `{"type":"ready","resumed":false,"history":1000}` | The server started a fresh shell. On a first attachment, start with a blank terminal at the requested size. On reattach, keep the previous shell's normal screen in history, discard held input and adopt the new shell. |
+| Server | `{"type":"ready","resumed":true,"history":1000}` | The **next binary message** is the replay. Apply it to a fresh terminal at the negotiated size, then apply subsequent output. An empty screen still gets a replay message. |
 | Server | Binary | Feed bytes to the terminal. A UTF-8 character or VT sequence can span messages. |
 | Client | Binary | Write to the PTY in order. This includes typed input, paste and replies to terminal queries. |
 | Client | `{"type":"resize","cols":80,"rows":24}` | Resize the PTY and its retained terminal to the same grid so the program can redraw, then answer. |
 | Server | `{"type":"resize","cols":80,"rows":24}` | The answer. Resize the terminal to the grid, between the output before it and the output after it. |
 | Client | `{"type":"exit"}` | End the shell and its PTY, then close the socket (1000) without sending `exit`. A later attachment with this ID gets a fresh shell. |
 | Server | `{"type":"exit"}` | The shell ended on its own. Keep the final screen, mark the session closed, then accept the normal WebSocket close (1000). Send all final binary bytes before exit. |
+
+`history` is how many rows of history the server's terminal keeps for the shell, from 0 to 10,000. A native `TerminalSession` keeps as many, so a replay brings back every row the server kept. The browser's keeps 1,000, and a client keeps its own limit when a server leaves `history` out.
 
 A client passes over a control whose type it doesn't know, so a server can add one without breaking older clients.
 
@@ -61,7 +63,7 @@ The default shell is `/bin/zsh`. It starts in a new working directory with a pri
 swift run ThrushServer --port 0 --shell /bin/bash --data-dir ./shell-run --limit 4 --secret 0B4E5C2A
 ```
 
-`TerminalHost` clamps grids to 2–2,048 columns and 1–2,048 rows and accepts IDs up to 128 UTF-8 bytes. It keeps up to 16 shells unless its `limit` says otherwise. A new ID at that limit ends the detached shell that has gone longest without a socket or output, or closes the new socket with 4001 when every shell has one. Each incoming input message is bounded to 1 MiB. A serialized replay can be up to 64 MiB. Thrush raises each socket's `maximumMessageSize` to that limit unless the app's task already allows more. A replay exceeding the transfer limit ends the attachment with WebSocket code 1009.
+`TerminalHost` clamps grids to 2–2,048 columns and 1–2,048 rows and accepts IDs up to 128 UTF-8 bytes. It keeps up to 16 shells unless its `limit` says otherwise. A new ID at that limit ends the detached shell that has gone longest without a socket or output, or closes the new socket with 4001 when every shell has one. Each shell keeps 1,000 rows of history unless its `historyLimit` says otherwise, up to 10,000. Each incoming input message is bounded to 1 MiB. A serialized replay can be up to 64 MiB. Thrush raises each socket's `maximumMessageSize` to that limit unless the app's task already allows more. A replay exceeding the transfer limit ends the attachment with WebSocket code 1009.
 
 A JavaScript server can serve the protocol with `TerminalHost` from the `thrush` package. It runs the same state machine with the same limit, close codes, clamps and replay limit, and ends a detached shell after its idle timeout. It closes a request with an empty ID or without a grid with 1008, and the app's WebSocket server bounds IDs and message sizes. [Keep terminals on a JavaScript server](../README.md#keep-terminals-on-a-javascript-server)
 

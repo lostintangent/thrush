@@ -7,7 +7,7 @@
 import { Terminal } from "./core.ts";
 import { host as base64 } from "./module.js";
 import { control, EventQueue } from "./protocol.ts";
-import { compile, start } from "./wasm.ts";
+import { compile, defaultHistoryLimit, start } from "./wasm.ts";
 
 type Size = { columns: number; rows: number };
 
@@ -244,7 +244,7 @@ export class TerminalHost {
                 this.#send(x, bytes!);
                 break;
             case 6: // ready
-                this.#send(x, `{"type":"ready","resumed":${y === 1}}`);
+                this.#send(x, `{"type":"ready","resumed":${y === 1},"history":${defaultHistoryLimit}}`);
                 break;
             case 7: {
                 // replay

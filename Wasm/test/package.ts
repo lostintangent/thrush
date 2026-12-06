@@ -69,7 +69,7 @@ fails(() => next.write("text" as unknown as Uint8Array), TypeError, "Writing a s
 // A host starts a shell for a socket, sends its output, and catches a socket that comes back up with a replay.
 const decode = (data: string | Uint8Array | undefined) =>
     typeof data === "string" ? data : new TextDecoder().decode(data);
-const ready = (resumed: boolean) => `{"type":"ready","resumed":${resumed}}`;
+const ready = (resumed: boolean) => `{"type":"ready","resumed":${resumed},"history":1000}`;
 const settle = (milliseconds = 0) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 const socket = () => ({
     sent: [] as (string | Uint8Array)[],

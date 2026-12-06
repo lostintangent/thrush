@@ -75,7 +75,7 @@ TerminalView(session)
 
 ### Connect over WebSocket
 
-The session opens a WebSocket at `url` each time it attaches, and your server speaks the [Thrush terminal protocol](docs/protocol.md). Give each shell a stable ID, such as a UUID the app saves, so a reconnect or a relaunch comes back to the same shell. Pass your own `urlSession:` for the server's cookies, headers, proxy or certificate trust. [The sample's window](examples/swiftui/Sources/Sample/ShellWindow.swift)
+The session opens a WebSocket at `url` each time it attaches, and your server speaks the [Thrush terminal protocol](docs/protocol.md). Give each shell a stable ID, such as a UUID the app saves, so a reconnect or a relaunch comes back to the same shell. Pass your own `urlSession:` for the server's cookies, headers, proxy or certificate trust. The session keeps as many rows of history as the server says it keeps, or 1,000 when it doesn't say. [The sample's window](examples/swiftui/Sources/Sample/ShellWindow.swift)
 
 ### Bring your own transport
 
@@ -228,6 +228,7 @@ A Mac app can run its own shells with `TerminalHost`, so they outlive its window
 - Each shell is the user's login shell with the host process's environment. It starts in their home folder, or in the folder a session's URL names as `directory`.
 - The host opens only a socket whose URL carries its `secret`, so other users and web pages can't reach the shells.
 - A shell lives until it ends. A client that comes back resumes it, and one that falls behind catches up with a replay.
+- Each shell keeps 1,000 rows of history, or up to 10,000 with the `historyLimit` you pass, and its sessions keep as many.
 - Past 16 shells, or the `limit` you pass, a new one ends the detached shell idle longest. When every shell has a client, the host turns a new client away.
 
 The host starts each shell by launching the app's own executable again, so ask it first thing in `main` whether this process is one of those. Then run the host in a process of its own, such as a launch agent, so its shells outlive the app.

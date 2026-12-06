@@ -11,6 +11,7 @@ final class WebSocketTransport: SessionActor.Transport {
     private struct ServerControl: Decodable {
         let type: String
         let resumed: Bool?
+        let history: Int?
         let cols: Int?
         let rows: Int?
     }
@@ -115,6 +116,10 @@ final class WebSocketTransport: SessionActor.Transport {
             switch control.type {
             case "ready":
                 guard let resumed = control.resumed else { break }
+                if let history = control.history {
+                    session.serverHistoryLimit = min(max(history, Terminal.historyLimits.lowerBound),
+                                                     Terminal.historyLimits.upperBound)
+                }
                 return .ready(attachment: attachment, resumed: resumed)
             case "resize":
                 guard let columns = control.cols, let rows = control.rows, columns > 0, rows > 0 else { break }

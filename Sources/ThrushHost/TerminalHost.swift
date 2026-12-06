@@ -16,9 +16,9 @@ private final class Shell {
     let pty: PseudoTerminal
     var terminal: Terminal
 
-    init(_ pty: PseudoTerminal, size: Terminal.Size) {
+    init(_ pty: PseudoTerminal, size: Terminal.Size, historyLimit: Int) {
         self.pty = pty
-        terminal = Terminal(size: size)
+        terminal = Terminal(size: size, historyLimit: historyLimit)
     }
 }
 
@@ -83,6 +83,7 @@ public final class TerminalHost: @unchecked Sendable {
     private let name: String
     private let directory: URL
     private let environment: [String: String]
+    private let historyLimit: Int
     private var failure: NWError?
     private var stopped = false
     /// Decides what happens to every shell and socket, and names each socket by the attachment number it gets here.
@@ -115,8 +116,9 @@ public final class TerminalHost: @unchecked Sendable {
     ///
     /// A client attaches with `secret` as the `secret` item of its URL's query. Make it long and random, such as a
     /// UUID, and give it only to the app's own clients. The host keeps up to `limit` shells, so make that more than
-    /// the shells the app keeps open at once.
-    public convenience init(port: UInt16, secret: String, limit: Int = 16) throws {
+    /// the shells the app keeps open at once. It keeps up to `historyLimit` rows of each shell's history, from 0 to
+    /// 10,000, and a client's session keeps as many.
+    public convenience init(port: UInt16, secret: String, limit: Int = 16, historyLimit: Int = 1_000) throws {
         precondition(!secret.isEmpty, "A terminal host needs a secret.")
         let files = FileManager.default
         var shell = getpwuid(getuid()).map { String(cString: $0.pointee.pw_shell) } ?? ""
@@ -126,15 +128,17 @@ public final class TerminalHost: @unchecked Sendable {
         environment["TERM"] = "xterm-256color"
         environment["COLORTERM"] = "truecolor"
         if environment["LANG"] == nil { environment["LANG"] = Self.language }
-        try self.init(port: port, secret: secret, limit: limit, shell: shell, login: true,
+        try self.init(port: port, secret: secret, limit: limit, historyLimit: historyLimit, shell: shell, login: true,
                       directory: files.homeDirectoryForCurrentUser, environment: environment)
     }
 
     /// Creates a host that starts `shell` in `directory` with exactly `environment`. A nil `secret` lets any local
     /// socket attach.
-    package init(port: UInt16, secret: String?, limit: Int, shell: String, login: Bool, directory: URL,
-                 environment: [String: String]) throws {
+    package init(port: UInt16, secret: String?, limit: Int, historyLimit: Int = 1_000, shell: String, login: Bool,
+                 directory: URL, environment: [String: String]) throws {
         precondition(limit > 0, "A terminal host keeps at least one shell.")
+        precondition(Terminal.historyLimits.contains(historyLimit), "History keeps from 0 to 10,000 rows")
+        self.historyLimit = historyLimit
         state = Host(idleTimeout: nil, limit: limit)
         self.shell = shell
         let file = URL(filePath: shell).lastPathComponent
@@ -299,7 +303,7 @@ public final class TerminalHost: @unchecked Sendable {
             do {
                 let pty = try PseudoTerminal(shell: shell, name: name, directory: folder(request?.directory),
                                              environment: environment, size: size, queue: queue, cleanup: cleanup)
-                let shell = Shell(pty, size: size)
+                let shell = Shell(pty, size: size, historyLimit: historyLimit)
                 shells[id] = shell
                 pty.onOutput = { [weak self, weak shell] bytes in
                     guard let self, let shell, shells[id] === shell else { return }
@@ -333,7 +337,7 @@ public final class TerminalHost: @unchecked Sendable {
         case .ready(let a, let resumed):
             guard let connection = connections[a] else { return }
             if !resumed, let key = connection.key, shells[key] == nil { return close(a, .protocolCode(.internalServerError)) }
-            connection.send(.text, Data(#"{"type":"ready","resumed":\#(resumed)}"#.utf8))
+            connection.send(.text, Data(#"{"type":"ready","resumed":\#(resumed),"history":\#(historyLimit)}"#.utf8))
         case .replay(let a, let id):
             guard let connection = connections[a], let shell = shells[id] else { return }
             let replay = Data(shell.terminal.replay())
