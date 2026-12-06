@@ -190,6 +190,14 @@ extension Terminal.Style {
         return parameters
     }
 
+    /// DECRPSS answers DECRQSS for SGR, which programs ask to learn which underline styles the terminal
+    /// keeps, with the SGR that restores the pen. It answers 0 for every other setting.
+    // Out of line, so building the answer stays out of `write`, where the DCS dispatch inlines.
+    @inline(never)
+    func statusString(_ payload: [UInt8]) -> String {
+        payload.elementsEqual("m".utf8) ? "\u{1b}P1$r\(renditionParameters(from: nil))m\u{1b}\\" : "\u{1b}P0$r\u{1b}\\"
+    }
+
     /// Whether this style turns off a rendition `previous` has. Returning a color or the underline to
     /// its default turns it off, while changing it to another replaces it.
     private func turnsOff(_ previous: Self) -> Bool {

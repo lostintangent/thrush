@@ -255,69 +255,6 @@ enum ControlFunction: Equatable {
 }
 
 extension Terminal {
-    /// Replies use the protocol identity expected by programs querying the terminal.
-    enum Reply {
-        /// DA1 identifies a VT100 with the Advanced Video Option.
-        static let primaryDeviceAttributes = "\u{1b}[?1;2c"
-        /// DA2 reports terminal type 0 (VT100), firmware version 276 and ROM cartridge 0.
-        static let secondaryDeviceAttributes = "\u{1b}[>0;276;0c"
-
-        /// CPR reports the cursor's row and column using the protocol's one-based coordinates.
-        static func cursorPosition(row: Int, column: Int) -> String {
-            "\u{1b}[\(row + 1);\(column + 1)R"
-        }
-
-        /// DECXCPR answers DECDSR 6 with the same coordinates as CPR.
-        static func privateCursorPosition(row: Int, column: Int) -> String {
-            "\u{1b}[?\(row + 1);\(column + 1)R"
-        }
-
-        /// The kitty keyboard protocol answers its query with the flags in effect.
-        static func keyboardFlags(_ flags: KeyboardFlags) -> String {
-            "\u{1b}[?\(flags.rawValue)u"
-        }
-
-        /// DSR 5 reports that the terminal is working.
-        static let operatingStatus = "\u{1b}[0n"
-
-        /// DSR 997 answers DECDSR 996 and reports each change while mode 2031 is set.
-        static func appearance(_ appearance: Appearance) -> String {
-            "\u{1b}[?997;\(appearance.rawValue)n"
-        }
-
-        /// DECRPM answers DECRQM with the mode number and its state.
-        static func modeReport(_ mode: Int, _ state: ModeState, isPrivate: Bool) -> String {
-            "\u{1b}[\(isPrivate ? "?" : "")\(mode);\(state.rawValue)$y"
-        }
-
-        /// DECRPSS answers DECRQSS for SGR, which programs ask to learn which underline styles the terminal
-        /// keeps, with the SGR that restores the pen. It answers 0 for every other setting.
-        // Out of line, so building the answer stays out of `write`, where the DCS dispatch inlines.
-        @inline(never)
-        static func statusString(_ payload: String, pen: Style) -> String {
-            payload.utf8.elementsEqual("m".utf8) ? "\u{1b}P1$r\(pen.renditionParameters(from: nil))m\u{1b}\\" : "\u{1b}P0$r\u{1b}\\"
-        }
-
-        /// XTGETTCAP names capabilities in hex, separated by semicolons. The terminal answers only Ms, which
-        /// tells a program it can copy with OSC 52, and leaves every other name unanswered, so no reply echoes
-        /// a name the terminal doesn't know.
-        static func capabilities(_ payload: [UInt8]) -> [UInt8] {
-            var answer: [UInt8] = []
-            for name in Fields(payload[...]) where isMs(name) {
-                // Ms is `ESC ] 52 ; %p1%s ; %p2%s BEL`, which takes the selections and then the text.
-                answer += "\u{1b}P1+r".utf8
-                answer += name
-                answer += "=1B5D35323B25703125733B257032257307\u{1b}\\".utf8
-            }
-            return answer
-        }
-
-        /// Whether a capability name is Ms, `4d73` in hex, whose letter can arrive in either case.
-        private static func isMs(_ name: Field) -> Bool {
-            name.elementsEqual("4d73".utf8) { byte, hex in byte == hex || hex >= UInt8(ascii: "a") && byte | 0x20 == hex }
-        }
-    }
-
     /// The states DECRPM can report for a mode.
     enum ModeState: Int {
         case unrecognized = 0, set, reset, permanentlySet, permanentlyReset

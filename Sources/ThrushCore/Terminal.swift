@@ -51,6 +51,9 @@ public struct Terminal: Sendable {
     package enum Appearance: Int, Sendable {
         case dark = 1
         case light = 2
+
+        /// DSR 997 answers DECDSR 996 and reports each change while mode 2031 is set.
+        var report: String { "\u{1b}[?997;\(rawValue)n" }
     }
 
     /// The current dimensions of the visible grid in character cells.
@@ -415,10 +418,12 @@ public struct Terminal: Sendable {
             screen.erase(screen.column..<(screen.column + parameter(0, default: 1)), inRow: screen.row,
                          style: pen.eraseStyle)
         case .primaryDeviceAttributes:
-            if parameter(0) == 0 { reply.append(contentsOf: Reply.primaryDeviceAttributes.utf8) }
+            // DA1 identifies a VT100 with the Advanced Video Option.
+            if parameter(0) == 0 { reply += "\u{1b}[?1;2c".utf8 }
             return
         case .secondaryDeviceAttributes:
-            if parameter(0) == 0 { reply.append(contentsOf: Reply.secondaryDeviceAttributes.utf8) }
+            // DA2 reports terminal type 0 (VT100), firmware version 276 and ROM cartridge 0.
+            if parameter(0) == 0 { reply += "\u{1b}[>0;276;0c".utf8 }
             return
         case .setMode:
             setModes(enabled: true, in: chunk)
@@ -436,28 +441,29 @@ public struct Terminal: Sendable {
             // Write gives SGR to the pen.
             return
         case .deviceStatusReport:
-            // DSR 5 asks whether the terminal is working, and DSR 6 asks for the cursor position.
+            // DSR 5 asks whether the terminal is working, and DSR 6 asks for the cursor position, which CPR
+            // counts from 1.
             switch parameter(0) {
-            case 5: reply.append(contentsOf: Reply.operatingStatus.utf8)
-            case 6: reply.append(contentsOf: Reply.cursorPosition(row: screen.row - originTop, column: screen.column).utf8)
+            case 5: reply += "\u{1b}[0n".utf8
+            case 6: reply += "\u{1b}[\(screen.row - originTop + 1);\(screen.column + 1)R".utf8
             default: break
             }
             return
         case .privateDeviceStatusReport:
-            // DECDSR 6 asks for the cursor position, and 996 asks whether the theme is dark or light.
+            // DECDSR 6 asks for the cursor position, which DECXCPR reports as CPR does, and 996 asks whether
+            // the theme is dark or light.
             switch parameter(0) {
-            case 6: reply.append(contentsOf: Reply.privateCursorPosition(row: screen.row - originTop, column: screen.column).utf8)
-            case 996: if let appearance { reply.append(contentsOf: Reply.appearance(appearance).utf8) }
+            case 6: reply += "\u{1b}[?\(screen.row - originTop + 1);\(screen.column + 1)R".utf8
+            case 996: if let appearance { reply += appearance.report.utf8 }
             default: break
             }
             return
-        case .requestMode:
+        case .requestMode, .requestPrivateMode:
+            // DECRPM answers DECRQM with the mode number and its state.
             let mode = parameter(0)
-            reply.append(contentsOf: Reply.modeReport(mode, modeState(mode), isPrivate: false).utf8)
-            return
-        case .requestPrivateMode:
-            let mode = parameter(0)
-            reply.append(contentsOf: Reply.modeReport(mode, privateModeState(mode), isPrivate: true).utf8)
+            let isPrivate = function == .requestPrivateMode
+            let state = isPrivate ? privateModeState(mode) : modeState(mode)
+            reply += "\u{1b}[\(isPrivate ? "?" : "")\(mode);\(state.rawValue)$y".utf8
             return
         case .cursorStyle: setCursorStyle(parameter(0))
         case .softReset: softReset()
@@ -506,10 +512,8 @@ public struct Terminal: Sendable {
     /// Reads the parser's payload, and only replies.
     private mutating func perform(_ function: ControlFunction.DCS, reply: inout [UInt8]) {
         switch function {
-        case .requestStatusString:
-            reply += Reply.statusString(parser.payload.text, pen: pen).utf8
-        case .requestCapabilities:
-            reply += Reply.capabilities(parser.payload.bytes)
+        case .requestStatusString: reply += pen.statusString(parser.payload.bytes).utf8
+        case .requestCapabilities: Self.reportCapabilities(parser.payload.bytes, reply: &reply)
         }
     }
 
@@ -659,7 +663,7 @@ public struct Terminal: Sendable {
     /// and set change them.
     private mutating func performKeyboard(_ function: ControlFunction.CSI, in chunk: Span<UInt8>, reply: inout [UInt8]) {
         switch function {
-        case .queryKeyboardFlags: reply.append(contentsOf: Reply.keyboardFlags(screen.keyboard.top.intersection(.applied)).utf8)
+        case .queryKeyboardFlags: reply += "\u{1b}[?\(screen.keyboard.top.intersection(.applied).rawValue)u".utf8
         case .pushKeyboardFlags: screen.keyboard.push(KeyboardFlags(parameter: parser.parameters.value(0, in: chunk)))
         case .popKeyboardFlags: screen.keyboard.pop(parser.parameters.value(0, in: chunk, default: 1))
         default:

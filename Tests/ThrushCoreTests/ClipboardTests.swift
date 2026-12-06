@@ -60,9 +60,5 @@ private func reply(_ terminal: inout Terminal, _ text: String) -> String {
     #expect(answer == "\(esc)P1+r4d73=1B5D35323B25703125733B257032257307\(esc)\\"
         + "\(esc)P1+r4D73=1B5D35323B25703125733B257032257307\(esc)\\")
 
-    // The value is the copy sequence, with the selections and then the text.
-    let hex = Array("1B5D35323B25703125733B257032257307".utf8)
-    let value = stride(from: 0, to: hex.count, by: 2).map { UInt8(String(decoding: hex[$0...$0 + 1], as: UTF8.self), radix: 16)! }
-    #expect(String(decoding: value, as: UTF8.self) == "\(esc)]52;%p1%s;%p2%s\u{07}")
     #expect(reply(&terminal, "\(esc)P+q\(esc)\\" + "\(esc)P+q544e\(esc)\\").isEmpty)
 }

@@ -103,7 +103,7 @@ extension Terminal {
             return [0x1b, 0x5b, focused ? UInt8(ascii: "I") : UInt8(ascii: "O")]
         case .appearance(let appearance):
             guard modes.reportAppearance else { return [] }
-            return Array(Reply.appearance(appearance).utf8)
+            return Array(appearance.report.utf8)
         }
     }
 

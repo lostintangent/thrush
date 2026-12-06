@@ -164,7 +164,7 @@ Each technique sits behind one name in one place, and none is spelled in `write`
 | SGR applies its operands as it reads them, in order | `Style.applySGR`, one reader kept out of line | sgr +41%, codex +21.5%, vim +17%, sgr +8% if inlined |
 | Each family's functions are performed by their own small function | `perform`'s family switch | scroll +10.3%, region +6.1%, ascii +5.1% |
 | C0's `perform` stays small enough to inline into `write`, with tabs and backspace kept out of line | `Terminal.tab` and `Terminal.backspace` | scroll +8.9%, region +3.4%, ascii +2% in cycles if tabs inline, scroll +1.4% if backspace does |
-| DCS's `perform` also inlines into `write`, with its DECRQSS answer built out of line | `Terminal.Reply.statusString` | sgr +2.9% to +4.7% in cycles if inlined |
+| DCS's `perform` also inlines into `write`, with its DECRQSS answer built out of line | `Style.statusString` | sgr +2.9% to +4.7% in cycles if inlined |
 | Every cut through a wide glyph is checked inline, with the repair kept out of line | `Row.clearWideGlyph` | sgr, vim and shell +3% to +4% in cycles if the check goes out of line with it |
 | Hot helpers are always inlined | `TextScanner`, `Parser`, `Parameters` and `GraphicsRendition` | wide +39.5%, cursor +29%, sgr +20.8%, codex +10.9% |
 

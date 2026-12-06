@@ -3,6 +3,18 @@
 // program it can.
 
 extension Terminal {
+    /// XTGETTCAP names capabilities in hex, separated by semicolons. The terminal answers only Ms, `4d73`
+    /// with its letter in either case, and leaves every other name unanswered, so no reply echoes a name
+    /// the terminal doesn't know.
+    static func reportCapabilities(_ payload: [UInt8], reply: inout [UInt8]) {
+        for name in Fields(payload[...]) where name.elementsEqual("4d73".utf8) || name.elementsEqual("4D73".utf8) {
+            // Ms is `ESC ] 52 ; %p1%s ; %p2%s BEL`, which takes the selections and then the text.
+            reply += "\u{1b}P1+r".utf8
+            reply += name
+            reply += "=1B5D35323B25703125733B257032257307\u{1b}\\".utf8
+        }
+    }
+
     /// The text an OSC 52 payload copies, or nil when it copies nothing.
     ///
     /// The payload is `Pc ; Pd`. Pc names selections, and Apple platforms have one pasteboard, so every
