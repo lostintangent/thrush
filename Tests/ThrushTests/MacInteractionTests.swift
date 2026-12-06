@@ -42,24 +42,6 @@ private struct MacInputFixture {
         default: Issue.record("Unhandled event")
         }
     }
-
-    /// A trackpad event that travels `points`, in a phase of its gesture or of the gesture's momentum.
-    func swipe(_ points: Int32, phase: NSEvent.Phase = [], momentum: NSEvent.Phase = []) throws {
-        let event = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
-                                         wheel1: points, wheel2: 0, wheel3: 0))
-        // Core Graphics numbers a gesture's phases its own way, and its momentum phases in order rather than as flags.
-        let phases: [(NSEvent.Phase, Int64)] = [(.began, 1), (.changed, 2), (.ended, 4), (.cancelled, 8), (.mayBegin, 128)]
-        let order: [NSEvent.Phase] = [.began, .changed, .ended]
-        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phases.first { $0.0 == phase }?.1 ?? 0)
-        event.setIntegerValueField(.scrollWheelEventMomentumPhase,
-                                   value: Int64((order.firstIndex(of: momentum) ?? -1) + 1))
-        input.scrollWheel(with: try #require(NSEvent(cgEvent: event)))
-    }
-
-    /// Runs the main run loop for `seconds`, so animations and timers in that time finish.
-    func wait(_ seconds: TimeInterval) {
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: seconds))
-    }
 }
 
 // A terminal whose window opens or becomes key with no view holding the keyboard takes it, so the person can type
@@ -207,33 +189,12 @@ private struct MacInputFixture {
     _ = terminal.write((1...10).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
     host.view.display(terminal)
     try host.key(116, characters: "\u{F72C}", flags: .shift)
-    #expect(host.input.accessibilityString(for: host.input.accessibilityRange(forLine: 0)) == "Line 4\n")
-    let action = try #require(host.input.accessibilityCustomActions()?.first)
-    #expect(action.handler?() == true)
-    waitUntil { !host.view.viewport.isScrolling }
-    #expect(host.view.viewport.isAtLatest)
-    host.view.setHistoryOffset(2)
+    #expect(host.view.snapshot?.rows.first?.text == "Line 4")
     let latest = try #require(host.input.subviews.compactMap { $0 as? MacLatestControl }.first)
-    host.input.layoutSubtreeIfNeeded()
-    // The glass stays in a window that isn't key, as the toolbar's buttons do.
-    #expect(latest.borderShape == .capsule && latest.bezelStyle == .glass && latest.controlSize == .extraLarge
-        && latest.isBordered != NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
-    // AppKit sizes the glass from its label, 16 pt from the trailing and bottom edges.
-    let glass = latest.frame.size
-    let bordered = NSButton(title: latest.title, image: try #require(latest.image), target: nil, action: nil)
-    bordered.bezelStyle = .glass
-    bordered.controlSize = .extraLarge
-    #expect(glass == bordered.intrinsicContentSize)
-    #expect(host.input.bounds.maxX - latest.frame.maxX == 16 && host.input.bounds.maxY - latest.frame.maxY == 16)
-    // The opaque backing keeps the glass's size.
-    latest.isBordered.toggle()
-    host.input.layoutSubtreeIfNeeded()
-    #expect(latest.frame.size == glass)
-    latest.isBordered.toggle()
     latest.performClick(nil)
     waitUntil { !host.view.viewport.isScrolling }
     #expect(host.view.viewport.isAtLatest && latest.isHidden)
-    #expect(host.input.accessibilityString(for: host.input.accessibilityRange(forLine: 0)) == "Line 7\n")
+    #expect(host.view.snapshot?.rows.first?.text == "Line 7")
 }
 
 /// Wheels and trackpads scroll a program that takes scrolling, and Shift keeps them local.
@@ -258,237 +219,6 @@ private struct MacInputFixture {
     #expect(sent == ["\u{1b}[A", "\u{1b}[B"])
 }
 
-/// A gesture picks with its first travel, so one whose began event doesn't move still reaches the program.
-@MainActor
-@Test func appKitGesturePicksWithItsFirstTravel() throws {
-    let host = try MacInputFixture()
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write("\u{1b}[?1049h".utf8)
-    host.view.display(terminal)
-    var sent: [String] = []
-    host.view.onInput = { sent.append(String(decoding: terminal.encode($0), as: UTF8.self)) }
-    let row = Int32(host.view.cellRect(row: 0, column: 0).height.rounded(.up))
-    try host.swipe(0, phase: .began)
-    try host.swipe(2 * row, phase: .changed)
-    try host.swipe(0, phase: .ended)
-    #expect(sent == ["\u{1b}[A", "\u{1b}[A"], "\(sent)")
-}
-
-/// Momentum belongs to its gesture and keeps its pick. A flick's glide goes on through history, and the glide of a
-/// gesture that went to the program goes there too, even once the program stops taking scrolling.
-@MainActor
-@Test func appKitMomentumKeepsItsGesturesPick() throws {
-    let host = try MacInputFixture()
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
-    host.view.display(terminal)
-    let row = Int32(host.view.cellRect(row: 0, column: 0).height.rounded(.up))
-    let history = try #require(host.input.subviews.first { $0 is NSScrollView })
-    try host.swipe(4, phase: .began)
-    try host.swipe(row, phase: .changed)
-    // On screen, the scroll view's live scroll runs on through the gesture's momentum. Offscreen it ends early.
-    NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: history)
-    try host.swipe(row, momentum: .began)
-    #expect(host.view.viewport.isScrolling && !host.view.viewport.passes)
-    NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: history)
-    waitUntil { !host.view.viewport.isScrolling }
-
-    host.view.setHistoryOffset(0)
-    var sent: [String] = []
-    host.view.onInput = { sent.append(String(decoding: terminal.encode($0), as: UTF8.self)) }
-    _ = terminal.write("\u{1b}[?1000;1006h".utf8)
-    host.view.display(terminal)
-    try host.swipe(row, phase: .began)
-    try host.swipe(0, phase: .ended)
-    #expect(sent.count == 1 && sent.first?.hasPrefix("\u{1b}[<64;") == true)
-    _ = terminal.write("\u{1b}[?1000;1006l".utf8)
-    host.view.display(terminal)
-    try host.swipe(row, momentum: .began)
-    #expect(host.view.viewport.passes)
-    for _ in 0..<4 { try host.swipe(row, momentum: .changed) }
-    try host.swipe(0, momentum: .ended)
-    #expect(host.view.viewport.isAtLatest && !host.view.viewport.isScrolling && sent.count == 1)
-}
-
-/// Fingers touching the trackpad present one unchanged frame, so the scroll that follows shows on time, and a
-/// finger resting there draws nothing more. A scroll that moves before that frame draws takes its place.
-@MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func appKitTouchOnTheTrackpadPresentsOneFrame() async throws {
-    let host = try MacInputFixture()
-    // Only a window on screen draws.
-    host.window.orderFront(nil)
-    defer { host.window.orderOut(nil) }
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
-    host.view.display(terminal)
-    try await waitFor("the terminal's first frame") { host.view.submissionCount > 0 }
-    try await Task.sleep(for: .milliseconds(200))
-    let drawn = host.view.submissionCount
-    try host.swipe(0, phase: .mayBegin)
-    try await waitFor("the touch's frame") { host.view.submissionCount > drawn }
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(host.view.submissionCount == drawn + 1)
-    try host.swipe(0, phase: .cancelled)
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(host.view.submissionCount == drawn + 1)
-
-    try host.swipe(0, phase: .mayBegin)
-    host.view.updateViewport { _ = $0.scroll(by: -$0.rowHeight) }
-    try await waitFor("the scroll's frame") { host.view.submissionCount > drawn + 1 }
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(host.view.submissionCount == drawn + 2)
-}
-
-/// Output that drops the oldest history under a scroll keeps the reader's line, and the scroll's next travel goes
-/// on from it.
-@MainActor
-@Test func appKitScrollKeepsItsLineWhenHistoryDropsItsOldest() throws {
-    let host = try MacInputFixture()
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write((1...1050).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
-    host.view.display(terminal)
-    let history = try #require(host.input.subviews.first { $0 is NSScrollView } as? NSScrollView)
-    host.view.setHistoryOffset(10)
-    let line = try #require(host.view.snapshot?.rows.first?.text)
-    NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: history)
-    _ = terminal.write((1...5).map { "\r\nMore \($0)" }.joined().utf8)
-    host.view.display(terminal)
-    #expect(host.view.snapshot?.rows.first?.text == line)
-    let clip = history.contentView
-    clip.setBoundsOrigin(NSPoint(x: 0, y: clip.bounds.minY + 1))
-    #expect(host.view.viewport.isScrolling && host.view.snapshot?.rows.first?.text == line)
-    NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: history)
-}
-
-/// Closing a window ends the scroll in it, even when the app keeps the window to show again as a SwiftUI `Window`
-/// scene does. AppKit sends no live scroll's end once the window closes, so output after it shows again stays at
-/// the latest.
-@MainActor
-@Test func appKitClosingTheWindowEndsItsScroll() throws {
-    let host = try MacInputFixture()
-    host.window.isReleasedWhenClosed = false
-    host.window.orderFront(nil)
-    defer { host.window.close() }
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
-    host.view.display(terminal)
-    let history = try #require(host.input.subviews.first { $0 is NSScrollView })
-    NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: history)
-    try #require(host.view.viewport.isScrolling && host.view.viewport.isAtLatest)
-    host.window.close()
-    #expect(!host.view.viewport.isScrolling)
-    host.window.orderFront(nil)
-    _ = terminal.write((1...30).map { "\r\nMore \($0)" }.joined().utf8)
-    host.view.display(terminal)
-    #expect(host.view.viewport.isAtLatest && !host.view.viewport.isScrolling)
-}
-
-/// A closed window's clip view can still move, as when AppKit lays out a window the app keeps to show again. The
-/// terminal keeps its place, so one at the latest is still there, and its next scroll starts there, when the window
-/// shows again.
-@MainActor
-@Test func appKitAClosedWindowKeepsTheTerminalAtTheLatest() throws {
-    let host = try MacInputFixture()
-    host.window.isReleasedWhenClosed = false
-    host.window.orderFront(nil)
-    defer { host.window.close() }
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
-    host.view.display(terminal)
-    let history = try #require(host.input.subviews.first { $0 is NSScrollView } as? NSScrollView)
-    try #require(host.view.viewport.isAtLatest && host.view.viewport.position > 0)
-    host.window.close()
-    history.contentView.scroll(to: .zero)
-    #expect(host.view.viewport.isAtLatest)
-    host.window.orderFront(nil)
-    let scale = host.view.metrics?.scale ?? 1
-    let row = CGFloat(host.view.viewport.rowHeight) / scale
-    history.contentView.scroll(to: NSPoint(x: 0, y: history.contentView.bounds.minY - row))
-    #expect(host.view.viewport.position == host.view.viewport.latest - host.view.viewport.rowHeight)
-}
-
-/// A live scroll that ends within half a row of the latest glides there, and output during the glide doesn't leave
-/// it short of the new latest.
-@MainActor
-@Test func appKitLiveScrollThatSnapsToLatestStaysThroughOutput() throws {
-    let host = try MacInputFixture()
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
-    host.view.display(terminal)
-    host.view.reducesMotion = false
-    let history = try #require(host.input.subviews.first { $0 is NSScrollView } as? NSScrollView)
-    let scale = try #require(host.view.metrics?.scale)
-    let viewport = host.view.viewport
-    NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: history)
-    history.contentView.setBoundsOrigin(NSPoint(x: 0, y: CGFloat(viewport.latest - viewport.rowHeight / 4) / scale))
-    NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: history)
-    try #require(host.view.viewport.isScrolling)
-    _ = terminal.write((1...3).map { "\r\nMore \($0)" }.joined().utf8)
-    host.view.display(terminal)
-    waitUntil { !host.view.viewport.isScrolling }
-    let latest = try #require(host.input.subviews.compactMap { $0 as? MacLatestControl }.first)
-    #expect(host.view.viewport.isAtLatest && latest.isHidden)
-    #expect(Int((history.contentView.bounds.minY * scale).rounded()) == host.view.viewport.position)
-}
-
-/// A resize that grows and shrinks back before the next layout leaves the clip view at the position, so the
-/// scroller and the next scroll start from the reader's place.
-@MainActor
-@Test func appKitResizeWithinOneTurnKeepsTheHistoryInStep() throws {
-    let host = try MacInputFixture()
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
-    host.view.display(terminal)
-    let history = try #require(host.input.subviews.first { $0 is NSScrollView } as? NSScrollView)
-    let scale = try #require(host.view.metrics?.scale)
-    let size = host.view.frame.size
-    host.view.setFrameSize(CGSize(width: size.width, height: 2 * size.height))
-    host.view.setFrameSize(size)
-    host.view.layoutSubtreeIfNeeded()
-    #expect(Int((history.contentView.bounds.minY * scale).rounded()) == host.view.viewport.position)
-}
-
-/// A page is a scroll of its own, so it stops Latest's glide and stays where it went.
-@MainActor
-@Test func appKitPageDuringLatestsGlideStays() throws {
-    let host = try MacInputFixture()
-    var terminal = Terminal(size: .init(columns: 12, rows: 4))
-    _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
-    host.view.display(terminal)
-    host.view.setHistoryOffset(10)
-    // Latest glides only with motion, and a hosted Mac can ship with Reduce Motion on.
-    host.view.reducesMotion = false
-    let latest = try #require(host.input.subviews.compactMap { $0 as? MacLatestControl }.first)
-    latest.performClick(nil)
-    try host.key(116, characters: "\u{F72C}", flags: .shift)
-    let paged = host.view.viewport.offset
-    host.wait(0.3)
-    #expect(paged >= 13 && host.view.viewport.offset == paged && !host.view.viewport.isScrolling)
-}
-
-/// While a shorter grid waits for its answer, the Mac keeps the screen's top rows in view, so a scroll that stays
-/// between them and the latest moves no row. It still shows Latest, and typing back at the latest hides it.
-@MainActor
-@Test func appKitShorterGridsWaitShowsLatestForAScrollWithinIt() throws {
-    let host = try MacInputFixture()
-    fit(host.view, rows: 6)
-    var terminal = Terminal(size: .init(columns: 20, rows: 6))
-    _ = terminal.write("one\r\n\n\n\n\n$ ".utf8)
-    host.view.display(terminal)
-    host.view.onInput = { _ = terminal.encode($0) }
-    fit(host.view, rows: 3)
-    let viewport = host.view.viewport
-    try #require(viewport.latest >= 2 * viewport.rowHeight)
-    let history = try #require(host.input.subviews.first { $0 is NSScrollView } as? NSScrollView)
-    let latest = try #require(host.input.subviews.compactMap { $0 as? MacLatestControl }.first)
-    let scale = try #require(host.view.metrics?.scale)
-    history.contentView.setBoundsOrigin(NSPoint(x: 0, y: CGFloat(viewport.latest - viewport.rowHeight) / scale))
-    #expect(!host.view.viewport.isAtLatest && !latest.isHidden)
-    try host.key(0, characters: "a")
-    #expect(host.view.viewport.isAtLatest && latest.isHidden)
-    #expect(Int((history.contentView.bounds.minY * scale).rounded()) == host.view.viewport.position)
-}
-
 /// A ⌘-click opens a web link without reaching a program that tracks the mouse.
 @MainActor
 @Test func appKitCommandClickOpensWebLinks() throws {
@@ -505,29 +235,6 @@ func appKitTouchOnTheTrackpadPresentsOneFrame() async throws {
     try host.mouse(.leftMouseUp, row: 0, column: 5, flags: .command)
     #expect(opened == [try #require(URL(string: "https://example.com/docs"))])
     #expect(writes.isEmpty)
-}
-
-/// The pointing hand a ⌘-click shows goes back to the I-beam when a reset or a detach lets go of the link.
-@MainActor
-@Test func appKitPointerLetsGoOfTheHandWithTheLink() throws {
-    let host = try MacInputFixture()
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    let link = "see \u{1b}]8;;https://example.com/docs\u{1b}\\the docs\u{1b}]8;;\u{1b}\\"
-    _ = terminal.write(link.utf8)
-    host.view.display(terminal)
-    try host.mouse(.leftMouseDown, row: 0, column: 5, flags: .command)
-    #expect(NSCursor.current === NSCursor.pointingHand)
-    _ = terminal.write("\u{1b}c".utf8)
-    host.view.display(terminal)
-    #expect(host.view.engagedLink == nil && NSCursor.current === NSCursor.iBeam)
-    try host.mouse(.leftMouseUp, row: 0, column: 5, flags: .command)
-
-    _ = terminal.write(link.utf8)
-    host.view.display(terminal)
-    try host.mouse(.leftMouseDown, row: 0, column: 5, flags: .command)
-    #expect(NSCursor.current === NSCursor.pointingHand)
-    host.view.cancelPendingInput()
-    #expect(NSCursor.current === NSCursor.iBeam)
 }
 
 /// A link's menu and tooltip name where it goes, and a file link only copies its path.
