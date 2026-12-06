@@ -113,6 +113,21 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     #expect(drawing(current: row4[0]).rowsBuilt == 2)
 }
 
+@Test func theCursorTakesTheSelectionsInkOnlyWhenItsOwnRowIsSelected() {
+    var terminal = Terminal(size: .init(columns: 4, rows: 2))
+    _ = terminal.write((escape + "6 qa\r\nb").utf8)
+    let canvas = metrics.canvas(for: terminal.size)
+    var builder = RowBuilder()
+    // A row of history sits above the snapshot's rows, so the bar cursor is on the content's row 2.
+    func cursorPaint(selecting row: Int) -> UInt32? {
+        builder.draw(terminal.snapshot(), width: canvas.width, height: canvas.height, metrics: metrics, theme: .dark,
+                     firstRow: 1, selection: Selection(anchorRow: row, anchorColumn: 0, headRow: row, headColumn: 3))
+            .cursor?.quads.first?.paint
+    }
+    #expect(cursorPaint(selecting: 2) == Paint.selectionForeground)
+    #expect(cursorPaint(selecting: 1) == Paint.cursor)
+}
+
 @Test func rowsWithTheSameCellsAndMarksShareOneId() {
     var builder = RowBuilder()
     let drawing = draw(&builder, Terminal(size: .init(columns: 4, rows: 3)),

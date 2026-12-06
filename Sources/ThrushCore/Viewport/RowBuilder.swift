@@ -273,7 +273,7 @@ package struct RowBuilder {
             let right = metrics.x(min(count, span.upperBound))
             let thickness = max(1, Float((2 * metrics.scale).rounded()))
             let height = Float(metrics.rowHeightPixels)
-            let selected = selection?.columns(in: snapshot.cursorRow, width: count)?.overlaps(span) == true
+            let selected = selection?.columns(in: firstRow + snapshot.cursorRow, width: count)?.overlaps(span) == true
             let paint = selected ? Paint.selectionForeground : Paint.cursor
             switch snapshot.cursorShape {
             case .block where !focused:
