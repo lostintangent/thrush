@@ -36,22 +36,21 @@ export function css(font: Font, scale: number, bold = false, italic = false): st
  */
 export function measure(font: Font): number[] {
     // Chrome and Safari round a font's ascent at the sizes text draws at, so the font is measured large. Safari's
-    // text metrics don't bound a glyph's ink, so `│` is drawn there too, and the coverage summed across one row is
-    // its stroke's width. Smoothing thickens no text that large, so that's the plain coverage Core Text measures on
-    // the Mac.
+    // text metrics don't bound a glyph's ink, so `│` is drawn there too, on a canvas a pixel tall through its stroke,
+    // and the coverage summed across that row is the stroke's width. Smoothing thickens no text that large, so that's
+    // the plain coverage Core Text measures on the Mac.
     const context = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!,
         large = 64;
     context.font = css(font, large);
     const digit = context.measureText("0");
-    const width = Math.ceil(digit.width),
-        baseline = font.size * large * 2;
-    [context.canvas.width, context.canvas.height] = [width, baseline * 2];
+    const width = Math.ceil(digit.width);
+    context.canvas.width = width;
     context.font = css(font, large);
     const xHeight = context.measureText("x").actualBoundingBoxAscent / large;
     const ascender = context.measureText("l").actualBoundingBoxAscent / large;
-    context.fillText("│", 0, baseline);
+    context.fillText("│", 0, large);
     let coverage = 0;
-    const row = context.getImageData(0, baseline - large, width, 1).data;
+    const row = context.getImageData(0, 0, width, 1).data;
     for (let index = 3; index < row.length; index += 4) coverage += row[index]! / 255;
     const ascent = digit.fontBoundingBoxAscent / large,
         descent = digit.fontBoundingBoxDescent / large,
