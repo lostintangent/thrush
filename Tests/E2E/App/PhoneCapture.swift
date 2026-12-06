@@ -86,9 +86,6 @@ enum PhoneCapture {
     #if os(iOS)
     static func observe(_ host: E2EHost, view: TerminalMetalView, in root: UIView) -> (() -> Void)? {
         guard CommandLine.arguments.contains("--capture-state") else { return nil }
-        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
-            Task { @MainActor in PhoneCapture.writeRunningAnimations() }
-        }, animationsNotification as CFString, nil, .deliverImmediately)
         let destination = URL.documentsDirectory.appending(path: "capture-state.json")
         let layout: () -> (state: State, drawing: Drawing?)? = { [weak host, weak view, weak root] in
             guard let host, let view, let root, let scene = root.window?.windowScene, !root.bounds.isEmpty else { return nil }
@@ -158,75 +155,6 @@ enum PhoneCapture {
 
     private static func showsLatest(in view: UIView) -> Bool {
         view.accessibilityIdentifier == "terminal.latest" ? !view.isHidden : view.subviews.contains { showsLatest(in: $0) }
-    }
-
-    /// XCTest waits up to a minute before each action for the animations UIKit started to stop. When the harness sees
-    /// it waiting far longer than any animation the app runs, it posts this Darwin notification, and the app writes
-    /// every animation still running in its windows to running-animations.json, so the one XCTest waits on is named.
-    static let animationsNotification = "app.thrush.e2e.animations"
-
-    struct RunningAnimation: Encodable {
-        /// The classes of the views from the window down to the layer's own view.
-        let views: String
-        let layer, key, animation: String
-        let keyPath: String?
-        /// The animation's delegate, and whether it's UIKit's animation state, whose starts and stops XCTest counts.
-        let delegate: String?
-        let uikit: Bool
-        /// The layer's bounds in its window, and whether it or a layer above it is hidden.
-        let frame: CGRect
-        let hidden: Bool
-        /// Seconds since the animation began, and how long one pass lasts.
-        let age, duration: Double
-        let repeatCount: Float
-        /// The animation's speed times its layer's. A layer whose speed is 0 holds its animations still.
-        let speed: Float
-    }
-
-    static func writeRunningAnimations() {
-        let now = CACurrentMediaTime()
-        let uikit: AnyClass? = NSClassFromString("UIViewAnimationState")
-        var windows: [String] = [], animations: [RunningAnimation] = []
-        func visit(_ layer: CALayer, in window: UIWindow, views: [String], hidden: Bool) {
-            let views = views + ((layer.delegate as? UIView).map { ["\(type(of: $0))"] } ?? [])
-            let hidden = hidden || layer.isHidden
-            for key in layer.animationKeys() ?? [] {
-                guard let animation = layer.animation(forKey: key) else { continue }
-                animations.append(RunningAnimation(
-                    views: views.joined(separator: " > "), layer: "\(type(of: layer))", key: key,
-                    animation: "\(type(of: animation))", keyPath: (animation as? CAPropertyAnimation)?.keyPath,
-                    delegate: animation.delegate.map { "\(type(of: $0))" },
-                    uikit: uikit.map { (animation.delegate as? NSObject)?.isKind(of: $0) == true } ?? false,
-                    frame: layer.convert(layer.bounds, to: window.layer), hidden: hidden,
-                    age: now - layer.convertTime(animation.beginTime, to: nil), duration: animation.duration,
-                    repeatCount: animation.repeatCount, speed: animation.speed * layer.speed))
-            }
-            for sublayer in layer.sublayers ?? [] { visit(sublayer, in: window, views: views, hidden: hidden) }
-        }
-        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-            for window in scene.windows {
-                windows.append("\(type(of: window))\(window.isHidden ? " (hidden)" : "")")
-                visit(window.layer, in: window, views: [], hidden: false)
-            }
-        }
-        struct Report: Encodable {
-            let time: Double
-            let windows: [String]
-            let animations: [RunningAnimation]
-        }
-        let encoder = JSONEncoder()
-        // An animation that repeats forever has an infinite repeat count, which JSON has no number for.
-        encoder.nonConformingFloatEncodingStrategy = .convertToString(positiveInfinity: "inf", negativeInfinity: "-inf",
-                                                                      nan: "nan")
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        do {
-            let report = Report(time: Date.now.timeIntervalSince1970, windows: windows,
-                                animations: animations.sorted { $0.age > $1.age })
-            try encoder.encode(report).write(to: URL.documentsDirectory.appending(path: "running-animations.json"),
-                                             options: .atomic)
-        } catch {
-            FileHandle.standardError.write(Data("Could not record running animations: \(error)\n".utf8))
-        }
     }
 
     /// The simulated Duo's resizable scene doesn't turn with the device, so a UI test turns it by posting this

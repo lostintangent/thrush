@@ -18,7 +18,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import harness
-from iphone import interactions, simulator
+from iphone import simulator
 
 PNG = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + struct.pack(">II", 400, 800)
 
@@ -259,72 +259,6 @@ class Spindump(Run):
         self.assertEqual((self.out / "testDarkLinks-spindump.txt").read_text(), "dump")
         self.assertEqual((self.out / "testDarkLinks-spindump-2.txt").read_text(), "second dump")
         self.assertEqual((self.out / "testDarkLinks-failure.mp4").read_text(), "video")
-
-
-class StuckAnimation(Run):
-    """XCTest's log as it waited a minute for the app to idle after a tap on the file link in run 47098624338."""
-    TAP = "Tap Application 'app.thrush.e2e'[0.00, 0.00] -> (23.5, 53.0)"
-    STALL = [f"    t =    20.60s {TAP}", "    t =    20.60s     Wait for app.thrush.e2e to idle",
-             "    t =    21.06s     Synthesize event", "    t =    21.62s     Wait for app.thrush.e2e to idle"]
-    GAVE_UP = "    t =    81.90s App animations complete notification not received, will attempt to continue."
-
-    def watch(self, *lines, quiet):
-        """Writes the log, then polls a watch over it until it has been quiet for `quiet` seconds."""
-        self.log = self.out / "ui-gestures.log"
-        self.log.write_text("".join(line + "\n" for line in lines))
-        self.now, self.asked = 0.0, []
-
-        def running_animations(path):
-            self.asked.append(path)
-            path.write_text(json.dumps({"animations": [
-                {"views": "UIWindow > Thrush", "layer": "CAMetalLayer", "key": "glow", "keyPath": "opacity",
-                 "delegate": None, "uikit": False, "age": 300.0},
-                {"views": "UIWindow > _UIContextMenuView", "layer": "CALayer", "key": "opacity", "keyPath": "opacity",
-                 "delegate": "UIViewAnimationState", "uikit": True, "age": 41.2}]}))
-            return True
-        self.stuck = interactions.StuckWaits(mock.Mock(running_animations=running_animations), self.log, self.out,
-                                             clock=lambda: self.now)
-        for self.now in range(int(quiet) + 1):
-            self.stuck()
-
-    def logs(self, *lines):
-        with self.log.open("a") as log:
-            log.write("".join(line + "\n" for line in lines))
-        self.stuck()
-
-    def named(self):
-        return json.loads(harness.checks.read_text()).get("stuckAnimations", []) if harness.checks.is_file() else []
-
-    def test_a_wait_xctest_gives_up_on_names_its_action_and_the_longest_animations(self):
-        self.watch(*self.STALL, quiet=interactions.STUCK_WAIT - 1)
-        self.assertEqual(self.asked, [])
-        self.watch(*self.STALL, quiet=interactions.STUCK_WAIT + 30)
-        self.assertEqual(len(self.asked), 1)
-        self.logs(self.GAVE_UP, "    t =    81.91s Waiting 5.0s for Any (First Match) to exist")
-        named, = self.named()
-        self.assertIn(self.TAP, named)
-        self.assertIn("UIKit's longest running animations were _UIContextMenuView opacity for 41 s;", named)
-        self.assertIn(self.asked[0].name, named)
-
-    def test_a_wait_on_an_animation_outside_the_windows_names_what_was_on_screen(self):
-        self.watch(*self.STALL, quiet=interactions.STUCK_WAIT)
-        dump = self.asked[0]
-        report = json.loads(dump.read_text())
-        dump.write_text(json.dumps(dict(report, animations=report["animations"][:1])))
-        self.logs(self.GAVE_UP)
-        named, = self.named()
-        self.assertIn("no animation UIKit started was in the app's windows, and the longest running others were "
-                      "Thrush opacity for 300 s;", named)
-
-    def test_a_wait_that_ends_on_its_own_keeps_the_answer_and_names_nothing(self):
-        self.watch(*self.STALL, quiet=interactions.STUCK_WAIT)
-        self.logs("    t =    45.00s Waiting 5.0s for Any (First Match) to exist")
-        self.assertTrue(self.asked[0].is_file())
-        self.assertEqual(self.named(), [])
-
-    def test_a_quiet_log_waiting_on_anything_else_asks_nothing(self):
-        self.watch("    t =    50.37s Wait for com.apple.mobilesafari to become Running Foreground", quiet=120)
-        self.assertEqual(self.asked, [])
 
 
 if __name__ == "__main__":

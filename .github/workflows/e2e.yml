@@ -118,18 +118,13 @@ jobs:
         if: always() && matrix.phone
         timeout-minutes: 5
         run: xcrun simctl shutdown all
-      - name: Name the simulator's retries and stuck animations
+      - name: Name the simulator's retries
         if: always()
         run: |
           retries=$(cat .build/e2e/results/*/checks.json 2>/dev/null | jq -r '.retries[]?')
           if [[ -n "$retries" ]]; then
             { echo "### Retries after the simulator failed"; sed 's/^/- /' <<< "$retries"; } >> "$GITHUB_STEP_SUMMARY"
             while read -r retry; do echo "::warning title=Simulator retry::$retry"; done <<< "$retries"
-          fi
-          stuck=$(cat .build/e2e/results/*/checks.json 2>/dev/null | jq -r '.stuckAnimations[]?')
-          if [[ -n "$stuck" ]]; then
-            { echo "### Waits XCTest gave up on while the app's animations ran"; sed 's/^/- /' <<< "$stuck"; } >> "$GITHUB_STEP_SUMMARY"
-            while read -r wait; do echo "::warning title=Stuck animation::$wait"; done <<< "$stuck"
           fi
           first=$(cat .build/e2e/results/*/checks.json 2>/dev/null | jq -r '.firstAttempt // empty
             | ([.firstFailure // empty] + [.failures // {} | to_entries[] | "\(.key): \(.value | split("\n")[0])"])[]')

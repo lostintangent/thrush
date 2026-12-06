@@ -156,20 +156,10 @@ def capture(pid, path):
 FAILURE = re.compile(r"^.*(?::\d+: error: |recorded an issue|Fatal error: ).*$", re.M)
 
 
-def run_logged(args, log, timeout, observe=None):
+def run_logged(args, log, timeout):
     with log.open("w") as output, subprocess.Popen(args, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT) as result:
-        deadline = time.monotonic() + timeout
         try:
-            while result.poll() is None:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise subprocess.TimeoutExpired(args, timeout)
-                if observe:
-                    observe()
-                try:
-                    result.wait(timeout=min(remaining, 0.25) if observe else remaining)
-                except subprocess.TimeoutExpired:
-                    pass
+            result.wait(timeout=timeout)
         finally:
             if result.poll() is None:
                 result.send_signal(signal.SIGINT)
