@@ -1,0 +1,219 @@
+# Thrush for Mac design
+
+**Thrush for Mac is one sheet of glass with one row of controls on it.** The terminal's canvas is the window, lit faintly by whatever is behind it, and it runs edge to edge under a single strip of Liquid Glass that holds the window buttons, the tabs and New Tab. There's no title bar, no second row and no status bar. [The spec](README.md) says what the app does, and this document says how it looks and moves.
+
+![A terminal tab in Dark and Light. One strip of glass holds the window buttons, four tabs and New Tab over a canvas that takes a soft wash of color from the desktop behind it.](window.png)
+
+Every image here is a capture of a native prototype on macOS 27.2, drawing the system's own materials, glass and window, with a mock grid in the library's metrics. The desktop behind each window is a stand-in wallpaper. The same prototype plays every motion below, and its numbers were settled by stepping recordings of it frame by frame.
+
+Four rules shape the rest.
+
+- **The canvas is the window.** Content fills every pixel, and the only chrome is glass that floats on it.
+- **Every part is the system's.** The material, the glass, the window buttons, SF Symbols, the accent color, focus rings, menus and springs are AppKit's and SwiftUI's own, so the app changes when macOS does.
+- **Color is quiet and means something.** A tab's tint names its project, and a mark says something happened. The amber stays the cursor's.
+- **Motion follows the hand.** Things start where they were asked for and end where they land, at the pointer's rate, and any motion can be interrupted by the next.
+
+## Glass
+
+The canvas is three layers. At the back is the system's under-window material, `NSVisualEffectView` with `.underWindowBackground`, blending behind the window and always active. Over it the theme's background draws at 70% opacity. The grid draws on top, fully opaque: text, a cell's own background, the selection, find's matches and the cursor. A default background a program sets with OSC 11 is opaque too, since the program chose its inks against that color. A web page is opaque and its colors are its own.
+
+[Glass in Thrush](../design/glass.md) keeps the library's grid opaque because a window showing through at 92% made text hard to read. The material is why this glass reads where that didn't. Both halves below sit over the same window of 13 pt text in the opposite appearance, which is the worst thing a desktop puts behind a terminal.
+
+![The same listing drawn twice over a window of text, in Dark and in Light. On the left, with the background at 92% and no material, the text behind shows through between the terminal's own lines. On the right, at 70% over the system material, the canvas is one even color.](glass.png)
+
+Plain transparency passes every edge behind the window, at the same size as the terminal's own glyphs. The material does two things to what's behind it before the tint is applied. It blurs it until no edge is left: across that page of text the material varies by 4 levels out of 255 in Dark and by none in Light. And it squeezes it into a narrow band, so a white window comes through as `#4E4E4E` in Dark and a black one as `#C6C4C4` in Light.
+
+That band bounds the canvas, so the worst case can be measured. These are captures of the canvas over full-screen fields of white, black, gray and the six saturated primaries, converted to sRGB.
+
+| | Dark | Light |
+| --- | --- | --- |
+| Opaque background | `#131D27` | `#FBFDFE` |
+| Canvas over a white window | `#242C33` | `#F2F3F4` |
+| Canvas over a black window | `#181E26` | `#EBECEC` |
+| Canvas over saturated colors | `#132D25` to `#271E33` | `#E9F3EB` to `#F3ECF5` |
+| Worst case for contrast | white window | black window |
+| Default text, opaque and worst case | 14.03:1 and 11.66:1 | 12.54:1 and 10.81:1 |
+| Lowest ink, opaque and worst case | bright black, 5.66:1 and 4.70:1 | bright black, 5.29:1 and 4.56:1 |
+| Cursor on the worst canvas | 6.61:1 | 4.86:1 |
+
+**Every ink keeps at least 4.5:1 over anything a desktop can put behind the window.** In Dark the library's theme does that unchanged. In Light the two white inks sit at 4.5:1 on the opaque background, with no room to give, so the app's glass theme deepens them: white from `#6D767C` to `#626B71` and bright white from `#757575` to `#696969`, for 4.60:1 and 4.64:1 in the worst case. Below 65% Dark's bright black falls under 4.5:1, so 70% is the most glass the palette affords with a margin.
+
+A split that doesn't take keys draws its background at 86%, as [focus](#focus) describes.
+
+**Reduce Transparency** and **Increase Contrast** draw the opaque theme, and the strip's glass becomes the theme's opaque backing with its outline, the treatment [Glass in Thrush](../design/glass.md) gives Latest.
+
+![The same window in Dark and Light with Reduce Transparency. The canvas is the theme's opaque background and the strip is an opaque capsule with an outline.](reduce-transparency.png)
+
+The material stays active in a window that isn't key, so a build you're watching beside a browser keeps its look. The strip dims with the system's toolbar glass and the cursor draws hollow, which is how an inactive window reads. The window server draws the material, so the app still draws no frames while nothing changes.
+
+## The strip
+
+The big call is where tabs live, and the design puts them in a glass strip in the toolbar row rather than in native window tabs.
+
+![The same window with macOS's native window tabs. A title bar carries the window buttons and a title, and a second row under it holds four equal tabs with titles only.](native-tabs.png)
+
+Native window tabs are free, and they're wrong for this app in three ways the capture shows.
+
+- **They cost a row.** The title bar and the tab bar are two rows, and the title is shown twice. The strip is one row, and the selected tab is the title.
+- **A tab can say only its title.** The spec asks each tab for a kind, a tint, a progress ring and an activity mark. `NSWindowTab` has a title and one accessory view.
+- **Each tab is a window.** The spec's motion needs tabs that grow, slide and shrink under the app's control, and a strip that holds still under the pointer. The system animates its tab bar its own way.
+
+What native tabs give for free the app builds: dragging a tab out into a window and into another window's strip, Merge All Windows and Move Tab to New Window in the Window menu, and ⌃Tab, ⌃⇧Tab, ⇧⌘[ and ⇧⌘]. The system's tab overview has no equivalent in version one. The window's title, for Mission Control and the Window menu, is its selected tab's.
+
+![The strip in Dark and Light with every state: two pinned tabs, the selected tab, a tab with a progress ring, a hovered tab with its close button, a tab with an activity dot, a bell, a failed command and a shell that ended, then New Tab and a local address button.](strip.png)
+
+From the leading edge, the strip holds the window buttons, one glass capsule with every tab, and New Tab. Its trailing end belongs to the selected tab, and holds a page's controls, a local address a terminal offers, or the location field. The row between is empty and drags the window, and a double click there zooms it, as on any title bar. The strip is the window's real toolbar: the tabs are one toolbar item, which the system gives its own 36 pt glass capsule, and New Tab and the trailing items are standard ones.
+
+| Part | Size |
+| --- | --- |
+| The row | 52 pt tall, the unified toolbar's height |
+| The tabs' capsule | 36 pt tall, regular glass, 92 pt from the window's leading edge, 8 pt from New Tab |
+| The first tab | 96 pt from the window's leading edge, where the system puts a toolbar's first item |
+| A tab | 28 pt tall, 4 pt inside the capsule, 2 pt apart, a 16 pt icon and a 13 pt title |
+| A tab's width | 160 pt, selected or not, and 34 pt when pinned |
+| New Tab | a 36 pt glass circle with `plus` |
+| The trailing end | the row's last 128 pt, which the tabs' capsule and New Tab never enter |
+
+**A tab never changes size because of selection.** Every tab is one width, so selecting moves only the selection, and the tab under the pointer stays under it. While the tabs fit they're 160 pt wide. Past that they all narrow together and share the row equally, down to 72 pt, and then the capsule scrolls under a fade at each end and keeps the selected tab in view. A title that doesn't fit fades out at its end.
+
+**The selected tab** has a brighter fill inside the glass, as the selected segment of a segmented control does, washed with the tab's tint. That fill is the selection. In Light it has a hairline edge and a soft shadow, so it reads over a white page too. Its title is the primary label color at medium weight, and the others are secondary at regular weight.
+
+**Icons.** A terminal's icon is a chevron in its tint, and a page's is its favicon, or `globe` until it has one. A tab's title is the spec's: the program's title, or the running program and its folder. Resting the pointer shows the full title and folder or address.
+
+**Tint.** A tab takes one of six hues, the theme's blue, magenta, green, cyan, red and yellow, so the chrome always belongs to the terminal's palette and follows a theme change. The hue comes from the tab's project, which is the nearest folder above it with a `.git`, hashed, so a project keeps its color across tabs, windows and launches. Tabs in the home folder have no tint, and a page takes the tint of the tab that opened it. Tab Color in a tab's menu sets one by hand or clears it. The tint colors only the icon, the selection's wash at 16% in Dark and 10% in Light, and the handle of a focused split.
+
+**Marks** take the icon's place, and the icon returns when the tab is selected and seen. A tab shows the first of these that applies.
+
+| Mark | When | Looks like |
+| --- | --- | --- |
+| Close | The pointer is over the tab | `xmark` in a 16 pt circle, where the icon was |
+| Progress | The program reports progress with OSC 9;4 | A 12 pt ring in the tint, filling clockwise. An error turns it red, and indeterminate progress turns it. |
+| Failed | A command ended with an error in a tab you weren't looking at | `exclamationmark.circle.fill` in the theme's red |
+| Bell | The program rang the bell in a tab you weren't looking at | `bell.fill` in the theme's yellow, which swings twice as it arrives |
+| Activity | Output arrived in a tab you weren't looking at | A 6 pt dot in the tint at the icon's corner |
+| Ended | The tab's shell ended | The icon and title drop to the tertiary label color |
+
+**Pinned tabs** sit first, as icons 34 pt wide, with a hairline between them and the rest. They keep their marks and have no close button.
+
+**A local address.** When a terminal in the selected tab prints an address on this Mac, such as a dev server's `http://localhost:5173/`, the strip's trailing end offers it as a glass button with `globe` and the host and port. A click opens it in a tab beside the terminal and an Option-click opens it in a split. The button leaves once the page is open or the server stops answering, and it shows the globe alone when the row is short of room.
+
+**A tab's menu** has New Tab After, Split Right, Split Down, Pin Tab, Tab Color, Move Tab to New Window, Close Tab and Close Other Tabs.
+
+## Tabs in motion
+
+Three springs carry every tab motion, given as SwiftUI's duration and bounce.
+
+| Spring | Duration | Bounce | Carries |
+| --- | --- | --- | --- |
+| Slide | 0.35 s | 0.15 | Tabs making room, closing a gap and settling after a drop |
+| Glide | 0.25 s | 0.10 | The selection moving between tabs, and a drop's wash moving between edges |
+| Lift | 0.20 s | 0.30 | A tab or split leaving its place under the pointer |
+
+Springs keep their velocity when a new motion interrupts them, so closing three tabs quickly or dropping a tab mid-slide never restarts or snaps anything. With Reduce Motion nothing travels: every change below becomes a 0.15 s cross-fade in place, and a dragged tab still follows the pointer.
+
+| Moment | What moves | Reduce Motion |
+| --- | --- | --- |
+| **New Tab** with ⌘T or the button | The tab grows from no width at the end of the capsule, so it comes out of New Tab, which slides along ahead of it, and the selection travels to it. Slide. Its icon and title fade in over 0.2 s as it grows. When the row is full, every tab narrows to make room in the same motion. The canvas changes at once, with no fade, because a new shell must feel instant. The new tab shows no close button until the pointer moves, so a double click on New Tab can't close it. | The tab fades in at full width |
+| **A tab from a link** or a local address | The same, growing from the trailing edge of the tab that opened it | The tab fades in beside it |
+| **Select** | The selection glides to the tab and its wash turns to that tab's tint on the way. Glide. Nothing else in the strip moves. The canvas changes in the same frame as the click. | The selection cross-fades |
+| **Close** | The tab's icon and title fade in 0.1 s as its width closes to nothing and its neighbors close the gap. Slide. If it was selected, the tab that takes its place is. A click on a close button doesn't select its tab first. | The tab fades out and the rest move at once |
+| **Close several** | While the pointer stays in the strip, the capsule keeps its width and every tab keeps its own, even tabs the row had narrowed. The next tab slides under the pointer with its close button where the last one was, and takes clicks from the moment the close begins, so each click closes one. Closing the last tab leaves the pointer over empty glass, never over New Tab. 0.3 s after the pointer leaves, the tabs grow back and the capsule closes around them. Slide. | The same holds, without the slide |
+| **Reopen** with ⇧⌘T | The tab grows back where it was, as a new tab does | The tab fades in |
+| **Pick up** | A press selects the tab. After 4 pt of travel it lifts to 104% onto its own capsule of glass with a soft shadow, so the tabs it passes over don't show through its title. Lift. The capsule keeps a gap its size. | No scale, the glass and shadow fade in |
+| **Reorder** | The tab follows the pointer exactly, along the strip and inside the capsule. Each neighbor slides aside once the tab covers half of it. Slide. Crossing the hairline pins or unpins it, and it changes width as it crosses. | Neighbors change places at once |
+| **Tear off** | Past 24 pt above or below the strip the tab leaves the capsule, which closes its gap, and a small picture of its canvas grows under the pointer in 0.2 s | The picture fades in |
+| **Drop** in a strip | The strip opens a gap as the tab comes near and the tab settles into it. Slide. | The tab fades into place |
+| **Drop** on the desktop | The picture grows into a window where it was dropped, 0.4 s with 0.10 bounce | The window fades in |
+| **Drop** on a canvas edge | It becomes a split, as [moving](#moving-and-zooming) describes | |
+| **Cancel** with Esc | The tab flies back to its gap. Slide. | The tab reappears in place |
+| **A mark arrives** | It scales up from 60% in 0.2 s. A bell swings 12° each way twice in 0.4 s. | It fades in, and the bell holds still |
+
+## The web tab
+
+![A web tab in Dark and Light. The tab is like any other, and a glass capsule at the strip's trailing end holds back, forward, the page's icon and address, and reload. The page runs up under the strip.](web.png)
+
+A page has no second row either, and its tab is a tab like any other, with the page's icon and title. What the page needs sits at the strip's trailing end in one glass capsule, up to 268 pt wide: back and forward, the favicon and the address's host, and reload. While the page loads, reload becomes stop and a 2 pt line in the accent color fills along the capsule's bottom edge. When the row is short of room the capsule drops the address and keeps its three buttons. It fades in over 0.15 s as a page is selected and out as a terminal is, and no tab moves for it. A two-finger swipe goes back and forward, as in Safari.
+
+The page fills the window and scrolls under the strip, with the system's scroll edge effect keeping the tabs readable over it. At rest its content starts below the strip.
+
+A local address that doesn't answer yet is common, since the page often opens before its server is up. The tab then shows the glass canvas with "Waiting for localhost:5173" and a spinner in its middle, and loads the moment the server answers. Any other failure shows the reason and Try Again.
+
+⌘F shows the terminal's find bar over the page, in the same place and glass. ⌥⌘I opens the Web Inspector.
+
+## The location field
+
+![The location field at the strip's trailing end in Dark and Light, with "loc" typed and completed to localhost:5173, and a glass list under it with two local addresses and a folder.](field.png)
+
+⌘T opens a shell at once, since that's what a new tab is nine times in ten, so nothing stands between the key and the prompt. The field is how a tab becomes anything else. ⌘L, or a click on a page's address, opens the field at the strip's trailing end, where a toolbar's search field opens on the Mac. It's a glass capsule 300 pt wide with the system's focus ring, and it takes an address, a folder or a command.
+
+- For a page the field holds the page's full address, selected. Return loads there.
+- For a terminal the field starts empty and the terminal's cursor goes hollow. Return opens a tab beside it: a page for an address, a terminal in that folder for a folder, and a terminal running it for a command. ⌥Return opens the same in a split.
+- A glass list hangs under the field and filters as you type: addresses this window's terminals printed, then recent pages, then folders, which complete as paths do in Go to Folder. Up and Down move through it and the field completes inline.
+- Esc closes the field and gives the keyboard back.
+
+Holding New Tab, or a secondary click on it, shows a menu with New Terminal Tab, Open Location and recent folders.
+
+The field grows from the trailing edge with Glide, or out of the page's controls when they're showing, and the list fades in 0.12 s. No tab moves for it. If the row lacks room, the tabs it would cover fade out while it's open. With Reduce Motion it fades in at full width.
+
+## Splits
+
+![A tab split three ways in Dark and Light: Vim on the left, the page it edits at the top right and the dev server under the page. The left split has a bright handle at its top and a solid cursor, and the server's has a faint handle and a hollow cursor.](splits.png)
+
+Splits are panes of the same sheet. A hairline in the separator color divides them, 1 pt wide below the strip, and each split's canvas runs up under the strip as a single canvas does. Nothing else is drawn around a split: no border, no header, no gap. The selected tab shows the focused split's icon and title, and the strip's trailing end holds that split's controls when it's a page.
+
+### Focus
+
+The split that takes keys is marked three ways, none of which dims its neighbors' text.
+
+- **The handle.** Every split has a handle at the top of its canvas, a pill 36 pt wide and 4 pt tall inside the grid's own padding, so it covers no cell. Dragging it moves the split. On the focused split it draws in the tab's tint, and on the others at 22% of the label color.
+- **The glass.** The focused split is glass at 70%, and the others step back to 86%, nearer the opaque theme. Text keeps its inks, so in the worst case an unfocused split's default text still reads at 12.9:1 in Dark and 11.6:1 in Light, and a build stays easy to watch there.
+- **The cursor.** The library already draws it solid and blinking where keys go and hollow elsewhere.
+
+⌥⌘ and an arrow moves focus to the split in that direction, and a click focuses the split it lands in. The glass and handles cross-fade in 0.15 s.
+
+### Creating, resizing and closing
+
+Split motions use one more spring, Settle, at 0.30 s with no bounce. A divider must never overshoot, because the text beside it would reflow twice.
+
+| Moment | What moves | Reduce Motion |
+| --- | --- | --- |
+| **Split** with ⌘D or ⇧⌘D | The divider enters at the focused split's trailing or bottom edge and travels to the middle. Settle. The new split's shell starts at its final size, so the divider uncovers a grid that never resizes. The old terminal reflows on every frame as it narrows, anchored at its top leading corner, and never scales. Focus moves to the new split. | The split appears at its size and fades in |
+| **Drag a divider** | The divider stays under the pointer on every frame, with no easing. Its hit area is 9 pt wide and shows the resize pointer. Both sides reflow each frame, as the spec's live resize provides. | The same |
+| **Snap** | Within 8 pt of an even division the divider holds there, a trackpad gives the alignment tick, and the line turns the accent color at 2 pt until the pointer pulls away. Holding ⌘ turns snapping off. | The same |
+| **Size** | While a divider or the window's edge is dragged, a glass badge in the middle of each terminal that's changing reads its size, such as 54 × 32, in SF Mono. It fades in over 0.1 s, and out over 0.25 s once the size has held for 0.6 s. Opening, closing and zooming a split show no badge. | The same |
+| **Even** | A double click on a divider evens every split along it. Settle. | They change at once |
+| **Close** | The split's content fades in 0.1 s and its neighbors grow into its space. Settle. Focus moves to the neighbor that took the most. | The neighbors change at once |
+
+A split is never narrower than 20 columns or shorter than 4 rows, and a divider stops there.
+
+![On the left, in Dark, a tab dragged from the strip over the canvas, whose right half is washed in the accent color to show where it will land. On the right, in Light, a divider held at an even split, drawn in the accent color, with each terminal's size in a glass badge.](arranging.png)
+
+### Moving and zooming
+
+A split moves by its handle and a tab by itself, and both land the same way. Over a canvas, the nearest third at an edge fills with a rounded wash of the accent color at 16% with a 1.5 pt outline, inset 6 pt, showing the half the drop will take. The wash fades in over 0.12 s and moves between edges with Glide. A drop there splits that canvas, and the split that was there gives up half with Settle. The middle of a canvas shows no wash, and a drop there or on the desktop makes a window. A split dropped in a strip becomes a tab.
+
+⇧⌘↩ zooms the focused split to fill its tab. Its dividers travel to the tab's edges with Settle and cover the other splits, which keep their size underneath and so never reflow. Nothing cross-fades, because two sheets of glass passing through each other show as a darker band. The handles fade out in 0.15 s, since a zoomed split has nowhere to move, and the tab shows `arrow.up.left.and.arrow.down.right` beside its title until the same key brings the dividers back. With Reduce Motion it changes at once.
+
+## A shell that ends
+
+![A terminal in Dark and Light whose shell has ended. Its last output stays, the cursor is gone, the tab's icon and title are dimmed, and a glass bar at the bottom says the shell ended with exit status 1 and offers New Shell.](ended.png)
+
+A shell you end closes its tab or split, as it does in any terminal: when a shell exits with status 0, the tab closes with the Close motion. Anything else is something to read, so the tab stays. Its last output remains to scroll, select, copy and find in, the cursor goes, and the tab's icon and title dim.
+
+A glass bar 40 pt tall sits 18 pt above the canvas's bottom edge, centered. It says how the shell ended, as "The shell ended with exit status 1" or "The shell was ended by signal 9", and holds one accent button, New Shell. Return presses it, and the new shell starts in the same folder in the same tab. ⌘W closes the tab instead. The bar rises 8 pt as it fades in over 0.2 s, once the last output has drawn, and only fades with Reduce Motion.
+
+## What this needs from Thrush
+
+The app uses only Thrush's public API, so each of these is a library feature that every app gets. The first four are among [the spec's gaps](README.md#how-its-built).
+
+| Need | Used for |
+| --- | --- |
+| `TerminalTheme.backgroundOpacity`, which draws the theme's background below full opacity over whatever is behind the view and keeps every other color opaque | Glass, and the denser glass of an unfocused split |
+| A grid that reflows on every frame of a divider's travel | Creating, resizing and closing splits |
+| Output arriving and the bell, for a tab that isn't showing | Activity and bell marks |
+| The running program | Titles and the failed mark |
+| How a shell ended, as an exit status or a signal | Closing a tab on a clean exit, and the bar |
+| The local addresses a terminal shows | The address button and the field's list |
+| The grid's size as it changes | The size badge |
+
+Settings, the quick terminal, the command palette, the theme gallery and the sheet that asks before closing a running program aren't designed here yet.

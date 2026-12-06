@@ -46,7 +46,7 @@ Version one is everything the workflows need to be a daily driver, and nothing t
 ### The window
 
 - One window holds tabs in a glass strip in its toolbar, and each tab holds one terminal or web page, or a split of several.
-- New Tab (⌘T) opens a shell in the current tab's folder at once, and New Window (⌘N) does the same in a new window. ⌘L turns the selected tab into a field that takes a URL, a folder or a command.
+- New Tab (⌘T) opens a shell in the current tab's folder at once, and New Window (⌘N) does the same in a new window. ⌘L opens a field in the toolbar that takes a URL, a folder or a command.
 - A tab's title is the program's title or the running program and its folder, with the program's progress (`OSC 9;4`) as a ring and a bell as a badge.
 - A shell that exits with status 0 closes its tab or split, as in any terminal. A shell that ends any other way leaves its last output to read, and a glass bar at the bottom of its tab says how it ended and offers a new shell in the same folder.
 - Closing a tab or window that runs something other than a shell at its prompt asks first, and names what it would end.
