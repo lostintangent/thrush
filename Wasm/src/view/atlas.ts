@@ -277,7 +277,7 @@ function ink(font: string, characters: string, advance: number, style: GlyphStyl
     return right > left ? [left - margin, right - margin] : [0, advance];
 }
 
-/** Draws a box-drawing key's shapes, from the words between `start` and `end`. */
+/** Draws a box-drawing key's steps, from the words between `start` and `end`. */
 function box(
     context: OffscreenCanvasRenderingContext2D,
     words: Uint32Array,
@@ -286,30 +286,23 @@ function box(
     stroke: number,
 ) {
     const floats = new Float32Array(words.buffer, words.byteOffset, words.length);
+    let at = start;
+    const take = () => floats[at++]!;
     context.lineWidth = stroke;
-    context.lineCap = "butt";
-    for (let at = start; at < end;) {
-        if (words[at] === 0) {
-            const x = words[at + 1]!,
-                y = words[at + 3]!;
-            context.globalAlpha = floats[at + 5]!;
-            context.fillRect(x, y, words[at + 2]! - x, words[at + 4]! - y);
+    context.beginPath();
+    while (at < end) {
+        const kind = words[at++]!;
+        if (kind === 0) {
+            context.globalAlpha = take();
+            context.fillRect(take(), take(), take(), take());
             context.globalAlpha = 1;
-            at += 6;
-            continue;
+        } else if (kind === 1) context.moveTo(take(), take());
+        else if (kind === 2) context.lineTo(take(), take());
+        else if (kind === 3) context.arcTo(take(), take(), take(), take(), take());
+        else {
+            context.stroke();
+            context.beginPath();
         }
-        const steps = words[at + 1]!;
-        context.beginPath();
-        at += 2;
-        for (let step = 0; step < steps; step++) {
-            const kind = words[at]!,
-                f = (offset: number) => floats[at + 1 + offset]!;
-            if (kind === 0) context.moveTo(f(0), f(1));
-            else if (kind === 1) context.lineTo(f(0), f(1));
-            else context.arcTo(f(0), f(1), f(2), f(3), f(4));
-            at += kind === 2 ? 6 : 3;
-        }
-        context.stroke();
     }
 }
 

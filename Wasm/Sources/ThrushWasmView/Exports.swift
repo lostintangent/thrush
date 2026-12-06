@@ -559,10 +559,9 @@ private final class View {
     /// count is `0xffffffff`, and it draws the quads it last had. A key starts with its kind, 0 for text and 1
     /// for a box-drawing character, with 256 for bold and 512 for italic, then its tile's width. Text follows
     /// with the width its columns take, which its tile's width passes when it may draw across the next cell, then
-    /// its byte count and its bytes. A box-drawing character follows with its shapes' word
-    /// count, then each fill as 0, its x and y ranges and its alpha as a float, and each stroke as 1 and its
-    /// step count, then each step as 0 to move or 1 to draw a line to x and y, or 2 for an arc's x1, y1, x2, y2
-    /// and radius, all floats.
+    /// its byte count and its bytes. A box-drawing character follows with its steps' word count, then each step as
+    /// 0 to fill at an alpha, x, y, width and height, 1 to move or 2 to draw a line to x and y, 3 for an arc's x1,
+    /// y1, x2, y2 and radius, all floats, or 4 to stroke.
     func draw(marksLinks: Bool, showsCursor: Bool, focused: Bool, at time: Double, blinksCursor: Bool,
               reducesMotion: Bool) -> [UInt32] {
         guard let metrics,
@@ -614,21 +613,16 @@ private final class View {
             case .box(let character, let width):
                 words += [1, UInt32(width), 0]
                 let count = words.count - 1
-                for shape in box.shapes(character, width: width, height: metrics.rowHeightPixels) {
-                    switch shape {
+                for step in box.steps(character, width: width, height: metrics.rowHeightPixels) {
+                    switch step {
                     case .fill(let x, let y, let alpha):
-                        words += [0, UInt32(x.lowerBound), UInt32(x.upperBound), UInt32(y.lowerBound),
-                                  UInt32(y.upperBound), Float(alpha).bitPattern]
-                    case .stroke(let steps):
-                        words += [1, UInt32(steps.count)]
-                        for step in steps {
-                            switch step {
-                            case .move(let x, let y): words += [0, Float(x).bitPattern, Float(y).bitPattern]
-                            case .line(let x, let y): words += [1, Float(x).bitPattern, Float(y).bitPattern]
-                            case .arc(let x1, let y1, let x2, let y2, let radius):
-                                words += [2] + [x1, y1, x2, y2, radius].map { Float($0).bitPattern }
-                            }
-                        }
+                        words += [0, Float(alpha).bitPattern, Float(x.lowerBound).bitPattern, Float(y.lowerBound).bitPattern,
+                                  Float(x.count).bitPattern, Float(y.count).bitPattern]
+                    case .move(let x, let y): words += [1, Float(x).bitPattern, Float(y).bitPattern]
+                    case .line(let x, let y): words += [2, Float(x).bitPattern, Float(y).bitPattern]
+                    case .arc(let x1, let y1, let x2, let y2, let radius):
+                        words += [3] + [x1, y1, x2, y2, radius].map { Float($0).bitPattern }
+                    case .stroke: words.append(4)
                     }
                 }
                 words[count] = UInt32(words.count - count - 1)

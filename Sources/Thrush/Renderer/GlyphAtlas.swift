@@ -118,9 +118,9 @@ final class GlyphAtlas {
             tile = try place(bitmap.pixels, width: width, isColor: bitmap.isColor)
         case .box(let character, _):
             guard (1...dimension).contains(width), height <= dimension else { throw RendererFailure.invalidDimensions }
-            let shapes = boxDrawing.shapes(character, width: width, height: height)
+            let steps = boxDrawing.steps(character, width: width, height: height)
             let pixels = try Self.bitmap(width: width, height: height) { context in
-                draw(shapes, in: context)
+                draw(steps, in: context)
             }
             tile = try place(pixels, width: width, isColor: false)
         }
@@ -232,32 +232,24 @@ final class GlyphAtlas {
         return (pixels, isColor)
     }
 
-    /// Box-drawing shapes in white, with y running down from the cell's top.
-    private func draw(_ shapes: [BoxDrawing.Shape], in context: CGContext) {
+    /// A box-drawing character's steps in white, with y running down from the cell's top.
+    private func draw(_ steps: [BoxDrawing.Step], in context: CGContext) {
         context.translateBy(x: 0, y: CGFloat(metrics.rowHeightPixels))
         context.scaleBy(x: 1, y: -1)
         context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
         context.setStrokeColor(red: 1, green: 1, blue: 1, alpha: 1)
-        for shape in shapes {
-            switch shape {
+        context.setLineWidth(CGFloat(boxDrawing.light))
+        for step in steps {
+            switch step {
             case .fill(let x, let y, let alpha):
                 context.setAlpha(alpha)
                 context.fill(CGRect(x: x.lowerBound, y: y.lowerBound, width: x.count, height: y.count))
                 context.setAlpha(1)
-            case .stroke(let steps):
-                let path = CGMutablePath()
-                for step in steps {
-                    switch step {
-                    case .move(let x, let y): path.move(to: CGPoint(x: x, y: y))
-                    case .line(let x, let y): path.addLine(to: CGPoint(x: x, y: y))
-                    case .arc(let x1, let y1, let x2, let y2, let radius):
-                        path.addArc(tangent1End: CGPoint(x: x1, y: y1), tangent2End: CGPoint(x: x2, y: y2), radius: radius)
-                    }
-                }
-                context.addPath(path)
-                context.setLineWidth(CGFloat(boxDrawing.light))
-                context.setLineCap(.butt)
-                context.strokePath()
+            case .move(let x, let y): context.move(to: CGPoint(x: x, y: y))
+            case .line(let x, let y): context.addLine(to: CGPoint(x: x, y: y))
+            case .arc(let x1, let y1, let x2, let y2, let radius):
+                context.addArc(tangent1End: CGPoint(x: x1, y: y1), tangent2End: CGPoint(x: x2, y: y2), radius: radius)
+            case .stroke: context.strokePath()
             }
         }
     }

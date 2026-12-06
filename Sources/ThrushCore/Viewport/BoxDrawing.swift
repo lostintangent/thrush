@@ -4,7 +4,7 @@
 /// one here fills its cell exactly, so it meets its neighbors on every side, and every line sits at the same thickness
 /// and center in every cell.
 ///
-/// Each character becomes shapes in the cell's pixels, with y running down from its top, and a renderer rasterizes
+/// Each character becomes steps in the cell's pixels, with y running down from its top, and a renderer rasterizes
 /// them into its atlas in white, in order.
 package struct BoxDrawing {
     /// A light line's width in whole pixels, from the font's own vertical line. A heavy line is twice it, and a
@@ -15,21 +15,18 @@ package struct BoxDrawing {
         self.light = light
     }
 
-    package enum Shape: Equatable {
+    /// The drawing in order, as a 2D canvas or Core Graphics takes it.
+    package enum Step: Equatable {
         /// Whole pixels, filled at an opacity.
         case fill(x: Range<Int>, y: Range<Int>, alpha: Double)
-        /// A path stroked a light line wide with flat ends. It strokes in one go, so where its lines cross is
-        /// covered once.
-        case stroke([Step])
-    }
-
-    /// One step of a path, as a 2D canvas or Core Graphics takes it.
-    package enum Step: Equatable {
         case move(x: Double, y: Double)
         case line(x: Double, y: Double)
         /// A line toward `(x1, y1)` that rounds through a circle of `radius` into the line from there toward
         /// `(x2, y2)`, like a canvas's `arcTo`.
         case arc(x1: Double, y1: Double, x2: Double, y2: Double, radius: Double)
+        /// Strokes the path so far a light line wide with flat ends. It strokes in one go, so where its lines cross is
+        /// covered once.
+        case stroke
     }
 
     /// Whether `scalar` is a character drawn here. Nearly every character a row holds lies below both ranges, so
@@ -38,8 +35,8 @@ package struct BoxDrawing {
         scalar >= 0x2500 && (scalar <= 0x259F || (0x2800...0x28FF).contains(scalar))
     }
 
-    /// The shapes that draw `character` in a cell `width` × `height` pixels.
-    package func shapes(_ character: Unicode.Scalar, width: Int, height: Int) -> [Shape] {
+    /// The steps that draw `character` in a cell `width` × `height` pixels.
+    package func steps(_ character: Unicode.Scalar, width: Int, height: Int) -> [Step] {
         let code = Int(character.value)
         var canvas = Canvas(width: width, height: height)
         switch code {
@@ -50,7 +47,7 @@ package struct BoxDrawing {
         case 0x2571...0x2573: diagonals(code, on: &canvas)
         default: lines(Self.arms(code), on: &canvas)
         }
-        return canvas.shapes
+        return canvas.steps
     }
 
     enum Weight { case none, light, heavy, double }
@@ -165,9 +162,8 @@ package struct BoxDrawing {
         let y = Double(band(.light, across: canvas.height).lowerBound) + stroke / 2
         let radius = min(x, width - x, y, height - y)
         let end = (x: x, y: arms.down == .none ? 0 : height)
-        canvas.shapes.append(.stroke([.move(x: arms.right == .none ? 0 : width, y: y),
-                                      .arc(x1: x, y1: y, x2: end.x, y2: end.y, radius: radius),
-                                      .line(x: end.x, y: end.y)]))
+        canvas.steps += [.move(x: arms.right == .none ? 0 : width, y: y),
+                         .arc(x1: x, y1: y, x2: end.x, y2: end.y, radius: radius), .line(x: end.x, y: end.y), .stroke]
     }
 
     /// Lines from corner to corner. Each runs on past the cell so its full width reaches the corner, where it meets
@@ -175,14 +171,13 @@ package struct BoxDrawing {
     private func diagonals(_ code: Int, on canvas: inout Canvas) {
         let width = Double(canvas.width), height = Double(canvas.height)
         let reach = Double(light) / (width * width + height * height).squareRoot()
-        var path: [Step] = []
         if code != 0x2572 {  // ╱
-            path += [.move(x: width * (1 + reach), y: -height * reach), .line(x: -width * reach, y: height * (1 + reach))]
+            canvas.steps += [.move(x: width * (1 + reach), y: -height * reach), .line(x: -width * reach, y: height * (1 + reach))]
         }
         if code != 0x2571 {  // ╲
-            path += [.move(x: -width * reach, y: -height * reach), .line(x: width * (1 + reach), y: height * (1 + reach))]
+            canvas.steps += [.move(x: -width * reach, y: -height * reach), .line(x: width * (1 + reach), y: height * (1 + reach))]
         }
-        canvas.shapes.append(.stroke(path))
+        canvas.steps.append(.stroke)
     }
 
     /// Halves, eighths, quadrants and shades. Eighths split the cell at the same rounded pixels, so ▀ and ▄ or ▌
@@ -235,7 +230,7 @@ package struct BoxDrawing {
         let width: Int
         let height: Int
         var transposed = false
-        var shapes: [Shape] = []
+        var steps: [Step] = []
 
         init(width: Int, height: Int) {
             self.width = width
@@ -251,7 +246,7 @@ package struct BoxDrawing {
 
         mutating func fill(x: Range<Int>, y: Range<Int>, alpha: Double = 1) {
             guard !x.isEmpty, !y.isEmpty else { return }
-            shapes.append(.fill(x: x, y: y, alpha: alpha))
+            steps.append(.fill(x: x, y: y, alpha: alpha))
         }
     }
 }

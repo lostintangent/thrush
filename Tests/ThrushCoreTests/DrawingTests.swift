@@ -209,24 +209,21 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
 @Test func boxCharactersBecomeWholePixelFillsOrOneStrokeWhereTheirLinesCross() {
     let box = BoxDrawing(light: 2)
     for height in [16, 17, 33] {
-        guard case .fill(_, let top, 1)? = box.shapes("▀", width: 9, height: height).first,
-              case .fill(_, let bottom, 1)? = box.shapes("▄", width: 9, height: height).first else {
+        guard case .fill(_, let top, 1)? = box.steps("▀", width: 9, height: height).first,
+              case .fill(_, let bottom, 1)? = box.steps("▄", width: 9, height: height).first else {
             Issue.record("Half blocks are fills")
             return
         }
         #expect(top.upperBound == bottom.lowerBound && top.lowerBound == 0 && bottom.upperBound == height)
     }
-    guard case .stroke(let steps)? = box.shapes("╳", width: 9, height: 17).first else {
-        Issue.record("A diagonal is a stroke")
-        return
-    }
-    #expect(box.shapes("╳", width: 9, height: 17).count == 1 && steps.count == 4)
+    let cross = box.steps("╳", width: 9, height: 17)
+    #expect(cross.count == 5 && cross.last == .stroke && cross.dropLast().allSatisfy { $0 != .stroke })
 }
 
 @Test func brailleDotsAreEvenlySpacedSquaresAcrossCellsAndRows() {
     let box = BoxDrawing(light: 2)
     func dots(_ character: Unicode.Scalar, width: Int, height: Int) -> [(x: Range<Int>, y: Range<Int>)] {
-        box.shapes(character, width: width, height: height).compactMap {
+        box.steps(character, width: width, height: height).compactMap {
             guard case .fill(let x, let y, 1) = $0 else { return nil }
             return (x, y)
         }
