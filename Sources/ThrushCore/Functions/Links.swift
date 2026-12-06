@@ -32,15 +32,15 @@ extension Terminal {
 
         /// The params are colon-separated `key=value` pairs, and only `id` has a meaning. A payload
         /// without a semicolon, or with params but no URI, changes nothing and returns `nil`.
-        static func command(_ payload: String) -> Command? {
-            let payload = payload.unicodeScalars
-            guard let separator = payload.firstIndex(of: ";") else { return nil }
+        static func command(_ payload: [UInt8]) -> Command? {
+            guard let separator = payload.firstIndex(of: UInt8(ascii: ";")) else { return nil }
             let parameters = payload[..<separator]
-            let uri = payload[payload.index(after: separator)...]
+            let uri = payload[(separator + 1)...]
             if uri.isEmpty { return parameters.isEmpty ? .close : nil }
-            let id = parameters.split(separator: ":", omittingEmptySubsequences: false)
-                .first { $0.starts(with: "id=".unicodeScalars) }?.dropFirst(3)
-            return .open(Link(id: id?.isEmpty == false ? String(id!) : nil, uri: String(uri)))
+            let id = parameters.split(separator: UInt8(ascii: ":"), omittingEmptySubsequences: false)
+                .first { $0.starts(with: "id=".utf8) }?.dropFirst(3)
+            return .open(Link(id: id?.isEmpty == false ? String(decoding: id!, as: UTF8.self) : nil,
+                              uri: String(decoding: uri, as: UTF8.self)))
         }
 
         // What the link adds to the table's text.

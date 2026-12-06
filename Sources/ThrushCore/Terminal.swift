@@ -512,7 +512,7 @@ public struct Terminal: Sendable {
             if url.isEmpty || url.starts(with: "file:".utf8) { workingDirectory = parser.payload.text }
         case .progress: progress = Self.progress(parser.payload.bytes, after: progress)
         case .hyperlink:
-            switch Link.command(parser.payload.text) {
+            switch Link.command(parser.payload.bytes) {
             case .open(let link): pen.link = screen.number(for: link, pen: pen)
             case .close: pen.link = 0
             case nil: break
