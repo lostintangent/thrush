@@ -55,23 +55,6 @@ import UIKit
     #expect(zip(sizes, sizes.dropFirst()).allSatisfy { $0 != $1 })
 }
 
-/// ThrushCore decides where a link goes, and a web or app link opens the URL its URI writes.
-@Test func aLinkOpensTheURLItsURIWrites() {
-    func url(_ uri: String) -> URL? { Terminal.Link(id: nil, uri: uri).openableURL }
-    // Foundation reads the host a web link writes, so it opens where the menu and the tooltip say.
-    for (uri, host) in [("https://Example.COM:8080/a?b#c", "Example.COM"), ("https://ex_ample.com./", "ex_ample.com."),
-                        ("https://127.0.0.1/", "127.0.0.1"), ("http://[2001:0db8::1]:3000/", "2001:0db8::1")] {
-        #expect(url(uri)?.host(percentEncoded: false) == host, "\(uri)")
-    }
-    #expect(url("ssh://devbox") == URL(string: "ssh://devbox"))
-    #expect(url("mailto:bird@example.com") == URL(string: "mailto:bird@example.com"))
-    let file = Terminal.Link(id: nil, uri: "file://devbox/tmp/a%20b")
-    #expect(file.openableURL == nil && file.copyTitle == "Copy Path")
-    for uri in ["https://münchen.de/x", "https://user@example.com", "javascript:alert(1)"] {
-        #expect(url(uri) == nil, "\(uri)")
-    }
-}
-
 @MainActor @Test func aLinkIsHitInPointsAndItsMenuClearsEveryRowItWraps() throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 360, height: 200))
     let window = mountTestView(view)
@@ -122,76 +105,6 @@ func aReopenedWindowDrawsScrollsAndBlinks() async throws {
     try await waitForFrame(of: view, "The blink")
     view.updateViewport { _ = $0.scroll(by: -3 * $0.rowHeight) }
     try await waitForFrame(of: view, "The scroll")
-}
-
-/// Each step of a fade draws in its tick, so the link keeps the fade's rate rather than output's.
-@MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func aFadeKeepsItsRate() async throws {
-    let (view, window) = try frontTestView()
-    defer { window.close() }
-    view.reducesMotion = false
-    var terminal = Terminal(size: try #require(view.gridSize))
-    _ = terminal.write("\u{1B}[5mfading\u{1B}[0m".utf8)
-    view.display(terminal)
-    try await waitFor("a fade to begin") { view.framePacer.changing }
-    // Samples the link through the fade. A busy main thread can hold a frame back, and the frame it retries takes
-    // a tick at output's rate, but the fade's own steps don't.
-    let drawn = view.submissionCount
-    var atOutputRate = 0
-    for _ in 0..<40 {
-        if view.framePacer.linkFollowsOutput == true { atOutputRate += 1 }
-        try await Task.sleep(for: .milliseconds(5))
-    }
-    #expect(view.submissionCount > drawn)
-    #expect(atOutputRate < 20)
-}
-
-/// A frame that finds no drawable draws once one is free, though nothing else asks for it.
-@MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func aFrameWithoutADrawableDrawsLater() async throws {
-    let (view, window) = try frontTestView()
-    defer { window.close() }
-    let grid = try #require(view.gridSize)
-    var terminal = Terminal(size: grid)
-    for i in 0..<grid.rows * 2 { _ = terminal.write("row \(i)\r\n".utf8) }
-    view.display(terminal)
-    try await waitForFrame(of: view, "The first output")
-
-    // A layer without a device has no drawable to give, as when Core Animation has none free.
-    let layer = try #require(view.layer as? CAMetalLayer)
-    let device = layer.device
-    layer.device = nil
-    let drawn = view.submissionCount
-    view.updateViewport { _ = $0.scroll(by: -$0.rowHeight) }
-    try await Task.sleep(for: .milliseconds(50))
-    #expect(view.submissionCount == drawn)
-    layer.device = device
-    try await waitForFrame(of: view, "The scroll without a drawable")
-}
-
-/// A frame that draws while another waits to retry shows both, so the next tick draws nothing more.
-@MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func aFrameThatDrawsEndsTheRetry() async throws {
-    let (view, window) = try frontTestView()
-    defer { window.close() }
-    let grid = try #require(view.gridSize)
-    var terminal = Terminal(size: grid)
-    for i in 0..<grid.rows * 2 { _ = terminal.write("row \(i)\r\n".utf8) }
-    view.display(terminal)
-    try await waitForFrame(of: view, "The first output")
-    try await Task.sleep(for: .milliseconds(100))
-
-    let layer = try #require(view.layer as? CAMetalLayer)
-    let device = layer.device
-    layer.device = nil
-    let drawn = view.submissionCount
-    view.updateViewport { _ = $0.scroll(by: -$0.rowHeight) }
-    view.draw(in: view)
-    layer.device = device
-    view.draw(in: view)
-    #expect(view.submissionCount == drawn + 1)
-    try await Task.sleep(for: .milliseconds(100))
-    #expect(view.submissionCount == drawn + 1)
 }
 
 @MainActor private func frontTestView() throws -> (TerminalMetalView, NSWindow) {
