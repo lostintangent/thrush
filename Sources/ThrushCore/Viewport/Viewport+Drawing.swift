@@ -164,18 +164,19 @@ extension Viewport {
     }
 
     /// The runs of the program's links in `rows`, or only those of `number`: each stretch of cells whose styles name
-    /// one link the snapshot holds.
+    /// one link. The snapshot holds every link a row's styles name, so only rows whose styles name one hold a run.
     private func programLinkRuns(in rows: Terminal.Snapshot, of number: UInt32?) -> [LinkRun] {
         var runs: [LinkRun] = []
-        for (y, row) in rows.rows.enumerated() {
+        for (y, row) in rows.rows.enumerated()
+        where row.styles.contains(where: { $0.link != 0 && (number == nil || $0.link == number) }) {
             let end = row.trimmedLength
             var x = 0
             while x < end {
-                let style = row[x].style
+                let link = row.style(of: row.stored(at: x)).link
                 var next = x + 1
-                while next < end, row[next].style.link == style.link { next += 1 }
-                if style.link != 0, number == nil || number == style.link, rows.link(for: style) != nil {
-                    runs.append(LinkRun(number: style.link, row: y, columns: x..<next))
+                while next < end, row.style(of: row.stored(at: next)).link == link { next += 1 }
+                if link != 0, number == nil || number == link {
+                    runs.append(LinkRun(number: link, row: y, columns: x..<next))
                 }
                 x = next
             }

@@ -78,11 +78,6 @@ package struct RowLinks: Hashable {
         self.engagedMark = engagedMark
         self.restingMark = restingMark
     }
-
-    package func mark(at column: Int, inProgramLink: Bool) -> LinkMark {
-        if engaged.contains(where: { $0.contains(column) }) { return engagedMark }
-        return inProgramLink || found.contains(where: { $0.contains(column) }) ? restingMark : .none
-    }
 }
 
 /// Builds the quads each row draws and remembers the rows it built, so a row that hasn't changed draws again
@@ -183,9 +178,6 @@ package struct RowBuilder {
         let columns = snapshot.size.columns
         let count = min(columns, metrics.size(width: width, height: height).columns)
         let drawn = metrics.rows(part: part, height: height).clamped(to: snapshot.rows.indices)
-        func mark(_ style: Terminal.Style, column: Int, in marks: RowLinks) -> LinkMark {
-            marks.mark(at: column, inProgramLink: style.link != 0 && snapshot.link(for: style) != nil)
-        }
         var next: [Key: Built] = [:]
         // Matches don't overlap, so only the one before the first that starts in the drawn rows can reach into them.
         let firstDrawn = Viewport.Cell(row: firstRow + drawn.lowerBound, column: 0)
@@ -234,12 +226,11 @@ package struct RowBuilder {
                 if spills {
                     let blank = row.stored(at: span.upperBound)
                     add(blank, of: row, column: span.upperBound, available: count - span.upperBound,
-                        highlight: range?.contains(span.upperBound) == true ? Paint.selection
-                            : match(at: span.upperBound),
-                        link: mark(row.style(of: blank), column: span.upperBound, in: marks), to: &quads)
+                        highlight: range?.contains(span.upperBound) == true ? Paint.selection : match(at: span.upperBound),
+                        links: marks, to: &quads)
                 }
                 add(cell, of: row, column: column, available: count - column, spills: spills, highlight: highlight,
-                    link: mark(row.style(of: cell), column: column, in: marks), to: &quads)
+                    links: marks, to: &quads)
                 column = span.upperBound + (spills ? 1 : 0)
             }
             let id = nextRow
@@ -280,8 +271,7 @@ package struct RowBuilder {
                 let cell = row.stored(at: x)
                 add(cell, of: row, column: x, available: count - x,
                     spills: spills(cell, of: row, into: span.upperBound, count: count), underCursor: true,
-                    highlight: selected ? Paint.selection : nil, link: mark(row.style(of: cell), column: x, in: marks),
-                    to: &quads)
+                    highlight: selected ? Paint.selection : nil, links: marks, to: &quads)
             case .bar:
                 quads.fill(x: left, y: 0, width: min(thickness, right - left), height: height, paint: paint)
             case .underline:
@@ -329,7 +319,7 @@ package struct RowBuilder {
     /// it. Kept out of line, a drawing retires fewer instructions and the browser view's module is smaller.
     @inline(never)
     private mutating func add(_ cell: Terminal.StoredCell, of row: Terminal.Row, column: Int, available: Int,
-                              spills: Bool = false, underCursor: Bool = false, highlight: UInt32?, link: LinkMark,
+                              spills: Bool = false, underCursor: Bool = false, highlight: UInt32?, links: RowLinks,
                               to quads: inout Quads) {
         let metrics = quads.metrics
         let x = metrics.x(column)
@@ -337,6 +327,8 @@ package struct RowBuilder {
         let width = metrics.x(column + columns) - x
         let height = Float(metrics.rowHeightPixels)
         let style = row.style(of: cell)
+        let link = links.engaged.contains { $0.contains(column) } ? links.engagedMark
+            : style.link != 0 || links.found.contains { $0.contains(column) } ? links.restingMark : .none
         var ink = Paint.token(style.foreground, default: Paint.foreground)
         var paper = Paint.token(style.background, default: Paint.background)
         if style.inverse { swap(&ink, &paper) }
