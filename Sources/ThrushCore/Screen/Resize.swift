@@ -147,10 +147,11 @@ extension Terminal.Buffer {
         _ lines: inout [Terminal.Row], base: inout Int, oldWidth: Int, newSize: Terminal.Size,
         maxCount: Int, generation: UInt64
     ) {
-        var insertions: [(boundary: Int, rows: [Terminal.Row])] = []
-        var retainedExtras = 0
+        var insertions: [(boundary: Int, rows: ArraySlice<Terminal.Row>)] = []
+        var inserted = 0
         var end = lines.count
-        while end > 0 {
+        // Lines above the last `maxCount` rows fall out of history, so they aren't rewrapped.
+        while end > 0, lines.count - end + inserted < maxCount {
             let last = end - 1
             var start = last
             while start > 0, lines[start].isWrapped { start -= 1 }
@@ -159,29 +160,30 @@ extension Terminal.Buffer {
             guard lines[last].isWrapped || lines[last].trimmedLength > newSize.columns,
                   !group.contains(base + row) else { continue }
 
-            let layout = narrowed(lines[group], oldWidth: oldWidth, newWidth: newSize.columns,
-                                  roomForExtras: maxCount - retainedExtras, generation: generation)
-            for (offset, line) in layout.originals.enumerated() { lines[start + offset] = line }
-            if !layout.extras.isEmpty {
-                insertions.append((group.upperBound, layout.extras))
-                retainedExtras += layout.extras.count
+            // A narrower line never needs fewer rows, so its first rows take the place of the old ones.
+            var wrapped: [Terminal.Row] = []
+            appendReflowed(lines[group], oldWidth: oldWidth, newWidth: newSize.columns, generation: generation, to: &wrapped)
+            lines.replaceSubrange(group, with: wrapped[..<group.count])
+            let growth = wrapped.count - group.count
+            if growth > 0 {
+                insertions.append((group.upperBound, wrapped[group.count...]))
+                inserted += growth
             }
 
             // With no scrollback, move the cursor down and discard that many original
             // viewport rows from the bottom. Any remaining expansion enters scrollback.
-            let growth = max(0, layout.growth)
             let cursorShift = base == 0 ? min(growth, newSize.rows - 1 - row) : 0
             row += cursorShift
             lines.removeLast(cursorShift)
             let historyRoom = Terminal.History.limit - base
             base += min(growth - cursorShift, historyRoom)
-            saved.row = min(saved.row + layout.growth, base + newSize.rows - 1)
+            saved.row = min(saved.row + growth, base + newSize.rows - 1)
             end = min(end, lines.count)
         }
 
         if !insertions.isEmpty {
             var expanded: [Terminal.Row] = []
-            expanded.reserveCapacity(lines.count + retainedExtras)
+            expanded.reserveCapacity(lines.count + inserted)
             var next = 0
             for insertion in insertions.reversed() {
                 // A removed original row can still have additional wrapped rows after it.
@@ -197,66 +199,6 @@ extension Terminal.Buffer {
         for index in lines.indices { lines[index].truncate(to: newSize.columns) }
     }
 
-    /// A logical line first rewrites its original rows, then adds wrapped rows.
-    /// A wide glyph that would straddle an edge starts on the next row.
-    private func narrowed(
-        _ group: ArraySlice<Terminal.Row>, oldWidth: Int, newWidth: Int, roomForExtras: Int, generation: UInt64
-    ) -> (originals: [Terminal.Row], extras: [Terminal.Row], growth: Int) {
-        let used = group.indices.map { usedLength(of: group, at: $0, width: oldWidth) }
-        let needed = used.reduce(0, +)
-        var lengths: [Int] = []
-        var laidOut = 0
-        var line = 0
-        var column = 0
-        while laidOut < needed {
-            if needed - laidOut < newWidth {
-                lengths.append(needed - laidOut)
-                break
-            }
-            column += newWidth
-            if column > used[line] {
-                column -= used[line]
-                line += 1
-            }
-            let straddles = group[group.startIndex + line].stored(at: column - 1).width == 2
-            if straddles { column -= 1 }
-            lengths.append(straddles ? newWidth - 1 : newWidth)
-            laidOut += lengths.last!
-        }
-
-        let growth = lengths.count - group.count
-        // Skip rows that will fall off the top of history. Later lines have already
-        // claimed their extra rows, and this line's last rows are the next to keep.
-        let first = growth > roomForExtras ? lengths.count - roomForExtras : 0
-        var originals: [Terminal.Row] = []
-        var extras: [Terminal.Row] = []
-        var source = 0
-        var sourceColumn = lengths[..<first].reduce(0, +)
-        for offset in first..<lengths.count {
-            let length = lengths[offset]
-            var row = offset < group.count
-                ? group[group.startIndex + offset]
-                : Terminal.Row(columns: newWidth, generation: generation, wrapped: true)
-            var column = 0
-            while column < length {
-                while sourceColumn >= used[source] {
-                    sourceColumn -= used[source]
-                    source += 1
-                }
-                let count = min(length - column, used[source] - sourceColumn)
-                if source != offset || sourceColumn != column {
-                    row.copy(sourceColumn..<(sourceColumn + count), from: group[group.startIndex + source], to: column)
-                }
-                column += count
-                sourceColumn += count
-            }
-            // Only the cell after a short row is blanked.
-            if length < newWidth { row.fillWithBlanks(length..<(length + 1)) }
-            if offset < group.count { originals.append(row) } else { extras.append(row) }
-        }
-        return (originals, extras, growth)
-    }
-
     /// The cells a row contributes to its logical line. A continued row runs to the edge, or stops
     /// one cell short when a wide glyph wrapped from its last column. The last row ends at its text.
     private func usedLength(of group: ArraySlice<Terminal.Row>, at index: Int, width: Int) -> Int {
@@ -265,12 +207,13 @@ extension Terminal.Buffer {
         return wideWrapped ? width - 1 : width
     }
 
-    /// Joins a logical line's rows at a wider width.
+    /// Rewraps a logical line's rows at a new width, keeping the first row's cells in place.
+    /// A wide glyph that would straddle an edge starts on the next row.
     private func appendReflowed(
         _ source: ArraySlice<Terminal.Row>, oldWidth: Int, newWidth: Int,
         generation: UInt64, to result: inout [Terminal.Row]
     ) {
-        var dest = Terminal.Row(columns: newWidth, generation: generation, wrapped: source.first!.isWrapped)
+        var dest = source.first!
         var used = 0
         for index in source.indices {
             let line = source[index]
@@ -281,11 +224,15 @@ extension Terminal.Buffer {
                 if count > 0, used + count == newWidth, line.stored(at: column + count - 1).width == 2 {
                     count -= 1
                 }
-                if count > 0 {
+                if index == source.startIndex, column == 0 {
+                    // The first row already holds the cells that start the line.
+                    dest.fillWithBlanks(count..<oldWidth)
+                    dest.truncate(to: newWidth)
+                } else {
                     dest.copy(column..<(column + count), from: line, to: used)
-                    used += count
-                    column += count
                 }
+                used += count
+                column += count
                 if column < end {
                     result.append(dest)
                     dest = Terminal.Row(columns: newWidth, generation: generation, wrapped: true)
