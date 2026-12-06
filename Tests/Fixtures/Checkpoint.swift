@@ -152,7 +152,7 @@ extension Checkpoint {
         self.name = name
         size = [snapshot.size.columns, snapshot.size.rows]
         cursor = Cursor(row: snapshot.cursorRow, column: snapshot.cursorColumn, visible: snapshot.cursorVisible,
-                        shape: snapshot.cursorShape.rawValue, blink: snapshot.cursorBlink ?? modes.cursorBlink)
+                        shape: modes.cursorShape.rawValue, blink: modes.cursorBlinkOverride ?? modes.cursorBlink)
         buffer = snapshot.isAlternate ? "alternate" : "normal"
         self.modes = Modes(
             applicationCursorKeys: modes.applicationCursorKeys, applicationKeypad: modes.applicationKeypad,

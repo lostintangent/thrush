@@ -245,7 +245,7 @@ package struct RowBuilder {
         var x = min(snapshot.cursorColumn, columns - 1)
         let drawsCursor = showsCursor && snapshot.cursorVisible && drawn.contains(snapshot.cursorRow)
             && x >= 0 && x < count
-        let blinking = drawsCursor && blinksCursor && focused && snapshot.cursorBlink != false
+        let blinking = drawsCursor && blinksCursor && focused && snapshot.modes.cursorBlinkOverride != false
         // The cursor has its own quads, so its blink builds no row.
         let hidden = cursorBlink.hides(blinking ? SIMD2(snapshot.cursorColumn, snapshot.cursorRow) : nil, at: time)
         if drawsCursor, !hidden {
@@ -259,7 +259,7 @@ package struct RowBuilder {
             let height = Float(metrics.rowHeightPixels)
             let selected = selection?.columns(in: firstRow + snapshot.cursorRow, width: count)?.overlaps(span) == true
             let paint = selected ? Paint.selectionForeground : Paint.cursor
-            switch snapshot.cursorShape {
+            switch snapshot.modes.cursorShape {
             case .block where !focused:
                 let edge = max(1, Float(metrics.scale.rounded()))
                 quads.fill(x: left, y: 0, width: right - left, height: edge, paint: paint)

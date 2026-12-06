@@ -81,10 +81,6 @@ extension Terminal {
         package private(set) var cursorRow: Int
         package let cursorColumn: Int
         package private(set) var cursorVisible: Bool
-        /// Whether the cursor style the program chose with DECSCUSR blinks, or nil when it hasn't chosen one
-        /// or chose the default. The blink that DECSET 12 sets lies beneath that choice, in ``modes``.
-        package let cursorBlink: Bool?
-        package let cursorShape: CursorShape
         package let isAlternate: Bool
         package let generation: UInt64
         /// How many times RIS has started the screens over. Rows, links and their numbers after one are new.
@@ -347,7 +343,6 @@ extension Terminal {
                      rows: active.visible, history: active.history,
                      normalHistoryCount: normal.history.count,
                      cursorRow: row, cursorColumn: column, cursorVisible: modes.cursorVisible,
-                     cursorBlink: modes.cursorBlinkOverride, cursorShape: modes.cursorShape,
                      isAlternate: isAlternate, generation: generation, resets: resets, links: links.entries)
         }
 

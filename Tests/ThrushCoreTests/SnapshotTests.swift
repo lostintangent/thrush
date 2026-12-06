@@ -253,7 +253,7 @@ func narrowingThroughAWideGlyphBlanksIt(screen: String) {
     var terminal = Terminal(size: .init(columns: 4, rows: 1))
     func blink(after bytes: String) -> Bool? {
         _ = terminal.write(bytes.utf8)
-        return terminal.snapshot().cursorBlink
+        return terminal.snapshot().modes.cursorBlinkOverride
     }
     #expect(blink(after: "") == nil)
     // DECSET 12 sets only the blink beneath a style, so a shell's cnorm can't make a cursor steady.

@@ -46,8 +46,9 @@ public struct Terminal: Sendable {
         package var bracketedPaste = false
         package var cursorVisible = true
         package var cursorBlink = false
-        var cursorShape: CursorShape = .block
-        var cursorBlinkOverride: Bool?
+        package var cursorShape: CursorShape = .block
+        /// The blink chosen by DECSCUSR, or nil for the default, with DECSET 12 beneath it.
+        package var cursorBlinkOverride: Bool?
         package var mouseTracking: MouseTracking = .off
         package var mouseSGR = false
         package var sendFocus = false
