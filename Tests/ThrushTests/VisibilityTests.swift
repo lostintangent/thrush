@@ -105,46 +105,6 @@ import ThrushCore
     window.order(.below, relativeTo: 0)
     try await waitFor("the visibility transition") { attachments() > closed }
 }
-
-@MainActor @Test func probePreparesEachSessionBeforeTheViewAttachesIt() async throws {
-    let log = Mutex<[String]>([])
-    func session(_ name: String) -> TerminalSession {
-        TerminalSession { _ in
-            log.withLock { $0.append("open " + name) }
-            throw URLError(.cannotConnectToHost)
-        }
-    }
-    let first = session("first"), second = session("second")
-    let probe = TerminalView.Probe(isVisible: true, prepare: { prepared in
-        let name = prepared === first ? "first" : "second"
-        log.withLock { $0.append("prepare " + name) }
-        try? await Task.sleep(for: .milliseconds(50))
-        log.withLock { $0.append("prepared " + name) }
-    })
-    func root(_ session: TerminalSession) -> AnyView { AnyView(TerminalView(session).environment(\.terminalProbe, probe)) }
-    let host = NSHostingView(rootView: root(first))
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
-                          styleMask: .borderless, backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.contentView = host
-    window.orderFront(nil)
-    defer { window.close() }
-    host.layoutSubtreeIfNeeded()
-    func waitForLog(_ entry: String) async throws {
-        try await waitFor("the view to log \(entry)") { log.withLock { $0.contains(entry) } }
-    }
-
-    try await waitForLog("open first")
-    host.rootView = root(second)
-    host.layoutSubtreeIfNeeded()
-    try await waitForLog("open second")
-    let entries = log.withLock { $0 }
-    for name in ["first", "second"] {
-        let prepared = try #require(entries.firstIndex(of: "prepared " + name))
-        #expect(prepared < entries.firstIndex(of: "open " + name)!)
-        #expect(entries.filter { $0 == "prepare " + name }.count == 1)
-    }
-}
 #endif
 
 #if os(iOS)

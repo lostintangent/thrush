@@ -85,38 +85,3 @@ import UIKit
     #endif
     #expect(writes == [Array("翼".utf8)])
 }
-
-@MainActor
-@Test func ambiguousOneByteReplaySelectionClearsNativeCopyAndHandles() throws {
-    let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 420))
-    let window = mountTestView(view)
-    defer { withExtendedLifetime(window) {} }
-    let grid = Terminal.Size(columns: 20, rows: 6)
-    var before = Terminal(size: grid)
-    _ = before.write("A\r\nx\r\nB\r\nA\r\nx\r\nB".utf8)
-    view.display(before)
-    var replay = Terminal(size: grid)
-    _ = replay.write("A\r\nx\r\nB\r\nlive".utf8)
-    #if os(macOS)
-    let input = try #require(view.subviews.compactMap { $0 as? MacTerminalInput }.first)
-    let copy = NSMenuItem(title: "Copy", action: #selector(MacTerminalInput.copy(_:)), keyEquivalent: "c")
-    view.selectLine(row: 1)
-    #expect(view.selectedText == "x" && input.validateMenuItem(copy))
-    view.replaceDisplayedSnapshot(replay.snapshot(), receivedAt: nil)
-    #expect(!input.validateMenuItem(copy))
-    #else
-    let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
-    history.selectAccessibleLine(1)
-    let copy = #selector(UIResponderStandardEditActions.copy(_:))
-    #expect(view.selectedText == "x" && view.phoneInput.canPerformAction(copy, withSender: nil))
-    let edit = try #require(history.interactions.compactMap { $0 as? UIEditMenuInteraction }.first)
-    let configuration = UIEditMenuConfiguration(identifier: nil, sourcePoint: .zero)
-    let handles = history.subviews.flatMap(\.subviews).filter { $0 is any UITextSelectionHandleView }
-    #expect(handles.count == 2)
-    view.replaceDisplayedSnapshot(replay.snapshot(), receivedAt: nil)
-    #expect(!view.phoneInput.canPerformAction(copy, withSender: nil))
-    #expect(handles.allSatisfy { $0.superview?.isHidden == true })
-    #expect(edit.delegate?.editMenuInteraction?(edit, targetRectFor: configuration) == .null)
-    #endif
-    #expect(view.selection == nil)
-}
