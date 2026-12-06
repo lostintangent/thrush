@@ -306,9 +306,7 @@ func layout(handle: Int32, width: Int32, height: Int32, inset: Int32, scale: Dou
                               boxStroke: boxStroke.isNaN ? nil : boxStroke)
     let index = Int(handle)
     let view = views[index] ?? View()
-    view.metrics = metrics
     view.width = Int(width)
-    view.height = Int(height)
     view.viewport.layout(height: Int(height), metrics: metrics, inset: Int(inset))
     views[index] = view
     let fits = metrics.size(width: Int(width), height: Int(height), inset: Int(inset))
@@ -381,11 +379,11 @@ private func word(_ color: Terminal.RGB) -> UInt32 {
 func draw(handle: Int32, marksLinks: Bool, showsCursor: Bool, focused: Bool, time: Double, blinksCursor: Bool,
           reducesMotion: Bool) -> Int32 {
     let index = Int(handle)
-    guard views[index]?.metrics != nil else { return 0 }
-    views[index]!.display(terminals[index]!.snapshot(), at: time)
-    return output.store(words: views[index]!.draw(marksLinks: marksLinks, showsCursor: showsCursor, focused: focused,
-                                                   at: time, blinksCursor: blinksCursor,
-                                                   reducesMotion: reducesMotion))
+    guard let view = views[index], let metrics = view.viewport.metrics else { return 0 }
+    view.display(terminals[index]!.snapshot(), at: time)
+    return output.store(words: view.draw(metrics: metrics, marksLinks: marksLinks, showsCursor: showsCursor,
+                                         focused: focused, at: time, blinksCursor: blinksCursor,
+                                         reducesMotion: reducesMotion))
 }
 
 /// How many seconds after `time` the view next changes on its own, as blinking or held synchronized output makes
@@ -484,10 +482,8 @@ private final class View {
     var viewport = Viewport()
     /// Starts active, since the browser asks for a drawing only while the page shows.
     var gate = SynchronizedOutputGate()
-    var metrics: GridMetrics?
     var theme = TerminalTheme.dark
     var width = 0
-    var height = 0
     /// What the next snapshot replaces the content the view shows with, if anything.
     var replaces: Replacement?
     /// The progress, title and working directory `thrush_changes` last reported.
@@ -508,18 +504,14 @@ private final class View {
     func display(_ snapshot: Terminal.Snapshot, at time: Double) {
         if let replacement = replaces {
             replaces = nil
-            return replace(snapshot, keepingPreviousShell: replacement == .newShell)
+            generation = snapshot.generation
+            gate.reset()
+            viewport.replace(snapshot, keepingPreviousShell: replacement == .newShell)
+            return
         }
         let shown = snapshot.generation != generation ? gate.submit(snapshot, at: time) : gate.release(at: time)
         generation = snapshot.generation
         if let shown { viewport.display(shown) }
-    }
-
-    /// Shows another terminal's content, dropping whatever the gate held.
-    func replace(_ snapshot: Terminal.Snapshot, keepingPreviousShell: Bool) {
-        generation = snapshot.generation
-        gate.reset()
-        viewport.replace(snapshot, keepingPreviousShell: keepingPreviousShell)
     }
 
     /// The drawing at the viewport's position, packed into words for JavaScript. Floats are their bit patterns,
@@ -541,10 +533,9 @@ private final class View {
     /// its byte count and its bytes. A box-drawing character follows with its steps' word count, then each step as
     /// 0 to fill at an alpha, x, y, width and height, 1 to move or 2 to draw a line to x and y, 3 for an arc's x1,
     /// y1, x2, y2 and radius, all floats, or 4 to stroke.
-    func draw(marksLinks: Bool, showsCursor: Bool, focused: Bool, at time: Double, blinksCursor: Bool,
-              reducesMotion: Bool) -> [UInt32] {
-        guard let metrics,
-              let drawing = viewport.draw(width: width, height: height, theme: theme, marksLinks: marksLinks,
+    func draw(metrics: GridMetrics, marksLinks: Bool, showsCursor: Bool, focused: Bool, at time: Double,
+              blinksCursor: Bool, reducesMotion: Bool) -> [UInt32] {
+        guard let drawing = viewport.draw(width: width, height: viewport.height, theme: theme, marksLinks: marksLinks,
                                           showsCursor: showsCursor, focused: focused, at: time,
                                           blinksCursor: blinksCursor, reducesMotion: reducesMotion)
         else { return [] }
