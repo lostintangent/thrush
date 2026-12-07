@@ -1,6 +1,6 @@
 # Measuring Thrush for Mac
 
-`scripts/bench-app.sh` measures Thrush for Mac against [the bars its spec sets](../docs/app/README.md#how-we-know-its-right). Today it measures the frame bar: every tab and split motion, divider drag and window resize finishes each frame's main-thread work in under 8.3 ms, and the display never shows a frame twice. The launch, response, idle and memory bars aren't measured yet.
+`scripts/bench-app.sh` measures Thrush for Mac against [the bars its spec sets](../docs/app/README.md#how-we-know-its-right). It measures the frame bar, that every tab and split motion, divider drag and window resize finishes each frame's main-thread work in under 8.3 ms and the display never shows a frame twice, and the launch, idle and memory bars. The response bar, a key's echo in the next frame, isn't measured yet.
 
 ```sh
 scripts/bench-app.sh
@@ -17,6 +17,15 @@ scripts/bench-app.sh -- --each 60
 - Resize the window 320 pt narrower and back over 1.6 s.
 
 Each round of motions ends where it began, and `--each` with a number of seconds repeats each round for that long, for the spec's scripted minute of each. Arguments after `--` reach the app, such as `-reduceMotion YES`.
+
+**The build.** After the motions, the run opens tabs until there are 20, makes the window 80 columns wide, and has each tab's shell print a build's log of 10,100 colored lines, so each keeps 10,000 rows of history. Once the app is quiet, it reads:
+- **Memory:** the physical footprint of the app and of its server, the number Activity Monitor shows as Memory.
+- **Idle:** the processor time the app uses over 5 s with nothing changing, and how often its main thread wakes.
+- **Streaming:** the processor time the app spends each second while one tab streams the log at about 1,000 lines a second, shown and then hidden behind another tab.
+
+**The launch.** Then the script opens the app again, which restores the 20 tabs from the server. The app times each step from the moment its process started to the display frame that shows it: its window, its selected shell taking keys, and every tab's shell attached with its history replayed. Beside each wall time it records the processor time its threads used by then, which a busy Mac doesn't stretch.
+
+Runs on one Mac take turns. Every checkout's copy shares the bundle ID's folder, defaults and saved state, and two runs at once would time each other's frames.
 
 The app plays the run in process. It presses, drags and clicks the strip with events sent to its window, and calls what the menus and keys call for the rest, so it needs no permission, never moves the pointer and never takes focus. A motion that doesn't do what it plays fails the run, so the run never measures a motion that didn't happen.
 
@@ -56,3 +65,29 @@ Eleven of the fifteen motions meet the bar in this run. Four miss it:
 - **Unpin** missed a frame whose work was 3.4 ms. Its awake time shows another process held the main thread's core, and the other run at this commit missed none.
 
 The closes spend 5 to 6 ms in AppKit tearing down the closed terminal's views, under the bar but its largest share.
+
+### The build and the launch
+
+One run at 49ff0e19 on the same Mac, alone behind the lock, with one-minute load averages between 730 and 970.
+
+| Bar | Measured | Against |
+| --- | ---: | ---: |
+| The app's memory with 20 tabs of 10,000 rows | **596 MiB** | 250 MiB |
+| The server's memory | 204 MiB | 250 MiB |
+| Processor time at rest | 0.27 ms a second | none |
+| Main-thread wakes at rest, counting the run's own | 6 in 5 s | none |
+| A streaming build, shown | 79 ms a second | |
+| The same build, hidden | 22 ms a second | less than shown |
+| The window draws | **3,793 ms**, work **356 ms** | 300 ms |
+| The selected shell takes keys | **4,715 ms**, work **540 ms** | 500 ms |
+| Every tab restored | **4,757 ms**, work 569 ms | 1,000 ms |
+
+The server and streaming meet their bars, and the app at rest is close to nothing. An earlier run at the same commit measured 0.16 ms a second and 2 wakes.
+
+**Memory misses for two reasons.** `vmmap` on the app at the end of the build shows:
+- **325 MB of IOSurface,** about 3.5 surfaces per tab at about 4.6 MB each. Each hidden tab's Metal layer keeps the drawables it drew into, including the last frame it showed.
+- **224 MB of malloc,** about 11 MB per terminal for 10,000 rows of 80 columns. The server keeps the same rows in its 204 MiB.
+
+Giving a hidden view's surfaces up leaves about 265 MiB, so the app meets the bar only once history keeps its rows more compactly too.
+
+**Launch misses even in processor time.** The app used 356 ms of processor time before its window's first frame, so the window misses 300 ms on an idle Mac too. The wall times here mostly measure the wait for a core at this load.

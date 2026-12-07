@@ -1,35 +1,49 @@
 import AppKit
 import QuartzCore
 import SwiftUI
+import Thrush
 import os
 
 /// The app's benchmark. Launched with `--motion-run` and a file, the app plays every motion in the design at real speed,
 /// with a half-second rest after each, times the main thread's work in every display frame, writes what it measured to
 /// the file and quits. `--each` and a number of seconds repeats each round of motions for that long.
 ///
-/// The run plays in process. It presses, drags and clicks the strip with events sent to the window, and calls the
-/// actions the menus and keys call for the rest, so it needs no permission and never moves the pointer.
-/// `scripts/bench-app.sh` plays it on a copy of the app.
+/// `--build` and a folder holding `build.log` and `stream.py` then fills the window with 20 tabs of that build's
+/// output, and measures the memory they take, what the app spends while nothing changes, and a build streaming in a tab
+/// shown and then hidden. Launched next with `--launch-run` and a file, the app times how long it takes to restore
+/// those tabs.
+///
+/// The run plays in process. It presses, drags and clicks the strip with events sent to the window, types into the
+/// terminal that has the keyboard, and calls the actions the menus and keys call for the rest, so it needs no
+/// permission and never moves the pointer. `scripts/bench-app.sh` plays it on a copy of the app.
 @MainActor enum MotionRun {
-    static let argument = "--motion-run"
-
     /// Starts the run once the app has opened its windows, when the app was launched for one.
     static func installIfRequested() {
         let arguments = CommandLine.arguments
-        guard let index = arguments.firstIndex(of: argument), arguments.indices.contains(index + 1) else { return }
-        let output = URL(filePath: arguments[index + 1])
-        let each = arguments.firstIndex(of: "--each").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
-            .flatMap(Double.init) ?? 0
+        func value(after name: String) -> String? {
+            arguments.firstIndex(of: name).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+        }
+        if let output = value(after: "--launch-run") {
+            return measure(writingTo: URL(filePath: output)) { await Launch.measure() }
+        }
+        guard let output = value(after: "--motion-run") else { return }
+        let each = value(after: "--each").flatMap(Double.init) ?? 0
+        let build = value(after: "--build").map { URL(filePath: $0, directoryHint: .isDirectory) }
+        measure(writingTo: URL(filePath: output)) { await Player(each: each, build: build).play() }
+    }
+
+    /// Once the app has opened its windows, writes what `run` measures to `output` and quits.
+    private static func measure(writingTo output: URL, _ run: @escaping @MainActor () async -> some Encodable) {
         NotificationCenter.default.addObserver(forName: NSApplication.didFinishLaunchingNotification, object: nil,
                                                queue: .main) { _ in
             Task { @MainActor in
-                let report = await Player(each: each).play()
+                let report = await run()
                 do {
                     let encoder = JSONEncoder()
                     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
                     try encoder.encode(report).write(to: output, options: .atomic)
                 } catch {
-                    FileHandle.standardError.write(Data("The motion run couldn't write its report: \(error)\n".utf8))
+                    FileHandle.standardError.write(Data("The run couldn't write its report: \(error)\n".utf8))
                 }
                 // Off the main queue, since the app's quit finishes on it while terminate waits.
                 RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } }
@@ -37,12 +51,85 @@ import os
         }
     }
 
+    /// How long the app took to restore the last run's windows, from the moment its process started. Each step is the
+    /// display frame that showed it.
+    struct Launch: Encodable {
+        var tabs: Int
+        /// Until the display showed the window in front.
+        var window: Step?
+        /// Until its selected tab's shell was attached, so it takes keys.
+        var keys: Step?
+        /// Until every tab's shell was attached with its history replayed.
+        var restored: Step?
+
+        /// A wall time, which counts time other processes held the app's cores, and the processor time every thread
+        /// of the app used by then, which doesn't. Both are in ms.
+        struct Step: Encodable {
+            var wall: Double
+            var work: Double
+        }
+
+        @MainActor static func measure() async -> Launch {
+            let workspace = Workspace.shared
+            let tabs = workspace.windows.flatMap { $0.tabs }
+            let sessions = tabs.flatMap { $0.splits.values }.compactMap { split -> TerminalSession? in
+                if case .terminal(let session) = split.content { session } else { nil }
+            }
+            var launch = Launch(tabs: tabs.count)
+            guard let window = workspace.mainWindow ?? workspace.windows.first,
+                  let nsWindow = workspace.controller(of: window)?.window,
+                  case .terminal(let selected) = window.selectedTab.focused.content else { return launch }
+            let started = processStart()
+            let stopwatch = Stopwatch()
+            stopwatch.start(on: nsWindow)
+            while launch.restored == nil, Date.now.timeIntervalSince1970 - started < 10 {
+                await stopwatch.nextFrame()
+                let step = Step(wall: (Date.now.timeIntervalSince1970 - started) * 1e3,
+                                work: Stopwatch.processUsed() * 1e3)
+                if launch.window == nil { launch.window = step }
+                if launch.keys == nil, selected.status == .connected { launch.keys = step }
+                if sessions.allSatisfy({ $0.status == .connected }) { launch.restored = step }
+            }
+            stopwatch.stop()
+            return launch
+        }
+
+        /// When the app's process started, in seconds since 1970.
+        private static func processStart() -> Double {
+            var info = kinfo_proc()
+            var size = MemoryLayout<kinfo_proc>.size
+            var name = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+            sysctl(&name, 4, &info, &size, nil, 0)
+            let start = info.kp_proc.p_starttime
+            return Double(start.tv_sec) + Double(start.tv_usec) / 1e6
+        }
+    }
+
     struct Report: Encodable {
         /// The display's frame interval while the run played, in milliseconds.
         var frameInterval: Double
         var moments: [Moment]
+        /// What 20 tabs of a build's output cost, when the run was given one.
+        var build: Build?
         /// The moments that didn't do what they play, whose frames measured something else.
         var failures: [String]
+    }
+
+    /// What the app and its server spend on 20 tabs of a build's output, each holding its full history.
+    struct Build: Encodable {
+        var tabs: Int
+        var columns: Int
+        /// The memory the app and its server take, as Activity Monitor counts it, in MiB.
+        var appMemory: Double
+        var serverMemory: Double
+        /// Over five seconds with nothing changing, the app's processor time each second in milliseconds, and the
+        /// times its main thread woke, which counts the run's own wake at the end.
+        var idleWork: Double
+        var idleWakes: Int
+        /// The app's processor time each second, in milliseconds, while a tab streams the build, then while another
+        /// tab is shown over it.
+        var shownStream: Double
+        var hiddenStream: Double
     }
 
     /// Every time one of the design's moments played, measured together.
@@ -78,6 +165,7 @@ import os
     /// Plays the design's moments in rounds that each end where they began, and times each frame.
     @MainActor private final class Player {
         private let each: Double
+        private let build: URL?
         private let stopwatch = Stopwatch()
         private var moments: [(name: String, start: String, frames: [Stopwatch.Frame])] = []
         /// The moments that didn't do what they play, by start and name.
@@ -95,8 +183,9 @@ import os
             return format
         }()
 
-        init(each: Double) {
+        init(each: Double, build: URL?) {
             self.each = each
+            self.build = build
         }
 
         func play() async -> Report {
@@ -209,7 +298,9 @@ import os
                               missedFrames: frames.map(\.missed).reduce(0, +), work: Spread(frames.map(\.work)),
                               awake: Spread(frames.map(\.awake)), otherThreads: Spread(frames.map(\.otherThreads)))
             }
-            return Report(frameInterval: stopwatch.interval * 1e3, moments: merged, failures: failures)
+            var build: Build?
+            if let folder = self.build { build = await play(build: folder) }
+            return Report(frameInterval: stopwatch.interval * 1e3, moments: merged, build: build, failures: failures)
         }
 
         /// Plays a round of moments that ends where it began, once or for as long as the run was asked to repeat it.
@@ -256,6 +347,139 @@ import os
         /// Animates a change to the splits on the springs the menus use.
         private func settle(_ change: () -> Void) {
             withAnimation(Motion.animation(Motion.settle), change)
+        }
+
+        // MARK: A build's output
+
+        /// Opens tabs until there are 20, sizes the window to 80 columns and has each tab's shell print the build's
+        /// log, which fills its history. Once the app is quiet it measures their memory, five seconds of nothing
+        /// changing, and the build streaming in a tab while it's shown and then hidden.
+        private func play(build folder: URL) async -> Build? {
+            func fail(_ reason: String) -> Build? {
+                failures.append("\(clockFormat.string(from: .now)) \(reason)")
+                return nil
+            }
+            func path(_ name: String) -> String { folder.appending(path: name).path(percentEncoded: false) }
+            while window.tabs.count < 20 {
+                _ = newTab()
+                await rest(0.2)
+            }
+            guard await fit(columns: 80) else { return fail("The window didn't fit 80 columns") }
+            for (index, tab) in window.tabs.enumerated() {
+                guard await type("cat '\(path("build.log"))'; touch '\(path("\(index).done"))'", in: tab) else {
+                    return fail("Tab \(index + 1) didn't take the build's command")
+                }
+            }
+            let deadline = CACurrentMediaTime() + 60
+            while window.tabs.indices.contains(where: { !FileManager.default.fileExists(atPath: path("\($0).done")) }) {
+                guard CACurrentMediaTime() < deadline else { return fail("The tabs didn't finish printing the build") }
+                await rest(0.25)
+            }
+            // The app is quiet once its sessions have taken the last of the output.
+            while CACurrentMediaTime() < deadline, await processorTime(over: 0.5) > 50 {}
+
+            let server = (try? Data(contentsOf: Server.file)).flatMap { try? JSONDecoder().decode(Server.Address.self, from: $0) }
+            guard let appMemory = Self.footprint(of: getpid()),
+                  let serverMemory = server.flatMap({ Self.footprint(of: $0.process) }) else {
+                return fail("The run couldn't read the memory the app and its server take")
+            }
+            let idleStart = CACurrentMediaTime()
+            let idleWork = await processorTime(over: 5)
+            let idleWakes = stopwatch.wakes(from: idleStart, to: CACurrentMediaTime())
+
+            let streaming = window.tabs[0]
+            guard case .terminal(let session) = streaming.focused.content,
+                  await type("python3 '\(path("stream.py"))' '\(path("build.log"))'", in: streaming) else {
+                return fail("The first tab didn't take the stream's command")
+            }
+            await rest(1)
+            let shownStream = await processorTime(over: 5)
+            window.selection = window.tabs[1].id
+            await rest(1)
+            let hiddenStream = await processorTime(over: 5)
+            guard session.program != nil else { return fail("The build didn't stream for the whole measure") }
+            guard let input = await keyboard(of: streaming) else { return fail("The stream's tab didn't take Control-C") }
+            press(input, "\u{3}", ignoringModifiers: "c", code: 8, flags: .control)
+            for _ in 0..<50 where session.program != nil { await rest(0.1) }
+            guard session.program == nil else { return fail("The stream didn't end at Control-C") }
+            return Build(tabs: window.tabs.count, columns: session.size?.columns ?? 0, appMemory: appMemory,
+                         serverMemory: serverMemory, idleWork: idleWork, idleWakes: idleWakes,
+                         shownStream: shownStream, hiddenStream: hiddenStream)
+        }
+
+        /// Sizes the window so its terminals are `columns` wide, from the width of a column it measures.
+        private func fit(columns: Int) async -> Bool {
+            guard case .terminal(let session) = window.selectedTab.focused.content else { return false }
+            func measure(at width: CGFloat) async -> Int? {
+                var frame = nsWindow.frame
+                frame.size.width = width
+                nsWindow.setFrame(frame, display: true)
+                await rest(0.5)
+                return session.size?.columns
+            }
+            let start = nsWindow.frame.width
+            guard let wide = await measure(at: start), let narrow = await measure(at: start - 200), wide > narrow else {
+                return false
+            }
+            let column = 200 / CGFloat(wide - narrow)
+            var width = start - 200 + (CGFloat(columns - narrow) + 0.5) * column
+            for _ in 0..<4 {
+                guard let measured = await measure(at: width) else { return false }
+                if measured == columns { return true }
+                width += CGFloat(columns - measured) * column
+            }
+            return false
+        }
+
+        /// Types a command into a tab's terminal and presses Return, as a person would.
+        private func type(_ command: String, in tab: Tab) async -> Bool {
+            guard let input = await keyboard(of: tab) else { return false }
+            input.insertText(command, replacementRange: NSRange(location: NSNotFound, length: 0))
+            press(input, "\r", code: 36)
+            return true
+        }
+
+        /// Shows a tab, and returns its terminal once that has the keyboard and its shell is attached.
+        private func keyboard(of tab: Tab) async -> (NSResponder & NSTextInputClient)? {
+            guard case .terminal(let session) = tab.focused.content else { return nil }
+            let previous = window.selection == tab.id ? nil : nsWindow.firstResponder
+            window.selection = tab.id
+            for _ in 0..<100 {
+                if let input = nsWindow.firstResponder as? NSResponder & NSTextInputClient, input !== previous,
+                   session.status == .connected {
+                    return input
+                }
+                await rest(0.05)
+            }
+            return nil
+        }
+
+        /// Hands a key press to the terminal directly, as the pointer's events go to their view.
+        private func press(_ input: NSResponder, _ characters: String, ignoringModifiers: String? = nil, code: UInt16,
+                           flags: NSEvent.ModifierFlags = []) {
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                                               timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: nsWindow.windowNumber, context: nil,
+                                               characters: characters,
+                                               charactersIgnoringModifiers: ignoringModifiers ?? characters,
+                                               isARepeat: false, keyCode: code) else { return }
+            input.keyDown(with: event)
+        }
+
+        /// The processor time the whole app uses each second over `seconds`, in milliseconds.
+        private func processorTime(over seconds: Double) async -> Double {
+            let used = Stopwatch.processUsed()
+            await rest(seconds)
+            return (Stopwatch.processUsed() - used) * 1e3 / seconds
+        }
+
+        /// A process's memory as Activity Monitor counts it, its physical footprint, in MiB.
+        private static func footprint(of process: pid_t) -> Double? {
+            var usage = rusage_info_v4()
+            let result = withUnsafeMutablePointer(to: &usage) {
+                $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(process, RUSAGE_INFO_V4, $0) }
+            }
+            return result == 0 ? Double(usage.ri_phys_footprint) / 1_048_576 : nil
         }
 
         // MARK: The pointer
@@ -354,7 +578,6 @@ import os
     /// The display's frames, from a display link on the window, and the work the main thread does between its sleeps.
     @MainActor private final class Stopwatch: NSObject {
         private var link: CADisplayLink?
-        private var observer: CFRunLoopObserver?
         /// Each frame's display time, with the processor time the whole app had used when the display link fired.
         private var ticks: [(time: Double, process: Double)] = []
         /// Each time the main thread woke, until it slept again, with the processor time it used meanwhile.
@@ -379,22 +602,25 @@ import os
                 MainActor.assumeIsolated { self?.observe(activity) }
             }
             CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
-            self.observer = observer
             awake = (CACurrentMediaTime(), Self.used())
             let link = window.contentView!.displayLink(target: self, selector: #selector(tick(_:)))
             link.add(to: .main, forMode: .common)
             self.link = link
         }
 
+        /// Stops the display frames. The main thread's wakes are still counted.
         func stop() {
             link?.invalidate()
             link = nil
-            if let observer { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
-            observer = nil
         }
 
         func nextFrame() async {
             await withCheckedContinuation { waiters.append($0) }
+        }
+
+        /// How many times the main thread woke between two times.
+        func wakes(from start: Double, to end: Double) -> Int {
+            work.count(where: { $0.start >= start && $0.start < end })
         }
 
         private func observe(_ activity: CFRunLoopActivity) {
@@ -413,7 +639,7 @@ import os
         }
 
         /// The processor time every thread of the app has used, in seconds.
-        private static func processUsed() -> Double {
+        static func processUsed() -> Double {
             Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)) / 1e9
         }
 
