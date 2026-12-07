@@ -15,7 +15,7 @@ scripts/bench-app.sh -- --each 60
 - Close several by clicking three times on one spot as each tab's close button slides under it, the tabs growing back, and Reopen three times.
 - Pin and Unpin.
 - Split, a divider drag, Even, a second Split and a corner drag, moving a split within its column and across columns and back, Zoom in and out, and Close split twice.
-- Resize the window 320 pt narrower and back over 1.6 s.
+- Resize the window 320 pt narrower and back over 1.6 s, inside a live resize as dragging its edge makes one.
 
 Each round of motions ends where it began, and `--each` with a number of seconds repeats each round for that long, for the spec's scripted minute of each. Arguments after `--` reach the app, such as `-reduceMotion YES`.
 
@@ -94,6 +94,19 @@ Typing the line spent 0.8 ms of work at p95. It missed 11 frames, whose work sta
 ### Moving a split
 
 One run at fbc3eee0 with moving a split, on the same Mac with one-minute load averages between 70 and 115, broke none of the design's rules. Moving a split within its column took 8.14 ms of work at worst and across columns 6.29 ms, with no missed frame. Both settled with no overshoot, their canvases never parted by more than a divider's point, and none overlapped, the empty canvas the split left included. A run at a load near 150 took up to 13.2 ms in one frame of the move across columns, so the worst frame still moves with the Mac's load.
+
+### Resizing at 4 and 20 tabs
+
+Two rounds at ecff74af that play only Resize window, six times at 4 tabs and six at 20, with three splits showing in the selected tab, on the same Mac with one-minute load averages between 48 and 375. Beside the live resize a drag makes is the same resize with only the window's frame set, as the run played it before. Times are work in milliseconds per frame.
+
+| Tabs | Resize | Frames | Work median | Work p95 | Over 8.3 ms |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 4 | Live | 1,163 | 7.54 | 8.56 | 10% |
+| 4 | Frame only | 1,162 | 8.70 | 10.1 | 67% |
+| 20 | Live | 1,160 | **9.19** | **10.5** | **95%** |
+| 20 | Frame only | 1,156 | 11.0 | 12.3 | 98% |
+
+A live resize saves 1.2 to 1.8 ms a frame. At 4 tabs most frames meet the bar. At 20 each frame takes about 1.7 ms more and almost none do. That share grows with the tabs the window holds but doesn't show, in laying out the window, where rebuilding the key view loop visits two views for every tab, and in setting its frame.
 
 ### The build and the launch
 

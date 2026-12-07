@@ -703,15 +703,21 @@ import os
             }
         }
 
-        /// Narrows the window by `distance` and widens it back, a step on each frame, as dragging its edge does.
+        /// Narrows the window by `distance` and widens it back, a step on each frame, inside a live resize as dragging its
+        /// edge makes one.
         private func resize(by distance: CGFloat, over duration: Double) async {
             let frame = nsWindow.frame
+            // Only the window server starts a live resize, from a drag on the window's edge, so the run asks the window
+            // directly. The window and every view in it then hear it start and end as they do for a drag.
+            let start = Selector(("_startLiveResize")), end = Selector(("_endLiveResize"))
+            if nsWindow.responds(to: start) { nsWindow.perform(start) }
             await follow(over: duration) { progress in
                 var next = frame
                 next.size.width += distance * (1 - abs(1 - 2 * progress))
                 self.nsWindow.setFrame(next, display: true)
             }
             nsWindow.setFrame(frame, display: true)
+            if nsWindow.responds(to: end) { nsWindow.perform(end) }
         }
 
         /// Calls `step` once a display frame with how far through `duration` it is.
