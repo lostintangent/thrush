@@ -23,7 +23,7 @@ struct Strip: View {
             }
             .coordinateSpace(.named(Strip.space))
             .onChange(of: Layout(window: window, width: proxy.size.width), initial: true) { _, layout in
-                motion.sync(window, width: layout.width)
+                motion.sync(width: layout.width)
             }
         }
         .frame(height: StripMotion.height)
@@ -67,8 +67,8 @@ private struct TabsLayer: View {
         let scroll = motion.scroll.value
         ZStack(alignment: .topLeading) {
             SelectionFill(motion: motion)
-            ForEach(motion.rows) { row in
-                TabRow(row: row, motion: motion)
+            ForEach(motion.slots) { slot in
+                TabSlot(slot: slot, motion: motion)
             }
             PinnedHairline(motion: motion)
         }
@@ -96,7 +96,7 @@ private struct SelectionFill: View {
     let motion: StripMotion
 
     var body: some View {
-        let selected = motion.rows.first { $0.id == motion.selection }
+        let selected = motion.slots.first { $0.id == motion.selection }
         let hidden = motion.lifted != nil && motion.lifted == motion.selection
         TabFill(from: motion.washFrom, to: selected?.tab.tint, wash: motion.wash.value)
             .animation(.easeInOut(duration: 0.15)) { $0.opacity(motion.hasOneTab ? 0 : 1) }
@@ -126,22 +126,22 @@ struct TabFill: View {
 }
 
 /// One tab where the strip has it, with a faint fill under the pointer.
-private struct TabRow: View {
-    let row: StripMotion.Row
+private struct TabSlot: View {
+    let slot: StripMotion.Slot
     let motion: StripMotion
 
     var body: some View {
-        let isSelected = motion.selection == row.id
-        let isHovered = motion.hover == row.id
-        TabLabel(tab: row.tab, isPinned: row.isPinned, isSelected: isSelected,
-                 showsClose: isHovered && motion.canClose(row))
-            .frame(width: max(0, row.fadeWidth ?? row.width.value), height: StripMotion.tabHeight,
-                   alignment: row.isPinned ? .center : .leading)
+        let isSelected = motion.selection == slot.id
+        let isHovered = motion.hover == slot.id
+        TabLabel(tab: slot.tab, isPinned: slot.isPinned, isSelected: isSelected,
+                 showsClose: isHovered && motion.canClose(slot))
+            .frame(width: max(0, slot.fadeWidth ?? slot.width.value), height: StripMotion.tabHeight,
+                   alignment: slot.isPinned ? .center : .leading)
             .background { if isHovered && !isSelected { Capsule().fill(.primary.opacity(0.07)) } }
             .clipShape(Capsule())
-            .opacity(row.ink.value * (motion.lifted == row.id ? 0 : 1))
-            .animation(.easeInOut(duration: 0.15)) { $0.opacity(motion.isUnderField(motion.frame(of: row)) ? 0 : 1) }
-            .offset(x: row.x.value)
+            .opacity(slot.ink.value * (motion.lifted == slot.id ? 0 : 1))
+            .animation(.easeInOut(duration: 0.15)) { $0.opacity(motion.isUnderField(motion.frame(of: slot)) ? 0 : 1) }
+            .offset(x: slot.x.value)
     }
 }
 
@@ -150,8 +150,8 @@ private struct PinnedHairline: View {
     let motion: StripMotion
 
     var body: some View {
-        let rows = motion.rows.filter { !$0.isClosing }
-        if rows.first?.isPinned == true, let first = rows.first(where: { !$0.isPinned }) {
+        let slots = motion.slots.filter { !$0.isClosing }
+        if slots.first?.isPinned == true, let first = slots.first(where: { !$0.isPinned }) {
             Capsule()
                 .fill(.primary.opacity(0.14))
                 .frame(width: 1, height: 14)
@@ -165,11 +165,11 @@ private struct LiftedTab: View {
     let motion: StripMotion
 
     var body: some View {
-        if let id = motion.lifted, let row = motion.rows.first(where: { $0.id == id }) {
+        if let id = motion.lifted, let slot = motion.slots.first(where: { $0.id == id }) {
             let lift = motion.lift.value
-            let x = motion.held == id ? motion.heldX : row.x.value
-            Chip(tint: row.tab.tint, width: row.width.value, alignment: row.isPinned ? .center : .leading, lift: lift) {
-                TabLabel(tab: row.tab, isPinned: row.isPinned, isSelected: true, showsClose: false)
+            let x = motion.held == id ? motion.heldX : slot.x.value
+            Chip(tint: slot.tab.tint, width: slot.width.value, alignment: slot.isPinned ? .center : .leading, lift: lift) {
+                TabLabel(tab: slot.tab, isPinned: slot.isPinned, isSelected: true, showsClose: false)
             }
             .scaleEffect(Motion.reducesMotion ? 1 : 1 + 0.04 * lift)
             .offset(x: StripMotion.tabsX + x - motion.scroll.value, y: StripMotion.tabsY)
@@ -420,7 +420,7 @@ private struct NewTabButton: View {
     @ViewBuilder private var items: some View {
         let workspace = Workspace.shared
         Button("New Terminal Tab", systemImage: Symbol.newTab) { workspace.newTab(in: window) }
-        Button("Open Location", systemImage: Symbol.openLocation) { motion.isLocating = true }
+        Button("Open Location", systemImage: Symbol.openLocation) { window.isLocating = true }
         ForEach([("Favorites", workspace.favorites), ("Recents", workspace.lastOpened)].filter { !$0.1.isEmpty },
                 id: \.0) { title, locations in
             Section(title) {

@@ -59,14 +59,14 @@ struct StripControl: NSViewRepresentable {
         override func mouseDown(with event: NSEvent) {
             let point = location(event)
             motion.pointerMoved(to: point)
-            if let row = motion.row(at: point) {
+            if let slot = motion.slot(at: point) {
                 // A click on a close button doesn't select its tab first.
-                if motion.hover == row.id, motion.canClose(row), motion.closeFrame(of: row).contains(point) {
-                    closing = row.id
+                if motion.hover == slot.id, motion.canClose(slot), motion.closeFrame(of: slot).contains(point) {
+                    closing = slot.id
                     return
                 }
-                model.selection = row.id
-                motion.press(row, at: point)
+                model.selection = slot.id
+                motion.press(slot, at: point)
                 return
             }
             guard !motion.capsuleFrame.contains(point), let window else { return }
@@ -92,16 +92,16 @@ struct StripControl: NSViewRepresentable {
 
         override func mouseDragged(with event: NSEvent) {
             guard closing == nil else { return }
-            motion.drag(to: location(event), in: model)
+            motion.drag(to: location(event))
         }
 
         override func mouseUp(with event: NSEvent) {
             let point = location(event)
             if let id = closing {
                 closing = nil
-                if let row = motion.rows.first(where: { $0.id == id && !$0.isClosing }),
-                   motion.closeFrame(of: row).contains(point) {
-                    close(row.tab, holding: true)
+                if let slot = motion.slots.first(where: { $0.id == id && !$0.isClosing }),
+                   motion.closeFrame(of: slot).contains(point) {
+                    close(slot.tab, holding: true)
                 }
                 return
             }
@@ -111,8 +111,8 @@ struct StripControl: NSViewRepresentable {
         // MARK: Menu and tooltips
 
         override func menu(for event: NSEvent) -> NSMenu? {
-            guard let row = motion.row(at: location(event)) else { return nil }
-            return menu(for: row.tab)
+            guard let slot = motion.slot(at: location(event)) else { return nil }
+            return menu(for: slot.tab)
         }
 
         private func menu(for tab: Tab) -> NSMenu {
@@ -203,15 +203,15 @@ struct StripControl: NSViewRepresentable {
         private func updateToolTips() {
             removeAllToolTips()
             let visible = motion.capsuleFrame
-            for row in motion.rows where !row.isClosing {
-                let frame = motion.frame(of: row).intersection(visible)
+            for slot in motion.slots where !slot.isClosing {
+                let frame = motion.frame(of: slot).intersection(visible)
                 if !frame.isEmpty { addToolTip(frame, owner: self, userData: nil) }
             }
         }
 
         func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint,
                   userData: UnsafeMutableRawPointer?) -> String {
-            guard let tab = motion.row(at: point)?.tab else { return "" }
+            guard let tab = motion.slot(at: point)?.tab else { return "" }
             switch tab.focused.content {
             case .terminal:
                 guard let folder = tab.focused.folder?.path(percentEncoded: false) else { return tab.title }

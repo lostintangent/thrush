@@ -313,7 +313,7 @@ package struct SplitsView: View {
     private func tabIndex(at x: CGFloat) -> Int {
         let strip = controller.strip
         return window.tabs.count { tab in
-            strip.rows.first { $0.id == tab.id }.map { strip.frame(of: $0).midX < x } ?? false
+            strip.slots.first { $0.id == tab.id }.map { strip.frame(of: $0).midX < x } ?? false
         }
     }
 

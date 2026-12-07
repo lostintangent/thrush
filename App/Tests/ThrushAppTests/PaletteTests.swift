@@ -147,7 +147,8 @@ import Thrush
     @Test func tabFromTheLocationFieldPassesOverTheHiddenField() async throws {
         let id = UUID()
         let client = TerminalClient(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)
-        let controller = WindowController(window: Window(tabs: [Tab(Split(id: id, content: .terminal(client)))]))
+        let model = Window(tabs: [Tab(Split(id: id, content: .terminal(client)))])
+        let controller = WindowController(window: model)
         let window = try #require(controller.window)
         defer { window.close() }
         let palette = controller.palette
@@ -158,7 +159,7 @@ import Thrush
         palette.toggle()
         #expect(await settles { palette.hasKeyboard })
         palette.cancel()
-        controller.strip.isLocating = true
+        model.isLocating = true
         let editing = { (window.firstResponder as? NSTextView)?.delegate as? NSTextField }
         #expect(await settles { editing() != nil && editing() !== palette.field })
         // The window works out its key-view loop as it shows.

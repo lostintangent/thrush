@@ -238,8 +238,14 @@ import Thrush
     package let id: UUID
     package var tabs: [Tab]
     package var selection: UUID {
-        didSet { selectedTab.lastShown = .now }
+        didSet {
+            selectedTab.lastShown = .now
+            if selection != oldValue { isLocating = false }
+        }
     }
+    /// Whether the location field is open at the strip's trailing end. It belongs to the selected tab, so choosing
+    /// another closes it.
+    var isLocating = false
 
     init(id: UUID = UUID(), tabs: [Tab], selection: UUID? = nil) {
         self.id = id

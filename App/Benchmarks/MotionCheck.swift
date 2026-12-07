@@ -252,8 +252,8 @@ import WebKit
         guard let (_, content, strip) = moment else { return }
         var sample = Sample(time: time)
         sample.bounds = content.bounds.divided(atDistance: StripMotion.height, from: .minYEdge).remainder
-        for row in strip.rows {
-            sample.tabs[row.id] = Span(x: row.x.value - strip.scroll.value, width: row.fadeWidth ?? row.width.value)
+        for slot in strip.slots {
+            sample.tabs[slot.id] = Span(x: slot.x.value - strip.scroll.value, width: slot.fadeWidth ?? slot.width.value)
         }
         sample.selection = Span(x: strip.selectionX.value - strip.scroll.value, width: strip.selectionWidth.value)
         sample.capsule = strip.capsuleWidth

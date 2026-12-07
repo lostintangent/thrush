@@ -210,7 +210,7 @@ import os
                 await self.play("New Tab") { self.newTab() }
                 await self.play("Close") {
                     let count = window.tabs.count
-                    await self.click(self.strip.closeFrame(of: self.strip.rows[count - 1]))
+                    await self.click(self.strip.closeFrame(of: self.strip.slots[count - 1]))
                     return window.tabs.count == count - 1
                 }
                 await self.play("Tabs grow back", for: 0.8) { self.strip.pointerMoved(to: nil) }
@@ -218,7 +218,7 @@ import os
             await round {
                 for index in [0, 3] {
                     await self.play("Select") {
-                        await self.click(self.strip.frame(of: self.strip.rows[index]))
+                        await self.click(self.strip.frame(of: self.strip.slots[index]))
                         return window.selection == window.tabs[index].id
                     }
                 }
@@ -272,7 +272,7 @@ import os
             await round {
                 await self.play("Close several", for: 1.2) {
                     let count = window.tabs.count
-                    let point = self.center(of: self.strip.closeFrame(of: self.strip.rows[1]))
+                    let point = self.center(of: self.strip.closeFrame(of: self.strip.slots[1]))
                     for _ in 0..<3 {
                         await self.click(at: point)
                         await self.rest(0.3)
@@ -613,8 +613,8 @@ import os
 
         /// Presses a tab and drags it to another's place, a step on each frame.
         private func drag(from source: Int, to destination: Int, over duration: Double) async {
-            let start = center(of: strip.frame(of: strip.rows[source]))
-            let end = center(of: strip.frame(of: strip.rows[destination]))
+            let start = center(of: strip.frame(of: strip.slots[source]))
+            let end = center(of: strip.frame(of: strip.slots[destination]))
             send(.leftMouseDown, at: start)
             await follow(over: duration) { progress in
                 self.send(.leftMouseDragged, at: CGPoint(x: start.x + (end.x - start.x) * progress, y: start.y))

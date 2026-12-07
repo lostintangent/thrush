@@ -249,8 +249,8 @@ import Observation
 
     /// Closes the location field and gives its split the keyboard back now, as the palette takes the field's place.
     private func leaveLocationField() {
-        guard controller.strip.isLocating else { return }
-        controller.strip.isLocating = false
+        guard controller.model.isLocating else { return }
+        controller.model.isLocating = false
         controller.takeKeyboard(controller.model.selectedTab.focus)
     }
 

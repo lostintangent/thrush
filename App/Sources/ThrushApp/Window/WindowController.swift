@@ -12,7 +12,7 @@ import SwiftUI
 @MainActor package final class WindowController: NSWindowController, NSWindowDelegate {
     let model: Window
     /// Where the strip's tabs are and where they're going.
-    package let strip = StripMotion()
+    package let strip: StripMotion
     /// The command palette over the window.
     package private(set) lazy var palette = Palette(controller: self)
     /// When the app last took a key, click or scroll, in seconds of the system's uptime, which work that can wait keeps
@@ -35,6 +35,7 @@ import SwiftUI
 
     init(window model: Window, frame: CGRect? = nil) {
         self.model = model
+        strip = StripMotion(window: model)
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 600),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)

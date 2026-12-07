@@ -28,3 +28,16 @@ import Testing
         #expect(Split.title("notes.md - VIM", program: "vim", folder: thrush) == "notes.md - VIM")
     }
 }
+
+@MainActor struct WindowTests {
+    @Test func choosingAnotherTabClosesTheLocationField() {
+        let workspace = Workspace(server: URL(string: "ws://127.0.0.1:9/")!,
+                                  file: FileManager.default.temporaryDirectory.appending(path: "\(UUID()).json"))
+        let window = Window(tabs: [Tab(workspace.terminal()), Tab(workspace.terminal())])
+        window.isLocating = true
+        window.selection = window.tabs[0].id
+        #expect(window.isLocating)
+        window.selection = window.tabs[1].id
+        #expect(!window.isLocating)
+    }
+}

@@ -124,7 +124,7 @@ struct WorkspaceCommands: Commands {
             }
             .disabled(window == nil)
             Button("Open Location", systemImage: Symbol.openLocation) {
-                window.map { workspace.controller(of: $0)?.strip.isLocating = true }
+                window?.isLocating = true
             }
             .keyboardShortcut("l")
             .disabled(window == nil)

@@ -14,14 +14,14 @@ struct TrailingEnd: View {
     var body: some View {
         let split = window.selectedTab.focused
         let room = motion.width - StripMotion.spacing - (motion.newTabFrame.maxX + StripMotion.spacing)
-        let check = Check(window: window, isKey: windowState == .key, showsAddress: !motion.isLocating && split.page == nil)
+        let check = Check(window: window, isKey: windowState == .key, showsAddress: !window.isLocating && split.page == nil)
         ZStack(alignment: .trailing) {
-            if motion.isLocating {
+            if window.isLocating {
                 LocationField(window: window, motion: motion, controller: controller)
                     .transition(.opacity)
             } else if case .page(let page) = split.content {
                 // A page's controls stay out of sight until the pointer comes to the strip, or while it loads.
-                PageControls(page: page, room: room) { motion.isLocating = true }
+                PageControls(page: page, room: room) { window.isLocating = true }
                     .opacity(motion.isPointerNear || page.isLoading ? 1 : 0)
                     .animation(.easeInOut(duration: 0.15), value: motion.isPointerNear || page.isLoading)
                     .transition(.opacity)
@@ -34,7 +34,7 @@ struct TrailingEnd: View {
                 .transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.15), value: motion.isLocating)
+        .animation(.easeInOut(duration: 0.15), value: window.isLocating)
         .animation(.easeInOut(duration: 0.15), value: split.id)
         .animation(.easeInOut(duration: 0.15), value: offered)
         .task(id: check) { await offer(check) }
@@ -220,7 +220,7 @@ private struct LocationField: View {
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
             Field(text: address, open: open, close: close, change: change, move: move, begin: controller.cancelFocus) {
-                motion.isLocating = false
+                window.isLocating = false
             }
         }
         .padding(.horizontal, 12)
@@ -390,8 +390,8 @@ private struct LocationField: View {
     /// Gives the keyboard back to the focused split, or to the one the field just opened. The field fades out after
     /// it closes, so it lets the keyboard go now, and what's typed until the split takes it waits for the split.
     private func close() {
-        guard motion.isLocating else { return }
-        motion.isLocating = false
+        guard window.isLocating else { return }
+        window.isLocating = false
         controller.focus(window.selectedTab.focus)
         controller.window?.makeFirstResponder(nil)
     }
