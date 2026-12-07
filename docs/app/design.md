@@ -1,6 +1,6 @@
 # Thrush for Mac design
 
-**Thrush for Mac is one sheet of glass with one row of controls on it.** The terminal's canvas is the window, lit faintly by whatever is behind it, and it runs edge to edge under a single strip of Liquid Glass that holds the window buttons, the tabs and New Tab. There's no title bar, no second row and no status bar. [The spec](README.md) says what the app does, and this document says how it looks and moves.
+**Thrush for Mac is one sheet of glass with one row of controls on it.** The terminal's canvas is the window, lit faintly by whatever is behind it, and it runs edge to edge under a single strip of Liquid Glass that holds the window buttons, the tabs, New Tab and the palette's button. There's no title bar, no second row and no status bar. [The spec](README.md) says what the app does, and this document says how it looks and moves.
 
 ![A terminal tab in Dark and Light. One strip of glass holds the window buttons, four tabs and New Tab over a canvas that takes a soft wash of color from the desktop behind it.](window.png)
 
@@ -62,9 +62,9 @@ Native window tabs are free, and they're wrong for this app in three ways the ca
 
 What native tabs give for free the app builds: dragging a tab out into a window and into another window's strip, Merge All Windows and Move Tab to New Window in the Window menu, and ⌃Tab, ⌃⇧Tab, ⇧⌘[ and ⇧⌘]. The system's tab overview has no equivalent in version one. The window's title, for Mission Control and the Window menu, is its selected tab's.
 
-![The strip in Dark and Light with every state: two pinned tabs, the selected tab, a tab with a progress ring, a hovered tab with its close button, a tab with an activity dot, a bell, a failed command and a finished one, then New Tab and a local address button.](strip.png)
+![The strip in Dark and Light with every state: two pinned tabs, the selected tab, a tab with a progress ring, a hovered tab with its close button, a tab with an activity dot, a bell, a failed command and a finished one, each with its shortcut, then New Tab with its chevron, a local address button and the palette's button at the corner.](strip.png)
 
-From the leading edge, the strip holds the window buttons, one glass capsule with every tab, and New Tab. Its trailing end belongs to the selected tab, and holds a page's controls, a local address a terminal offers, or the location field. The row between, up to the edge of whatever the trailing end shows, is empty and drags the window, and a double click there zooms it, as on any title bar. The app draws the strip itself, in the window's content under an empty unified toolbar that seats the window buttons in the row, so it owns every frame of the strip's motion. Each capsule is the system's regular glass.
+From the leading edge, the strip holds the window buttons, one glass capsule with every tab, and New Tab. The palette's button holds the trailing corner. Beside it the trailing end belongs to the selected tab, and holds a page's controls, a local address a terminal offers, or the location field. The row between, up to the edge of whatever the trailing end shows, is empty and drags the window, and a double click there zooms it, as on any title bar. The app draws the strip itself, in the window's content under an empty unified toolbar that seats the window buttons in the row, so it owns every frame of the strip's motion. Each capsule is the system's regular glass.
 
 | Part | Size |
 | --- | --- |
@@ -75,8 +75,9 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 | A tab | 28 pt tall, 4 pt inside the capsule, 2 pt apart, a 16 pt icon and a 13 pt title |
 | A tab's width | 160 pt, selected or not, and 34 pt when pinned |
 | A tab's shortcut | 12 pt in the tertiary label color at the tab's trailing end, 9 pt in |
-| New Tab | a 36 pt glass circle with `plus` |
-| The trailing end | the row's last 128 pt, or the location field's 300 pt and its margins while it's open, which the tabs' capsule and New Tab never enter |
+| New Tab | a glass capsule 36 pt tall and 60 pt wide, with `plus` in its leading 36 pt, a hairline 16 pt tall, and `chevron.down` at 9 pt in its trailing 24 pt |
+| The palette's button | a 36 pt glass circle with `command`, 8 pt from the window's trailing edge |
+| The trailing end | the row's last 172 pt, which the tabs' capsule and New Tab never enter: the palette's button, then 128 pt for what the selected tab offers, or the location field's 300 pt and its margins while it's open |
 
 **A tab never changes size because of selection.** Every tab is one width, so selecting moves only the selection, and the tab under the pointer stays under it. While the tabs fit they're 160 pt wide. Past that they all narrow together and share the row equally, down to 72 pt, and then the capsule scrolls under a fade at each end and keeps the selected tab in view. A swipe or the scroll wheel over the strip scrolls it. A title that doesn't fit fades out at its end.
 
@@ -109,7 +110,11 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 
 **A local address.** When a terminal in the selected tab prints an address on this Mac, such as a dev server's `http://localhost:5173/`, the strip's trailing end offers it as a glass button with `globe` and the host and port. A click opens it in a tab beside the terminal and an Option-click opens it in a split. The button leaves once the page is open or the server stops answering, and it shows the globe alone when the row is short of room.
 
-**A tab's menu** is the system's menu, so it looks the way macOS draws a contextual menu. On macOS 27 that's titles alone: the system shows a menu item's image only where it chooses to, and it shows no shortcuts in a contextual menu. The app still gives every action one symbol, the same in the menu bar, a tab's menu, New Tab's menu and [the palette](#the-command-palette), so the palette's rows and any menu where macOS does show an image can't drift apart.
+**New Tab** is two buttons in one capsule, as a Mac toolbar's button is when it has an action of its own and a menu. `plus` opens a terminal at once, and it sits where it would in a circle, so the capsule only adds the chevron beside it. The chevron, or a secondary click on either half, opens [New Tab's list](#the-location-field). The hairline between them is the one after the pinned tabs, and it says the halves do different things, where a chevron alone would make the whole button a menu. Each half takes a hovered tab's fill under the pointer, 4 pt inside the capsule, and the chevron's keeps it while the list is open. Their tooltips are “New Tab” and “More ways to open a tab”.
+
+**The palette's button** opens [the palette](#the-command-palette) and closes it, and holds the selected tab's fill, 4 pt inside the circle, while the palette is open. It shows on every tab and never moves, so it's a place the hand learns, where New Tab slides along with the tabs. Its tooltip is “Command Palette”.
+
+**A tab's menu** is the system's menu, so it looks the way macOS draws a contextual menu. On macOS 27 that's titles alone: the system shows a menu item's image only where it chooses to, and it shows no shortcuts in a contextual menu. The app still gives every action one symbol, the same in the menu bar, a tab's menu, New Tab's list and [the palette](#the-command-palette), so the palette's rows and any menu where macOS does show an image can't drift apart.
 
 | Item | Symbol |
 | --- | --- |
@@ -124,7 +129,7 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 
 A divider follows New Tab After, Split Down, the favorite and Move Tab to New Window.
 
-![A tab's menu in Dark, with its nine items in five groups and a chevron beside Tab Color, and New Tab's menu in Light, with New Terminal Tab and Open Location over two favorites and five recents under their headers. Neither shows a symbol or a shortcut.](menus.png)
+![A tab's menu in Dark and Light, with its ten items in five groups and a chevron beside Tab Color. It shows no symbol and no shortcut.](menus.png)
 
 ## Tabs in motion
 
@@ -157,7 +162,7 @@ Springs keep their velocity when a new motion interrupts them, so closing three 
 
 ## The web tab
 
-![A web tab in Dark and Light. The tab is like any other, and a glass capsule at the strip's trailing end holds back, forward, the page's icon and address, and reload. The strip's row is the page's own color.](web.png)
+![A web tab in Dark and Light. The tab is like any other, and a glass capsule at the strip's trailing end holds back, forward, the page's icon and address, and reload, beside the palette's button. The strip's row is the page's own color.](web.png)
 
 A page has no second row either, and its tab is a tab like any other, with the page's icon and title. What the page needs sits at the strip's trailing end in one glass capsule: back and forward, the favicon and the address's host, with its port when it has one, and reload. The capsule takes the room the row has left, up to 268 pt, and a host too long for it fades out at its end, as a tab's title does. With less than 200 pt the capsule drops the address and keeps its three buttons. While the row has room for all 268 pt and 120 pt of empty row beside it, which is how the window drags, the capsule stays in sight. On a shorter row it shows only while the pointer is over the strip or the page loads, so a crowded row stays quiet. Going between the two is the capsule's own 0.15 s fade. A two-finger swipe goes back and forward, as in Safari.
 
@@ -186,20 +191,22 @@ A terminal waits on the same canvas as a page when the server already runs as ma
 
 ## The location field
 
-![The location field at the strip's trailing end. In Dark "loc" is typed and completed to localhost:5173, over a glass list of a favorite page behind a quiet fill, another local address and a folder. In Light nothing is typed, and the list shows two favorites with filled stars and five recent pages and folders, with an outlined star on the row under the pointer.](field.png)
+![The location field at the strip's trailing end, beside the palette's button. In Dark "loc" is typed and completed to localhost:5173, over a glass list of a favorite page behind a quiet fill, another local address and a folder. In Light nothing is typed, and the list shows two favorites with filled stars and five recent pages and folders, with an xmark and an outlined star on the recent under the pointer.](field.png)
 
 ⌘T opens a terminal at once, since that's what a new tab is nine times in ten, so nothing stands between the key and the prompt. The field is how a tab becomes anything else. ⌘L, or a click on a page's address, opens the field at the strip's trailing end, where a toolbar's search field opens on the Mac. It's a glass capsule 300 pt wide with the system's focus ring and `magnifyingglass` at its leading edge, and it takes an address, a folder or a command. Empty, it says so with the placeholder "Address, folder or command".
 
 - Open Location, from ⌘L, the File menu or the palette, starts the field empty, over a page as over a terminal, and a terminal's cursor goes hollow. Return opens a tab beside the selected one: a page for an address, a terminal in that folder for a folder, and a terminal running it for a command. ⌥Return opens the same in a split. It never replaces what the tab shows, so the same keys always do the same thing.
 - A click on a page's address opens the field holding that address, selected, and Return loads what's typed in that page, as Safari's address field does. New Web Tab opens a blank page at the end of the strip with the field open on it and empty, so what's typed loads there, as Safari's New Tab does. A blank page follows the Mac between Dark and Light.
-- A glass list hangs under the field and filters as you type: your favorites, then addresses this window's terminals printed, then recent pages and folders, the latest first. Folders complete as paths do in Go to Folder. With nothing typed it lists your favorites and the five pages and folders opened last. Up and Down move through it and the field completes inline. A row is 30 pt tall with its icon, its address or path at medium weight and a page's title in the secondary label color, and the selected row has [the palette's fill](#the-command-palette) in a 10 pt rounded rectangle.
+- A glass list hangs under the field and filters as you type: your favorites, then addresses this window's terminals printed, then recent pages and folders, the latest first. Folders complete as paths do in Go to Folder. With nothing typed it lists your favorites and the five pages and folders opened last. Up and Down move through it and the field completes inline. A row is 30 pt tall with its icon, its address or path at medium weight and, in the secondary label color, a page's title or “New terminal here” beside a folder, and the selected row has [the palette's fill](#the-command-palette) in a 10 pt rounded rectangle.
 - A favorite is a page or a folder you keep. Each row has a star at its trailing end, filled for a favorite and shown for the rest on the selected row or under the pointer. A click on the star keeps the row as a favorite or lets it go. A tab's menu does the same for its page or folder, with Add to Favorites or Remove from Favorites.
-- Recents are the last 50 pages and folders opened in any window, kept across launches. Clear Recents, in the File menu and the palette, forgets them and keeps your favorites.
+- Recents are the last 50 pages and folders opened in any window, kept across launches. A recent on the selected row or under the pointer shows `xmark` on its star's leading side, so the stars stay in one column, and a click forgets it. The rows below close up and the next recent comes in at the foot, so the next xmark lands under the pointer. Clear Recents, in New Tab's list, the File menu and the palette, forgets them all and keeps your favorites.
 - Esc closes the field and gives the keyboard back. On a new web tab that hasn't loaded anything, Esc closes the tab too, so empty tabs don't pile up.
 
-Holding New Tab, or a secondary click on it, shows a menu with New Terminal Tab, New Web Tab, your favorites and the five pages and folders opened last. New Terminal Tab has `plus` and New Web Tab has `globe`, and [the strip's board of menus](#the-strip) shows the menu as macOS 27 draws it. Favorites and Recents each sit under the system's section header, and each row carries the icon it has in the field's list, a page's own icon or `globe`, and `folder`, for the system to show where it shows a menu's images. New Tab stays one circle with no chevron, as a Mac toolbar button with a menu does, and its tooltip, “New Tab. Hold for more”, tells people the menu is there.
+**New Tab's list.** New Tab's chevron, or a secondary click on New Tab, opens the same list without the field, for a tab that's one click away. It hangs 6 pt under New Tab with their leading edges together, 300 pt wide, and stays 8 pt inside the window. New Terminal Tab, with `plus` and ⌘T at its trailing end, and New Web Tab, with `globe`, come first. Under a hairline are your favorites and the five pages and folders opened last, drawn as the field's rows are, and under a second hairline is Clear Recents, with `clock.badge.xmark`, while there are recents to clear. It's the app's glass list and not a menu, because a menu's row can't hold the xmark that forgets a recent. The row under the pointer is the selected row, as in a menu. Up and Down move the selection, Return or a click opens the row in a tab beside the selected one, ⌥ opens it in a split, and Esc or a click anywhere else closes the list. It fades in over 0.12 s, as the field's does, and a terminal's cursor goes hollow while it's open.
 
-The field grows from the trailing edge with Glide, or out of the page's controls when they're showing, and the list fades in 0.12 s. While the tabs fit beside it no tab moves. When the row lacks room the tabs narrow together to make it, in the same Glide, as they do for a new tab, and take their widths back as the field closes, which it does the way it came, going back into the trailing end in Glide as it fades out over 0.15 s. The field never covers a tab or New Tab, so the tab you're in stays in view while you type. With Reduce Motion the field fades in at full width, leaves at once, and the tabs change width at once.
+![New Tab's list in Dark and Light, hanging under New Tab's chevron. New Terminal Tab and New Web Tab sit over two favorites with filled stars and five recents, and Clear Recents is the last row. In Dark the pointer is on a recent, which shows an xmark and an outlined star on the palette's fill. In Light the pointer is on a recent's xmark.](new-tab.png)
+
+The field grows from beside the palette's button with Glide, or out of the page's controls when they're showing, and the list fades in 0.12 s. While the tabs fit beside it no tab moves. When the row lacks room the tabs narrow together to make it, in the same Glide, as they do for a new tab, and take their widths back as the field closes, which it does the way it came, going back into the trailing end in Glide as it fades out over 0.15 s. The field never covers a tab or New Tab, so the tab you're in stays in view while you type. With Reduce Motion the field fades in at full width, leaves at once, and the tabs change width at once.
 
 ## Splits
 
@@ -382,7 +389,7 @@ The quick terminal is one terminal that's a keystroke away from any app. It's a 
 
 ## The command palette
 
-⇧⌘P opens a panel of regular glass over the window that runs every action, goes to any open tab and opens a favorite or recent folder. Its actions are the menu bar's commands, each with its symbol and the shortcut its menu shows, so a command added to a menu is in the palette too.
+⇧⌘P, or the button at the strip's trailing corner, opens a panel of regular glass over the window that runs every action, goes to any open tab and opens a favorite or recent folder. Its actions are the menu bar's commands, each with its symbol and the shortcut its menu shows, so a command added to a menu is in the palette too.
 
 | Part | Size |
 | --- | --- |
@@ -449,7 +456,7 @@ An update never interrupts. The app looks at Thrush's releases when it opens and
 | --- | --- |
 | New Thrush Tab Here, in Finder's Services menu for a folder or a file | A tab opens in the folder, or in the file's folder, in the window used last, and Thrush comes forward. With no window open, one opens. |
 | Folders dropped on the Dock icon | The same, with a tab for each and the last one selected. Nothing dropped is ever run. |
-| The Dock icon's menu | New Window and New Tab, then the favorites and recents New Tab's menu lists |
+| The Dock icon's menu | New Window and New Tab, then the favorites and recents New Tab's list shows |
 
 The tab arrives as any new tab does, at the end of the capsule. The Dock icon's badge is [the count of marked tabs](#notifications).
 
