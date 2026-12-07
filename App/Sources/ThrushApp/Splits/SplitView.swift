@@ -47,6 +47,7 @@ struct SplitView: View {
                     let inBrowser = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
                     return Workspace.shared.open(url, from: window, inBrowser: inBrowser) ? .handled : .systemAction
                 })
+                .overlay { SizeBadge(client: client, tab: tab, isActive: isActive, window: controller.window) }
         case .page(let page):
             PageView(page: page)
         }

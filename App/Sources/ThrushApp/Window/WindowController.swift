@@ -116,6 +116,23 @@ import SwiftUI
 
     required init?(coder: NSCoder) { nil }
 
+    /// Runs an action once the app has gone a number of seconds since a time with no key, click or scroll and no frame
+    /// of a motion, so its work lands on no one's typing or motion. It looks a moment from now at the soonest, so what
+    /// the last step changed has been drawn, and again whenever something has happened since.
+    static func whenQuiet(for seconds: Double = 1, since start: TimeInterval = 0,
+                          _ action: @escaping @MainActor () -> Void) {
+        func wait() -> TimeInterval {
+            max(start, lastInput, FrameClock.lastFrame) + seconds - ProcessInfo.processInfo.systemUptime
+        }
+        after(max(wait(), 0.3)) { wait() > 0 ? whenQuiet(for: seconds, since: start, action) : action() }
+    }
+
+    /// Runs an action after a time in the run loop's default mode, which a drag holds off.
+    static func after(_ seconds: Double, _ action: @escaping @MainActor () -> Void) {
+        RunLoop.main.add(Timer(timeInterval: seconds, repeats: false) { _ in MainActor.assumeIsolated(action) },
+                         forMode: .default)
+    }
+
     /// Puts a new window a step down and across from the one in front, or in the middle of the screen.
     private func place(_ window: NSWindow) {
         guard let front = NSApp.mainWindow, front !== window else { return window.center() }
