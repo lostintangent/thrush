@@ -66,7 +66,7 @@ import XCTest
         item.click()
         let third = run("echo three", notIn: [first, second])
 
-        // A tab's menu gives each action the symbol the menu bar does.
+        // A secondary click on a tab shows the tab's menu.
         let strip = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
         strip.withOffset(CGVector(dx: 160, dy: 26)).rightClick()
         XCTAssertNotNil(shown("Split Right"), app.debugDescription)
@@ -133,6 +133,12 @@ import XCTest
         XCTAssertEqual(field.value as? String, "example.com", "The address should stay in the location field.")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Esc should close the location field.")
+
+        // New Tab's menu lists the folder the field opened under the system's Recents header.
+        newTab.rightClick()
+        XCTAssertNotNil(shown("Recents"), app.debugDescription)
+        save("menu-recents", screen: true)
+        app.typeKey(.escape, modifierFlags: [])
     }
 
     /// Types a command and waits for its output in a terminal, returning the marker that finds that terminal again.
