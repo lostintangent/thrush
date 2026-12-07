@@ -35,7 +35,7 @@ import Thrush
     @ObservationIgnored private var offset = SpringValue(0)
     @ObservationIgnored private var opacity = SpringValue(0)
     @ObservationIgnored private lazy var clock = FrameClock { [weak self] seconds in self?.step(seconds) ?? false }
-    /// The sheet's height and the pointer's height on the screen as a drag on its bottom edge began.
+    /// The sheet's height, and how far down the screens the pointer was, as a drag on its bottom edge began.
     @ObservationIgnored private var resizing: (height: CGFloat, pointer: CGFloat)?
 
     /// Puts the item in the menu bar and listens for the hotkey, as Settings say. A quick terminal kept from before
@@ -163,14 +163,14 @@ import Thrush
                       height: height)
     }
 
-    /// Moves the sheet's bottom edge with the pointer, at `pointer` points up the screen, and keeps the height for the
-    /// screen once the drag ends.
+    /// Moves the sheet's bottom edge with the pointer, at `pointer` points down the screens, and keeps the height for
+    /// the screen once the drag ends.
     fileprivate func resize(to pointer: CGFloat, ended: Bool) {
         guard let sheet, let screen = sheet.screen else { return }
         let start = resizing ?? (rest.height, pointer)
         resizing = ended ? nil : start
         rest = Self.frame(on: screen.frame, visible: screen.visibleFrame,
-                          share: (start.height + start.pointer - pointer) / screen.frame.height)
+                          share: (start.height + pointer - start.pointer) / screen.frame.height)
         sheet.setFrame(rest.offsetBy(dx: 0, dy: offset.value), display: true)
         guard ended else { return }
         var shares = UserDefaults.standard.dictionary(forKey: Self.sharesKey) ?? [:]
@@ -370,11 +370,18 @@ private struct SheetContent: View {
                 .frame(maxWidth: .infinity, maxHeight: 6)
                 .contentShape(Rectangle())
                 .pointerStyle(.frameResize(position: .bottom))
-                // The sheet grows under the pointer as it drags, so the drag reads the pointer on the screen.
+                // The sheet grows under the pointer as it drags, so the drag reads where each of its events
+                // happened on the screens. A busy app can handle the press after the pointer has moved on, and the
+                // edge would trail the pointer for the rest of the drag.
                 .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { _ in QuickTerminal.shared.resize(to: NSEvent.mouseLocation.y, ended: false) }
-                    .onEnded { _ in QuickTerminal.shared.resize(to: NSEvent.mouseLocation.y, ended: true) })
+                    .onChanged { _ in QuickTerminal.shared.resize(to: pointer, ended: false) }
+                    .onEnded { _ in QuickTerminal.shared.resize(to: pointer, ended: true) })
         }
         .ignoresSafeArea()
+    }
+
+    /// How far down the screens the event the drag is handling happened.
+    private var pointer: CGFloat {
+        NSApp.currentEvent?.cgEvent?.location.y ?? (NSScreen.screens.first?.frame.maxY ?? 0) - NSEvent.mouseLocation.y
     }
 }
