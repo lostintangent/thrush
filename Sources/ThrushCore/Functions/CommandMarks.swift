@@ -1,7 +1,9 @@
 // OSC 133 lets a shell mark each command: where its prompt starts, where its output starts and how it ended. zsh,
 // bash and fish integrations send A as a prompt starts, C as a command starts running and D with its exit status as
 // it ends. Thrush keeps each mark on the row it lands on, so the mark moves with its row through history, a resize
-// and a replay, and a reader can jump from command to command or select one command's output.
+// and a replay, and a reader can jump from command to command or select one command's output. zsh's also sends B as
+// its prompt ends, where the command line starts, so a click there can move the cursor. Only the newest matters, so
+// the terminal keeps that one cell rather than a mark on its row.
 
 extension Terminal {
     /// The part of a command that starts on a row, which the shell marks with OSC 133.

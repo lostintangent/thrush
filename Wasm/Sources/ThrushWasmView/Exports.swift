@@ -152,7 +152,8 @@ private func type(_ handle: Int, _ action: Terminal.Input) -> Int {
 /// output buffer, and returns its length shifted left 6, then 32 beside a finished command, where the pointer is the
 /// arrow, 16 while a link is engaged, 8 when the selection, the engaged link or the command bar under the pointer
 /// changed, and what follows: 1 a report, 2 a selection, 3 the menu, 4 opening a link and 5 a plain click that did
-/// none of those.
+/// none of those. A click on the shell's command line is a plain click that leaves the arrows that walk the shell's
+/// cursor there in the output buffer.
 @_expose(wasm, "thrush_pointer")
 func pointer(handle: Int, event: Int, button: Int, clicks: Int, modifiers: Int, x: Double,
              y: Double) -> Int {
@@ -189,6 +190,11 @@ func pointer(handle: Int, event: Int, button: Int, clicks: Int, modifiers: Int, 
         case .menu: result |= 3
         case .open: result |= 4
         case .click: result |= 5
+        case .arrows(let key, let count):
+            // They're input, which takes the view to the latest as typing does.
+            if viewport.prepareForInput() { result |= 8 }
+            let arrow = terminals[handle]!.encode(.key(key))
+            result |= output.store(Array(repeatElement(arrow, count: count).joined())) << 6 | 5
         case .none: break
         }
         return result

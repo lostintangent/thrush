@@ -16,6 +16,9 @@ extension Viewport {
         /// One click without modifiers that didn't move or select. A displaced terminal reclaims its client with it
         /// once the platform knows no second click follows.
         case click
+        /// Send the program this arrow `count` times, for a click on the shell's command line that walks its cursor
+        /// there, as ``arrows(to:)`` finds them.
+        case arrows(Terminal.Input.Key, count: Int)
     }
 
     /// The left button's press that the reader keeps, from press to release.
@@ -160,7 +163,8 @@ extension Viewport {
     /// A button comes up, or the platform cancels its press. A held link opens if the button comes up over it,
     /// unless it ends a double click, and stays engaged while the link modifier is held. A captured button's release
     /// always reaches a program that still tracks the pointer, so no button stays down. A click on a finished
-    /// command's bar selects its output, unless a `finger` tapped there, since no bar showed under it first.
+    /// command's bar selects its output, unless a `finger` tapped there, since no bar showed under it first. A click on
+    /// the command line the shell waits at walks its cursor there.
     package mutating func release(_ button: Terminal.Input.Pointer.Button, modifiers: Terminal.Input.Modifiers,
                                   linkModifier: Bool, at point: (x: Double, y: Double),
                                   cancelled: Bool = false, finger: Bool = false) -> PointerOutcome {
@@ -178,6 +182,7 @@ extension Viewport {
                 selection = output
                 return .select
             }
+            if let arrows = arrows(to: point) { return .arrows(arrows.key, count: arrows.count) }
             return .click
         }
         guard captured & button.bit != 0 else { return .none }

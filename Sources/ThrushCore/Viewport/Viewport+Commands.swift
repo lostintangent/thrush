@@ -76,6 +76,41 @@ extension Viewport {
         return row.flatMap { box.terminal.output(around: $0) }
     }
 
+    // MARK: The command line
+
+    /// The arrow, and how many times to press it, that walk the shell's cursor to the character under `point` on the
+    /// command line it waits at, as the shell marks it with B. It's nil off the command line, at the cursor, while the
+    /// program tracks the pointer or doesn't hear input, and when the cursor isn't on the command line's logical line.
+    /// A wide character takes one press, and a point on either half finds it. A point past the text finds its end, and
+    /// the text ends at the first cell nothing was printed in, so the space before a right prompt isn't part of it.
+    package func arrows(to point: (x: Double, y: Double)) -> (key: Terminal.Input.Key, count: Int)? {
+        guard programListens, !reportsPointer, let box, let start = box.terminal.commandLineStart,
+              let cell = cell(at: point), cell >= start else { return nil }
+        let terminal = box.terminal
+        let line = terminal.logicalRows(containing: start.row)
+        let cursor = Cell(row: terminal.history.count + terminal.cursorRow, column: terminal.cursorColumn)
+        guard line.contains(cursor.row), line.contains(cell.row), cursor >= start else { return nil }
+        // Places along the line count its cells across its rows, so a row that wraps on runs into the next.
+        let columns = terminal.size.columns
+        func place(_ cell: Cell) -> Int { (cell.row - line.lowerBound) * columns + cell.column }
+        let from = place(cursor), to = place(cell)
+        // A place's character is the number of characters that end at or before it.
+        var count = 0
+        var row = start.row, column = start.column
+        while row <= line.upperBound {
+            if column >= (row < line.upperBound ? terminal.textEnd(in: row) : columns) {
+                (row, column) = (row + 1, 0)
+                continue
+            }
+            let character = terminal.row(atAbsoluteIndex: row)[column]
+            column += max(1, character.width)
+            let end = place(Cell(row: row, column: column))
+            guard !character.text.isEmpty, end <= max(from, to) else { break }
+            count += (end <= to ? 1 : 0) - (end <= from ? 1 : 0)
+        }
+        return count == 0 ? nil : (count > 0 ? .right : .left, abs(count))
+    }
+
     /// History drops its oldest rows, so the hovered and landed commands move up with their prompts, and one whose
     /// prompt is gone shows no bar.
     mutating func shiftCommands(by rows: Int) {

@@ -635,6 +635,7 @@ private func named(_ outcome: Viewport.PointerOutcome) -> String {
     case .menu: "menu"
     case .open(_, let link): "open \(link.uri)"
     case .click: "click"
+    case .arrows(let key, let count): "\(key) \(count)"
     }
 }
 
@@ -1376,6 +1377,111 @@ private func barred(_ terminal: Terminal) -> Viewport {
     _ = viewport.drag(.left, modifiers: [], at: (95, 25))
     _ = viewport.release(.left, modifiers: [], linkModifier: false, at: (95, 25))
     #expect(selectedText(viewport) == "$ printf hi\nhi")
+}
+
+/// zsh at 10 × 3 with one row of history, after `1` to `3`. Its prompt `$ ` ends with B, and `abc界defghij` wraps onto a
+/// second row, so it scrolls the screen and history drops a row. The cursor is after `j`.
+private func commandLine() -> Terminal {
+    var terminal = Terminal(size: .init(columns: 10, rows: 3), historyLimit: 1)
+    _ = terminal.write("1\r\n2\r\n3\r\n\u{1b}]133;A\u{7}$ \u{1b}]133;B\u{7}abc界defghij".utf8)
+    return terminal
+}
+
+@Test func aClickOnTheCommandLineWalksTheShellsCursorThereByCharacter() {
+    var terminal = commandLine()
+    #expect(terminal.commandLineStart == .init(row: 2, column: 2) && terminal.history.count == 1)
+    var viewport = mac(terminal)
+    #expect(viewport.canvasLines == ["3", "$ abc界def", "ghij"])
+    func click(_ row: Int, _ column: Int) -> String {
+        _ = viewport.press(1, at(row, column))
+        return named(viewport.release(at(row, column)))
+    }
+    // From after `j`, to `b`, to either half of `界`, which is one character, and to `h` on the row the line wraps onto.
+    #expect([click(1, 3), click(1, 5), click(1, 6), click(2, 1)] == ["left 10", "left 8", "left 8", "left 3"])
+    // The prompt, the row above it and the cursor's own cell aren't on the walk, and past the text is its end.
+    #expect([click(1, 1), click(0, 5), click(2, 4), click(2, 8)] == ["click", "click", "click", "click"])
+    _ = terminal.write("\u{1b}[2;3H".utf8)
+    viewport.display(terminal.snapshot())
+    #expect([click(1, 9), click(2, 8)] == ["right 6", "right 11"])
+
+    // A right prompt the shell moved to rather than printed toward isn't part of the text.
+    terminal = Terminal(size: .init(columns: 10, rows: 1))
+    _ = terminal.write("\u{1b}]133;A\u{7}$ \u{1b}]133;B\u{7}ab\u{1b}[9Grp\u{1b}[3G".utf8)
+    viewport = mac(terminal)
+    #expect([click(0, 6), click(0, 9)] == ["right 2", "right 2"])
+}
+
+@Test func aClickWalksTheCursorOnlyAtAPromptThatWaitsForAPlainClick() {
+    var terminal = commandLine()
+    var viewport = mac(terminal)
+    func click(_ row: Int, _ column: Int, clicks: Int = 1, modifiers: Terminal.Input.Modifiers = [],
+               drag: Bool = false) -> String {
+        _ = viewport.press(clicks, at(row, column), modifiers: modifiers)
+        if drag { _ = viewport.drag(at(row, column + 1)) }
+        return named(viewport.release(at(row, column + (drag ? 1 : 0)), modifiers: modifiers))
+    }
+    #expect(click(1, 3) == "left 10")
+    #expect([click(1, 3, clicks: 2), click(1, 3, modifiers: .alt), click(1, 3, drag: true)] == ["none", "none", "none"])
+    // The program tracks the pointer, so it hears the click.
+    _ = terminal.write("\u{1b}[?1000h".utf8)
+    viewport.display(terminal.snapshot())
+    _ = viewport.press(1, at(1, 3))
+    #expect(named(viewport.release(at(1, 3))) == "report")
+    _ = terminal.write("\u{1b}[?1000l".utf8)
+    viewport.display(terminal.snapshot())
+    viewport.programListens = false
+    #expect(click(1, 3) == "click")
+    viewport.programListens = true
+    // A continuation line is a new logical line, which the shell's cursor is on.
+    var continued = terminal
+    _ = continued.write("\r\n> x".utf8)
+    viewport.display(continued.snapshot())
+    #expect(click(0, 3) == "click")
+    // The command runs, and then a full-screen program shows.
+    for output in ["\r\n\u{1b}]133;C\u{7}", "\u{1b}]133;C\u{7}\u{1b}]133;B\u{7}", "\u{1b}[?1049h\u{1b}]133;B\u{7}"] {
+        var ran = terminal
+        _ = ran.write(output.utf8)
+        #expect(ran.commandLineStart == nil)
+    }
+    var full = terminal
+    _ = full.write("\u{1b}[?1049h".utf8)
+    #expect(full.commandLineStart == nil)
+    _ = full.write("\u{1b}[?1049l".utf8)
+    #expect(full.commandLineStart == .init(row: 2, column: 2))
+    // A new prompt, a resize and a reset forget the command line until the shell marks it again.
+    for forget in ["\u{1b}]133;A\u{7}", "\u{1b}c"] {
+        var next = terminal
+        _ = next.write(forget.utf8)
+        #expect(next.commandLineStart == nil)
+    }
+    terminal.resize(to: .init(columns: 12, rows: 3))
+    #expect(terminal.commandLineStart == nil)
+}
+
+/// A resumed terminal walks the cursor as the live one does, from a command line that starts at the pending wrap too.
+@Test func aResumedTerminalWalksTheShellsCursorAsALiveOneDoes() {
+    let a = "\u{1b}]133;A\u{7}", b = "\u{1b}]133;B\u{7}"
+    let cases: [(Terminal.Size, String, String)] = [
+        (.init(columns: 10, rows: 3), "1\r\n2\r\n3\r\n\(a)$ \(b)abc界defghij", "\u{1b}[2;3H"),
+        (.init(columns: 4, rows: 3), "\(a)$ ab\(b)", "cd\u{8}"),
+    ]
+    func walks(_ terminal: Terminal) -> [String] {
+        let viewport = mac(terminal)
+        return (0..<terminal.size.rows).flatMap { row in
+            (0..<terminal.size.columns).map { column in
+                viewport.arrows(to: at(row, column)).map { "\($0.key) \($0.count)" } ?? "-"
+            }
+        }
+    }
+    for (size, prefix, suffix) in cases {
+        var original = Terminal(size: size, historyLimit: 1)
+        _ = original.write(prefix.utf8)
+        var resumed = Terminal(size: size, historyLimit: 1)
+        _ = resumed.write(original.replay())
+        _ = original.write(suffix.utf8)
+        _ = resumed.write(suffix.utf8)
+        #expect(walks(original).contains { $0 != "-" } && walks(resumed) == walks(original))
+    }
 }
 
 @Test func aJumpLandsBelowTheStripAndGoesOnFromWhereAScrollIsHeaded() {

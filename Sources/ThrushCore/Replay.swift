@@ -43,6 +43,14 @@ extension Terminal {
         }
         writer.draw(screen.active, command: (commandRunning, promptMarked))
         let buffer = screen.active
+        // The command line's start, while it's on the screen. At the pending wrap, it's where the next row starts.
+        if var start = commandLineStart, start.row >= history.count {
+            if start.column >= size.columns { (start.row, start.column) = (start.row + 1, 0) }
+            if start.row - history.count < size.rows {
+                writer.position(row: start.row - history.count, column: start.column, in: buffer)
+                writer.output += "\u{1b}]133;B\u{7}"
+            }
+        }
         // Origin mode homes the cursor, so it comes before the cursor is placed.
         if modes.origin { writer.setOrigin(top: buffer.scrollRegion.lowerBound) }
         let restoredSet = characterSets.active != characterSets.slots[characterSets.invoked]

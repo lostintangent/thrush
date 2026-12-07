@@ -136,6 +136,10 @@ public struct Terminal: Sendable {
     /// Whether the shell draws its whole prompt again at a new width, as zsh does, which its last A said with
     /// redraw=1. A resize then keeps the prompt's rows for it, as `resize(to:)` says.
     private(set) var shellRedrawsPrompt = false
+    /// Where the command line starts, which the shell marks with OSC 133 B as its prompt ends. Its row counts the rows
+    /// history has dropped too, so it stays with its text. A, C, a resize and RIS forget it, and zsh, whose prompt ends
+    /// with B, marks it again each time it draws the prompt.
+    private var commandLine: (row: Int, column: Int)?
     /// Text the program copied with OSC 52 that the app hasn't put on the pasteboard yet. Each copy
     /// replaces the one before, so the app takes it after applying output, before a reader's copy can keep it alive.
     package var copiedText: String?
@@ -238,7 +242,8 @@ public struct Terminal: Sendable {
     /// Send the same effective size to the PTY so the shell can redraw at the new dimensions.
     /// While the shell waits at a prompt it draws again whole, the rows from the prompt's start down to the cursor
     /// keep their count and only their cells are cut or extended. zsh moves up by the rows its prompt took at the old
-    /// width before it draws it again, so a reflowed prompt would send it onto the wrong row.
+    /// width before it draws it again, so a reflowed prompt would send it onto the wrong row. The command line's start
+    /// is forgotten, and zsh marks it again as it draws the prompt.
     package mutating func resize(to size: Size) {
         guard size != screen.size else { return }
         let cursor = history.count + screen.row
@@ -247,6 +252,7 @@ public struct Terminal: Sendable {
             prompt = cursor - start
         }
         screen.resize(to: size, keepingRowsAbove: prompt)
+        commandLine = nil
         // Narrowing can clamp the cursor and reflow can move its line, so the run of text continues only where
         // printing could have left it, with a character in the pen and character set ending at the cursor.
         // A replay prints it again.
@@ -306,6 +312,12 @@ public struct Terminal: Sendable {
     /// The cursor's column, which is one past the last while a wrap is pending.
     package var cursorColumn: Int { screen.column }
     package var isAlternate: Bool { screen.isAlternate }
+    /// The cell where the command line the shell waits at starts, in absolute rows, or nil when the shell marked none,
+    /// a command has started since or the alternate screen shows.
+    package var commandLineStart: Viewport.Cell? {
+        guard let commandLine, !screen.isAlternate, commandLine.row &- history.evictedRows >= 0 else { return nil }
+        return Viewport.Cell(row: commandLine.row &- history.evictedRows, column: commandLine.column)
+    }
     /// How many times RIS has started the screens over. Rows, links and their numbers after one are new.
     package var resets: UInt64 { screen.resets }
 
@@ -716,7 +728,12 @@ public struct Terminal: Sendable {
             commandRunning = false
             promptMarked = true
             shellRedrawsPrompt = payload.dropFirst(2).prefix { $0 != UInt8(ascii: ";") }.elementsEqual("redraw=1".utf8)
+            commandLine = nil
+        case UInt8(ascii: "B"):
+            guard !commandRunning, !screen.isAlternate else { return }
+            commandLine = ((history.count + screen.row) &+ history.evictedRows, screen.column)
         case UInt8(ascii: "C"):
+            commandLine = nil
             let row = history.count + screen.row
             if self.row(atAbsoluteIndex: row).mark?.isPrompt != true { screen.mark(row, as: .output) }
             if !commandRunning { commandEvents.append(.start) }
@@ -881,6 +898,7 @@ public struct Terminal: Sendable {
         screen.reset()
         progress = nil
         promptMarked = false
+        commandLine = nil
     }
 
     /// Both resets return the modes, the pen and the character sets to their defaults, except LNM and the
