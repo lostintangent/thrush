@@ -17,6 +17,10 @@ struct WindowContent: View {
                 ForEach(window.tabs) { tab in
                     let isSelected = tab.id == window.selection
                     SplitsView(window: window, tab: tab, isActive: isSelected, controller: controller)
+                        // A tab draws as one group, so its views keep a container of their own as it hides and
+                        // shows. Without one, each change of opacity moves them into or out of a container, and
+                        // every move lays out the window again.
+                        .compositingGroup()
                         .opacity(isSelected ? 1 : 0)
                         .allowsHitTesting(isSelected)
                         .accessibilityHidden(!isSelected)
