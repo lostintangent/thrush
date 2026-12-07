@@ -222,7 +222,7 @@ import ThrushCore
     #expect(view.viewport.shownRows.contains { $0.text == "Written while hidden" })
 
     // Shown again at once, as ⌘1 ⌘2 ⌘1 does, before its clear pixel presents, it draws the same way. Hidden once
-    // more, it still gives up every surface, whenever the earlier pixel reports it presented.
+    // more, it still gives up every surface.
     try await waitFor("the shown frame to finish") { view.inFlight == 0 }
     tab.isHidden = true
     view.setDrawingVisible(false)

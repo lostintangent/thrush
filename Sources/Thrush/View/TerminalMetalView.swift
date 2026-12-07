@@ -902,22 +902,21 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// A hidden view gives up the surfaces its layer keeps for drawing, the one with its last frame included, and
     /// draws its first frame again in the transaction that shows it. Its host calls this as a person stops seeing the
     /// view, such as when its tab hides, but not as its window is covered, which shows its last frame as it uncovers.
-    /// It starts in the frame that hides the view, while Core Animation still presents in it. A pixel presented
-    /// a moment later never shows in the hidden view, so the layer would keep its surfaces.
+    /// It starts in the frame that hides the view.
     func releaseSurfaces() {
         guard !active else { return }
         releasesSurfaces = true
         releaseSurfacesOnceDrawn()
     }
 
-    /// Once no frame is on its way to replace it, a clear pixel takes the place of the last frame. When the pixel is
-    /// on the screen nothing uses the other surfaces, and the layer lets them go as its size changes back. MetalKit
-    /// gives the layer its own size only as it draws, so these change the layer's.
+    /// Once no frame is on its way to replace it, a clear pixel takes the place of the last frame. It presents in the
+    /// Core Animation transaction, since a pixel presented on its own never shows in a view that transaction hides,
+    /// and the layer would keep its surfaces. Once the pixel is in place nothing uses the other surfaces, and the layer
+    /// lets them go as its size changes back. MetalKit gives the layer its own size only as it draws, so these change
+    /// the layer's.
     private func releaseSurfacesOnceDrawn() {
         guard releasesSurfaces, clearPixel == nil, inFlight == 0, let queue = renderer?.queue,
               let layer = layer as? CAMetalLayer else { return }
-        // Core Animation reports a drawable presented only when it presents on its own, as the pixel does.
-        presentsWithTransaction = false
         layer.drawableSize = CGSize(width: 1, height: 1)
         guard let drawable = layer.nextDrawable(), let buffer = queue.makeCommandBuffer() else {
             return restoreDrawableSize()
@@ -928,20 +927,17 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         pass.colorAttachments[0].clearColor = clearColor
         buffer.makeRenderCommandEncoder(descriptor: pass)?.endEncoding()
         let commands = ObjectIdentifier(buffer)
-        let restore: @Sendable () -> Void = { [weak self] in
+        buffer.addCompletedHandler { [weak self] _ in
             Task { @MainActor in
                 guard let self, let clearPixel = self.clearPixel, ObjectIdentifier(clearPixel) == commands else { return }
                 self.restoreDrawableSize()
             }
         }
-        #if targetEnvironment(simulator)
-        // The Simulator SDK has no presented handler, so there the layer keeps the last frame's surface.
-        buffer.addCompletedHandler { _ in restore() }
-        #else
-        drawable.addPresentedHandler { _ in restore() }
-        #endif
-        buffer.present(drawable)
+        presentsWithTransaction = true
         buffer.commit()
+        buffer.waitUntilScheduled()
+        drawable.present()
+        presentsWithTransaction = false
         clearPixel = buffer
     }
 
