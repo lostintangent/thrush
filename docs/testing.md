@@ -140,7 +140,10 @@ Thrush for Mac's UI tests live beside it in `App/Tests/UITests`, and each file r
 
 ```sh
 gh workflow run e2e.yml --ref BRANCH -f test="app workspace"
+gh workflow run e2e.yml --ref BRANCH -f test="app page location strip"
 ```
+
+Several app tests on one line share a runner and the app's build, one after another, and the job's summary says which passed and which failed. A dispatch replaces an earlier run of the same tests on the same branch, so a fix pushed after a failure doesn't wait behind the stale run.
 
 ### Live workflows
 
