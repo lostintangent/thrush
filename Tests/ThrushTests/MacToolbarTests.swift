@@ -98,7 +98,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
 
 /// SwiftUI moves a split by moving the view that holds its canvas, so the canvas hears its safe area change as it
 /// moves under the toolbar, and keeps the terminal inside it. A terminal that holds its size keeps its top-leading
-/// corner there as its split grows.
+/// corner there as its split grows, and a canvas that held through a move takes the new safe area as it shows.
 @MainActor @Test func macTerminalFollowsTheSafeAreaAsItsSplitMoves() throws {
     _ = NSApplication.shared
     let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: 480, height: 360),
@@ -134,6 +134,14 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     #expect(terminal() == safe)
     canvas.holdsTerminalSize = false
     #expect(terminal() == CGRect(x: 0, y: split.frame.minY, width: 400, height: top - split.frame.minY))
+
+    canvas.holdsTerminalSize = true
+    split.setFrameOrigin(.zero)
+    host.layoutSubtreeIfNeeded()
+    canvas.holdsTerminalSize = false
+    host.layoutSubtreeIfNeeded()
+    let toolbarCover = try #require(canvas.subviews.last)
+    #expect(terminal() == split.frame && toolbarCover.frame.height == 0)
 }
 
 /// AppKit lays out every scroll view in a window as the window resizes, and each one's scroll edge effect in a pass of

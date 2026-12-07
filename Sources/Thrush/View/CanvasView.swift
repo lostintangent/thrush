@@ -75,6 +75,7 @@ typealias PlatformView = UIView
         didSet {
             metalView.macInput.holdsHistoryLayout = holdsTerminalSize
             metalView.macInput.setAccessibilityElement(!holdsTerminalSize)
+            observeSafeArea()
             guard !holdsTerminalSize, heldSize != nil else { return }
             heldSize = nil
             metalView.frame = safeAreaRect
@@ -84,7 +85,8 @@ typealias PlatformView = UIView
     private var laidOutSafeArea = CGRect.null
     /// Hears the safe area change as the canvas moves under a toolbar. AppKit lays out a view whose constraints use
     /// the safe area as it changes, but the canvas lays out by frames, which lets SwiftUI lay out its splits once a
-    /// frame rather than twice.
+    /// frame rather than twice. Only a canvas whose terminal takes the safe area hears it, since each one that does
+    /// pays on every frame of a window's resize, and a canvas checks it once as its hold ends.
     private var safeArea: NSKeyValueObservation?
     #endif
 
@@ -99,11 +101,7 @@ typealias PlatformView = UIView
         addSubview(backing)
         addSubview(metalView)
         addSubview(toolbarCover)
-        safeArea = observe(\.safeAreaInsets) { canvas, _ in
-            MainActor.assumeIsolated {
-                if canvas.safeAreaRect != canvas.laidOutSafeArea { canvas.needsLayout = true }
-            }
-        }
+        observeSafeArea()
         #else
         // The history scroll view, Latest and the selection handles belong to the canvas, so the lift never moves
         // what a finger drags. The terminal rises inside the clip.
@@ -169,6 +167,17 @@ typealias PlatformView = UIView
     }
 
     required init?(coder: NSCoder) { nil }
+
+    #if os(macOS)
+    private func observeSafeArea() {
+        guard holdsTerminalSize == (safeArea != nil) else { return }
+        safeArea = holdsTerminalSize ? nil : observe(\.safeAreaInsets, options: .initial) { canvas, _ in
+            MainActor.assumeIsolated {
+                if canvas.safeAreaRect != canvas.laidOutSafeArea { canvas.needsLayout = true }
+            }
+        }
+    }
+    #endif
 
     /// Whether the app runs in the foreground, where a view keeps its client attached. A Mac app always does. On
     /// iPhone it's the scene of the last window the canvas joined, including an inactive one under Control Center.
