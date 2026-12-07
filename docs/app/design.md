@@ -123,7 +123,7 @@ Springs keep their velocity when a new motion interrupts them, so closing three 
 | **Reorder** | The tab follows the pointer exactly, along the strip and inside the capsule. Each neighbor slides aside once the tab covers half of it. Slide. Crossing the hairline pins or unpins it, and it changes width as it crosses. | Neighbors change places at once |
 | **Tear off** | Past 24 pt above or below the strip the tab leaves the capsule, which closes its gap. It stays in hand as it lifted, and from there it moves as [a split does](#moving). | The same |
 | **Drop** in a strip | The strip opens a gap as the tab comes near and the tab settles into it. Slide. | The tab fades into place |
-| **Drop** anywhere else | It lands as a split or a window, as [moving](#moving) describes | |
+| **Drop** anywhere else | It lands as a split or a window, or goes back to its gap, as [moving](#moving) describes | |
 | **Cancel** with Esc | The tab flies back to its gap. Slide. | The tab reappears in place |
 | **A mark arrives** | It scales up from 60% in 0.2 s. A bell swings 12° each way twice in 0.4 s. | It fades in, and the bell holds still |
 
@@ -200,17 +200,18 @@ A split moves by its handle and a tab by itself, and they move the same way. Wha
 | **Over an edge** | In the third of a canvas nearest one of its edges, a slab of glass shows the half a drop will take. It fades in over 0.12 s as it grows from 96% of its size. | It fades in at its size |
 | **Between edges** | The slab glides to the next half, on the same canvas or another, and changes size on the way. Glide. | It cross-fades |
 | **Over a strip** | The slab fades out in 0.12 s and the strip opens a gap as the chip comes near. Slide. | The gap opens at once |
-| **Anywhere else** | Over the middle of a canvas or off the window, the slab fades out in 0.12 s and a small window of glass grows under the chip, which sits in it as its tab. Lift. Over the split's own canvas there's only the chip. | The window fades in |
+| **Off every window** | The slab fades out in 0.12 s and a small window of glass grows under the chip, which sits in it as its tab. Lift. | The window fades in |
+| **Anywhere else** | Over the middle of a canvas, or the split's own canvas, the slab fades out in 0.12 s and there's only the chip. | The same |
 | **Drop** on an edge | Everything moves at once. The canvas under the slab gives up that half: its divider travels in from the edge and uncovers the split, which is already there at its final size. Where the split left, its neighbors' dividers travel across the empty canvas. Settle. The slab grows the last 6 pt to the split's edges as it fades out in 0.2 s, and the chip fades in 0.1 s. The split keeps the keyboard. | The splits change at once, and the slab and chip fade out |
 | **Drop** on a strip | The chip settles into the gap as a tab. Slide. Where a split left, its neighbors' dividers travel across the empty canvas. Settle. | The tab fades into place, and the splits change at once |
-| **Drop** anywhere else | The small window grows into a window where it was dropped, at the size the split had, 0.4 s with 0.10 bounce. Where a split left, its neighbors' dividers travel across the empty canvas. Settle. | The window fades in |
-| **Cancel** with Esc, or a drop on its own canvas | The chip flies back and becomes the handle again, or the tab in its gap. Slide. | The chip fades out |
+| **Drop** off every window | The small window grows into a window where it was dropped, at the size the split had, 0.4 s with 0.10 bounce. Where a split left, its neighbors' dividers travel across the empty canvas. Settle. | The window fades in |
+| **Cancel** with Esc, or a drop where there's only the chip | The chip flies back and becomes the handle again. Settle. A tab flies back to its gap. Slide. | The chip fades out |
 
 **The slab** is the system's regular glass in the shape of the half it shows, below the strip and inset 6 pt, with a soft shadow. Its corners are 10 pt, the window's 16 pt less the inset, so a slab in a corner of the window follows it. The glass is washed with the split's tint as a selected tab is, and at its center are the split's icon at 20 pt and its title at 15 pt. A slab too narrow for its title shows the icon alone. With Reduce Transparency or Increase Contrast it's the theme's opaque backing with its outline, as the strip is.
 
 An edge shows no slab when a drop there would leave the splits arranged as they are, or would leave any split narrower than 20 columns or shorter than 4 rows. A drop there cancels.
 
-**The small window** is a sheet of the same glass, 240 by 150 pt with 12 pt corners, with the chip at its top leading corner where its first tab will be. It says a drop here makes a window before the drop does.
+**The small window** is a sheet of the same glass, 240 by 150 pt with 12 pt corners, with the chip at its top leading corner where its first tab will be. It shows only off every window, the one place a drop makes a window, and says so before the drop does. Inside a window a drop that misses an edge and a strip changes nothing, so a near miss never opens a window.
 
 **What each shell sees.** A hover resizes nothing. On the drop the moved split's shell takes its final size once, and its grid holds still while the dividers uncover it. A split whose size changes reflows on every frame of its divider's travel, anchored at its top leading corner. A split that only changes place keeps its grid and travels with its dividers. No terminal is ever scaled, and the split's old place keeps an empty canvas until its neighbors have crossed it.
 
