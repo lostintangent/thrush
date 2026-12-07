@@ -92,6 +92,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         // views once it closes, and a SwiftUI `Window` scene reopens the window it closed.
         enableSetNeedsDisplay = false
         wantsLayer = true
+        // A resize shows the last frame until the next draws, so keep it at its own scale where the grid starts.
+        layerContentsPlacement = .topLeft
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(followReduceMotion), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil
         )
