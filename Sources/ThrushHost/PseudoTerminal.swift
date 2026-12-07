@@ -20,6 +20,8 @@ final class PseudoTerminal: @unchecked Sendable {
     private var closed = false
     private var eof = false
     private var buffer = [UInt8](repeating: 0, count: 32_768)
+    /// The foreground process last named, by its ID, start and executable, and the name it goes by.
+    private var named: (process: pid_t, started: UInt64, executable: String, program: String)?
     var onOutput: (Data) -> Void = { _ in }
     /// Runs once the shell ends, with its wait status, or nil when its supervisor couldn't say.
     var onExit: (Int32?) -> Void = { _ in }
@@ -88,9 +90,16 @@ final class PseudoTerminal: @unchecked Sendable {
         }
         // While the shell waits at its prompt, it leads the foreground group itself.
         guard info.pbi_ppid != UInt32(supervisor) else { return nil }
-        if let script = Self.script(of: leader) { return script }
         let name = Self.text(info.pbi_name)
-        return name.isEmpty ? Self.text(info.pbi_comm) : name
+        let executable = name.isEmpty ? Self.text(info.pbi_comm) : name
+        let started = info.pbi_start_tvsec &* 1_000_000 &+ info.pbi_start_tvusec
+        // A process's script is read once, and again only when it runs another executable in its place.
+        if let named, named.process == leader, named.started == started, named.executable == executable {
+            return named.program
+        }
+        let program = Self.script(of: leader) ?? executable
+        named = (leader, started, executable, program)
+        return program
     }
 
     /// The name of the script the program `pid` runs, or nil when it runs none. It runs one when its first argument that

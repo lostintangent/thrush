@@ -232,7 +232,7 @@ extension Integration {
         try await expectProgram(second, nil, "once sleep ends")
 
         let script = directory.appending(path: "nap")
-        try "#!/bin/sh\nread answer\n".write(to: script, atomically: true, encoding: .utf8)
+        try "#!/bin/sh\nread answer\nexec tail -f nap\n".write(to: script, atomically: true, encoding: .utf8)
         guard chmod(script.path, 0o755) == 0 else { throw Failure("The script could not be made to run") }
         // Short commands from the script's folder keep the echo, which arrives a character at a time, brief.
         try await second.actor.send(.text("cd '\(directory.path)'\r"))
@@ -241,10 +241,9 @@ extension Integration {
         }
         try await second.actor.send(.text("./nap\r"))
         try await expectProgram(second, "nap", "once a script runs")
-        try await second.actor.send(.text("\u{3}"))
-        try await expectProgram(second, nil, "once the script ends")
-        try await second.actor.send(.text("tail -f nap\r"))
-        try await expectProgram(second, "tail", "once tail reads the script")
+        // The script's process becomes tail, which only reads the script.
+        try await second.actor.send(.text("\r"))
+        try await expectProgram(second, "tail", "once the script runs tail in its place")
         try await second.actor.send(.text("\u{3}"))
         try await expectProgram(second, nil, "once tail ends")
         await second.close()

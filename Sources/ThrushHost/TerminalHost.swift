@@ -223,8 +223,10 @@ public final class TerminalHost: @unchecked Sendable {
                 let key = request.id.map(Key.id) ?? .socket(a)
                 connection.key = key
                 self.request = request
-                // A new shell may end a detached one, so the host learns which still run a program.
-                if shells[key] == nil { shells.keys.forEach(updateProgram) }
+                // A new shell in a full host may end a detached one, so the host learns which still run a program.
+                if shells[key] == nil, shells.count >= self.state.limit {
+                    shells.keys.filter { self.state.attachment(of: $0) == nil }.forEach(updateProgram)
+                }
                 handle(.attach(a, key, request.size, endsWithSocket: request.id == nil))
                 read(a, connection)
             case .failed: socket.cancel(); disconnect(a)
