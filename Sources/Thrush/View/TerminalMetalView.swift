@@ -978,6 +978,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
               let layer = layer as? CAMetalLayer else { return }
         layer.drawableSize = CGSize(width: 1, height: 1)
         guard let drawable = layer.nextDrawable(), let buffer = queue.makeCommandBuffer() else {
+            #if os(macOS)
+            macInput.frameShown()
+            #endif
             return applyDrawableSize()
         }
         let pass = MTLRenderPassDescriptor()
@@ -988,7 +991,11 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         let commands = ObjectIdentifier(buffer)
         let restore: @Sendable () -> Void = { [weak self] in
             Task { @MainActor in
-                guard let self, let clearPixel = self.clearPixel, ObjectIdentifier(clearPixel) == commands else { return }
+                guard let self else { return }
+                #if os(macOS)
+                self.macInput.frameShown()
+                #endif
+                guard let clearPixel = self.clearPixel, ObjectIdentifier(clearPixel) == commands else { return }
                 self.applyDrawableSize()
             }
         }
@@ -1208,9 +1215,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                     self.inFlight -= 1
                     if self.dirty { self.invalidateFrame() }
                     self.releaseSurfacesOnceDrawn()
-                    #if os(macOS)
-                    self.macInput.frameDrawn()
-                    #endif
                 }
             }
             dirty = false
@@ -1240,6 +1244,11 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             }
             #if os(iOS)
             lastFrameCommands = buffer
+            #endif
+            #if os(macOS)
+            if macInput.placesHistoryOnceShown {
+                drawable.addPresentedHandler { [weak self] _ in Task { @MainActor in self?.macInput.frameShown() } }
+            }
             #endif
             if presentsWithTransaction {
                 buffer.commit()

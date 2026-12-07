@@ -14,17 +14,15 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// When a displaced terminal's primary button came down, which may reclaim its client as a click.
     private var displacedClick: TimeInterval?
     private var singleClick: Task<Void, Never>?
-    /// The scroll view that scrolls history, built after the terminal's first frame, or sooner when a scroll needs
-    /// it. A scroll view lays out macOS's scroll edge effects as it joins a window, which a new terminal's first
-    /// frame then doesn't wait for.
+    /// The scroll view that scrolls history, built once the terminal's first frame shows, or sooner when a scroll
+    /// needs it. A scroll view lays out macOS's scroll edge effects as it joins a window or leaves it, so it follows
+    /// the terminal a frame behind, and the frame that shows the terminal doesn't wait for it.
     private var history: MacHistoryScrollView?
     /// Whether the history scroll view waits out of the window for the terminal to show, as a hidden tab's does.
     /// AppKit lays out every scroll view in a window as the window resizes, and each one's scroll edge effect in a pass
     /// of its own, even a hidden one whose size holds. So without the wait a resize's work grows with the window's
-    /// hidden tabs.
-    var holdsHistoryLayout = false {
-        didSet { if let history { place(history) } }
-    }
+    /// hidden tabs. The scroll view joins or leaves once the next frame shows, as `frameShown()` hears.
+    var holdsHistoryLayout = false
     /// Latest and find's bar, each built the first time it shows, so a new terminal costs neither.
     private var latest: MacLatestControl?
     private var findBar: MacFindBar?
@@ -918,12 +916,12 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             gesturePassed = metalView.viewport.passes && !wholeScroll
             if !metalView.viewport.passes {
                 endScroll()
-                if let began, began !== event { (history ?? addHistory()).scrollWheel(with: began) }
+                if let began, began !== event { placedHistory().scrollWheel(with: began) }
             }
         } else if event.momentumPhase.contains(.began), gesturePassed {
             metalView.updateViewport { $0.beginPass() }
         }
-        guard metalView.viewport.passes else { return (history ?? addHistory()).scrollWheel(with: event) }
+        guard metalView.viewport.passes else { return placedHistory().scrollWheel(with: event) }
         let rows = metalView.updateViewport { $0.pass(distance) }
         metalView.wheel(rows, modifiers: Self.modifiers(event.modifierFlags), at: convert(event.locationInWindow, from: nil))
         if ends { endScroll() }
@@ -974,7 +972,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         stopResting()
         let toLatest = target == metalView.viewport.latest
         restingTarget = target
-        let history = history ?? addHistory()
+        let history = placedHistory()
         let origin = NSPoint(x: 0, y: CGFloat(target) / (metalView.metrics?.scale ?? 1))
         let duration = 0.2
         NSAnimationContext.runAnimationGroup { context in
@@ -1031,9 +1029,23 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         latest?.isHidden = viewport.isAtLatest
     }
 
-    /// The terminal drew a frame. After its first, the history scroll view joins it.
-    func frameDrawn() {
-        if history == nil { addHistory() }
+    /// Whether the history scroll view waits for a frame to show before it joins the window or leaves it.
+    var placesHistoryOnceShown: Bool {
+        guard let history else { return !holdsHistoryLayout }
+        return (history.superview == nil) != holdsHistoryLayout
+    }
+
+    /// A frame of the terminal showed, the first as it shows or the clear pixel as it hides. Then the history scroll
+    /// view joins it, or leaves the window while it holds its size.
+    func frameShown() {
+        if let history { place(history) } else if !holdsHistoryLayout { addHistory() }
+    }
+
+    /// The history scroll view in the window, for a scroll that comes before a frame has shown.
+    private func placedHistory() -> MacHistoryScrollView {
+        guard let history else { return addHistory() }
+        place(history)
+        return history
     }
 
     /// Adds the history scroll view beneath the terminal's other controls and brings it to the position.

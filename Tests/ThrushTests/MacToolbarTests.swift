@@ -146,9 +146,10 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
 
 /// AppKit lays out every scroll view in a window as the window resizes, and each one's scroll edge effect in a pass of
 /// its own, even one whose size holds. A hidden terminal's history waits out of the window until it shows, so a
-/// resize's work doesn't grow with the window's hidden tabs, and comes back where the reader left it.
+/// resize's work doesn't grow with the window's hidden tabs, and comes back where the reader left it. It joins and
+/// leaves once a frame shows, so the frame that shows or hides the terminal doesn't lay it out.
 /// VoiceOver skips the hidden terminal, whose parent no longer lists it.
-@MainActor @Test func aHiddenTerminalsHistoryJoinsTheWindowAsItShows() throws {
+@MainActor @Test func aHiddenTerminalsHistoryJoinsTheWindowOnceItShows() throws {
     _ = NSApplication.shared
     let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: 480, height: 360),
                           styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
@@ -163,7 +164,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     let input = metalView.macInput
     func history() -> NSView? { input.subviews.first { $0 is NSScrollView } }
     canvas.holdsTerminalSize = true
-    input.frameDrawn()
+    input.frameShown()
     #expect(history() == nil)
     #expect(!input.isAccessibilityElement())
 
@@ -172,6 +173,8 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     window.setFrame(frame, display: false)
     canvas.holdsTerminalSize = false
     canvas.layoutSubtreeIfNeeded()
+    #expect(history() == nil)
+    input.frameShown()
     let shown = try #require(history() as? NSScrollView)
     #expect(input.subviews.first === shown && shown.frame == input.bounds)
     #expect(input.isAccessibilityElement())
@@ -184,11 +187,23 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     let origin = shown.contentView.bounds.origin
     try #require(place > 0 && !metalView.viewport.isAtLatest && origin.y > 0)
     canvas.holdsTerminalSize = true
+    #expect(shown.window != nil)
+    input.frameShown()
     #expect(shown.window == nil)
     canvas.holdsTerminalSize = false
     canvas.layoutSubtreeIfNeeded()
+    input.frameShown()
     #expect(history() === shown && shown.contentView.bounds.origin == origin)
     #expect(metalView.viewport.position == place)
+
+    // A scroll that comes before the shown terminal's frame brings its history into the window at once.
+    canvas.holdsTerminalSize = true
+    input.frameShown()
+    canvas.holdsTerminalSize = false
+    let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 1, wheel2: 0,
+                                     wheel3: 0))
+    input.scrollWheel(with: try #require(NSEvent(cgEvent: wheel)))
+    #expect(shown.window === window)
 }
 
 /// A narrow terminal keeps to its split with find showing, so it never spills over the split beside it. Find's bar
