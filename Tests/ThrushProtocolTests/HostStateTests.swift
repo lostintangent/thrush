@@ -110,6 +110,22 @@ struct HostStateTests {
         #expect(later(.attach(3, "c", size(80, 24))) == [.kill("b"), .spawn("c", size(80, 24)), .ready(3, resumed: false)])
     }
 
+    @Test func makesRoomOnlyWithAShellAtItsPrompt() {
+        var host = Host(limit: 2)
+        _ = host(.attach(1, "a", size(80, 24)))
+        _ = host(.attach(2, "b", size(80, 24)))
+        _ = host(.program("a", running: true))
+        _ = host(.detach(1))
+        _ = host(.detach(2))
+        // "a" has been idle longest, but the program running in it keeps it.
+        #expect(host(.attach(3, "c", size(80, 24))) == [.kill("b"), .spawn("c", size(80, 24)), .ready(3, resumed: false)])
+        _ = host(.program("c", running: true))
+        _ = host(.detach(3))
+        #expect(host(.attach(4, "d", size(80, 24))) == [.close(4, code: 4001)])
+        _ = host(.program("a", running: false))
+        #expect(host(.attach(5, "d", size(80, 24))) == [.kill("a"), .spawn("d", size(80, 24)), .ready(5, resumed: false)])
+    }
+
     @Test func endsAShellWithNoIDWhenItsSocketCloses() {
         var host = Host(limit: 2)
         _ = host(.attach(1, "a", size(80, 24)))

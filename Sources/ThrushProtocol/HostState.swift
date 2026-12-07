@@ -24,6 +24,8 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
         case output(ID, queued: Int)
         /// The shell's program ended by itself.
         case finished(ID)
+        /// The shell started a program in its foreground, or is back at its prompt when not `running`.
+        case program(ID, running: Bool)
         /// The idle timeout `timer` ended.
         case expire(ID, timer: Int)
     }
@@ -62,13 +64,15 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
         var timer = 0
         /// When it last had a socket or wrote output.
         var idleSince = 0
+        /// Whether a program runs in its foreground, which a new shell never ends.
+        var running = false
     }
 
     /// How long a shell no socket shows lives on once it writes nothing, in milliseconds, or nil to keep it until it
     /// ends. A shell with a socket never times out.
     package let idleTimeout: Int?
-    /// How many shells the server keeps. A new one past that ends the detached shell idle longest, or is turned away
-    /// when every shell has a socket.
+    /// How many shells the server keeps. A new one past that ends the detached shell idle longest at its prompt, or is
+    /// turned away when every shell has a socket or a running program.
     package let limit: Int
     /// How many bytes a socket can have queued before it misses output.
     package static var backlog: Int { 1_048_576 }
@@ -97,10 +101,10 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
             } else {
                 if shells.count >= limit {
                     var idlest: Int?
-                    for i in shells.indices where shells[i].attachment == nil {
+                    for i in shells.indices where shells[i].attachment == nil && !shells[i].running {
                         if idlest.map({ shells[i].idleSince &- shells[$0].idleSince < 0 }) ?? true { idlest = i }
                     }
-                    // 4001 tells the socket every shell has a client, so it tries again later.
+                    // 4001 tells the socket every shell is in use, so it tries again later.
                     guard let idlest else { return perform(.close(a, code: 4001)) }
                     end(idlest, perform)
                 }
@@ -145,6 +149,8 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
             perform(.write(id, reply: true))
         case .finished(let id):
             if let i = index(of: id) { end(i, finished: true, perform) }
+        case .program(let id, let running):
+            if let i = index(of: id) { shells[i].running = running }
         case .expire(let id, let timer):
             guard let idleTimeout, let i = index(of: id), shells[i].timer == timer, shells[i].attachment == nil
             else { return }

@@ -66,7 +66,7 @@ private struct PTYResult: Encodable {
 extension Integration {
     /// Runs one numbered log through a real shell and writes the wire capture beside the producer's report.
     static func runPTY(at endpoint: URL, token: String, scenario: String, directory: URL) async throws {
-        let scenarios = ["paced", "live", "suspended", "resize", "full", "no-id", "directory", "exit", "folder"]
+        let scenarios = ["paced", "live", "suspended", "resize", "full", "no-id", "directory", "exit", "folder", "program"]
         guard UUID(uuidString: token) != nil, scenarios.contains(scenario)
         else { throw Failure("Run scripts/test-integration.sh pty") }
         if scenario == "resize" { return try await runResize(at: endpoint, token: token, directory: directory) }
@@ -75,6 +75,7 @@ extension Integration {
         if scenario == "directory" { return try await runInDirectory(at: endpoint, directory: directory) }
         if scenario == "exit" { return try await runExit(at: endpoint) }
         if scenario == "folder" { return try await runFolder(at: endpoint, directory: directory) }
+        if scenario == "program" { return try await runProgram(at: endpoint) }
         let capture = WireCapture(), id = UUID().uuidString
         let size = Terminal.Size(columns: 80, rows: 24)
         let socket = terminalSocket(at: endpoint, id: id)
@@ -188,6 +189,47 @@ extension Integration {
             }
         }
         await session.close()
+    }
+
+    /// The shell says which program runs in it, to a client that takes it over too, and when it's back at its prompt.
+    /// On a server that keeps one shell, the running program keeps that shell from ending to make room for another.
+    private static func runProgram(at endpoint: URL) async throws {
+        // The program control makes no event, so a typed space, which the terminal echoes, brings in what came before.
+        func expectProgram(_ session: TerminalSession, _ program: String?, _ context: String) async throws {
+            let deadline = ContinuousClock.now + .seconds(5)
+            while await session.program != program, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(150))
+                try await session.actor.send(.text(" "))
+                while try await session.actor.nextEvent() != .output {}
+            }
+            try await expectEqual(session.program, program, "The program \(context)")
+        }
+        let id = UUID().uuidString
+        let first = await TerminalSession(url: endpoint, id: id)
+        guard await first.actor.show() else { throw Failure("The first tab did not open its shell") }
+        try await expectEqual(first.actor.nextEvent(), .ready(resumed: false), "The first tab's first event")
+        try await first.actor.send(.text("sleep 30\r"))
+        try await expectProgram(first, "sleep", "once sleep starts")
+
+        await first.actor.hide()
+        // Let the server hear the first tab leave, so the shell is detached when the next tab asks for room.
+        try await Task.sleep(for: .milliseconds(300))
+        let other = await TerminalSession(url: endpoint, id: UUID().uuidString)
+        guard await other.actor.show() else { throw Failure("The other tab did not try to open its shell") }
+        try await expectEqual(other.actor.nextEvent(), .reconnecting, "The other tab's first event")
+        let deadline = ContinuousClock.now + .seconds(5)
+        while await other.status != .full, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try await expectEqual(other.status, .full, "The other tab's status while sleep runs in the only shell")
+        await other.actor.hide()
+
+        let second = await TerminalSession(url: endpoint, id: id)
+        guard await second.actor.show() else { throw Failure("The second client did not take the shell") }
+        try await expectEqual(second.actor.nextEvent(), .ready(resumed: true), "The second client's first event")
+        try await expectEqual(second.actor.nextEvent(), .replay, "The second client's event after ready")
+        try await expectProgram(second, "sleep", "once another client takes the shell")
+        try await second.actor.send(.text("\u{3}"))
+        try await expectProgram(second, nil, "once sleep ends")
+        await second.close()
     }
 
     /// A shell that exits says the status it exited with, and one a signal ends says the signal.

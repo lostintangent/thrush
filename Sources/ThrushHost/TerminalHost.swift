@@ -11,10 +11,14 @@ private enum Key: Hashable { case id(String), socket(Int) }
 private typealias Host = HostState<Key>
 private struct Control: Decodable { let type: String; let cols, rows: Int? }
 
-/// A shell's PTY, and the terminal that keeps its screen for a replay.
+/// A shell's PTY, the terminal that keeps its screen for a replay, and the program running in it.
 private final class Shell {
     let pty: PseudoTerminal
     var terminal: Terminal
+    /// The program in the shell's foreground as last checked, or nil at its prompt.
+    var program: String?
+    /// Whether a check of the program waits to run.
+    var checking = false
 
     init(_ pty: PseudoTerminal, size: Terminal.Size, historyLimit: Int) {
         self.pty = pty
@@ -65,8 +69,9 @@ private final class Connection: @unchecked Sendable {
 ///
 /// Each shell is the user's login shell, in their home folder unless a client names another. It starts with what a
 /// login gives every app, whoever started the host, and the login shell builds the rest. zsh, bash and fish report
-/// their working folder to the session before each prompt. The host listens only on 127.0.0.1 and turns away any socket whose URL doesn't carry its secret, so
-/// other users and web pages can't reach the shells. A detached shell lives until it ends.
+/// their working folder to the session before each prompt, and the host reports the program each one runs. The host
+/// listens only on 127.0.0.1 and turns away any socket whose URL doesn't carry its secret, so other users and web pages
+/// can't reach the shells. A detached shell lives until it ends.
 ///
 /// ```swift
 /// TerminalHost.runShellIfLaunched()
@@ -218,6 +223,8 @@ public final class TerminalHost: @unchecked Sendable {
                 let key = request.id.map(Key.id) ?? .socket(a)
                 connection.key = key
                 self.request = request
+                // A new shell may end a detached one, so the host learns which still run a program.
+                if shells[key] == nil { shells.keys.forEach(updateProgram) }
                 handle(.attach(a, key, request.size, endsWithSocket: request.id == nil))
                 read(a, connection)
             case .failed: socket.cancel(); disconnect(a)
@@ -279,6 +286,34 @@ public final class TerminalHost: @unchecked Sendable {
         }
     }
 
+    /// Checks the shell's program shortly after its output or input, once however many arrive meanwhile.
+    private func checkProgram(_ id: Key) {
+        guard let shell = shells[id], !shell.checking else { return }
+        shell.checking = true
+        queue.asyncAfter(deadline: .now() + .milliseconds(100)) { [weak self] in
+            guard let self, let shell = shells[id] else { return }
+            shell.checking = false
+            updateProgram(id)
+        }
+    }
+
+    /// Learns the program in the shell's foreground, and tells the state and the shell's socket when it changed.
+    private func updateProgram(_ id: Key) {
+        guard let shell = shells[id] else { return }
+        let program = shell.pty.program()
+        guard program != shell.program else { return }
+        let running = program != nil
+        if running != (shell.program != nil) { handle(.program(id, running: running)) }
+        shell.program = program
+        if let a = state.attachment(of: id) { connections[a]?.send(.text, Self.control(program: program)) }
+    }
+
+    /// The program control, which names the program or says the shell is back at its prompt.
+    private static func control(program: String?) -> Data {
+        struct Program: Encodable { var type = "program", name: String? }
+        return (try? JSONEncoder().encode(Program(name: program))) ?? Data(#"{"type":"program"}"#.utf8)
+    }
+
     /// The folder a request names, when it's an absolute path to one, or else the host's.
     private func folder(_ path: String?) -> URL {
         var isFolder: ObjCBool = false
@@ -309,6 +344,7 @@ public final class TerminalHost: @unchecked Sendable {
                     guard let self, let shell, shells[id] === shell else { return }
                     output = bytes
                     handle(.output(id, queued: state.attachment(of: id).flatMap { connections[$0]?.queuedLiveBytes } ?? 0))
+                    checkProgram(id)
                 }
                 pty.onExit = { [weak self, weak shell] status in
                     guard let self, let shell, shells[id] === shell else { return }
@@ -324,7 +360,9 @@ public final class TerminalHost: @unchecked Sendable {
         case .kill(let id):
             shells.removeValue(forKey: id)?.pty.stop()
         case .forward(let id):
-            if let shell = shells[id], !shell.pty.write(input.bytes) { close(input.attachment, .protocolCode(.messageTooBig)) }
+            guard let shell = shells[id] else { return }
+            if !shell.pty.write(input.bytes) { close(input.attachment, .protocolCode(.messageTooBig)) }
+            checkProgram(id)
         case .resize(let id, let size):
             guard let shell = shells[id] else { return }
             shell.terminal.resize(to: size)
@@ -344,6 +382,7 @@ public final class TerminalHost: @unchecked Sendable {
             let replay = Data(shell.terminal.replay())
             guard replay.count <= 64 * 1024 * 1024 else { return close(a, .protocolCode(.messageTooBig)) }
             connection.send(.binary, replay)
+            connection.send(.text, Self.control(program: shell.program))
         case .answer(let a, let size):
             connections[a]?.send(.text, Data(#"{"type":"resize","cols":\#(size.columns),"rows":\#(size.rows)}"#.utf8))
         case .sendExit(let a):

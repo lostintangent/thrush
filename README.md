@@ -62,7 +62,7 @@ For your own colors, edit a copy of `TerminalTheme.dark` or `.light` and pass it
 
 ### Show the session's status
 
-SwiftUI observes `session.title`, `session.workingDirectory`, `session.progress`, `session.status` and `session.exit` directly. The working directory is the `file` URL a shell reports, which fish does on its own and zsh and bash do under [`TerminalHost`](#keep-shells-in-a-mac-app), and the progress is how far a long task such as a build says it has come, or `nil`. The status is `.connected`, `.disconnected`, `.full` or `.closed`. A session is `.full` while the server has every shell it allows open. It keeps trying and connects once one lets go. A shell that ended by itself sets `exit` to `.status(0)` for a clean exit, another `.status` for a failure, or `.signal` with the signal that ended it, and it stays `nil` when the app closes the session. A closed session keeps its last screen and history readable, and passing a new `TerminalSession` to the same view starts over. A hidden view keeps its session attached and its terminal current until SwiftUI removes it, and `session.hasUnseenOutput` says the program wrote since the view last showed, so a tab can mark it. Release a session you won't show again. [Session lifecycle](docs/design/lifecycle.md)
+SwiftUI observes `session.title`, `session.workingDirectory`, `session.progress`, `session.program`, `session.status` and `session.exit` directly. The working directory is the `file` URL a shell reports, which fish does on its own and zsh and bash do under [`TerminalHost`](#keep-shells-in-a-mac-app), and the progress is how far a long task such as a build says it has come, or `nil`. The program is the name of what runs in the shell, such as `vim`, or `nil` at its prompt, and only `TerminalHost` reports it. The status is `.connected`, `.disconnected`, `.full` or `.closed`. A session is `.full` while the server has every shell it allows open. It keeps trying and connects once one lets go. A shell that ended by itself sets `exit` to `.status(0)` for a clean exit, another `.status` for a failure, or `.signal` with the signal that ended it, and it stays `nil` when the app closes the session. A closed session keeps its last screen and history readable, and passing a new `TerminalSession` to the same view starts over. A hidden view keeps its session attached and its terminal current until SwiftUI removes it, and `session.hasUnseenOutput` says the program wrote since the view last showed, so a tab can mark it. Release a session you won't show again. [Session lifecycle](docs/design/lifecycle.md)
 
 ```swift
 TerminalView(session)
@@ -228,10 +228,11 @@ A Mac app can run its own shells with `TerminalHost`, so they outlive its window
 - Each shell is the user's login shell. It starts in their home folder, or in the folder a session's URL names as `directory`.
 - A shell starts with what a login gives every app, such as `HOME`, `TMPDIR`, `LANG` and `SSH_AUTH_SOCK`, and its login builds the rest, so it's the same whoever started the host.
 - zsh, bash and fish report the folder they're in as the session's `workingDirectory`. bash reports it through `PROMPT_COMMAND`, so a bash whose own startup files replace `PROMPT_COMMAND` rather than add to it doesn't.
+- The host reports the program in each shell's foreground as the session's `program`, by the name it ran under, so a script reports its interpreter, such as `node`.
 - The host opens only a socket whose URL carries its `secret`, so other users and web pages can't reach the shells.
 - A shell lives until it ends. A client that comes back resumes it, and one that falls behind catches up with a replay.
 - Each shell keeps 1,000 rows of history, or up to 10,000 with the `historyLimit` you pass, and its sessions keep as many.
-- Past 16 shells, or the `limit` you pass, a new one ends the detached shell idle longest. When every shell has a client, the host turns a new client away.
+- Past 16 shells, or the `limit` you pass, a new one ends the detached shell idle longest at its prompt. When every shell has a client or a running program, the host turns a new client away.
 
 The host starts each shell by launching the app's own executable again, so ask it first thing in `main` whether this process is one of those. Then run the host in a process of its own, such as a launch agent, so its shells outlive the app.
 

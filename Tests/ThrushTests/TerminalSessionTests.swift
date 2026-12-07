@@ -38,20 +38,24 @@ import ThrushCore
     #expect(session.title.isEmpty && session.status == .disconnected)
     try await attach(resumed: false)
     // A newer server may send a control this client doesn't know, which it passes over.
+    try peer.send(#"{"type":"notice"}"#, opcode: .text)
     try peer.send(#"{"type":"program","name":"vim"}"#, opcode: .text)
     try await output("ordinary output")
-    #expect(titleChanges.count == 0 && session.status == .connected)
+    #expect(titleChanges.count == 0 && session.status == .connected && session.program == "vim")
+    try peer.send(#"{"type":"program"}"#, opcode: .text)
     try await output("\u{1b}]2;Shell title\u{7}")
-    #expect(session.title == "Shell title" && titleChanges.count == 1)
+    #expect(session.title == "Shell title" && titleChanges.count == 1 && session.program == nil)
 
     titleChanges.observe { _ = session.title }
     try await output("\u{1b}]7;file://mac/tmp/a%20b\u{7}\u{1b}]9;4;2;30\u{7}")
     #expect(session.workingDirectory?.host == "mac" && session.workingDirectory?.path == "/tmp/a b")
     #expect(session.progress == TerminalProgress(state: .error, percent: 30))
+    try peer.send(#"{"type":"program","name":"vim"}"#, opcode: .text)
     try await output("\u{1b}]2;Shell title\u{7}more output")
     await session.actor.hide()
     try await attach(resumed: true)
-    #expect(session.title == "Shell title" && titleChanges.count == 1)
+    // The program stays until the server says otherwise after the replay.
+    #expect(session.title == "Shell title" && titleChanges.count == 1 && session.program == "vim")
     #expect(await session.actor.text(inRow: 0) == "ordinary outputmore output")
     try await output("\u{1b}]2;Shell title\u{7}restored output", expecting: .replay)
     #expect(await session.actor.text(inRow: 0) == "restored output")
@@ -63,11 +67,18 @@ import ThrushCore
     try await output("", expecting: .replay)
     #expect(session.title.isEmpty && titleChanges.count == 2)
 
+    // A new shell in the old one's place runs no program yet, and a closed session runs none.
+    await session.actor.hide()
+    peer.resumeNextAttachment = false
+    try #require(await session.actor.show())
+    #expect(try await session.actor.nextEvent() == .replaced && session.program == nil)
+    try peer.send(#"{"type":"program","name":"sleep"}"#, opcode: .text)
     try await output("\u{1b}]2;Finished\u{7}")
-    #expect(session.exit == nil)
+    #expect(session.exit == nil && session.program == "sleep")
     try peer.send(#"{"type":"exit","status":3}"#, opcode: .text)
     #expect(try await session.actor.nextEvent() == .closed)
     #expect(session.title == "Finished" && session.status == .closed && session.exit == .status(3))
+    #expect(session.program == nil)
 }
 
 /// A session keeps as many rows of history as its server says it keeps, for live output and for a replay.

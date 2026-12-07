@@ -16,6 +16,7 @@ final class WebSocketTransport: SessionActor.Transport {
         let rows: Int?
         let status: Int32?
         let signal: Int32?
+        let name: String?
     }
 
     private let makeSocket: Factory
@@ -101,12 +102,16 @@ final class WebSocketTransport: SessionActor.Transport {
             await session.respond(to: .dropped(attachment: attachment, code: current.closeCode.rawValue))
             return
         }
-        guard socket === current, let event = self.event(for: message, attachment: attachment, in: session) else { return }
+        guard socket === current else { return }
+        guard let event = self.event(for: message, attachment: attachment, in: session) else {
+            return await session.publishMetadata()
+        }
         // The server broke the protocol, so the session stops rather than repeat the error on another socket.
         if await session.respond(to: event) == .idle { throw SessionActor.TransportError.unexpectedMessage }
     }
 
-    /// The event a message makes, or nil for a control this client doesn't know, which a newer server may send.
+    /// The event a message makes, or nil for a control that only changes what the app hears, or that this client
+    /// doesn't know, which a newer server may send.
     private func event(for message: URLSessionWebSocketTask.Message, attachment: Int,
                        in session: isolated SessionActor) -> SessionState.Event? {
         switch message {
@@ -118,6 +123,8 @@ final class WebSocketTransport: SessionActor.Transport {
             switch control.type {
             case "ready":
                 guard let resumed = control.resumed else { break }
+                // A fresh shell runs no program yet, and a resumed one's server says which runs after the replay.
+                if !resumed { session.program = nil }
                 if let history = control.history {
                     session.serverHistoryLimit = min(max(history, Terminal.historyLimits.lowerBound),
                                                      Terminal.historyLimits.upperBound)
@@ -126,6 +133,9 @@ final class WebSocketTransport: SessionActor.Transport {
             case "resize":
                 guard let columns = control.cols, let rows = control.rows, columns > 0, rows > 0 else { break }
                 return .answer(attachment: attachment, .init(columns: columns, rows: rows))
+            case "program":
+                session.program = control.name
+                return nil
             case "exit":
                 session.exit = control.status.map(TerminalSession.Exit.status) ?? control.signal.map(TerminalSession.Exit.signal)
                 return .exit(attachment: attachment)

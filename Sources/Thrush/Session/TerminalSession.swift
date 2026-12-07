@@ -23,6 +23,9 @@ import UIKit
     /// How far a program last said a long task has come, such as cargo's build. It's nil without one or once the
     /// terminal resets, and otherwise stays as the program left it, even after the program exits.
     public private(set) var progress: TerminalProgress?
+    /// The program running in the shell, such as `vim` or `codex`, or nil while the shell waits at its prompt and once
+    /// the session closes. Only `TerminalHost` says, so it stays nil with other servers and app-supplied transports.
+    public private(set) var program: String?
     /// Whether the session can reach its shell, or has closed. A new session starts disconnected.
     public private(set) var status = Status.disconnected
     /// How the shell ended, set as the session closes because it did. It stays nil after ``close()``, for an
@@ -38,8 +41,8 @@ import UIKit
         /// detached while no view held it or the iPhone app was in the background, or another attachment took
         /// the shell.
         case disconnected
-        /// The server has every shell it allows open, each with a client. The session keeps trying and connects
-        /// once one lets go.
+        /// The server has every shell it allows open, each with a client or a running program. The session keeps
+        /// trying and connects once one lets go.
         case full
         /// Input, a resize and ``close()`` reach the shell.
         case connected
@@ -148,12 +151,13 @@ import UIKit
     /// or after 3 seconds when the server or transport doesn't answer, and the request keeps trying after that.
     public func close() async { await actor.closeShell() }
 
-    /// What the program set for the app to show beside the terminal, and how its shell ended.
+    /// What the program set for the app to show beside the terminal, which program runs and how its shell ended.
     struct Metadata: Equatable, Sendable {
         var title = ""
         /// The URL as the shell sent it, which is empty until it sends one.
         var workingDirectory = ""
         var progress: TerminalProgress?
+        var program: String?
         var exit: Exit?
     }
 
@@ -171,6 +175,7 @@ import UIKit
             let workingDirectory = URL(string: metadata.workingDirectory)
             if session.workingDirectory != workingDirectory { session.workingDirectory = workingDirectory }
             if session.progress != metadata.progress { session.progress = metadata.progress }
+            if session.program != metadata.program { session.program = metadata.program }
             if session.exit != metadata.exit { session.exit = metadata.exit }
             if session.status != status { session.status = status }
         }

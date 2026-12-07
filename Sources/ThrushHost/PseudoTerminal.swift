@@ -7,6 +7,8 @@ import ThrushCore
 // All PTY events and ownership changes run on the server's serial queue.
 final class PseudoTerminal: @unchecked Sendable {
     private let fd: Int32
+    /// The shell's supervisor, whose child is the shell.
+    private let supervisor: pid_t
     /// Where the shell's supervisor writes the shell's wait status as it ends.
     private let ending: Int32
     private let queue: DispatchQueue
@@ -31,6 +33,7 @@ final class PseudoTerminal: @unchecked Sendable {
                                                              environment: environment,
                                                              size: Self.size(columns: size.columns, rows: size.rows))
         fd = master
+        supervisor = child
         self.ending = ending
         self.queue = queue
         reader = DispatchSource.makeReadSource(fileDescriptor: master, queue: queue)
@@ -66,6 +69,29 @@ final class PseudoTerminal: @unchecked Sendable {
         if count > 0 { onOutput(Data(buffer.prefix(count))); return count }
         if !eof && (count == 0 || (count == -1 && errno == EIO)) { eof = true; reader.suspend() }
         return 0
+    }
+
+    /// The name of the program in the shell's foreground, such as `vim`, or nil while the shell waits at its prompt.
+    func program() -> String? {
+        guard !closed else { return nil }
+        let group = tcgetpgrp(fd)
+        guard group > 0, group != supervisor else { return nil }
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        if proc_pidinfo(group, PROC_PIDTBSDINFO, 0, &info, size) != size {
+            // A pipeline's first program can end before the rest, as `cat file | less` leaves it.
+            let width = MemoryLayout<pid_t>.size
+            var members = [pid_t](repeating: 0, count: 8)
+            let bytes = proc_listpids(UInt32(PROC_PGRP_ONLY), UInt32(group), &members, Int32(members.count * width))
+            guard bytes >= width, proc_pidinfo(members[0], PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+        }
+        // While the shell waits at its prompt, it leads the foreground group itself.
+        guard info.pbi_ppid != UInt32(supervisor) else { return nil }
+        func text<Field>(_ field: Field) -> String {
+            withUnsafeBytes(of: field) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        }
+        let name = text(info.pbi_name)
+        return name.isEmpty ? text(info.pbi_comm) : name
     }
 
     func resize(columns: Int, rows: Int) {

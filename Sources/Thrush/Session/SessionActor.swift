@@ -72,6 +72,8 @@ package actor SessionActor {
     /// How many rows of history the server keeps, as its ready last said, which the terminal keeps too so a replay
     /// brings back every row. It's nil until a server says.
     var serverHistoryLimit: Int?
+    /// The program running in the shell, as its server last said.
+    var program: String?
     /// How the shell ended, as its server said.
     var exit: TerminalSession.Exit?
     /// Input for the program, until the state says whether to send, hold or drop it.
@@ -313,7 +315,9 @@ package actor SessionActor {
             case .resuming: emit(.ready(resumed: true))
             case .waiting: emit(.reconnecting)
             case .displaced: emit(.displaced)
-            case .closed: emit(.closed)
+            case .closed:
+                program = nil
+                emit(.closed)
             case .idle, .connecting, .connected, .closing: break
             }
             publishStatus(TerminalSession.Status(next, full: full))
@@ -373,12 +377,12 @@ package actor SessionActor {
         inputTrace = inputWrites
     }
 
-    /// Tells the app the terminal's title, working directory and progress, how the shell ended, the session's status
-    /// and any text the program copied. Once this returns for a closed session, the app has heard that it closed.
+    /// Tells the app the terminal's title, working directory and progress, the running program, how the shell ended,
+    /// the session's status and any text the program copied. Once this returns for a closed session, the app has heard that it closed.
     func publishMetadata() async {
         guard let observer else { return }
         let metadata = TerminalSession.Metadata(title: terminal.title, workingDirectory: terminal.workingDirectory,
-                                                progress: terminal.progress, exit: exit)
+                                                progress: terminal.progress, program: program, exit: exit)
         let status = TerminalSession.Status(status, full: state.full)
         let copiedText = copiedText.take()
         guard metadata != reported || status != reportedStatus || copiedText != nil else { return }
@@ -393,8 +397,9 @@ package actor SessionActor {
         guard let observer, status != publishedStatus else { return }
         publishedStatus = status
         metadataRevision &+= 1
-        // The app hears how the shell ended as it hears the session closed.
+        // The app hears how the shell ended, and that no program runs, as it hears the session closed.
         var metadata = reported
+        metadata.program = program
         metadata.exit = exit
         let revision = metadataRevision
         Task { @MainActor in observer.apply(metadata, status: status, copiedText: nil, revision: revision) }
