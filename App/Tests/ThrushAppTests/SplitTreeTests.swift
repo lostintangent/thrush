@@ -319,9 +319,12 @@ struct SplitTreeTests {
             (view.acceptsFirstResponder && view.convert(view.bounds, to: nil).contains(left) ? [view] : [])
                 + view.subviews.flatMap(keyboards)
         }
-        let behind = try #require(keyboards(content).first {
-            $0 !== visible && !$0.isDescendant(of: visible) && !visible.isDescendant(of: $0)
-        })
+        func hiddenKeyboard() -> NSView? {
+            keyboards(content).first { $0 !== visible && !$0.isDescendant(of: visible) && !visible.isDescendant(of: $0) }
+        }
+        // The hidden tab joins the window a turn after the selected one.
+        #expect(await settles { hiddenKeyboard() != nil })
+        let behind = try #require(hiddenKeyboard())
 
         nsWindow.makeFirstResponder(behind)
         #expect(tab.focus == b)
