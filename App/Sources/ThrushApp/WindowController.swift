@@ -218,10 +218,11 @@ import SwiftUI
     private final class ContentView: NSHostingView<WindowContent> {
         override var mouseDownCanMoveWindow: Bool { false }
 
-        /// Keeps the terminals' grids right under the strip. In a window the empty toolbar seats the window buttons in
-        /// the strip's 52 points and keeps 38 of them, and in full screen there's no toolbar.
+        /// Keeps the terminals' grids right under the strip, whatever the toolbar keeps. In a window the empty toolbar
+        /// seats the window buttons in the strip's 52 points and keeps from 38 to 66 points by the version of macOS, so
+        /// the inset can be negative, and in full screen there's no toolbar.
         override func layout() {
-            let top = max(0, StripMotion.height - (safeAreaInsets.top - additionalSafeAreaInsets.top))
+            let top = StripMotion.height - (safeAreaInsets.top - additionalSafeAreaInsets.top)
             if additionalSafeAreaInsets.top != top { additionalSafeAreaInsets.top = top }
             super.layout()
         }
