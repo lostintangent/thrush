@@ -305,10 +305,16 @@ extension Page: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
         Self.destination(for: suggestedFilename, in: Self.downloadsFolder)
     }
 
-    /// Bounces the Dock's Downloads stack, as Safari does when a download finishes.
+    /// Quarantines a finished download and bounces the Dock's Downloads stack, as Safari does. The app quarantines each
+    /// download itself, since quarantining everything it writes would reach every file its terminals write too.
     package func downloadDidFinish(_ download: WKDownload) {
         downloads.remove(download)
-        guard let file = download.progress.fileURL else { return }
+        guard var file = download.progress.fileURL else { return }
+        var quarantine: [String: Any] = [kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String]
+        if let source = download.originalRequest?.url { quarantine[kLSQuarantineDataURLKey as String] = source }
+        var values = URLResourceValues()
+        values.quarantineProperties = quarantine
+        try? file.setResourceValues(values)
         DistributedNotificationCenter.default().post(name: .init("com.apple.DownloadFileFinished"),
                                                      object: file.resolvingSymlinksInPath().path(percentEncoded: false))
     }

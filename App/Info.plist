@@ -2,9 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- scripts/build-app.sh adds these to the bundle's Info.plist. The fonts in Resources/Fonts are the app's own, so
      terminals draw Nerd Font icons. macOS asks the user on Thrush's behalf when a program in one of its terminals wants
-     something private, and shows the matching string. A web tab is a browser, so it loads any page, and what it
-     downloads is quarantined, as Safari's downloads are. Thrush takes a folder dropped on its Dock icon without ever
-     becoming the app that opens folders, and Finder's Services menu offers New Thrush Tab Here for a folder or a file. -->
+     something private, and shows the matching string. A web tab is a browser, so it loads any page. The app quarantines
+     only what a page downloads, never what its terminals write. Thrush takes a folder dropped on its Dock icon without
+     ever becoming the app that opens folders, and Finder's Services menu offers New Thrush Tab Here for a folder or a
+     file. -->
 <plist version="1.0">
 <dict>
 	<key>ATSApplicationFontsPath</key>
@@ -28,8 +29,6 @@
 	<string>dev.thrush.desktop</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.developer-tools</string>
-	<key>LSFileQuarantineEnabled</key>
-	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoadsInWebContent</key>

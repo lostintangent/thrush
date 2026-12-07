@@ -57,7 +57,7 @@ import Testing
         #expect(page.title.hasSuffix(" Safari/605.1.15"))
     }
 
-    @Test func aDownloadLandsInTheDownloadsFolderUnderAFreeName() async throws {
+    @Test func aDownloadLandsQuarantinedInTheDownloadsFolderUnderAFreeName() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -71,6 +71,12 @@ import Testing
         try await settle(page) { FileManager.default.fileExists(atPath: second.path(percentEncoded: false)) }
         #expect(try String(contentsOf: first, encoding: .utf8) == "first")
         #expect(page.problem == nil, "A download isn't a page that failed.")
+        func quarantine() -> [String: Any]? {
+            try? second.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties
+        }
+        try await settle(page) { quarantine() != nil }
+        #expect(quarantine()?[kLSQuarantineTypeKey as String] as? String == kLSQuarantineTypeWebDownload as String,
+                "A download carries Gatekeeper's quarantine, as Safari's do.")
     }
 
     @Test func aDownloadsNameStaysInItsFolder() {
