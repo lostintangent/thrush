@@ -133,6 +133,7 @@ extension Terminal {
         /// Puts the open page back in its place and opens `page`, once every 256 appends.
         @inline(never)
         private mutating func open(page: Int) {
+            guard page != openIndex else { return }
             swap(&open, &pages[openIndex])
             swap(&open, &pages[page])
             openIndex = page
