@@ -89,12 +89,28 @@ package enum Server {
         return isServer(process)
     }
 
-    /// Whether a process is a server this app's executable runs, and not another that took its number since.
+    /// Whether a process is a server this app's executable runs, from this version or another, and not another program
+    /// that took its number since. Its arguments tell, since the kernel keeps them, while an update takes the server's
+    /// executable out from under it.
     private static func isServer(_ process: Int32) -> Bool {
-        guard process > 0, let executable = Bundle.main.executablePath else { return false }
-        var path = [UInt8](repeating: 0, count: Int(MAXPATHLEN))
-        let length = proc_pidpath(process, &path, UInt32(path.count))
-        return length > 0 && String(decoding: path.prefix(Int(length)), as: UTF8.self) == executable
+        guard process > 0, let executable = Bundle.main.executableURL else { return false }
+        return isServer(arguments(of: process), executable: executable.lastPathComponent)
+    }
+
+    static func isServer(_ arguments: [String], executable: String) -> Bool {
+        arguments.count == 2 && URL(filePath: arguments[0]).lastPathComponent == executable && arguments[1] == argument
+    }
+
+    /// A process's arguments, the first naming its executable, as the kernel keeps them while it runs.
+    static func arguments(of process: Int32) -> [String] {
+        var name = [CTL_KERN, KERN_PROCARGS2, process]
+        var size = 0
+        guard sysctl(&name, 3, nil, &size, nil, 0) == 0 else { return [] }
+        var buffer = [UInt8](repeating: 0, count: size)
+        guard sysctl(&name, 3, &buffer, &size, nil, 0) == 0, size > 4 else { return [] }
+        let count = buffer.withUnsafeBytes { Int($0.loadUnaligned(as: Int32.self)) }
+        // The count, the executable's path, then each argument, every string ending in zeros.
+        return buffer[4..<size].split(separator: 0).dropFirst().prefix(count).map { String(decoding: $0, as: UTF8.self) }
     }
 
     private static func spawn() throws {
