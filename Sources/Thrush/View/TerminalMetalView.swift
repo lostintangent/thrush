@@ -320,6 +320,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private func publishGrid(_ next: Terminal.Size) {
         guard next != gridSize else { return }
         gridSize = next
+        #if os(macOS)
+        // The program answers a grid at once, so the frame for the new canvas waits for the answer to fill it.
+        if onGridSizeChange != nil, let shown = viewport.source?.size { framePacer.awaitsAnswer = shown != next }
+        #endif
         onGridSizeChange?(next)
     }
 
@@ -563,6 +567,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     /// Shows the viewport's new content.
     private func updateDisplayedFrame() {
+        #if os(macOS)
+        if viewport.source?.size == gridSize { framePacer.awaitsAnswer = false }
+        #endif
         showProgramColors()
         #if os(iOS)
         if holdsGridGeometry { sizeHeldDrawable() }

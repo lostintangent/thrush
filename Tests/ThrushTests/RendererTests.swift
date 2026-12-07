@@ -968,6 +968,8 @@ func motionAndOutputTickAtTheDisplaysRateAndAFadeAtSixtyHertz() throws {
     #expect(near(schedule.refresh(after: output, past: nil), next))
     #expect(near(schedule.drawTime(for: next, change: output, output: output), output + FramePacer.Schedule.quiet))
     #expect(near(schedule.drawTime(for: next, change: output, output: deadline - 0.0001), deadline))
+    // A frame for a grid its program hasn't answered waits for the answer until the deadline.
+    #expect(near(schedule.drawTime(for: next, change: output, output: output, awaitsAnswer: true), deadline))
     // Output past the deadline waits for the following refresh.
     #expect(near(schedule.refresh(after: deadline + 0.0001, past: nil), next + interval))
     // So does output for a refresh that already has a frame, which draws no earlier than that

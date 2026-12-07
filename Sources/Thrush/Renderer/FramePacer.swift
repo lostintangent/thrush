@@ -29,6 +29,12 @@ final class FramePacer {
     var deadline: Double? {
         didSet { if deadline != oldValue { armWake() } }
     }
+    /// Whether the waiting frame would show a grid its program hasn't answered yet. The frame waits for the answer
+    /// until its refresh's deadline, so the refresh that starts a resize shows the program's new grid rather than the
+    /// old one in the new canvas.
+    var awaitsAnswer = false {
+        didSet { if awaitsAnswer != oldValue, let pending { arm(drawTime(for: pending)) } }
+    }
     /// Whether the picture changes at every refresh, as during a fade, so every tick draws.
     private(set) var changing = false
     /// Whether the latest frame moves something, which looks smooth only at the display's own rate.
@@ -82,7 +88,7 @@ final class FramePacer {
         if pending == nil { firstChange = now }
         let refresh = pending ?? schedule.refresh(after: now, past: drawn)
         pending = refresh
-        arm(schedule.drawTime(for: refresh, change: firstChange, output: lastOutput))
+        arm(drawTime(for: refresh))
     }
 
     /// Follows a submitted frame, which includes all waiting output, says the picture next changes at `next` and
@@ -92,6 +98,7 @@ final class FramePacer {
         drawn = pending ?? schedule.refresh(after: CACurrentMediaTime(), past: drawn)
         cancel()
         tickDraws = false
+        awaitsAnswer = false
         self.moves = moves
         nextFrame = next
     }
@@ -131,6 +138,7 @@ final class FramePacer {
         cancel()
         awaitingTick = false
         tickDraws = false
+        awaitsAnswer = false
         nextFrame = nil
         deadline = nil
         link?.invalidate()
@@ -141,6 +149,10 @@ final class FramePacer {
         guard pending != nil else { return }
         pending = nil
         timer?.schedule(deadline: .distantFuture)
+    }
+
+    private func drawTime(for refresh: Double) -> Double {
+        schedule.drawTime(for: refresh, change: firstChange, output: lastOutput, awaitsAnswer: awaitsAnswer)
     }
 
     private func arm(_ time: Double) {
@@ -191,7 +203,7 @@ final class FramePacer {
 
     private func fire() {
         guard let pending else { return }
-        let time = schedule.drawTime(for: pending, change: firstChange, output: lastOutput)
+        let time = drawTime(for: pending)
         // Output arrived after the timer fired and before this ran, so wait for it to pause.
         if time > CACurrentMediaTime() + 0.0001 { return arm(time) }
         due = time
@@ -209,14 +221,14 @@ final class FramePacer {
         tickDraws = false
         if let pending {
             let now = CACurrentMediaTime()
-            if schedule.drawTime(for: pending, change: firstChange, output: lastOutput) <= now {
+            if drawTime(for: pending) <= now {
                 // The main thread was busy past the draw time, so the frame draws now.
                 fire()
             } else {
                 // A paused link predicted the refresh. Place it on the display's actual cadence.
                 let refresh = schedule.refresh(after: now, past: drawn)
                 self.pending = refresh
-                arm(schedule.drawTime(for: refresh, change: firstChange, output: lastOutput))
+                arm(drawTime(for: refresh))
             }
         } else if changing || draws {
             // A fade draws at every tick, unless a waiting frame draws this refresh with it.
@@ -307,10 +319,11 @@ extension FramePacer {
 
         /// When the frame for `refresh` draws, given its first change arrived at `change` and the latest output at
         /// `output`: once output pauses, but not before the change or the previous refresh's deadline, and not after
-        /// its own. The frame's cost counts from here, so it never includes time before the change.
-        func drawTime(for refresh: Double, change: Double, output: Double) -> Double {
+        /// its own. A frame that `awaitsAnswer` waits for its deadline, unless the answer ends the wait first. The
+        /// frame's cost counts from here, so it never includes time before the change.
+        func drawTime(for refresh: Double, change: Double, output: Double, awaitsAnswer: Bool = false) -> Double {
             let deadline = refresh - margin
-            return min(max(deadline - interval, change, output + Self.quiet), deadline)
+            return awaitsAnswer ? deadline : min(max(deadline - interval, change, output + Self.quiet), deadline)
         }
 
         /// Follows a frame's cost. A frame slower than a refresh couldn't make one at any margin.
