@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import Thrush
 @testable import ThrushApp
 
 @MainActor struct PaletteTests {
@@ -72,6 +73,35 @@ import Testing
         one.perform(false)
         #expect(gallery.chosen == .one && gallery.previewed == nil)
         #expect(defaults.string(forKey: "theme") == "One")
+
+        // A theme Settings chooses while the list previews another shows at once.
+        gallery.previewed = .nord
+        gallery.chosen = .solarized
+        #expect(gallery.inUse == .solarized && gallery.list.selection == "Solarized")
+    }
+
+    /// A theme the list previews goes with the list when another window takes the keyboard or its own window closes.
+    @Test func aPreviewEndsWhenItsWindowLosesTheKeyboard() throws {
+        let defaults = try #require(UserDefaults(suiteName: "PaletteTests.window"))
+        defer { defaults.removePersistentDomain(forName: "PaletteTests.window") }
+        let gallery = Gallery(defaults: defaults)
+        defer { NSApplication.shared.appearance = nil }
+        let id = UUID()
+        let client = TerminalClient(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)
+        let controller = WindowController(window: Window(tabs: [Tab(Split(id: id, content: .terminal(client)))]))
+        let window = try #require(controller.window)
+
+        controller.palette.show(gallery.list)
+        controller.palette.typed = "nord"
+        #expect(gallery.inUse == .nord)
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+        #expect(gallery.inUse == .thrush && !controller.palette.isOpen)
+
+        controller.palette.show(gallery.list)
+        controller.palette.typed = "drac"
+        #expect(gallery.inUse == .dracula)
+        window.close()
+        #expect(gallery.inUse == .thrush)
     }
 
     @Test func theCommandsAreTheMenuBarsEnabledOnesWithTheAppsMenuLast() {

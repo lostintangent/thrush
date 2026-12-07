@@ -74,7 +74,7 @@ struct Theme: Identifiable, Equatable, Sendable {
                 NSGraphicsContext.restoreGraphicsState()
             }
             // A gray rim, so a background as light or dark as the list's still shows its edge.
-            NSColor(white: 0.5, alpha: 0.4).setStroke()
+            NSColor(white: 0.5, alpha: 0.6).setStroke()
             square.lineWidth = 0.5
             square.stroke()
             return true

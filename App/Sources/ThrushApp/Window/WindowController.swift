@@ -134,12 +134,19 @@ import SwiftUI
         window?.toolbar?.isVisible = true
     }
 
+    /// A click in another window, Settings included, closes the palette as a click outside it does, so a theme it
+    /// previews doesn't outlast it.
+    package func windowDidResignKey(_ notification: Notification) {
+        palette.cancel()
+    }
+
     package func windowWillClose(_ notification: Notification) {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         firstResponder = nil
         focusing?.cancel()
         heldKeys = []
+        palette.cancel()
         palette.attach(to: nil)
         Workspace.shared.windowWillClose(model)
         // ⇧⌘T makes a new window under the same name, which only one window can hold at a time.

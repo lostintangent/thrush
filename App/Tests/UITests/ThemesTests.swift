@@ -4,8 +4,9 @@ import XCTest
 /// Takes Thrush for Mac's theme gallery through design.md's Themes. The list opens from the View menu and from the
 /// palette's Theme command on the theme in use, and the selection previews each theme on the open terminals. Return
 /// keeps one, and Esc, ⇧⌘P and a click outside put back the one you had. A theme with only a dark appearance turns
-/// the app dark while it's in use, which shows on a Mac in Light. The theme kept outlasts a relaunch, and Settings'
-/// pop-up names it and chooses another. Its captures are the gallery over two splits of colored output.
+/// the app dark while it's in use, which shows on a Mac in Light. The theme kept outlasts a relaunch. Opening Settings
+/// ends a preview, and Settings' pop-up names the kept theme and chooses another. Its captures are the gallery over two
+/// splits of colored output.
 @MainActor final class ThemesTests: XCTestCase {
     private var app: XCUIApplication!
     private var step = 0
@@ -74,12 +75,17 @@ import XCTest
         XCTAssertTrue(gallery.waitForNonExistence(timeout: 10), "A click outside should close the list.")
         XCTAssertTrue(wait { self.lightness() < 0.3 }, "A click outside should put back Nord.")
 
-        // Nord outlasts a relaunch, and Settings names it and chooses Thrush again.
+        // Nord outlasts a relaunch. Opening Settings ends a preview, and Settings names Nord and chooses Thrush again.
         app.terminate()
         app.launchArguments = ["-server", server]
         app.launch()
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertTrue(wait { self.lightness() < 0.3 }, "Nord should be kept.")
+        app.menuBars.menuBarItems["View"].click()
+        app.menuBars.menuItems["Theme"].click()
+        XCTAssertEqual(selected()?.label, "Nord", app.debugDescription)
+        app.typeText("drac")
+        XCTAssertEqual(selected()?.label, "Dracula", app.debugDescription)
         app.typeKey(",", modifierFlags: .command)
         let names = ["Thrush", "Catppuccin", "GitHub", "Gruvbox", "One", "Rosé Pine", "Solarized", "Tokyo Night",
                      "Dracula", "Nord"]
@@ -92,7 +98,7 @@ import XCTest
         XCTAssertTrue(wait { picker.value as? String == "Thrush" }, app.debugDescription)
         app.typeKey("w", modifierFlags: .command)
         XCTAssertTrue(wait { !picker.exists }, "⌘W should close Settings.")
-        XCTAssertTrue(wait { self.isThrush(light) }, "Settings should choose Thrush.")
+        XCTAssertTrue(wait { self.isThrush(light) }, "Settings should choose Thrush, and Dracula's preview end.")
     }
 
     /// Runs the palette's Theme command.

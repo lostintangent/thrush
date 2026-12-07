@@ -12,9 +12,11 @@ import Observation
         .thrush, .catppuccin, .github, .gruvbox, .one, .rosePine, .solarized, .tokyoNight, .dracula, .nord,
     ]
 
+    /// The theme you chose, which ends any preview, so a theme Settings chooses shows at once.
     var chosen: Theme {
         didSet {
             defaults.set(chosen.name, forKey: "theme")
+            previewed = nil
             showAppearance()
         }
     }
@@ -42,17 +44,14 @@ import Observation
         app.appearance = inUse.appearance
     }
 
-    /// The palette's list of themes, which starts on the theme in use and shows the one the selection is on. Return
+    /// The palette's list of themes, which starts on the chosen theme and shows the one the selection is on. Return
     /// chooses it, and closing the list any other way puts back the one you had.
     var list: Palette.List {
         let rows = Self.themes.map { theme in
-            Palette.Row(id: theme.name, icon: .theme(theme), title: theme.name) { [self] _ in
-                chosen = theme
-                previewed = nil
-            }
+            Palette.Row(id: theme.name, icon: .theme(theme), title: theme.name) { [self] _ in chosen = theme }
         }
         return Palette.List(placeholder: "Theme", sections: { Palette.rank([.init(title: nil, rows: rows)], for: $0) },
-                            selection: inUse.name, preview: { [self] row in previewed = Self.theme(named: row.id) },
+                            selection: chosen.name, preview: { [self] row in previewed = Self.theme(named: row.id) },
                             cancel: { [self] in previewed = nil })
     }
 }
