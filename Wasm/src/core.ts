@@ -10,6 +10,7 @@ import {
 } from "./wasm.ts";
 import { core as module } from "./module.js";
 
+export type { PTY } from "./protocol.ts";
 export { TerminalServer, type TerminalServerOptions } from "./server.ts";
 
 let instance: CoreExports | undefined;

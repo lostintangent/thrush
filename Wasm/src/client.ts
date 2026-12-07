@@ -1,37 +1,121 @@
-// The browser's end of the terminal protocol, which docs/protocol.md describes. A TerminalClient connects the view
-// that shows it to a shell on a protocol server, with a WebSocket for each attachment. The protocol's ClientState
-// decides what happens, the same state a native client drives, in the view's module. The driver here
-// hands it each event and performs the actions it returns with the socket, a timer and the view's terminal.
+// The browser's terminal client. A TerminalClient runs a terminal for a program, which reaches it on a protocol server,
+// with a WebSocket for each attachment as docs/protocol.md describes, or through a PTY the app opens. The protocol's
+// ClientState decides what happens, the same state a native client drives, in the view's module. The driver here
+// hands it each event and performs the actions it returns with the socket or PTY, a timer and the terminal.
 
-import { control, EventQueue } from "./protocol.ts";
-import { actions, startView } from "./wasm.ts";
+import { control, EventQueue, type PTY } from "./protocol.ts";
+import { actions, checkHistoryLimit, defaultHistoryLimit, input, output, startView } from "./wasm.ts";
 
 export const core = startView(await WebAssembly.compileStreaming(fetch(new URL("./thrush.wasm", import.meta.url))));
-const clients = new FinalizationRegistry((handle: number) => core.client_dispose(handle));
+/** Frees a client's state and its terminal, if it has one, once the page lets go of the client. */
+const clients = new FinalizationRegistry(({ state, terminal }: Handles) => {
+    core.client_dispose(state);
+    if (terminal >= 0) core.thrush_dispose(terminal);
+});
+const decoder = new TextDecoder();
+/** The states of OSC 9;4 from 1, as the core numbers them. */
+const progressStates = ["normal", "error", "indeterminate", "paused"] as const;
 
-/** Whether a client can reach its shell. */
+export type { PTY };
+
+/** Whether a client can reach its program. */
 export type TerminalClientStatus = "disconnected" | "full" | "connected" | "closed";
 
+/** How far a program says a long task has come, such as a build, which it reports with OSC 9;4. */
+export interface TerminalProgress {
+    /** An indeterminate task has no measure of how far it has come, and its percent is 0. */
+    state: "normal" | "error" | "indeterminate" | "paused";
+    /** From 0 to 100. */
+    percent: number;
+}
+
+/** A notification a program posts, such as an agent saying it's done, with OSC 9 or OSC 777. */
+export interface TerminalNotification {
+    /** Empty for OSC 9, which has none. */
+    title: string;
+    body: string;
+}
+
+/** A client takes a `url` or a `pty`, and each callback is optional. */
 export interface TerminalClientOptions {
     /**
-     * Where the server takes terminal sockets, http, https, ws or wss, which may be relative to the page. The client
-     * opens it as given, with the shell's ID and grid added to its query.
+     * Where a protocol server takes terminal sockets, http, https, ws or wss, which may be relative to the page. The
+     * client opens it as given, with the shell's ID and grid added to its query.
      */
-    url: string | URL;
+    url?: string | URL;
     /**
-     * The shell's ID. Pass the same ID to come back to the same shell, after the page reloads too. A client with no
-     * ID gets a shell that ends when its socket closes, as when the view is hidden or the network drops.
+     * The shell's ID on the server at `url`. Pass the same ID to come back to the same shell, after the page reloads
+     * too. A client with no ID gets a shell that ends when its socket closes, as when the view is disposed or the
+     * network drops.
      */
     id?: string;
+    /**
+     * Opens the program's PTY at the terminal's `columns` by `rows`, and returns it or a promise of it. The client
+     * calls it once, with the grid that fits the first view that shows the client, so the program starts at the size
+     * it's shown at.
+     *
+     * Write each chunk the PTY reads to the terminal, and close the terminal when the program ends by itself. Output
+     * written before the PTY returns reaches the terminal once it does, in order. The client writes what a person types
+     * and pastes and the terminal's replies to the PTY, resizes it to each grid that fits the view, and closes it when
+     * the app closes the client. The terminal takes each grid once the PTY's `resize` returns, or the promise it
+     * returns resolves, and its `columns` and `rows` follow. A PTY that fails, at once or in a promise, ends the
+     * program.
+     */
+    pty?(terminal: {
+        readonly columns: number;
+        readonly rows: number;
+        write(bytes: Uint8Array): void;
+        close(): void;
+    }): PTY | Promise<PTY>;
+    /**
+     * With a `pty`, the rows of history the terminal keeps, from 0 to 10,000, and 1,000 by default. Over a socket, it
+     * keeps as many as the server says it keeps.
+     */
+    historyLimit?: number;
     /** Receives the client's status each time it changes. */
     onStatus?(status: TerminalClientStatus): void;
+    /**
+     * Receives the title the program sets, such as the directory a shell shows or the file Vim edits, whenever it
+     * changes. An empty title asks for the app's own.
+     */
+    onTitle?(title: string): void;
+    /**
+     * Receives the directory the shell reports it's in whenever it changes, as the file URL the shell sent, such as
+     * `file://host/Users/me/a%20b`. The host names the shell's computer. An empty URL means the shell doesn't say.
+     * fish reports it on its own, and other shells once they're set up to.
+     */
+    onWorkingDirectory?(url: string): void;
+    /**
+     * Receives how far a program says a long task has come whenever it changes, such as cargo's build, or undefined
+     * once the program removes it or resets the terminal. A program that exits can leave it in place.
+     */
+    onProgress?(progress: TerminalProgress | undefined): void;
+    /**
+     * Called once for each write of output in which the program rang the bell, however many times it rang, so an app
+     * can play a sound, flash or badge the tab. Thrush never sounds or flashes on its own, so an app without it shows
+     * nothing. A replay never rings, so a bell rung while no client was attached isn't heard.
+     */
+    onBell?(): void;
+    /**
+     * Receives each notification a program posts, in order. A replay never posts one, so a notification posted while
+     * no client was attached is missed.
+     */
+    onNotification?(notification: TerminalNotification): void;
 }
 
 /**
- * A shell on a protocol server, which a `TerminalView` shows. The view opens the client at the grid that fits it,
- * and the client holds a socket only while the view shows it. Disposing the view leaves the shell on the server,
- * which keeps it for a while, so a new view on the same ID comes back to it. A client with no ID has nothing to come
- * back to, so its shell ends with its socket.
+ * A terminal and the program it runs, which a `TerminalView` shows. The client reaches the program on a protocol
+ * server, or through a PTY the app opens. It opens at the grid that fits the first view that shows it, and shows in
+ * one view at a time. It calls back in order once each task ends, so a write's replies reach the program first.
+ *
+ * Over a socket, the client holds the socket and its terminal only while a view shows it, since the server keeps the
+ * shell's screen and replays it to the next view. Disposing the view leaves the shell on the server, which keeps it for
+ * a while, so a new view of a client with the same ID comes back to it. Unlike a native client, which keeps its last
+ * screen, it frees its terminal, to spare the page's memory. A client with no ID has nothing to come back to, so its
+ * shell ends with its socket.
+ *
+ * With a PTY, the client keeps reading the program's output while no view shows it, and a new view shows its screen
+ * at once. To start a program over, make a new client.
  */
 export class TerminalClient {
     readonly #driver: Driver;
@@ -42,38 +126,34 @@ export class TerminalClient {
     }
 
     /**
-     * Whether the client can reach its shell. It's disconnected while it connects or reconnects, while no view
-     * shows it and after another client takes the shell. It's full while the server has every shell it allows open,
-     * and it keeps trying and connects once one lets go. A closed client never reconnects.
+     * Whether the client can reach its program. It's disconnected while it connects or reconnects, while no view
+     * shows it over a socket and after another client takes the shell. It's full while the server has every shell it
+     * allows open, and it keeps trying and connects once one lets go. A closed client never reconnects, and its view
+     * keeps its last screen.
      */
     get status(): TerminalClientStatus {
         return this.#driver.status;
     }
 
-    /** Ends the shell, even while no view shows the client, and closes the client. It never throws. */
+    /** Ends the program, even while no view shows the client, and closes the client. It never throws. */
     close() {
         this.#driver.close();
     }
 }
 
-/** The view that shows a client, which the client's driver changes. */
+/** The view that shows a client, which the client's driver tells of each change. */
 export interface View {
-    /** Writes the program's output to the terminal, and returns the terminal's reply, if any. */
-    write(bytes: Uint8Array): Uint8Array<ArrayBuffer> | undefined;
-    resize(columns: number, rows: number): void;
-    /**
-     * Starts over at a grid for the replay the driver writes next, or for a new shell below the last one's screen,
-     * keeping `historyLimit` rows of history, or as many as before without one.
-     */
-    reset(columns: number, rows: number, newShell: boolean, historyLimit?: number): void;
-    /** The theme's appearance, for a program that asked to hear it, if any. */
-    report(): Uint8Array<ArrayBuffer> | undefined;
+    /** Draws the terminal at the next frame. */
+    requestFrame(): void;
     /** Shows where the client is, as each time it changes, and as it is when the view starts to show it. */
     status(status: Status): void;
 }
 
 /** Encodes what a person typed again, under the modes the program set by now. */
 type Encode = () => Uint8Array<ArrayBuffer> | undefined;
+
+/** The client's state in the module, and its terminal's handle, or -1 while it has none. */
+type Handles = { state: number; terminal: number };
 
 const enum Event {
     show,
@@ -112,50 +192,83 @@ export class Driver {
     #phase = Status.idle;
     /** The view that shows the client. */
     view: View | undefined;
-    readonly #socketURL: (columns: number, rows: number) => string;
-    readonly #hasID: boolean;
-    readonly #onStatus: TerminalClientOptions["onStatus"];
-    /** This client's state in the view's module. */
-    readonly #state: number;
+    readonly #options: TerminalClientOptions;
+    readonly #socketURL: ((columns: number, rows: number) => string) | undefined;
+    readonly #handles: Handles;
     readonly #events = new EventQueue();
-    /** Typed input that waits for a shell. */
+    /** Typed input that waits for the program. */
     #held: Encode[] = [];
-    /** How many rows of history the server keeps, as its ready last said, which the view keeps too. */
+    /** How many rows of history the terminal keeps, as the server's ready last said or the app chose. */
     #historyLimit: number | undefined;
     #socket: WebSocket | undefined;
+    /** The PTY the app opened, and the attachment it belongs to, or 0 while none is opening or open. */
+    #pty: PTY | undefined;
+    #attachment = 0;
+    /** The terminal's end of the PTY, which the program writes to. */
+    #program: { columns: number; rows: number } | undefined;
+    /** The PTY's resizes, which the terminal answers in order. */
+    #resized = Promise.resolve<unknown>(undefined);
     #retry: { attachment: number; timer: ReturnType<typeof setTimeout> } | undefined;
+    /** The title, working directory and progress the app last heard, with the progress as its state × 256 + percent. */
+    #heard: [string, string, number] = ["", "", 0];
 
-    constructor({ url, id, onStatus }: TerminalClientOptions) {
-        // The socket opens at the URL as given, with its own path and query kept, as a native client's does. The ID
-        // escapes `+` and `&`, so a server reads it intact however it decodes a query.
-        const socket = new URL(url, location.href);
-        if (!/^(http|ws)s?:$/.test(socket.protocol)) {
-            throw new TypeError(`A terminal socket's URL is http, https, ws or wss, not ${socket.href}.`);
+    constructor(options: TerminalClientOptions) {
+        const { url, id, pty, historyLimit } = options;
+        if ((url === undefined) === (pty === undefined)) throw new TypeError("A client takes a url or a pty.");
+        if (pty && typeof pty !== "function") throw new TypeError("A client's pty is a function that opens it.");
+        if (url !== undefined) {
+            // The socket opens at the URL as given, with its own path and query kept, as a native client's does. The
+            // ID escapes `+` and `&`, so a server reads it intact however it decodes a query.
+            const socket = new URL(url, location.href);
+            if (!/^(http|ws)s?:$/.test(socket.protocol)) {
+                throw new TypeError(`A terminal socket's URL is http, https, ws or wss, not ${socket.href}.`);
+            }
+            socket.protocol = socket.protocol.replace("http", "ws");
+            socket.hash = "";
+            const query = socket.search.length > 1 ? `${socket.search.slice(1)}&` : "";
+            const shell = id === undefined ? "" : `id=${encodeURIComponent(id)}&`;
+            this.#socketURL = (columns, rows) => {
+                socket.search = `${query}${shell}cols=${columns}&rows=${rows}`;
+                return socket.href;
+            };
         }
-        socket.protocol = socket.protocol.replace("http", "ws");
-        socket.hash = "";
-        const query = socket.search.length > 1 ? `${socket.search.slice(1)}&` : "";
-        const shell = id === undefined ? "" : `id=${encodeURIComponent(id)}&`;
-        this.#socketURL = (columns, rows) => {
-            socket.search = `${query}${shell}cols=${columns}&rows=${rows}`;
-            return socket.href;
-        };
-        this.#hasID = id !== undefined;
-        this.#onStatus = onStatus;
-        this.#state = core.client_new();
-        clients.register(this, this.#state);
+        if (historyLimit !== undefined) checkHistoryLimit(historyLimit);
+        this.#historyLimit = pty ? historyLimit : undefined;
+        this.#options = options;
+        this.#handles = { state: core.client_new(), terminal: -1 };
+        clients.register(this, this.#handles);
     }
 
-    /** Shows the client in its view at the grid that fits, which opens it there. */
+    /** Shows the client in `view`, and returns its terminal's handle, which the client makes for its first view. */
+    attach(view: View): number {
+        if (this.view) throw new Error("A client shows in one view at a time.");
+        this.view = view;
+        if (this.#handles.terminal < 0) {
+            this.#handles.terminal = core.thrush_new(80, 24, this.#historyLimit ?? defaultHistoryLimit);
+        }
+        return this.#handles.terminal;
+    }
+
+    /** Opens the client in its view at the grid that fits, once the view is laid out. */
     show(columns: number, rows: number) {
         this.view?.status(this.#phase);
         this.#handle(Event.fit, columns, rows);
         this.#handle(Event.show);
     }
 
+    /**
+     * Lets go of the view. Over a socket, the client lets go of the socket too, and then of its terminal, unless a new
+     * view took it first. A PTY's client reads on.
+     */
     hide() {
         this.view = undefined;
+        if (this.#options.pty) return;
         this.#handle(Event.hide);
+        this.#events.push(() => {
+            if (this.view || this.#handles.terminal < 0) return;
+            core.thrush_dispose(this.#handles.terminal);
+            this.#handles.terminal = -1;
+        });
     }
 
     fit(columns: number, rows: number) {
@@ -173,31 +286,31 @@ export class Driver {
     }
 
     close() {
-        this.#handle(Event.close, +this.#hasID);
+        this.#handle(Event.close, this.#socketURL && this.#options.id !== undefined ? 1 : 0);
     }
 
-    #handle(event: Event, x = 0, y = 0, z = 0, bytes?: Uint8Array<ArrayBuffer>, encode?: Encode) {
+    #handle(event: Event, x = 0, y = 0, z = 0, bytes?: Uint8Array, encode?: Encode) {
         this.#events.push(() => {
-            core.client_handle(this.#state, event, x, y, z);
+            core.client_handle(this.#handles.state, event, x, y, z);
             for (const action of actions.splice(0)) this.#perform(...action, bytes, encode);
         });
     }
 
     /**
      * Performs an action, numbered as Wasm/Sources/ThrushWasmView/Client.swift numbers them, with what the event
-     * carried: a binary message, or input and how to encode it again.
+     * carried: the program's output, or input and how to encode it again.
      */
-    #perform(action: number, x: number, y: number, z: number, bytes?: Uint8Array<ArrayBuffer>, encode?: Encode) {
-        const view = this.view;
+    #perform(action: number, x: number, y: number, z: number, bytes?: Uint8Array, encode?: Encode) {
         switch (action) {
             case 0: // connect
-                this.#connect(x, this.#socketURL(y, z));
+                if (this.#socketURL) this.#connect(x, this.#socketURL(y, z));
+                else this.#open(x, y, z);
                 break;
             case 1: // disconnect
                 this.#disconnect();
                 break;
-            case 2: // send
-                this.#send(bytes);
+            case 2: // send, the input the view gave
+                this.#send(bytes as Uint8Array<ArrayBuffer>);
                 break;
             case 3: // hold
                 this.#held.push(encode!);
@@ -214,23 +327,34 @@ export class Driver {
                 break;
             case 7: // reset
             case 8: // startNewShell
-                view?.reset(x, y, action === 8, this.#historyLimit);
+                this.#reset(x, y, action === 8);
                 break;
             case 9: // write, a replay at x columns by y rows unless x is zero
-                if (x) view?.reset(x, y, false, this.#historyLimit);
-                this.#send(view?.write(bytes!));
+                if (x) this.#reset(x, y, false);
+                this.#send(this.#write(bytes!));
                 break;
             case 10: // resizeTerminal
-                view?.resize(x, y);
+                if (this.#handles.terminal < 0) break;
+                core.thrush_resize(this.#handles.terminal, x, y);
+                if (this.#program) [this.#program.columns, this.#program.rows] = [x, y];
+                this.view?.requestFrame();
                 break;
             case 11: // sendResize
-                this.#socket?.send(JSON.stringify({ type: "resize", cols: x, rows: y }));
+                if (this.#socket) this.#socket.send(JSON.stringify({ type: "resize", cols: x, rows: y }));
+                else {
+                    // The grid a PTY takes is the program's answer, in the order it took them.
+                    const attachment = this.#attachment,
+                        resized = this.#call((pty) => pty.resize(x, y));
+                    this.#resized = this.#resized
+                        .then(() => resized)
+                        .then((took) => took && this.#handle(Event.answer, attachment, x, y));
+                }
                 break;
-            case 12: // sendExit
+            case 12: // sendExit, which a PTY hears as its close
                 this.#socket?.send(JSON.stringify({ type: "exit" }));
                 break;
             case 13: // report
-                this.#send(view?.report());
+                if (this.#handles.terminal >= 0) this.#send(answer(core.thrush_report(this.#handles.terminal)));
                 break;
             case 14: // wait
                 this.#wait(x, y);
@@ -238,6 +362,68 @@ export class Driver {
             case 15: // status
                 this.#enter(x, y === 1);
         }
+    }
+
+    /**
+     * Starts the terminal over at a grid for the replay the driver writes next, or for a new shell below the last
+     * one's screen, keeping as many rows of history as the client keeps.
+     */
+    #reset(columns: number, rows: number, newShell: boolean) {
+        const terminal = this.#handles.terminal;
+        if (terminal < 0) return;
+        core.thrush_reset(terminal, columns, rows, +newShell, this.#historyLimit ?? -1);
+        this.view?.requestFrame();
+        if (newShell) this.#tell();
+    }
+
+    /**
+     * Writes the program's output to the terminal, tells the app what it changed of the title, working directory and
+     * progress and whether it rang the bell or posted notifications, and returns the replies to any queries in it.
+     */
+    #write(bytes: Uint8Array): Uint8Array<ArrayBuffer> | undefined {
+        const terminal = this.#handles.terminal;
+        if (terminal < 0) return;
+        input(core, bytes);
+        const replies = answer(core.thrush_write(terminal, bytes.length));
+        this.view?.requestFrame();
+        this.#tell();
+        const { onBell, onNotification } = this.#options;
+        if (core.thrush_bells(terminal)) this.#tellLater(onBell);
+        const count = onNotification ? core.thrush_notifications(terminal) : 0;
+        if (count) {
+            const fields = decoder.decode(output(core, count)).split("\0");
+            for (let index = 0; index + 1 < fields.length; index += 2) {
+                this.#tellLater(onNotification, { title: fields[index]!, body: fields[index + 1]! });
+            }
+        }
+        return replies;
+    }
+
+    /** Tells the app what changed of the title, working directory and progress since it last heard. */
+    #tell() {
+        const { onTitle, onWorkingDirectory, onProgress } = this.#options;
+        const count = onTitle || onWorkingDirectory || onProgress ? core.thrush_changes(this.#handles.terminal) : 0;
+        if (!count) return;
+        const report = output(core, count),
+            state = report[0]!,
+            percent = report[1]!,
+            [title, url] = decoder.decode(report.subarray(2)).split("\0") as [string, string],
+            progress = state * 256 + percent,
+            [lastTitle, lastURL, lastProgress] = this.#heard;
+        this.#heard = [title, url, progress];
+        if (title !== lastTitle) this.#tellLater(onTitle, title);
+        if (url !== lastURL) this.#tellLater(onWorkingDirectory, url);
+        if (progress !== lastProgress) {
+            this.#tellLater(onProgress, state ? { state: progressStates[state - 1]!, percent } : undefined);
+        }
+    }
+
+    /**
+     * Calls back once the task ends, after what the app has yet to hear, as a native client tells its app. So a
+     * write's replies go first, and what a callback writes is heard after the rest of the write that called it.
+     */
+    #tellLater<T extends unknown[]>(callback: ((...args: T) => void) | undefined, ...args: T) {
+        if (callback) queueMicrotask(() => callback(...args));
     }
 
     #connect(attachment: number, url: string) {
@@ -266,9 +452,54 @@ export class Driver {
         socket.onclose = ({ code }) => this.#handle(Event.dropped, attachment, code);
     }
 
+    /**
+     * Opens the app's PTY at `columns` by `rows`. Opening it starts a fresh program, a resize it takes is the program's
+     * answer, and its close or a failure ends it, as in a native client's PTY.
+     */
+    async #open(attachment: number, columns: number, rows: number) {
+        this.#attachment = attachment;
+        // What the program says before its PTY opens waits for it, in order.
+        let waiting: (() => void)[] | undefined = [];
+        const hear = (event: () => void) => (waiting ? waiting.push(event) : event());
+        const terminal = {
+            columns,
+            rows,
+            write: (bytes: Uint8Array) => {
+                if (!(bytes instanceof Uint8Array)) throw new TypeError("Write a program's output as a Uint8Array.");
+                // Output the client takes later is a copy, since the app may reuse its buffer.
+                const later = waiting || this.#events.handling ? bytes.slice() : bytes;
+                if (later.length) hear(() => this.#handle(Event.binary, attachment, 0, 0, later));
+            },
+            close: () =>
+                hear(() => {
+                    // The program ended, so its PTY needs no close.
+                    if (this.#attachment === attachment) this.#attachment = 0;
+                    this.#handle(Event.exit, attachment);
+                }),
+        };
+        this.#program = terminal;
+        let pty: PTY;
+        try {
+            pty = await this.#options.pty!(terminal);
+        } catch (error) {
+            reportError(error);
+            return this.#handle(Event.exit, attachment);
+        }
+        // A client that closed while the PTY opened closes it at once.
+        if (this.#attachment !== attachment) return close(pty);
+        this.#pty = pty;
+        this.#handle(Event.opened, attachment);
+        this.#handle(Event.ready, attachment, 0);
+        for (const event of waiting) event();
+        waiting = undefined;
+    }
+
     #disconnect() {
-        const socket = this.#socket;
-        this.#socket = undefined;
+        const socket = this.#socket,
+            pty = this.#attachment ? this.#pty : undefined;
+        this.#socket = this.#pty = undefined;
+        this.#attachment = 0;
+        if (pty) close(pty);
         if (!socket) return;
         socket.onopen = socket.onmessage = socket.onclose = null;
         // Anything sent before, such as an exit, goes out first.
@@ -276,7 +507,27 @@ export class Driver {
     }
 
     #send(bytes: Uint8Array<ArrayBuffer> | undefined) {
-        if (bytes?.length) this.#socket?.send(bytes);
+        if (!bytes?.length) return;
+        if (this.#socket) this.#socket.send(bytes);
+        else this.#call((pty) => pty.write(bytes));
+    }
+
+    /**
+     * Calls the PTY at once, and resolves whether the call succeeded once any promise it returned settles. A failure
+     * ends the program, as a native client's PTY does.
+     */
+    #call(use: (pty: PTY) => unknown): Promise<boolean> {
+        const pty = this.#pty,
+            attachment = this.#attachment;
+        if (!pty) return Promise.resolve(false);
+        return (async () => use(pty))().then(
+            () => true,
+            (error) => {
+                reportError(error);
+                this.#handle(Event.exit, attachment);
+                return false;
+            },
+        );
     }
 
     /** Tries again after `milliseconds`, or at once when the page comes back into view, since a hidden page's timers slow. */
@@ -304,7 +555,21 @@ export class Driver {
         const status = full ? "full" : reach;
         if (status === this.status) return;
         this.status = status;
-        this.#onStatus?.(status);
+        this.#options.onStatus?.(status);
+    }
+}
+
+/** A copy of the `count` bytes the core left in its output buffer, or nothing for none. */
+function answer(count: number): Uint8Array<ArrayBuffer> | undefined {
+    return count > 0 ? output(core, count) : undefined;
+}
+
+/** Closes a PTY, whose failure the page hears, since the program has ended either way. */
+function close(pty: PTY) {
+    try {
+        pty.close();
+    } catch (error) {
+        reportError(error);
     }
 }
 

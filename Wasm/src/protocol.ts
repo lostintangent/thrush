@@ -1,4 +1,16 @@
-// What the browser's client and a JavaScript server share as the two ends of the terminal protocol.
+// What the browser's client and a JavaScript server share as the two ends of the terminal protocol, and the
+// PTY an app opens for either.
+
+/**
+ * A program's PTY, which an app opens. Its `write` takes the program's input, `resize` the grid the program takes, and
+ * `close` ends the program, as closing a PTY does. A server waits for a promise `close` returns as it's disposed. The
+ * terminal the app opens it for takes the program's side, its output and its exit.
+ */
+export type PTY = {
+    write(bytes: Uint8Array<ArrayBuffer>): unknown;
+    resize(columns: number, rows: number): unknown;
+    close(): unknown;
+};
 
 /**
  * Hands a protocol state its events in turn. Each runs once the state has taken the one before and every action it

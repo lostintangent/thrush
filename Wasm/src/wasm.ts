@@ -65,6 +65,7 @@ export interface ViewExports extends Exports {
     thrush_notifications(handle: number): number;
     thrush_reset_rows(handle: number): void;
     thrush_stop_blinking(handle: number): void;
+    thrush_forget_view(handle: number): void;
     thrush_scroll_to(handle: number, position: number): void;
     thrush_resting(handle: number): number;
     thrush_end_scroll(handle: number): void;

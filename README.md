@@ -152,8 +152,6 @@ const view = new TerminalView({
 });
 ```
 
-The view tells the app what the program reports about itself whenever it changes, with or without a client. `onTitle` receives the title, `onWorkingDirectory` the file URL of the directory the shell is in, such as `file://host/Users/me`, and `onProgress` how far a long task such as a build has come, as `{ state, percent }` where the state is `"normal"`, `"error"`, `"indeterminate"` or `"paused"`, or `undefined` once it ends. `onBell` hears the bell once for each write that rang it, and `onNotification` receives each notification a program posts as `{ title, body }`. The view never sounds or flashes on its own.
-
 For your own colors, edit a copy of `TerminalTheme.dark` or `.light`, such as `{ ...TerminalTheme.dark, background: "#1e1e1e" }`. The view draws outside the page's styles, so give it resolved colors, as `getComputedStyle` returns them, rather than a `var()`. Below 1, `backgroundOpacity` lets the page show through the theme's background while text and every other color stay opaque, as on the Mac. A background the program sets stays opaque, and so does any while the system asks for reduced transparency or more contrast.
 
 The view takes a new `theme`, `fontFamily`, `fontSize` or `lineHeight` while it shows, such as `view.fontSize += 1` for ⌘+. A new font fits the grid again, as a resize does.
@@ -175,43 +173,46 @@ const client = new TerminalClient({
     url: "/terminal",
     id: shellID,
     onStatus: (status) => render(status), // "connected", "disconnected", "full" or "closed"
+    onTitle: (title) => (tab.title = title),
 });
 
 // To end the shell for good, as a Close button does, close the client, and its status turns "closed".
 closeButton.onclick = () => client.close();
 
-// Disposing the view is all the cleanup it needs. The server keeps a shell with an ID for a while, so a new view
-// with the same ID comes back to it.
+// Disposing the view is all the cleanup it needs. Its client lets go of the socket and its terminal, and the server
+// keeps a shell with an ID for a while, so a new view of the client, or of a new one with the same ID, comes back to it.
 view.dispose();
 ```
 
 A client shows in one view at a time, so keep one view per client and move it to another element with `view.mount(element)`.
 
+The client also tells the app what the program reports about itself whenever it changes. `onTitle` receives the title, `onWorkingDirectory` the file URL of the directory the shell is in, such as `file://host/Users/me`, and `onProgress` how far a long task such as a build has come, as `{ state, percent }` where the state is `"normal"`, `"error"`, `"indeterminate"` or `"paused"`, or `undefined` once it ends. `onBell` hears the bell once for each write that rang it, and `onNotification` receives each notification a program posts as `{ title, body }`. Thrush never sounds or flashes on its own.
+
 ### Connect any other program
 
-Without a client, write the program's output to the view and send the program the view's input.
+For a program your app reaches its own way, such as Electron's IPC to node-pty, give the client a `pty` that opens one and returns a `PTY`.
 
 ```ts
-import { TerminalView } from "thrush";
+import { TerminalClient, TerminalView } from "thrush";
 
-// `pty` stands for your app's connection to the program's PTY, such as a WebSocket to its server.
-const view = new TerminalView({
-    element: document.getElementById("terminal")!,
-    // Send what a person types and pastes, and the terminal's replies to the program's queries, to the program.
-    onInput: (bytes) => pty.write(bytes),
-    // Resize the program's PTY to the grid that fits the view. The first call comes once the element is laid out,
-    // so start the program then to open it at that size. Without onFit, the view resizes itself.
-    onFit: (columns, rows) => pty.resize(columns, rows),
+const client = new TerminalClient({
+    // Opens the program at the grid that fits the first view that shows the client.
+    pty: async (terminal) => {
+        const pty = await openPTY(terminal.columns, terminal.rows);
+        pty.onOutput = (bytes) => terminal.write(bytes);
+        pty.onExit = () => terminal.close();
+        return {
+            write: (bytes) => pty.write(bytes), // what a person types and pastes, and the terminal's replies
+            resize: (columns, rows) => pty.resize(columns, rows), // the grid that fits the view
+            close: () => pty.kill(), // when the app closes the client
+        };
+    },
 });
-pty.onOutput = (bytes) => view.write(bytes);
-// Resize the view when the PTY's server answers, in order with the output the program draws for the new grid.
-pty.onResize = (columns, rows) => view.resize(columns, rows);
 
-// A replay redraws a terminal on a blank one, so reset the view and write the whole replay at once. The view keeps
-// its theme, its focus and the reader's place in history.
-view.reset();
-view.write(replay);
+const view = new TerminalView({ element: document.getElementById("terminal")!, client });
 ```
+
+The terminal takes each new grid once `resize` returns. A program that confirms the size it took returns a promise that resolves with the confirmation, so the screen changes grid where the program's output does. A `pty` or `resize` that throws ends the program. The client keeps 1,000 rows of history, and `historyLimit` keeps up to 10,000. It keeps reading while no view shows it, so a new view shows its screen at once. It opens its PTY once, on a blank terminal, so a replay of the program's screen is just its first output, and a new client starts over.
 
 ### Bundle and serve the package
 

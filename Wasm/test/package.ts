@@ -1,4 +1,4 @@
-import type { TerminalView } from "thrush";
+import type { TerminalClient, TerminalView } from "thrush";
 import { Terminal, TerminalServer, type TerminalServerOptions } from "thrush/core";
 
 // Checks the installed package as Bun, Node and a Bun-compiled binary run it, and as TypeScript
@@ -250,12 +250,23 @@ check(
 );
 console.log(`thrush works in ${navigator.userAgent}`);
 
-/** What a page does with thrush, whose module needs a page, so this only type-checks it. */
-export function show(View: typeof TerminalView, element: HTMLElement): TerminalView {
-    const view: TerminalView = new View({
-        element,
-        autoFocus: true,
-        onFit: (columns, rows) => view.resize(columns, rows),
+/**
+ * What a page does with thrush, whose module needs a page, so this only type-checks it. It shows a program the page
+ * reaches over its own socket.
+ */
+export function show(Client: typeof TerminalClient, View: typeof TerminalView, element: HTMLElement): TerminalView {
+    const client = new Client({
+        pty: (terminal) => {
+            const socket = new WebSocket(`/program?cols=${terminal.columns}&rows=${terminal.rows}`);
+            socket.binaryType = "arraybuffer";
+            socket.onmessage = ({ data }) => terminal.write(new Uint8Array(data));
+            socket.onclose = () => terminal.close();
+            return {
+                write: (bytes) => socket.send(bytes),
+                resize: (columns, rows) => socket.send(JSON.stringify({ columns, rows })),
+                close: () => socket.close(),
+            };
+        },
     });
-    return view;
+    return new View({ element, autoFocus: true, client });
 }

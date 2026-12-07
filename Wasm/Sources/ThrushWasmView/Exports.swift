@@ -466,6 +466,13 @@ func resetRows(handle: Int) {
     views[handle]?.viewport.rows.reset()
 }
 
+/// Starts the terminal's view state over as its view goes, so a view that shows it next starts at the latest with
+/// nothing selected or found, as a new view does. A client's terminal reads on without a view.
+@_expose(wasm, "thrush_forget_view")
+func forgetView(handle: Int) {
+    views[handle] = View()
+}
+
 /// Stops both blinks and the animations as the view hides, so it shows again with its cursor shown and nothing left
 /// to play.
 @_expose(wasm, "thrush_stop_blinking")

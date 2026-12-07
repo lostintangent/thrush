@@ -6,18 +6,10 @@
 
 import { Terminal } from "./core.ts";
 import { server as base64, shells } from "./module.js";
-import { control, EventQueue } from "./protocol.ts";
+import { control, EventQueue, type PTY } from "./protocol.ts";
 import { compile, defaultHistoryLimit, start } from "./wasm.ts";
 
 type Size = { columns: number; rows: number };
-
-/** The PTY an app starts a shell's program in. */
-type PTY = {
-    write(bytes: Uint8Array): unknown;
-    resize(columns: number, rows: number): unknown;
-    /** Ends the program, as closing its PTY does. The server waits for a promise it returns when it's disposed. */
-    close(): unknown;
-};
 
 /**
  * A server's WebSocket, such as a Bun socket, one from `ws` or a crossws peer. The server reads how much it has queued,

@@ -1,18 +1,23 @@
-// The browser's terminal view. It draws a terminal with WebGL2 and turns what a person does into input for the
-// terminal's program. Every view is a handle into one instance of ThrushCore's WebAssembly module, which the page
-// compiles from thrush.wasm while it downloads. Its clients run in the same instance.
+// The browser's terminal view. It draws a client's terminal with WebGL2 and turns what a person does into input for
+// the terminal's program. Every client's terminal is a handle into one instance of ThrushCore's WebAssembly module,
+// which the page compiles from thrush.wasm while it downloads.
 
-import { checkSize, defaultHistoryLimit, input, output, words } from "./wasm.ts";
+import { input, output, words } from "./wasm.ts";
 import { core, type Driver, drivers, Status, type TerminalClient } from "./client.ts";
 import { checkFont, css, type Font, macFont, scratch } from "./view/font.ts";
 import { type Padding, type Place, Renderer } from "./view/renderer.ts";
 
-export { TerminalClient, type TerminalClientOptions, type TerminalClientStatus } from "./client.ts";
+export {
+    type PTY,
+    TerminalClient,
+    type TerminalClientOptions,
+    type TerminalClientStatus,
+    type TerminalNotification,
+    type TerminalProgress,
+} from "./client.ts";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-/** The states of OSC 9;4 from 1, as the core numbers them. */
-const progressStates = ["normal", "error", "indeterminate", "paused"] as const;
 const dark = matchMedia("(prefers-color-scheme: dark)");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const opaque = matchMedia("(prefers-reduced-transparency: reduce), (prefers-contrast: more)");
@@ -133,21 +138,6 @@ export interface TerminalTheme {
 export const TerminalTheme: { readonly dark: Readonly<TerminalTheme>; readonly light: Readonly<TerminalTheme> } =
     Object.freeze({ dark: builtIn(1), light: builtIn(0) });
 
-/** How far a program says a long task has come, such as a build, which it reports with OSC 9;4. */
-export interface TerminalProgress {
-    /** An indeterminate task has no measure of how far it has come, and its percent is 0. */
-    state: "normal" | "error" | "indeterminate" | "paused";
-    /** From 0 to 100. */
-    percent: number;
-}
-
-/** A notification a program posts, such as an agent saying it's done, with OSC 9 or OSC 777. */
-export interface TerminalNotification {
-    /** Empty for OSC 9, which has none. */
-    title: string;
-    body: string;
-}
-
 export interface TerminalViewOptions {
     /**
      * The element the view fills, padding included, which it shows in as it's made. The grid lies inside the element's
@@ -157,51 +147,10 @@ export interface TerminalViewOptions {
     /** Whether the view takes keyboard focus as it's made, as a page's `autofocus` does. It doesn't by default. */
     autoFocus?: boolean;
     /**
-     * The shell the view shows, on a protocol server. The client writes the shell's output to the view, sends its
-     * input to the shell and keeps the two the same size, so the view takes no `onInput` or `onFit`, and its `write`,
-     * `resize` and `reset` throw. A client shows in one view at a time.
+     * The client the view shows, which runs the terminal with its program. A client shows in one view at a time, and
+     * opens at the grid that fits the first.
      */
-    client?: TerminalClient;
-    /**
-     * Without a client, receives the bytes for the program, in order: what a person types and pastes, the replies
-     * to its queries, and the reports it asks for when the view gains or loses focus and when the theme turns dark
-     * or light.
-     */
-    onInput?(bytes: Uint8Array<ArrayBuffer>): void;
-    /**
-     * Without a client, receives the grid that fits the view's element, once it's laid out and whenever that grid
-     * changes. The first comes after the view is made, when the element is laid out, so start the program then to
-     * open it at that grid. Resize the program's PTY to it, then the view with `resize` where the program's output
-     * takes the new grid. Without it, the view resizes itself at once.
-     */
-    onFit?(columns: number, rows: number): void;
-    /**
-     * Receives the title the program sets, such as the directory a shell shows or the file Vim edits, whenever it
-     * changes. An empty title asks for the app's own.
-     */
-    onTitle?(title: string): void;
-    /**
-     * Receives the directory the shell reports it's in whenever it changes, as the file URL the shell sent, such as
-     * `file://host/Users/me/a%20b`. The host names the shell's computer. An empty URL means the shell doesn't say.
-     * fish reports it on its own, and other shells once they're set up to.
-     */
-    onWorkingDirectory?(url: string): void;
-    /**
-     * Receives how far a program says a long task has come whenever it changes, such as cargo's build, or undefined
-     * once the program removes it or resets the terminal. A program that exits can leave it in place.
-     */
-    onProgress?(progress: TerminalProgress | undefined): void;
-    /**
-     * Called once for each write of output in which the program rang the bell, however many times it rang, so an app
-     * can play a sound, flash or badge the tab. Thrush never sounds or flashes on its own, so an app without it shows
-     * nothing. A replay never rings, so a bell rung while no client was attached isn't heard.
-     */
-    onBell?(): void;
-    /**
-     * Receives each notification a program posts, in order. A replay never posts one, so a notification posted while
-     * no client was attached is missed.
-     */
-    onNotification?(notification: TerminalNotification): void;
+    client: TerminalClient;
     /**
      * Opens a link a person clicks or taps, in place of the browser opening it in a new tab. Receives the link and the
      * click, whose button and modifiers say how it was clicked. A tap's click holds none. The browser's own menu over
@@ -235,15 +184,14 @@ export interface TerminalViewOptions {
 }
 
 /**
- * A terminal and the view that shows it, which fills the element it's given. Show a client in it, or write the
- * program's output to it and send its input to the program.
+ * The view that shows a client's terminal, which fills the element it's given. It draws what the program writes, and
+ * sends the program what a person types, pastes and clicks.
  */
 export class TerminalView {
+    /** The client's terminal, or -1 once the view is disposed. */
     #handle: number;
-    /** The title, working directory and progress the app last heard, with the progress as its state × 256 + percent. */
-    #heard: [string, string, number] = ["", "", 0];
     readonly #options: TerminalViewOptions;
-    readonly #driver: Driver | undefined;
+    readonly #driver: Driver;
     readonly #font: Font;
     readonly #element = document.createElement("div");
     readonly #scroller = document.createElement("div");
@@ -321,12 +269,12 @@ export class TerminalView {
     #timer: ReturnType<typeof setTimeout> | undefined;
     #rising: ReturnType<typeof setTimeout> | undefined;
     #ending: ReturnType<typeof setTimeout> | undefined;
-    /** The spinner over the cursor while a client waits for its shell, and the moment it waits before it shows. */
+    /** The spinner over the cursor while a client waits for its program, and the moment it waits before it shows. */
     #spinner: SVGSVGElement | undefined;
     #waiting: ReturnType<typeof setTimeout> | undefined;
-    /** Whether the client reached its shell in this view, so a later wait reconnects. */
+    /** Whether the client reached its program in this view, so a later wait reconnects. */
     #reached = false;
-    /** Whether another client took this client's shell, which a click takes back once no second click follows. */
+    /** Whether another client took the shell, which a click takes back once no second click follows. */
     #displaced = false;
     #reclaiming: ReturnType<typeof setTimeout> | undefined;
     /** When the last press began. */
@@ -345,12 +293,12 @@ export class TerminalView {
 
     constructor(options: TerminalViewOptions) {
         if (!(options.element instanceof HTMLElement)) throw new TypeError("A view takes the element it fills.");
-        const driver = options.client && drivers.get(options.client);
-        if (driver && (options.onInput || options.onFit)) {
-            throw new TypeError("A view that shows a client takes no onInput or onFit.");
-        }
-        if (driver?.view) throw new Error("A client shows in one view at a time.");
-        this.#handle = core.thrush_new(80, 24, defaultHistoryLimit);
+        const driver = drivers.get(options.client);
+        if (!driver) throw new TypeError("A view shows a TerminalClient.");
+        this.#handle = driver.attach({
+            requestFrame: () => this.#requestFrame(),
+            status: (status) => this.#status(status),
+        });
         this.#options = options;
         this.#driver = driver;
         this.#font = {
@@ -409,24 +357,6 @@ export class TerminalView {
         element.append(scroller, textarea);
         document.body.append(keyRow);
         this.#applyTheme(options.theme);
-        if (driver) {
-            // The client's actions change the terminal through these, as the view's public methods would for an app.
-            const handle = this.#handle;
-            driver.view = {
-                write: (bytes) => this.#write(bytes),
-                resize: (columns, rows) => {
-                    core.thrush_resize(handle, columns, rows);
-                    this.#requestFrame();
-                },
-                reset: (columns, rows, newShell, historyLimit) => {
-                    core.thrush_reset(handle, columns, rows, +newShell, historyLimit ?? -1);
-                    this.#requestFrame();
-                    if (newShell) this.#tell();
-                },
-                report: () => this.#output(core.thrush_report(handle)),
-                status: (status) => this.#status(status),
-            };
-        }
 
         element.addEventListener("mousedown", (event) => this.#press(event), { signal });
         element.addEventListener(
@@ -462,7 +392,7 @@ export class TerminalView {
                 this.#pressing = event.buttons !== 0;
                 // A double click selects a word instead, as a press while it waits says.
                 if (this.#displaced && (result & 7) === 5 && event.timeStamp - this.#pressed < 500) {
-                    this.#reclaiming = setTimeout(() => this.#driver!.reclaim(), 500);
+                    this.#reclaiming = setTimeout(() => this.#driver.reclaim(), 500);
                 }
                 // No mouse rests over a link on a touch screen, so a tap opens its link through the anchor itself.
                 if (this.#opens && !hovers.matches && !this.#anchor.hidden) this.#anchor.click();
@@ -602,37 +532,6 @@ export class TerminalView {
         this.#follow(this.#place.position);
     }
 
-    /** Writes the program's output, and sends the replies to any queries in it as input. */
-    write(bytes: Uint8Array) {
-        this.#own();
-        if (!(bytes instanceof Uint8Array)) throw new TypeError("Write a program's output as a Uint8Array.");
-        const replies = this.#write(bytes);
-        if (replies) this.#options.onInput?.(replies);
-    }
-
-    /** Resizes the terminal's grid, reflowing history at soft wraps. */
-    resize(columns: number, rows: number) {
-        this.#own();
-        checkSize(columns, rows);
-        core.thrush_resize(this.#handle, columns, rows);
-        this.#requestFrame();
-    }
-
-    /**
-     * Clears the terminal for a program's replay or a new program. The view keeps its theme, focus and fit. Write
-     * the whole replay before the view next draws, in the same task, and the view keeps the reader's place in it.
-     * The app hears what the reset cleared of the title, working directory and progress once the task ends, so a
-     * replay in the same task tells it only what changed.
-     */
-    reset() {
-        this.#own();
-        core.thrush_reset(this.#handle, 0, 0, 0, -1);
-        this.#requestFrame();
-        queueMicrotask(() => {
-            if (this.#handle >= 0) this.#tell();
-        });
-    }
-
     /** Gives the view keyboard focus. */
     focus() {
         this.#live();
@@ -693,8 +592,8 @@ export class TerminalView {
         this.#requestFrame();
     }
 
-    /** The client the view shows, or undefined for a view an app writes to. It stays after the view is disposed. */
-    get client(): TerminalClient | undefined {
+    /** The client the view shows. It stays after the view is disposed. */
+    get client(): TerminalClient {
         return this.#options.client;
     }
 
@@ -732,12 +631,11 @@ export class TerminalView {
     }
 
     /**
-     * Removes the view and frees its terminal. Its other methods throw afterward. A client it showed lets go of its
-     * socket, and the server keeps the shell for a while.
+     * Removes the view. Its other methods throw afterward. A client over a socket lets go of the socket and its
+     * terminal, and the server keeps the shell for a while. A client with a PTY reads on.
      */
     dispose() {
         if (this.#handle < 0) return;
-        this.#driver?.hide();
         this.#listening.abort();
         this.#observer.disconnect();
         this.#near.disconnect();
@@ -748,70 +646,13 @@ export class TerminalView {
         this.#element.remove();
         this.#keyRow.remove();
         this.#renderer.dispose();
-        core.thrush_dispose(this.#handle);
+        core.thrush_forget_view(this.#handle);
         this.#handle = -1;
+        this.#driver.hide();
     }
 
     #live() {
         if (this.#handle < 0) throw new Error("This terminal view was disposed.");
-    }
-
-    /** Checks that the app changes the terminal, rather than a client. */
-    #own() {
-        this.#live();
-        if (this.#driver) throw new Error("A view that shows a client takes its output and grid from the client.");
-    }
-
-    /**
-     * Writes output to the terminal, tells the app what it changed of the title, working directory and progress and
-     * whether it rang the bell or posted notifications, and returns the replies to any queries in it.
-     */
-    #write(bytes: Uint8Array): Uint8Array<ArrayBuffer> | undefined {
-        input(core, bytes);
-        const replies = this.#output(core.thrush_write(this.#handle, bytes.length));
-        this.#requestFrame();
-        this.#tell();
-        const { onBell, onNotification } = this.#options;
-        if (core.thrush_bells(this.#handle)) this.#tellLater(onBell);
-        const count = onNotification ? core.thrush_notifications(this.#handle) : 0;
-        if (count) {
-            const fields = decoder.decode(output(core, count)).split("\0");
-            for (let index = 0; index + 1 < fields.length; index += 2) {
-                this.#tellLater(onNotification, { title: fields[index]!, body: fields[index + 1]! });
-            }
-        }
-        return replies;
-    }
-
-    /**
-     * Tells the app what changed of the title, working directory and progress since it last heard. A view that doesn't
-     * draw, such as one in a hidden tab, tells it too.
-     */
-    #tell() {
-        const { onTitle, onWorkingDirectory, onProgress } = this.#options;
-        const count = onTitle || onWorkingDirectory || onProgress ? core.thrush_changes(this.#handle) : 0;
-        if (count) {
-            const report = output(core, count),
-                state = report[0]!,
-                percent = report[1]!,
-                [title, url] = decoder.decode(report.subarray(2)).split("\0") as [string, string],
-                progress = state * 256 + percent,
-                [lastTitle, lastURL, lastProgress] = this.#heard;
-            this.#heard = [title, url, progress];
-            if (title !== lastTitle) this.#tellLater(onTitle, title);
-            if (url !== lastURL) this.#tellLater(onWorkingDirectory, url);
-            if (progress !== lastProgress) {
-                this.#tellLater(onProgress, state ? { state: progressStates[state - 1]!, percent } : undefined);
-            }
-        }
-    }
-
-    /**
-     * Calls back once the task ends, after what the app has yet to hear, as a client tells its app. So a write's
-     * replies go first, and what a callback writes is heard after the rest of the write that called it.
-     */
-    #tellLater<T extends unknown[]>(callback: ((...args: T) => void) | undefined, ...args: T) {
-        if (callback) queueMicrotask(() => callback(...args));
     }
 
     #observe() {
@@ -932,9 +773,7 @@ export class TerminalView {
             // A client opens at the first grid that fits.
             const first = !this.#fits.columns;
             this.#fits = { columns, rows };
-            if (this.#driver) this.#driver[first ? "show" : "fit"](columns, rows);
-            else if (this.#options.onFit) this.#options.onFit(columns, rows);
-            else core.thrush_resize(this.#handle, columns, rows);
+            this.#driver[first ? "show" : "fit"](columns, rows);
         }
         this.#draw();
     }
@@ -988,8 +827,8 @@ export class TerminalView {
     }
 
     /**
-     * Shows where the client is. The program hears the pointer only while the client reaches its shell, and once
-     * the client has waited a moment for it, a spinner covers the cursor.
+     * Shows where the client is. The program hears the pointer only while the client reaches it, and once the client
+     * has waited a moment for it, a spinner covers the cursor.
      */
     #status(status: Status) {
         core.thrush_program_listens(this.#handle, status === Status.connected ? 1 : 0);
@@ -1321,7 +1160,7 @@ export class TerminalView {
 
     /**
      * Sends a person's input, which took the view to the latest and let go of the selection, and shows a blinking
-     * cursor again. A client that waits for its shell holds it, and encodes it again for the shell's modes. The view
+     * cursor again. A client that waits for its program holds it, and encodes it again for the program's modes. The view
      * draws only when that changed the picture, so the echo's frame is the next one.
      */
     #typed(count: number, encode: () => number) {
@@ -1529,8 +1368,7 @@ export class TerminalView {
     #send(count: number, encode?: () => number) {
         if (!count) return;
         const bytes = output(core, count);
-        if (this.#driver) this.#driver.input(bytes, encode && (() => this.#output(encode())));
-        else this.#options.onInput?.(bytes);
+        this.#driver.input(bytes, encode && (() => this.#output(encode())));
     }
 
     /** A copy of the `count` bytes the core left in its output buffer, or nothing for none. */

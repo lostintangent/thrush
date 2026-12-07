@@ -1,7 +1,8 @@
 // Checks the package's TerminalClient in a page against its TerminalServer, which keeps a real bash, as a page and a
 // server use them. A client whose socket drops resumes the same shell, with a spinner on the cursor while it waits,
-// another page with the same ID takes the shell over, and a click in the page that lost it takes it back. Each client opens the path and query its page gives, as
-// an app's own route. test/package.ts checks the rest of the server, and the protocol's state tests check every branch.
+// another page with the same ID takes the shell over, and a click in the page that lost it takes it back. Each client
+// opens the path and query its page gives, as an app's own route. test/package.ts checks the rest of the server, and
+// the protocol's state tests check every branch.
 
 import type { Server, ServerWebSocket } from "bun";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -228,7 +229,7 @@ export async function checkClient(browser: Browser, server: URL): Promise<Findin
         // An app that keeps only the view closes its client through it, after disposing it too.
         await first.evaluate(() => {
             window.view.dispose();
-            window.view.client?.close();
+            window.view.client.close();
         });
         await until("The shell ending", () => shell().ended);
     } catch (error) {

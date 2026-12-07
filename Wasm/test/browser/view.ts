@@ -1,29 +1,46 @@
-// Checks the package's TerminalView in a page as an app uses it, along the paths a person takes. On a desktop, the view
-// fits its grid inside a flex container's padding from its first layout, keeps the grid the app resizes it to, and fits
-// again as the element grows. It sends what a person types, presses, pastes and composes, and typing draws nothing
-// before the program's echo unless it lets go of a selection or returns to the latest. A wheel scrolls its history
-// until typing returns to the latest, a drag selects and ⌘C copies, the app reads the selection and the latest lines,
-// ⌘-click and a middle click hand a link to the app, the app finds text in history, it's gone once the app disposes it,
-// its text carries the page's own ink, and a translucent theme shows the page through its background. On a touch
-// screen, a tap focuses it and raises the key row with the grid above it, a Ctrl chord comes from the row, a tap opens
-// a link, and output that reaches the bottom stays above the row as the keyboard rises and the browser pans the page.
-// The page serves a strict Content Security Policy, so every check runs under it. The core's tests prove what the
-// terminal answers, such as each key's encoding under a program's modes. The bytes each check expects come from the
-// xterm protocol.
+// Checks the package's TerminalView in a page as an app uses it, along the paths a person takes, showing a client whose
+// PTY the checks open. On a desktop, the view fits its grid inside a flex container's padding from its first layout,
+// where the program opens, keeps its grid until the PTY takes the new one, and fits again as the element grows. It
+// sends what a person types, presses, pastes and composes, and typing draws nothing before the program's echo unless it
+// lets go of a selection or returns to the latest. The app hears what the program's output changes in order after its
+// replies, and what the program writes as its PTY opens comes first. A wheel scrolls its history until typing returns
+// to the latest, a drag selects and ⌘C copies, the app reads the selection and the latest lines, ⌘-click and a middle
+// click hand a link to the app, and the app finds text in history. It's gone once the app disposes it, while its client
+// reads on, and a new view shows the client's screen. Its text carries the page's own ink, and a translucent theme
+// shows the page through its background. On a touch screen, a tap focuses it and raises the key row with the grid above
+// it, a Ctrl chord comes from the row, a tap opens a link, and output that reaches the bottom stays above the row as
+// the keyboard rises and the browser pans the page. The page serves a strict Content Security Policy, so every check
+// runs under it. The core's tests prove what the terminal answers, such as each key's encoding under a program's modes.
+// The bytes each check expects come from the xterm protocol.
 
 import type { Browser, Page } from "playwright-core";
-import type { TerminalTheme, TerminalView } from "../../src/index.ts";
+import type { TerminalClient, TerminalClientOptions, TerminalTheme, TerminalView } from "../../src/index.ts";
 import { Findings } from "./failures.ts";
+
+/** The terminal's end of a client's PTY, which the program writes to. */
+type Program = Parameters<NonNullable<TerminalClientOptions["pty"]>>[0];
 
 declare global {
     interface Window {
         TerminalView: typeof TerminalView;
         TerminalTheme: typeof TerminalTheme;
+        TerminalClient: typeof TerminalClient;
         /**
-         * The views the checks made, with the input each sent, the grids it fit and what it told the app of the
-         * title, working directory, progress and find's matches, by name.
+         * The views the checks made, by name. Each has the input its client sent the program's PTY, the grids it
+         * opened and resized the PTY at, what it told the app of the title, working directory, progress and find's
+         * matches, the client's terminal, where the program writes, and what finishes the PTY's resizes.
          */
-        views: Record<string, { view: TerminalView; sent: string[]; fits: [number, number][]; told: unknown[][] }>;
+        views: Record<
+            string,
+            {
+                view: TerminalView;
+                sent: string[];
+                fits: [number, number][];
+                told: unknown[][];
+                terminal?: Program;
+                resizing?: (() => void)[];
+            }
+        >;
         /** The text the last copy put on the clipboard. */
         copied: string;
         /** Whether the page asked for a frame since the checks last cleared it. */
@@ -53,28 +70,50 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         await tab.waitForFunction(() => window.TerminalView);
     };
     const expect = (what: string, actual: unknown, expected: unknown) => found.expect(what, actual, expected);
-    /** Makes the main view in #first, which tells the page each grid it fits and opens links itself. */
+    /**
+     * Makes the main view in #first, which opens links itself, with a client whose PTY tells the page what the
+     * client sends it and each grid it opens and resizes at. Each resize finishes when the checks say.
+     */
     const make = () =>
         tab.evaluate(() => {
             const decoder = new TextDecoder();
-            const record = { sent: [] as string[], fits: [] as [number, number][], told: [] as unknown[][] };
-            const view = new window.TerminalView({
-                element: document.getElementById("first")!,
-                onInput: (bytes) => record.sent.push(decoder.decode(bytes)),
-                onFit: (columns, rows) => record.fits.push([columns, rows]),
-                onLink: (url, event) => window.opens.push(`${event.metaKey ? "⌘" : "middle"} ${url}`),
+            const record = {
+                sent: [] as string[],
+                fits: [] as [number, number][],
+                told: [] as unknown[][],
+                resizing: [] as (() => void)[],
+            };
+            const client = new window.TerminalClient({
+                pty: (terminal) => {
+                    record.fits.push([terminal.columns, terminal.rows]);
+                    window.views.main!.terminal = terminal;
+                    return {
+                        write: (bytes) => record.sent.push(decoder.decode(bytes)),
+                        resize: (columns, rows) => {
+                            record.fits.push([columns, rows]);
+                            return new Promise<void>((done) => record.resizing.push(done));
+                        },
+                        close: () => record.told.push(["closed"]),
+                    };
+                },
                 onTitle: (title) => record.told.push(["title", title]),
                 onWorkingDirectory: (url) => record.told.push(["directory", url]),
                 onProgress: (progress) => record.told.push(["progress", progress ?? "none"]),
                 onBell: () => record.told.push(["bell"]),
                 onNotification: ({ title, body }) => record.told.push(["notification", title, body]),
+            });
+            const view = new window.TerminalView({
+                element: document.getElementById("first")!,
+                client,
+                onLink: (url, event) => window.opens.push(`${event.metaKey ? "⌘" : "middle"} ${url}`),
                 onMatches: (count, current) => record.told.push(["matches", count, current]),
                 blinksCursor: false,
             });
             window.views.main = { view, ...record };
         });
+    /** Writes the program's output to the main view's client. */
     const write = (text: string) =>
-        tab.evaluate((text) => window.views.main!.view.write(new TextEncoder().encode(text)), text);
+        tab.evaluate((text) => window.views.main!.terminal!.write(new TextEncoder().encode(text)), text);
     /** The input the main view sent since the last time this asked. */
     const sent = () => tab.evaluate(() => window.views.main!.sent.splice(0).join(""));
     /** What the main view told the app since the last time this asked. */
@@ -84,8 +123,14 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         await tab.waitForFunction(() => window.views.main!.fits.length > 0);
         return tab.evaluate(() => window.views.main!.fits.splice(0).at(-1)!);
     };
-    const resize = ([columns, rows]: [number, number]) =>
-        tab.evaluate(([columns, rows]) => window.views.main!.view.resize(columns, rows), [columns, rows] as const);
+    /** Finishes the main view's PTY's resizes, and returns the grid its terminal then has. */
+    const resize = () =>
+        tab.evaluate(async () => {
+            const { terminal, resizing } = window.views.main!;
+            for (const done of resizing!.splice(0)) done();
+            await new Promise((done) => setTimeout(done));
+            return [terminal!.columns, terminal!.rows];
+        });
     /** Waits for the views to draw. */
     const settled = () =>
         tab.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -132,7 +177,8 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             window.requestAnimationFrame = (callback) => ((window.drew = true), request(callback));
         });
 
-        // The grid lies inside a flex container's padding from the view's first layout, so the view fits one grid.
+        // The grid lies inside a flex container's padding from the view's first layout, so the program opens at the one
+        // grid the view fits.
         await tab.evaluate(() => {
             Object.assign(document.getElementById("first")!.style, { display: "flex", padding: "8px 12px 10px 8px" });
         });
@@ -145,13 +191,9 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             return [cell.left - element.left, cell.top - element.top, window.views.main!.fits.length].map(Math.round);
         });
         expect("the grid's corner in a padded flex container, and the grids the view fits", corner, [8, 8, 1]);
-        // The terminal keeps its grid until the app resizes it, where the program's output takes the new one.
         const first = await fit();
         await write(size);
-        expect("the grid before the app resizes it", await sent(), "\x1b[24;80R");
-        await resize(first);
-        await write(size);
-        expect("the grid the view fits", await sent(), `\x1b[${first[1]};${first[0]}R`);
+        expect("the grid the program opens at", await sent(), `\x1b[${first[1]};${first[0]}R`);
         // The element's padding lies outside its size, so this doubles the grid's room.
         await tab.evaluate(() => {
             Object.assign(document.getElementById("first")!.style, { width: "1280px", height: "800px" });
@@ -163,7 +205,12 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             twice.every((extra) => extra <= 1 && extra >= 0),
             true,
         );
-        await resize(doubled);
+        // The terminal keeps its grid until the PTY takes the new one, as a resize the program has yet to hear.
+        await write(size);
+        expect("the grid before the PTY takes the one the view fits", await sent(), `\x1b[${first[1]};${first[0]}R`);
+        expect("the grid the PTY takes, as the program's terminal has it", await resize(), doubled);
+        await write(size);
+        expect("the grid the PTY takes", await sent(), `\x1b[${doubled[1]};${doubled[0]}R`);
 
         // A person types, presses keys and pastes into the view they clicked.
         await tab.click("#first");
@@ -210,49 +257,57 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             ["notification", "", "Tests passed"],
             ["notification", "Codex", "Done; 3 files changed"],
         ]);
-        // An app hears each write once the task ends, as a client's app does. So the write's reply goes first, and
-        // a bell that writes again is heard after the rest of the write that rang. A callback that throws reports its
-        // error, and the app still hears the rest.
+        // An app hears each write once the task ends, as a native app does. So the write's reply goes first, and a
+        // bell that writes again is heard after the rest of the write that rang. A callback that throws reports its
+        // error, and the app still hears the rest. What a program writes before its PTY opens, such as a shell's first
+        // prompt, is heard once it opens, with the reply on the grid it opened at.
         expect(
-            "writing from a callback",
+            "a program's first output, and writing from a callback",
             await tab.evaluate(async () => {
                 const encoder = new TextEncoder(),
                     heard: string[] = [],
                     element = document.body.appendChild(document.createElement("div"));
+                Object.assign(element.style, { width: "240px", height: "64px" });
                 const report = (event: ErrorEvent) => {
                     heard.push(`threw ${(event.error as Error).message}`);
                     event.preventDefault();
                 };
                 addEventListener("error", report);
-                const view = new window.TerminalView({
-                    element,
-                    onInput: (bytes) => heard.push(new TextDecoder().decode(bytes)),
+                let terminal: Program;
+                const client = new window.TerminalClient({
+                    pty: async (opened) => {
+                        terminal = opened;
+                        terminal.write(encoder.encode("\x07\x1b]9;First\x07\x1b[999;999H\x1b[6n"));
+                        await new Promise((done) => setTimeout(done, 50));
+                        heard.push("opened");
+                        return {
+                            write: (bytes) => heard.push(new TextDecoder().decode(bytes)),
+                            resize() {},
+                            close() {},
+                        };
+                    },
                     onBell: () => {
                         heard.push("bell");
-                        view.write(encoder.encode("\x1b]9;Second\x07plain"));
+                        terminal.write(encoder.encode("\x1b]9;Second\x07plain"));
                         throw new Error("from the bell");
                     },
                     onNotification: ({ body }) => heard.push(body),
                 });
-                view.write(encoder.encode("\x07\x1b]9;First\x07\x1b[5n"));
-                await new Promise((done) => setTimeout(done));
+                const view = new window.TerminalView({ element, client });
+                while (heard.length < 6) await new Promise((done) => setTimeout(done, 10));
                 removeEventListener("error", report);
                 view.dispose();
+                client.close();
                 element.remove();
-                return heard;
+                const grid = `\x1b[${terminal!.rows};${terminal!.columns}R`;
+                return heard.map((said) => (said === grid ? "its grid" : said));
             }),
-            ["\x1b[0n", "bell", "threw from the bell", "First", "Second"],
+            ["opened", "its grid", "bell", "threw from the bell", "First", "Second"],
         );
-        // A reset tells what it cleared once the task ends, so a replay in the same task tells only what changed.
-        await tab.evaluate(() => {
-            const { view } = window.views.main!;
-            view.reset();
-            view.write(new TextEncoder().encode("\x1b]7;file://mac/tmp/a%20b\x07"));
-        });
-        await tab.evaluate(() => window.views.main!.view.reset());
-        expect("a replay and a reset", await told(), [["directory", ""]]);
 
-        // A screen with a word and a link over two screens of history.
+        // A screen with a word and a link over two screens of history, once the program clears the screen and its
+        // history, as `clear` does.
+        await write("\x1b[H\x1b[2J\x1b[3J");
         await write(
             `${lines(1, doubled[1] * 2)}\x1b[H\x1b[2Khello world\r\n\x1b[2Ksee https://example.com/a here\r\n\x1b[2K`,
         );
@@ -294,8 +349,8 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         expect("dragging across a word, then ⌘C", await tab.evaluate(() => window.copied), "hello");
         // The app reads the same selection, and the terminal's lines, without the view drawing them.
         const [selection, latest, every] = await tab.evaluate(() => {
-            const { view } = window.views.main!;
-            view.write(new TextEncoder().encode("\x1b[3;1Hnew\x1b[3;1H"));
+            const { view, terminal } = window.views.main!;
+            terminal!.write(new TextEncoder().encode("\x1b[3;1Hnew\x1b[3;1H"));
             return [view.selection, view.text(2), view.text(Infinity)];
         });
         expect("the selection the app reads", selection, "hello");
@@ -390,7 +445,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
                 draws++;
                 draw.apply(this, args);
             };
-            window.views.main!.view.write(new TextEncoder().encode(`\x1b[H\x1b[7m${" ".repeat(screen)}\x1b[m`));
+            window.views.main!.terminal!.write(new TextEncoder().encode(`\x1b[H\x1b[7m${" ".repeat(screen)}\x1b[m`));
             await frames();
             const hidden = [before!.width === 0, draws];
             const contrast = await new Promise<number>((done) => {
@@ -439,12 +494,61 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         await tab.evaluate(() => window.views.main!.view.dispose());
         const disposed = await tab.evaluate(() => {
             try {
-                window.views.main!.view.write(new Uint8Array(1));
+                window.views.main!.view.text(1);
             } catch (error) {
                 return [document.getElementById("first")!.childElementCount, String(error)];
             }
         });
         expect("a disposed view", disposed, [0, "Error: This terminal view was disposed."]);
+        // The client reads on without a view, and a new view shows its screen as it is, at the latest with nothing
+        // selected, though the last view's find had selected a match. Closing the client closes its PTY.
+        await told();
+        await write("\x1b[2J\x1b[999;1Hread on");
+        await tab.evaluate(() => {
+            const main = window.views.main!;
+            main.view = new window.TerminalView({
+                element: document.getElementById("first")!,
+                client: main.view.client,
+            });
+        });
+        await settled();
+        const again = await tab.evaluate(() => {
+            const { view } = window.views.main!;
+            return [view.client.status, view.text(1), view.selection];
+        });
+        const latestAgain = await atLatest();
+        await tab.evaluate(() => {
+            const { view } = window.views.main!;
+            view.dispose();
+            view.client.close();
+        });
+        expect(
+            "a new view of the client, then closing it",
+            [again, latestAgain, await told()],
+            [["connected", "read on", ""], true, [["closed"]]],
+        );
+        // A program that exits closes the client, which needn't close its PTY back.
+        const exited = await tab.evaluate(async () => {
+            const heard: string[] = [];
+            const client = new window.TerminalClient({
+                pty: (terminal) => {
+                    terminal.write(new TextEncoder().encode("bye"));
+                    terminal.close();
+                    return { write() {}, resize() {}, close: () => heard.push("closed") };
+                },
+                onStatus: (status) => heard.push(status),
+            });
+            const element = document.body.appendChild(document.createElement("div"));
+            Object.assign(element.style, { width: "240px", height: "64px" });
+            const view = new window.TerminalView({ element, client });
+            while (client.status !== "closed") await new Promise((done) => setTimeout(done, 10));
+            const text = view.text(1);
+            client.close();
+            view.dispose();
+            element.remove();
+            return [...heard, text];
+        });
+        expect("a program that exits", exited, ["connected", "closed", "bye"]);
 
         // Text carries the ink of the page's own text in the view's font and colors, within 1% in both themes, in
         // regular, bold and an ANSI color. The ink is how far each pixel goes from the background to the text's color,
@@ -500,16 +604,14 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
                             document.body.append(region);
                         }
                         await new Promise<void>((done) => {
-                            const view = new window.TerminalView({
-                                element,
-                                theme,
-                                onInput: () => {},
-                                onFit: (columns, rows) => {
-                                    view.resize(columns, rows);
-                                    view.write(new TextEncoder().encode(`\x1b[?25l${pen}${text.join("\r\n")}`));
+                            const client = new window.TerminalClient({
+                                pty: (terminal) => {
+                                    terminal.write(new TextEncoder().encode(`\x1b[?25l${pen}${text.join("\r\n")}`));
                                     done();
+                                    return { write() {}, resize() {}, close() {} };
                                 },
                             });
+                            const view = new window.TerminalView({ element, theme, client });
                             Object.assign(own.style, {
                                 margin: "0",
                                 padding: "10px 12px",
@@ -531,6 +633,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
                 );
                 await tab.evaluate(() => {
                     window.views.ink!.view.dispose();
+                    window.views.ink!.view.client.close();
                     for (const region of document.querySelectorAll("[id^=ink]")) region.remove();
                 });
             }
@@ -564,16 +667,15 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
                 element.id = `glass${index}`;
                 document.body.append(element);
                 await new Promise<void>((done) => {
-                    const view = new window.TerminalView({
-                        element,
-                        theme: { ...theme, backgroundOpacity },
-                        onInput: () => {},
-                        onFit: (columns, rows) => {
-                            view.resize(columns, rows);
-                            view.write(new TextEncoder().encode("\x1b[?25lHi \x1b[41m x \x1b[m \x1b[1mB\x1b[m"));
+                    const client = new window.TerminalClient({
+                        pty: (terminal) => {
+                            terminal.write(new TextEncoder().encode("\x1b[?25lHi \x1b[41m x \x1b[m \x1b[1mB\x1b[m"));
+                            window.views[`glass${index}`]!.terminal = terminal;
                             done();
+                            return { write() {}, resize() {}, close() {} };
                         },
                     });
+                    const view = new window.TerminalView({ element, theme: { ...theme, backgroundOpacity }, client });
                     window.views[`glass${index}`] = { view, sent: [], fits: [], told: [] };
                 });
             }
@@ -635,12 +737,15 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         expect("a translucent background's canvas with the system's settings off again", await alphas(), [0, 255]);
         await tab.evaluate(async () => {
             const background = window.TerminalTheme.dark.background;
-            window.views.glass1!.view.write(new TextEncoder().encode(`\x1b]11;${background}\x07`));
+            window.views.glass1!.terminal!.write(new TextEncoder().encode(`\x1b]11;${background}\x07`));
             await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         });
         expect("a translucent background the program sets", await alphas(), [255, 255]);
         await tab.evaluate(() => {
-            for (const name of ["glass0", "glass1"]) window.views[name]!.view.dispose();
+            for (const name of ["glass0", "glass1"]) {
+                window.views[name]!.view.dispose();
+                window.views[name]!.view.client.close();
+            }
             for (const region of document.querySelectorAll("[id^=glass]")) region.remove();
         });
 
@@ -655,14 +760,18 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         await touch.evaluate(() => {
             const decoder = new TextDecoder();
             const record = { sent: [] as string[], fits: [] as [number, number][], told: [] };
-            const view = new window.TerminalView({
-                element: document.getElementById("first")!,
-                onInput: (bytes) => record.sent.push(decoder.decode(bytes)),
-                onFit: (columns, rows) => {
-                    record.fits.push([columns, rows]);
-                    view.resize(columns, rows);
+            const client = new window.TerminalClient({
+                pty: (terminal) => {
+                    record.fits.push([terminal.columns, terminal.rows]);
+                    window.views.main!.terminal = terminal;
+                    return {
+                        write: (bytes) => record.sent.push(decoder.decode(bytes)),
+                        resize: (columns, rows) => void record.fits.push([columns, rows]),
+                        close() {},
+                    };
                 },
             });
+            const view = new window.TerminalView({ element: document.getElementById("first")!, client });
             window.views.main = { view, ...record };
         });
         const touchFit = async () => {
@@ -693,7 +802,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
                 window.opens.push(event.defaultPrevented ? "" : event.target.href);
                 event.preventDefault();
             });
-            window.views.main!.view.write(new TextEncoder().encode("https://example.com/a\x1b[1;3H"));
+            window.views.main!.terminal!.write(new TextEncoder().encode("https://example.com/a\x1b[1;3H"));
             await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
             const view = document.getElementById("first")!.getBoundingClientRect(),
                 { left, top, height } = document.querySelector("#first textarea")!.getBoundingClientRect();
@@ -733,7 +842,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         });
         const risen = await touchFit();
         await touch.evaluate(
-            (text) => window.views.main!.view.write(new TextEncoder().encode(text)),
+            (text) => window.views.main!.terminal!.write(new TextEncoder().encode(text)),
             `\r\n${lines(1, risen[1] * 2)}\r\n$ `,
         );
         await touch.keyboard.insertText("ls");
