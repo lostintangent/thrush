@@ -23,7 +23,7 @@ import Thrush
     static let minimumHeight: CGFloat = 96
 
     @ObservationIgnored private let workspace = Workspace.shared
-    @ObservationIgnored private var sheet: Sheet?
+    @ObservationIgnored fileprivate private(set) var sheet: Sheet?
     @ObservationIgnored private var item: NSStatusItem?
     @ObservationIgnored private var hotkey: Hotkey?
     /// Whether the sheet shows, or is on its way in, which the menus watch so their commands act on its terminal.
@@ -119,6 +119,8 @@ import Thrush
 
     /// A click in another window, or another app coming forward, sends the sheet away.
     func windowDidResignKey(_ notification: Notification) {
+        // The paste sheet takes the keyboard from the sheet it asks on, which stays.
+        guard sheet?.attachedSheet == nil else { return }
         workspace.quickTerminal?.isInFront = false
         dismiss()
     }
@@ -358,7 +360,9 @@ private struct SheetContent: View {
         ZStack(alignment: .bottom) {
             WindowMaterial()
             if let split = workspace.quickTerminal, case .terminal(let client) = split.content {
-                TerminalView(client, settings: settings, fontSizeOffset: split.fontSizeOffset)
+                TerminalView(client, settings: settings, fontSizeOffset: split.fontSizeOffset) {
+                    QuickTerminal.shared.sheet
+                }
                     .id(split.id)
                     .environment(\.openURL, OpenURLAction { QuickTerminal.shared.open($0) })
                     .onChange(of: split.hasEnded, initial: true) { _, ended in

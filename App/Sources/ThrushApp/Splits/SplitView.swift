@@ -36,7 +36,7 @@ struct SplitView: View {
         case .terminal(let client):
             let isFocused = tab.focus == split.id
             TerminalView(client, isActive: isActive, isFocused: looksFocused ?? isFocused, settings: settings,
-                         fontSizeOffset: split.fontSizeOffset)
+                         fontSizeOffset: split.fontSizeOffset) { [weak controller] in controller?.window }
                 // The glass cross-fades with the handle as focus moves, in a transaction of its own, since an
                 // animation in the one that moves or opens a split would glide its terminal across the tab too.
                 .onChange(of: isFocused, initial: true) { _, focused in

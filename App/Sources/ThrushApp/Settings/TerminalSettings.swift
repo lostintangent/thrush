@@ -2,9 +2,9 @@ import AppKit
 import SwiftUI
 import Thrush
 
-/// The settings every terminal draws and types with, and whether closing one that's running a program asks first,
-/// saved in the app's defaults like any Mac app's. A launch argument such as `-optionAsMeta left` sets one for a single
-/// run.
+/// The settings every terminal draws and types with, and whether closing one that's running a program or pasting
+/// several lines into one asks first, saved in the app's defaults like any Mac app's. A launch argument such as
+/// `-optionAsMeta left` sets one for a single run.
 struct TerminalSettings: DynamicProperty {
     @AppStorage("fontFamily") var fontFamily = ""
     @AppStorage("fontSize") var fontSize = 13.0
@@ -12,6 +12,7 @@ struct TerminalSettings: DynamicProperty {
     /// The path of the shell new terminals start, or empty for the login shell.
     @AppStorage("shell") var shell = ""
     @AppStorage("asksBeforeClosing") var asksBeforeClosing = true
+    @AppStorage("asksBeforePasting") var asksBeforePasting = true
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reducesTransparency
     @Environment(\.colorSchemeContrast) private var contrast
@@ -38,6 +39,9 @@ struct TerminalSettings: DynamicProperty {
         let shell = (UserDefaults.standard.string(forKey: "shell") ?? "").trimmingCharacters(in: .whitespaces)
         return shell.isEmpty ? nil : shell
     }
+
+    /// The name of the shell new terminals start, such as bash, which a paste at its prompt goes to.
+    static var shellName: String { URL(filePath: namedShell ?? loginShell).lastPathComponent }
 
     /// The user's login shell, which new terminals start unless Settings names another, or zsh as the server takes it.
     static var loginShell: String {
@@ -85,12 +89,22 @@ struct TerminalSettings: DynamicProperty {
 
 extension TerminalView {
     /// A terminal drawn and typed as Settings say, `fontSizeOffset` points from the Settings size, over the window's
-    /// material as the split that takes keys or one stepped back. Every terminal the app shows, in a split or the
+    /// material as the split that takes keys or one stepped back. A paste that would press Return asks first, in a
+    /// sheet on the window `window` finds, unless Settings say not to. Every terminal the app shows, in a split or the
     /// quick terminal, is made here, so they all look and type alike.
     init(_ client: TerminalClient, isActive: Bool = true, isFocused: Bool = true, settings: TerminalSettings,
-         fontSizeOffset: Double = 0) {
-        self.init(client, isActive: isActive, theme: settings.theme(focused: isFocused), fontFamily: settings.family,
-                  fontSize: settings.size(offset: fontSizeOffset), optionAsMeta: settings.optionAsMeta.keys)
+         fontSizeOffset: Double = 0, window: @escaping @MainActor () -> NSWindow?) {
+        let family = settings.family
+        var confirmPaste: (@MainActor (String) async -> Bool)?
+        if settings.asksBeforePasting {
+            confirmPaste = { text in
+                await Pasting.ask(text, into: client.program ?? TerminalSettings.shellName, fontFamily: family,
+                                  on: window())
+            }
+        }
+        self.init(client, isActive: isActive, theme: settings.theme(focused: isFocused), fontFamily: family,
+                  fontSize: settings.size(offset: fontSizeOffset), confirmPaste: confirmPaste,
+                  optionAsMeta: settings.optionAsMeta.keys)
     }
 }
 

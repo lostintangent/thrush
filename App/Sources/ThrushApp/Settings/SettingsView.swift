@@ -70,6 +70,7 @@ struct SettingsView: View {
                 }
                 Toggle("Show Quick Terminal in Menu Bar", isOn: $showsMenuBarItem)
                 Toggle("Ask before closing a running program", isOn: settings.$asksBeforeClosing)
+                Toggle("Ask before pasting several lines", isOn: settings.$asksBeforePasting)
             }
         }
         .formStyle(.grouped)
