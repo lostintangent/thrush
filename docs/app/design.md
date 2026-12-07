@@ -151,7 +151,7 @@ A local address that doesn't answer yet is common, since the page often opens be
 - A glass list hangs under the field and filters as you type: addresses this window's terminals printed, then recent pages, then folders, which complete as paths do in Go to Folder. Up and Down move through it and the field completes inline.
 - Esc closes the field and gives the keyboard back.
 
-Holding New Tab, or a secondary click on it, shows a menu with New Terminal Tab, Open Location and recent folders.
+Holding New Tab, or a secondary click on it, shows a menu with New Terminal Tab, Open Location and recent folders. New Tab stays one circle with no chevron, as a Mac toolbar button with a menu does, and its tooltip, “New Tab. Hold for more”, tells people the menu is there.
 
 The field grows from the trailing edge with Glide, or out of the page's controls when they're showing, and the list fades in 0.12 s. No tab moves for it. If the row lacks room, the tabs it would cover fade out while it's open. With Reduce Motion it fades in at full width.
 
