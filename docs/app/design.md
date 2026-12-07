@@ -75,7 +75,7 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 | A tab | 28 pt tall, 4 pt inside the capsule, 2 pt apart, a 16 pt icon and a 13 pt title |
 | A tab's width | 160 pt, selected or not, and 34 pt when pinned |
 | New Tab | a 36 pt glass circle with `plus` |
-| The trailing end | the row's last 128 pt, which the tabs' capsule and New Tab never enter |
+| The trailing end | the row's last 128 pt, or the location field's 300 pt and its margins while it's open, which the tabs' capsule and New Tab never enter |
 
 **A tab never changes size because of selection.** Every tab is one width, so selecting moves only the selection, and the tab under the pointer stays under it. While the tabs fit they're 160 pt wide. Past that they all narrow together and share the row equally, down to 72 pt, and then the capsule scrolls under a fade at each end and keeps the selected tab in view. A swipe or the scroll wheel over the strip scrolls it. A title that doesn't fit fades out at its end.
 
@@ -104,21 +104,21 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 
 **A local address.** When a terminal in the selected tab prints an address on this Mac, such as a dev server's `http://localhost:5173/`, the strip's trailing end offers it as a glass button with `globe` and the host and port. A click opens it in a tab beside the terminal and an Option-click opens it in a split. The button leaves once the page is open or the server stops answering, and it shows the globe alone when the row is short of room.
 
-**A tab's menu** is the system's menu. Each action in it shows the symbol that action has everywhere it appears, in the menu bar, in New Tab's menu and in [the palette](#the-command-palette), and the app keeps one symbol for each action so those places can't drift apart. It shows no shortcuts, as a contextual menu on the Mac doesn't.
+**A tab's menu** is the system's menu, so it looks the way macOS draws a contextual menu. On macOS 27 that's titles alone: the system shows a menu item's image only where it chooses to, and it shows no shortcuts in a contextual menu. The app still gives every action one symbol, the same in the menu bar, a tab's menu, New Tab's menu and [the palette](#the-command-palette), so the palette's rows and any menu where macOS does show an image can't drift apart.
 
 | Item | Symbol |
 | --- | --- |
 | New Tab After | `plus` |
 | Split Right and Split Down | `rectangle.split.2x1` and `rectangle.split.1x2` |
 | Pin Tab, or Unpin Tab | `pin`, or `pin.slash` |
-| Tab Color | `paintpalette`, with a submenu of Project and the six hues, each beside a dot of its color, with a checkmark on the one in use |
+| Tab Color | `paintpalette`, with a submenu of Project and the six hues, with a checkmark on the one in use |
 | Add to Favorites, or Remove from Favorites | `star`, or `star.slash` |
 | Move Tab to New Window | `macwindow.on.rectangle` |
 | Close Tab and Close Other Tabs | `xmark` on Close Tab, which stands for both |
 
 A divider follows New Tab After, Split Down, the favorite and Move Tab to New Window.
 
-![A tab's menu in Dark, with a symbol beside each action and none beside Close Other Tabs, and New Tab's menu in Light, with New Terminal Tab and Open Location over two favorites and five recents under their headers, each with its icon.](menus.png)
+![A tab's menu in Dark, with its nine items in five groups and a chevron beside Tab Color, and New Tab's menu in Light, with New Terminal Tab and Open Location over two favorites and five recents under their headers. Neither shows a symbol or a shortcut.](menus.png)
 
 ## Tabs in motion
 
@@ -147,6 +147,7 @@ Springs keep their velocity when a new motion interrupts them, so closing three 
 | **Drop** anywhere else | It lands as a split or a window, or goes back to its gap, as [moving](#moving) describes | |
 | **Cancel** with Esc | The tab flies back to its gap. Slide. | The tab reappears in place |
 | **A mark arrives** | It scales up from 60% in 0.2 s. A bell swings 12° each way twice in 0.4 s. | It fades in, and the bell holds still |
+| **A mark goes** | As its tab comes in front, the mark cross-fades to the tab's icon in 0.15 s while the selection arrives | The same |
 
 ## The web tab
 
@@ -188,9 +189,9 @@ The tab keeps `globe` and shows the address's host as its title. In a split too 
 - Recents are the last 50 pages and folders opened in any window, kept across launches. Clear Recents, in the File menu and the palette, forgets them and keeps your favorites.
 - Esc closes the field and gives the keyboard back.
 
-Holding New Tab, or a secondary click on it, shows a menu with New Terminal Tab, Open Location, your favorites and the five pages and folders opened last. New Terminal Tab has `plus` and Open Location has `globe`, as they do in the menu bar, and [the strip's board of menus](#the-strip) shows it. Favorites and Recents each sit under the system's section header, and each row shows the icon it has in the field's list: a page's own icon or `globe`, and `folder`. New Tab stays one circle with no chevron, as a Mac toolbar button with a menu does, and its tooltip, “New Tab. Hold for more”, tells people the menu is there.
+Holding New Tab, or a secondary click on it, shows a menu with New Terminal Tab, Open Location, your favorites and the five pages and folders opened last. New Terminal Tab has `plus` and Open Location has `globe`, as they do in the palette, and [the strip's board of menus](#the-strip) shows the menu as macOS 27 draws it. Favorites and Recents each sit under the system's section header, and each row carries the icon it has in the field's list, a page's own icon or `globe`, and `folder`, for the system to show where it shows a menu's images. New Tab stays one circle with no chevron, as a Mac toolbar button with a menu does, and its tooltip, “New Tab. Hold for more”, tells people the menu is there.
 
-The field grows from the trailing edge with Glide, or out of the page's controls when they're showing, and the list fades in 0.12 s. No tab moves for it. If the row lacks room, the tabs it would cover fade out while it's open. With Reduce Motion it fades in at full width.
+The field grows from the trailing edge with Glide, or out of the page's controls when they're showing, and the list fades in 0.12 s. While the tabs fit beside it no tab moves. When the row lacks room the tabs narrow together to make it, in the same Glide, as they do for a new tab, and take their widths back as the field closes. The field never covers a tab or New Tab, so the tab you're in stays in view while you type. With Reduce Motion the field fades in at full width and the tabs change width at once.
 
 ## Splits
 
@@ -328,7 +329,7 @@ A tab, split or window whose terminals are all at their prompts closes at once. 
 | Buttons | Close, which Return presses, and Cancel, which Esc presses |
 | Checkbox | The alert's own, "Don't ask again". Settings turns it back on with "Ask before closing a running program". |
 
-![A tab of three splits in Dark and Light under the system's alert. The window is dimmed, and the alert shows Thrush's icon, the title Close "vite — site"?, the two programs still running and how long they keep running, a "Don't ask again" checkbox, Cancel, and Close in the accent color.](closing.png)
+![A tab of three splits in Dark and Light under the system's alert. The window is dimmed, and the alert shows the title Close "vite — site"?, the two programs still running and how long they keep running, a "Don't ask again" checkbox, Cancel, and Close in the accent color at the trailing end.](closing.png)
 
 Close is the default and isn't drawn as destructive, because for 30 s it can be undone. Quit never asks, since every terminal outlives the app. Quit and Close All Terminals does, in an alert that counts the programs it would end, with Close All drawn as destructive and Cancel as the default, because nothing brings those back.
 
@@ -355,14 +356,14 @@ The quick terminal is one terminal that's a keystroke away from any app. It's a 
 
 ## The command palette
 
-⇧⌘P opens a panel of regular glass over the window that runs every action, goes to any open tab and opens a favorite or recent folder. Its actions are the menu bar's commands, with the symbols and shortcuts the menus show, so a command added to a menu is in the palette too.
+⇧⌘P opens a panel of regular glass over the window that runs every action, goes to any open tab and opens a favorite or recent folder. Its actions are the menu bar's commands, each with its symbol and the shortcut its menu shows, so a command added to a menu is in the palette too.
 
 | Part | Size |
 | --- | --- |
 | The panel | 600 pt wide, or the window's width less 48 pt, centered, its top 96 pt below the window's. 14 pt corners and a soft shadow. |
 | The field | 48 pt tall, with `magnifyingglass` and 17 pt text. The placeholder reads "Actions, tabs and folders". |
-| A row | 32 pt tall, with a 16 pt icon, a 13 pt title and a trailing detail in the secondary label color: an action's shortcut, a tab's window when there are several, a folder's path. A tab's icon is the one its tab shows, in its tint with its mark. |
-| The list | Up to 9 rows under a hairline, then it scrolls. Tabs, Actions and Folders each sit under a small header. |
+| A row | 32 pt tall, with a 16 pt icon, a 13 pt title and a trailing detail in the secondary label color. A symbol draws at 13 pt and medium weight in the secondary label color, so it holds its own beside the title. The detail is an action's shortcut, a tab's window when there are several, or a folder's path. A tab's icon is the one its tab shows, in its tint with its mark. |
+| The list | Up to 9 rows under a hairline, then it scrolls. Tabs, Actions and Folders each sit under a header 28 pt tall, in 11 pt semibold in the secondary label color. |
 | The selected row | A fill of the label color at 14% in Dark and 10% in Light, in a 7 pt rounded rectangle inset 6 pt from the panel's edges. The row's text and icon keep their colors, so a tab's tint and mark still read on it. It starts on the first row. |
 
 ![The palette over a tab of three splits. In Dark nothing is typed, so it lists the other tabs, each with its tab's icon, and then actions with their shortcuts, with a quiet fill behind the first row. In Light "sp" is typed, and it lists three actions and two folders with their paths, with the matched letters in bold. The first tab shows the Finished mark in the strip and in its row.](palette.png)
@@ -399,11 +400,11 @@ A paste goes straight to a program that has turned bracketed paste on, since it 
 | --- | --- |
 | Title | "Paste 12 lines into bash?", naming the program that would take them, as the close sheet names what's running. For one line that ends with a new line, "Paste into bash and press Return?" |
 | Text | "bash takes each line as if you'd typed it and pressed Return." |
-| The paste | Under the text, in the terminal's font at 12 pt, in a box 8 lines tall that scrolls. Lines don't wrap. A character that wouldn't show, such as an escape, is drawn as its control picture, such as ␛, so nothing in a paste is hidden. |
+| The paste | Under the text, in the terminal's font at 12 pt, in a box that scrolls and is exactly 8 lines tall with its insets, so no part of a ninth line shows. Lines don't wrap. A character that wouldn't show, such as an escape, is drawn as its control picture, such as ␛, so nothing in a paste is hidden. |
 | Buttons | Paste and Cancel. Cancel is the default, which Return and Esc press, because a Return typed out of habit after ⌘V mustn't run anything. ⌘V again presses Paste. |
 | Checkbox | The alert's own, "Don't ask again". Settings turns it back on with "Ask before pasting several lines". |
 
-![A terminal at a bash prompt in Dark and Light under the system's alert. The window is dimmed, and the alert shows Thrush's icon, the title Paste 12 lines into bash?, what bash would do with them, the paste's first eight lines in a box in the terminal's font with each escape drawn as a small ESC, a "Don't ask again" checkbox, Paste, and Cancel in the accent color.](pasting.png)
+![A terminal at a bash prompt in Dark and Light under the system's alert. The window is dimmed, and the alert shows the title Paste 12 lines into bash?, what bash would do with them, the paste's first eight lines in a box in the terminal's font with each escape drawn as a small ESC, a "Don't ask again" checkbox, Paste, and Cancel in the accent color at the trailing end.](pasting.png)
 
 ## Updates
 
