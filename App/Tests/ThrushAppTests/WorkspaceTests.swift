@@ -34,7 +34,7 @@ import Testing
 
         let workspace = Workspace(server: server, file: file)
         let saved = try #require(workspace.windows.first)
-        #expect(workspace.windows.count == 1 && workspace.mainWindow === saved && saved.id == window.id)
+        #expect(workspace.windows.count == 1 && workspace.front === saved && saved.id == window.id)
         #expect(saved.tabs.map(\.id) == tabs.map(\.id) && saved.selection == tabs[1].id)
         let (first, second) = (saved.tabs[0], saved.tabs[1])
         #expect(first.isPinned && first.color == .green && first.focused.location == Location(folder))

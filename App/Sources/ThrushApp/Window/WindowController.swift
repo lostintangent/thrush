@@ -136,7 +136,7 @@ import SwiftUI
     }
 
     package func windowDidBecomeMain(_ notification: Notification) {
-        Workspace.shared.mainWindow = model
+        Workspace.shared.front = model
     }
 
     // In full screen the strip takes the top of the screen, where the empty toolbar would draw its band over it.

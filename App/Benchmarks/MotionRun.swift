@@ -80,7 +80,7 @@ import os
                 if case .terminal(let client) = split.content { client } else { nil }
             }
             var launch = Launch(tabs: tabs.count)
-            guard let window = workspace.mainWindow ?? workspace.windows.first,
+            guard let window = workspace.front ?? workspace.windows.first,
                   let nsWindow = workspace.controller(of: window)?.window,
                   case .terminal(let selected) = window.selectedTab.focused.content else { return launch }
             let started = processStart()
@@ -199,7 +199,7 @@ import os
         func play() async -> Report {
             // The app settles first, and makes its palette ahead of time once it has been quiet for a second.
             await rest(2)
-            guard let window = workspace.mainWindow ?? workspace.windows.first,
+            guard let window = workspace.front ?? workspace.windows.first,
                   let controller = workspace.controller(of: window), let nsWindow = controller.window else {
                 return Report(frameInterval: 0, moments: [], failures: ["The run found no window to play in"])
             }

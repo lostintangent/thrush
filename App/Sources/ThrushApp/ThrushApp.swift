@@ -122,7 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @MainActor @objc private func newTab() {
         let workspace = Workspace.shared
-        if let window = workspace.mainWindow ?? workspace.windows.last {
+        if let window = workspace.front ?? workspace.windows.last {
             workspace.newTab(in: window)
             workspace.show(window)
         } else {
@@ -134,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor @objc private func open(_ item: NSMenuItem) {
         guard let location = item.representedObject as? Location else { return }
         let workspace = Workspace.shared
-        let window = workspace.mainWindow ?? workspace.windows.last
+        let window = workspace.front ?? workspace.windows.last
         workspace.open(location, in: window)
         if let window { workspace.show(window) }
         NSApp.activate()

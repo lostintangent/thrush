@@ -299,8 +299,8 @@ import Thrush
     }
 }
 
-/// Every window, the tabs and splits closed a moment ago, the favorite and recent pages and folders, and the server the
-/// terminals run on.
+/// Every window and the one in front, the quick terminal's split, the tabs and splits closed a moment ago, the favorite
+/// and recent pages and folders, and the server the terminals run on.
 @MainActor @Observable package final class Workspace {
     package static let shared = Workspace(server: Server.url())
 
@@ -322,8 +322,8 @@ import Thrush
     /// The last pages and folders opened in any window, the latest first.
     private(set) var recents: [Location] = []
     /// The window in front, which the menus act on.
-    package var mainWindow: Window? {
-        didSet { mainWindow?.selectedTab.lastShown = .now }
+    package var front: Window? {
+        didSet { front?.selectedTab.lastShown = .now }
     }
     /// The quick terminal's split, from its first summon until its program ends.
     var quick: Split?
@@ -419,7 +419,7 @@ import Thrush
     /// Opens the windows saved at the last quit, with the one that was in front in front again, or a new window.
     func launch() {
         if windows.isEmpty { return newWindow() }
-        let front = mainWindow ?? windows[windows.count - 1]
+        let front = self.front ?? windows[windows.count - 1]
         for window in windows where window !== front { show(window) }
         show(front)
     }
@@ -462,14 +462,14 @@ import Thrush
         for folder in folders where opened.insert(Location(folder).url.path(percentEncoded: false)).inserted {
             recents = Location.remembering(Location(folder), in: recents)
             let tab = Tab(terminal(in: folder))
-            if let window = mainWindow ?? windows.last {
+            if let window = front ?? windows.last {
                 window.insert(tab, at: window.tabs.count)
             } else {
                 windows.append(Window(tabs: [tab]))
             }
         }
         save()
-        if let window = mainWindow ?? windows.last { show(window) }
+        if let window = front ?? windows.last { show(window) }
     }
 
     /// Pins a tab after the pinned ones, or unpins it to the start of the rest.
@@ -616,7 +616,7 @@ import Thrush
     func closeWindow(_ window: Window, keepsTerminals: Bool = true) {
         guard !isQuitting, let index = windows.firstIndex(where: { $0.id == window.id }) else { return }
         windows.remove(at: index)
-        if mainWindow === window { mainWindow = nil }
+        if front === window { front = nil }
         if keepsTerminals { bury(.window(window)) }
         save()
         controllers.removeValue(forKey: window.id)?.close()
@@ -888,7 +888,7 @@ import Thrush
                 Saved.Tab(id: tab.id, color: tab.color, pinned: tab.isPinned ? true : nil, focus: tab.focus,
                           tree: tab.tree, splits: tab.orderedSplits.map(saved))
             }, selection: window.selection)
-        }, front: mainWindow?.id, favorites: favorites, recents: recents, quick: quick.map(saved))
+        }, front: front?.id, favorites: favorites, recents: recents, quick: quick.map(saved))
         let file = file
         // The file reads as it's laid out and in the same order every time, for a person who opens it.
         let encoder = JSONEncoder()
@@ -925,7 +925,7 @@ import Thrush
             }
             return tabs.isEmpty ? nil : Window(id: window.id, tabs: tabs, selection: window.selection)
         }
-        mainWindow = windows.first { $0.id == saved.front }
+        front = windows.first { $0.id == saved.front }
         favorites = saved.favorites ?? []
         recents = saved.recents ?? []
         quick = saved.quick.map { saved in

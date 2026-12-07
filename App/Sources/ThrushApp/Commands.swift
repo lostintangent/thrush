@@ -7,7 +7,7 @@ struct WorkspaceCommands: Commands {
     private let quickTerminal = QuickTerminal.shared
     private let updater = Updater.shared
     private var settings = TerminalSettings()
-    private var window: Window? { workspace.mainWindow }
+    private var window: Window? { workspace.front }
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
