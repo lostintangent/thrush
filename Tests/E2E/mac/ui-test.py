@@ -22,6 +22,9 @@ TESTS = {"links": harness.HERE / "UITests" / "MacLinkTests.swift"}
 # Each of Thrush for Mac's, named for its file, so WorkspaceTests.swift is `workspace`.
 APP_TESTS = {source.stem.removesuffix("Tests").lower(): source
              for source in sorted((harness.ROOT / "App/Tests/UITests").glob("*Tests.swift"))}
+# The desktop GitHub's image sets, and the picture a run shows in its place.
+BLACK = "/System/Library/Desktop Pictures/Solid Colors/Black.png"
+PICTURE = "/System/Library/Desktop Pictures/Sonoma.heic"
 
 
 @contextmanager
@@ -48,13 +51,18 @@ def page():
             server.shutdown()
 
 
-def dark_mode(command):
-    """Gets or sets this Mac's dark mode through System Events, which answers true or false."""
-    script = 'tell application "System Events" to tell appearance preferences to ' + command
+def system_events(command):
+    """Gets or sets a setting of this Mac's through System Events, and returns its answer."""
+    script = 'tell application "System Events" to ' + command
     result = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=60)
     if result.returncode:
         raise RuntimeError(f"System Events couldn't {command}: {result.stderr.strip()}")
-    return result.stdout.strip() == "true"
+    return result.stdout.strip()
+
+
+def dark_mode(command):
+    """Gets or sets this Mac's dark mode, which answers true or false."""
+    return system_events("tell appearance preferences to " + command) == "true"
 
 
 def read_default(domain, key):
@@ -66,16 +74,22 @@ def read_default(domain, key):
 @contextmanager
 def persons_mac(appearance):
     """Gives a test the Mac a person has, then puts this one back as it was. The hosted image turns on Reduce
-    Transparency and Reduce Motion, which take the app's glass and motion away, so both go off. `appearance` puts the
-    Mac in Dark or Light, since the apps follow the system. Each prints what it reads back, so the log shows the Mac
-    the test saw."""
+    Transparency and Reduce Motion, which take the app's glass and motion away, so both go off. It also leaves the
+    desktop solid black, which gives glass nothing to show, so a black desktop gets one of macOS's own pictures.
+    `appearance` puts the Mac in Dark or Light, since the apps follow the system. Each prints what it reads back, and
+    the desktop the picture it sets, so the log shows the Mac the test saw."""
     access = "com.apple.universalaccess"
     reductions = {key: read_default(access, key) for key in ("reduceTransparency", "reduceMotion")}
     dark = None if appearance is None else dark_mode("get dark mode")
+    desktop = system_events("get picture of desktop 1")
     try:
         for key in reductions:
             subprocess.run(["defaults", "write", access, key, "-bool", "false"], check=False)
             print(f"{key}: {read_default(access, key)}", flush=True)
+        if desktop == BLACK:
+            system_events(f'set picture of every desktop to "{PICTURE}"')
+            # System Events goes on answering with the picture it first saw, so this names the one the run set.
+            print(f"desktop: {PICTURE}", flush=True)
         if appearance is not None:
             dark_mode(f"set dark mode to {str(appearance == 'dark').lower()}")
             print(f"dark mode: {str(dark_mode('get dark mode')).lower()}", flush=True)
@@ -87,6 +101,8 @@ def persons_mac(appearance):
             subprocess.run(["defaults", *restore], check=False, capture_output=True)
         if dark is not None:
             dark_mode(f"set dark mode to {str(dark).lower()}")
+        if desktop == BLACK:
+            system_events(f'set picture of every desktop to "{BLACK}"')
 
 
 def main():
