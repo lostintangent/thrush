@@ -208,3 +208,43 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
         }
     }
 }
+
+/// A copy that draws only its screen leaves out the history a resize can't bring onto it, and still draws the screen
+/// and cursor a full resize does, however its lines wrap, after a previous shell and on the alternate screen.
+@Test func resizingOnlyTheScreenDrawsWhatAFullResizeDoes() {
+    let size = Terminal.Size(columns: 20, rows: 8)
+    // Lines from one character to four rows long, so widening joins them and narrowing splits them.
+    func lines(_ length: (Int) -> Int) -> String {
+        (0..<400).map { String(repeating: "\($0 % 10)", count: length($0)) }.joined(separator: "\r\n")
+    }
+    let mixed = lines { 1 + $0 * 37 % 80 }
+    func shell(_ lines: String = mixed, then: String = "") -> Terminal {
+        var terminal = Terminal(size: size)
+        _ = terminal.write((lines + then).utf8)
+        return terminal
+    }
+    var previousShell = shell()
+    previousShell.startNewShell(at: size)
+    _ = previousShell.write(String(mixed.suffix(300)).utf8)
+    let cases: [(name: String, terminal: Terminal, history: Bool)] = [
+        ("long history", shell(), true),
+        ("four-row lines", shell(lines { 61 + $0 % 20 }), true),
+        ("cursor higher up", shell(then: "\u{1b}[3;5H"), true),
+        ("after a previous shell", previousShell, true),
+        ("alternate page", shell(then: "\u{1b}[?1049hA\r\nB"), false),
+    ]
+    let sizes = [(19, 8), (7, 8), (21, 8), (39, 8), (200, 8), (20, 13), (20, 3), (41, 16), (200, 16), (9, 2)]
+    for item in cases {
+        for (columns, rows) in sizes {
+            var full = item.terminal, screen = item.terminal
+            full.resize(to: .init(columns: columns, rows: rows))
+            screen.resizeScreen(to: .init(columns: columns, rows: rows))
+            let (whole, drawn) = (full.snapshot(), screen.snapshot())
+            let name = "\(item.name) at \(columns)×\(rows)"
+            #expect(drawn.rows.map(\.text) == whole.rows.map(\.text), "\(name)")
+            #expect(drawn.rows.map(\.isWrapped) == whole.rows.map(\.isWrapped), "\(name)")
+            #expect(drawn.cursorRow == whole.cursorRow && drawn.cursorColumn == whole.cursorColumn, "\(name)")
+            #expect(!item.history || drawn.history.count < whole.history.count / 2, "\(name)")
+        }
+    }
+}

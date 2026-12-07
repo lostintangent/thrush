@@ -88,6 +88,8 @@ package struct Viewport {
     var press: Press?
     /// The link a menu holds, and whether the menu lifted its cells.
     var menuLink: (number: UInt32, lifted: Bool)?
+    /// Whether the content is a copy ``resizeAhead(to:)`` resized, until the next content replaces it.
+    package private(set) var isResizedAhead = false
 
     package init(lifts: Bool = false) { self.lifts = lifts }
 
@@ -174,8 +176,27 @@ package struct Viewport {
 
     package mutating func endHold() { (heldHeight, rowsAround) = (nil, 0) }
 
+    /// Shows the content resized to `size`, for a frame the program's answer to that grid has missed. That's what the
+    /// answer will show, less any output still on its way, and the answer replaces it as a resize would.
+    package mutating func resizeAhead(to size: Terminal.Size) {
+        guard var next = box?.terminal, next.size != size else { return }
+        // At the latest with no selection or find, nothing reads above the screen, so the copy needn't reflow it.
+        if holdsPlace || selection != nil || !query.isEmpty { next.resize(to: size) } else { next.resizeScreen(to: size) }
+        display(next)
+        isResizedAhead = true
+    }
+
     /// The content changes.
     package mutating func display(_ next: consuming Terminal) {
+        let ahead = isResizedAhead
+        isResizedAhead = false
+        // A copy resized ahead numbers its rows apart from the program's terminal, so the next content's rows could
+        // match ones built or read here. Its lines are the same ones, so your place and the selection follow them
+        // as they follow a resize.
+        if ahead {
+            rows.reset()
+            finder.reset()
+        }
         // A program that changes how it tracks the pointer hears it afresh.
         if box?.terminal.modes.mouseTracking != next.modes.mouseTracking { forgetPointer() }
         // A reset starts both screens over, with new rows and links that can take old links' numbers.
@@ -184,7 +205,7 @@ package struct Viewport {
         }
         let holds = holdsPlace
         let place = lineAtTop
-        let resized = old.terminal.size != next.size
+        let resized = ahead || old.terminal.size != next.size
         let discarded = max(0, next.history.evictedRows &- old.terminal.history.evictedRows)
         box = Box(next)
         var row = place.row
@@ -226,6 +247,7 @@ package struct Viewport {
 
     package mutating func replace(_ next: consuming Terminal, keepingPreviousShell: Bool = false) {
         // The next terminal's row generations count on their own, so its rows could match ones built or read here.
+        isResizedAhead = false
         rows.reset()
         finder.reset()
         forgetPointer()

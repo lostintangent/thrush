@@ -1,6 +1,7 @@
 import Accessibility
 import MetalKit
 import ThrushCore
+import ThrushProtocol
 
 /// The Metal view inside a terminal view. It takes copies of the terminal and draws them at the viewport's
 /// position. Its input, links and waiting spinner extend it in `TerminalMetalView+Interaction.swift`,
@@ -326,7 +327,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         }
     }
 
-    private func publishGrid(_ next: Terminal.Size) {
+    private func publishGrid(_ measured: Terminal.Size) {
+        // The grid the program will answer, within the bounds both ends of the protocol keep.
+        let next = Terminal.Size.clamped(columns: measured.columns, rows: measured.rows)
         guard next != gridSize else { return }
         gridSize = next
         #if os(macOS)
@@ -516,7 +519,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #if os(iOS)
         if waitingFrame == nil, viewport.source?.generation == next.generation { return }
         #else
-        if viewport.source?.generation == next.generation { return }
+        // A copy resized ahead counts its generations apart from the program's terminal, so the answer always
+        // replaces it.
+        if !viewport.isResizedAhead, viewport.source?.generation == next.generation { return }
         #endif
         guard applyToViewport(next, holdsForLift: holdsForLift) else { return }
         updateDisplayedFrame()
@@ -587,6 +592,16 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         refreshInteraction()
         invalidateOutput()
     }
+
+    #if os(macOS)
+    /// A frame drawn before the program answers the canvas's grid shows the terminal resized ahead of the answer,
+    /// rather than the old grid with a blank strip where the canvas grew or cut off where it shrank.
+    private func resizeAheadOfAnswer() {
+        guard onGridSizeChange != nil, let gridSize, let shown = viewport.source?.size, shown != gridSize else { return }
+        viewport.resizeAhead(to: gridSize)
+        refreshInteraction()
+    }
+    #endif
 
     /// Flush synchronized output and publish the final drawable before dismissing input. A view that draws nothing
     /// shows the final screen when it draws again.
@@ -1045,6 +1060,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         beforeOutputDraw?()
         takingOutput = false
         updateGeometry()
+        #if os(macOS)
+        resizeAheadOfAnswer()
+        #endif
         #if os(iOS)
         // Until the screen shows the lift, while the keyboard moves it or a frame that carried it is still on its
         // way, a frame presented on its own could reach the screen first and show its rows beside the old lift.

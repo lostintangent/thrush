@@ -107,6 +107,32 @@ func aReopenedWindowDrawsScrollsAndBlinks() async throws {
     try await waitForFrame(of: view, "The scroll")
 }
 
+/// A frame the program's answer misses draws the terminal resized to the canvas's grid, and the answer replaces it,
+/// though a resize from the same lines numbers it the same.
+@MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func aFrameTheAnswerMissesDrawsTheTerminalResizedAhead() async throws {
+    let (view, window) = try frontTestView()
+    defer { window.close() }
+    view.onGridSizeChange = { _ in }
+    let grid = try #require(view.gridSize)
+    var terminal = Terminal(size: grid)
+    for i in 0..<grid.rows * 3 { _ = terminal.write("row \(i) of what the program wrote\r\n".utf8) }
+    view.display(terminal)
+    try await waitForFrame(of: view, "The first output")
+
+    window.setContentSize(.init(width: 300, height: 300))
+    view.layoutSubtreeIfNeeded()
+    let next = try #require(view.gridSize)
+    #expect(next.columns < grid.columns)
+    try await waitForFrame(of: view, "The frame the answer missed")
+    #expect(view.viewport.isResizedAhead && view.viewport.source?.size == next)
+
+    terminal.resize(to: next)
+    #expect(view.viewport.source?.generation == terminal.generation)
+    view.display(terminal)
+    #expect(!view.viewport.isResizedAhead)
+}
+
 @MainActor private func frontTestView() throws -> (TerminalMetalView, NSWindow) {
     _ = NSApplication.shared
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 480, height: 240))

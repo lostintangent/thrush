@@ -4,8 +4,10 @@ import ThrushCore
 /// A full screen drawn as a renderer asks for it. Cold, every row builds its quads and every glyph takes a number,
 /// as after a resize or a new font. Warm, nothing changed, as when the cursor blinks, so the frame only lists the
 /// rows a renderer kept. The styled screen and the shell output draw their rows as they are. The linked log draws
-/// through a viewport, which first finds the URLs in its plain text, as every view does. The report also gives the
-/// fewest instructions a cold frame retired.
+/// through a viewport, which first finds the URLs in its plain text, as every view does. Resized ahead, a canvas a
+/// column narrower draws the log with 10,000 rows of history before the program answers, so its cold frame first
+/// resizes a copy, and it must fit one 120 Hz frame. The report also gives the fewest instructions a cold frame
+/// retired.
 struct DrawingTiming: Encodable {
     let screen: String
     let grid: BenchmarkGrid
@@ -65,7 +67,29 @@ struct DrawingTiming: Encodable {
         guard logDrawing.timing.foundLinks == urls else {
             throw BenchmarkError("The linked \(grid) log must find its \(urls) URLs, not \(logDrawing.timing.foundLinks).")
         }
-        return [styledDrawing.timing, shellDrawing.timing, logDrawing.timing]
+
+        // The canvas narrows by a column and draws before the program answers, from a copy of the long log resized
+        // ahead of the answer within the frame.
+        let (long, _) = longLinkedLog(grid)
+        let narrower = BenchmarkGrid(columns: grid.columns - 1, rows: grid.rows)
+        let narrowerWidth = metrics.canvas(for: narrower.size).width
+        let aheadDrawing = try measure("Resized ahead", narrower) {
+            var viewport = Viewport()
+            viewport.layout(height: height, metrics: metrics, inset: 0)
+            viewport.display(long.snapshot())
+            var resized = false
+            return {
+                if !resized { viewport.resizeAhead(to: narrower.size) }
+                resized = true
+                return (viewport.frame(width: narrowerWidth, height: height, theme: .dark)!, viewport.foundLinks.count)
+            }
+        }
+        let frame = HeadlessRecording.displayIntervalNanoseconds
+        guard aheadDrawing.timing.cold.p95Nanoseconds <= frame else {
+            let p95 = Double(aheadDrawing.timing.cold.p95Nanoseconds) / 1e6
+            throw BenchmarkError("A frame resized ahead of the answer took \(p95) ms at p95, over one 120 Hz frame of 8.333 ms.")
+        }
+        return [styledDrawing.timing, shellDrawing.timing, logDrawing.timing, aheadDrawing.timing]
     }
 
     /// Draws `screen` cold with a drawer `fresh` makes for each pass, then warm with the same drawer. A drawer
@@ -113,7 +137,27 @@ struct DrawingTiming: Encodable {
     static func linkedLog(_ grid: BenchmarkGrid, fullHistory: Bool = false) -> (Terminal, urls: Int) {
         var terminal = Terminal(size: grid.size)
         if fullHistory { _ = terminal.write(Array(String(repeating: "\r\n", count: 1_000 + grid.rows).utf8)) }
-        var output = "", urls = 0
+        let (lines, urls) = logLines(grid)
+        let output = lines.enumerated().map { "\u{1b}[\(2 * $0.offset + 1);1H" + $0.element }.joined()
+        _ = terminal.write(Array(output.utf8))
+        return (terminal, urls)
+    }
+
+    /// The linked log's lines printed one after another until they fill the most history a terminal keeps, as a
+    /// long build leaves it, with the last of them on the screen. Returns the terminal and the URLs on its screen.
+    static func longLinkedLog(_ grid: BenchmarkGrid) -> (Terminal, urls: Int) {
+        let most = Terminal.historyLimits.upperBound
+        var terminal = Terminal(size: grid.size, historyLimit: most)
+        let (lines, urls) = logLines(grid)
+        let screens = (most + grid.rows) / grid.rows + 1
+        _ = terminal.write(Array(Array(repeating: lines.joined(separator: "\r\n"), count: screens)
+            .joined(separator: "\r\n").utf8))
+        return (terminal, urls)
+    }
+
+    /// A screen's worth of the linked log's lines, each two rows long, and how many URLs they name.
+    private static func logLines(_ grid: BenchmarkGrid) -> ([String], urls: Int) {
+        var lines: [String] = [], urls = 0
         for line in 0..<(grid.rows / 2) {
             let words = [
                 "PASS", "Tests/ThrushCoreTests/DrawingTests.swift", "(\(line + 3) ms)", "log",
@@ -128,10 +172,9 @@ struct DrawingTiming: Encodable {
                 text += (text.isEmpty ? "" : " ") + word
                 if word.hasPrefix("http") { urls += 1 }
             }
-            output += "\u{1b}[\(2 * line + 1);1H" + text
+            lines.append(text)
         }
-        _ = terminal.write(Array(output.utf8))
-        return (terminal, urls)
+        return (lines, urls)
     }
 
     /// A command's output in short lines that end far from the right edge, each with a colored count, a wide

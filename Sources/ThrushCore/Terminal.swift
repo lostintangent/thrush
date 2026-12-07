@@ -242,6 +242,15 @@ public struct Terminal: Sendable {
         generation &+= 1
     }
 
+    /// Resizes a copy that draws only its screen, as a view does before the program answers a new grid. History the
+    /// new screen can't take is left out rather than reflowed, so the copy costs what its screen does however long
+    /// its history is.
+    package mutating func resizeScreen(to size: Size) {
+        guard size != screen.size else { return }
+        screen.keepHistoryForScreen(resizingTo: size)
+        resize(to: size)
+    }
+
     /// Returns the text in a zero-based visible row, preserving printed spaces and omitting unused trailing cells.
     ///
     /// The top row is zero. The index must be less than `size.rows` and nonnegative.

@@ -671,5 +671,11 @@ extension Terminal {
             active.resize(to: size, revision: &revision)
             inactive.resize(to: size, revision: &revision)
         }
+
+        /// Leaves both buffers only the history a resize to `size` can bring onto their screens.
+        mutating func keepHistoryForScreen(resizingTo size: Size) {
+            active.keepHistoryForScreen(resizingTo: size)
+            inactive.keepHistoryForScreen(resizingTo: size)
+        }
     }
 }

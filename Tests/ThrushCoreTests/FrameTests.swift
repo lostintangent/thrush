@@ -578,6 +578,43 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
     #expect(viewport.top == 2 && viewport.shown.count == 4)
 }
 
+@Test func aFrameResizedAheadOfTheAnswerDrawsWhatTheAnswerWillAndTheAnswerReplacesIt() throws {
+    var terminal = Terminal(size: .init(columns: 24, rows: 6))
+    for i in 0..<6 { _ = terminal.write("plain \(i)\r\nhttps://a.io/\(i)\r\n".utf8) }
+    _ = terminal.write("$ ".utf8)
+    var viewport = Viewport()
+    viewport.layout(height: metrics.canvas(for: terminal.size).height, metrics: metrics, inset: 0)
+    viewport.display(terminal.snapshot())
+    func draw(_ size: Terminal.Size) -> Viewport.Frame? {
+        let canvas = metrics.canvas(for: size)
+        return viewport.frame(width: canvas.width, height: canvas.height, theme: .dark)
+    }
+    func links(_ terminal: Terminal) -> [RowLinks] {
+        terminal.rows.map { $0.text.hasPrefix("https") ? RowLinks(found: [0..<14]) : RowLinks() }
+    }
+    _ = draw(terminal.size)
+
+    // The canvas narrows, and a frame draws before the program answers.
+    let narrow = Terminal.Size(columns: 16, rows: 6)
+    viewport.layout(height: metrics.canvas(for: narrow).height, metrics: metrics, inset: 0)
+    viewport.resizeAhead(to: narrow)
+    var resized = terminal
+    resized.resize(to: narrow)
+    #expect(viewport.isResizedAhead)
+    #expect(try #require(viewport.source).text(lastLines: 20) == resized.text(lastLines: 20))
+    #expect(pictured(draw(narrow)) == expected(resized, links: links(resized)))
+
+    // The answer follows output the program wrote at the old size. The copy numbered its rows on its own, so the
+    // answer's rows are built and read afresh.
+    _ = terminal.write("z".utf8)
+    terminal.resize(to: narrow)
+    viewport.display(terminal.snapshot())
+    #expect(!viewport.isResizedAhead)
+    let answered = draw(narrow)
+    #expect(answered?.rowsBuilt == narrow.rows)
+    #expect(pictured(answered) == expected(terminal, links: links(terminal)))
+}
+
 @Test func theSpinnerTakesTheCursorsColorWhereverItIs() {
     var terminal = Terminal(size: .init(columns: 8, rows: 3))
     var viewport = Viewport()

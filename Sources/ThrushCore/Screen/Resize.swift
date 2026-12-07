@@ -39,6 +39,18 @@ extension Terminal.Buffer {
         prependPreviousShells(previousShells, fromColumns: oldColumns, revision: &revision)
     }
 
+    /// Leaves out the history a resize to `newSize` can't bring onto the screen: previous shells, which never come
+    /// down, and this shell's rows above the last ones a reflow could pull up. Widening r times joins about r old
+    /// rows into each new one, and a taller screen takes a row from history for each row it adds, so 2r + 1 new
+    /// screens of rows cover both with room to spare.
+    mutating func keepHistoryForScreen(resizingTo newSize: Terminal.Size) {
+        let widening = (newSize.columns + size.columns - 1) / size.columns
+        let start = max(history.previousShellCount, history.count - (2 * widening + 1) * newSize.rows)
+        guard start > 0 else { return }
+        saved.row = max(0, saved.row - (start - history.previousShellCount))
+        history = Terminal.History(Array(history[start...]), limit: history.limit)
+    }
+
     mutating func prependPreviousShells(_ previousShells: Terminal.History, fromColumns columns: Int,
                                         revision: inout UInt64) {
         guard !previousShells.isEmpty else { return }
