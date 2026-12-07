@@ -26,7 +26,7 @@ People who live in a terminal on a Mac choose between Terminal, iTerm2 and Ghost
 | Shell integration | Ghostty's jumps between commands, inherited folders and click to move the cursor | The same, plus a finished command's output to select and copy in one click |
 | Navigation | Native tabs and splits, a command palette and a hotkey quick terminal | Web tabs beside terminals in one workspace |
 | Speed | Ghostty's GPU rendering | A faster core, and zero idle frames |
-| Automation | Ghostty's and iTerm2's AppleScript | Shortcuts actions, in a later milestone |
+| Automation | Ghostty's and iTerm2's AppleScript | Shortcuts actions and a `thrush` command, in a later milestone |
 
 ## Workflows
 
@@ -119,7 +119,7 @@ These make Thrush for Mac more powerful, and each waits for the app to be a dail
 - **Your terminals anywhere.** The server serves Thrush's browser view, so any browser you pair can show your Mac's tabs, and then an iPhone app does too.
 - **Images.** Programs show images inline with the Kitty graphics protocol.
 - **Ligatures,** for fonts that have them.
-- **Shortcuts actions** to open a tab in a folder, run a command or find a tab.
+- **Shortcuts actions** to open a tab in a folder, run a command or find a tab, and a `thrush` command that lets programs and agents do the same from a terminal.
 
 These are out of scope: a config file language, plugins, an AI chat, a browser's extensions, sync, saved passwords and passkeys, a connection manager for SSH, and tmux's control mode, since terminals that outlive the app do what people use tmux for on their own Mac.
 
