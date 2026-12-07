@@ -252,6 +252,27 @@ private struct MacInputFixture {
     #expect(writes == ["\u{1b}[<0;3;2M", "\u{1b}[<32;4;2M", "\u{1b}[<4;4;2m"].map { Array($0.utf8) })
 }
 
+/// A click on the line typed at a prompt that marks its end walks the shell's cursor there, with arrows in the
+/// program's cursor keys mode, and a drag across it selects instead.
+@MainActor
+@Test func appKitClickOnTheCommandLineWalksTheShellsCursor() throws {
+    let host = try MacInputFixture()
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write("\u{1b}[?1h$ \u{1b}]133;B\u{7}echo hi".utf8)
+    host.view.display(terminal)
+    var sent = ""
+    host.view.onInput = { sent += String(decoding: terminal.encode($0), as: UTF8.self) }
+    try host.mouse(.leftMouseDown, row: 0, column: 3)
+    try host.mouse(.leftMouseUp, row: 0, column: 3)
+    #expect(sent == String(repeating: "\u{1b}OD", count: 6))
+
+    sent = ""
+    try host.mouse(.leftMouseDown, row: 0, column: 3)
+    try host.mouse(.leftMouseDragged, row: 0, column: 5)
+    try host.mouse(.leftMouseUp, row: 0, column: 5)
+    #expect(sent.isEmpty && host.view.selectedText == "cho")
+}
+
 @MainActor
 @Test func appKitShiftPageAndLatestMoveTheReadingLine() throws {
     let host = try MacInputFixture()

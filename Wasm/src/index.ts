@@ -1221,6 +1221,11 @@ export class TerminalView {
      */
     #typed(count: number, encode: () => number) {
         this.#driver.input(count, encode);
+        this.#followInput();
+    }
+
+    /** Takes the view to the latest after input, and shows a blinking cursor again. */
+    #followInput() {
         this.#resting = false;
         this.#stopGlide();
         this.#follow(this.#place.latest);
@@ -1247,8 +1252,8 @@ export class TerminalView {
     /**
      * Hands the core what the mouse does, as thrush_pointer takes it, with the point and modifiers of `event`, or of
      * the resting pointer for a key's, and whether a pointer `rests` on the canvas. Draws what it changed, shows the
-     * pointing hand while a link is engaged and the arrow beside a command, sends any report to the program and covers
-     * the link under the pointer.
+     * pointing hand while a link is engaged and the arrow beside a command, sends any report, or the arrows a click on
+     * the command line walks the shell's cursor with, to the program and covers the link under the pointer.
      */
     #pointer(type: number, event: MouseEvent | KeyboardEvent, button = 0, rests = this.#mouse): number {
         const at = event instanceof MouseEvent ? event : this.#over;
@@ -1271,6 +1276,8 @@ export class TerminalView {
         if (this.#element.style.cursor !== cursor) this.#element.style.cursor = cursor;
         this.#opens = (result & 7) === 4;
         this.#driver.input(result >> 6);
+        // A plain click's arrows walk the shell's cursor, as typed ones do.
+        if ((result & 7) === 5 && result >> 6) this.#followInput();
         this.#cover(x, y);
         return result;
     }

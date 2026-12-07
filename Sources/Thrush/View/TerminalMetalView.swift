@@ -487,12 +487,22 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         return result
     }
 
-    /// Hands a pointer event to the viewport, and its report to the program.
+    /// Hands a pointer event to the viewport, and its report, or the arrows that walk the shell's cursor to a click, to
+    /// the program.
     @discardableResult
     func pointer(_ event: (inout Viewport) -> Viewport.PointerOutcome) -> Viewport.PointerOutcome {
         let outcome = updateViewport(event)
-        if case .report(let pointer) = outcome { onInput?(.pointer(pointer)) }
+        switch outcome {
+        case .report(let pointer): onInput?(.pointer(pointer))
+        case .arrows(let key, let count): press(key, count)
+        default: break
+        }
         return outcome
+    }
+
+    /// Presses an arrow `count` times, which walks the shell's cursor along its command line as typed arrows do.
+    func press(_ key: Terminal.Input.Key, _ count: Int) {
+        for _ in 0..<count { sendInput(.key(key)) }
     }
 
     #if os(iOS)

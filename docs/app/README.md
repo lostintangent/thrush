@@ -86,7 +86,7 @@ Every motion is interruptible, keeps up with the pointer, and becomes a cross-fa
   - New tabs and splits open in the current folder.
   - ⌘↑ and ⌘↓ jump between commands.
   - A click beside a finished command selects its output, and so does Select Output (⇧⌘A).
-  - Clicking in the prompt's line moves the cursor there.
+  - In zsh, clicking in the line you're typing moves the cursor there.
   - A command that fails is marked beside its prompt.
   - A long command that finishes in a tab you aren't looking at sends a notification.
 - Notifications a program asks for, with OSC 9 and OSC 777.

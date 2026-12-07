@@ -249,6 +249,28 @@ export async function checkClient(browser: Browser, server: URL): Promise<Findin
         await sum(first, 7, 7);
         expect("the shell after a takeover and back", shell() === started, true);
 
+        // A click on the line typed at a prompt that marks its end walks the shell's cursor to the character under it.
+        await first.keyboard.type(String.raw`PS1='$ \[\e]133;B\a\]'`);
+        await first.keyboard.press("Enter");
+        await first.keyboard.type("echo abcdef");
+        await first.waitForFunction(() => window.view.text(Infinity).split("\n").includes("$ echo abcdef"), null, {
+            timeout: 10_000,
+        });
+        await first.evaluate(() => new Promise(requestAnimationFrame));
+        // The textarea sits on the cursor's cell, after the f, and a digit in its font gives the cell's width.
+        const cursor = (await first.locator("#first textarea").boundingBox())!;
+        const advance = await first.$eval("#first textarea", (textarea) => {
+            const context = document.createElement("canvas").getContext("2d")!;
+            context.font = getComputedStyle(textarea).font;
+            return context.measureText("0").width;
+        });
+        await first.mouse.click(cursor.x - 4.5 * advance, cursor.y + cursor.height / 2);
+        await first.keyboard.type("X");
+        await first.keyboard.press("Enter");
+        await until("The shell printing the line a click moved its cursor in", () =>
+            shell().output.includes("\r\naXbcdef\r\n"),
+        );
+
         // An app that keeps only the view closes its client through it, after disposing it too.
         await first.evaluate(() => {
             window.view.dispose();

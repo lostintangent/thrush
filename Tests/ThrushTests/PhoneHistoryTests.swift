@@ -152,6 +152,27 @@ private final class PannedScrollView: UIScrollView {
     #expect(opened.count == 1 && sent == ["\u{1B}[<0;6;1M", "\u{1B}[<0;6;1m"])
 }
 
+/// A tap on the line typed at a prompt that marks its end raises the keyboard and walks the shell's cursor there, as a
+/// tap in a text field places its caret.
+@MainActor
+@Test func phoneTapOnTheCommandLineWalksTheShellsCursor() throws {
+    let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
+    let window = try #require(mountTestView(view) as? UIWindow)
+    defer { withExtendedLifetime(window) {} }
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+    view.layoutIfNeeded()
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write("$ \u{1B}]133;B\u{7}echo hi".utf8)
+    view.display(terminal)
+    var sent = ""
+    view.onInput = { sent += String(decoding: terminal.encode($0), as: UTF8.self) }
+    let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
+    let cell = view.cellRect(row: 0, column: 3)
+    history.perform(#selector(PhoneHistoryScrollView.tapped(_:)), with: PointTap(CGPoint(x: cell.midX, y: cell.midY)))
+    #expect(view.hasInputFocus && sent == String(repeating: "\u{1B}[D", count: 6))
+}
+
 /// A tapped link that could launch an app shows an alert first and stays pressed under it. A link's menu lifts it alone.
 @MainActor
 @Test func phoneLinksExplainThemselvesInMenus() throws {

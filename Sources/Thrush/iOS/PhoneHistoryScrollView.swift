@@ -437,12 +437,16 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         }
         // A link is the reader's unless the program tracks taps, and it leaves the keyboard and selection as they are.
         if !metalView.viewport.reportsPointer, let hit = metalView.link(at: point) { return activate(hit) }
-        if gesture.modifierFlags.intersection([.shift, .alternate, .command, .control]).isEmpty,
-           metalView.tapDisplacedGrid() { return }
+        let plain = gesture.modifierFlags.intersection([.shift, .alternate, .command, .control]).isEmpty
+        if plain, metalView.tapDisplacedGrid() { return }
         guard metalView.cell(at: point) != nil else { return }
         selectionControls.dismissMenu()
         metalView.selection = nil
+        // A tap on the command line walks the shell's cursor there. The keyboard it raises moves the rows, so the walk
+        // is found under the finger first.
+        let arrows = plain ? metalView.viewport.arrows(to: pixel) : nil
         _ = metalView.focusInput()
+        if let arrows { metalView.press(arrows.key, arrows.count) }
         guard metalView.viewport.reportsPointer else { return }
         metalView.pointer { $0.press(.left, clicks: 1, modifiers: [], linkModifier: false, at: pixel) }
         metalView.pointer { $0.release(.left, modifiers: [], linkModifier: false, at: pixel) }

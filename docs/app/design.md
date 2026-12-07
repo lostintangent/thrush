@@ -293,6 +293,8 @@ Beside a failed command, the first row's part stays red while the rest of the ba
 
 A command that's still running has no bar to click, and one that printed nothing selects nothing. When ⌘↓ lands on the running command, its bar runs through the cursor's row. A full-screen program has no prompts, so the keys and the padding do nothing there, and the same goes for a shell that sends no marks.
 
+**Moving the cursor.** A plain click, or a tap on the iPhone, in the line you're typing at a zsh prompt moves the cursor there. The shell marks where its prompt ends, and the click sends the left or right arrows that walk the cursor to the character under it, one press for each character, as the program's cursor keys mode says. A click on the right half of a wide character lands on it, and a click past the end of what's typed lands at the end. It works across a line that wraps, and the same in the browser. A press that drags selects as it always does, and a click with a modifier, in a program that reports the mouse or in a terminal another client has taken back does what it does anywhere else. bash and fish don't mark where their prompts end, so a click at their prompts doesn't move the cursor.
+
 ## Notifications
 
 A terminal asks for attention three ways: its program rings the bell, its program posts a notification with OSC 9 or OSC 777, or a command that ran for 10 s or more ends. A command that fails sooner asks more quietly, with its tab's mark alone. What the app does depends only on whether the split is in front of you, which means its tab is selected, no zoomed split covers it, its window is key and Thrush is the active app.
