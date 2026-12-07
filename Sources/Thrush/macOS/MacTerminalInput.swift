@@ -18,9 +18,12 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// it. A scroll view lays out macOS's scroll edge effects as it joins a window, which a new terminal's first
     /// frame then doesn't wait for.
     private var history: MacHistoryScrollView?
-    /// Whether the history scroll view's layout waits for the terminal to show, as a hidden tab's does.
+    /// Whether the history scroll view waits out of the window for the terminal to show, as a hidden tab's does.
+    /// AppKit lays out every scroll view in a window as the window resizes, and each one's scroll edge effect in a pass
+    /// of its own, even a hidden one whose size holds. So without the wait a resize's work grows with the window's
+    /// hidden tabs.
     var holdsHistoryLayout = false {
-        didSet { history?.holdsLayout = holdsHistoryLayout }
+        didSet { if let history { place(history) } }
     }
     /// Latest and find's bar, each built the first time it shows, so a new terminal costs neither.
     private var latest: MacLatestControl?
@@ -1036,7 +1039,6 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// Adds the history scroll view beneath the terminal's other controls and brings it to the position.
     @discardableResult private func addHistory() -> MacHistoryScrollView {
         let history = MacHistoryScrollView()
-        history.holdsLayout = holdsHistoryLayout
         history.frame = bounds
         history.autoresizingMask = [.width, .height]
         history.contentView.postsBoundsChangedNotifications = true
@@ -1046,10 +1048,21 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
                                                name: NSScrollView.willStartLiveScrollNotification, object: history)
         NotificationCenter.default.addObserver(self, selector: #selector(liveScrollEnded),
                                                name: NSScrollView.didEndLiveScrollNotification, object: history)
-        addSubview(history, positioned: .below, relativeTo: nil)
+        place(history)
         self.history = history
         syncHistory()
         return history
+    }
+
+    /// Puts the history scroll view beneath the terminal's other controls at the terminal's size, or takes it out of
+    /// the window while the terminal holds it. Its position stays with its clip view.
+    private func place(_ history: MacHistoryScrollView) {
+        if holdsHistoryLayout {
+            history.removeFromSuperview()
+        } else if history.superview == nil {
+            history.frame = bounds
+            addSubview(history, positioned: .below, relativeTo: nil)
+        }
     }
 
     private func addLatest() -> MacLatestControl {
@@ -1277,17 +1290,6 @@ private final class MacHistoryScrollView: NSScrollView {
         documentView = ExtentView()
     }
     required init?(coder: NSCoder) { nil }
-    /// Whether the scroll view's layout waits for its terminal to show. AppKit asks every scroll view in a window to
-    /// lay out as the window resizes, even one whose size holds, so without the wait a resize's work grows with the
-    /// window's hidden tabs. The view lays out once as the wait ends.
-    var holdsLayout = false {
-        didSet { if !holdsLayout, heldLayout { heldLayout = false; needsLayout = true } }
-    }
-    private var heldLayout = false
-    override var needsLayout: Bool {
-        get { super.needsLayout }
-        set { if newValue, holdsLayout { heldLayout = true } else { super.needsLayout = newValue } }
-    }
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point), let scroller = verticalScroller,
               hit === scroller || hit.isDescendant(of: scroller) else { return nil }
