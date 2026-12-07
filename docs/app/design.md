@@ -4,7 +4,7 @@
 
 ![A terminal tab in Dark and Light. One strip of glass holds the window buttons, four tabs and New Tab over a canvas that takes a soft wash of color from the desktop behind it.](window.png)
 
-Every image here is a capture of a native prototype on macOS 27.2, drawing the system's own materials, glass and window, with a mock grid in the library's metrics. The desktop behind each window is a stand-in wallpaper. The same prototype plays every motion below, and its numbers were settled by stepping recordings of it frame by frame.
+Every image here is a capture of a native prototype on macOS 27.2, drawing the system's own materials, glass and window, with a mock grid in the library's metrics. The desktop behind each window is a stand-in wallpaper. The same prototype plays every motion below, and its numbers were settled by stepping recordings of it frame by frame. [A moving split](#moving) is the exception. The prototype draws its boards offscreen, where the system gives it no material and no glass, so both are imitated there with a blur of what's beneath, a rim and a shadow, and its timings haven't been stepped in a recording.
 
 Four rules shape the rest.
 
@@ -194,6 +194,8 @@ A split is never narrower than 20 columns or shorter than 4 rows, counted below 
 
 A split moves by its handle and a tab by itself, and they move the same way. What's in hand is always the chip: the tab it would be in a strip, lifted onto its own glass as a dragged tab is. What shows beside the chip says what a drop there will do. Until the drop nothing else changes, so a hover moves no canvas and no shell hears a new size.
 
+![A tab of three splits in Dark and Light with the dev server's split in hand over Vim's trailing edge. A slab of glass in the tab's blue covers the trailing half of Vim's canvas, inset from its edges, with the split's icon and title at its center. The chip sits under the pointer, and the server's split is still in its place without its handle.](moving.png)
+
 | Moment | What moves | Reduce Motion |
 | --- | --- | --- |
 | **Pick up** | A press on a handle focuses its split. After 4 pt of travel the handle grows into the chip, centered under the pointer. Lift. The split stays where it is, without its handle. A tab pulled out of its strip is the chip already. | The chip fades in |
@@ -207,7 +209,11 @@ A split moves by its handle and a tab by itself, and they move the same way. Wha
 | **Drop** off every window | The small window grows into a window where it was dropped, at the size the split had, 0.4 s with 0.10 bounce. Where a split left, its neighbors' dividers travel across the empty canvas. Settle. | The window fades in |
 | **Cancel** with Esc, or a drop where there's only the chip | The chip flies back and becomes the handle again. Settle. A tab flies back to its gap. Slide. | The chip fades out |
 
-**The slab** is the system's regular glass in the shape of the half it shows, below the strip and inset 6 pt, with a soft shadow. Its corners are 10 pt, the window's 16 pt less the inset, so a slab in a corner of the window follows it. The glass is washed with the split's tint as a selected tab is, and at its center are the split's icon at 20 pt and its title at 15 pt. A slab too narrow for its title shows the icon alone. With Reduce Transparency or Increase Contrast it's the theme's opaque backing with its outline, as the strip is.
+![Six moments of one move in Dark. The handle has grown into the chip under the pointer. A slab shows the trailing half of Vim's canvas. The slab has glided to the bottom half. A tenth of a second into the drop, the divider is partway across Vim, uncovering the server's text under a slab that's fading, and the build's divider is partway down the canvas the server left. The server sits between Vim and the build, which fills its column. Off the window, a small sheet of glass holds the chip at its top leading corner.](moving-steps.png)
+
+**The slab** is the system's regular glass in the shape of the half it shows, below the strip and inset 6 pt, with a soft shadow. Its corners are 10 pt, the window's 16 pt less the inset, so a slab in a corner of the window follows it. The glass is washed with the split's tint as a selected tab is, and at its center are the split's icon at 20 pt and its title at 15 pt. A slab too narrow for its title shows the icon alone. The chip is glass above the slab, so the icon and title blur away where it covers them. With Reduce Transparency or Increase Contrast the slab is the theme's opaque backing with its outline, as the strip is, and keeps its tint.
+
+![The same hover in Dark and Light with Reduce Transparency. The slab and the chip are opaque with an outline, the slab keeps its blue, and nothing shows through either.](moving-reduce-transparency.png)
 
 An edge shows no slab when a drop there would leave the splits arranged as they are, or would leave any split narrower than 20 columns or shorter than 4 rows. A drop there cancels.
 
