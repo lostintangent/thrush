@@ -405,7 +405,7 @@ package struct SplitsView: View {
 
 /// What a canvas with nothing in it shows: the theme's background over the window's material, as an empty terminal
 /// draws it.
-private struct EmptyCanvas: View {
+struct EmptyCanvas: View {
     private var settings = TerminalSettings()
 
     var body: some View {

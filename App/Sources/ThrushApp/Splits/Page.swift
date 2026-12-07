@@ -140,6 +140,19 @@ import WebKit
         .milliseconds(min(250 << min(tries, 3), 2_000))
     }
 
+    /// Lets a page that sets its own background show it under the strip, as Safari does, and shows the canvas under a
+    /// page that sets none, where WebKit would show a gray, so the strip doesn't change color between it and a terminal.
+    private func matchUnderPage() {
+        Task { [view] in
+            let backgrounds = try? await view.callAsyncJavaScript("""
+                return [document.documentElement, document.body].filter(Boolean)
+                    .map(element => getComputedStyle(element).backgroundColor)
+                """, contentWorld: .defaultClient) as? [String]
+            let isBare = (backgrounds ?? []).allSatisfy { $0 == "rgba(0, 0, 0, 0)" || $0 == "transparent" }
+            view.underPageBackgroundColor = isBare ? .clear : nil
+        }
+    }
+
     /// Loads the first of the page's icons that decodes, then the site's `/favicon.ico`, beside the navigations, so
     /// a slow icon never holds them up. The icon only takes its place while the page is still on its site.
     private func loadIcon() {
@@ -177,6 +190,7 @@ extension Page: WKNavigationDelegate, WKUIDelegate {
     package func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         Workspace.shared.retitle(address, webView.title ?? "")
         loadIcon()
+        matchUnderPage()
     }
 
     package func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
@@ -212,7 +226,7 @@ struct PageView: View {
             .overlay {
                 if let problem = page.problem {
                     ZStack {
-                        WindowMaterial()
+                        EmptyCanvas()
                         switch problem {
                         case .waiting:
                             VStack(spacing: 12) {
@@ -221,12 +235,24 @@ struct PageView: View {
                                     .foregroundStyle(.secondary)
                             }
                         case .failed(let reason):
-                            VStack(spacing: 14) {
-                                Text(reason).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            // Nothing here is colored, since a page that didn't load isn't an alarm.
+                            VStack(spacing: 0) {
+                                Image(systemName: "exclamationmark.triangle")
+                                    .font(.system(size: 28))
+                                    .foregroundStyle(.secondary)
+                                Text("Can\u{2019}t open \(page.address.host(percentEncoded: false) ?? page.address.absoluteString)")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .padding(.top, 10)
+                                Text(reason)
+                                    .foregroundStyle(.secondary)
+                                    .frame(maxWidth: 360)
+                                    .padding(.top, 4)
                                 Button("Try Again") { page.load(page.address) }
-                                    .buttonStyle(.glassProminent)
+                                    .buttonStyle(.glass)
+                                    .padding(.top, 14)
                             }
-                            .padding(24)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 16)
                         }
                     }
                     .font(.system(size: 13))
