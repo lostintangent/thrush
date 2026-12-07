@@ -36,6 +36,10 @@ import WebKit
     }
 
     func load(_ url: URL) {
+        if !Self.isSameSite(url, address) {
+            iconLoad?.cancel()
+            icon = nil
+        }
         address = url
         problem = nil
         _ = web.load(url)
@@ -66,7 +70,7 @@ import WebKit
                         switch event {
                         case .committed:
                             if let url = web.url {
-                                if url.host() != address.host() { icon = nil }
+                                if !Self.isSameSite(url, address) { icon = nil }
                                 address = url
                             }
                             problem = nil
@@ -99,6 +103,11 @@ import WebKit
         return error.domain == NSURLErrorDomain && refused.contains(error.code) && Workspace.isLocal(address)
     }
 
+    /// Whether two addresses are on one site, which shares its icon. Two servers on this Mac differ by their ports.
+    static func isSameSite(_ one: URL, _ other: URL) -> Bool {
+        one.host() == other.host() && one.port == other.port
+    }
+
     /// How long waiting rests before its next try, from a quarter second, doubling up to two seconds.
     static func delay(afterTries tries: Int) -> Duration {
         .milliseconds(min(250 << min(tries, 3), 2_000))
@@ -108,7 +117,7 @@ import WebKit
     /// a slow icon never holds them up. The icon only takes its place while the page is still on its site.
     private func loadIcon() {
         iconLoad?.cancel()
-        let site = address.host()
+        let site = address
         iconLoad = Task { [weak self, web] in
             let links = try? await web.callJavaScript("""
                 return [...document.querySelectorAll('link[rel~="icon"]')].map(link => link.href)
@@ -119,7 +128,7 @@ import WebKit
             for url in urls where ["http", "https", "data"].contains(url.scheme?.lowercased()) {
                 let request = URLRequest(url: url, timeoutInterval: 10)
                 guard let (data, response) = try? await URLSession.shared.data(for: request) else { continue }
-                guard !Task.isCancelled, let self, self.address.host() == site else { return }
+                guard !Task.isCancelled, let self, Self.isSameSite(self.address, site) else { return }
                 if (response as? HTTPURLResponse)?.statusCode ?? 200 == 200, let image = NSImage(data: data) {
                     icon = image
                     return
