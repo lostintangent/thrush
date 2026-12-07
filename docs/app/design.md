@@ -281,6 +281,56 @@ The alert sound is `NSSound.beep()`, so it's the sound and volume the Mac is set
 
 The app asks to send notifications the first time it has one to send, never at launch. Without permission the marks, the badge and the alert sound still work.
 
+## Closing a running program
+
+A tab, split or window whose shells are all at their prompts closes at once. One that's running something else asks first, in the system's alert as a sheet on its window.
+
+| Part | Says |
+| --- | --- |
+| Title | What would close, as `Close "vim — thrush"?` for a tab or split, "Close this window?" or "Close 4 tabs?" |
+| Text | What would end, by name up to three: "vim is still running.", or "vim, npm and 2 other programs are still running." Then: "They keep running for 30 seconds, and ⇧⌘T brings them back until then." |
+| Buttons | Close, which Return presses, and Cancel, which Esc presses |
+| Checkbox | "Don't ask again", which Settings turns back on |
+
+Close is the default and isn't drawn as destructive, because for 30 s it can be undone. Quit never asks, since every shell outlives the app. Quit and End All Shells does, in an alert that counts the programs it would end, with End All drawn as destructive and Cancel as the default, because nothing brings those back.
+
+## The quick terminal
+
+The quick terminal is one shell that's a keystroke away from any app. It's a sheet of the same glass as a window, with no strip and no window buttons, that hangs under the menu bar of the screen you're typing on.
+
+| Part | Is |
+| --- | --- |
+| The sheet | 8 pt inside the screen's sides and 6 pt under the menu bar, with the window's 16 pt corners, its shadow and its canvas. It floats over every app and every full-screen space. |
+| Its height | 45% of the screen's at first. Its bottom edge drags to resize it, and it keeps the height per screen. |
+| The hotkey | ⌃\` until Settings records another. It works from any app. The app in front stays in front, and has the keyboard back when the sheet leaves. |
+| The menu bar item | Thrush's mark as a template image. A click does what the hotkey does, and a Control-click offers Settings and Quit. Settings can hide it. |
+| The shell | Starts in the home folder the first time and keeps running while the sheet is away, as any Thrush shell does. When it exits, the sheet leaves, and the next summon starts a new one. |
+
+| Moment | What moves | Reduce Motion |
+| --- | --- | --- |
+| **Summon** with the hotkey or the item | The sheet slides down from under the menu bar by its own height as it fades in. Settle. Its text is already there, and it takes the keyboard in the first frame, so typing never waits for the motion. | It fades in over 0.15 s |
+| **Dismiss** with the hotkey, the item, ⌘W or a click in another window | It slides back up and fades in 0.2 s, and the app that had the keyboard has it again | It fades out |
+
+## The command palette
+
+⇧⌘P opens a panel of regular glass over the window that runs every action, goes to any open tab and opens a recent folder.
+
+| Part | Size |
+| --- | --- |
+| The panel | 600 pt wide, or the window's width less 48 pt, centered, its top 96 pt below the window's. 14 pt corners and a soft shadow. |
+| The field | 48 pt tall, with `magnifyingglass` and 17 pt text. The placeholder reads "Actions, tabs and folders". |
+| A row | 32 pt tall, with a 16 pt icon, a 13 pt title and a trailing detail in the secondary label color: an action's shortcut, a tab's window when there are several, a folder's path |
+| The list | Up to 9 rows under a hairline, then it scrolls. Tabs, Actions and Folders each sit under a small header. |
+| The selected row | The system's selection, as a menu's is. It starts on the first row. |
+
+With nothing typed it lists the open tabs, most recent first, then the actions used last. Typing matches letters in order, and a match at the start of a word ranks above one inside it. ↑ and ↓ move the selection, Return acts and Esc, ⇧⌘P or a click outside closes. Return on a tab selects it, in any window. On a folder it opens a tab there, and with ⌥ a split. On an action it runs it on the focused split.
+
+The panel grows from 96% as it fades in over 0.12 s and fades out in 0.1 s, and only fades with Reduce Motion. The list changes at once as you type, with no motion. With Reduce Transparency or Increase Contrast the panel is the theme's opaque backing with its outline, as the strip is.
+
+## Settings
+
+Settings is the system's settings window with one pane, a grouped form. Its sections are Font, with the family and size, Keyboard, with Option as Meta and the quick terminal's hotkey, and General, with the menu bar item and asking before closing a running program. Every open terminal follows a change as it's made, so the terminals behind the window are the preview. It opens with nothing focused, so a stray key can't change the size of every terminal.
+
 ## What this needs from Thrush
 
 The app uses only Thrush's public API, so each of these is a library feature that every app gets. The first four are among [the spec's gaps](README.md#how-its-built).
@@ -298,4 +348,4 @@ The app uses only Thrush's public API, so each of these is a library feature tha
 | A command's start, and its end with its status, as each happens | The Failed and Finished marks, and a long command's notification |
 | The bell and a program's notifications, as each happens | The Bell mark and [notifications](#notifications) |
 
-Settings, the quick terminal, the command palette, the theme gallery and the sheet that asks before closing a running program aren't designed here yet.
+The theme gallery isn't designed here yet.
