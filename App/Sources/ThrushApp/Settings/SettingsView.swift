@@ -40,8 +40,8 @@ struct SettingsView: View {
                 }
             }
             Section {
-                Picker("Option as Meta", selection: settings.$optionAsMeta) {
-                    ForEach(OptionAsMeta.allCases, id: \.self) { Text($0.name).tag($0) }
+                Picker("Option as Meta", selection: settings.$metaChoice) {
+                    ForEach(TerminalSettings.metaChoices, id: \.name) { Text($0.title).tag($0.name) }
                 }
                 LabeledContent("Quick Terminal") { HotkeyRecorder(hotkey: $hotkey) }
             } header: {

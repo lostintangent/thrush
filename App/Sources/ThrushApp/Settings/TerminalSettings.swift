@@ -8,7 +8,8 @@ import Thrush
 struct TerminalSettings: DynamicProperty {
     @AppStorage("fontFamily") var fontFamily = ""
     @AppStorage("fontSize") var fontSize = 13.0
-    @AppStorage("optionAsMeta") var optionAsMeta = OptionAsMeta.off
+    /// The name of the choice of Option keys that are Meta.
+    @AppStorage("optionAsMeta") var metaChoice = "off"
     /// The path of the shell new terminals start, or empty for the login shell.
     @AppStorage("shell") var shell = ""
     @AppStorage("asksBeforeClosing") var asksBeforeClosing = true
@@ -28,6 +29,15 @@ struct TerminalSettings: DynamicProperty {
 
     /// The size a split shows, `offset` points from the chosen one.
     func size(offset: Double) -> Double { (size + offset).clamped(to: Self.sizes) }
+
+    /// The choices of Option keys that are Meta, each with the name the defaults hold and the one Settings shows.
+    static let metaChoices: [(keys: TerminalView.OptionKeys, name: String, title: String)] = [
+        ([], "off", "Off"), (.left, "left", "Left Option Key"), (.right, "right", "Right Option Key"),
+        (.both, "both", "Both Option Keys"),
+    ]
+
+    /// The Option keys that are Meta.
+    var optionAsMeta: TerminalView.OptionKeys { Self.metaChoices.first { $0.name == metaChoice }?.keys ?? [] }
 
     /// The offset that steps a split's size by `step` points from the size it shows.
     func offset(_ offset: Double, steppedBy step: Double) -> Double {
@@ -104,30 +114,7 @@ extension TerminalView {
         }
         self.init(client, isActive: isActive, theme: settings.theme(focused: isFocused), fontFamily: family,
                   fontSize: settings.size(offset: fontSizeOffset), confirmPaste: confirmPaste,
-                  optionAsMeta: settings.optionAsMeta.keys)
-    }
-}
-
-/// The Option keys that are Meta, which the Settings window and the defaults name.
-enum OptionAsMeta: String, CaseIterable {
-    case off, left, right, both
-
-    var name: String {
-        switch self {
-        case .off: "Off"
-        case .left: "Left Option Key"
-        case .right: "Right Option Key"
-        case .both: "Both Option Keys"
-        }
-    }
-
-    var keys: TerminalView.OptionKeys {
-        switch self {
-        case .off: []
-        case .left: .left
-        case .right: .right
-        case .both: .both
-        }
+                  optionAsMeta: settings.optionAsMeta)
     }
 }
 
