@@ -127,6 +127,9 @@ public struct Terminal: Sendable {
     package private(set) var workingDirectory = ""
     /// How far the program says a long task has come, which it reports with OSC 9;4.
     package private(set) var progress: TerminalProgress?
+    /// Whether the shell has started a command that hasn't ended, as it marks them with OSC 133. A reset keeps it,
+    /// since the command that reset is still running.
+    package private(set) var commandRunning = false
     /// Text the program copied with OSC 52 that the app hasn't put on the pasteboard yet. Each copy
     /// replaces the one before, so the app takes it after applying output, before a reader's copy can keep it alive.
     package var copiedText: String?
@@ -589,6 +592,7 @@ public struct Terminal: Sendable {
             }
         case .pasteboard:
             if let text = Self.pasteboardText(parser.payload.bytes) { copiedText = text }
+        case .commandMark: markCommand(parser.payload.bytes)
         default:
             if programColors.apply(function, payload: parser.payload.bytes, palette: palette,
                                    cursor: cursorColor, reply: &reply) {
@@ -654,6 +658,45 @@ public struct Terminal: Sendable {
         let row = screen.row
         index()
         if screen.row != row { screen.startLine(at: screen.row) }
+    }
+
+    /// OSC 133 marks the parts of a shell's commands, by a letter and then options after semicolons.
+    ///
+    /// - A starts a prompt. It first starts a fresh line, so output without a final newline keeps its row, and the
+    ///   prompt's row never continues the row above, as zsh's PROMPT_SP leaves it after such output. A prompt ends
+    ///   any command still running without a status, so a shell that skips D after an interrupt leaves none running.
+    /// - C starts a command, and marks its output's first row unless the output starts on the prompt's row.
+    /// - D ends the running command, and whether its exit status says it failed goes to the prompt of the nearest
+    ///   command at or above the cursor. With no command running, or no status, D does nothing.
+    ///
+    /// B, the end of the prompt, and other letters do nothing, as do the options other integrations add.
+    private mutating func markCommand(_ payload: [UInt8]) {
+        guard let letter = payload.first, payload.count == 1 || payload[1] == UInt8(ascii: ";") else { return }
+        switch letter {
+        case UInt8(ascii: "A"):
+            if screen.column != 0 {
+                screen.move(toColumn: 0)
+                index()
+            }
+            screen.startLine(at: screen.row)
+            screen.mark(history.count + screen.row, as: .prompt(failed: nil))
+            commandRunning = false
+        case UInt8(ascii: "C"):
+            let row = history.count + screen.row
+            if self.row(atAbsoluteIndex: row).mark?.isPrompt != true { screen.mark(row, as: .output) }
+            commandRunning = true
+        case UInt8(ascii: "D"):
+            guard commandRunning else { return }
+            commandRunning = false
+            // A command fails when it ends with a status other than 0, except 130, which ⌃C stops a command with.
+            let status = payload.dropFirst(2).prefix { $0 != UInt8(ascii: ";") }
+            if !status.isEmpty, let prompt = command(from: history.count + screen.row, older: true) {
+                let failed = !status.elementsEqual("0".utf8) && !status.elementsEqual("130".utf8)
+                screen.mark(prompt, as: .prompt(failed: failed))
+            }
+        default: return
+        }
+        generation &+= 1
     }
 
     // Backspace and tabs stay out of line, so the C0 switch stays small enough to inline into `write`,

@@ -145,7 +145,7 @@ The app picks the server's port and secret the first time it runs and keeps them
 | Fonts | A font family on `TerminalView`, with Powerline separators built in and Nerd Font icons drawn from Symbols Nerd Font Mono when the font lacks them. The library finds that font by name, and Thrush for Mac bundles it with its notices | Renderer |
 | Live resize | A divider or window drag reflows the grid on every frame with no stretched or blank frame, the program hears sizes at a pace it can follow, and the session reports the grid's size as it changes | Renderer and Connection |
 | History | A history limit an app sets, in place of the fixed 1,000 rows, inside the memory and resize budgets | Core and Perf |
-| Commands | OSC 133 command marks, kept on the row where each command's prompt and output start, which the viewport jumps between and selects output by | Core |
+| Commands | ThrushCore keeps OSC 133 command marks on the row where each command's prompt and output start, and its viewport jumps between commands and selects a command's output. `TerminalView` still needs ⌘↑ and ⌘↓, the click that selects and a failed command's mark | Conformance |
 | Notifications | OSC 9, OSC 777 and the bell, reported on `TerminalSession` | Core and Connection |
 | Background tabs | A hidden `TerminalView` keeps its session attached and its terminal current, drawing nothing until it shows, as the browser's does, and the session says when output arrives | Demo and Connection |
 | Keys | Option as Meta for either Option key or both, as `optionAsMeta` on the Mac's `TerminalView`, and dragging files to type their paths. iPhone hardware keyboards and the browser view keep Option for typing until someone needs Meta there | Demo |

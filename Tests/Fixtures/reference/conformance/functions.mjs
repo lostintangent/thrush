@@ -613,7 +613,7 @@ const strings = {
   'OSC 8': `${OSC}8;;https://example.com${BEL}link${OSC}8;;${BEL}`, 'OSC 8 with id': `${OSC}8;id=1;https://example.com${ST}link${OSC}8;;${ST}`,
   'OSC 9': `${OSC}9;notification${BEL}`, 'OSC 10 set': `${OSC}10;#123456${BEL}`, 'OSC 11 set': `${OSC}11;rgb:1/2/3${BEL}`,
   'OSC 12 set': `${OSC}12;red${BEL}`, 'OSC 52': `${OSC}52;c;aGVsbG8=${BEL}`, 'OSC 52 ?': `${OSC}52;c;?${BEL}`,
-  'OSC 104': `${OSC}104${BEL}`, 'OSC 133': `${OSC}133;A${BEL}`, 'OSC 633': `${OSC}633;A${BEL}`, 'OSC 777': `${OSC}777;notify;a;b${BEL}`,
+  'OSC 104': `${OSC}104${BEL}`, 'OSC 133': `${OSC}133;P${BEL}`, 'OSC 633': `${OSC}633;A${BEL}`, 'OSC 777': `${OSC}777;notify;a;b${BEL}`,
   'OSC 1337': `${OSC}1337;SetUserVar=a=Yg==${BEL}`, 'OSC invalid number': `${OSC}x;payload${BEL}`,
   'DCS tmux passthrough': `${DCS}tmux;${ESC}${ESC}[1m${ST}`, 'DCS sixel': `${DCS}q#0;2;0;0;0#0~~${ST}`,
   'APC': `${ESC}_Gf=24;AAAA${ST}`, 'PM': `${ESC}^private${ST}`, 'SOS': `${ESC}Xstring${ST}`,
@@ -739,5 +739,61 @@ for (const [name, functions] of [['system', ['3J', 'H', '2J']], ['Homebrew', ['H
     { checkpoint: 'populated history' },
     ...functions.flatMap(final => [ESC, '[', final, { checkpoint: `CSI ${final}` }]), 'new$ ');
 }
+
+// Command marks. A shell marks where each prompt starts with A, where its command's output starts with C, and the
+// command's end with D and its exit status. Each mark belongs to its row, so the cases after the marks' own
+// move, erase and reflow the rows they're on.
+const mark = code => `${OSC}133;${code}${BEL}`;
+const prompt = `${mark('A')}$ `;
+/** A command typed at a prompt and its output, as zsh and bash integrations mark them. */
+const command = (line, output, status) => `${prompt}${line}\r\n${mark('C')}${output}${mark(`D;${status}`)}`;
+// Rows 0 to 4 are `$ ls` (prompt 0), `a` (output), `b`, `$ false` (prompt 1) and `$ `, which started as false's
+// output row before the next prompt took it.
+const session = command('ls', 'a\r\nb\r\n', 0) + command('false', '', 1) + prompt;
+for (const [subject, variant, ...steps] of [
+  ['OSC 133 A', 'at a line start', prompt],
+  ['OSC 133 A', 'after output without a newline', `out${prompt}`],
+  ['OSC 133 A', 'at a pending wrap', `${'x'.repeat(12)}${prompt}`],
+  ['OSC 133 A', 'with options', `${mark('A;aid=7;cl=m')}$ `],
+  ['OSC 133 A', 'while a command runs', `${prompt}sleep\r\n${mark('C')}zz\r\n${prompt}`, { checkpoint: 'subject' }, mark('D;1')],
+  ['OSC 133 A', 'with a parameter', `${OSC}133A${BEL}${OSC}133${BEL}$ `],
+  ['OSC 133 N and P', 'after output without a newline', `out${mark('N')}${mark('P;k=i')}$ `],
+  ['OSC 133 B', '', `${prompt}${mark('B')}ls`],
+  ['OSC 133 C', 'on the row after the prompt', `${prompt}ls\r\n${mark('C')}a`],
+  ['OSC 133 C', "on the prompt's row", `${prompt}${mark('C')}ls`],
+  ['OSC 133 C', 'with options', `${prompt}ls\r\n${mark('C;cmdline_url=ls')}a\r\n${prompt}ls\r\n${mark('C;')}b`],
+  ['OSC 133 C', 'without a prompt', `${mark('C')}a`],
+  ['OSC 133 D', 'with a status', command('false', '', 1)],
+  ['OSC 133 D', 'with options', command('false', '', '2;aid=7')],
+  ['OSC 133 D', 'without a status', `${prompt}ls\r\n${mark('C')}a\r\n${mark('D')}`],
+  ['OSC 133 D', 'with an empty status', command('ls', 'a\r\n', '')],
+  ['OSC 133 D', 'with a status over 255', command('a', '', 300) + command('b', '', '9'.repeat(30))],
+  ["OSC 133 D", "with a status that isn't a number", command('a', '', -1) + command('b', '', 'x')],
+  ['OSC 133 D', 'after ⌃C', command('sleep 9', '^C\r\n', 130)],
+  ['OSC 133 D', 'without a command', `${prompt}${mark('D;1')}`],
+  ['OSC 133 D', 'twice', `${command('false', '', 1)}${mark('D;2')}`],
+  ['OSC 133 D', 'on the next command after none ended', `${prompt}a\r\n${prompt}b\r\n${mark('C')}${mark('D;3')}`],
+  ['OSC 133 D', 'after its prompt scrolled into history', command('seq 5', '1\r\n2\r\n3\r\n4\r\n5\r\n', 0)],
+  ['OSC 133 D', 'after its prompt was erased', `${prompt}\r\n1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n${prompt}clear\r\n${mark('C')}${CSI}H${CSI}2J${mark('D;0')}`],
+  ['OSC 133 D', 'after its prompt left a full history', `${prompt}seq\r\n${mark('C')}${Array.from({ length: 1010 }, (_, n) => n).join('\r\n')}\r\n${mark('D;0')}${prompt}`],
+  ['ED 0', 'over command marks', session, `${CSI}2;2H${CSI}J`],
+  ['ED 1', 'over command marks', session, `${CSI}4;3H${CSI}1J`],
+  ['ED 2', 'over command marks', session, `${CSI}2J`],
+  ['DECSED 2', 'over command marks', session, `${CSI}?2J`],
+  ['ED 3', 'over command marks', `1\r\n2\r\n3\r\n${session}`, { checkpoint: 'marked' }, `${CSI}3J`],
+  ['EL 2', 'over command marks', session, `${CSI}4;1H${CSI}2K`],
+  ['IL', 'over command marks', session, `${CSI}2;1H${CSI}2L`],
+  ['DL', 'over command marks', session, `${CSI}2;1H${CSI}2M`],
+  ['SU', 'over command marks', session, `${CSI}2S`],
+  ['SD', 'over command marks', session, `${CSI}2T`],
+  ['LF', 'in a scroll region over command marks', session, `${CSI}2;5r${CSI}5;1H\n\n`],
+  ['LF', 'in a scroll region at the top over command marks', session, `${CSI}1;4r${CSI}4;1H\n\n`],
+  ['RIS', 'while a command runs', `${prompt}reset\r\n${mark('C')}${ESC}c`, { checkpoint: 'subject' }, mark('D;0'), prompt],
+  ['DECSTR', 'over command marks', session, `${CSI}!p`],
+  ['DECSET 1049', 'over command marks', session, `${CSI}?1049h${CSI}H${prompt}`, { checkpoint: 'alternate' }, `${CSI}?1049l`],
+  ['resize', 'over command marks', command('echo abcdefghij', 'abcdefghij\r\n', 0) + prompt,
+    { resize: [8, 6] }, { checkpoint: 'resize 1' }, { resize: [16, 6] }, { checkpoint: 'resize 2' },
+    { resize: [16, 2] }, { checkpoint: 'resize 3' }, { resize: [12, 6] }, { checkpoint: 'resize 4' }],
+]) addSized([12, 6], subject, variant, ...steps);
 
 export const functionCases = cases;

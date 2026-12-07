@@ -193,6 +193,8 @@ enum ControlFunction: Equatable {
         case restoreBackgroundColor = 111
         /// OSC 112 restores the cursor color.
         case restoreCursorColor = 112
+        /// OSC 133 marks where a shell's prompts and commands start and how each command ended.
+        case commandMark = 133
         /// OSC 777 runs one of urxvt's extensions. Only `notify`, which posts a notification with a title and body,
         /// does anything.
         case extensionCommand = 777

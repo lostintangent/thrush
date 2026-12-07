@@ -140,6 +140,8 @@ extension Terminal {
 
     package struct Row: Sendable {
         package internal(set) var isWrapped = false
+        /// Whether a prompt or a command's output starts on the row, as the shell marked it.
+        package internal(set) var mark: CommandMark?
         package internal(set) var generation: UInt64
         var columns: Int
         // The cells written so far, with room for every column so writing never reallocates. Only
@@ -170,6 +172,7 @@ extension Terminal {
             self.columns = columns
             self.generation = generation
             isWrapped = wrapped
+            mark = nil
             // A reader's copy that still shares the cells, styles or clusters keeps them. This row copies
             // the cells when it next writes, and its styles and clusters start over in new storage.
             length = 0

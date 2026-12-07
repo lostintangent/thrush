@@ -38,6 +38,7 @@ struct HeadlessReport: Encodable {
     let drags: [DragTiming]
     let accessibleText: AccessibleTextTiming
     let finds: [FindTiming]
+    let commands: CommandTiming
 
     init(environment: Environment) throws {
         self.environment = environment
@@ -69,6 +70,7 @@ struct HeadlessReport: Encodable {
         drags = try DragTiming.measure()
         accessibleText = try AccessibleTextTiming.measure()
         finds = try FindTiming.measure()
+        commands = try CommandTiming.measure()
     }
 
     func printTable() {
@@ -160,6 +162,13 @@ struct HeadlessReport: Encodable {
                   + (find.closed.map { String(format: "%16.3f %15.3f", Double($0.p50Nanoseconds) / 1e3,
                                               Double($0.p95Nanoseconds) / 1e3) } ?? ""))
         }
+        print("\nMarked session      Grid      Commands   Jumps   Jump p50 µs   Jump p95 µs   Selections"
+              + "   Select p50 µs   Select p95 µs")
+        print(columns("Commands", commands.grid)
+              + String(format: "%9d %7d %13.3f %13.3f %12d %15.3f %15.3f", commands.commands, commands.jumps,
+                       Double(commands.jump.p50Nanoseconds) / 1e3, Double(commands.jump.p95Nanoseconds) / 1e3,
+                       commands.selections, Double(commands.select.p50Nanoseconds) / 1e3,
+                       Double(commands.select.p95Nanoseconds) / 1e3))
     }
 
     private func columns(_ name: String, _ grid: BenchmarkGrid) -> String {

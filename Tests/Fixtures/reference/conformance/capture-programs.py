@@ -43,6 +43,15 @@ zstyle ':completion:*' list-colors ''
 precmd() { print -Pn '\e]2;%~\a\e]1;%1~\a' }
 preexec() { print -Pn '\e]2;'; print -rn -- "$1"; print -n '\a' }
 """
+# Shell integration that marks each command's prompt, output and exit status. Secondary and right prompts mark
+# themselves as other integrations do, with options Thrush ignores.
+ZSH_MARKS = r"""
+precmd() { local code=$?; print -n "\e]133;D;$code\a"; print -Pn '\e]2;%~\a\e]1;%1~\a' }
+preexec() { print -Pn '\e]2;'; print -rn -- "$1"; print -n '\a\e]133;C\a' }
+PROMPT=$'%{\e]133;A\a%}'$PROMPT$'%{\e]133;B\a%}'
+PROMPT2=$'%{\e]133;A;k=s\a%}'$PROMPT2$'%{\e]133;B\a%}'
+RPROMPT=$'%{\e]133;P;k=r\a%}'$RPROMPT
+"""
 VIMRC = """set nocompatible nomodeline noswapfile nobackup noundofile viminfo=
 set encoding=utf-8 belloff=all mouse= ttimeout ttimeoutlen=10 shortmess+=I
 syntax on
@@ -483,6 +492,41 @@ def bash(session):
     session.type("Exit", "exit\r")
 
 
+def marked(session):
+    """Runs commands at prompts that mark themselves, the way shell integrations do, through history, a resize and clear."""
+    shell(session)
+    run(session, "ls")
+    run(session, "false")
+    run(session, "seq 30")
+    session.checkpoint("Marked commands")
+    session.type("Start a loop", "for n in 1 2\r", until=b"> ")
+    session.type("Loop body", "do echo $n\r", until=b"> ")
+    run(session, "done", "Run the loop")
+    session.checkpoint("Continuation prompts")
+    session.type("Start a long command", "sleep 10\r")
+    session.type("Interrupt it", "\x03", until=PROMPT)
+    session.checkpoint("Interrupted command")
+    session.resize(60, 20)
+    session.resize(80, 24)
+    session.checkpoint("Resized")
+    run(session, "clear")
+    run(session, "echo after")
+    session.checkpoint("Cleared")
+
+
+def zsh_commands(session):
+    marked(session)
+    # Last, since PROMPT_SP draws the next prompt on a row that continues the output's.
+    run(session, "printf hi")
+    session.checkpoint("Output without a newline")
+    session.type("Exit", "exit\r")
+
+
+def bash_commands(session):
+    marked(session)
+    session.type("Exit", "exit\r")
+
+
 def pager(session):
     shell(session)
     session.type("Open less", "less -R story.txt\r", until=b"story.txt")
@@ -828,6 +872,9 @@ SCENARIOS = {
     "zsh-clear": (["/bin/zsh", "-f", "-i"], zsh_clear,
                   "/bin/zsh --version; /usr/bin/infocmp -V; infocmp-alt -V"),
     "bash": (["/opt/homebrew/bin/bash", "--noprofile", "--norc", "-i"], bash, "/opt/homebrew/bin/bash --version"),
+    "zsh-commands": (["/bin/zsh", "-i"], zsh_commands, "zsh --version"),
+    "bash-commands": (["/opt/homebrew/bin/bash", "--noprofile", "--norc", "-i"], bash_commands,
+                     "/opt/homebrew/bin/bash --version"),
     "pager": (["/bin/zsh", "-i"], pager, "less --version"),
     "git": (["/bin/zsh", "-i"], git, "git --version"),
     "editors": (["/bin/zsh", "-i"], editor, "vim --version"),
@@ -876,8 +923,14 @@ def setup(name, home, environ):
                 raise FileNotFoundError(f"Recapturing zsh-clear requires Homebrew ncurses at {binary}")
             (commands / (tool + "-alt")).symlink_to(binary)
         environ.update(PS1="thrush$ ", PROMPT="thrush$ ", RPS1="")
-    if name == "bash":
+    if name in ("bash", "bash-commands"):
         environ.update(PS1=r"\[\e[1;32m\]\W\[\e[0m\] ❯ ", INPUTRC="/dev/null", HISTFILE="/dev/null")
+    if name == "zsh-commands":
+        with open(home / ".zshrc", "a") as zshrc: zshrc.write(ZSH_MARKS)
+    if name == "bash-commands":
+        environ.update(PS1=r"\[\e]133;A\a\]" + environ["PS1"] + r"\[\e]133;B\a\]",
+                       PS2=r"\[\e]133;A;k=s\a\]> \[\e]133;B\a\]", PS0=r"\e]133;C\a",
+                       PROMPT_COMMAND=r'printf "\e]133;D;%s\a" $?')
     if name == "decorations":
         (commands / "rg").symlink_to(executable("rg"))
         (home / ".ripgrep-host").write_text("#!/bin/sh\necho thrush\n")

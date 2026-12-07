@@ -25,8 +25,13 @@ struct ReplayTiming: Encodable {
             }
             return try measure(terminal, screen: "links")
         }
+        var session = Terminal(size: BenchmarkGrid.desktop.size)
+        guard session.write(CommandTiming.markedSession()).isEmpty, session.history.count == 1_000 else {
+            throw BenchmarkError("The marked session at \(BenchmarkGrid.desktop) must fill 1000 history rows without a reply.")
+        }
+        let marked = try measure(session, screen: "marked session")
         let log = try measure(finalScreen(of: Recording.load(named: "shell-log")), screen: "shell-log")
-        return links + [log]
+        return links + [marked, log]
     }
 
     private static func measure(_ terminal: Terminal, screen: String) throws -> ReplayTiming {

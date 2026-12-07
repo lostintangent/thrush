@@ -14,6 +14,8 @@ extension Terminal {
         writer.output += "\u{1b}]9;4;" + String(progress?.state.number ?? 0) + ";" + String(progress?.percent ?? 0)
         writer.output += "\u{7}"
         writer.output += "\u{1b}]104\u{7}\u{1b}]110\u{7}\u{1b}]111\u{7}\u{1b}]112\u{7}"
+        // A command can run on with its marks gone, so the client starts it, then erases the mark that starting left.
+        if commandRunning { writer.output += "\u{1b}]133;C\u{7}\u{1b}[2J" }
         if !programColors.isEmpty {
             var settings: [UInt8] = []
             for slot in (0...255).map(ColorSlot.indexed) + [.foreground, .background, .cursor] {
@@ -28,7 +30,7 @@ extension Terminal {
         let normal = screen.normal
         writer.push(normal.keyboard)
         if screen.isAlternate {
-            writer.draw(normal)
+            writer.draw(normal, commandRunning: commandRunning)
             writer.position(row: normal.row, column: normal.column, in: normal)
             writer.setStyle(.init())
             writer.output += "\u{1b}[?47h"
@@ -36,7 +38,7 @@ extension Terminal {
         } else {
             writer.saveInactiveAlternate(screen.inactive, size: size)
         }
-        writer.draw(screen.active)
+        writer.draw(screen.active, commandRunning: commandRunning)
         let buffer = screen.active
         // Origin mode homes the cursor, so it comes before the cursor is placed.
         if modes.origin { writer.setOrigin(top: buffer.scrollRegion.lowerBound) }
@@ -116,25 +118,27 @@ extension Terminal {
             for index in 0..<keyboard.count { output += csi + ">\(keyboard.entries[index].rawValue)u" }
         }
 
-        mutating func draw(_ buffer: Buffer) {
+        mutating func draw(_ buffer: Buffer, commandRunning: Bool) {
             // A replay describes this shell. The app may also show previous shells above it.
             let history = buffer.history
             let start = history.previousShellCount
             let count = history.currentShellCount
             let rows = buffer.visible
             let columns = buffer.size.columns
-            // Without history to scroll into place, the client's rows below the last with content and
+            func drawnRow(_ index: Int) -> Row { index < count ? history[start + index] : rows[index - count] }
+            // Without history to scroll into place, the client's rows below the last with content, a mark or
             // the saved cursor are already blank. Leaving them out keeps a shorter client from scrolling.
             var drawn = count + rows.count
             if count == 0 {
-                let last = rows.lastIndex { $0.isWrapped || $0.hasContent } ?? 0
+                let last = rows.lastIndex { $0.isWrapped || $0.hasContent || $0.mark != nil } ?? 0
                 drawn = max(last, min(buffer.saved.row, rows.count - 1)) + 1
             }
             setStyle(.init())
             output += csi + "H"
             var previous: Row?
+            var lastMarked: Int?
             for index in 0..<drawn {
-                let row = index < count ? history[start + index] : rows[index - count]
+                let row = drawnRow(index)
                 if index == 0 && row.isWrapped {
                     // The retained history can start in the middle of an evicted soft-wrapped line.
                     output += csi + "\(columns)Gxx" + csi + "H"
@@ -147,6 +151,14 @@ extension Terminal {
                     } else {
                         clearRendition()
                         output += "\r\n"
+                    }
+                }
+                if let mark = row.mark {
+                    self.mark(mark)
+                    // After the last mark, a command runs on the client as it does here.
+                    if commandRunning != (mark == .output) {
+                        lastMarked = lastMarked ?? (index..<drawn).last { drawnRow($0).mark != nil }
+                        if index == lastMarked { output += escape + (commandRunning ? "]133;C\u{7}" : "]133;D\u{7}") }
                     }
                 }
                 draw(row)
@@ -177,6 +189,17 @@ extension Terminal {
                     output += escape + "H"
                     if let blank { erase(blank, columns: columns) }
                 }
+            }
+        }
+
+        /// Marks the row the cursor starts as the shell did. A prompt's status comes from a command that starts and
+        /// ends on its row, with 1 for one that failed. A command runs on the client after an output mark, and not after a prompt.
+        private mutating func mark(_ mark: CommandMark) {
+            switch mark {
+            case .prompt(let failed):
+                output += escape + "]133;A\u{7}"
+                if let failed { output += escape + "]133;C\u{7}" + escape + (failed ? "]133;D;1\u{7}" : "]133;D;0\u{7}") }
+            case .output: output += escape + "]133;C\u{7}"
             }
         }
 

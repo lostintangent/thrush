@@ -50,6 +50,7 @@ extension Checkpoint {
             result += Self.differences(in: "normal", expected, normal ?? Screen(history: [], visible: []),
                                        checkpoint: reference.name)
         }
+        compare("commandRunning", "\(reference.commandRunning ?? false)", "\(commandRunning ?? false)")
         let expectedLinks = reference.links ?? [], actualLinks = links ?? []
         for index in 0..<max(expectedLinks.count, actualLinks.count) {
             func target(_ links: [String]) -> String { index < links.count ? links[index].debugDescription : "none" }
@@ -77,6 +78,10 @@ extension Checkpoint {
                 if line.wrapped != other.wrapped {
                     result.append(Difference(checkpoint: checkpoint, path: "\(path).\(part)[\(row)].wrapped",
                                              reference: "\(line.wrapped)", thrush: "\(other.wrapped)"))
+                }
+                if line.mark != other.mark {
+                    result.append(Difference(checkpoint: checkpoint, path: "\(path).\(part)[\(row)].mark",
+                                             reference: line.mark ?? "none", thrush: other.mark ?? "none"))
                 }
                 if let column = (0..<max(line.cells.count, other.cells.count)).first(where: { line[$0] != other[$0] }) {
                     result.append(Difference(checkpoint: checkpoint, path: "\(path).\(part)[\(row)][\(column)]",

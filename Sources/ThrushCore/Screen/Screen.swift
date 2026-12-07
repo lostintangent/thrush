@@ -61,11 +61,28 @@ extension Terminal {
         package var startIndex: Int { 0 }
         package var endIndex: Int { count }
         package subscript(index: Int) -> Row {
+            let (page, offset) = slot(of: index)
+            return page == openIndex ? open[offset] : pages[page][offset]
+        }
+
+        /// Sets a row's command mark, since a command's end marks its prompt, which can be here by then.
+        mutating func mark(_ index: Int, as mark: CommandMark, generation: UInt64) {
+            let (page, offset) = slot(of: index)
+            if page == openIndex {
+                open[offset].mark = mark
+                open[offset].generation = generation
+            } else {
+                pages[page][offset].mark = mark
+                pages[page][offset].generation = generation
+            }
+        }
+
+        @inline(__always)
+        private func slot(of index: Int) -> (page: Int, offset: Int) {
             precondition(indices.contains(index))
             var slot = head + index
             if slot >= count { slot -= count }
-            let page = slot >> Self.pageShift, offset = slot & (Self.pageSize - 1)
-            return page == openIndex ? open[offset] : pages[page][offset]
+            return (slot >> Self.pageShift, slot & (Self.pageSize - 1))
         }
 
         /// Moves the rows out, oldest first, and leaves history empty, so a resize rebuilds history from
@@ -634,6 +651,19 @@ extension Terminal {
         mutating func startLine(at row: Int) {
             revision &+= 1
             active.setWrapped(false, at: row, generation: revision)
+        }
+
+        /// Sets a row's command mark, counting rows from the oldest in history.
+        mutating func mark(_ row: Int, as mark: CommandMark) {
+            revision &+= 1
+            let history = active.history.count
+            if row < history {
+                active.history.mark(row, as: mark, generation: revision)
+            } else {
+                let index = active.index(of: row - history)
+                active.rows[index].mark = mark
+                active.rows[index].generation = revision
+            }
         }
 
         mutating func resize(to size: Size) {

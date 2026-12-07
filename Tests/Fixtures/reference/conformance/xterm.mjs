@@ -10,7 +10,55 @@ const mouseEncoding = { DEFAULT: 'default', SGR: 'sgr', SGR_PIXELS: 'sgrPixels' 
 export function create([columns, rows], palette, unicode) {
   const t = terminal(columns, rows, palette, unicode);
   t.options.logLevel = 'off'; // Malformed input is part of the corpus, and logging changes nothing else.
+  markCommands(t);
   return t;
+}
+
+// The reference parses OSC 133 and keeps nothing, so the harness keeps each command mark on the reference's own
+// line, which carries it wherever the reference moves that line. A line erased whole, or reused for a new one,
+// loses its mark. The rules are docs/emulator.md's, except that a prompt starts no fresh line here.
+const marks = new WeakMap();
+const running = new WeakMap();
+let reusedLinesLoseMarks = false;
+
+function markCommands(t) {
+  const core = t._core;
+  const line = row => core.buffer.lines.get(row);
+  const isPrompt = row => marks.get(line(row))?.startsWith('prompt');
+  if (!reusedLinesLoseMarks) {
+    const lines = Object.getPrototypeOf(core.buffer.lines), recycle = lines.recycle;
+    lines.recycle = function () { const reused = recycle.call(this); marks.delete(reused); return reused; };
+    reusedLinesLoseMarks = true;
+  }
+  t.parser.registerOscHandler(133, data => {
+    if (!data || (data.length > 1 && data[1] !== ';')) return true;
+    const letter = data[0], options = data.slice(2).split(';');
+    const cursor = core.buffer.ybase + core.buffer.y;
+    if (letter === 'A') {
+      marks.set(line(cursor), 'prompt');
+      running.set(t, false);
+    } else if (letter === 'C') {
+      if (!isPrompt(cursor)) marks.set(line(cursor), 'output');
+      running.set(t, true);
+    } else if (letter === 'D' && running.get(t)) {
+      running.set(t, false);
+      const status = options[0];
+      if (!status) return true;
+      let prompt = cursor;
+      while (prompt >= 0 && !isPrompt(prompt)) prompt--;
+      if (prompt >= 0) marks.set(line(prompt), status === '0' || status === '130' ? 'prompt succeeded' : 'prompt failed');
+    }
+    return true;
+  });
+  // Erasing in the display erases whole the rows past the cursor's, and declines so the reference's erase still runs.
+  for (const prefix of ['', '?']) {
+    t.parser.registerCsiHandler({ prefix, final: 'J' }, params => {
+      const { ybase, y } = core.buffer;
+      const [start, end] = { 0: [y + 1, t.rows], 1: [0, y], 2: [0, t.rows] }[params[0] ?? 0] ?? [0, 0];
+      for (let row = start; row < end; row++) marks.delete(line(ybase + row));
+      return false;
+    });
+  }
 }
 
 /** Every handler identity the reference registers, such as `csi ?h` or `osc 4`, for coverage. */
@@ -196,7 +244,8 @@ function line(bufferLine, columns, scratch, links) {
   }
   const blank = ([text, width, style]) => text === '' && width === 1 && style === '';
   while (cells.length && blank(cells.at(-1))) cells.pop();
-  return { wrapped: bufferLine.isWrapped, cells };
+  const mark = marks.get(bufferLine._line);
+  return { wrapped: bufferLine.isWrapped, ...(mark && { mark }), cells };
 }
 
 function screen(t, buffer, withHistory, links) {
@@ -236,5 +285,6 @@ export function state(t, name, scope, { replies = '', bells, notifications } = {
     active,
     ...(normal && { normal }),
     ...(links.targets.length && { links: links.targets }),
+    ...(running.get(t) && { commandRunning: true }),
   };
 }

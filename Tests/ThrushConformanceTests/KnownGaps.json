@@ -117,6 +117,13 @@
    "DECSET 9"
   ]
  },
+ "OSC 133 A": {
+  "reason": "A prompt that follows output without a final newline starts its own line in Thrush, so the prompt and its mark don't share the output's row. The reference keeps nothing for OSC 133, and the harness marks the row the cursor is on.",
+  "cases": [
+   "OSC 133 A · after output without a newline",
+   "OSC 133 A · at a pending wrap"
+  ]
+ },
  "OSC 8": {
   "reason": "No recorded program puts spaces around OSC 8's params, so Thrush reads them as sent, and a spaced id names no link.",
   "cases": [

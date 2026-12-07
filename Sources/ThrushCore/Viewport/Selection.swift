@@ -84,6 +84,17 @@ extension Terminal {
                          headColumn: max(0, textEnd(in: rows.upperBound) - 1))
     }
 
+    /// The output of the nearest command whose prompt is at or above `row`, once the next command's prompt has
+    /// started: from the row its output starts on to the end of its text before that prompt. Nil when there's no such
+    /// command or it printed nothing.
+    package func output(around row: Int) -> Selection? {
+        guard let prompt = command(from: row, older: true), let next = command(from: prompt + 1, older: false),
+              let start = (prompt + 1..<next).first(where: { self.row(atAbsoluteIndex: $0).mark == .output }),
+              let end = (start..<next).last(where: { self.row(atAbsoluteIndex: $0).trimmedLength > 0 })
+        else { return nil }
+        return Selection(anchorRow: start, anchorColumn: 0, headRow: end, headColumn: textEnd(in: end) - 1)
+    }
+
     /// The run of cells in the logical line through a cell that group with it: letters and digits, spaces, or one
     /// bracket or quote.
     package func word(row: Int, column: Int) -> Selection {

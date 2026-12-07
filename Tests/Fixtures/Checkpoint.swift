@@ -57,17 +57,20 @@ package struct Checkpoint: Codable, Equatable, Sendable {
         }
     }
 
-    /// A row without its trailing blank cells. `wrapped` means it continues the row above.
+    /// A row without its trailing blank cells. `wrapped` means it continues the row above. `mark` is the
+    /// command mark a shell left on it: `prompt`, `prompt` and the exit status of the command run from it, or `output`.
     package struct Line: Codable, Hashable, Sendable {
         package var wrapped: Bool
+        package var mark: String?
         package var cells: [Cell]
 
-        private enum CodingKeys: CodingKey { case wrapped, cells }
+        private enum CodingKeys: CodingKey { case wrapped, mark, cells }
 
         package subscript(column: Int) -> Cell { column < cells.count ? cells[column] : .blank }
 
-        package init(wrapped: Bool, cells: [Cell]) {
+        package init(wrapped: Bool, mark: String? = nil, cells: [Cell]) {
             self.wrapped = wrapped
+            self.mark = mark
             self.cells = cells
         }
 
@@ -84,6 +87,7 @@ package struct Checkpoint: Codable, Equatable, Sendable {
             }
             let container = try decoder.container(keyedBy: CodingKeys.self)
             wrapped = try container.decode(Bool.self, forKey: .wrapped)
+            mark = try container.decodeIfPresent(String.self, forKey: .mark)
             cells = try container.decode([Cell].self, forKey: .cells)
         }
     }
@@ -114,6 +118,8 @@ package struct Checkpoint: Codable, Equatable, Sendable {
     /// Each link's id and URI as `id;uri`, numbered from 1 in the order the screens above show them.
     /// Absent without links.
     package var links: [String]?
+    /// Whether a command the shell started with OSC 133 is still running. Absent when none is.
+    package var commandRunning: Bool?
     /// What the reference threw while processing the writes before this checkpoint. Thrush never sets it.
     package var error: String?
     /// The first cell since the previous checkpoint that Thrush's renderer would draw as another cell,
@@ -173,6 +179,7 @@ extension Checkpoint {
         replies = sent.map { String(String.UnicodeScalarView($0.replies.map(Unicode.Scalar.init))) }
         bells = sent.flatMap { $0.bells > 0 ? $0.bells : nil }
         notifications = sent.flatMap { $0.notifications.isEmpty ? nil : $0.notifications.map { [$0.title, $0.body] } }
+        commandRunning = terminal.commandRunning ? true : nil
     }
 
     /// Names styles as checkpoints write them. Links are numbered in the order they first appear, so
@@ -215,6 +222,12 @@ extension Checkpoint.Screen {
 extension Checkpoint.Line {
     init(_ row: Terminal.Row, in terminal: Terminal, styles: inout Checkpoint.Styles) {
         wrapped = row.isWrapped
+        mark = switch row.mark {
+        case nil: nil
+        case .prompt(nil): "prompt"
+        case .prompt(let failed?): failed ? "prompt failed" : "prompt succeeded"
+        case .output: "output"
+        }
         cells = (0..<terminal.size.columns).map { column in
             let cell = row[column]
             return Checkpoint.Cell(text: cell.text, width: cell.width, style: styles.name(of: cell.style, in: terminal))
@@ -266,18 +279,31 @@ package final class LinePool: Sendable {
     let lines: [Checkpoint.Line]
 
     /// Reads the file's pools. A cell is `[text, width, style]`, and a line is its wrap flag, 0 or 1,
-    /// followed by its cells' indexes.
+    /// followed by its cells' indexes and then its mark, if it has one.
     package init(decoding data: Data) throws {
+        enum Field: Decodable {
+            case index(Int), mark(String)
+
+            init(from decoder: any Decoder) throws {
+                let container = try decoder.singleValueContainer()
+                self = if let index = try? container.decode(Int.self) { .index(index) } else { .mark(try container.decode(String.self)) }
+            }
+        }
         struct Pools: Decodable {
             var cells: [Checkpoint.Cell]
-            var lines: [[Int]]
+            var lines: [[Field]]
         }
         let pools = try JSONDecoder().decode(Pools.self, from: data)
         lines = try pools.lines.map { line in
-            guard let wrapped = line.first, line.dropFirst().allSatisfy(pools.cells.indices.contains) else {
+            var mark: String?
+            var fields = line[...]
+            if case .mark(let last) = fields.last { (mark, fields) = (last, fields.dropLast()) }
+            let indexes = fields.compactMap { if case .index(let index) = $0 { index } else { nil } }
+            guard indexes.count == fields.count, let wrapped = indexes.first,
+                  indexes.dropFirst().allSatisfy(pools.cells.indices.contains) else {
                 throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Invalid pooled line \(line)"))
             }
-            return Checkpoint.Line(wrapped: wrapped == 1, cells: line.dropFirst().map { pools.cells[$0] })
+            return Checkpoint.Line(wrapped: wrapped == 1, mark: mark, cells: indexes.dropFirst().map { pools.cells[$0] })
         }
     }
 

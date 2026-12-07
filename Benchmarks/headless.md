@@ -86,9 +86,10 @@ The table and generated JSON give p50 and p95 over 25 passes after one warmup. T
 
 ## Replaying a screen
 
-A reader who attaches, reconnects or falls behind gets a replay, the bytes that redraw the terminal as it stands. The runner replays two kinds of screen with history.
+A reader who attaches, reconnects or falls behind gets a replay, the bytes that redraw the terminal as it stands. The runner replays three kinds of screen with history.
 
 - **links** prints 1,100 lines of `ls --hyperlink` listings and compiler diagnostics at 80 × 24 and 40 × 32, leaving 1,000 rows of history. Every file name and diagnostic links to its file without an id, so the replay writes an id for each one. Each diagnostic's link runs past the 80th column, so it wraps.
+- **marked session** runs 300 `swift test` commands at 80 × 24 from a shell whose integration marks where each command's prompt and output start and its exit status, leaving 1,000 rows of history. Each command prints one to eleven lines, and every seventh fails, so the replay sets a mark again before about two rows in seven.
 - **shell-log** plays the compiler-output recording to its end and holds it to the reference's last checkpoint. Its final screen keeps 487 rows of history.
 
 Before any timing, a fresh terminal resumes from each replay and must match the live one, history included. The table and generated JSON give the replay's bytes, p50 and p95 over 25 passes, and the fewest instructions one pass retired. These ran on the Mac above with a one-minute load near 590, so the times are rough, and the instructions aren't.
@@ -97,6 +98,7 @@ Before any timing, a fresh terminal resumes from each replay and must match the 
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | links | 80 × 24 | 1,000 | 401,219 | 2.767 | 2.948 | 51,221,821 |
 | links | 40 × 32 | 1,000 | 209,236 | 1.455 | 1.500 | 27,612,020 |
+| marked session | 80 × 24 | 1,000 | 57,758 | 1.292 | 1.360 | 25,115,140 |
 | shell-log | 80 × 24 | 487 | 28,537 | 1.053 | 1.063 | 15,634,302 |
 
 ## Drawing a screen
@@ -141,6 +143,14 @@ Instructions are what a keystroke, or a frame with find open, retired on average
 | Typing | 200 × 60 | 2,114 | 918.500 | 1,003.458 | 12,811,308 | | |
 | Output streams | 200 × 60 | 2,114 | 93.709 | 101.708 | 1,192,464 | 47.958 | 50.750 |
 
+## Jumping between commands
+
+The viewport jumps between a shell's commands and selects one command's output by the command marks. The runner runs the marked session above at 200 × 60, leaving 1,000 rows of history, and reads it through a viewport at 2× scale. It jumps from the latest command to the oldest and back to the latest, and at each stop on the way back selects the output of the command whose prompt is at the top. Each jump and each selection draws the frame. Each pass must stop at every command above the screen on the way up and on the way down, and select output at each. The table gives p50 and p95 for one jump and for one selection over 25 passes after three warmups. These ran on the Mac above with a one-minute load near 680, so the times are rough.
+
+| Session | Grid | Commands | Jumps | Jump p50 (µs) | Jump p95 (µs) | Selections | Select p50 (µs) | Select p95 (µs) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Marked session | 200 × 60 | 151 | 284 | 56.667 | 71.250 | 143 | 41.375 | 64.667 |
+
 ## Reading the screen
 
 A screen reader moves through the rows on the canvas as one text, and the viewport lays it out, with where each cell's text lies in it, when VoiceOver asks after a change. The runner reads the 200 × 60 build log above, whose 30 lines each wrap once, so it reads as 30 lines. The text must match a copy of the whole screen, which joins each wrap the same way. The table gives p50 and p95 over 50 passes after three warmups, and the fewest instructions one pass retired. These ran on the Mac above with a one-minute load near 900, so the times are rough, and the instructions aren't.
@@ -167,7 +177,7 @@ A build or an agent rings the bell and posts notifications as its output streams
 
 ## Run the benchmark
 
-From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection didn't change, or find misses a match a copy holds or its matches after output differ from a new viewport's, or the log's accessible text doesn't read as a copy of it does, or the OSC 52 copy doesn't reach the app whole, or a bell or notification in the build log doesn't reach it in order.
+From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection didn't change, or find misses a match a copy holds or its matches after output differ from a new viewport's, or a jump between prompts misses a prompt or a stop selects no output, or the log's accessible text doesn't read as a copy of it does, or the OSC 52 copy doesn't reach the app whole, or a bell or notification in the build log doesn't reach it in order.
 
 To record a result, build the Release executable once and collect five consecutive runs.
 

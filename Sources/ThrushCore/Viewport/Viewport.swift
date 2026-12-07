@@ -348,6 +348,21 @@ package struct Viewport {
         holdRowsAround()
     }
 
+    /// Ends any scroll and puts the prompt of the nearest command above the canvas's top, or below it unless `older`,
+    /// at the top, as far as the content goes. Returns whether the view moved.
+    @discardableResult
+    package mutating func showCommand(older: Bool) -> Bool {
+        guard let terminal = box?.terminal, !terminal.isAlternate else { return false }
+        let row = older ? (position + rowHeight - 1) / rowHeight - 1 : position / rowHeight + 1
+        guard let command = terminal.command(from: row, older: older) else { return false }
+        (isScrolling, passes) = (false, false)
+        let target = resting(at: command * rowHeight)
+        guard target != position else { return false }
+        position = target
+        holdRowsAround()
+        return true
+    }
+
     /// The last row that shows whole above the inset, where find starts with nothing current.
     var lastShownRow: Int { lineAtTop.row + rows(fitting: height - inset) - 1 }
 

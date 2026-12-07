@@ -187,6 +187,18 @@ func aCommandZshWrapsAtTheMarginReflowsAsOneLine(erase: String) {
     #expect(terminal.snapshot().rows.map(\.text) == ["% echo abcdefghijklmnopqrstuvwxyz", "", ""])
 }
 
+// After output with no final newline, zsh's PROMPT_SP prints its `%` and pads past the margin, so the prompt that
+// follows starts on a row that continues the output's. The prompt's mark ends that join.
+@Test func aPromptAfterOutputWithNoFinalNewlineKeepsItsOwnLine() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 3))
+    let promptSP = csi + "1m" + csi + "7m%" + csi + "27m" + csi + "0m" + String(repeating: " ", count: 19) + "\r \r"
+    _ = terminal.write(("{\"ok\":true}" + promptSP + "\u{1b}]133;A\u{7}% ").utf8)
+    #expect(terminal.snapshot().rows.map(\.isWrapped) == [false, false, false])
+    terminal.resize(to: .init(columns: 40, rows: 3))
+    let rows = terminal.snapshot().rows.map(\.text)
+    #expect(rows == ["{\"ok\":true}%" + String(repeating: " ", count: 8), "%" + String(repeating: " ", count: 10), ""])
+}
+
 @Test(arguments: ["K", "2K"])
 func erasingARowToItsEndEndsItsJoinWithTheRowBelow(erase: String) {
     var wrapped = Terminal(size: .init(columns: 5, rows: 3))

@@ -1205,3 +1205,45 @@ private extension Viewport {
     viewport.display(terminal.snapshot())
     #expect(viewport.lift == 0)
 }
+
+// MARK: Commands
+
+@Test func commandsAreStopsAndEachFinishedCommandsOutputSelectsWhole() {
+    // A shell marking its commands as zsh's and bash's integrations do, where `printf hi` leaves the cursor after
+    // its output, so the next prompt starts a fresh line.
+    let a = "\u{1b}]133;A\u{7}", c = "\u{1b}]133;C\u{7}"
+    func d(_ status: Int) -> String { "\u{1b}]133;D;\(status)\u{7}" }
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write(("\(a)$ ls\r\n\(c)one\r\ntwo\r\n\(d(0))\(a)$ false\r\n\(c)\(d(1))\(a)$ printf hi\r\n\(c)hi\(d(0))"
+        + "\(a)$ seq 6\r\n\(c)1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n\(d(0))\(a)$ ").utf8)
+    var viewport = mac(terminal)
+    #expect(viewport.canvasLines == ["4", "5", "6", "$ "])
+
+    var stops: [String] = []
+    while viewport.showCommand(older: true) { stops.append(viewport.canvasLines[0]) }
+    #expect(stops == ["$ seq 6", "$ printf hi", "$ false", "$ ls"])
+    stops = []
+    while viewport.showCommand(older: false) { stops.append(viewport.canvasLines[0]) }
+    // The last command is on the screen, which rests at the latest.
+    #expect(stops == ["$ false", "$ printf hi", "$ seq 6", "4"] && viewport.isAtLatest)
+
+    var selected = viewport.selectOutput(at: at(1, 0))
+    #expect(selected && selectedText(viewport) == "1\n2\n3\n4\n5\n6")
+    // The last command hasn't finished.
+    selected = viewport.selectOutput(at: at(3, 0))
+    #expect(!selected && selectedText(viewport) == "1\n2\n3\n4\n5\n6")
+    viewport.showCommand(older: true)
+    viewport.showCommand(older: true)
+    #expect(viewport.canvasLines == ["$ printf hi", "hi", "$ seq 6", "1"])
+    selected = viewport.selectOutput(at: at(1, 5))
+    #expect(selected && selectedText(viewport) == "hi")
+    // `false` printed nothing.
+    viewport.showCommand(older: true)
+    selected = viewport.selectOutput(at: at(0, 0))
+    #expect(!selected)
+    viewport.showCommand(older: true)
+    selected = viewport.selectOutput(at: at(2, 19))
+    #expect(selected && selectedText(viewport) == "one\ntwo")
+    #expect(terminal.row(atAbsoluteIndex: 0).mark == .prompt(failed: false))
+    #expect(terminal.row(atAbsoluteIndex: 3).mark == .prompt(failed: true))
+}
