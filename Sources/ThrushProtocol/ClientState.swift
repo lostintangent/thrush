@@ -1,15 +1,15 @@
 import ThrushCore
 
 /// The client's end of the terminal protocol. A driver hands it what happens, one event at a time, and performs the
-/// actions it returns in order. It never touches a socket, a timer or a terminal itself, so every platform's session
+/// actions it returns in order. It never touches a socket, a timer or a terminal itself, so every platform's client
 /// decides the same way.
 ///
-/// Each socket the session asks for gets a new attachment number, and it ignores events from any socket but the
+/// Each socket the client asks for gets a new attachment number, and it ignores events from any socket but the
 /// current one.
-package struct SessionState: Sendable {
-    /// Where the session is. The browser's session numbers each status by its raw value, in this order.
+package struct ClientState: Sendable {
+    /// Where the client is. The browser's client numbers each status by its raw value, in this order.
     package enum Status: Int, Sendable {
-        /// No view shows the session, so it holds no socket.
+        /// No view shows the client, so it holds no socket.
         case idle
         /// A socket is open or opening, and the server hasn't said which shell it is.
         case connecting
@@ -17,20 +17,20 @@ package struct SessionState: Sendable {
         case resuming
         /// Input and resizes reach the shell.
         case connected
-        /// The socket dropped, and the session waits to try again.
+        /// The socket dropped, and the client waits to try again.
         case waiting
         /// Another client took the shell. Only a person's keystroke or click takes it back.
         case displaced
-        /// The session asked the server to end the shell and waits for its socket to do it on.
+        /// The client asked the server to end the shell and waits for its socket to do it on.
         case closing
-        /// The shell ended or the session closed it. The final screen stays.
+        /// The shell ended or the client closed it. The final screen stays.
         case closed
     }
 
     package enum Event: Sendable {
-        /// A view shows the session. `reclaim` is a person's deliberate act, which takes a displaced shell back.
+        /// A view shows the client. `reclaim` is a person's deliberate act, which takes a displaced shell back.
         case show(reclaim: Bool)
-        /// No view shows the session any longer.
+        /// No view shows the client any longer.
         case hide
         /// The socket opened, which a driver reports before anything the server sends on it.
         case opened(attachment: Int)
@@ -88,8 +88,8 @@ package struct SessionState: Sendable {
         case report
         /// Hands back `retry(attachment:)` after `milliseconds`.
         case wait(milliseconds: Int, attachment: Int)
-        /// The session's status changed. `full` says the server turned the last socket away because it has every
-        /// shell it allows open, which holds while the session tries again.
+        /// The client's status changed. `full` says the server turned the last socket away because it has every
+        /// shell it allows open, which holds while the client tries again.
         case status(Status, full: Bool = false)
     }
 
@@ -110,7 +110,7 @@ package struct SessionState: Sendable {
     private var held = (count: 0, bytes: 0)
     private var retryDelay = 250
 
-    /// Whether the session holds a socket, open or opening.
+    /// Whether the client holds a socket, open or opening.
     private var socket: Bool { status == .connecting || status == .resuming || status == .connected || status == .closing }
 
     package init() {}
@@ -129,7 +129,7 @@ package struct SessionState: Sendable {
             guard a == attachment else { return }
             switch status {
             case .connecting:
-                // A fresh ready after the session has seen one means the server replaced a shell that ended.
+                // A fresh ready after the client has seen one means the server replaced a shell that ended.
                 let replaced = hasSeenReady && !resumed
                 hasSeenReady = true
                 retryDelay = 250

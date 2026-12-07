@@ -7,7 +7,7 @@ let package = Package(
     products: [
         .library(name: "Thrush", targets: ["Thrush"]),
         // A Mac app's own shells, which outlive its windows.
-        .library(name: "ThrushHost", targets: ["ThrushHost"]),
+        .library(name: "ThrushServer", targets: ["ThrushServer"]),
     ],
     targets: [
         .target(name: "ThrushCore"),
@@ -18,12 +18,12 @@ let package = Package(
         .executableTarget(name: "ThrushE2E", dependencies: ["Thrush", "ThrushFixtures"],
                           path: "Tests/E2E/App", exclude: ["Sample/Sample.swift"]),
         .testTarget(name: "ThrushTests", dependencies: ["Thrush", "ThrushCore", "ThrushFixtures"]),
-        // Each shell's script compiles in as bytes, so an app that runs the host carries no resource bundle.
-        .target(name: "ThrushHost", dependencies: ["ThrushCore", "ThrushProtocol"],
+        // Each shell's script compiles in as bytes, so an app that runs the server carries no resource bundle.
+        .target(name: "ThrushServer", dependencies: ["ThrushCore", "ThrushProtocol"],
                 resources: [.embedInCode("Shells")]),
         // The server for development and the live checks, with an isolated home and any shell.
-        .executableTarget(name: "ThrushServer", dependencies: ["ThrushHost"]),
-        .testTarget(name: "ThrushHostTests", dependencies: ["ThrushHost"]),
+        .executableTarget(name: "thrush-server", dependencies: ["ThrushServer"]),
+        .testTarget(name: "ThrushServerTests", dependencies: ["ThrushServer"]),
         .target(
             name: "ThrushFixtures",
             dependencies: ["ThrushCore"],

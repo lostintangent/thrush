@@ -7,7 +7,7 @@ import WebKit
 @MainActor @Observable final class Split: Identifiable {
     enum Content {
         /// A terminal on the app's server, whose ID there is the split's.
-        case terminal(TerminalSession)
+        case terminal(TerminalClient)
         case page(Page)
     }
 
@@ -25,9 +25,9 @@ import WebKit
     /// What the tab strip and window title show for the split.
     var title: String {
         switch content {
-        case .terminal(let session):
-            if !session.title.isEmpty { return session.title }
-            if let folder = session.workingDirectory?.lastPathComponent, !folder.isEmpty { return folder }
+        case .terminal(let client):
+            if !client.title.isEmpty { return client.title }
+            if let folder = client.workingDirectory?.lastPathComponent, !folder.isEmpty { return folder }
             return "Terminal"
         case .page(let page):
             // A page that didn't load keeps the title of the one before it, which isn't what it shows.
@@ -38,14 +38,14 @@ import WebKit
 
     /// The folder a terminal is in, so a tab opened from it starts there too.
     var folder: URL? {
-        guard case .terminal(let session) = content, let url = session.workingDirectory, url.isFileURL else { return nil }
+        guard case .terminal(let client) = content, let url = client.workingDirectory, url.isFileURL else { return nil }
         return URL(filePath: url.path(percentEncoded: false), directoryHint: .isDirectory)
     }
 
     /// Whether a terminal's program has ended, however it ended.
     var hasEnded: Bool {
-        guard case .terminal(let session) = content else { return false }
-        return session.status == .closed
+        guard case .terminal(let client) = content else { return false }
+        return client.status == .closed
     }
 }
 
@@ -94,8 +94,8 @@ import WebKit
     /// Whether a program in the tab wrote while nobody could see it.
     var hasUnseenOutput: Bool {
         splits.values.contains { split in
-            guard case .terminal(let session) = split.content else { return false }
-            return session.hasUnseenOutput
+            guard case .terminal(let client) = split.content else { return false }
+            return client.hasUnseenOutput
         }
     }
 
@@ -252,7 +252,7 @@ import WebKit
         if let folder {
             url.queryItems = (url.queryItems ?? []) + [URLQueryItem(name: "directory", value: folder.path(percentEncoded: false))]
         }
-        return Split(id: id, content: .terminal(TerminalSession(url: url.url!, id: id.uuidString)))
+        return Split(id: id, content: .terminal(TerminalClient(url: url.url!, id: id.uuidString)))
     }
 
     func page(id: UUID = UUID(), _ url: URL) -> Split {
@@ -469,7 +469,7 @@ import WebKit
         case .window(let window): window.tabs.flatMap { $0.splits.values }
         }
         for split in splits {
-            if case .terminal(let session) = split.content { await session.close() }
+            if case .terminal(let client) = split.content { await client.close() }
         }
     }
 

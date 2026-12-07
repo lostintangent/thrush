@@ -98,7 +98,7 @@ import UIKit
 #endif
 
 extension TerminalMetalView {
-    /// Shows the spinner over the cursor's cell while the view waits for its session, with a label VoiceOver reads,
+    /// Shows the spinner over the cursor's cell while the view waits for its client, with a label VoiceOver reads,
     /// or removes it for `nil`. The view draws no cursor while the spinner shows.
     func setWaiting(_ label: String?) {
         if let label {

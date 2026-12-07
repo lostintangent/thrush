@@ -1,19 +1,19 @@
 import ThrushCore
 import ThrushProtocol
 
-// thrush/core's TerminalHost drives one HostState in its own instance of this module, so the module keeps that one
+// thrush/core's TerminalServer drives one ServerState in its own instance of this module, so the module keeps that one
 // value and needs no handles. Events and actions cross as small integers, and bytes and strings never cross. The
 // driver numbers its sockets and shells, keeps each message and output, and an action says what to do with it.
 
-nonisolated(unsafe) private var state = HostState<Int>(idleTimeout: 5 * 60_000, limit: 16)
+nonisolated(unsafe) private var state = ServerState<Int>(idleTimeout: 5 * 60_000, limit: 16)
 
-/// Starts the host over, with its idle timeout in milliseconds and how many shells it keeps.
+/// Starts the server over, with its idle timeout in milliseconds and how many shells it keeps.
 @_expose(wasm, "start")
 func start(idleTimeout: Int, limit: Int) {
-    state = HostState(idleTimeout: idleTimeout, limit: limit)
+    state = ServerState(idleTimeout: idleTimeout, limit: limit)
 }
 
-/// Hands the host `event` with its numbers, as the driver numbers them, and calls `perform` for each action it
+/// Hands the server `event` with its numbers, as the driver numbers them, and calls `perform` for each action it
 /// decides on, in order.
 ///
 /// | Event | x | y | z | w |
@@ -31,7 +31,7 @@ func start(idleTimeout: Int, limit: Int) {
 /// | 10 attach with no ID | attachment | shell | columns | rows |
 @_expose(wasm, "handle")
 func handle(event: Int, x: Int, y: Int, z: Int, w: Int) {
-    let event: HostState<Int>.Event = switch event {
+    let event: ServerState<Int>.Event = switch event {
     case 0: .attach(x, y, .clamped(columns: z, rows: w))
     case 1: .binary(x)
     case 2: .resize(x, .clamped(columns: y, rows: z))
@@ -69,6 +69,6 @@ func attachment(of shell: Int) -> Int {
     state.attachment(of: shell) ?? -1
 }
 
-/// Hands the driver an action, numbered as Wasm/src/host.ts lists them, with its numbers.
+/// Hands the driver an action, numbered as Wasm/src/server.ts lists them, with its numbers.
 @_extern(wasm, module: "thrush", name: "perform")
 private func perform(_ action: Int, _ x: Int = 0, _ y: Int = 0, _ z: Int = 0)

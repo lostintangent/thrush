@@ -43,7 +43,7 @@ def produce(scenario):
     if scenario == "suspended":
         # The shell exits with this process while its reader is stopped. The server owes that reader the final screen.
         return
-    # The server can skip the end fence during backpressure too. Repeat it until the host acknowledges.
+    # The server can skip the end fence during backpressure too. Repeat it until the client acknowledges.
     while not (select.select([sys.stdin], [], [], 0.25)[0] and sys.stdin.readline().strip() == "ack"):
         out.write(end)
         out.flush()
@@ -52,9 +52,9 @@ def produce(scenario):
 
 
 def paint():
-    """Paints every row of the alternate screen at the PTY's grid on start and for each line the host sends.
+    """Paints every row of the alternate screen at the PTY's grid on start and for each line the client sends.
     Like many simple programs, it ignores SIGWINCH. A line that names a grid, such as `paint 100x20`, waits up to 5 seconds
-    for the PTY to take it first, since the host takes a resting PTY's grid when a timer fires."""
+    for the PTY to take it first, since the server takes a resting PTY's grid when a timer fires."""
     out = sys.stdout.buffer
     out.write(b"\x1b[?1049h")
     frame = 0

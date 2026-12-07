@@ -6,13 +6,13 @@ import Testing
 import ThrushFixtures
 @testable import Thrush
 
-@MainActor private struct SessionTestView: View {
-    let session: TerminalSession
+@MainActor private struct ClientTestView: View {
+    let client: TerminalClient
     let shown: Bool
 
     // Command-line windows may be occluded. SwiftUI still mounts and removes the actual view.
     private var terminalView: some View {
-        TerminalView(session).environment(\.terminalProbe, .init(isVisible: true))
+        TerminalView(client).environment(\.terminalProbe, .init(isVisible: true))
     }
 
     var body: some View {
@@ -44,30 +44,30 @@ import ThrushFixtures
 }
 
 @MainActor @Test func remountedMacViewDisplaysOutputReadWhileRemoved() async throws {
-    let transport = ControlledTransport()
+    let pty = ControlledPTY()
     let opens = Mutex<[Terminal.Size]>([])
-    let session = TerminalSession(openTransport: { size in
+    let client = TerminalClient(pty: { size in
         opens.withLock { $0.append(size) }
-        return transport
+        return pty
     })
-    let (hostingView, window) = mount(SessionTestView(session: session, shown: true))
+    let (hostingView, window) = mount(ClientTestView(client: client, shown: true))
     defer { window.close() }
 
-    await transport.emit("first\r\n")
+    await pty.emit("first\r\n")
     try await waitFor("the first native grid") { metalView(in: hostingView)?.viewport.shownRows.first?.text == "first" }
     let firstView = try #require(metalView(in: hostingView))
     let measured = try #require(firstView.gridSize)
     #expect(measured.columns > 1 && measured.rows > 1)
     #expect(opens.withLock { $0 } == [measured])
 
-    hostingView.rootView = SessionTestView(session: session, shown: false)
+    hostingView.rootView = ClientTestView(client: client, shown: false)
     hostingView.layoutSubtreeIfNeeded()
     try await waitFor("native view removal") { firstView.window == nil && metalView(in: hostingView) == nil }
-    await transport.emit("\u{1b}]2;Hidden title\u{7}second")
-    try await waitFor("output while unmounted") { session.title == "Hidden title" }
-    #expect(await transport.closes == 0)
+    await pty.emit("\u{1b}]2;Hidden title\u{7}second")
+    try await waitFor("output while unmounted") { client.title == "Hidden title" }
+    #expect(await pty.closes == 0)
 
-    hostingView.rootView = SessionTestView(session: session, shown: true)
+    hostingView.rootView = ClientTestView(client: client, shown: true)
     hostingView.layoutSubtreeIfNeeded()
     try await waitFor("the new native grid") {
         guard let view = metalView(in: hostingView), view !== firstView else { return false }
@@ -75,36 +75,36 @@ import ThrushFixtures
         return rows.prefix(2).map(\.text) == ["first", "second"]
     }
     #expect(opens.withLock { $0 } == [measured])
-    #expect(session.status != .closed)
-    await session.close()
-    #expect(await transport.closes == 1)
+    #expect(client.status != .closed)
+    await client.close()
+    #expect(await pty.closes == 1)
 }
 
 // A window that isn't key takes no typing, so the program hears that it lost focus and the cursor shows it.
 @MainActor @Test func macViewInAWindowThatIsNotKeyDrawsUnfocused() async throws {
-    let session = TerminalSession(openTransport: { _ in ControlledTransport() })
-    let (hostingView, window) = mount(SessionTestView(session: session, shown: true))
+    let client = TerminalClient(pty: { _ in ControlledPTY() })
+    let (hostingView, window) = mount(ClientTestView(client: client, shown: true))
     defer { window.close() }
 
     try await waitFor("the mounted view") { metalView(in: hostingView) != nil }
     let view = try #require(metalView(in: hostingView))
     try await waitFor("the unfocused cursor") { !view.drawsFocused }
-    await session.close()
+    await client.close()
 }
 
 @MainActor @Test func shellThatOpensDuringTheSpinnerWaitLeavesNoSpinner() async throws {
-    let transport = ControlledTransport()
+    let pty = ControlledPTY()
     let requested = Mutex(false)
     let opening = AsyncStream<Void>.makeStream()
-    let session = TerminalSession(openTransport: { _ in
+    let client = TerminalClient(pty: { _ in
         requested.withLock { $0 = true }
         for await _ in opening.stream { break }
-        return transport
+        return pty
     })
-    let (hostingView, window) = mount(SessionTestView(session: session, shown: true))
+    let (hostingView, window) = mount(ClientTestView(client: client, shown: true))
     defer { window.close() }
 
-    try await waitFor("the transport request") { requested.withLock { $0 } }
+    try await waitFor("the PTY request") { requested.withLock { $0 } }
     try await Task.sleep(for: .milliseconds(50))
     // The shell opens while the main actor stays busy past the spinner's 200 ms wait, so the
     // spinner's wakeup runs after the first screen has already cancelled it.
@@ -115,16 +115,16 @@ import ThrushFixtures
     try await Task.sleep(for: .milliseconds(100))
     #expect(view.cursorSpinnerFrameInWindow == nil)
     #expect(!view.subviews.contains { $0 is CursorSpinner })
-    await session.close()
+    await client.close()
 }
 
 // A window toolbar's safe area can settle after the window resizes, so one layout passes through two grids.
 @MainActor @Test func macShellHearsOnlyTheGridALayoutSettlesOn() async throws {
-    let transport = ControlledTransport()
-    let session = TerminalSession(openTransport: { _ in transport })
-    let (hostingView, window) = mount(SessionTestView(session: session, shown: true))
+    let pty = ControlledPTY()
+    let client = TerminalClient(pty: { _ in pty })
+    let (hostingView, window) = mount(ClientTestView(client: client, shown: true))
     defer { window.close() }
-    await transport.emit("first")
+    await pty.emit("first")
     try await waitFor("the first native grid") { metalView(in: hostingView)?.viewport.shownRows.first?.text == "first" }
     let view = try #require(metalView(in: hostingView))
     let first = try #require(view.gridSize)
@@ -137,40 +137,40 @@ import ThrushFixtures
     let settled = try #require(view.gridSize)
     #expect(first != passing && passing != settled && settled != first)
 
-    try await waitFor("the settled grid") { await transport.resizes.last == settled }
-    #expect(await transport.resizes == [settled])
+    try await waitFor("the settled grid") { await pty.resizes.last == settled }
+    #expect(await pty.resizes == [settled])
     try await waitFor("the settled grid on screen") { view.viewport.source?.size == settled }
-    await session.close()
+    await client.close()
 }
 
 // Keys typed into a new terminal before its shell opens reach the shell once it does, as typing right after a new tab
 // opens does.
 @MainActor @Test func keysTypedBeforeANewShellOpensReachIt() async throws {
-    let transport = ControlledTransport()
+    let pty = ControlledPTY()
     let requested = Mutex(false)
     let opening = AsyncStream<Void>.makeStream()
-    let session = TerminalSession(openTransport: { _ in
+    let client = TerminalClient(pty: { _ in
         requested.withLock { $0 = true }
         for await _ in opening.stream { break }
-        return transport
+        return pty
     })
-    let (hostingView, window) = mount(SessionTestView(session: session, shown: true))
+    let (hostingView, window) = mount(ClientTestView(client: client, shown: true))
     defer { window.close() }
 
-    try await waitFor("the transport request") { requested.withLock { $0 } }
+    try await waitFor("the PTY request") { requested.withLock { $0 } }
     let view = try #require(metalView(in: hostingView))
     view.sendInput(.text("typed"))
     opening.continuation.yield()
-    try await waitFor("the keys typed as the shell opened") { await transport.writes.contains(Data("typed".utf8)) }
-    await session.close()
+    try await waitFor("the keys typed as the shell opened") { await pty.writes.contains(Data("typed".utf8)) }
+    await client.close()
 }
 
 // A window the app keeps to show again holds keys from the moment it shows until its shell answers, so typing as it
 // reopens reaches the shell.
 @MainActor @Test func keysTypedAsAClosedWindowReopensReachTheShell() async throws {
-    let transport = ControlledTransport()
-    let session = TerminalSession(openTransport: { _ in transport })
-    let (hostingView, window) = mount(TerminalView(session))
+    let pty = ControlledPTY()
+    let client = TerminalClient(pty: { _ in pty })
+    let (hostingView, window) = mount(TerminalView(client))
     defer { window.close() }
     try await waitFor("the mounted view") { metalView(in: hostingView) != nil }
     let view = try #require(metalView(in: hostingView))
@@ -180,13 +180,13 @@ import ThrushFixtures
     #expect(!view.acceptsTerminalInput)
     window.orderFront(nil)
     view.sendInput(.text("typed"))
-    try await waitFor("the keys typed as the window reopened") { await transport.writes.contains(Data("typed".utf8)) }
-    await session.close()
+    try await waitFor("the keys typed as the window reopened") { await pty.writes.contains(Data("typed".utf8)) }
+    await client.close()
 }
 
 @MainActor @Test func aWindowHiddenAndShownAgainDrawsAgain() async throws {
-    let session = TerminalSession(openTransport: { _ in ControlledTransport() })
-    let (hostingView, window) = mount(TerminalView(session), in: UncoveredWindow.self)
+    let client = TerminalClient(pty: { _ in ControlledPTY() })
+    let (hostingView, window) = mount(TerminalView(client), in: UncoveredWindow.self)
     defer { window.close() }
     try await waitFor("the mounted view") { metalView(in: hostingView) != nil }
     let view = try #require(metalView(in: hostingView))
@@ -198,6 +198,6 @@ import ThrushFixtures
     #expect(!view.active)
     window.orderFront(nil)
     #expect(view.active)
-    await session.close()
+    await client.close()
 }
 #endif

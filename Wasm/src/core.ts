@@ -10,7 +10,7 @@ import {
 } from "./wasm.ts";
 import { core as module } from "./module.js";
 
-export { TerminalHost, type TerminalHostOptions } from "./host.ts";
+export { TerminalServer, type TerminalServerOptions } from "./server.ts";
 
 let instance: CoreExports | undefined;
 const terminals = new FinalizationRegistry((handle: number) => instance!.thrush_dispose(handle));

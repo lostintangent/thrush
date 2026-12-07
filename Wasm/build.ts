@@ -16,7 +16,7 @@ if (!/Swift version 6\.4\.2 /.test(await $`${swift} --version 2>&1`.nothrow().te
 }
 
 // Two modules compile the same exports. thrush.wasm has the view's, and the module thrush/core carries has replay.
-// The view also runs each session's state, and thrush/core carries a separate module for its first host. simd128
+// The view also runs each client's state, and thrush/core carries a separate module for its first server. simd128
 // lets LLVM vectorize the core's loops, such as writing a run of ASCII into a row and moving cells when the screen
 // scrolls, which speeds the core up by as much as 1.6×.
 // Without incremental LLVM codegen, the compiler zeroes the hash of each object file it keeps in a .swift_modhash
@@ -24,7 +24,7 @@ if (!/Swift version 6\.4\.2 /.test(await $`${swift} --version 2>&1`.nothrow().te
 const products = {
     ThrushWasmView: "out/package/thrush.wasm",
     ThrushWasmCore: "out/core.wasm",
-    ThrushWasmHost: "out/host.wasm",
+    ThrushWasmServer: "out/server.wasm",
 };
 for (const product of Object.keys(products)) {
     await $`${swift} build -c release --product ${product} --swift-sdk swift-6.4.2-RELEASE_wasm-embedded ${sdks} \
@@ -48,16 +48,16 @@ for (const [product, output] of Object.entries(products)) {
 
 // thrush's views compile thrush.wasm while it downloads. thrush/core carries its two modules as base64, so each
 // starts without awaiting a fetch, and a server compiled with Bun reads no file to start them. It carries the shells'
-// scripts the same way, from the folder the Mac's host compiles in.
+// scripts the same way, from the folder the Mac's server compiles in.
 const base64 = async (path: string) => Buffer.from(await Bun.file(path).bytes()).toString("base64");
 const shells: Record<string, string> = {};
-for (const name of readdirSync("../Sources/ThrushHost/Shells")) {
-    shells[name.slice(0, name.indexOf("."))] = await Bun.file(`../Sources/ThrushHost/Shells/${name}`).text();
+for (const name of readdirSync("../Sources/ThrushServer/Shells")) {
+    shells[name.slice(0, name.indexOf("."))] = await Bun.file(`../Sources/ThrushServer/Shells/${name}`).text();
 }
 await Bun.write(
     "out/package/module.js",
-    `// ThrushCore and the protocol's HostState built for WebAssembly, and the shells' scripts, written by Wasm/build.ts.\n` +
-        `export const core = "${await base64("out/core.wasm")}";\nexport const host = "${await base64("out/host.wasm")}";\n` +
+    `// ThrushCore and the protocol's ServerState built for WebAssembly, and the shells' scripts, written by Wasm/build.ts.\n` +
+        `export const core = "${await base64("out/core.wasm")}";\nexport const server = "${await base64("out/server.wasm")}";\n` +
         `export const shells = ${JSON.stringify(shells)};\n`,
 );
 await $`${process.execPath} install --frozen-lockfile --silent`;
@@ -85,7 +85,7 @@ const size = (path: string) => Bun.file(path).size;
 console.log(
     `thrush ${version}: view module ${size("out/package/thrush.wasm")} bytes,`,
     `core module ${size("out/core.wasm")} bytes,`,
-    `host module ${size("out/host.wasm")} bytes,`,
+    `server module ${size("out/server.wasm")} bytes,`,
     `package ${size("out/thrush-wasm.tgz")} bytes`,
 );
 

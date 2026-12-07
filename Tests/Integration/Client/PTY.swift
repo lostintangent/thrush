@@ -30,9 +30,9 @@ private final class WireCapture: Sendable {
         }
     }
 
-    /// The session reports whether this frame replaced the screen or added live output.
-    func next(_ session: SessionActor) async throws -> SessionActor.Event {
-        let event = try await session.nextEvent()
+    /// The client reports whether this frame replaced the screen or added live output.
+    func next(_ client: ClientActor) async throws -> ClientActor.Event {
+        let event = try await client.nextEvent()
         state.withLock { state in
             guard let chunk = state.pending else { return }
             state.pending = nil
@@ -81,7 +81,7 @@ extension Integration {
         let capture = WireCapture(), id = UUID().uuidString
         let size = Terminal.Size(columns: 80, rows: 24)
         let socket = terminalSocket(at: endpoint, id: id)
-        let live = await SessionActor(size: size, makeSocket: socket)
+        let live = await ClientActor(size: size, makeSocket: socket)
         await live.trace(applied: capture.receive)
         try await expectEqual(capture.next(live), .ready(resumed: false), "The first event")
         while !(await live.snapshot().rows.contains { $0.text == "THRUSH-\(token)" }) {
@@ -90,7 +90,7 @@ extension Integration {
         let start = DispatchTime.now().uptimeNanoseconds
         try await live.send(.text("stty -echo -onlcr && exec /usr/bin/python3 producer.py \(scenario)\r"))
         // The suspended shell exits while this process is stopped. The others repeat an end fence until acknowledged.
-        var previous: SessionActor.Event?
+        var previous: ClientActor.Event?
         while true {
             let event = try await capture.next(live)
             if scenario == "suspended" ? event == .closed : capture.finished { break }
@@ -108,14 +108,14 @@ extension Integration {
             try expectEqual(previous, .replay, "The last event before exit")
             replayRows = liveRows
             exited = liveEnd
-            let fresh = await SessionActor(size: size, makeSocket: socket)
+            let fresh = await ClientActor(size: size, makeSocket: socket)
             try await expectEqual(fresh.nextEvent(), .ready(resumed: false), "The first event for the exited shell's ID")
             await fresh.closeShell()
         } else {
             await live.hide()
             // A fresh observer of the same shell restores the server's serialized grid. Its replay
             // and subsequent frames belong to a separate attachment and never enter the live totals.
-            let restored = await SessionActor(size: size, makeSocket: socket)
+            let restored = await ClientActor(size: size, makeSocket: socket)
             try await expectEqual(restored.nextEvent(), .ready(resumed: true), "The first event for a fresh observer")
             try await expectEqual(restored.nextEvent(), .replay, "The event after a fresh observer's ready")
             replayRows = await restored.snapshot().rows.map(\.text)
@@ -139,13 +139,13 @@ extension Integration {
     /// A server that keeps one shell turns a second tab away. That tab reports that the server is full while it keeps
     /// trying, and connects once the first tab closes its shell.
     private static func runFull(at endpoint: URL) async throws {
-        let first = await TerminalSession(url: endpoint, id: UUID().uuidString)
+        let first = await TerminalClient(url: endpoint, id: UUID().uuidString)
         guard await first.actor.show() else { throw Failure("The first tab did not open its shell") }
         try await expectEqual(first.actor.nextEvent(), .ready(resumed: false), "The first tab's first event")
-        let second = await TerminalSession(url: endpoint, id: UUID().uuidString)
+        let second = await TerminalClient(url: endpoint, id: UUID().uuidString)
         guard await second.actor.show() else { throw Failure("The second tab did not try to open its shell") }
         try await expectEqual(second.actor.nextEvent(), .reconnecting, "The second tab's first event")
-        // The app hears each status from the main actor, a moment after the session changes it.
+        // The app hears each status from the main actor, a moment after the client changes it.
         let deadline = ContinuousClock.now + .seconds(5)
         while await second.status != .full, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
         try await expectEqual(second.status, .full, "The second tab's status while the first holds the only shell")
@@ -153,7 +153,7 @@ extension Integration {
         var event = try await second.actor.nextEvent()
         while event == .reconnecting { event = try await second.actor.nextEvent() }
         try expectEqual(event, .ready(resumed: false), "The second tab's event once the first closes")
-        try await expectEqual(second.actor.status, .connected, "The second tab's session once it connects")
+        try await expectEqual(second.actor.status, .connected, "The second tab's client once it connects")
         await second.close()
     }
 
@@ -163,15 +163,15 @@ extension Integration {
         for (folder, file) in [(directory.path, "started"), (directory.appending(path: "missing").path, "fallback")] {
             var url = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
             url.queryItems = (url.queryItems ?? []) + [URLQueryItem(name: "directory", value: folder)]
-            let session = await TerminalSession(url: url.url!, id: UUID().uuidString)
-            guard await session.actor.show() else { throw Failure("The session for \(folder) did not open its shell") }
-            try await expectEqual(session.actor.nextEvent(), .ready(resumed: false), "The first event for \(folder)")
+            let client = await TerminalClient(url: url.url!, id: UUID().uuidString)
+            guard await client.actor.show() else { throw Failure("The client for \(folder) did not open its shell") }
+            try await expectEqual(client.actor.nextEvent(), .ready(resumed: false), "The first event for \(folder)")
             // The shell echoes the command as typed, so only its output reads 42.
-            try await session.actor.send(.text("echo > \(file) && echo wrote-$((6*7))\r"))
-            while !(await session.actor.snapshot().rows.contains { $0.text == "wrote-42" }) {
-                try await expectEqual(session.actor.nextEvent(), .output, "An event before the shell wrote \(file)")
+            try await client.actor.send(.text("echo > \(file) && echo wrote-$((6*7))\r"))
+            while !(await client.actor.snapshot().rows.contains { $0.text == "wrote-42" }) {
+                try await expectEqual(client.actor.nextEvent(), .output, "An event before the shell wrote \(file)")
             }
-            await session.close()
+            await client.close()
         }
     }
 
@@ -183,37 +183,37 @@ extension Integration {
             var url = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
             url.queryItems = (url.queryItems ?? []) + [URLQueryItem(name: "shell", value: shell),
                                                        URLQueryItem(name: "directory", value: directory.path)]
-            let session = await TerminalSession(url: url.url!, id: UUID().uuidString)
-            guard await session.actor.show() else { throw Failure("The session for \(shell) did not open its shell") }
-            try await expectEqual(session.actor.nextEvent(), .ready(resumed: false), "The first event for \(shell)")
-            try await session.actor.send(.text("echo started-$0\r"))
+            let client = await TerminalClient(url: url.url!, id: UUID().uuidString)
+            guard await client.actor.show() else { throw Failure("The client for \(shell) did not open its shell") }
+            try await expectEqual(client.actor.nextEvent(), .ready(resumed: false), "The first event for \(shell)")
+            try await client.actor.send(.text("echo started-$0\r"))
             while true {
-                let named = await session.actor.snapshot().rows.contains { $0.text == "started-\(started)" }
-                let folder = await session.workingDirectory?.path
+                let named = await client.actor.snapshot().rows.contains { $0.text == "started-\(started)" }
+                let folder = await client.workingDirectory?.path
                 // Only bash has a row, which reports its folder.
                 if named, (folder == directory.path) == (started == "/bin/bash") { break }
-                try await expectEqual(session.actor.nextEvent(), .output, "An event before \(started) started")
+                try await expectEqual(client.actor.nextEvent(), .output, "An event before \(started) started")
             }
-            await session.close()
+            await client.close()
         }
     }
 
-    /// The shell reports the folder it starts in and each one it moves to, as a session's working directory, even
+    /// The shell reports the folder it starts in and each one it moves to, as a client's working directory, even
     /// when the folder's name has to be percent-encoded.
     private static func runFolder(at endpoint: URL, directory: URL) async throws {
         var url = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
         url.queryItems = (url.queryItems ?? []) + [URLQueryItem(name: "directory", value: directory.path)]
-        let session = await TerminalSession(url: url.url!, id: UUID().uuidString)
-        guard await session.actor.show() else { throw Failure("The session did not open its shell") }
-        try await expectEqual(session.actor.nextEvent(), .ready(resumed: false), "The first event")
+        let client = await TerminalClient(url: url.url!, id: UUID().uuidString)
+        guard await client.actor.show() else { throw Failure("The client did not open its shell") }
+        try await expectEqual(client.actor.nextEvent(), .ready(resumed: false), "The first event")
         let next = directory.appending(path: "a b%é#?")
         for folder in [directory, next] {
-            if folder == next { try await session.actor.send(.text("cd '\(next.path)'\r")) }
-            while await session.workingDirectory?.path != folder.path {
-                try await expectEqual(session.actor.nextEvent(), .output, "An event before the shell reported \(folder.path)")
+            if folder == next { try await client.actor.send(.text("cd '\(next.path)'\r")) }
+            while await client.workingDirectory?.path != folder.path {
+                try await expectEqual(client.actor.nextEvent(), .output, "An event before the shell reported \(folder.path)")
             }
         }
-        await session.close()
+        await client.close()
     }
 
     /// The shell says which program runs in it, to a client that takes it over too, and when it's back at its prompt.
@@ -221,17 +221,17 @@ extension Integration {
     /// A script names itself rather than its interpreter, while a program that only reads one keeps its own name.
     private static func runProgram(at endpoint: URL, directory: URL) async throws {
         // The program control makes no event, so a typed space, which the terminal echoes, brings in what came before.
-        func expectProgram(_ session: TerminalSession, _ program: String?, _ context: String) async throws {
+        func expectProgram(_ client: TerminalClient, _ program: String?, _ context: String) async throws {
             let deadline = ContinuousClock.now + .seconds(5)
-            while await session.program != program, ContinuousClock.now < deadline {
+            while await client.program != program, ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(150))
-                try await session.actor.send(.text(" "))
-                while try await session.actor.nextEvent() != .output {}
+                try await client.actor.send(.text(" "))
+                while try await client.actor.nextEvent() != .output {}
             }
-            try await expectEqual(session.program, program, "The program \(context)")
+            try await expectEqual(client.program, program, "The program \(context)")
         }
         let id = UUID().uuidString
-        let first = await TerminalSession(url: endpoint, id: id)
+        let first = await TerminalClient(url: endpoint, id: id)
         guard await first.actor.show() else { throw Failure("The first tab did not open its shell") }
         try await expectEqual(first.actor.nextEvent(), .ready(resumed: false), "The first tab's first event")
         try await first.actor.send(.text("sleep 30\r"))
@@ -240,7 +240,7 @@ extension Integration {
         await first.actor.hide()
         // Let the server hear the first tab leave, so the shell is detached when the next tab asks for room.
         try await Task.sleep(for: .milliseconds(300))
-        let other = await TerminalSession(url: endpoint, id: UUID().uuidString)
+        let other = await TerminalClient(url: endpoint, id: UUID().uuidString)
         guard await other.actor.show() else { throw Failure("The other tab did not try to open its shell") }
         try await expectEqual(other.actor.nextEvent(), .reconnecting, "The other tab's first event")
         let deadline = ContinuousClock.now + .seconds(5)
@@ -248,7 +248,7 @@ extension Integration {
         try await expectEqual(other.status, .full, "The other tab's status while sleep runs in the only shell")
         await other.actor.hide()
 
-        let second = await TerminalSession(url: endpoint, id: id)
+        let second = await TerminalClient(url: endpoint, id: id)
         guard await second.actor.show() else { throw Failure("The second client did not take the shell") }
         try await expectEqual(second.actor.nextEvent(), .ready(resumed: true), "The second client's first event")
         try await expectEqual(second.actor.nextEvent(), .replay, "The second client's event after ready")
@@ -274,32 +274,32 @@ extension Integration {
         await second.close()
     }
 
-    /// A shell closes its session however it ends, whether it exits with a failure or a signal ends it.
+    /// A shell closes its client however it ends, whether it exits with a failure or a signal ends it.
     private static func runExit(at endpoint: URL) async throws {
         for command in ["exit 3", "kill -9 $$"] {
-            let session = await TerminalSession(url: endpoint, id: UUID().uuidString)
-            guard await session.actor.show() else { throw Failure("The session for \(command) did not open its shell") }
-            try await expectEqual(session.actor.nextEvent(), .ready(resumed: false), "The first event for \(command)")
-            try await session.actor.send(.text("\(command)\r"))
-            while try await session.actor.nextEvent() != .closed {}
-            // The app hears the session closed from the main actor.
+            let client = await TerminalClient(url: endpoint, id: UUID().uuidString)
+            guard await client.actor.show() else { throw Failure("The client for \(command) did not open its shell") }
+            try await expectEqual(client.actor.nextEvent(), .ready(resumed: false), "The first event for \(command)")
+            try await client.actor.send(.text("\(command)\r"))
+            while try await client.actor.nextEvent() != .closed {}
+            // The app hears the client closed from the main actor.
             let deadline = ContinuousClock.now + .seconds(5)
-            while await session.status != .closed, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-            try await expectEqual(session.status, .closed, "The session after \(command)")
+            while await client.status != .closed, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            try await expectEqual(client.status, .closed, "The client after \(command)")
         }
     }
 
-    /// A session with no ID gets a shell that ends once its socket closes, long before an idle timeout would end it,
-    /// and closing the session afterwards opens nothing.
+    /// A client with no ID gets a shell that ends once its socket closes, long before an idle timeout would end it,
+    /// and closing the client afterwards opens nothing.
     private static func runWithNoID(at endpoint: URL, token: String, directory: URL) async throws {
-        let session = await TerminalSession(url: endpoint)
-        guard await session.actor.show() else { throw Failure("The session with no ID did not open its shell") }
-        try await expectEqual(session.actor.nextEvent(), .ready(resumed: false), "The first event")
-        while !(await session.actor.snapshot().rows.contains { $0.text == "THRUSH-\(token)" }) {
-            try await expectEqual(session.actor.nextEvent(), .output, "An event before the shell's identity")
+        let client = await TerminalClient(url: endpoint)
+        guard await client.actor.show() else { throw Failure("The client with no ID did not open its shell") }
+        try await expectEqual(client.actor.nextEvent(), .ready(resumed: false), "The first event")
+        while !(await client.actor.snapshot().rows.contains { $0.text == "THRUSH-\(token)" }) {
+            try await expectEqual(client.actor.nextEvent(), .output, "An event before the shell's identity")
         }
         let file = directory.appending(path: "shell.pid")
-        try await session.actor.send(.text("echo $$ > '\(file.path)'\r"))
+        try await client.actor.send(.text("echo $$ > '\(file.path)'\r"))
         var pid: pid_t?
         let started = ContinuousClock.now + .seconds(5)
         while pid == nil, ContinuousClock.now < started {
@@ -308,14 +308,14 @@ extension Integration {
         }
         guard let pid, kill(pid, 0) == 0 else { throw Failure("The shell with no ID did not report a running process") }
 
-        await session.actor.hide()
+        await client.actor.hide()
         let ended = ContinuousClock.now + .seconds(5)
         while kill(pid, 0) == 0, ContinuousClock.now < ended { try await Task.sleep(for: .milliseconds(10)) }
         guard kill(pid, 0) != 0 else { throw Failure("The shell with no ID outlived its socket") }
-        let attempts = await session.actor.socketAttempts
-        await session.close()
-        try await expectEqual(session.actor.status, .closed, "The session once it closes")
-        try await expectEqual(session.actor.socketAttempts, attempts, "Sockets opened to close a shell that ended")
+        let attempts = await client.actor.socketAttempts
+        await client.close()
+        try await expectEqual(client.actor.status, .closed, "The client once it closes")
+        try await expectEqual(client.actor.socketAttempts, attempts, "Sockets opened to close a shell that ended")
     }
 
     /// Rotates a program that paints only when asked, leaving its latest frame unread at each resize.
@@ -323,16 +323,16 @@ extension Integration {
     /// paints at the last grid of each step once the PTY rests, even when it took an earlier one first.
     private static func runResize(at endpoint: URL, token: String, directory: URL) async throws {
         let socket = terminalSocket(at: endpoint, id: UUID().uuidString)
-        var live = await SessionActor(size: .init(columns: 80, rows: 24), makeSocket: socket)
+        var live = await ClientActor(size: .init(columns: 80, rows: 24), makeSocket: socket)
         func pump(_ what: String, fileID: String = #fileID, line: Int = #line, until done: () async -> Bool) async throws {
-            let session = live
+            let client = live
             try await waiting(for: what, seen: {
-                let screen = await session.snapshot()
+                let screen = await client.snapshot()
                 return "The screen is \(screen.size.columns)x\(screen.size.rows): " +
                     screen.rows.map(\.text).filter { !$0.isEmpty }.joined(separator: " | ")
             }) {
                 while !(await done()) {
-                    try await expectEqual(session.nextEvent(), .output, "The next event", fileID: fileID, line: line)
+                    try await expectEqual(client.nextEvent(), .output, "The next event", fileID: fileID, line: line)
                 }
             }
         }
@@ -365,15 +365,15 @@ extension Integration {
             rows = await live.snapshot().rows.map(\.text)
 
             await live.hide()
-            live = await SessionActor(size: grids.last!, makeSocket: socket)
+            live = await ClientActor(size: grids.last!, makeSocket: socket)
             try await expectEqual(live.nextEvent(), .ready(resumed: true), "The first event after resize step \(index + 1)")
             try await expectEqual(live.nextEvent(), .replay, "The event after ready at resize step \(index + 1)")
             try await expectEqual(live.snapshot().rows.map(\.text), rows, "The replay of the live rows at resize step \(index + 1)")
         }
         try await live.send(.text("done\r"))
-        let session = live
-        try await waiting(for: "the session to close once the painter ends", seen: { "The session is \(await session.status)." }) {
-            while try await session.nextEvent() == .output {}
+        let client = live
+        try await waiting(for: "the client to close once the painter ends", seen: { "The client is \(await client.status)." }) {
+            while try await client.nextEvent() == .output {}
         }
         try await expectEqual(live.status, .closed, "The state after the painter's last output")
         let grids = [Terminal.Size(columns: 80, rows: 24)] + steps.joined()

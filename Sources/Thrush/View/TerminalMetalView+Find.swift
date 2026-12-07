@@ -49,7 +49,7 @@ extension TerminalMetalView {
 import UIKit
 
 // ⌘F, ⌘G, ⌘⇧G and ⌘E, and the Find items of an app's own menus, reach UIKit's find navigator over the viewport. The
-// terminal answers them rather than its input, so they still work on a closed session, where the terminal keeps a
+// terminal answers them rather than its input, so they still work on a closed client, where the terminal keeps a
 // hardware keyboard's keys once the keyboard goes.
 extension TerminalMetalView {
     private static let findCommands = [

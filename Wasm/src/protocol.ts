@@ -1,9 +1,9 @@
-// What the browser's session and a JavaScript server's host share as the two ends of the terminal protocol.
+// What the browser's client and a JavaScript server share as the two ends of the terminal protocol.
 
 /**
  * Hands a protocol state its events in turn. Each runs once the state has taken the one before and every action it
  * decided on is performed, so an event that comes while an action is performed, as from an app that hears a status or
- * a host that closes a socket, waits its turn.
+ * a server that closes a socket, waits its turn.
  */
 export class EventQueue {
     readonly #events: (() => void)[] = [];

@@ -97,8 +97,8 @@ import Thrush
     private static func window(tabs count: Int) -> (Window, [Tab]) {
         let tabs = (0..<count).map { _ in
             let id = UUID()
-            let session = TerminalSession(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)
-            return Tab(Split(id: id, content: .terminal(session)))
+            let client = TerminalClient(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)
+            return Tab(Split(id: id, content: .terminal(client)))
         }
         return (Window(tabs: tabs), tabs)
     }

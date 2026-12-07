@@ -1,40 +1,40 @@
-// Checks the package's TerminalSession in a page against its TerminalHost, which keeps a real bash, as a page and a
-// server use them. A session whose socket drops resumes the same shell, with a spinner on the cursor while it waits,
-// another page with the same ID takes the shell over, and a click in the page that lost it takes it back. Each session opens the path and query its page gives, as
-// an app's own route. test/package.ts checks the rest of the host, and the protocol's state tests check every branch.
+// Checks the package's TerminalClient in a page against its TerminalServer, which keeps a real bash, as a page and a
+// server use them. A client whose socket drops resumes the same shell, with a spinner on the cursor while it waits,
+// another page with the same ID takes the shell over, and a click in the page that lost it takes it back. Each client opens the path and query its page gives, as
+// an app's own route. test/package.ts checks the rest of the server, and the protocol's state tests check every branch.
 
 import type { Server, ServerWebSocket } from "bun";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, Page } from "playwright-core";
-import { TerminalHost, type TerminalHostOptions } from "../../out/package/core.js";
-import type { TerminalSession, TerminalSessionStatus, TerminalView } from "../../src/index.ts";
+import { TerminalServer, type TerminalServerOptions } from "../../out/package/core.js";
+import type { TerminalClient, TerminalClientStatus, TerminalView } from "../../src/index.ts";
 import { Findings } from "./failures.ts";
 
 declare global {
     interface Window {
-        TerminalSession: typeof TerminalSession;
-        session: TerminalSession;
-        /** The view that shows the page's session. */
+        TerminalClient: typeof TerminalClient;
+        client: TerminalClient;
+        /** The view that shows the page's client. */
         view: TerminalView;
     }
 }
 
-type Data = { url: string; id: string; attachment?: ReturnType<TerminalHost["attach"]> };
+type Data = { url: string; id: string; attachment?: ReturnType<TerminalServer["attach"]> };
 
 /** Each shell's input and output so far, and whether it has ended, by ID. */
 const shells = new Map<string, { input: string; output: string; ended: boolean }>();
 /** The socket each shell's page opened last, by ID. */
 const sockets = new Map<string, ServerWebSocket<Data>>();
-/** What the host sends while the checks hold it, in order. */
+/** What the server sends while the checks hold it, in order. */
 let held: (() => void)[] | undefined;
-/** The rows of history each ready says while the checks set it, in place of the host's. */
+/** The rows of history each ready says while the checks set it, in place of the server's. */
 let history: number | undefined;
-const home = mkdtempSync(join(tmpdir(), "thrush-session-"));
+const home = mkdtempSync(join(tmpdir(), "thrush-client-"));
 
-const options: TerminalHostOptions = {
-    spawn(terminal) {
+const options: TerminalServerOptions = {
+    pty(terminal) {
         const record = { input: "", output: "", ended: false };
         shells.set(terminal.id ?? "", record);
         const [output, input] = [new TextDecoder(), new TextDecoder()];
@@ -64,11 +64,11 @@ const options: TerminalHostOptions = {
         };
     },
 };
-const host = new TerminalHost(options);
+const server = new TerminalServer(options);
 
 /**
- * Opens the protocol's socket for a session's request. Like an app's token, the query the page gave must reach the
- * server along with the session's own.
+ * Opens the protocol's socket for a client's request. Like an app's token, the query the page gave must reach the
+ * server along with the client's own.
  */
 export function upgrade(request: Request, server: Server<Data>) {
     const url = new URL(request.url);
@@ -89,7 +89,7 @@ export const websocket = {
             const copy = typeof data === "string" ? data : new Uint8Array(data);
             held.push(() => ws.send(copy));
         };
-        ws.data.attachment = host.attach(
+        ws.data.attachment = server.attach(
             {
                 send,
                 close: (code, reason) => ws.close(code, reason),
@@ -108,12 +108,12 @@ export const websocket = {
 
 /** Ends every shell, once every browser's checks are done. */
 export async function stopShells() {
-    await host.dispose();
+    await server.dispose();
     rmSync(home, { recursive: true, force: true });
 }
 
 /** Runs the checks in pages of `browser` that `server` serves, and returns those that failed. */
-export async function checkSession(browser: Browser, server: URL): Promise<Findings> {
+export async function checkClient(browser: Browser, server: URL): Promise<Findings> {
     const found = new Findings();
     const expect = (what: string, actual: unknown, expected: unknown) => found.expect(what, actual, expected);
     const id = `bash-${browser.browserType().name()}`;
@@ -124,27 +124,27 @@ export async function checkSession(browser: Browser, server: URL): Promise<Findi
             await Bun.sleep(50);
         }
     };
-    const status = (tab: Page, status: TerminalSessionStatus) =>
-        tab.waitForFunction((status) => window.session.status === status, status, { timeout: 10_000 });
+    const status = (tab: Page, status: TerminalClientStatus) =>
+        tab.waitForFunction((status) => window.client.status === status, status, { timeout: 10_000 });
     const tabs: Page[] = [];
-    /** Opens a page with a session on the shell, and focuses its view. */
+    /** Opens a page with a client on the shell, and focuses its view. */
     const open = async () => {
         const tab = await browser.newPage();
         found.listen(tab);
         tabs.push(tab);
         await tab.goto(new URL("/view", server).href);
-        await tab.waitForFunction(() => window.TerminalSession);
+        await tab.waitForFunction(() => window.TerminalClient);
         await tab.evaluate((id) => {
-            window.session = new window.TerminalSession({ url: "/terminal?token=checks", id });
+            window.client = new window.TerminalClient({ url: "/terminal?token=checks", id });
             const element = document.getElementById("first")!;
-            window.view = new window.TerminalView({ element, session: window.session, blinksCursor: false });
+            window.view = new window.TerminalView({ element, client: window.client, blinksCursor: false });
         }, id);
         await tab.click("#first");
         return tab;
     };
     /**
-     * Drops the page's socket and holds what the host sends to the next, so the page waits under its spinner. Returns
-     * the spinner's label and whether it's the font's size, centered on the cursor's cell, then lets the host go.
+     * Drops the page's socket and holds what the server sends to the next, so the page waits under its spinner. Returns
+     * the spinner's label and whether it's the font's size, centered on the cursor's cell, then lets the server go.
      */
     const reconnect = async (tab: Page) => {
         const dropped = sockets.get(id)!;
@@ -193,15 +193,15 @@ export async function checkSession(browser: Browser, server: URL): Promise<Findi
         sockets.get(id)!.send(JSON.stringify({ type: "program", name: "bash" }));
         await sum(first, 5, 7);
 
-        // The socket drops, and the session resumes the same shell, where typing reaches it. A spinner covers the
+        // The socket drops, and the client resumes the same shell, where typing reaches it. A spinner covers the
         // cursor while it waits, and goes once it connects.
-        expect("the spinner while a dropped session resumes", await reconnect(first), ["Reconnecting", true]);
+        expect("the spinner while a dropped client resumes", await reconnect(first), ["Reconnecting", true]);
         await status(first, "connected");
         await first.waitForSelector("svg[role=status]", { state: "detached", timeout: 10_000 });
         await sum(first, 6, 8);
-        expect("the shell a dropped session resumes", shell() === started, true);
+        expect("the shell a dropped client resumes", shell() === started, true);
 
-        // A server that keeps 5 rows of history says so as the session resumes, and the session keeps as many.
+        // A server that keeps 5 rows of history says so as the client resumes, and the client keeps as many.
         history = 5;
         await reconnect(first);
         await status(first, "connected");
@@ -212,7 +212,7 @@ export async function checkSession(browser: Browser, server: URL): Promise<Findi
             timeout: 10_000,
         });
         const lines = await first.evaluate(() => window.view.text(Infinity).split("\n"));
-        expect("the oldest of 200 lines a session keeps with 5 rows of history", lines.includes("1001"), false);
+        expect("the oldest of 200 lines a client keeps with 5 rows of history", lines.includes("1001"), false);
 
         // A second page with the same ID takes the shell over, and a click in the first takes it back.
         const second = await open();
@@ -225,10 +225,10 @@ export async function checkSession(browser: Browser, server: URL): Promise<Findi
         await sum(first, 7, 7);
         expect("the shell after a takeover and back", shell() === started, true);
 
-        // An app that keeps only the view closes its session through it, after disposing it too.
+        // An app that keeps only the view closes its client through it, after disposing it too.
         await first.evaluate(() => {
             window.view.dispose();
-            window.view.session?.close();
+            window.view.client?.close();
         });
         await until("The shell ending", () => shell().ended);
     } catch (error) {

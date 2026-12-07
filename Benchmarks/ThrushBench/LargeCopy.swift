@@ -3,7 +3,7 @@ import Foundation
 import Synchronization
 import ThrushCore
 
-/// A program copies 10 MB to the clipboard with OSC 52, the most a copy can hold, and the session takes a reader's
+/// A program copies 10 MB to the clipboard with OSC 52, the most a copy can hold, and the client takes a reader's
 /// copy of the terminal after every 4 KB, as it does for each read it hands a view. A mailbox holds the latest until the
 /// next replaces it, as the view's does, so the terminal goes on writing while a reader holds a copy. The
 /// text must reach the app whole. The report gives the receive rate over the writes and copies, the p50 and p95 for

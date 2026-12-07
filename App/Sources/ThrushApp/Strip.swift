@@ -222,7 +222,7 @@ struct TabLabel: View {
                 .foregroundStyle(.primary.opacity(0.8))
                 .frame(width: 16, height: 16)
                 .background(Circle().fill(.primary.opacity(0.12)))
-        } else if case .terminal(let session) = tab.focused.content, let progress = session.progress {
+        } else if case .terminal(let client) = tab.focused.content, let progress = client.progress {
             ProgressRing(progress: progress, tint: tab.tint?.color(scheme) ?? .accentColor)
         } else {
             let unseen = tab.hasUnseenOutput

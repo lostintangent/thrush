@@ -127,7 +127,7 @@ def configure_workspace(work, home, env, codex, responses):
 
 @contextmanager
 def live_pty(root, output, bash, codex, workflows, asks_codex=True):
-    """Prepare an isolated fixture shell and start ThrushServer with it. Unless `asks_codex` is false, Codex's local
+    """Prepare an isolated fixture shell and start thrush-server with it. Unless `asks_codex` is false, Codex's local
     provider checks that Codex asked it the published question once."""
     # Codex keys workspace trust by the canonical path of its PTY's current directory.
     root = root.resolve()

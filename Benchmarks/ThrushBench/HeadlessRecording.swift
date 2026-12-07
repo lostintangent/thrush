@@ -13,7 +13,7 @@ struct ResizeTiming: Encodable {
 }
 
 struct HeadlessRecording: Encodable {
-    /// The recorded sessions timed as workloads. Recordings of single functions and input encodings play back in the tests.
+    /// The recorded clients timed as workloads. Recordings of single functions and input encodings play back in the tests.
     static let names = ["shell-log", "vim-swift-dark", "vim-swift-light", "shell-workflow", "vim-resume",
                         "codex-session", "claude-emoji"]
     static let displayIntervalNanoseconds: UInt64 = 1_000_000_000 / 120
@@ -188,7 +188,7 @@ struct HeadlessRecording: Encodable {
         return result
     }
 
-    /// The queue's chunks, split wherever a session restart, palette change or resize changes the terminal.
+    /// The queue's chunks, split wherever a client restart, palette change or resize changes the terminal.
     private static func spans(of fixture: Recording) -> [WriteRate.Span] {
         var spans = [WriteRate.Span()]
         var queue = BurstQueue()

@@ -3,7 +3,7 @@ import QuartzCore
 import Thrush
 import ThrushFixtures
 
-/// This development-only driver observes the tab's session and drives its native
+/// This development-only driver observes the tab's client and drives its native
 /// responder. The terminal protocol stays on the existing socket. A separate loopback HTTP
 /// listener holds each reference boundary until the view, Metal, and capture runner have caught up.
 @MainActor
@@ -45,7 +45,7 @@ final class WorkflowDriver {
 
     private let control: URL, output: URL
     private let view: TerminalMetalView
-    private let session: TerminalSession
+    private let client: TerminalClient
     private let setActive: (Bool) -> Void
     private let http = URLSession(configuration: .ephemeral)
     private var lastFrame: SubmittedFrame?
@@ -56,16 +56,16 @@ final class WorkflowDriver {
     private var entries: [Entry] = []
     private var lastCheckpoint: Recording.Event?
 
-    private init(control: URL, output: URL, view: TerminalMetalView, session: TerminalSession,
+    private init(control: URL, output: URL, view: TerminalMetalView, client: TerminalClient,
                  setActive: @escaping (Bool) -> Void) {
         self.control = control
         self.output = output
         self.view = view
-        self.session = session
+        self.client = client
         self.setActive = setActive
     }
 
-    static func startIfRequested(view: TerminalMetalView, session: TerminalSession, setActive: @escaping (Bool) -> Void) {
+    static func startIfRequested(view: TerminalMetalView, client: TerminalClient, setActive: @escaping (Bool) -> Void) {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "--workflow-driver"), i + 1 < args.count,
               let j = args.firstIndex(of: "--workflow-output"), j + 1 < args.count else { return }
@@ -77,7 +77,7 @@ final class WorkflowDriver {
                       ["127.0.0.1", "localhost", "[::1]"].contains(url.host ?? "") else {
                     throw Failure("The fixture control listener must use a loopback HTTP address.")
                 }
-                try await WorkflowDriver(control: url, output: folder, view: view, session: session, setActive: setActive).run()
+                try await WorkflowDriver(control: url, output: folder, view: view, client: client, setActive: setActive).run()
             } catch {
                 let detail = String(describing: error) + "\n"
                 FileHandle.standardError.write(Data(detail.utf8))
@@ -179,7 +179,7 @@ final class WorkflowDriver {
             case .failed:
                 throw Failure(state.error ?? "The controller rejected the workflow.")
             case .close:
-                await session.close()
+                await client.close()
             case .completed:
                 let names = fixture.events.filter { $0.checkpoint != nil }.map(\.name)
                 guard entries.map(\.name) == names else { throw Failure("The controller completed with missing checkpoints.") }
@@ -251,9 +251,9 @@ final class WorkflowDriver {
         var copied: String?
         var copiedAt: Double?
         while ContinuousClock.now < deadline {
-            let received = await session.actor.receivedBytes
+            let received = await client.actor.receivedBytes
             if received == state.outputBytes {
-                let live = await session.actor.snapshot()
+                let live = await client.actor.snapshot()
                 // The content the view shows, without the rows the drawing adds around the screen.
                 let accepted = view.viewport.source
                 // MTKView's initial on-demand draw can run before a drawable becomes available.
@@ -271,7 +271,7 @@ final class WorkflowDriver {
                     guard let accepted, let frame = lastFrame else { throw Failure("The view has no rendered checkpoint yet.") }
                     if let copiedAt, frame.submittedAt < copiedAt { throw Failure("Waiting for the native selection highlight.") }
                     if expected.lifecycle?.resumed == true {
-                        // A continuing session keeps its previous screen until the replay arrives.
+                        // A continuing client keeps its previous screen until the replay arrives.
                         guard let previous = lastCheckpoint, live.generation == accepted.generation,
                               accepted.generation == frame.generation else {
                             throw Failure("The view lost its pre-detach frame while waiting for replay.")
@@ -290,10 +290,10 @@ final class WorkflowDriver {
                                  synchronized: live.modes.synchronizedOutput, hasPresentationTime: lastTimedSubmission == frame.submittedAt,
                                  copiedText: copied, keyboard: NativeWorkflowActions.keyboardIsUp(view))
                 } catch {
-                    detail = "\(error) (session cursor row \(live.cursorRow), displayed \(accepted?.cursorRow ?? -1), history offset \(view.viewport.offset))"
+                    detail = "\(error) (client cursor row \(live.cursorRow), displayed \(accepted?.cursorRow ?? -1), history offset \(view.viewport.offset))"
                 }
             } else {
-                detail = "controller sent \(state.outputBytes), session received \(received)"
+                detail = "controller sent \(state.outputBytes), client received \(received)"
             }
             try await Task.sleep(for: .milliseconds(8))
         }

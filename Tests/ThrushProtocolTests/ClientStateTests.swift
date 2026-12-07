@@ -1,0 +1,252 @@
+import Testing
+import ThrushCore
+import ThrushProtocol
+
+private func size(_ columns: Int, _ rows: Int) -> Terminal.Size { .init(columns: columns, rows: rows) }
+
+/// A client state that answers each event with the actions it performed.
+private struct Client {
+    var state = ClientState()
+
+    /// A client whose first socket, attachment 1, reached a fresh shell at 80 by 24.
+    static func connected() -> Client {
+        var client = Client()
+        for event in [.show(reclaim: false), .opened(attachment: 1), .ready(attachment: 1, resumed: false)] as [ClientState.Event] {
+            _ = client(event)
+        }
+        return client
+    }
+
+    mutating func callAsFunction(_ event: ClientState.Event) -> [ClientState.Action] {
+        var actions: [ClientState.Action] = []
+        state.handle(event) { actions.append($0) }
+        return actions
+    }
+}
+
+struct ClientStateTests {
+    @Test func holdsTypeAheadForTheFirstShell() {
+        var client = Client()
+        #expect(client(.show(reclaim: false)) == [.connect(attachment: 1, size(80, 24)), .status(.connecting)])
+        #expect(client(.input(count: 1, typed: true)) == [.hold])
+        #expect(client(.input(count: 3, typed: false)) == [.drop])
+        #expect(client(.opened(attachment: 1)) == [])
+        #expect(client(.ready(attachment: 1, resumed: false)) == [.reset(size(80, 24)), .report, .release, .status(.connected)])
+        #expect(client(.input(count: 3, typed: false)) == [.send])
+    }
+
+    @Test func resizesTheTerminalAtTheServersAnswer() {
+        var client = Client()
+        _ = client(.show(reclaim: false))
+        #expect(client(.fit(size(100, 30))) == [])
+        #expect(client(.ready(attachment: 1, resumed: false))
+            == [.reset(size(80, 24)), .sendResize(size(100, 30)), .report, .status(.connected)])
+        #expect(client(.fit(size(100, 30))) == [])
+        #expect(client(.answer(attachment: 1, size(100, 30))) == [.resizeTerminal(size(100, 30))])
+        #expect(client(.fit(size(5000, 40))) == [.sendResize(size(2048, 40))])
+        #expect(client(.answer(attachment: 1, size(5000, 40))) == [.resizeTerminal(size(2048, 40))])
+    }
+
+    @Test func asksForASizeThatChangedWithoutASocketInTheNextURL() {
+        var client = Client.connected()
+        _ = client(.dropped(attachment: 1, code: 1006))
+        #expect(client(.fit(size(90, 30))) == [])
+        #expect(client(.retry(attachment: 2)) == [.connect(attachment: 3, size(90, 30)), .status(.connecting)])
+        #expect(client(.ready(attachment: 3, resumed: false)) == [.startNewShell(size(90, 30)), .report, .status(.connected)])
+    }
+
+    @Test func retriesWithBackoffAndResumesAtTheSizeItAskedFor() {
+        var client = Client.connected()
+        #expect(client(.dropped(attachment: 1, code: 1006)) == [.wait(milliseconds: 250, attachment: 2), .status(.waiting)])
+        #expect(client(.retry(attachment: 2)) == [.connect(attachment: 3, size(80, 24)), .status(.connecting)])
+        #expect(client(.dropped(attachment: 3, code: 1006)) == [.wait(milliseconds: 500, attachment: 4), .status(.waiting)])
+        #expect(client(.retry(attachment: 4)) == [.connect(attachment: 5, size(80, 24)), .status(.connecting)])
+        #expect(client(.fit(size(90, 30))) == [])
+        #expect(client(.ready(attachment: 5, resumed: true)) == [.status(.resuming)])
+        #expect(client(.binary(attachment: 5))
+            == [.write(replayAt: size(80, 24)), .sendResize(size(90, 30)), .report, .status(.connected)])
+        // A ready starts the backoff over.
+        #expect(client(.dropped(attachment: 5, code: 1006)) == [.wait(milliseconds: 250, attachment: 6), .status(.waiting)])
+    }
+
+    @Test func waitsAtMostFourSecondsAndStartsOverWhenShownAgain() {
+        var client = Client.connected()
+        var waits: [Int] = []
+        for attachment in stride(from: 1, through: 11, by: 2) {
+            for action in client(.dropped(attachment: attachment, code: 1006)) {
+                if case .wait(let milliseconds, _) = action { waits.append(milliseconds) }
+            }
+            _ = client(.retry(attachment: attachment + 1))
+        }
+        #expect(waits == [250, 500, 1_000, 2_000, 4_000, 4_000])
+        // A person who comes back doesn't wait out the delay from before they left.
+        #expect(client(.dropped(attachment: 13, code: 1006)) == [.wait(milliseconds: 4_000, attachment: 14), .status(.waiting)])
+        #expect(client(.hide) == [.status(.idle)])
+        #expect(client(.show(reclaim: false)) == [.connect(attachment: 16, size(80, 24)), .status(.connecting)])
+        #expect(client(.dropped(attachment: 16, code: 1006)) == [.wait(milliseconds: 250, attachment: 17), .status(.waiting)])
+    }
+
+    @Test func typingWhileWaitingConnectsAtOnce() {
+        var client = Client.connected()
+        _ = client(.dropped(attachment: 1, code: 1006))
+        #expect(client(.input(count: 1, typed: true)) == [.hold, .connect(attachment: 3, size(80, 24)), .status(.connecting)])
+        #expect(client(.retry(attachment: 2)) == [])
+        _ = client(.ready(attachment: 3, resumed: true))
+        #expect(client(.binary(attachment: 3))
+            == [.write(replayAt: size(80, 24)), .report, .release, .status(.connected)])
+    }
+
+    @Test func catchesUpAConnectedSocketAtTheSizeItHas() {
+        var client = Client.connected()
+        #expect(client(.ready(attachment: 1, resumed: true)) == [])
+        #expect(client(.fit(size(90, 30))) == [])
+        #expect(client(.binary(attachment: 1)) == [.write(replayAt: size(80, 24)), .sendResize(size(90, 30))])
+        #expect(client(.binary(attachment: 1)) == [.write()])
+
+        // A catch-up the socket dropped before doesn't hold back the next socket's fits.
+        var dropped = Client.connected()
+        _ = dropped(.ready(attachment: 1, resumed: true))
+        _ = dropped(.dropped(attachment: 1, code: 1006))
+        #expect(!dropped.state.catchingUp)
+        _ = dropped(.retry(attachment: 2))
+        _ = dropped(.ready(attachment: 3, resumed: true))
+        #expect(dropped(.binary(attachment: 3)) == [.write(replayAt: size(80, 24)), .report, .status(.connected)])
+        #expect(dropped(.fit(size(90, 30))) == [.sendResize(size(90, 30))])
+
+        // Nor does a catch-up the client let go of when the server broke the protocol.
+        var parked = Client.connected()
+        _ = parked(.ready(attachment: 1, resumed: true))
+        #expect(parked.state.catchingUp)
+        #expect(parked(.malformed(attachment: 1)) == [.disconnect, .status(.idle)])
+        #expect(!parked.state.catchingUp)
+    }
+
+    @Test func staysDisplacedUntilAPersonReclaims() {
+        var client = Client.connected()
+        #expect(client(.dropped(attachment: 1, code: 4000)) == [.status(.displaced)])
+        #expect(client(.hide) == [])
+        #expect(client(.show(reclaim: false)) == [])
+        #expect(client(.input(count: 3, typed: false)) == [.drop])
+        #expect(client(.show(reclaim: true)) == [.connect(attachment: 3, size(80, 24)), .status(.connecting)])
+
+        var typing = Client.connected()
+        _ = typing(.dropped(attachment: 1, code: 4000))
+        #expect(typing(.input(count: 1, typed: true)) == [.hold, .connect(attachment: 3, size(80, 24)), .status(.connecting)])
+        // Keys held for a shell another client takes are dropped with it.
+        #expect(typing(.dropped(attachment: 3, code: 4000)) == [.discard, .status(.displaced)])
+    }
+
+    @Test func reportsAFullServerWhileItKeepsTrying() {
+        var client = Client()
+        _ = client(.show(reclaim: false))
+        #expect(client(.dropped(attachment: 1, code: 4001)) == [.wait(milliseconds: 250, attachment: 2), .status(.waiting, full: true)])
+        #expect(client(.retry(attachment: 2)) == [.connect(attachment: 3, size(80, 24)), .status(.connecting, full: true)])
+        #expect(client(.dropped(attachment: 3, code: 4001)) == [.wait(milliseconds: 500, attachment: 4), .status(.waiting, full: true)])
+        _ = client(.retry(attachment: 4))
+        #expect(client(.ready(attachment: 5, resumed: false)) == [.reset(size(80, 24)), .report, .status(.connected)])
+
+        // Any other drop means the server isn't known to be full anymore.
+        var dropped = Client()
+        _ = dropped(.show(reclaim: false))
+        _ = dropped(.dropped(attachment: 1, code: 4001))
+        _ = dropped(.retry(attachment: 2))
+        #expect(dropped(.dropped(attachment: 3, code: 1006)) == [.wait(milliseconds: 500, attachment: 4), .status(.waiting)])
+    }
+
+    @Test func startsANewShellWhenTheServerReplacedOne() {
+        var client = Client.connected()
+        _ = client(.dropped(attachment: 1, code: 1006))
+        _ = client(.input(count: 1, typed: true))
+        #expect(client(.ready(attachment: 3, resumed: false)) == [.discard, .startNewShell(size(80, 24)), .report, .status(.connected)])
+    }
+
+    @Test func holdsAtMost256InputsAnd64KiB() {
+        var client = Client()
+        _ = client(.show(reclaim: false))
+        for _ in 0..<256 { #expect(client(.input(count: 1, typed: true)) == [.hold]) }
+        #expect(client(.input(count: 1, typed: true)) == [.drop])
+
+        var large = Client()
+        _ = large(.show(reclaim: false))
+        #expect(large(.input(count: 65_536, typed: true)) == [.hold])
+        #expect(large(.input(count: 1, typed: true)) == [.drop])
+    }
+
+    @Test func dropsHeldInputWhenHidden() {
+        var client = Client()
+        _ = client(.show(reclaim: false))
+        _ = client(.input(count: 1, typed: true))
+        #expect(client(.hide) == [.disconnect, .discard, .status(.idle)])
+        _ = client(.show(reclaim: false))
+        #expect(client(.ready(attachment: 3, resumed: false)) == [.reset(size(80, 24)), .report, .status(.connected)])
+    }
+
+    @Test func closeEndsTheShellFromEveryStatus() {
+        var idle = Client()
+        #expect(idle(.close(canReattach: true)) == [.connect(attachment: 1, size(80, 24)), .status(.closing)])
+        #expect(idle(.input(count: 1, typed: true)) == [.drop])
+        #expect(idle(.opened(attachment: 1)) == [.sendExit, .disconnect, .status(.closed)])
+
+        var connecting = Client()
+        _ = connecting(.show(reclaim: false))
+        _ = connecting(.input(count: 1, typed: true))
+        #expect(connecting(.close(canReattach: true)) == [.discard, .status(.closing)])
+        #expect(connecting(.dropped(attachment: 1, code: 1006)) == [.status(.closed)])
+
+        var opened = Client()
+        _ = opened(.show(reclaim: false))
+        _ = opened(.opened(attachment: 1))
+        #expect(opened(.close(canReattach: true)) == [.sendExit, .disconnect, .status(.closed)])
+
+        var connected = Client.connected()
+        #expect(connected(.close(canReattach: false)) == [.sendExit, .disconnect, .status(.closed)])
+        #expect(connected(.close(canReattach: false)) == [])
+
+        var waiting = Client.connected()
+        _ = waiting(.dropped(attachment: 1, code: 1006))
+        #expect(waiting(.close(canReattach: true)) == [.connect(attachment: 3, size(80, 24)), .status(.closing)])
+
+        var displaced = Client.connected()
+        _ = displaced(.dropped(attachment: 1, code: 4000))
+        #expect(displaced(.close(canReattach: true)) == [.connect(attachment: 3, size(80, 24)), .status(.closing)])
+
+        // A shell that ended with its socket, or an app's PTY, has nothing to open again.
+        var anonymous = Client.connected()
+        _ = anonymous(.dropped(attachment: 1, code: 1006))
+        #expect(anonymous(.close(canReattach: false)) == [.status(.closed)])
+        #expect(anonymous(.retry(attachment: 2)) == [])
+        var unopened = Client()
+        #expect(unopened(.close(canReattach: false)) == [.status(.closed)])
+    }
+
+    @Test func keepsTheFinalScreenAfterExit() {
+        var client = Client.connected()
+        #expect(client(.exit(attachment: 1)) == [.disconnect, .status(.closed)])
+        #expect(client(.show(reclaim: true)) == [])
+        #expect(client(.input(count: 1, typed: true)) == [.drop])
+    }
+
+    @Test func ignoresASocketItLetGoOf() {
+        var client = Client.connected()
+        #expect(client(.hide) == [.disconnect, .status(.idle)])
+        #expect(client(.binary(attachment: 1)) == [])
+        #expect(client(.dropped(attachment: 1, code: 1000)) == [])
+        #expect(client(.show(reclaim: false)) == [.connect(attachment: 3, size(80, 24)), .status(.connecting)])
+        // Output before the server says which shell it is breaks the protocol.
+        #expect(client(.binary(attachment: 3)) == [.disconnect, .status(.idle)])
+    }
+
+    @Test func restsWithoutRetryingWhenTheServerBreaksTheProtocol() {
+        var client = Client.connected()
+        #expect(client(.malformed(attachment: 1)) == [.disconnect, .status(.idle)])
+        #expect(client(.retry(attachment: 2)) == [])
+        #expect(client(.show(reclaim: false)) == [.connect(attachment: 3, size(80, 24)), .status(.connecting)])
+
+        // So does a fresh ready on a connected socket, or a second ready before the replay.
+        var fresh = Client.connected()
+        #expect(fresh(.ready(attachment: 1, resumed: false)) == [.disconnect, .status(.idle)])
+        var twice = Client.connected()
+        _ = twice(.ready(attachment: 1, resumed: true))
+        #expect(twice(.ready(attachment: 1, resumed: true)) == [.disconnect, .status(.idle)])
+    }
+}

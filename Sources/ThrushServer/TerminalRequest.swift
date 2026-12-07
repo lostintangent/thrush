@@ -60,7 +60,7 @@ struct TerminalRequest {
 final class Upgrade: NWProtocolFramerImplementation {
     static let label = "Thrush terminal request"
     static let definition = NWProtocolFramer.Definition(implementation: Upgrade.self)
-    /// The key for the secret a request must carry in the framer's options, which is empty when the host has none.
+    /// The key for the secret a request must carry in the framer's options, which is empty when the server has none.
     /// A framer without it turns every request away.
     static let secret = "secret"
     private static let lock = NSLock()

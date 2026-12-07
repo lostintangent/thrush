@@ -3,7 +3,7 @@
 
 /** ThrushCore, for each Terminal. */
 export declare const core: string;
-/** The protocol's HostState, for each TerminalHost. */
-export declare const host: string;
-/** Each shell's script from Sources/ThrushHost/Shells, by the shell's name. */
+/** The protocol's ServerState, for each TerminalServer. */
+export declare const server: string;
+/** Each shell's script from Sources/ThrushServer/Shells, by the shell's name. */
 export declare const shells: Readonly<Record<string, string>>;

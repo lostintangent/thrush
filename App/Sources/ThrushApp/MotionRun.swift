@@ -72,8 +72,8 @@ import os
         @MainActor static func measure() async -> Launch {
             let workspace = Workspace.shared
             let tabs = workspace.windows.flatMap { $0.tabs }
-            let sessions = tabs.flatMap { $0.splits.values }.compactMap { split -> TerminalSession? in
-                if case .terminal(let session) = split.content { session } else { nil }
+            let clients = tabs.flatMap { $0.splits.values }.compactMap { split -> TerminalClient? in
+                if case .terminal(let client) = split.content { client } else { nil }
             }
             var launch = Launch(tabs: tabs.count)
             guard let window = workspace.mainWindow ?? workspace.windows.first,
@@ -88,7 +88,7 @@ import os
                                 work: Stopwatch.processUsed() * 1e3)
                 if launch.window == nil { launch.window = step }
                 if launch.keys == nil, selected.status == .connected { launch.keys = step }
-                if sessions.allSatisfy({ $0.status == .connected }) { launch.restored = step }
+                if clients.allSatisfy({ $0.status == .connected }) { launch.restored = step }
             }
             stopwatch.stop()
             return launch
@@ -150,7 +150,7 @@ import os
         var work: Spread
         /// The time the main thread was awake in each frame, which counts the time other processes took its core.
         var awake: Spread
-        /// The processor time the app's other threads used in each frame, such as its sessions' readers.
+        /// The processor time the app's other threads used in each frame, such as its clients' readers.
         var otherThreads: Spread
     }
 
@@ -391,7 +391,7 @@ import os
                 guard CACurrentMediaTime() < deadline else { return fail("The tabs didn't finish printing the build") }
                 await rest(0.25)
             }
-            // The app is quiet once its sessions have taken the last of the output.
+            // The app is quiet once its clients have taken the last of the output.
             while CACurrentMediaTime() < deadline, await processorTime(over: 0.5) > 50 {}
 
             let server = (try? Data(contentsOf: Server.file)).flatMap { try? JSONDecoder().decode(Server.Address.self, from: $0) }
@@ -407,7 +407,7 @@ import os
             let (steadyWork, steadyWakes) = await measureRest()
 
             let streaming = window.tabs[0]
-            guard case .terminal(let session) = streaming.focused.content,
+            guard case .terminal(let client) = streaming.focused.content,
                   await type("python3 '\(path("stream.py"))' '\(path("build.log"))'", in: streaming) else {
                 return fail("The first tab didn't take the stream's command")
             }
@@ -416,12 +416,12 @@ import os
             window.selection = window.tabs[1].id
             await rest(1)
             let hiddenStream = await processorTime(over: 5)
-            guard session.program != nil else { return fail("The build didn't stream for the whole measure") }
+            guard client.program != nil else { return fail("The build didn't stream for the whole measure") }
             guard let input = await keyboard(of: streaming) else { return fail("The stream's tab didn't take Control-C") }
             press(input, "\u{3}", ignoringModifiers: "c", code: 8, flags: .control)
-            for _ in 0..<50 where session.program != nil { await rest(0.1) }
-            guard session.program == nil else { return fail("The stream didn't end at Control-C") }
-            return Build(tabs: window.tabs.count, columns: session.size?.columns ?? 0, appMemory: appMemory,
+            for _ in 0..<50 where client.program != nil { await rest(0.1) }
+            guard client.program == nil else { return fail("The stream didn't end at Control-C") }
+            return Build(tabs: window.tabs.count, columns: client.size?.columns ?? 0, appMemory: appMemory,
                          serverMemory: serverMemory, idleWork: idleWork, idleWakes: idleWakes, idleBlinks: idleBlinks,
                          steadyWork: steadyWork, steadyWakes: steadyWakes,
                          shownStream: shownStream, hiddenStream: hiddenStream)
@@ -429,13 +429,13 @@ import os
 
         /// Sizes the window so its terminals are `columns` wide, from the width of a column it measures.
         private func fit(columns: Int) async -> Bool {
-            guard case .terminal(let session) = window.selectedTab.focused.content else { return false }
+            guard case .terminal(let client) = window.selectedTab.focused.content else { return false }
             func measure(at width: CGFloat) async -> Int? {
                 var frame = nsWindow.frame
                 frame.size.width = width
                 nsWindow.setFrame(frame, display: true)
                 await rest(0.5)
-                return session.size?.columns
+                return client.size?.columns
             }
             let start = nsWindow.frame.width
             guard let wide = await measure(at: start), let narrow = await measure(at: start - 200), wide > narrow else {
@@ -482,12 +482,12 @@ import os
 
         /// Shows a tab, and returns its terminal once that has the keyboard and is attached.
         private func keyboard(of tab: Tab) async -> (NSResponder & NSTextInputClient)? {
-            guard case .terminal(let session) = tab.focused.content else { return nil }
+            guard case .terminal(let client) = tab.focused.content else { return nil }
             let previous = window.selection == tab.id ? nil : nsWindow.firstResponder
             window.selection = tab.id
             for _ in 0..<100 {
                 if let input = nsWindow.firstResponder as? NSResponder & NSTextInputClient, input !== previous,
-                   session.status == .connected {
+                   client.status == .connected {
                     return input
                 }
                 await rest(0.05)

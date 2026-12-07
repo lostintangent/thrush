@@ -1,5 +1,5 @@
 """What the end-to-end runners share: waiting and reports, the mock server, the packaged Mac app and its
-window, the UI test runner, ThrushServer, and captures read in sRGB and checked against the theme specifications."""
+window, the UI test runner, thrush-server, and captures read in sRGB and checked against the theme specifications."""
 import collections
 from contextlib import contextmanager
 import functools
@@ -315,25 +315,25 @@ def export_attachments(result, out, work):
 
 
 def build_server(out):
-    """Builds ThrushServer for release and returns its executable."""
+    """Builds thrush-server for release and returns its executable."""
     build = ["swift", "build", "--package-path", str(ROOT), "-c", "release"]
     with (out / "server-build.log").open("xb") as log:
-        subprocess.run([*build, "--product", "ThrushServer"], stdout=log, stderr=subprocess.STDOUT,
+        subprocess.run([*build, "--product", "thrush-server"], stdout=log, stderr=subprocess.STDOUT,
                        timeout=900, check=True)
         directory = subprocess.check_output([*build, "--show-bin-path"], stderr=log, text=True, timeout=60).strip()
-    return Path(directory) / "ThrushServer"
+    return Path(directory) / "thrush-server"
 
 
 @contextmanager
 def server(executable, data, shell, log):
-    """Runs ThrushServer with `shell` on a free loopback port and yields its address."""
+    """Runs thrush-server with `shell` on a free loopback port and yields its address."""
     with log.open("w") as output, subprocess.Popen(
         [executable, "--port", "0", "--data-dir", data, "--shell", shell],
         cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
     ) as process:
         try:
             # Trust only the port bound by this process, read from its own output.
-            listener = wait("ThrushServer's loopback listener", lambda: re.search(
+            listener = wait("thrush-server's loopback listener", lambda: re.search(
                 r"Listening on: (http://127\.0\.0\.1:\d+)/", log.read_text(errors="replace")), 30, process)
             yield listener[1]
         finally:

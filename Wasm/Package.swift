@@ -3,7 +3,7 @@ import PackageDescription
 
 // ThrushCore built for WebAssembly with Embedded Swift, behind a few exports over linear memory. The core's
 // sources are the repository's own, linked in unchanged. Two modules compile the same Exports.swift, each with
-// only the exports its entry point calls. The view also drives its sessions. A third module starts only when
+// only the exports its entry point calls. The view also drives its clients. A third module starts only when
 // a server makes a host.
 let module: [LinkerSetting] = [
     // The host calls the exports, and nothing runs at start.
@@ -26,8 +26,8 @@ let package = Package(
         // The module `thrush/core` carries for a server's terminals.
         .executableTarget(name: "ThrushWasmCore", dependencies: ["ThrushCore"], swiftSettings: [.define("CORE")],
                           linkerSettings: module),
-        // The module `thrush/core` carries for its first TerminalHost, which imports `perform` the same way.
-        .executableTarget(name: "ThrushWasmHost", dependencies: ["ThrushProtocol"],
+        // The module `thrush/core` carries for its first TerminalServer, which imports `perform` the same way.
+        .executableTarget(name: "ThrushWasmServer", dependencies: ["ThrushProtocol"],
                           swiftSettings: [.enableExperimentalFeature("Extern")], linkerSettings: module),
         // It links both modules' Exports.swift and makes the same calls natively, so the check can compare
         // their replies, replays and drawings with it byte for byte.

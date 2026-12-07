@@ -1,13 +1,13 @@
 // The browser's terminal view. It draws a terminal with WebGL2 and turns what a person does into input for the
 // terminal's program. Every view is a handle into one instance of ThrushCore's WebAssembly module, which the page
-// compiles from thrush.wasm while it downloads. Its sessions run in the same instance.
+// compiles from thrush.wasm while it downloads. Its clients run in the same instance.
 
 import { checkSize, defaultHistoryLimit, input, output, words } from "./wasm.ts";
-import { core, type Driver, drivers, Status, type TerminalSession } from "./session.ts";
+import { core, type Driver, drivers, Status, type TerminalClient } from "./client.ts";
 import { checkFont, css, type Font, macFont, scratch } from "./view/font.ts";
 import { type Padding, type Place, Renderer } from "./view/renderer.ts";
 
-export { TerminalSession, type TerminalSessionOptions, type TerminalSessionStatus } from "./session.ts";
+export { TerminalClient, type TerminalClientOptions, type TerminalClientStatus } from "./client.ts";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -157,19 +157,19 @@ export interface TerminalViewOptions {
     /** Whether the view takes keyboard focus as it's made, as a page's `autofocus` does. It doesn't by default. */
     autoFocus?: boolean;
     /**
-     * The shell the view shows, on a protocol server. The session writes the shell's output to the view, sends its
+     * The shell the view shows, on a protocol server. The client writes the shell's output to the view, sends its
      * input to the shell and keeps the two the same size, so the view takes no `onInput` or `onFit`, and its `write`,
-     * `resize` and `reset` throw. A session shows in one view at a time.
+     * `resize` and `reset` throw. A client shows in one view at a time.
      */
-    session?: TerminalSession;
+    client?: TerminalClient;
     /**
-     * Without a session, receives the bytes for the program, in order: what a person types and pastes, the replies
+     * Without a client, receives the bytes for the program, in order: what a person types and pastes, the replies
      * to its queries, and the reports it asks for when the view gains or loses focus and when the theme turns dark
      * or light.
      */
     onInput?(bytes: Uint8Array<ArrayBuffer>): void;
     /**
-     * Without a session, receives the grid that fits the view's element, once it's laid out and whenever that grid
+     * Without a client, receives the grid that fits the view's element, once it's laid out and whenever that grid
      * changes. The first comes after the view is made, when the element is laid out, so start the program then to
      * open it at that grid. Resize the program's PTY to it, then the view with `resize` where the program's output
      * takes the new grid. Without it, the view resizes itself at once.
@@ -235,7 +235,7 @@ export interface TerminalViewOptions {
 }
 
 /**
- * A terminal and the view that shows it, which fills the element it's given. Show a session in it, or write the
+ * A terminal and the view that shows it, which fills the element it's given. Show a client in it, or write the
  * program's output to it and send its input to the program.
  */
 export class TerminalView {
@@ -321,12 +321,12 @@ export class TerminalView {
     #timer: ReturnType<typeof setTimeout> | undefined;
     #rising: ReturnType<typeof setTimeout> | undefined;
     #ending: ReturnType<typeof setTimeout> | undefined;
-    /** The spinner over the cursor while a session waits for its shell, and the moment it waits before it shows. */
+    /** The spinner over the cursor while a client waits for its shell, and the moment it waits before it shows. */
     #spinner: SVGSVGElement | undefined;
     #waiting: ReturnType<typeof setTimeout> | undefined;
-    /** Whether the session reached its shell in this view, so a later wait reconnects. */
+    /** Whether the client reached its shell in this view, so a later wait reconnects. */
     #reached = false;
-    /** Whether another client took the session's shell, which a click takes back once no second click follows. */
+    /** Whether another client took this client's shell, which a click takes back once no second click follows. */
     #displaced = false;
     #reclaiming: ReturnType<typeof setTimeout> | undefined;
     /** When the last press began. */
@@ -345,11 +345,11 @@ export class TerminalView {
 
     constructor(options: TerminalViewOptions) {
         if (!(options.element instanceof HTMLElement)) throw new TypeError("A view takes the element it fills.");
-        const driver = options.session && drivers.get(options.session);
+        const driver = options.client && drivers.get(options.client);
         if (driver && (options.onInput || options.onFit)) {
-            throw new TypeError("A view that shows a session takes no onInput or onFit.");
+            throw new TypeError("A view that shows a client takes no onInput or onFit.");
         }
-        if (driver?.view) throw new Error("A session shows in one view at a time.");
+        if (driver?.view) throw new Error("A client shows in one view at a time.");
         this.#handle = core.thrush_new(80, 24, defaultHistoryLimit);
         this.#options = options;
         this.#driver = driver;
@@ -410,7 +410,7 @@ export class TerminalView {
         document.body.append(keyRow);
         this.#applyTheme(options.theme);
         if (driver) {
-            // The session's actions change the terminal through these, as the view's public methods would for an app.
+            // The client's actions change the terminal through these, as the view's public methods would for an app.
             const handle = this.#handle;
             driver.view = {
                 write: (bytes) => this.#write(bytes),
@@ -693,9 +693,9 @@ export class TerminalView {
         this.#requestFrame();
     }
 
-    /** The session the view shows, or undefined for a view an app writes to. It stays after the view is disposed. */
-    get session(): TerminalSession | undefined {
-        return this.#options.session;
+    /** The client the view shows, or undefined for a view an app writes to. It stays after the view is disposed. */
+    get client(): TerminalClient | undefined {
+        return this.#options.client;
     }
 
     get theme(): TerminalTheme | undefined {
@@ -732,7 +732,7 @@ export class TerminalView {
     }
 
     /**
-     * Removes the view and frees its terminal. Its other methods throw afterward. A session it showed lets go of its
+     * Removes the view and frees its terminal. Its other methods throw afterward. A client it showed lets go of its
      * socket, and the server keeps the shell for a while.
      */
     dispose() {
@@ -756,10 +756,10 @@ export class TerminalView {
         if (this.#handle < 0) throw new Error("This terminal view was disposed.");
     }
 
-    /** Checks that the app changes the terminal, rather than a session. */
+    /** Checks that the app changes the terminal, rather than a client. */
     #own() {
         this.#live();
-        if (this.#driver) throw new Error("A view that shows a session takes its output and grid from the session.");
+        if (this.#driver) throw new Error("A view that shows a client takes its output and grid from the client.");
     }
 
     /**
@@ -807,7 +807,7 @@ export class TerminalView {
     }
 
     /**
-     * Calls back once the task ends, after what the app has yet to hear, as a session tells its app. So a write's
+     * Calls back once the task ends, after what the app has yet to hear, as a client tells its app. So a write's
      * replies go first, and what a callback writes is heard after the rest of the write that called it.
      */
     #tellLater<T extends unknown[]>(callback: ((...args: T) => void) | undefined, ...args: T) {
@@ -929,7 +929,7 @@ export class TerminalView {
         this.#advance = advance;
         this.#textarea.style.height = this.#textarea.style.lineHeight = `${rowHeight / scale}px`;
         if (columns !== this.#fits.columns || rows !== this.#fits.rows) {
-            // A session opens at the first grid that fits.
+            // A client opens at the first grid that fits.
             const first = !this.#fits.columns;
             this.#fits = { columns, rows };
             if (this.#driver) this.#driver[first ? "show" : "fit"](columns, rows);
@@ -988,8 +988,8 @@ export class TerminalView {
     }
 
     /**
-     * Shows where the session is. The program hears the pointer only while the session reaches its shell, and once
-     * the session has waited a moment for it, a spinner covers the cursor.
+     * Shows where the client is. The program hears the pointer only while the client reaches its shell, and once
+     * the client has waited a moment for it, a spinner covers the cursor.
      */
     #status(status: Status) {
         core.thrush_program_listens(this.#handle, status === Status.connected ? 1 : 0);
@@ -1321,7 +1321,7 @@ export class TerminalView {
 
     /**
      * Sends a person's input, which took the view to the latest and let go of the selection, and shows a blinking
-     * cursor again. A session that waits for its shell holds it, and encodes it again for the shell's modes. The view
+     * cursor again. A client that waits for its shell holds it, and encodes it again for the shell's modes. The view
      * draws only when that changed the picture, so the echo's frame is the next one.
      */
     #typed(count: number, encode: () => number) {

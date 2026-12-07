@@ -1,62 +1,62 @@
-// The browser's end of the terminal protocol, which docs/protocol.md describes. A TerminalSession connects the view
-// that shows it to a shell on a protocol server, with a WebSocket for each attachment. The protocol's SessionState
-// decides what happens, the same state a native session drives, in the view's module. The driver here
+// The browser's end of the terminal protocol, which docs/protocol.md describes. A TerminalClient connects the view
+// that shows it to a shell on a protocol server, with a WebSocket for each attachment. The protocol's ClientState
+// decides what happens, the same state a native client drives, in the view's module. The driver here
 // hands it each event and performs the actions it returns with the socket, a timer and the view's terminal.
 
 import { control, EventQueue } from "./protocol.ts";
 import { actions, startView } from "./wasm.ts";
 
 export const core = startView(await WebAssembly.compileStreaming(fetch(new URL("./thrush.wasm", import.meta.url))));
-const sessions = new FinalizationRegistry((handle: number) => core.session_dispose(handle));
+const clients = new FinalizationRegistry((handle: number) => core.client_dispose(handle));
 
-/** Whether a session can reach its shell. */
-export type TerminalSessionStatus = "disconnected" | "full" | "connected" | "closed";
+/** Whether a client can reach its shell. */
+export type TerminalClientStatus = "disconnected" | "full" | "connected" | "closed";
 
-export interface TerminalSessionOptions {
+export interface TerminalClientOptions {
     /**
-     * Where the server takes terminal sockets, http, https, ws or wss, which may be relative to the page. The session
+     * Where the server takes terminal sockets, http, https, ws or wss, which may be relative to the page. The client
      * opens it as given, with the shell's ID and grid added to its query.
      */
     url: string | URL;
     /**
-     * The shell's ID. Pass the same ID to come back to the same shell, after the page reloads too. A session with no
+     * The shell's ID. Pass the same ID to come back to the same shell, after the page reloads too. A client with no
      * ID gets a shell that ends when its socket closes, as when the view is hidden or the network drops.
      */
     id?: string;
-    /** Receives the session's status each time it changes. */
-    onStatus?(status: TerminalSessionStatus): void;
+    /** Receives the client's status each time it changes. */
+    onStatus?(status: TerminalClientStatus): void;
 }
 
 /**
- * A shell on a protocol server, which a `TerminalView` shows. The view opens the session at the grid that fits it,
- * and the session holds a socket only while the view shows it. Disposing the view leaves the shell on the server,
- * which keeps it for a while, so a new view on the same ID comes back to it. A session with no ID has nothing to come
+ * A shell on a protocol server, which a `TerminalView` shows. The view opens the client at the grid that fits it,
+ * and the client holds a socket only while the view shows it. Disposing the view leaves the shell on the server,
+ * which keeps it for a while, so a new view on the same ID comes back to it. A client with no ID has nothing to come
  * back to, so its shell ends with its socket.
  */
-export class TerminalSession {
+export class TerminalClient {
     readonly #driver: Driver;
 
-    constructor(options: TerminalSessionOptions) {
+    constructor(options: TerminalClientOptions) {
         this.#driver = new Driver(options);
         drivers.set(this, this.#driver);
     }
 
     /**
-     * Whether the session can reach its shell. It's disconnected while it connects or reconnects, while no view
+     * Whether the client can reach its shell. It's disconnected while it connects or reconnects, while no view
      * shows it and after another client takes the shell. It's full while the server has every shell it allows open,
-     * and it keeps trying and connects once one lets go. A closed session never reconnects.
+     * and it keeps trying and connects once one lets go. A closed client never reconnects.
      */
-    get status(): TerminalSessionStatus {
+    get status(): TerminalClientStatus {
         return this.#driver.status;
     }
 
-    /** Ends the shell, even while no view shows the session, and closes the session. It never throws. */
+    /** Ends the shell, even while no view shows the client, and closes the client. It never throws. */
     close() {
         this.#driver.close();
     }
 }
 
-/** The view that shows a session, which the session's driver changes. */
+/** The view that shows a client, which the client's driver changes. */
 export interface View {
     /** Writes the program's output to the terminal, and returns the terminal's reply, if any. */
     write(bytes: Uint8Array): Uint8Array<ArrayBuffer> | undefined;
@@ -68,7 +68,7 @@ export interface View {
     reset(columns: number, rows: number, newShell: boolean, historyLimit?: number): void;
     /** The theme's appearance, for a program that asked to hear it, if any. */
     report(): Uint8Array<ArrayBuffer> | undefined;
-    /** Shows where the session is, as each time it changes, and as it is when the view starts to show it. */
+    /** Shows where the client is, as each time it changes, and as it is when the view starts to show it. */
     status(status: Status): void;
 }
 
@@ -91,7 +91,7 @@ const enum Event {
     close,
 }
 
-/** SessionState's statuses, in its order. */
+/** ClientState's statuses, in its order. */
 export const enum Status {
     idle,
     connecting,
@@ -103,19 +103,19 @@ export const enum Status {
     closed,
 }
 
-/** Each session's driver, which the view that shows it reaches it through. */
-export const drivers = new WeakMap<TerminalSession, Driver>();
+/** Each client's driver, which the view that shows it reaches it through. */
+export const drivers = new WeakMap<TerminalClient, Driver>();
 
 export class Driver {
-    status: TerminalSessionStatus = "disconnected";
-    /** SessionState's status, which the view shows. */
+    status: TerminalClientStatus = "disconnected";
+    /** ClientState's status, which the view shows. */
     #phase = Status.idle;
-    /** The view that shows the session. */
+    /** The view that shows the client. */
     view: View | undefined;
     readonly #socketURL: (columns: number, rows: number) => string;
     readonly #hasID: boolean;
-    readonly #onStatus: TerminalSessionOptions["onStatus"];
-    /** This session's state in the view's module. */
+    readonly #onStatus: TerminalClientOptions["onStatus"];
+    /** This client's state in the view's module. */
     readonly #state: number;
     readonly #events = new EventQueue();
     /** Typed input that waits for a shell. */
@@ -125,8 +125,8 @@ export class Driver {
     #socket: WebSocket | undefined;
     #retry: { attachment: number; timer: ReturnType<typeof setTimeout> } | undefined;
 
-    constructor({ url, id, onStatus }: TerminalSessionOptions) {
-        // The socket opens at the URL as given, with its own path and query kept, as a native session's does. The ID
+    constructor({ url, id, onStatus }: TerminalClientOptions) {
+        // The socket opens at the URL as given, with its own path and query kept, as a native client's does. The ID
         // escapes `+` and `&`, so a server reads it intact however it decodes a query.
         const socket = new URL(url, location.href);
         if (!/^(http|ws)s?:$/.test(socket.protocol)) {
@@ -142,11 +142,11 @@ export class Driver {
         };
         this.#hasID = id !== undefined;
         this.#onStatus = onStatus;
-        this.#state = core.session_new();
-        sessions.register(this, this.#state);
+        this.#state = core.client_new();
+        clients.register(this, this.#state);
     }
 
-    /** Shows the session in its view at the grid that fits, which opens it there. */
+    /** Shows the client in its view at the grid that fits, which opens it there. */
     show(columns: number, rows: number) {
         this.view?.status(this.#phase);
         this.#handle(Event.fit, columns, rows);
@@ -178,13 +178,13 @@ export class Driver {
 
     #handle(event: Event, x = 0, y = 0, z = 0, bytes?: Uint8Array<ArrayBuffer>, encode?: Encode) {
         this.#events.push(() => {
-            core.session_handle(this.#state, event, x, y, z);
+            core.client_handle(this.#state, event, x, y, z);
             for (const action of actions.splice(0)) this.#perform(...action, bytes, encode);
         });
     }
 
     /**
-     * Performs an action, numbered as Wasm/Sources/ThrushWasmView/Session.swift numbers them, with what the event
+     * Performs an action, numbered as Wasm/Sources/ThrushWasmView/Client.swift numbers them, with what the event
      * carried: a binary message, or input and how to encode it again.
      */
     #perform(action: number, x: number, y: number, z: number, bytes?: Uint8Array<ArrayBuffer>, encode?: Encode) {
@@ -296,7 +296,7 @@ export class Driver {
             this.#retry = undefined;
             document.removeEventListener("visibilitychange", this.#visible);
         }
-        // A closed session holds no socket, not even one that closed while it waited to try again.
+        // A closed client holds no socket, not even one that closed while it waited to try again.
         if (next === Status.closed) this.#disconnect();
         this.#phase = next;
         this.view?.status(next);

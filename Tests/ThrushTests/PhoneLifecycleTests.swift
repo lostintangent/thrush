@@ -15,12 +15,12 @@ import UIKit
     let address = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
     let urlSession = URLSession(configuration: .ephemeral)
     defer { urlSession.invalidateAndCancel() }
-    let session = TerminalSession { _ in
+    let client = TerminalClient { _ in
         urlSession.webSocketTask(with: address)
     }
 
     let metalView = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 550))
-    let host = UIHostingController(rootView: TerminalView(session).environment(\.terminalProbe, .init(metalView: metalView)))
+    let host = UIHostingController(rootView: TerminalView(client).environment(\.terminalProbe, .init(metalView: metalView)))
     let window: UIWindow
     if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
         window = UIWindow(windowScene: scene)
@@ -53,7 +53,7 @@ import UIKit
     }
 
     deliver(UIScene.didActivateNotification)
-    try await waitFor("the first ready socket") { await session.actor.status == .connected }
+    try await waitFor("the first ready socket") { await client.actor.status == .connected }
     #expect(peer.opens == 1)
     #expect(peer.closes == 0)
     let prompt = "foreground shell"
@@ -69,20 +69,20 @@ import UIKit
     deliver(UIScene.didActivateNotification)
     #expect(canvas.isDrawingVisible)
     try await Task.sleep(for: .milliseconds(300))
-    #expect(await session.actor.status == .connected)
+    #expect(await client.actor.status == .connected)
     #expect(peer.opens == 1)
     #expect(peer.closes == 0)
 
     // A tab the app takes out of the window keeps its shell, and lets it go as the scene enters the background.
     window.rootViewController = nil
     try await Task.sleep(for: .milliseconds(300))
-    #expect(await session.actor.status == .connected && peer.closes == 0)
+    #expect(await client.actor.status == .connected && peer.closes == 0)
     deliver(UIScene.willDeactivateNotification)
     deliver(UIScene.didEnterBackgroundNotification)
     // Repeated notification and window layout must not produce another close.
     deliver(UIScene.didEnterBackgroundNotification)
     host.view.layoutIfNeeded()
-    try await waitFor("the background close frame") { await session.actor.status == .idle && peer.closes == 1 }
+    try await waitFor("the background close frame") { await client.actor.status == .idle && peer.closes == 1 }
     #expect(!canvas.isDrawingVisible)
     #expect(!canvas.isShellPresented)
     #expect(peer.opens == 1)
@@ -91,22 +91,22 @@ import UIKit
     window.rootViewController = host
     deliver(UIScene.willEnterForegroundNotification)
     deliver(UIScene.didActivateNotification)
-    try await waitFor("the resumed foreground socket") { await session.actor.status == .resuming && peer.opens == 2 }
+    try await waitFor("the resumed foreground socket") { await client.actor.status == .resuming && peer.opens == 2 }
     #expect(metalView.viewport.shownRows.first?.text == prompt)
     let output = "while hidden"
     try peer.send("\(prompt)\r\n\(output)", opcode: .binary)
     try await waitFor("the foreground replay") {
-        await session.actor.status == .connected && metalView.viewport.shownRows.dropFirst().first?.text == output
+        await client.actor.status == .connected && metalView.viewport.shownRows.dropFirst().first?.text == output
     }
-    #expect(session.status != .closed && peer.opens == 2 && peer.closes == 1)
+    #expect(client.status != .closed && peer.opens == 2 && peer.closes == 1)
 }
 
 // With the keyboard down the terminal takes no typing, so its cursor draws hollow and holds steady.
 @MainActor @Test func iPhoneCursorDrawsFocusedOnlyWhileTheTerminalTakesTyping() async throws {
-    let session = TerminalSession(openTransport: { _ in ControlledTransport() })
+    let client = TerminalClient(pty: { _ in ControlledPTY() })
     let metalView = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 550))
     metalView.prefersNonBlinkingCursor = false
-    let host = UIHostingController(rootView: TerminalView(session).environment(\.terminalProbe, .init(metalView: metalView)))
+    let host = UIHostingController(rootView: TerminalView(client).environment(\.terminalProbe, .init(metalView: metalView)))
     let window: UIWindow
     if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
         window = UIWindow(windowScene: scene)
@@ -127,6 +127,6 @@ import UIKit
     try await waitFor("the focused cursor") { metalView.drawsFocused }
     _ = metalView.phoneInput.resignFirstResponder()
     try await waitFor("the hollow cursor") { !metalView.drawsFocused }
-    await session.close()
+    await client.close()
 }
 #endif

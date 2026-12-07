@@ -21,7 +21,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     private var syncing = false
     private var lastTheme: TerminalTheme?
     private var reducedTransparency: Bool?
-    /// A displaced terminal's trackpad or mouse click, which reclaims its session unless another press follows.
+    /// A displaced terminal's trackpad or mouse click, which reclaims its client unless another press follows.
     var displacedClick: Task<Void, Never>?
     /// Whether the extent is endless, so every gesture's travel reaches a program that takes scrolling. It
     /// changes only between scrolls, so mouse reporting turning on mid-swipe waits for the swipe's end.
@@ -470,7 +470,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
                 selectionControls.showMenu()
             case .select:
                 selectionControls.beginSelection()
-                // A click that may reclaim a displaced session leaves the keyboard down until it does.
+                // A click that may reclaim a displaced client leaves the keyboard down until it does.
                 let reclaims = metalView.onDisplacedTap != nil
                     && flags.intersection([.shift, .alternate, .command, .control]).isEmpty
                 if gesture.clicks == 1, !reclaims { _ = metalView.focusInput() }

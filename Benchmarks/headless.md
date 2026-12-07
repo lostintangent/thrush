@@ -81,9 +81,9 @@ Receive throughput times `Terminal.write` alone over 25 samples and reports the 
 
 ## Starting a new shell and preparing a replay
 
-The runner also measures two session actions at 80 × 24. The previous shell prints 1,016 numbered lines, leaving 992 in history and 24 on screen. Starting a new shell moves lines 17 through 1,016 into history in order. Its first PTY read is the bracketed-paste enable and `thrush$ ` prompt from the recorded `shell-workflow`. After eight rows from this shell have entered history, preparing for replay retains exactly lines 25 through 1,016 from the previous shell. Each action must leave a blank grid and a visible cursor at row zero, column zero. Applying the recorded prompt must place the cursor in column eight and enable bracketed paste.
+The runner also measures two client actions at 80 × 24. The previous shell prints 1,016 numbered lines, leaving 992 in history and 24 on screen. Starting a new shell moves lines 17 through 1,016 into history in order. Its first PTY read is the bracketed-paste enable and `thrush$ ` prompt from the recorded `shell-workflow`. After eight rows from this shell have entered history, preparing for replay retains exactly lines 25 through 1,016 from the previous shell. Each action must leave a blank grid and a visible cursor at row zero, column zero. Applying the recorded prompt must place the cursor in column eight and enable bracketed paste.
 
-The table and generated JSON give p50 and p95 over 25 passes after one warmup. The timers cover only the two synchronous session calls. Preparing input, applying the prompt and checking every retained row happen outside the timers.
+The table and generated JSON give p50 and p95 over 25 passes after one warmup. The timers cover only the two synchronous client calls. Preparing input, applying the prompt and checking every retained row happen outside the timers.
 
 ## Replaying a screen
 
@@ -163,7 +163,7 @@ A screen reader moves through the rows on the canvas as one text, and the viewpo
 
 ## Receiving a large copy
 
-A program can copy up to 10 MB to the clipboard with OSC 52, and the session hands the view a copy of the terminal after each read while the rest still arrives. The runner writes a 10,000,004-byte OSC 52 copy, 7,499,997 bytes of text as base64, to an 80 × 24 terminal in 4 KiB chunks. After each chunk it takes a reader's copy and holds it in a mailbox until the next replaces it, as the view's `OutputMailbox` does. The text must reach the app whole. A reader's copy that shared the payload still arriving would have each write copy all of it, so a pass would grow with the square of the copy's size. The table gives the receive rate over the writes and copies, p50 and p95 for one chunk over five passes after one warmup, and the fewest instructions one pass retired. Decoding the base64 once the copy ends takes most of each pass. These ran on the Mac above with a one-minute load near 165, so the times are rough, and the instructions aren't.
+A program can copy up to 10 MB to the clipboard with OSC 52, and the client hands the view a copy of the terminal after each read while the rest still arrives. The runner writes a 10,000,004-byte OSC 52 copy, 7,499,997 bytes of text as base64, to an 80 × 24 terminal in 4 KiB chunks. After each chunk it takes a reader's copy and holds it in a mailbox until the next replaces it, as the view's `OutputMailbox` does. The text must reach the app whole. A reader's copy that shared the payload still arriving would have each write copy all of it, so a pass would grow with the square of the copy's size. The table gives the receive rate over the writes and copies, p50 and p95 for one chunk over five passes after one warmup, and the fewest instructions one pass retired. Decoding the base64 once the copy ends takes most of each pass. These ran on the Mac above with a one-minute load near 165, so the times are rough, and the instructions aren't.
 
 | Copy | Grid | Receive (MiB/s) | Chunk p50 (µs) | Chunk p95 (µs) | Instructions |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -171,7 +171,7 @@ A program can copy up to 10 MB to the clipboard with OSC 52, and the session han
 
 ## Hearing bells and notifications
 
-A build or an agent rings the bell and posts notifications as its output streams, and the session reads what each write rang and posted before the next starts them over. The runner writes a 1,389,476-byte build log of 20,000 styled lines to an 80 × 24 terminal in 4 KiB chunks. It rings the bell after every eighth line, 2,500 in all, and posts a notification after every 64th, 312 in all, with OSC 9 and OSC 777 by turns. After each chunk it reads the bells and notifications, as the session does. Every one must reach the app in order. The table gives the receive rate over the writes and reads, p50 and p95 for one chunk over five passes after one warmup, and the fewest instructions one pass retired. These ran on the Mac above with a one-minute load near 720, so the times are rough, and the instructions aren't.
+A build or an agent rings the bell and posts notifications as its output streams, and the client reads what each write rang and posted before the next starts them over. The runner writes a 1,389,476-byte build log of 20,000 styled lines to an 80 × 24 terminal in 4 KiB chunks. It rings the bell after every eighth line, 2,500 in all, and posts a notification after every 64th, 312 in all, with OSC 9 and OSC 777 by turns. After each chunk it reads the bells and notifications, as the client does. Every one must reach the app in order. The table gives the receive rate over the writes and reads, p50 and p95 for one chunk over five passes after one warmup, and the fewest instructions one pass retired. These ran on the Mac above with a one-minute load near 720, so the times are rough, and the instructions aren't.
 
 | Log | Grid | Receive (MiB/s) | Chunk p50 (µs) | Chunk p95 (µs) | Instructions |
 | --- | --- | ---: | ---: | ---: | ---: |

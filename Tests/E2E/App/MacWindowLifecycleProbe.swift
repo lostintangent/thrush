@@ -90,8 +90,8 @@ final class MacWindowLifecycleProbe {
     }
 
     private func run() async throws -> Report {
-        guard let session = host.session else { throw Failure("Missing terminal session.") }
-        let actor = session.actor
+        guard let client = host.client else { throw Failure("Missing terminal client.") }
+        let actor = client.actor
         try await wait("The terminal must have a usable shell") { readyEvents == 1 && visible }
         // A new window gives its terminal the keyboard before anyone clicks it.
         try await wait("The new window must give the terminal the keyboard") {
@@ -113,13 +113,13 @@ final class MacWindowLifecycleProbe {
         try await wait("The shell's ticks must finish") { marker(in: host.view.viewport.source)?.tick == 11 }
         host.keepsRunningWithoutWindows = true
         let reopened = try await reopen()
-        await host.session?.close()
+        await host.client?.close()
         return Report(socketAttempts: attempts, readyEvents: ready, minimized: minimized, reopen: reopened)
     }
 
     /// Minimizes the window while the shell writes, then restores it. The window draws nothing while minimized, and
     /// once restored it draws what the shell wrote.
-    private func minimize(actor: SessionActor) async throws -> Minimized {
+    private func minimize(actor: ClientActor) async throws -> Minimized {
         window.performMiniaturize(nil)
         try await wait("The window must minimize") { window.isMiniaturized }
         let before = submitted
@@ -163,7 +163,7 @@ final class MacWindowLifecycleProbe {
         try await takeKeyboard()
         // A window scene shows the window it kept, which is what leaves MetalKit's redraw switched off.
         guard host.view.window === window else { throw Failure("SwiftUI opened a new window instead of the one it kept.") }
-        try await wait("The reopened window's shell must answer") { host.hasUsableSession }
+        try await wait("The reopened window's shell must answer") { host.hasUsableClient }
         progress("The window closed and opened again.")
 
         // The shell fills history.

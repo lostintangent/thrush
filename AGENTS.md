@@ -4,19 +4,21 @@ Thrush is an embeddable terminal emulator for macOS, iOS and web apps. One emula
 
 ## Subsystems
 
-Thrush is built from three things: the terminal, the view and the session. ThrushCore holds the terminal and the parts of the view and the session that read it, so every platform shares them. Each platform brings the rest.
+Thrush is built from four things: the terminal, the view, the client and the server. The client speaks for the program and the view for the person. ThrushCore holds the terminal and the parts of the view and the client that read it, so every platform shares them. Each platform brings the rest.
 
 - **The terminal** turns a program's output into a screen and answers its queries. Its parser splits bytes into text and control functions, and each one changes the terminal's state, its screen or both.
 - **The view** shows the terminal to the user and takes what they do. Input turns keys, pastes and clicks into the bytes the program expects. The viewport is the screen as one user sees it: which rows show and where. So it's where frames come from and where a point becomes a cell, a link or a selection, and it keeps the user's scroll, selection and find, which the program never sees. Each platform brings its events, its renderer and VoiceOver.
-- **The session** keeps the terminal in step with a program, through the app's transport or a WebSocket to a server. When it attaches to a server, a replay rebuilds the server's terminal on it. ThrushProtocol holds the decisions both ends make, and each platform brings its transport.
+- **The client** keeps the terminal in step with a program, through the app's own PTY or a WebSocket to a server. When it attaches to a server, a replay rebuilds the server's terminal on it. ThrushProtocol holds the decisions both ends make, and each platform brings its WebSocket.
+- **The server** keeps each shell running between clients, and a client's `id` decides whether it starts a shell or goes back to one. A Mac app runs `TerminalServer` from Swift, and a JavaScript server runs it from WebAssembly.
 
 The core knows nothing of sockets, native views or drawing. [The emulator design](docs/emulator.md) explains it.
 
 - [`Sources/ThrushCore`](Sources/ThrushCore) holds the terminal (`Parser/`, `Terminal.swift`, `Functions/` and `Screen/`), `Input/`, `Replay.swift` and `Viewport/`.
-- [`Sources/ThrushProtocol`](Sources/ThrushProtocol) holds both ends of [the protocol](docs/protocol.md), `SessionState` and `HostState`, as state machines that touch no socket, timer or terminal.
-- [`Sources/Thrush`](Sources/Thrush) is the library an app imports, with `Session/`, the Metal `Renderer/`, `View/`, and the `macOS/` and `iOS/` views. [Rendering](docs/rendering.md), [the session lifecycle](docs/design/lifecycle.md) and [Thrush on Mac and iPhone](docs/design/README.md) explain them.
-- [`Sources/ThrushServer`](Sources/ThrushServer) runs each shell in a pseudoterminal and serves it over the protocol.
-- [`Wasm`](Wasm) packages ThrushCore and ThrushProtocol as WebAssembly, with the browser's WebGL `TerminalView`, its `TerminalSession`, and a `TerminalHost` for JavaScript servers.
+- [`Sources/ThrushProtocol`](Sources/ThrushProtocol) holds both ends of [the protocol](docs/protocol.md), `ClientState` and `ServerState`, as state machines that touch no socket, timer or terminal.
+- [`Sources/Thrush`](Sources/Thrush) is the library an app imports, with `Client/`, the Metal `Renderer/`, `View/`, and the `macOS/` and `iOS/` views. [Rendering](docs/rendering.md), [the client lifecycle](docs/design/lifecycle.md) and [Thrush on Mac and iPhone](docs/design/README.md) explain them.
+- [`Sources/ThrushServer`](Sources/ThrushServer) is the library a Mac app links to keep its own shells. Its `TerminalServer` runs each shell in a pseudoterminal and serves it over the protocol.
+- [`Sources/thrush-server`](Sources/thrush-server) runs a `TerminalServer` with any shell, for development and the live checks.
+- [`Wasm`](Wasm) packages ThrushCore and ThrushProtocol as WebAssembly, with the browser's WebGL `TerminalView`, its `TerminalClient`, and a `TerminalServer` for JavaScript servers.
 - [`examples/swiftui`](examples/swiftui) is the sample app.
 - [`Tests`](Tests) and [`Benchmarks`](Benchmarks) hold the checks [Testing Thrush](docs/testing.md) describes.
 
@@ -66,7 +68,7 @@ Then run what covers your change. CI runs the unit and integration tests and Thr
 | When you change | Run |
 | --- | --- |
 | ThrushCore, or a recording the comparison plays | `scripts/sync-conformance.sh` and `swift run -c release ThrushBench`, and `python3 Benchmarks/comparison/run.py` before and after |
-| The session, the WebSocket transport or `ThrushServer` | `scripts/test-integration.sh`, or name its `websocket`, `workflows` or `pty` part |
+| The client, its WebSocket, `ThrushServer` or `thrush-server` | `scripts/test-integration.sh`, or name its `websocket`, `workflows` or `pty` part |
 | The public API or the sample | `scripts/test-integration.sh sample` |
 | Thrush for Mac | `scripts/build-app.sh app mac` and `swift test --package-path App`, then dogfood it |
 | The views, the renderer or input | `scripts/test-ios.sh`, then dogfood it as [shipping a change](#shipping-a-change) describes |

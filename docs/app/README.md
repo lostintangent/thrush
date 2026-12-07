@@ -129,9 +129,9 @@ The app is a separate Swift package in `App`, beside the sample. It imports only
 
 **One app, two processes.** The app's executable is also its server. Launched normally, it shows windows. Registered as a login item with `SMAppService`, the same executable runs as the server, so terminals keep running when the windows quit. The app talks to its server over loopback, with a secret only the user's files hold.
 
-The app picks the server's port and secret the first time it runs and keeps them in `Server.json`, so its windows attach at once and their sessions retry until the server answers. launchd starts the login item at login and after a crash, but not after Quit and Close All Terminals, so the next launch starts it again. When the system won't run the login item, as in a development build, the app runs the server as a process of its own that outlives it. Programs run under Thrush's name, so a program that opens a folder macOS protects, such as Desktop, waits on the system's prompt to allow it.
+The app picks the server's port and secret the first time it runs and keeps them in `Server.json`, so its windows attach at once and their clients retry until the server answers. launchd starts the login item at login and after a crash, but not after Quit and Close All Terminals, so the next launch starts it again. When the system won't run the login item, as in a development build, the app runs the server as a process of its own that outlives it. Programs run under Thrush's name, so a program that opens a folder macOS protects, such as Desktop, waits on the system's prompt to allow it.
 
-**The server.** The server is `TerminalHost`, a library product with a small public API, so the app and any other Mac app can embed it. It starts each terminal with the user's login shell or a shell the app names, and their environment, in their home folder or a folder the app names. It keeps detached terminals until their programs end, and accepts only the user who owns it, through a secret the app keeps in a file only they can read. The app still needs it to:
+**The server.** The server is `TerminalServer`, a library product with a small public API, so the app and any other Mac app can embed it. It starts each terminal with the user's login shell or a shell the app names, and their environment, in their home folder or a folder the app names. It keeps detached terminals until their programs end, and accepts only the user who owns it, through a secret the app keeps in a file only they can read. The app still needs it to:
 
 - report each terminal's running program, so a tab can show it and closing can name it
 - recreate a terminal under its ID after a restart, in its last folder
@@ -143,14 +143,14 @@ The app picks the server's port and secret the first time it runs and keeps them
 | --- | --- | --- |
 | Glass | `TerminalView` draws its grid over the window's material and keeps text legible over it | Renderer |
 | Fonts | A font family on `TerminalView`, with Powerline separators built in and Nerd Font icons drawn from Symbols Nerd Font Mono when the font lacks them. The library finds that font by name, and Thrush for Mac bundles it with its notices | Renderer |
-| Live resize | A divider or window drag reflows the grid on every frame with no stretched or blank frame, the program hears sizes at a pace it can follow, and the session reports the grid's size as it changes | Renderer and Connection |
+| Live resize | A divider or window drag reflows the grid on every frame with no stretched or blank frame, the program hears sizes at a pace it can follow, and the client reports the grid's size as it changes | Renderer and Connection |
 | History | A history limit an app sets, in place of the fixed 1,000 rows, inside the memory and resize budgets | Core and Perf |
 | Commands | ThrushCore keeps OSC 133 command marks on the row where each command's prompt and output start, and its viewport jumps between commands and selects a command's output. `TerminalView` still needs ⌘↑ and ⌘↓, the click that selects and a failed command's mark | Conformance |
-| Notifications | OSC 9, OSC 777 and the bell, reported on `TerminalSession` | Core and Connection |
-| Background tabs | A hidden `TerminalView` keeps its session attached and its terminal current, drawing nothing until it shows, as the browser's does, and the session says when output arrives | Demo and Connection |
+| Notifications | OSC 9, OSC 777 and the bell, reported on `TerminalClient` | Core and Connection |
+| Background tabs | A hidden `TerminalView` keeps its client attached and its terminal current, drawing nothing until it shows, as the browser's does, and the client says when output arrives | Demo and Connection |
 | Keys | Option as Meta for either Option key or both, as `optionAsMeta` on the Mac's `TerminalView`, and dragging files to type their paths. iPhone hardware keyboards and the browser view keep Option for typing until someone needs Meta there | Demo |
-| Server | `TerminalHost` in a `ThrushHost` product, with login shells and folders the app chooses, shell integration, no idle expiry, the owner's secret and the running program | Connection |
-| Ended terminals | That a terminal's program ended, and how, reported on `TerminalSession` | Connection |
+| Server | `TerminalServer` in a `ThrushServer` product, with login shells and folders the app chooses, shell integration, no idle expiry, the owner's secret and the running program | Connection |
+| Ended terminals | That a terminal's program ended, and how, reported on `TerminalClient` | Connection |
 
 Links need nothing new. `TerminalView` opens them through SwiftUI's `openURL`, so the app routes them to its web tabs.
 

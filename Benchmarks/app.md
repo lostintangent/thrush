@@ -32,7 +32,7 @@ The app plays the run in process. It presses, drags and clicks the strip with ev
 **What it measures.** The window's display link marks each frame, and a run loop observer times each stretch the main thread is awake. For each frame, the app records:
 - **Work:** the main thread's processor time. Time other processes take its core doesn't count, so a busy Mac still measures the app.
 - **Awake:** the main thread's wall time, which does count them.
-- **Other:** the processor time of the app's other threads, such as its sessions' readers.
+- **Other:** the processor time of the app's other threads, such as its clients' readers.
 - **Missed:** frames the display showed twice because the main thread was still busy.
 
 A motion meets the bar when its worst frame's work is under 8.3 ms and it misses no frame. The reference Mac's display runs at 60 Hz, so 120 Hz itself is confirmed on a ProMotion display before each release. Each motion is a signpost interval in Instruments' Points of Interest, and the app prints each motion's wall-clock start, so a profile or a screen recording finds its frames. The report lands in `.build/benchmarks/app.json`, with the commit, the machine and the load average before and after.

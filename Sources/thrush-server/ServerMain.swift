@@ -1,13 +1,13 @@
 import Foundation
-import ThrushHost
+import ThrushServer
 
 @main
-enum ThrushServerMain {
+enum ServerMain {
     static func main() {
-        TerminalHost.runShellIfLaunched()
+        TerminalServer.runShellIfLaunched()
         do { try run() }
         catch {
-            FileHandle.standardError.write(Data("ThrushServer: \(error)\n".utf8))
+            FileHandle.standardError.write(Data("thrush-server: \(error)\n".utf8))
             exit(EXIT_FAILURE)
         }
     }
@@ -19,7 +19,7 @@ enum ThrushServerMain {
         var limit = 16
         var secret: String?
         var arguments = CommandLine.arguments.dropFirst().makeIterator()
-        let usage = "Usage: swift run ThrushServer [--port PORT] [--shell EXECUTABLE] [--data-dir EMPTY_DIRECTORY] [--limit SHELLS] [--secret SECRET]"
+        let usage = "Usage: swift run thrush-server [--port PORT] [--shell EXECUTABLE] [--data-dir EMPTY_DIRECTORY] [--limit SHELLS] [--secret SECRET]"
         while let option = arguments.next() {
             if option == "--help" { print(usage); return }
             guard let value = arguments.next() else { throw ServerOptionError(usage) }
@@ -48,7 +48,7 @@ enum ThrushServerMain {
             throw ServerOptionError("The data directory must be empty: \(data.path)")
         }
         defer { if dataDirectory == nil { try? files.removeItem(at: data) } }
-        let source = try JSONSerialization.data(withJSONObject: ["server": "ThrushServer", "protocol": 1], options: [.prettyPrinted])
+        let source = try JSONSerialization.data(withJSONObject: ["server": "thrush-server", "protocol": 1], options: [.prettyPrinted])
         try source.write(to: data.appending(path: "source.json"), options: .withoutOverwriting)
         for name in ["work", "home", "tmp"] {
             try files.createDirectory(at: data.appending(path: name), withIntermediateDirectories: false, attributes: permissions)
@@ -60,9 +60,9 @@ enum ThrushServerMain {
             "TERM": "xterm-256color", "COLORTERM": "truecolor",
         ]
         print("Shell directory: \(data.appending(path: "work").path)")
-        let host = try TerminalHost(port: port, secret: secret, limit: limit, shell: shell, login: false,
+        let server = try TerminalServer(port: port, secret: secret, limit: limit, shell: shell, login: false,
                                     directory: data.appending(path: "work"), environment: environment)
-        try host.run { port in FileHandle.standardOutput.write(Data("Listening on: http://127.0.0.1:\(port)/\n".utf8)) }
+        try server.run { port in FileHandle.standardOutput.write(Data("Listening on: http://127.0.0.1:\(port)/\n".utf8)) }
     }
 }
 

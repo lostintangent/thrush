@@ -210,7 +210,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             ["notification", "", "Tests passed"],
             ["notification", "Codex", "Done; 3 files changed"],
         ]);
-        // An app hears each write once the task ends, as a session's app does. So the write's reply goes first, and
+        // An app hears each write once the task ends, as a client's app does. So the write's reply goes first, and
         // a bell that writes again is heard after the rest of the write that rang. A callback that throws reports its
         // error, and the app still hears the rest.
         expect(

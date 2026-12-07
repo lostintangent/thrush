@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { ServerWebSocket } from "bun";
 import fixture from "../../Fixtures/recordings/first-bytes.json";
 
-type Session = {
+type Attachment = {
     minimumGrid: boolean;
     received: number;
     complete: boolean;
@@ -20,7 +20,7 @@ let attachmentCount = 0;
 let fixturesAccepted = 0;
 let exitsAccepted = 0;
 
-async function replay(socket: ServerWebSocket<Session>) {
+async function replay(socket: ServerWebSocket<Attachment>) {
     const start = performance.now();
     for (const event of output) {
         const remaining = start + event.offsetMicroseconds / 1_000 - performance.now();
@@ -56,7 +56,7 @@ const server = Bun.serve({
         }
     },
     websocket: {
-        data: {} as Session,
+        data: {} as Attachment,
         open(socket) {
             socket.sendText(JSON.stringify({ type: "ready", resumed: false }));
             if (socket.data.minimumGrid) socket.sendBinary(new TextEncoder().encode("AB" + backgroundQuery));
@@ -65,7 +65,7 @@ const server = Bun.serve({
         message(socket, message) {
             try {
                 const state = socket.data;
-                assert(!state.complete, "Unexpected frame after session completion");
+                assert(!state.complete, "Unexpected frame after the exchange completed");
                 if (state.minimumGrid) {
                     // This shell queries its background before and after the host switches its palette.
                     if (state.received === 0 || state.received === 3) {

@@ -8,14 +8,14 @@ import ThrushCore
 @testable import Thrush
 
 @MainActor private struct VisibilityHost: View {
-    let session: TerminalSession
+    let client: TerminalClient
     let metalView: TerminalMetalView
     var shown = true
     var selected = true
     var visible = true
 
     private var terminalView: some View {
-        TerminalView(session, isActive: selected)
+        TerminalView(client, isActive: selected)
             .environment(\.terminalProbe, .init(metalView: metalView, isVisible: visible))
     }
 
@@ -28,26 +28,26 @@ import ThrushCore
     }
 }
 
-/// A session whose shell is the loopback peer's.
-@MainActor private func peerSession(_ peer: ShellTestPeer, _ urlSession: URLSession) async throws -> TerminalSession {
+/// A client whose shell is the loopback peer's.
+@MainActor private func peerClient(_ peer: ShellTestPeer, _ urlSession: URLSession) async throws -> TerminalClient {
     try await waitFor("the loopback peer") { peer.port != nil }
     let port = try #require(peer.port)
     let address = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
-    return TerminalSession { _ in urlSession.webSocketTask(with: address) }
+    return TerminalClient { _ in urlSession.webSocketTask(with: address) }
 }
 
 // A tab that starts hidden attaches at its first grid, keeps its terminal current and draws nothing, and the
-// session marks what it missed. It shows the newest screen as it shows, and only removing it lets the shell go.
+// client marks what it missed. It shows the newest screen as it shows, and only removing it lets the shell go.
 @MainActor @Test func aHiddenViewKeepsItsShellUntilSwiftUIRemovesIt() async throws {
     let peer = try ShellTestPeer()
     defer { peer.stop() }
     let urlSession = URLSession(configuration: .ephemeral)
     defer { urlSession.invalidateAndCancel() }
-    let session = try await peerSession(peer, urlSession)
-    // A session still open when the test's URL session is invalidated would make its next socket there.
-    defer { await session.close() }
+    let client = try await peerClient(peer, urlSession)
+    // A client still open when the test's URL session is invalidated would make its next socket there.
+    defer { await client.close() }
     let metalView = TerminalMetalView(frame: .zero)
-    let host = NSHostingView(rootView: VisibilityHost(session: session, metalView: metalView, selected: false))
+    let host = NSHostingView(rootView: VisibilityHost(client: client, metalView: metalView, selected: false))
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
                           styleMask: .borderless, backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
@@ -55,26 +55,26 @@ import ThrushCore
     window.orderFront(nil)
     defer { window.close() }
     func update(shown: Bool = true, selected: Bool = true, visible: Bool = true) {
-        host.rootView = VisibilityHost(session: session, metalView: metalView, shown: shown, selected: selected,
+        host.rootView = VisibilityHost(client: client, metalView: metalView, shown: shown, selected: selected,
                                        visible: visible)
         host.layoutSubtreeIfNeeded()
     }
 
-    try await waitFor("the hidden tab's shell") { await session.actor.status == .connected && peer.opens == 1 }
+    try await waitFor("the hidden tab's shell") { await client.actor.status == .connected && peer.opens == 1 }
     try peer.send("written while hidden", opcode: .binary)
-    try await waitFor("the unseen output") { session.hasUnseenOutput }
-    #expect(await session.actor.snapshot().rows.first?.text == "written while hidden")
+    try await waitFor("the unseen output") { client.hasUnseenOutput }
+    #expect(await client.actor.snapshot().rows.first?.text == "written while hidden")
     #expect(metalView.submissionCount == 0)
 
     update()
-    #expect(!session.hasUnseenOutput)
+    #expect(!client.hasUnseenOutput)
     #expect(metalView.viewport.shownRows.first?.text == "written while hidden")
     try await waitFor("the shown tab's first frame") { metalView.submissionCount > 0 }
 
     // A tab hidden after it showed lets go of its copy, so the shell's writes don't keep its old rows alive.
     update(selected: false)
     try peer.send("\r\nwritten after hiding", opcode: .binary)
-    try await waitFor("the unseen output") { session.hasUnseenOutput }
+    try await waitFor("the unseen output") { client.hasUnseenOutput }
     #expect(metalView.viewport.source == nil)
     update()
     #expect(metalView.viewport.shownRows.contains { $0.text == "written after hiding" })
@@ -82,14 +82,14 @@ import ThrushCore
     update(selected: false)
     update(visible: false)
     try peer.send("\r\nwritten before removal", opcode: .binary)
-    try await waitFor("the unseen output") { session.hasUnseenOutput }
+    try await waitFor("the unseen output") { client.hasUnseenOutput }
     try await Task.sleep(for: .milliseconds(350))
-    #expect(await session.actor.status == .connected)
+    #expect(await client.actor.status == .connected)
     #expect(peer.opens == 1 && peer.closes == 0)
 
     // Removing the view drops the output it held, so the native view keeps no copy of it to show.
     update(shown: false)
-    try await waitFor("the removed view's detach") { await session.actor.status == .idle && peer.closes == 1 }
+    try await waitFor("the removed view's detach") { await client.actor.status == .idle && peer.closes == 1 }
     let remounted = mountTestView(metalView)
     defer { withExtendedLifetime(remounted) {} }
     metalView.setDrawingVisible(true)
@@ -104,27 +104,27 @@ import ThrushCore
     defer { peer.stop() }
     let urlSession = URLSession(configuration: .ephemeral)
     defer { urlSession.invalidateAndCancel() }
-    let session = try await peerSession(peer, urlSession)
-    defer { await session.close() }
+    let client = try await peerClient(peer, urlSession)
+    defer { await client.close() }
     let metalView = TerminalMetalView(frame: .zero)
     let window = UncoveredWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
                                  styleMask: .borderless, backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
-    window.contentView = NSHostingView(rootView: TerminalView(session)
+    window.contentView = NSHostingView(rootView: TerminalView(client)
         .environment(\.terminalProbe, .init(metalView: metalView)))
     window.orderFront(nil)
     defer { window.close() }
-    try await waitFor("the window's shell") { await session.actor.status == .connected }
+    try await waitFor("the window's shell") { await client.actor.status == .connected }
 
     for (index, open) in [{ window.orderFront(nil) }, { window.order(.below, relativeTo: 0) }].enumerated() {
         window.close()
         let drawn = metalView.submissionCount
         try peer.send("written while closed \(index)", opcode: .binary)
-        try await waitFor("the unseen output") { session.hasUnseenOutput }
+        try await waitFor("the unseen output") { client.hasUnseenOutput }
         #expect(metalView.submissionCount == drawn)
         open()
         try await waitFor("the reopened window's frame") {
-            !session.hasUnseenOutput && metalView.submissionCount > drawn
+            !client.hasUnseenOutput && metalView.submissionCount > drawn
                 && metalView.viewport.shownRows.contains { $0.text.hasSuffix("written while closed \(index)") }
         }
     }

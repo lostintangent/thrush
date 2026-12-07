@@ -3,7 +3,7 @@ import ThrushCore
 
 /// A build streams its log, rings the bell after every eighth step and posts a notification after every 64th, with
 /// OSC 9 and OSC 777 by turns. The runner writes it to a terminal in 4 KB chunks and reads what each write rang and
-/// posted, as the session does. Every bell and notification must reach the app in order. The report gives the receive
+/// posted, as the client does. Every bell and notification must reach the app in order. The report gives the receive
 /// rate over the writes and reads, the p50 and p95 for one chunk, and the fewest instructions a pass retired.
 struct BellsAndNotifications: Encodable {
     let grid: BenchmarkGrid

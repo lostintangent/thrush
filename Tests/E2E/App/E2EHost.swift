@@ -61,7 +61,7 @@ struct E2EOptions {
 }
 
 /// What the end-to-end tests add around the sample's window: their options, the probe they hand its terminal view,
-/// and the checks that probe starts. The sample opens every session itself.
+/// and the checks that probe starts. The sample opens every client itself.
 @MainActor
 final class E2EHost: ObservableObject {
     static let shared = E2EHost(options: E2EOptions())
@@ -70,9 +70,9 @@ final class E2EHost: ObservableObject {
     let options: E2EOptions
     /// The workflow driver detaches and resumes the sample's view through the probe.
     @Published private(set) var isDetached = false
-    /// The session the sample's view shows.
-    private(set) var session: TerminalSession?
-    private(set) var hasUsableSession = false
+    /// The client the sample's view shows.
+    private(set) var client: TerminalClient?
+    private(set) var hasUsableClient = false
     var onReady: ((Bool) -> Void)?
     /// Hears each of the program's writes as the view takes it.
     var onOutput: (() -> Void)?
@@ -116,7 +116,7 @@ final class E2EHost: ObservableObject {
                 if scene.activationState == .foregroundActive {
                     if !oriented { PhoneCapture.orient(scene) }
                     oriented = true
-                    if !focused, hasUsableSession {
+                    if !focused, hasUsableClient {
                         focused = view.focusInput()
                     }
                 }
@@ -140,14 +140,14 @@ final class E2EHost: ObservableObject {
     }
     #endif
 
-    /// Runs before the sample's view first shows each session.
-    private func prepare(_ next: TerminalSession) async {
-        let first = session == nil
-        session = next
-        hasUsableSession = false
+    /// Runs before the sample's view first shows each client.
+    private func prepare(_ next: TerminalClient) async {
+        let first = client == nil
+        client = next
+        hasUsableClient = false
         guard first else { return }
         if options.runsWorkflowDriver {
-            WorkflowDriver.startIfRequested(view: view, session: next) { [weak self] in self?.isDetached = !$0 }
+            WorkflowDriver.startIfRequested(view: view, client: next) { [weak self] in self?.isDetached = !$0 }
         }
         #if os(macOS)
         while view.window == nil { try? await Task.sleep(for: .milliseconds(10)) }
@@ -159,22 +159,22 @@ final class E2EHost: ObservableObject {
     }
 
     private func observe(_ event: TerminalView.Probe.Event) {
-        guard let session else { return }
+        guard let client else { return }
         switch event {
         case .ready(let resumed):
             if options.test == .glyphs {
                 view.selection = .init(anchorRow: 1, anchorColumn: 2, headRow: 1, headColumn: 2)
             }
-            if !resumed { markSessionUsable(session) }
+            if !resumed { markClientUsable(client) }
             onReady?(resumed)
         case .output:
-            markSessionUsable(session)
+            markClientUsable(client)
             onOutput?()
         }
     }
 
-    private func markSessionUsable(_ session: TerminalSession) {
-        guard session.status != .closed, !hasUsableSession else { return }
-        hasUsableSession = true
+    private func markClientUsable(_ client: TerminalClient) {
+        guard client.status != .closed, !hasUsableClient else { return }
+        hasUsableClient = true
     }
 }

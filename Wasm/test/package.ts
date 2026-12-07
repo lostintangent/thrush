@@ -1,5 +1,5 @@
 import type { TerminalView } from "thrush";
-import { Terminal, TerminalHost, type TerminalHostOptions } from "thrush/core";
+import { Terminal, TerminalServer, type TerminalServerOptions } from "thrush/core";
 
 // Checks the installed package as Bun, Node and a Bun-compiled binary run it, and as TypeScript
 // reads its declarations.
@@ -66,7 +66,7 @@ const kept = new TextDecoder().decode(limited.replay());
 if (!kept.includes("line 16") || kept.includes("line 15")) throw new Error(`A five-row history: ${kept}`);
 fails(() => next.write("text" as unknown as Uint8Array), TypeError, "Writing a string");
 
-// A host starts a shell for a socket, sends its output, and catches a socket that comes back up with a replay.
+// A server starts a shell for a socket, sends its output, and catches a socket that comes back up with a replay.
 const decode = (data: string | Uint8Array | undefined) =>
     typeof data === "string" ? data : new TextDecoder().decode(data);
 const ready = (resumed: boolean) => `{"type":"ready","resumed":${resumed},"history":1000}`;
@@ -85,13 +85,13 @@ const socket = () => ({
     },
 });
 const programs: {
-    terminal: Parameters<TerminalHostOptions["spawn"]>[0];
+    terminal: Parameters<TerminalServerOptions["pty"]>[0];
     written: string[];
     sizes: string[];
     closed: boolean;
 }[] = [];
-const options: TerminalHostOptions = {
-    spawn(terminal) {
+const options: TerminalServerOptions = {
+    pty(terminal) {
         const size = `${terminal.columns}x${terminal.rows}`;
         const program = { terminal, written: [] as string[], sizes: [size], closed: false };
         programs.push(program);
@@ -102,14 +102,14 @@ const options: TerminalHostOptions = {
         };
     },
 };
-const host = new TerminalHost(options.spawn);
+const server = new TerminalServer(options.pty);
 const url = (id: string) => `/terminal?id=${id}&cols=40&rows=10`;
 const check = (what: string, actual: unknown, expected: unknown) => {
     if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${what}: ${JSON.stringify(actual)}`);
 };
 
 const first = socket();
-const attachment = host.attach(first, url("one"));
+const attachment = server.attach(first, url("one"));
 const [shell] = programs;
 shell!.terminal.write(text("hi"));
 // A socket may reuse its buffer once the call returns, as some do.
@@ -128,7 +128,7 @@ shell!.terminal.write(text("\x1b[6n"));
 await settle();
 check("A detached shell's reply", shell!.written, ["ls\r", "\x1b[1;3R"]);
 const second = socket();
-const resumed = host.attach(second, url("one"));
+const resumed = server.attach(second, url("one"));
 // ws hands over a text message as bytes, here at an offset in a larger buffer, and says it isn't binary.
 const pooled = text('..{"type":"resize","cols":50,"rows":12}..');
 resumed.message(pooled.subarray(2, pooled.length - 2), false);
@@ -142,7 +142,7 @@ check(
     [ready(true), true, '{"type":"resize","cols":50,"rows":12}', ["40x10", "40x10", "50x12"], 50, 12],
 );
 const third = socket();
-host.attach(third, url("one")).message("{");
+server.attach(third, url("one")).message("{");
 check(
     "A takeover and a malformed message",
     [second.closed, second.reason, third.closed],
@@ -150,11 +150,11 @@ check(
 );
 // A message that is neither text nor bytes, such as the fragments ws can hand over, is malformed.
 const fragments = socket();
-host.attach(fragments, url("one")).message([text("ls\r")]);
+server.attach(fragments, url("one")).message([text("ls\r")]);
 check("A message of fragments", fragments.closed, 1002);
 // A socket with no ID gets a shell of its own, which ends when the socket closes.
 const fourth = socket();
-host.attach(fourth, "/terminal?cols=40&rows=10").close();
+server.attach(fourth, "/terminal?cols=40&rows=10").close();
 await settle();
 const own = programs[1]!;
 check(
@@ -163,16 +163,16 @@ check(
     [true, [ready(false)], true],
 );
 const empty = socket();
-host.attach(empty, url(""));
+server.attach(empty, url(""));
 check("A request with an empty ID", empty.closed, 1008);
 const fifth = socket();
-host.attach(fifth, url("one")).message('{"type":"exit"}');
+server.attach(fifth, url("one")).message('{"type":"exit"}');
 await settle();
 check("Ending a shell", [shell!.closed, fifth.closed], [true, 1000]);
 
 // A socket that queues too much misses output, and catches up with a replay once it sends what it queued.
 const slow = socket();
-host.attach(slow, url("two"));
+server.attach(slow, url("two"));
 slow.bufferedAmount = 2 ** 21;
 programs[2]!.terminal.write(text("x".repeat(2 ** 20)));
 programs[2]!.terminal.write(text("missed"));
@@ -184,7 +184,7 @@ programs[2]!.terminal.close();
 check("A shell that exits", [slow.sent[4], slow.closed], ['{"type":"exit"}', 1000]);
 // A socket that asks for no columns or rows gets the smallest grid, as the native server gives it.
 const least = socket();
-host.attach(least, "/terminal?id=least&cols=0&rows=-5").message('{"type":"resize","cols":0,"rows":0}');
+server.attach(least, "/terminal?id=least&cols=0&rows=-5").message('{"type":"resize","cols":0,"rows":0}');
 await settle();
 check(
     "The smallest grid",
@@ -192,7 +192,7 @@ check(
     [["2x1", "2x1"], '{"type":"resize","cols":2,"rows":1}'],
 );
 // The PTY takes a drag's first grid at once and the newest once it rests, even when the socket closes meanwhile.
-const drag = host.attach(socket(), url("drag"));
+const drag = server.attach(socket(), url("drag"));
 for (const cols of [50, 60, 70]) drag.message(`{"type":"resize","cols":${cols},"rows":10}`);
 drag.close();
 await settle();
@@ -201,26 +201,26 @@ await settle(60);
 check("A drag's last grid", programs[4]!.sizes, ["40x10", "50x10", "70x10"]);
 
 const last = socket();
-host.attach(last, url("three"));
-await host.dispose();
-check("Disposing the host", [last.closed, programs[5]!.closed], [1001, true]);
+server.attach(last, url("three"));
+await server.dispose();
+check("Disposing the server", [last.closed, programs[5]!.closed], [1001, true]);
 
-// A host with every shell it allows in use turns a new socket away, and the session that opened it keeps trying.
-const full = new TerminalHost({ ...options, limit: 1 });
+// A server with every shell it allows in use turns a new socket away, and the client that opened it keeps trying.
+const full = new TerminalServer({ ...options, limit: 1 });
 full.attach(socket(), url("one"));
 const turnedAway = socket();
 full.attach(turnedAway, url("two"));
-check("A full host", [turnedAway.closed, turnedAway.reason, programs.length], [4001, "The server is full", 7]);
+check("A full server", [turnedAway.closed, turnedAway.reason, programs.length], [4001, "The server is full", 7]);
 await full.dispose();
 // A detached shell that writes nothing for the idle timeout ends, here at once.
-const brief = new TerminalHost({ ...options, idleTimeout: 0 });
+const brief = new TerminalServer({ ...options, idleTimeout: 0 });
 brief.attach(socket(), url("one")).close();
 await settle(10);
 check("A detached shell's idle timeout", programs[7]!.closed, true);
 await brief.dispose();
-// Each new shell starts the host's shell at the time, with TERM, COLORTERM and what sets zsh and bash up to report
+// Each new shell starts the server's shell at the time, with TERM, COLORTERM and what sets zsh and bash up to report
 // their folder, as fish does on its own. zsh reads its script from a folder only the user can reach.
-const shells = new TerminalHost({ ...options, shell: "/bin/zsh" });
+const shells = new TerminalServer({ ...options, shell: "/bin/zsh" });
 shells.attach(socket(), url("zsh"));
 shells.shell = "/usr/local/bin/bash";
 shells.attach(socket(), url("bash"));

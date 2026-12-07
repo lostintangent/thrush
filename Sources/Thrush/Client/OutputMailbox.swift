@@ -7,7 +7,7 @@ struct Output: Sendable {
     let carriesBytes: Bool
 }
 
-/// The session keeps reading while the main actor presents the latest ordinary output.
+/// The client keeps reading while the main actor presents the latest ordinary output.
 /// Rows travel in the copy of the terminal that `Terminal.snapshot()` makes for a reader.
 final class OutputMailbox: Sendable {
     private struct State: Sendable {

@@ -52,7 +52,7 @@ extension TerminalMetalView {
         }
     }
 
-    /// Discard local composition and latched modifiers when the session detaches from the PTY.
+    /// Discard local composition and latched modifiers when the client detaches from the PTY.
     func cancelPendingInput() {
         updateViewport {
             $0.forgetPointer()
@@ -84,7 +84,7 @@ extension TerminalMetalView {
         for step in viewport.wheel(rows, modifiers: modifiers, at: pixel(point)) { onInput?(.pointer(step)) }
     }
 
-    /// A deliberate primary tap may reclaim a displaced session. It sends no terminal input.
+    /// A deliberate primary tap may reclaim a displaced client. It sends no terminal input.
     @discardableResult func tapDisplacedGrid() -> Bool {
         guard let action = onDisplacedTap else { return false }
         onDisplacedTap = nil

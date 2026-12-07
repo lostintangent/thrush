@@ -123,7 +123,7 @@ struct SplitTreeTests {
 
     @MainActor @Test func reopeningASplitBringsBackTheTreeItClosedFromUnlessTheTabChanged() {
         let splits = [a, b, c, d].map { id in
-            Split(id: id, content: .terminal(TerminalSession(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)))
+            Split(id: id, content: .terminal(TerminalClient(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)))
         }
         let tab = Tab(splits[0])
         tab.insert(splits[1], beside: a, on: .horizontal)
@@ -304,7 +304,7 @@ struct SplitTreeTests {
 
     @MainActor @Test func theFocusFollowsTheKeyboardIntoTheSelectedTabsSplits() async throws {
         func terminal(_ id: UUID) -> Split {
-            Split(id: id, content: .terminal(TerminalSession(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)))
+            Split(id: id, content: .terminal(TerminalClient(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)))
         }
         // The hidden tab's splits sit right where the selected tab's do.
         let tab = Tab(terminal(a)), hidden = Tab(terminal(c))

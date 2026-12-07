@@ -11,11 +11,11 @@ enum MacWindowLayout: CaseIterable {
 @MainActor @Test(arguments: MacWindowLayout.allCases)
 func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     _ = NSApplication.shared
-    let session = TerminalSession { _ in
+    let client = TerminalClient { _ in
         throw URLError(.cannotConnectToHost)
     }
     let metalView = TerminalMetalView(frame: .zero)
-    let terminalView = TerminalView(session, isActive: false, theme: .dark)
+    let terminalView = TerminalView(client, isActive: false, theme: .dark)
         .environment(\.terminalProbe, .init(metalView: metalView))
     var style: NSWindow.StyleMask = [.titled, .closable, .resizable]
     if layout != .window { style.insert(.fullSizeContentView) }
@@ -105,10 +105,10 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
 ])
 func macViewKeepsToANarrowSplitWithFindShowing(width: CGFloat, buttons: [String], showsCount: Bool) throws {
     _ = NSApplication.shared
-    let session = TerminalSession { _ in throw URLError(.cannotConnectToHost) }
+    let client = TerminalClient { _ in throw URLError(.cannotConnectToHost) }
     let metalView = TerminalMetalView(frame: .zero)
     let root = HStack(spacing: 0) {
-        TerminalView(session, isActive: false, theme: .dark)
+        TerminalView(client, isActive: false, theme: .dark)
             .environment(\.terminalProbe, .init(metalView: metalView))
             .frame(width: width)
         Color.clear

@@ -130,7 +130,7 @@ The same run timed ThrushCore built for WebAssembly in V8 under Node 24.11.1 and
 
 ## Size
 
-The measured release imports `thrush` and loads the view's module, `thrush.wasm`, the session's module, `session.wasm`, and the view's JavaScript, `index.js`. What it loads stands beside xterm.js with xterm's style sheet and the addons Thrush replaces, as their ESM builds ship: @xterm/xterm 6.1.0-beta.339 with @xterm/addon-fit 0.12.0-beta.335, @xterm/addon-unicode11 0.10.0-beta.333 and @xterm/addon-webgl 0.20.0-beta.332, at the versions Toy Box's web client pins, and @xterm/addon-search 0.17.0-beta.334 and @xterm/addon-web-links 0.13.0-beta.334, which an xterm.js app loads for find and links. A server imports `thrush/core`, whose module stands beside the one in ghostty-web 0.4.0-next.25, libghostty-vt built for WebAssembly with what ghostty-web's browser view reads from it. [Wasm/build.ts](../Wasm/build.ts) builds the package and minifies its JavaScript with Bun. Each file is compressed alone, with pako's gzip at level 9, as the build's check does, and with Brotli 1.2.0 at quality 11. Sizes are in bytes.
+The measured release imports `thrush` and loads the view's module, `thrush.wasm`, the client's module, `session.wasm`, and the view's JavaScript, `index.js`. What it loads stands beside xterm.js with xterm's style sheet and the addons Thrush replaces, as their ESM builds ship: @xterm/xterm 6.1.0-beta.339 with @xterm/addon-fit 0.12.0-beta.335, @xterm/addon-unicode11 0.10.0-beta.333 and @xterm/addon-webgl 0.20.0-beta.332, at the versions Toy Box's web client pins, and @xterm/addon-search 0.17.0-beta.334 and @xterm/addon-web-links 0.13.0-beta.334, which an xterm.js app loads for find and links. A server imports `thrush/core`, whose module stands beside the one in ghostty-web 0.4.0-next.25, libghostty-vt built for WebAssembly with what ghostty-web's browser view reads from it. [Wasm/build.ts](../Wasm/build.ts) builds the package and minifies its JavaScript with Bun. Each file is compressed alone, with pako's gzip at level 9, as the build's check does, and with Brotli 1.2.0 at quality 11. Sizes are in bytes.
 
 | What a page loads | Size | gzip | Brotli |
 | --- | ---: | ---: | ---: |
@@ -157,7 +157,7 @@ The measured release imports `thrush` and loads the view's module, `thrush.wasm`
 | ghostty-web's module, `ghostty-vt.wasm` | 423,939 | 125,497 | 99,072 | 249,176 | 171,555 |
 
 - **`thrush/core`'s module is 31% smaller than ghostty-web's gzipped**, and 50% smaller before compression, where ghostty-web's carries 171,555 bytes of data. Thrush's module writes, resizes and replays a terminal. ghostty-web's writes and resizes too, and adds the key encoder and the screen, history and modes its JavaScript reads to draw. The view's module holds that work and the drawing besides, and is 18% larger than ghostty-web's gzipped.
-- **Both packages carry their modules as base64** in JavaScript, so starting a terminal fetches nothing. Base64 compresses worse than the bytes it encodes, so `thrush/core`'s `module.js`, which carries the core's module and the host's, gzips to 122,833 bytes, 32% more than the two modules, which a server reads from disk. ghostty-web's browser view carries its module the same way, and `ghostty-web.js` gzips to 197,174 bytes, where its JavaScript alone gzips to 32,472. A page loads 16% less for Thrush's view than for ghostty-web's.
+- **Both packages carry their modules as base64** in JavaScript, so starting a terminal fetches nothing. Base64 compresses worse than the bytes it encodes, so `thrush/core`'s `module.js`, which carries the core's module and the server's, gzips to 122,833 bytes, 32% more than the two modules, which a server reads from disk. ghostty-web's browser view carries its module the same way, and `ghostty-web.js` gzips to 197,174 bytes, where its JavaScript alone gzips to 32,472. A page loads 16% less for Thrush's view than for ghostty-web's.
 
 Each part below is how much a module grows by holding it. Leaving `thrush_replay` out of the core's module measures replay, and the view's module less that writing-only module measures the view. A module that only keeps an input buffer measures the Swift runtime and allocator, and writing is the rest.
 
@@ -187,7 +187,7 @@ It builds libghostty-vt as the runner does, unless the runner already has, and r
 | Browser view | 2,393 | 11,577 |  |
 | Metal renderer | 912 |  |  |
 | Mac and iPhone views | 5,107 |  |  |
-| Session | 1,073 |  |  |
+| Client | 1,073 |  |  |
 | Protocol | 350 |  |  |
 | Server | 961 |  |  |
 | **Total** | **17,003** | **19,792** | **63,978** |
@@ -196,7 +196,7 @@ It builds libghostty-vt as the runner does, unless the runner already has, and r
 - **ThrushCore is a tenth the size of libghostty-vt and three quarters the size of xterm.js's core.** It also holds the viewport every view shares, 2,364 lines of layout, hit testing, selection, find and links, which xterm.js keeps in its browser view.
 - **libghostty-vt counts more than an emulator.** Its C API is about 10,000 lines, and Kitty's graphics protocol, which Thrush leaves out, is about 4,700. Its snapshot format, which stores a terminal and restores it, is about 6,100, where Thrush's replay takes 301. Without those three, it's about 43,000 lines, seven times ThrushCore.
 - **A browser terminal takes 2.3 times fewer lines in Thrush.** Its core and browser view are 8,600 lines, against 19,792 for xterm.js's core, browser view and addons.
-- **All of Thrush is smaller than xterm.js's browser terminal.** With the Metal renderer, the Mac and iPhone views, the session, the protocol and the server, Thrush is 17,003 lines.
+- **All of Thrush is smaller than xterm.js's browser terminal.** With the Metal renderer, the Mac and iPhone views, the client, the protocol and the server, Thrush is 17,003 lines.
 - **Third-party code doesn't count.** xterm.js copies part of VS Code's base library into its source and imports about 13,000 lines of it, and libghostty-vt compiles simdutf, Highway and Wuffs. Thrush has none.
 - **Tables hold data rather than code.** Thrush's are its character widths, the case folding find uses, the characters a link may hold and its themes' palettes. libghostty-vt generates its Unicode tables as it builds, so they aren't counted.
 - **Swift, TypeScript and Zig spend different numbers of lines on the same work**, so the counts compare how much there is to read, not the effort behind it.

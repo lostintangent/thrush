@@ -10,27 +10,27 @@ import ThrushFixtures
 }
 #endif
 
-@MainActor @Observable private final class SelectedSession {
-    var session: TerminalSession
-    init(_ session: TerminalSession) { self.session = session }
+@MainActor @Observable private final class SelectedClient {
+    var client: TerminalClient
+    init(_ client: TerminalClient) { self.client = client }
 }
 
-@MainActor private struct SessionTab: View {
-    let selected: SelectedSession
-    var body: some View { TerminalView(selected.session) }
+@MainActor private struct ClientTab: View {
+    let selected: SelectedClient
+    var body: some View { TerminalView(selected.client) }
 }
 
-@MainActor @Test func switchingSessionsReusesTheMetalViewAndRoutesNewInput() async throws {
+@MainActor @Test func switchingClientsReusesTheMetalViewAndRoutesNewInput() async throws {
     func mountedCanvas(in view: PlatformView) -> CanvasView? {
         if let canvas = view as? CanvasView { return canvas }
         return view.subviews.lazy.compactMap { mountedCanvas(in: $0) }.first
     }
 
-    let first = ControlledTransport(), second = ControlledTransport()
-    let a = TerminalSession(openTransport: { _ in first })
-    let b = TerminalSession(openTransport: { _ in second })
-    let selected = SelectedSession(a)
-    let tab = SessionTab(selected: selected)
+    let first = ControlledPTY(), second = ControlledPTY()
+    let a = TerminalClient(pty: { _ in first })
+    let b = TerminalClient(pty: { _ in second })
+    let selected = SelectedClient(a)
+    let tab = ClientTab(selected: selected)
     let rect = CGRect(x: 0, y: 0, width: 440, height: 300)
     #if os(macOS)
     _ = NSApplication.shared
@@ -77,14 +77,14 @@ import ThrushFixtures
     view.selection = Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 4)
     #expect(view.selectedText == "first")
 
-    selected.session = b
+    selected.client = b
     await second.emit("second shell")
     try await waitFor("The same native view displayed the second shell.") {
         view.viewport.shownRows.first?.text == "second shell"
     }
     #expect(mountedCanvas(in: root) === canvas && canvas.metalView === view)
     #expect(view.selectedText == nil && view.viewport.historyCount == 0)
-    // Output arriving on the old, still-owned transport cannot change the selected tab.
+    // Output arriving on the old, still-owned PTY cannot change the selected tab.
     await first.emit("\u{1b}]2;hidden output\u{7} only in A")
     try await waitFor("The hidden shell received the late output.") { a.title == "hidden output" }
     type("b")

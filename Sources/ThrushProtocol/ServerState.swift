@@ -6,7 +6,7 @@ import ThrushCore
 ///
 /// Attachments are the driver's numbers for its sockets, and `ID` is the app's name for a shell. A socket with no ID
 /// gets its own shell, under an ID of the driver's that no app's ID can match.
-package struct HostState<ID: Equatable & Sendable>: Sendable {
+package struct ServerState<ID: Equatable & Sendable>: Sendable {
     package enum Event: Sendable {
         /// A socket asks for the shell `ID` at a size. A socket with no ID asks for a shell that `endsWithSocket`.
         case attach(Int, ID, Terminal.Size, endsWithSocket: Bool = false)

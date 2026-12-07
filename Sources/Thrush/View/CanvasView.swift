@@ -31,7 +31,7 @@ typealias PlatformView = UIView
     }
 
     /// The scene of the last window the canvas joined, which it keeps hearing from outside a window, so a hidden
-    /// view lets its session go as that scene enters the background.
+    /// view lets its client go as that scene enters the background.
     private weak var scene: UIWindowScene?
     private var sceneState: UIScene.ActivationState?
     private var visibilityObservations: [NSKeyValueObservation] = []
@@ -141,7 +141,7 @@ typealias PlatformView = UIView
 
     required init?(coder: NSCoder) { nil }
 
-    /// Whether the app runs in the foreground, where a view keeps its session attached. A Mac app always does. On
+    /// Whether the app runs in the foreground, where a view keeps its client attached. A Mac app always does. On
     /// iPhone it's the scene of the last window the canvas joined, including an inactive one under Control Center.
     var isInForeground: Bool {
         #if os(macOS)

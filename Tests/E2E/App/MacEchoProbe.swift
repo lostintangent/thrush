@@ -3,14 +3,14 @@ import AppKit
 import QuartzCore
 import Thrush
 
-/// Opt-in check that times each typed key's echo in the packaged terminal window, over its WebSocket session to
-/// ThrushServer's PTY, as a person types into a shell, Vim and Codex. A key's time starts at its event's timestamp,
+/// Opt-in check that times each typed key's echo in the packaged terminal window, over its client's WebSocket
+/// to thrush-server's PTY, as a person types into a shell, Vim and Codex. A key's time starts at its event's timestamp,
 /// which a thread off the main one takes, so a busy main thread counts. Its echo is the first frame that shows the
 /// key's character just before the cursor, timed when the view submits that frame and when the display shows it.
 /// Each line starts after a pause, as typing does.
 @MainActor
 final class MacEchoProbe {
-    /// One key's echo, in milliseconds from its timestamp: when the view had handed the key to its session, when the
+    /// One key's echo, in milliseconds from its timestamp: when the view had handed the key to its client, when the
     /// program's echo reached the view, when the view submitted the frame that shows it, and when the display showed
     /// that frame. macOS gives no time for a frame that follows a second or more with none, so a key typed after a
     /// pause can have none.

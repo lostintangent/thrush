@@ -1,4 +1,4 @@
-# zsh reads this as its first .zshenv, from the folder the host names as ZDOTDIR. It hooks the folder report before
+# zsh reads this as its first .zshenv, from the folder the server names as ZDOTDIR. It hooks the folder report before
 # the user's own .zshenv runs, without autoload, so that file's fpath or aliases can't stop it. Then it puts back the
 # ZDOTDIR that came in as THRUSH_ZDOTDIR, or none, and zsh reads the rest of the user's startup files from there or
 # from home.

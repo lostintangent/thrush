@@ -18,10 +18,10 @@ Thrush is a single emulator core, written in Swift with zero dependencies, that 
 - **One view for Mac, iPhone and the web:** `TerminalView` handles typing, selection, copy, find and links, and follows the system's light and dark appearance, in SwiftUI and in the browser. On Mac and iPhone, VoiceOver reads it too.
 - **Made for phones:** A key row puts Esc, Ctrl, Tab and the arrows above the keyboard, and the terminal fits the rows above the keyboard, so Vim, Codex and other full-screen programs show their whole page while you type. The browser view floats the same row on a touch screen.
 - **Scrolling that follows your finger:** Swipes, trackpads and mouse wheels move through history smoothly, and full-screen programs like Vim and less scroll too.
-- **Sessions that ride out the network:** A dropped connection reconnects on its own to the same shell, and a closed session keeps its last screen readable.
+- **Clients that ride out the network:** A dropped connection reconnects on its own to the same shell, and a closed client keeps its last screen readable.
 - **Correct:** Recorded Bash, Vim and Codex sessions, and a case for each control sequence it handles, must match an independent reference emulator on every push.
 - **Fast:** The emulator outruns the other emulator cores it's [measured against](Benchmarks/comparison.md) on most workloads, and built for WebAssembly it beats xterm.js in the same JavaScript engine on every one. The view draws nothing while idle.
-- **Any shell:** Connect a session over WebSocket, bring your own transport in Swift for SSH or a local PTY, or write any program's output to the browser view.
+- **Any shell:** Connect a client over WebSocket, bring your own PTY in Swift for SSH or a local shell, or write any program's output to the browser view.
 - **Shells that outlive the app:** A Mac app can keep its user's own shells in a process of its own, and a JavaScript server keeps each shell with a WebAssembly build of the same emulator. Either way, a client that attaches later sees the screen it missed.
 
 ## Add a terminal to a Mac or iPhone app
@@ -32,24 +32,24 @@ Thrush needs macOS 27 or iOS 27.2 and Swift 6.4, and a Mac app can build it with
 .package(url: "https://github.com/lostintangent/thrush", from: "0.12.2")
 ```
 
-Create a `TerminalSession` and show it in a `TerminalView`. Keep the session in a main-actor model that outlives the view, since it owns the terminal and its history.
+Create a `TerminalClient` and show it in a `TerminalView`. Keep the client in a main-actor model that outlives the view, since it owns the terminal and its history.
 
 ```swift
 import Thrush
 
 // The same ID comes back to the same shell. Leave it out for a shell that ends when its socket closes.
-let session = TerminalSession(url: URL(string: "https://example.com/terminal")!, id: shellID)
+let client = TerminalClient(url: URL(string: "https://example.com/terminal")!, id: shellID)
 
-TerminalView(session)
+TerminalView(client)
 ```
 
-The session opens `url` as you give it, with the shell's ID and grid added to its query, so your server takes the socket at whatever path and query you choose.
+The client opens `url` as you give it, with the shell's ID and grid added to its query, so your server takes the socket at whatever path and query you choose.
 
-The view fits its grid to the space it's given, draws its own padding around it, and runs under bars and the home indicator on its own, with no `.padding()` or `.ignoresSafeArea()`. Links open through SwiftUI's `openURL`, so your app decides where they go. ⌘F finds in history, on the Mac in a bar over the terminal and on iPhone in the system's find navigator, which Find Selection in the edit menu opens too. Files dropped on the Mac view type their paths, quoted for the shell. Each argument after the session is optional.
+The view fits its grid to the space it's given, draws its own padding around it, and runs under bars and the home indicator on its own, with no `.padding()` or `.ignoresSafeArea()`. Links open through SwiftUI's `openURL`, so your app decides where they go. ⌘F finds in history, on the Mac in a bar over the terminal and on iPhone in the system's find navigator, which Find Selection in the edit menu opens too. Files dropped on the Mac view type their paths, quoted for the shell. Each argument after the client is optional.
 
 ```swift
 TerminalView(
-    session,
+    client,
     isActive: isSelectedTab,        // false while a tab stays in the hierarchy but is hidden
     theme: .dark,                   // nil follows the system appearance
     fontFamily: "Menlo",            // the system's monospaced font by default
@@ -65,18 +65,18 @@ Powerline's separators fill their cells in any font. A Nerd Font draws its own i
 
 For your own colors, edit a copy of `TerminalTheme.dark` or `.light` and pass it as `theme:`. Text under the cursor and in the selection takes black or white, whichever reads better, unless the theme sets `cursorForeground` or `selectionForeground`. So does text on the palette's colors, or in them, that would contrast by less than 4.5:1, such as bright white on blue in a powerline prompt. Find's matches draw on the palette's yellow unless it sets `match` or `currentMatch`. Below 1, `backgroundOpacity` lets what's behind the view show through the theme's background, such as a window's glass, while text and every other color stay opaque. A background the program sets stays opaque, and so does any under Reduce Transparency or Increase Contrast.
 
-### Show the session's status
+### Show the client's status
 
-SwiftUI observes `session.title`, `session.workingDirectory`, `session.progress`, `session.program`, `session.size` and `session.status` directly. The working directory is the `file` URL a shell reports, which fish does on its own and zsh and bash do under [`TerminalHost`](#keep-shells-in-a-mac-app), and the progress is how far a long task such as a build says it has come, or `nil`. The program is the name of what runs in the shell, such as `vim`, or `nil` at its prompt, and only `TerminalHost` reports it. The size is the terminal's grid in columns and rows, or `nil` until its first screen, and it changes as each resize reaches the screen, so a size badge shows what the screen does. The status is `.connected`, `.disconnected`, `.full` or `.closed`. A session is `.full` while the server has every shell it allows open. It keeps trying and connects once one lets go. A closed session keeps its last screen and history readable, and passing a new `TerminalSession` to the same view starts over. A hidden view keeps its session attached and its terminal current until SwiftUI removes it, and `session.hasUnseenOutput` says the program wrote since the view last showed, so a tab can mark it. Mounting a view attaches its session even while `isActive` is `false`, and a shell takes one client at a time, so mount views only for the shells your app owns. A restored tab whose shell another window may be using can wait to mount until it's first selected. Release a session you won't show again. [Session lifecycle](docs/design/lifecycle.md)
+SwiftUI observes `client.title`, `client.workingDirectory`, `client.progress`, `client.program`, `client.size` and `client.status` directly. The working directory is the `file` URL a shell reports, which fish does on its own and zsh and bash do under [`TerminalServer`](#keep-shells-in-a-mac-app), and the progress is how far a long task such as a build says it has come, or `nil`. The program is the name of what runs in the shell, such as `vim`, or `nil` at its prompt, and only `TerminalServer` reports it. The size is the terminal's grid in columns and rows, or `nil` until its first screen, and it changes as each resize reaches the screen, so a size badge shows what the screen does. The status is `.connected`, `.disconnected`, `.full` or `.closed`. A client is `.full` while the server has every shell it allows open. It keeps trying and connects once one lets go. A closed client keeps its last screen and history readable, and passing a new `TerminalClient` to the same view starts over. A hidden view keeps its client attached and its terminal current until SwiftUI removes it, and `client.hasUnseenOutput` says the program wrote since the view last showed, so a tab can mark it. Mounting a view attaches its client even while `isActive` is `false`, and a shell takes one client at a time, so mount views only for the shells your app owns. A restored tab whose shell another window may be using can wait to mount until it's first selected. Release a client you won't show again. [Client lifecycle](docs/design/lifecycle.md)
 
-A program rings the bell to get attention and posts notifications with OSC 9 or OSC 777, as agents and builds do when they finish. Set `session.onBell` to hear the bell, once for each read however many times it rang, and `session.onNotification` to receive each `TerminalNotification`, with its `title` and `body`, in order. Thrush never plays a sound, flashes or shows a notification on its own, so an app that sets neither shows nothing. A replay carries neither, so one sent while the session wasn't attached isn't heard.
+A program rings the bell to get attention and posts notifications with OSC 9 or OSC 777, as agents and builds do when they finish. Set `client.onBell` to hear the bell, once for each read however many times it rang, and `client.onNotification` to receive each `TerminalNotification`, with its `title` and `body`, in order. Thrush never plays a sound, flashes or shows a notification on its own, so an app that sets neither shows nothing. A replay carries neither, so one sent while the client wasn't attached isn't heard.
 
-A shell whose integration marks its commands with OSC 133 says as each one starts and ends. Set `session.onCommandStart` to hear a command start, and `session.onCommandEnd` to hear it end with its exit status, or `nil` when the shell gave none, so an app can say when a long build is done and whether it failed. A session hears only what happens while it's attached, so one that resumes while a command runs hears it end without hearing it start, and a command that ends while the session is away isn't heard to end.
+A shell whose integration marks its commands with OSC 133 says as each one starts and ends. Set `client.onCommandStart` to hear a command start, and `client.onCommandEnd` to hear it end with its exit status, or `nil` when the shell gave none, so an app can say when a long build is done and whether it failed. A client hears only what happens while it's attached, so one that resumes while a command runs hears it end without hearing it start, and a command that ends while the client is away isn't heard to end.
 
 ```swift
-TerminalView(session)
+TerminalView(client)
     .toolbar {
-        if session.status == .closed {
+        if client.status == .closed {
             Button("New Shell", action: newShell)
         }
     }
@@ -84,17 +84,17 @@ TerminalView(session)
 
 ### Connect over WebSocket
 
-The session opens a WebSocket at `url` each time it attaches, and your server speaks the [Thrush terminal protocol](docs/protocol.md). Give each shell a stable ID, such as a UUID the app saves, so a reconnect or a relaunch comes back to the same shell. Pass your own `urlSession:` for the server's cookies, headers, proxy or certificate trust. The session keeps as many rows of history as the server says it keeps, or 1,000 when it doesn't say. [The sample's window](examples/swiftui/Sources/Sample/ShellWindow.swift)
+The client opens a WebSocket at `url` each time it attaches, and your server speaks the [Thrush terminal protocol](docs/protocol.md). Give each shell a stable ID, such as a UUID the app saves, so a reconnect or a relaunch comes back to the same shell. Pass your own `urlSession:` for the server's cookies, headers, proxy or certificate trust. The client keeps as many rows of history as the server says it keeps, or 1,000 when it doesn't say. [The sample's window](examples/swiftui/Sources/Sample/ShellWindow.swift)
 
-### Bring your own transport
+### Bring your own PTY
 
-For SSH or a local PTY, supply a `TerminalTransport`. In this example, the app provides the SSH client and its sendable `ShellChannel`.
+For SSH or a local shell, give the client a `pty` that opens one and returns a `PTY`. In this example, the app provides the SSH client and its sendable `ShellChannel`.
 
 ```swift
 import Foundation
 import Thrush
 
-struct SSHTransport: TerminalTransport {
+struct SSHShell: PTY {
     let channel: ShellChannel
 
     func read() async throws -> Data? { try await channel.readOutput() }
@@ -105,15 +105,15 @@ struct SSHTransport: TerminalTransport {
     func close() async { await channel.shutdown() }
 }
 
-let session = TerminalSession(openTransport: { size in
+let client = TerminalClient(pty: { size in
     let channel = try await ssh.openShell(columns: size.columns, rows: size.rows)
-    return SSHTransport(channel: channel)
+    return SSHShell(channel: channel)
 })
 
-TerminalView(session)
+TerminalView(client)
 ```
 
-Return `nil` from `read()` after the last output, and make `close()` release the transport and wake pending reads. When the transport ends, the session closes with its last screen intact. The session keeps 1,000 rows of history, and `TerminalSession(historyLimit:openTransport:)` keeps up to 10,000.
+Return `nil` from `read()` after the last output, and make `close()` release the PTY and wake pending reads. When the PTY ends, the client closes with its last screen intact. The client keeps 1,000 rows of history, and `TerminalClient(historyLimit:pty:)` keeps up to 10,000.
 
 ## Add a terminal to a web app
 
@@ -123,25 +123,25 @@ The same terminal runs in a web page, drawn with WebGL2, and needs Safari 26.2 o
 bun add https://github.com/lostintangent/thrush/releases/download/v0.12.2/thrush-wasm.tgz
 ```
 
-Create a `TerminalSession` and show it in a `TerminalView`. The view fills the element you give it, padding included, and lays its grid inside the element's padding, which shows the terminal's background. An element with no padding gets the Mac's, 12 px at the sides and 10 px at the top and bottom.
+Create a `TerminalClient` and show it in a `TerminalView`. The view fills the element you give it, padding included, and lays its grid inside the element's padding, which shows the terminal's background. An element with no padding gets the Mac's, 12 px at the sides and 10 px at the top and bottom.
 
 ```ts
-import { TerminalSession, TerminalView } from "thrush";
+import { TerminalClient, TerminalView } from "thrush";
 
 // The same ID comes back to the same shell, after a reload too. Leave it out for a shell that ends when its socket closes.
-const session = new TerminalSession({ url: "/terminal", id: shellID });
+const client = new TerminalClient({ url: "/terminal", id: shellID });
 
-const view = new TerminalView({ element: document.getElementById("terminal")!, session });
+const view = new TerminalView({ element: document.getElementById("terminal")!, client });
 ```
 
-The session works as a native one does. It opens `url`, which may be relative to the page, with the shell's ID and grid added to its query, so your server takes the socket at whatever path you choose. It reconnects and resumes on its own, keeps as many rows of history as the server says it keeps, and holds what a person types until the shell can take it. A React app makes the view with a ref and needs no component.
+The client works as a native one does. It opens `url`, which may be relative to the page, with the shell's ID and grid added to its query, so your server takes the socket at whatever path you choose. It reconnects and resumes on its own, keeps as many rows of history as the server says it keeps, and holds what a person types until the shell can take it. A React app makes the view with a ref and needs no component.
 
-Each option after the session is optional.
+Each option after the client is optional.
 
 ```ts
 const view = new TerminalView({
     element,
-    session,
+    client,
     autoFocus: true,                // takes the keyboard as the view is made
     theme: TerminalTheme.dark,      // without one, the view follows the system appearance
     fontFamily: "Menlo",            // the system's monospaced font by default
@@ -152,7 +152,7 @@ const view = new TerminalView({
 });
 ```
 
-The view tells the app what the program reports about itself whenever it changes, with or without a session. `onTitle` receives the title, `onWorkingDirectory` the file URL of the directory the shell is in, such as `file://host/Users/me`, and `onProgress` how far a long task such as a build has come, as `{ state, percent }` where the state is `"normal"`, `"error"`, `"indeterminate"` or `"paused"`, or `undefined` once it ends. `onBell` hears the bell once for each write that rang it, and `onNotification` receives each notification a program posts as `{ title, body }`. The view never sounds or flashes on its own.
+The view tells the app what the program reports about itself whenever it changes, with or without a client. `onTitle` receives the title, `onWorkingDirectory` the file URL of the directory the shell is in, such as `file://host/Users/me`, and `onProgress` how far a long task such as a build has come, as `{ state, percent }` where the state is `"normal"`, `"error"`, `"indeterminate"` or `"paused"`, or `undefined` once it ends. `onBell` hears the bell once for each write that rang it, and `onNotification` receives each notification a program posts as `{ title, body }`. The view never sounds or flashes on its own.
 
 For your own colors, edit a copy of `TerminalTheme.dark` or `.light`, such as `{ ...TerminalTheme.dark, background: "#1e1e1e" }`. The view draws outside the page's styles, so give it resolved colors, as `getComputedStyle` returns them, rather than a `var()`. Below 1, `backgroundOpacity` lets the page show through the theme's background while text and every other color stay opaque, as on the Mac. A background the program sets stays opaque, and so does any while the system asks for reduced transparency or more contrast.
 
@@ -168,28 +168,28 @@ Find runs from the app's own bar. As a person types a query or presses Return, t
 
 An app that draws keys of its own on a touch screen passes `showsKeyRow: false`, and each of its keys calls `sendKey`, such as `view.sendKey({ key: "c", ctrlKey: true })`. The program gets what that key would type under the modes it set.
 
-### Show the session's status
+### Show the client's status
 
 ```ts
-const session = new TerminalSession({
+const client = new TerminalClient({
     url: "/terminal",
     id: shellID,
     onStatus: (status) => render(status), // "connected", "disconnected", "full" or "closed"
 });
 
-// To end the shell for good, as a Close button does, close the session, and its status turns "closed".
-closeButton.onclick = () => session.close();
+// To end the shell for good, as a Close button does, close the client, and its status turns "closed".
+closeButton.onclick = () => client.close();
 
 // Disposing the view is all the cleanup it needs. The server keeps a shell with an ID for a while, so a new view
 // with the same ID comes back to it.
 view.dispose();
 ```
 
-A session shows in one view at a time, so keep one view per session and move it to another element with `view.mount(element)`.
+A client shows in one view at a time, so keep one view per client and move it to another element with `view.mount(element)`.
 
 ### Connect any other program
 
-Without a session, write the program's output to the view and send the program the view's input.
+Without a client, write the program's output to the view and send the program the view's input.
 
 ```ts
 import { TerminalView } from "thrush";
@@ -228,86 +228,86 @@ export default defineConfig({
 });
 ```
 
-A page's Content Security Policy needs `'wasm-unsafe-eval'` in `script-src`, and the session's server in `connect-src`, which `'self'` covers on the page's own host.
+A page's Content Security Policy needs `'wasm-unsafe-eval'` in `script-src`, and the client's server in `connect-src`, which `'self'` covers on the page's own host.
 
 ## Keep shells in a Mac app
 
-A Mac app can run its own shells with `TerminalHost`, so they outlive its windows and the app itself. Link the `ThrushHost` product to the target that runs them. The host serves the shells to the app's `TerminalSession`s over [the terminal protocol](docs/protocol.md) on 127.0.0.1.
+A Mac app can run its own shells with `TerminalServer`, so they outlive its windows and the app itself. Link the `ThrushServer` product to the target that runs them. The server serves the shells to the app's `TerminalClient`s over [the terminal protocol](docs/protocol.md) on 127.0.0.1.
 
-- Each shell is the user's login shell, or the shell a session's URL names as `shell` when that's the path of a program. It starts in their home folder, or in the folder a session's URL names as `directory`.
-- A shell starts with what a login gives every app, such as `HOME`, `TMPDIR`, `LANG` and `SSH_AUTH_SOCK`, and its login builds the rest, so it's the same whoever started the host.
-- zsh, bash and fish report the folder they're in as the session's `workingDirectory`. fish does it on its own, and zsh and bash run [Thrush's script for each](Sources/ThrushHost/Shells), which adds to their startup files without changing them. bash runs its script as `PROMPT_COMMAND`, so a bash whose own startup files replace `PROMPT_COMMAND` rather than add to it doesn't.
-- The host reports the program in each shell's foreground as the session's `program`, by the name it ran under, such as `vim`. A script that runs through its `#!` line reports its own name rather than its interpreter's, so `copilot` reports `copilot`, not `node`.
-- The host opens only a socket whose URL carries its `secret`, so other users and web pages can't reach the shells.
+- Each shell is the user's login shell, or the shell a client's URL names as `shell` when that's the path of a program. It starts in their home folder, or in the folder a client's URL names as `directory`.
+- A shell starts with what a login gives every app, such as `HOME`, `TMPDIR`, `LANG` and `SSH_AUTH_SOCK`, and its login builds the rest, so it's the same whoever started the server.
+- zsh, bash and fish report the folder they're in as the client's `workingDirectory`. fish does it on its own, and zsh and bash run [Thrush's script for each](Sources/ThrushServer/Shells), which adds to their startup files without changing them. bash runs its script as `PROMPT_COMMAND`, so a bash whose own startup files replace `PROMPT_COMMAND` rather than add to it doesn't.
+- The server reports the program in each shell's foreground as the client's `program`, by the name it ran under, such as `vim`. A script that runs through its `#!` line reports its own name rather than its interpreter's, so `copilot` reports `copilot`, not `node`.
+- The server opens only a socket whose URL carries its `secret`, so other users and web pages can't reach the shells.
 - A shell lives until it ends. A client that comes back resumes it, and one that falls behind catches up with a replay.
-- Each shell keeps 1,000 rows of history, or up to 10,000 with the `historyLimit` you pass, and its sessions keep as many.
-- Past 16 shells, or the `limit` you pass, a new one ends the detached shell idle longest at its prompt. When every shell has a client or a running program, the host turns a new client away.
+- Each shell keeps 1,000 rows of history, or up to 10,000 with the `historyLimit` you pass, and its clients keep as many.
+- Past 16 shells, or the `limit` you pass, a new one ends the detached shell idle longest at its prompt. When every shell has a client or a running program, the server turns a new client away.
 
-The host starts each shell by launching the app's own executable again, so ask it first thing in `main` whether this process is one of those. Then run the host in a process of its own, such as a launch agent, so its shells outlive the app.
+The server starts each shell by launching the app's own executable again, so ask it first thing in `main` whether this process is one of those. Then run the server in a process of its own, such as a launch agent, so its shells outlive the app.
 
 ```swift
 import Foundation
-import ThrushHost
+import ThrushServer
 
 @main
 enum Main {
     @MainActor static func main() throws {
-        TerminalHost.runShellIfLaunched()
+        TerminalServer.runShellIfLaunched()
         guard CommandLine.arguments.contains("--server") else { return ThrushApp.main() }
         let secret = UUID().uuidString
         // Run until SIGTERM, with a port the system chooses.
-        try TerminalHost(port: 0, secret: secret, limit: 64).run { port in
+        try TerminalServer(port: 0, secret: secret, limit: 64).run { port in
             // Tell the app the port and secret, in a file only the user can read.
         }
     }
 }
 ```
 
-Each session then asks for its shell with the host's port and secret, and the folder a new shell starts in. Add `shell` to name the shell a new one starts.
+Each client then asks for its shell with the server's port and secret, and the folder a new shell starts in. Add `shell` to name the shell a new one starts.
 
 ```swift
 var url = URLComponents(string: "http://127.0.0.1:\(port)/")!
 url.queryItems = [.init(name: "secret", value: secret), .init(name: "directory", value: folder.path)]
-let session = TerminalSession(url: url.url!, id: shellID)
+let client = TerminalClient(url: url.url!, id: shellID)
 ```
 
 ## Keep terminals on a JavaScript server
 
-The package's `thrush/core` runs the same emulator on Bun and Node 22.3 and later. A `TerminalHost` keeps a terminal for each shell and serves `TerminalSession`s, native or in a browser, over [the terminal protocol](docs/protocol.md), with the same rules as [a Mac app's host](#keep-shells-in-a-mac-app), except that a shell no client shows can time out. You supply how a shell starts and who may reach it, and the host does the rest.
+The package's `thrush/core` runs the same emulator on Bun and Node 22.3 and later. A `TerminalServer` keeps a terminal for each shell and serves `TerminalClient`s, native or in a browser, over [the terminal protocol](docs/protocol.md), with the same rules as [a Mac app's server](#keep-shells-in-a-mac-app), except that a shell no client shows can time out. You supply how a shell starts and who may reach it, and the server does the rest.
 
 - A client that drops resumes, and one that attaches later sees the screen it missed.
 - A shell goes to the client that asked for it last.
 - A shell no client shows ends once it's written nothing for 5 minutes. A shell with a client never times out.
-- Past 16 shells, a new one ends the detached shell idle longest. When every shell has a client, the host turns a new client away, and its session reports `full` while it keeps trying.
+- Past 16 shells, a new one ends the detached shell idle longest. When every shell has a client, the server turns a new client away, and its client reports `full` while it keeps trying.
 - A client that falls behind skips the shell's output and catches up with a replay.
-- Each shell is the host's `shell`, `$SHELL` by default, and zsh, bash and fish report the folder they're in, as on a Mac.
+- Each shell is the server's `shell`, `$SHELL` by default, and zsh, bash and fish report the folder they're in, as on a Mac.
 
 ```ts
-import { TerminalHost } from "thrush/core";
+import { TerminalServer } from "thrush/core";
 
-// The host makes a terminal for each shell, which names the shell and what Thrush adds to its environment. Start the
+// The server makes a terminal for each shell, which names the shell and what Thrush adds to its environment. Start the
 // shell in a PTY for it, here Bun's, and write what the PTY reads to the terminal. node-pty works too, with
 // `encoding: null` for bytes and its `kill` as `close`.
-const host = new TerminalHost((terminal) => {
-    const pty = Bun.spawn([terminal.shell, "-l"], {
+const server = new TerminalServer((terminal) => {
+    const program = Bun.spawn([terminal.shell, "-l"], {
         env: { ...process.env, ...terminal.environment },
         terminal: { cols: terminal.columns, rows: terminal.rows, data: (_, bytes) => terminal.write(bytes) },
     });
-    pty.exited.then(() => terminal.close());
-    // The host writes what clients type to the PTY, resizes it and closes it, which hangs up the shell.
-    return pty.terminal!;
+    program.exited.then(() => terminal.close());
+    // The server writes what clients type to the PTY, resizes it and closes it, which hangs up the shell.
+    return program.terminal!;
 });
 
 Bun.serve({
     routes: {
-        // Sessions open the URL your app gives them, here /terminal. Check who may reach the shell before you upgrade.
-        "/terminal": (request, server) =>
-            server.upgrade(request, { data: { url: request.url } }) ? undefined : new Response(null, { status: 400 }),
+        // Clients open the URL your app gives them, here /terminal. Check who may reach the shell before you upgrade.
+        "/terminal": (request, bun) =>
+            bun.upgrade(request, { data: { url: request.url } }) ? undefined : new Response(null, { status: 400 }),
     },
     websocket: {
-        data: {} as { url: string; attachment?: ReturnType<TerminalHost["attach"]> },
+        data: {} as { url: string; attachment?: ReturnType<TerminalServer["attach"]> },
         open(socket) {
-            socket.data.attachment = host.attach(socket, socket.data.url);
+            socket.data.attachment = server.attach(socket, socket.data.url);
         },
         message: (socket, data) => socket.data.attachment?.message(data),
         close: (socket) => socket.data.attachment?.close(),
@@ -315,7 +315,7 @@ Bun.serve({
 });
 
 // When the server stops, end every shell and close every socket.
-process.on("SIGTERM", () => host.dispose().then(() => process.exit()));
+process.on("SIGTERM", () => server.dispose().then(() => process.exit()));
 ```
 
 `attach` takes a socket from Bun, `ws` or crossws and the URL of the request that opened it. Its attachment takes each message the socket receives as the library hands it over, and tells the protocol's controls from keys itself.
@@ -329,7 +329,7 @@ socket.on("message", attachment.message);
 message: (peer, message) => attachment.message(message.rawData),
 ```
 
-To change the defaults, pass `{ spawn, idleTimeout, limit, shell }` instead, with `idleTimeout` in minutes. Set the host's `shell` to change the shell each new terminal starts, and those already running keep theirs.
+To change the defaults, pass `{ pty, idleTimeout, limit, shell }` instead, with `idleTimeout` in minutes. Set the server's `shell` to change the shell each new terminal starts, and those already running keep theirs.
 
 ### Use a protocol of your own
 
@@ -364,7 +364,7 @@ terminal.dispose();
 The sample in `examples/swiftui` is one SwiftUI app for Mac and iPhone that depends only on `Thrush`. From the repository root, start the local server, which opens a real shell when the app connects.
 
 ```sh
-swift run ThrushServer
+swift run thrush-server
 ```
 
 In a second terminal, build and open the Mac app.

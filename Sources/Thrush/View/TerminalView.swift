@@ -2,15 +2,15 @@ import QuartzCore
 import SwiftUI
 import ThrushCore
 
-/// A view that shows a terminal session. It keeps the session attached and its terminal current while hidden, and
-/// draws nothing until it shows. Keep the session in a model that outlives the view's SwiftUI updates.
+/// A view that shows a terminal client. It keeps the client attached and its terminal current while hidden, and
+/// draws nothing until it shows. Keep the client in a model that outlives the view's SwiftUI updates.
 ///
 /// Like a SwiftUI background, the view's canvas extends under any bar, toolbar or safe area its frame meets,
 /// while its grid stays inside the safe area. On iPhone the grid is the rows that fit above the keyboard, so a
 /// full-screen program lays out its whole page there, and at a prompt the cursor's row rides just above the key row.
 /// With the keyboard down, iPhone rows run on under the home indicator.
 @MainActor public struct TerminalView: View {
-    private let session: TerminalSession
+    private let client: TerminalClient
     private let isActive: Bool
     private let theme: TerminalTheme?
     private let fontFamily: String?
@@ -22,12 +22,12 @@ import ThrushCore
     private var optionAsMeta: OptionKeys = []
     #endif
 
-    /// Creates a terminal view for a session, using the system appearance unless a theme is supplied.
-    /// The view shows the session and, on iPhone, the key row above the keyboard.
+    /// Creates a terminal view for a client, using the system appearance unless a theme is supplied.
+    /// The view shows the client and, on iPhone, the key row above the keyboard.
     ///
     /// - Parameters:
-    ///   - session: The session whose output and input the view presents.
-    ///   - isActive: Pass `false` while hiding a tab that remains in the view hierarchy. The view keeps its session
+    ///   - client: The client whose output and input the view presents.
+    ///   - isActive: Pass `false` while hiding a tab that remains in the view hierarchy. The view keeps its client
     ///     attached and draws nothing until it shows.
     ///   - theme: A theme override. The default follows the system appearance.
     ///   - fontFamily: The family of an installed monospaced font, such as `"Menlo"`. The default is the system's
@@ -37,9 +37,9 @@ import ThrushCore
     ///   - blinksCursor: Pass `false` to keep the cursor solid while the terminal takes typing. Either way, a block
     ///     cursor draws hollow while it doesn't, and the cursor holds steady when the program asks for a steady one
     ///     or the system's Prefer Non-Blinking Cursor setting is on.
-    public init(_ session: TerminalSession, isActive: Bool = true, theme: TerminalTheme? = nil,
+    public init(_ client: TerminalClient, isActive: Bool = true, theme: TerminalTheme? = nil,
                 fontFamily: String? = nil, fontSize: CGFloat? = nil, blinksCursor: Bool = true) {
-        self.session = session
+        self.client = client
         self.isActive = isActive
         self.theme = theme
         self.fontFamily = fontFamily
@@ -50,9 +50,9 @@ import ThrushCore
     #if os(iOS)
     /// Creates a terminal view that shows or hides the key row of Esc, Ctrl, Tab and arrow keys
     /// above the iPhone software keyboard. The row is shown by default.
-    public init(_ session: TerminalSession, isActive: Bool = true, theme: TerminalTheme? = nil,
+    public init(_ client: TerminalClient, isActive: Bool = true, theme: TerminalTheme? = nil,
                 fontFamily: String? = nil, fontSize: CGFloat? = nil, blinksCursor: Bool = true, showsKeyRow: Bool) {
-        self.init(session, isActive: isActive, theme: theme, fontFamily: fontFamily, fontSize: fontSize,
+        self.init(client, isActive: isActive, theme: theme, fontFamily: fontFamily, fontSize: fontSize,
                   blinksCursor: blinksCursor)
         self.showsKeyRow = showsKeyRow
     }
@@ -62,10 +62,10 @@ import ThrushCore
     ///
     /// - Parameter optionAsMeta: The Option keys that are Meta. The default is neither, so Option types é and ∂ as
     ///   it does in any Mac app. Dead keys on a Meta side are Meta too, and the other Option key keeps typing.
-    public init(_ session: TerminalSession, isActive: Bool = true, theme: TerminalTheme? = nil,
+    public init(_ client: TerminalClient, isActive: Bool = true, theme: TerminalTheme? = nil,
                 fontFamily: String? = nil, fontSize: CGFloat? = nil, blinksCursor: Bool = true,
                 optionAsMeta: OptionKeys) {
-        self.init(session, isActive: isActive, theme: theme, fontFamily: fontFamily, fontSize: fontSize,
+        self.init(client, isActive: isActive, theme: theme, fontFamily: fontFamily, fontSize: fontSize,
                   blinksCursor: blinksCursor)
         self.optionAsMeta = optionAsMeta
     }
@@ -98,16 +98,16 @@ import ThrushCore
         /// Overrides whether the window shows the view. `true` shows it when the window can't be seen, as on a
         /// headless runner, and `false` hides it as a hidden tab would.
         package var isVisible: Bool?
-        /// Overrides whether the app is in the foreground. `false` lets the session go, as an iPhone app in the
+        /// Overrides whether the app is in the foreground. `false` lets the client go, as an iPhone app in the
         /// background does, so a check can detach and resume a view on either platform.
         package var isInForeground: Bool?
         /// Called on the main actor for each event.
         package var observe: ((Event) -> Void)?
-        /// Runs before the view first shows each session, so a check can trace its first attachment.
-        package var prepare: (@MainActor (TerminalSession) async -> Void)?
+        /// Runs before the view first shows each client, so a check can trace its first attachment.
+        package var prepare: (@MainActor (TerminalClient) async -> Void)?
 
         package init(metalView: TerminalMetalView? = nil, isVisible: Bool? = nil, isInForeground: Bool? = nil,
-                     observe: ((Event) -> Void)? = nil, prepare: (@MainActor (TerminalSession) async -> Void)? = nil) {
+                     observe: ((Event) -> Void)? = nil, prepare: (@MainActor (TerminalClient) async -> Void)? = nil) {
             self.metalView = metalView
             self.isVisible = isVisible
             self.isInForeground = isInForeground
@@ -117,11 +117,11 @@ import ThrushCore
     }
 
     // SwiftUI may retain a tab or navigation destination's native view while it is offscreen. The coordinator keeps the
-    // session attached until SwiftUI removes the view, and combines appearance callbacks with actual window and scene
+    // client attached until SwiftUI removes the view, and combines appearance callbacks with actual window and scene
     // visibility to decide whether it shows.
     @StateObject private var coordinator = Coordinator()
 
-    /// The terminal surface for this session.
+    /// The terminal surface for this client.
     public var body: some View {
         Representable(view: self, coordinator: coordinator)
             // The canvas insets the grid itself, from the native safe area.
@@ -141,7 +141,7 @@ import ThrushCore
     }
 
     @MainActor fileprivate final class Coordinator: ObservableObject {
-        /// The session's states as a person sees them. Every way the session waits for a shell is connecting.
+        /// The client's states as a person sees them. Every way the client waits for a shell is connecting.
         private enum Phase: Equatable {
             case idle, connecting, connected, displaced, closed
         }
@@ -155,7 +155,7 @@ import ThrushCore
         #endif
         private var view: TerminalView?
         private var probe = Probe()
-        /// Whether the view holds its session, from its first measured grid until SwiftUI removes it, and on iPhone
+        /// Whether the view holds its client, from its first measured grid until SwiftUI removes it, and on iPhone
         /// while the app is in the foreground. It keeps reading output, shown or not.
         private var attached = false
         /// Whether a person sees the view. A hidden view takes no input and reports no focus.
@@ -163,10 +163,10 @@ import ThrushCore
         private var reportedFocus = false
         private var isPresented = false
         private var drawingVisible = false
-        /// Each attachment is one lifetime. Work stamped with an earlier one stops, as it does on the session actor.
+        /// Each attachment is one lifetime. Work stamped with an earlier one stops, as it does on the client actor.
         private var lifetime: UInt64 = 0
-        /// The session actor's lifetime that this view's last show began, which its hide names.
-        private var sessionLifetime: UInt64?
+        /// The client actor's lifetime that this view's last show began, which its hide names.
+        private var clientLifetime: UInt64?
         private var shellRevision: UInt64 = 0
         private var output: OutputMailbox?
         private var reader: Task<Void, Never>?
@@ -209,7 +209,7 @@ import ThrushCore
             #endif
             canvas.metalView.onGridSizeChange = { [weak self] in self?.resize($0) }
             canvas.metalView.onThemeChange = { [weak self] theme in
-                self?.perform { session, _ in await session.actor.setPalette(theme.palette, cursor: theme.cursor) }
+                self?.perform { client, _ in await client.actor.setPalette(theme.palette, cursor: theme.cursor) }
             }
             canvas.metalView.beforeOutputDraw = { [weak self] in self?.presentOutput() }
             canvas.metalView.onInput = { [weak self] in self?.input($0) }
@@ -217,16 +217,16 @@ import ThrushCore
         }
 
         fileprivate func apply(_ next: TerminalView, probe: Probe) {
-            let sessionChanged = view?.session !== next.session
+            let clientChanged = view?.client !== next.client
             self.probe = probe
-            if sessionChanged {
+            if clientChanged {
                 stop()
                 phase = .idle
                 hasScreen = false
                 deliveredClose = false
                 metalView?.setInputAvailability(.blocked, dismissKeyboard: false)
                 metalView?.reset()
-                if let prepare = probe.prepare { enqueue { await prepare(next.session) } }
+                if let prepare = probe.prepare { enqueue { await prepare(next.client) } }
             }
             view = next
             guard let metalView else { return }
@@ -260,7 +260,7 @@ import ThrushCore
             let visible = shown && (probe.isVisible ?? canvas.isDrawingVisible)
             if drawingVisible != visible { setDrawingVisible(visible) }
             if starting, hasScreen {
-                // A view that attaches again holds keys until its session answers, as it does while it reconnects,
+                // A view that attaches again holds keys until its client answers, as it does while it reconnects,
                 // so keys typed as the app returns arrive. A key in a displaced view takes the shell back, and a
                 // closed shell takes no keys.
                 if phase == .displaced { becomeDisplaced() } else if phase != .closed { becomeConnecting() }
@@ -272,7 +272,7 @@ import ThrushCore
                 }
                 updateInput()
             }
-            // The session records focus before it opens, so its first DECSET 1004 reply is current.
+            // The client records focus before it opens, so its first DECSET 1004 reply is current.
             updateFocus()
             if starting || shown && !wasShown, let measured = metalView?.gridSize { resize(measured) }
         }
@@ -282,7 +282,7 @@ import ThrushCore
             if visible {
                 // The first frame shows the newest screen, with any output the view held while hidden.
                 presentOutput(notification: true)
-                if view?.session.hasUnseenOutput == true { view?.session.hasUnseenOutput = false }
+                if view?.client.hasUnseenOutput == true { view?.client.hasUnseenOutput = false }
             }
             metalView?.setDrawingVisible(visible)
             updateSpinner()
@@ -292,10 +292,10 @@ import ThrushCore
         private func updateFocus() {
             let focused = shown && canvas?.hasKeyboardFocus == true
             metalView?.drawsFocused = focused
-            guard focused != reportedFocus, let session = view?.session else { return }
+            guard focused != reportedFocus, let client = view?.client else { return }
             reportedFocus = focused
             // A detached or reconnecting shell hears the current focus from its replay instead.
-            enqueue { await session.actor.setFocused(focused) }
+            enqueue { await client.actor.setFocused(focused) }
         }
 
         fileprivate func dismantle(_ surface: AnyObject) {
@@ -310,7 +310,7 @@ import ThrushCore
         }
 
         private func stop() {
-            // Output the view holds is the session's to show again, from the screen it keeps.
+            // Output the view holds is the client's to show again, from the screen it keeps.
             output = nil
             lifetime &+= 1
             reader?.cancel()
@@ -327,13 +327,13 @@ import ThrushCore
             metalView?.cancelPendingInput()
             metalView?.finishFinalFrame()
             metalView?.setDrawingVisible(false)
-            guard wasAttached, let session = view?.session else { return }
+            guard wasAttached, let client = view?.client else { return }
             // The hide follows any show still on its way and names the lifetime that show began, so a view that
-            // showed the session since keeps it. The queue holds the coordinator until then, after SwiftUI removes it.
+            // showed the client since keeps it. The queue holds the coordinator until then, after SwiftUI removes it.
             enqueue { [self] in
-                guard let begun = sessionLifetime else { return }
-                sessionLifetime = nil
-                await session.actor.hide(lifetime: begun)
+                guard let begun = clientLifetime else { return }
+                clientLifetime = nil
+                await client.actor.hide(lifetime: begun)
             }
         }
 
@@ -347,12 +347,12 @@ import ThrushCore
             }
         }
 
-        private func perform(_ operation: @escaping @MainActor (TerminalSession, UInt64) async throws -> Void) {
-            guard let session = view?.session else { return }
+        private func perform(_ operation: @escaping @MainActor (TerminalClient, UInt64) async throws -> Void) {
+            guard let client = view?.client else { return }
             let stamp = lifetime
             enqueue { [weak self] in
                 guard let self, lifetime == stamp, attached else { return }
-                do { try await operation(session, stamp) }
+                do { try await operation(client, stamp) }
                 catch { await handleError(stamp: stamp) }
             }
         }
@@ -362,13 +362,13 @@ import ThrushCore
             // reflows only the terminals a person sees.
             guard attached, measured != size, shown || size == nil else { return }
             size = measured
-            perform { [weak self] session, stamp in
+            perform { [weak self] client, stamp in
                 // One layout can pass through several grids, as when a window toolbar's safe area settles after
                 // the window resizes. The shell hears only the grid it settles on.
                 guard let self, size == measured else { return }
                 // The new grid arrives as output, so a screen from before it can't draw after it.
-                try await session.actor.sendResize(to: measured)
-                await start(session, userInitiated: false, stamp: stamp)
+                try await client.actor.sendResize(to: measured)
+                await start(client, userInitiated: false, stamp: stamp)
             }
         }
 
@@ -385,25 +385,25 @@ import ThrushCore
             if case .pointer = input, phase != .connected { return }
             // A queued keystroke belongs to the shell that was on screen when it was typed.
             let revision = shellRevision
-            perform { session, _ in try await session.actor.send(input, forShell: revision) }
+            perform { client, _ in try await client.actor.send(input, forShell: revision) }
         }
 
         private func reclaim() {
             guard attached, phase == .displaced else { return }
             phase = .connecting
             metalView?.onDisplacedTap = nil
-            perform { [weak self] session, stamp in
+            perform { [weak self] client, stamp in
                 // Let the read that reported displacement finish before starting another.
                 await self?.reader?.value
-                await self?.start(session, userInitiated: true, stamp: stamp)
+                await self?.start(client, userInitiated: true, stamp: stamp)
             }
         }
 
-        private func start(_ session: TerminalSession, userInitiated: Bool, stamp: UInt64) async {
+        private func start(_ client: TerminalClient, userInitiated: Bool, stamp: UInt64) async {
             guard lifetime == stamp, attached, reader == nil, let metalView else { return }
             let theme = metalView.resolvedTheme
-            let showing = await session.actor.show(userInitiated: userInitiated, palette: theme.palette, cursor: theme.cursor)
-            sessionLifetime = showing.lifetime
+            let showing = await client.actor.show(userInitiated: userInitiated, palette: theme.palette, cursor: theme.cursor)
+            clientLifetime = showing.lifetime
             guard lifetime == stamp else { return }
             shellRevision = showing.shellRevision
             switch showing.status {
@@ -415,7 +415,7 @@ import ThrushCore
                 becomeDisplaced()
                 return
             case .connected:
-                // The shell stayed connected while this view wasn't reading, as an app transport's does while hidden.
+                // The shell stayed connected while this view wasn't reading, as an app's PTY does while hidden.
                 if let screen = showing.screen {
                     metalView.replaceDisplayedTerminal(screen)
                     hasScreen = true
@@ -428,8 +428,8 @@ import ThrushCore
 
             let mailbox = OutputMailbox()
             output = mailbox
-            // The producer keeps only the session actor and this attachment's mailbox while waiting.
-            reader = Task { [weak self, actor = session.actor] in
+            // The producer keeps only the client actor and this attachment's mailbox while waiting.
+            reader = Task { [weak self, actor = client.actor] in
                 defer { if self?.lifetime == stamp { self?.reader = nil } }
                 do {
                     try await actor.readUpdates(into: mailbox) { [weak self] in
@@ -442,7 +442,7 @@ import ThrushCore
                         return await apply(update, stamp: stamp)
                     }
                 } catch {
-                    // A view that showed the session since ended this one's read.
+                    // A view that showed the client since ended this one's read.
                     guard let self, !Task.isCancelled, lifetime == stamp, !(error is CancellationError) else { return }
                     presentOutput()
                     await handleError(stamp: stamp)
@@ -471,11 +471,11 @@ import ThrushCore
         /// The program wrote, which a hidden view marks unseen.
         private func noteOutput() {
             probe.observe?(.output)
-            if !drawingVisible, let session = view?.session, !session.hasUnseenOutput { session.hasUnseenOutput = true }
+            if !drawingVisible, let client = view?.client, !client.hasUnseenOutput { client.hasUnseenOutput = true }
         }
 
         @discardableResult
-        private func apply(_ update: TerminalSession.Update, stamp: UInt64) async -> Bool {
+        private func apply(_ update: TerminalClient.Update, stamp: UInt64) async -> Bool {
             let screen = update.screen
             switch update.event {
             case .ready(resumed: false):
@@ -514,7 +514,7 @@ import ThrushCore
         }
 
         private func handleError(stamp: UInt64) async {
-            guard lifetime == stamp, attached, let status = await view?.session.actor.statusAfterError() else { return }
+            guard lifetime == stamp, attached, let status = await view?.client.actor.statusAfterError() else { return }
             guard lifetime == stamp, attached else { return }
             await apply(status, stamp: stamp)
         }
@@ -536,7 +536,7 @@ import ThrushCore
             if announceClose, shown { metalView?.announce("Shell closed") }
         }
 
-        /// A view without a screen shows the one the session kept, so a parked shell reattaches under its last output.
+        /// A view without a screen shows the one the client kept, so a parked shell reattaches under its last output.
         /// Replacing a screen already on display would drop captured buttons, the pointer and held synchronized output.
         private func restore(_ screen: Terminal?) {
             guard !hasScreen, let screen else { return }
@@ -561,7 +561,7 @@ import ThrushCore
             updateInput()
         }
 
-        /// A shown view takes keys while its shell is live. Until its session answers and while it waits for a shell,
+        /// A shown view takes keys while its shell is live. Until its client answers and while it waits for a shell,
         /// a new one included, it holds them, so keys typed into a new terminal reach its shell. A key in a displaced
         /// view takes the shell back.
         private func updateInput() {

@@ -113,7 +113,7 @@ func focus(handle: Int, focused: Bool) -> Int {
     terminals[handle]!.setFocused(focused).map { encode(handle, $0) } ?? 0
 }
 
-/// Records whether the program hears input. While it doesn't, as while a session waits for its shell, the pointer
+/// Records whether the program hears input. While it doesn't, as while a client waits for its shell, the pointer
 /// and every scroll are the reader's.
 @_expose(wasm, "thrush_program_listens")
 func programListens(handle: Int, listens: Bool) {
@@ -453,7 +453,7 @@ func bells(handle: Int) -> Int { terminals[handle]!.bells }
 func notifications(handle: Int) -> Int { output.store(terminals[handle]!.notificationText) }
 
 /// Leaves the theme's appearance in the output buffer for a program that asked to hear it with mode 2031, which a
-/// shell a session comes back to hears again, and returns its length.
+/// shell a client comes back to hears again, and returns its length.
 @_expose(wasm, "thrush_report")
 func report(handle: Int) -> Int {
     terminals[handle]!.appearance.map { encode(handle, .appearance($0)) } ?? 0
@@ -548,7 +548,7 @@ private final class View {
     /// first new glyph number and how many there are, how many rows follow, the cursor's top as a float and its
     /// quad count, the position, the latest, the opacity blinking text draws at, and the left and top of the
     /// cursor's cell, all three as floats. The cell's are NaN while its row isn't shown, and it's there whether or
-    /// not the cursor draws. Then come the left and top of the cell the spinner covers while the session waits, as
+    /// not the cursor draws. Then come the left and top of the cell the spinner covers while the client waits, as
     /// floats, and its ink as `0xrrggbb`, as `Viewport.spinner` gives them, and last how many matches find has and
     /// the current match's number, counting from the newest at 1, or 0 when none is current.
     /// Then come the color table's 266 `0xrrggbb` words and the opacity the background draws at as a float, each row's

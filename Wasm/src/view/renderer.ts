@@ -150,7 +150,7 @@ const colors = 266;
 
 /**
  * The one context every view draws with, on a canvas outside the document, with the shaders and an atlas for each
- * font a view draws in. It's set up as the first view draws, so a view's first layout, which opens its session's
+ * font a view draws in. It's set up as the first view draws, so a view's first layout, which opens its client's
  * socket, waits on no shader.
  */
 let context: ReturnType<typeof setUp> | undefined;

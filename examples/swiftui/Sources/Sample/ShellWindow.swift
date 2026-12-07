@@ -4,18 +4,18 @@ import Thrush
 
 // Command Line Tools lack SwiftUI's @State macro, so the window holds an ObservableObject.
 @MainActor final class WindowModel: ObservableObject {
-    /// ThrushServer listens on 127.0.0.1:9138, and launching with `-server URL` points the app elsewhere.
+    /// thrush-server listens on 127.0.0.1:9138, and launching with `-server URL` points the app elsewhere.
     static let server = UserDefaults.standard.string(forKey: "server").flatMap(URL.init(string:))
         ?? URL(string: "http://127.0.0.1:9138")!
 
-    @Published private(set) var session: TerminalSession?
+    @Published private(set) var client: TerminalClient?
     private var id: String?
 
     /// Opens the shell with this ID, unless the window already shows it.
     func open(_ id: String) {
         guard id != self.id else { return }
         self.id = id
-        session = TerminalSession(url: Self.server, id: id)
+        client = TerminalClient(url: Self.server, id: id)
     }
 }
 
@@ -26,19 +26,19 @@ struct ShellWindow: View {
 
     var body: some View {
         NavigationStack {
-            if let session = model.session {
-                TerminalView(session)
-                    .navigationTitle(session.title.isEmpty ? "Terminal" : session.title)
+            if let client = model.client {
+                TerminalView(client)
+                    .navigationTitle(client.title.isEmpty ? "Terminal" : client.title)
                     .toolbar {
                         // The spacer keeps the Mac toolbar while the shell runs, so New Shell doesn't take a row from the grid.
                         ToolbarSpacer(.flexible)
-                        if session.status == .closed {
+                        if client.status == .closed {
                             ToolbarItem { Button("New Shell") { shellID = UUID().uuidString } }
                         }
                     }
                     #if os(iOS)
                     // The terminal fills the screen until the shell ends and the bar offers New Shell.
-                    .toolbarVisibility(session.status == .closed ? .visible : .hidden, for: .navigationBar)
+                    .toolbarVisibility(client.status == .closed ? .visible : .hidden, for: .navigationBar)
                     #endif
             }
         }

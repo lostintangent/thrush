@@ -78,7 +78,7 @@ A find bar made of AppKit's own controls floats at the canvas's top trailing cor
 
 The view's history scroll view has a `UIFindInteraction`, so find shows UIKit's find navigator, which reads "2 of 6" and offers Match Case as its only option.
 
-- ⌘F on a hardware keyboard, and Find Selection in the view's edit menu when the selection is on one line, show the navigator. ⌘E makes the selection the query. The view answers these keys rather than its input, so they still work once a closed session lowers the keyboard.
+- ⌘F on a hardware keyboard, and Find Selection in the view's edit menu when the selection is on one line, show the navigator. ⌘E makes the selection the query. The view answers these keys rather than its input, so they still work once a closed client lowers the keyboard.
 - The navigator's up arrow finds next and its down arrow previous. In its field, ⌘G and ⌘⇧G are UIKit's own and go down and up, as Safari's do. The Search key lowers the keyboard and leaves the navigator at the bottom.
 - The navigator takes the key row's place above the keyboard, 64 points tall against the row's 60, so in portrait it usually covers the same rows and the grid keeps its size. Otherwise the grid changes once, from the keyboard's settled frame, as [the inset](scrolling.md#the-inset) says. With the keyboard down, the inset is the navigator's height above the home indicator.
 - The navigator's Done button, or a tap that gives the terminal the keyboard, ends find. The current match becomes the selection without handles or a menu, and a tap on it brings them up. The terminal takes the keyboard back only if the navigator's field had it.

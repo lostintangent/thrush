@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Type into a shell, Vim and Codex in the packaged Mac terminal, over its WebSocket session to ThrushServer's PTY on
-loopback, and time each key from its event to the view handing it to its session, to the frame that shows its echo
+"""Type into a shell, Vim and Codex in the packaged Mac terminal, over its client's WebSocket to thrush-server's PTY
+on loopback, and time each key from its event to the view handing it to its client, to the frame that shows its echo
 and to the display showing that frame.
 
 The gate is the view's own work, at the 95th percentile of every key and of the keys that start a line after a pause.
-The view hands each key to its session within one display refresh, and submits each echo's frame within one refresh
+The view hands each key to its client within one display refresh, and submits each echo's frame within one refresh
 of the echo arriving from the program. Readline and Vim echo a key as soon as they read it, so in them every key's
-frame also comes within one refresh of the key, through ThrushServer and the program. The few keys after a pause
+frame also comes within one refresh of the key, through thrush-server and the program. The few keys after a pause
 make that whole trip's p95 their worst, which a busy Mac's scheduling decides, so it's reported. Codex takes its own
 time to draw a key, which the arrival column shows. macOS shows a window's frame at the second refresh after it's
 submitted, so the display's time is reported against three refreshes. macOS gives no display time for a frame that
@@ -70,7 +70,7 @@ def judge(result):
     """Prints the echo check's table and notes, and returns the gate's problems."""
     refresh = result["refreshInterval"]
     print(f"Key to echo, in ms, at {1000 / refresh:.0f} Hz ({refresh:.1f} ms a refresh). Sent is the key reaching "
-          f"the session, and drawn is from the echo arriving to its frame.")
+          f"the client, and drawn is from the echo arriving to its frame.")
     print(f"{'':8}{'keys':>6}{'sent p95':>10}{'arrived':>9}{'drawn p95':>11}{'submitted':>11}{'p95':>7}{'worst':>7}"
           f"{'paused p95':>12}{'shown':>7}{'p95':>7}{'worst':>7}{'untimed':>9}")
     problems, notes = [], []
@@ -89,7 +89,7 @@ def judge(result):
         for keys, which in ((echoes, "every key"), (paused, "the keys after a pause")):
             late = percentile([echo["sent"] for echo in keys], 0.95)
             if late > refresh:
-                problems.append(f"{name}'s p95 key for {which} reached the session {late:.1f} ms after the key, "
+                problems.append(f"{name}'s p95 key for {which} reached the client {late:.1f} ms after the key, "
                                 f"over a refresh of {refresh:.1f} ms.")
             late = percentile([echo["submitted"] - echo["arrived"] for echo in keys], 0.95)
             if late > refresh:

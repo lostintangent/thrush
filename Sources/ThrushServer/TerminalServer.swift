@@ -6,9 +6,9 @@ import ThrushProtocol
 @preconcurrency import Network
 
 private typealias WS = NWProtocolWebSocket
-/// The host's key for a shell: the app's ID, or for a socket with no ID, that socket's attachment number.
+/// The server's key for a shell: the app's ID, or for a socket with no ID, that socket's attachment number.
 private enum Key: Hashable { case id(String), socket(Int) }
-private typealias Host = HostState<Key>
+private typealias State = ServerState<Key>
 private struct Control: Decodable { let type: String; let cols, rows: Int? }
 
 /// A shell's PTY, the terminal that keeps its screen for a replay, and the program running in it.
@@ -65,22 +65,22 @@ private final class Connection: @unchecked Sendable {
 }
 
 /// Runs a Mac app's own shells and serves each one over [the terminal protocol](https://github.com/lostintangent/thrush/blob/main/docs/protocol.md)
-/// to a `TerminalSession`, so a shell outlives the app's windows and the app itself.
+/// to a `TerminalClient`, so a shell outlives the app's windows and the app itself.
 ///
 /// Each shell is the user's login shell, in their home folder, unless a client names another shell or folder. It
-/// starts with what a login gives every app, whoever started the host, and the shell builds the rest. zsh, bash and
-/// fish report their working folder to the session before each prompt, and the host reports the program each one runs.
-/// The host listens only on 127.0.0.1 and turns away any socket whose URL doesn't carry its secret, so other users and
+/// starts with what a login gives every app, whoever started the server, and the shell builds the rest. zsh, bash and
+/// fish report their working folder to the client before each prompt, and the server reports the program each one runs.
+/// The server listens only on 127.0.0.1 and turns away any socket whose URL doesn't carry its secret, so other users and
 /// web pages can't reach the shells. A detached shell lives until it ends.
 ///
 /// ```swift
-/// TerminalHost.runShellIfLaunched()
-/// try TerminalHost(port: 0, secret: secret).run { port in
+/// TerminalServer.runShellIfLaunched()
+/// try TerminalServer(port: 0, secret: secret).run { port in
 ///     // Tell the app to attach at http://127.0.0.1:port/?secret=…
 /// }
 /// ```
-public final class TerminalHost: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "thrush.terminal-host")
+public final class TerminalServer: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "thrush.terminal-server")
     private let done = DispatchSemaphore(value: 0)
     private let cleanup = DispatchGroup()
     private let listener: NWListener
@@ -94,23 +94,23 @@ public final class TerminalHost: @unchecked Sendable {
     private var failure: NWError?
     private var stopped = false
     /// Decides what happens to every shell and socket, and names each socket by the attachment number it gets here.
-    private var state: Host
+    private var state: State
     private var connections: [Int: Connection] = [:]
     private var shells: [Key: Shell] = [:]
     private var attachments = 0
-    /// Events waiting for the host, including any its actions raise.
-    private var events: [Host.Event] = []
-    /// The request the host is deciding about.
+    /// Events waiting for the server, including any its actions raise.
+    private var events: [State.Event] = []
+    /// The request the server is deciding about.
     private var request: TerminalRequest?
-    /// The input the host is deciding about, and the socket it came from.
+    /// The input the server is deciding about, and the socket it came from.
     private var input = (attachment: 0, bytes: Data())
-    /// The output the host is deciding about.
+    /// The output the server is deciding about.
     private var output = Data()
     private var signals: [DispatchSourceSignal] = []
 
-    /// Supervises a shell when the host launched this process to, and otherwise returns.
+    /// Supervises a shell when the server launched this process to, and otherwise returns.
     ///
-    /// The host starts each shell by launching the app's own executable again, which makes the shell's
+    /// The server starts each shell by launching the app's own executable again, which makes the shell's
     /// pseudoterminal its controlling terminal and then starts the shell. Call this first in `main`, before the app
     /// does anything else, so that process becomes the shell's supervisor rather than another copy of the app.
     public static func runShellIfLaunched() {
@@ -119,14 +119,14 @@ public final class TerminalHost: @unchecked Sendable {
         exit(PseudoTerminal.supervise(shell: arguments[2], name: arguments[3]))
     }
 
-    /// Creates a host on 127.0.0.1 at `port`, or at a free port the system chooses for 0.
+    /// Creates a server on 127.0.0.1 at `port`, or at a free port the system chooses for 0.
     ///
     /// A client attaches with `secret` as the `secret` item of its URL's query. Make it long and random, such as a
-    /// UUID, and give it only to the app's own clients. The host keeps up to `limit` shells, so make that more than
+    /// UUID, and give it only to the app's own clients. The server keeps up to `limit` shells, so make that more than
     /// the shells the app keeps open at once. It keeps up to `historyLimit` rows of each shell's history, from 0 to
-    /// 10,000, and a client's session keeps as many.
+    /// 10,000, and each client keeps as many.
     public convenience init(port: UInt16, secret: String, limit: Int = 16, historyLimit: Int = 1_000) throws {
-        precondition(!secret.isEmpty, "A terminal host needs a secret.")
+        precondition(!secret.isEmpty, "A terminal server needs a secret.")
         let files = FileManager.default
         var shell = getpwuid(getuid()).map { String(cString: $0.pointee.pw_shell) } ?? ""
         if !shell.hasPrefix("/") || !files.isExecutableFile(atPath: shell) { shell = "/bin/zsh" }
@@ -136,14 +136,14 @@ public final class TerminalHost: @unchecked Sendable {
                       directory: home ?? files.homeDirectoryForCurrentUser, environment: environment)
     }
 
-    /// Creates a host that starts `shell`, or the one a request names, in `directory` with `environment` and what
+    /// Creates a server that starts `shell`, or the one a request names, in `directory` with `environment` and what
     /// sets that shell up. A nil `secret` lets any local socket attach.
     package init(port: UInt16, secret: String?, limit: Int, historyLimit: Int = 1_000, shell: String, login: Bool,
                  directory: URL, environment: [String: String]) throws {
-        precondition(limit > 0, "A terminal host keeps at least one shell.")
+        precondition(limit > 0, "A terminal server keeps at least one shell.")
         precondition(Terminal.historyLimits.contains(historyLimit), "History keeps from 0 to 10,000 rows")
         self.historyLimit = historyLimit
-        state = Host(idleTimeout: nil, limit: limit)
+        state = State(idleTimeout: nil, limit: limit)
         self.shell = shell
         self.login = login
         self.directory = directory
@@ -161,8 +161,8 @@ public final class TerminalHost: @unchecked Sendable {
 
     /// Serves shells until the process gets SIGINT or SIGTERM, then ends them and returns.
     ///
-    /// Once the host listens, it calls `listening` on this thread with its port, so the app can tell its clients
-    /// where to attach. Throws when the host can't listen, or what `listening` throws, once the shells have ended.
+    /// Once the server listens, it calls `listening` on this thread with its port, so the app can tell its clients
+    /// where to attach. Throws when the server can't listen, or what `listening` throws, once the shells have ended.
     public func run(listening: (UInt16) throws -> Void = { _ in }) throws {
         let started = DispatchSemaphore(value: 0)
         queue.sync {
@@ -221,7 +221,7 @@ public final class TerminalHost: @unchecked Sendable {
                 let key = request.id.map(Key.id) ?? .socket(a)
                 connection.key = key
                 self.request = request
-                // A new shell in a full host may end a detached one, so the host learns which still run a program.
+                // A new shell in a full server may end a detached one, so the server learns which still run a program.
                 if shells[key] == nil, shells.count >= self.state.limit {
                     shells.keys.filter { self.state.attachment(of: $0) == nil }.forEach(updateProgram)
                 }
@@ -276,7 +276,7 @@ public final class TerminalHost: @unchecked Sendable {
         handle(.detach(a))
     }
 
-    private func handle(_ event: Host.Event) {
+    private func handle(_ event: State.Event) {
         events.append(event)
         // An event an action raises waits for the one that raised it.
         guard events.count == 1 else { return }
@@ -314,7 +314,7 @@ public final class TerminalHost: @unchecked Sendable {
         return (try? JSONEncoder().encode(Program(name: program))) ?? Data(#"{"type":"program"}"#.utf8)
     }
 
-    /// The shell a request names, when it's an absolute path to an executable file, or else the host's.
+    /// The shell a request names, when it's an absolute path to an executable file, or else the server's.
     private func shell(_ path: String?) -> String {
         var isFolder: ObjCBool = false
         guard let path, path.hasPrefix("/"), FileManager.default.fileExists(atPath: path, isDirectory: &isFolder),
@@ -322,7 +322,7 @@ public final class TerminalHost: @unchecked Sendable {
         return path
     }
 
-    /// The folder a request names, when it's an absolute path to one, or else the host's.
+    /// The folder a request names, when it's an absolute path to one, or else the server's.
     private func folder(_ path: String?) -> URL {
         var isFolder: ObjCBool = false
         guard let path, path.hasPrefix("/"), FileManager.default.fileExists(atPath: path, isDirectory: &isFolder),
@@ -330,7 +330,7 @@ public final class TerminalHost: @unchecked Sendable {
         return URL(filePath: path, directoryHint: .isDirectory)
     }
 
-    private func perform(_ action: Host.Action) {
+    private func perform(_ action: State.Action) {
         switch action {
         case .spawn(let id, let size):
             do {

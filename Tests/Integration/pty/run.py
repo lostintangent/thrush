@@ -40,7 +40,7 @@ def server(executable, data, shell, log, *options):
     ) as process:
         try:
             # Trust only the port bound by this process, read from its own stdout.
-            address = wait_for("ThrushServer loopback listener",
+            address = wait_for("thrush-server loopback listener",
                                lambda: re.search(r"Listening on: (http://127\.0\.0\.1:\d+)/", log.read_text()),
                                process, seconds=15)
             yield address[1]
@@ -169,7 +169,7 @@ def supervisor_status(server):
             done, status = os.waitpid(pid, os.WNOHANG)
             if done:
                 return status
-            # A session leader can't exit while its terminal holds output no one has read, so read it as a host does.
+            # A session leader can't exit while its terminal holds output no one has read, so read it as a server does.
             if select.select([fd], [], [], 0.05)[0]:
                 try:
                     os.read(fd, 4096)
@@ -244,7 +244,7 @@ def main():
         shell.chmod(0o700)
         log = root / "server.log"
         try:
-            with server(binary.with_name("ThrushServer"), root / "data", shell, log) as address:
+            with server(binary.with_name("thrush-server"), root / "data", shell, log) as address:
                 # An app's own path and query, with an item that has no value and one that repeats.
                 endpoint = address + "/apps/terminal?debug&tag=a&tag=b"
                 shutil.copyfile(Path(__file__).with_name("producer.py"), work / "producer.py")
@@ -262,7 +262,7 @@ def main():
             # A server that keeps one shell turns a second client away until the first closes its shell.
             log = root / "full.log"
             secret = str(uuid.uuid4())
-            with server(binary.with_name("ThrushServer"), root / "full", "/bin/sh", log, "--limit", "1",
+            with server(binary.with_name("thrush-server"), root / "full", "/bin/sh", log, "--limit", "1",
                         "--secret", secret) as address:
                 endpoint = f"{address}/?secret={secret}"
                 subprocess.run([binary, "--pty", endpoint, token, "full", root], check=True, timeout=60)
@@ -276,10 +276,10 @@ def main():
                 subprocess.run([binary, "--pty", endpoint, token, "shell", folder.resolve()], check=True, timeout=60)
                 print("A shell started the program its URL named, or the server's when that wasn't one", flush=True)
                 subprocess.run([binary, "--pty", endpoint, token, "exit", root], check=True, timeout=60)
-                status = supervisor_status(binary.with_name("ThrushServer"))
+                status = supervisor_status(binary.with_name("thrush-server"))
                 if not os.WIFEXITED(status) or os.WEXITSTATUS(status) != 0:
                     raise RuntimeError(f"A shell's supervisor ended with wait status {status} rather than exiting")
-                print("A shell closed its session however it ended, and its supervisor exited normally", flush=True)
+                print("A shell closed its client however it ended, and its supervisor exited normally", flush=True)
                 if upgrades(address, None) or upgrades(address, "wrong") or not upgrades(address, secret):
                     raise RuntimeError("The server didn't open only a socket that carried its secret")
                 print("The server opened only a socket that carried its secret", flush=True)
@@ -292,7 +292,7 @@ def main():
             }
             for shell in ("/bin/zsh", "/bin/bash"):
                 log = root / f"{Path(shell).name}.log"
-                with server(binary.with_name("ThrushServer"), root / Path(shell).name, shell, log,
+                with server(binary.with_name("thrush-server"), root / Path(shell).name, shell, log,
                             "--limit", "1") as address:
                     name, text = startup[Path(shell).name]
                     (root / Path(shell).name / "home" / name).write_text(text)

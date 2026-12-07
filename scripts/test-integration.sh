@@ -30,7 +30,7 @@ for part in "${parts[@]}"; do
         workflows)
             bun Tests/Integration/peers/workflow.ts "$(client debug)" ;;
         pty)
-            swift build -c release --product ThrushServer
+            swift build -c release --product thrush-server
             python3 -B Tests/Integration/pty/run.py "$(client release)" ;;
         sample)
             # Each build has its own scratch path, so the three build side by side.

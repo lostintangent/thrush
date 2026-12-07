@@ -1,4 +1,4 @@
-// What a group of view or session checks finds. Each failed expectation names its check. An error that stops the rest
+// What a group of view or client checks finds. Each failed expectation names its check. An error that stops the rest
 // names the last check that ran and where in the check files it came from, and what the pages logged as errors, such
 // as WebKit's "WebGL: context lost.", explains a failure the checks can't see. The pages serve a strict Content
 // Security Policy, and anything it refuses fails the group, since the view must need nothing it refuses.

@@ -10,7 +10,7 @@ let package = Package(
         // The library's module is Thrush, so the app's is ThrushApp, and its bundle names the executable Thrush.
         .executableTarget(name: "ThrushApp", dependencies: [
             .product(name: "Thrush", package: "thrush"),
-            .product(name: "ThrushHost", package: "thrush"),
+            .product(name: "ThrushServer", package: "thrush"),
         ]),
         .testTarget(name: "ThrushAppTests", dependencies: ["ThrushApp"]),
     ],

@@ -3,9 +3,9 @@ import CryptoKit
 import Darwin
 import Foundation
 
-extension TerminalHost {
+extension TerminalServer {
     /// What a login gives every app, which the user's login shell builds on, so a shell looks the same whoever
-    /// started the host. It keeps only the agent's socket, the text encoding and a language from `process`.
+    /// started the server. It keeps only the agent's socket, the text encoding and a language from `process`.
     package static func loginEnvironment(shell: String, from process: [String: String] = ProcessInfo.processInfo.environment)
         -> [String: String] {
         var environment = process.filter { $0.key == "SSH_AUTH_SOCK" || $0.key == "__CF_USER_TEXT_ENCODING" }
@@ -45,11 +45,11 @@ extension TerminalHost {
         switch URL(filePath: shell).lastPathComponent {
         case "zsh":
             let script = Data(PackageResources.zsh_zsh)
-            // Each version of the script has a folder of its own, so hosts that carry different ones share none.
+            // Each version of the script has a folder of its own, so servers that carry different ones share none.
             let hash = SHA256.hash(data: script).prefix(8).map { String(format: "%02x", $0) }.joined()
             let folder = FileManager.default.temporaryDirectory.appending(path: "thrush-zsh-" + hash)
             let file = folder.appending(path: ".zshenv")
-            // The system clears temporary files, so the host writes the script again when it's gone.
+            // The system clears temporary files, so the server writes the script again when it's gone.
             if (try? Data(contentsOf: file)) != script {
                 // A shell whose ZDOTDIR has no .zshenv would skip the user's own, so it starts without one instead.
                 do {

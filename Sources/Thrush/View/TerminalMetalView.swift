@@ -498,7 +498,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private var finalFrameWaiter: CheckedContinuation<Void, Never>?
 
     /// Displays the latest state of the terminal, preserving the viewport's selection and scroll position when possible.
-    /// A session hands it the copy `Terminal.snapshot()` makes, so the view holds none of what only writing needs.
+    /// A client hands it the copy `Terminal.snapshot()` makes, so the view holds none of what only writing needs.
     func display(_ next: Terminal) { show(synchronizedOutput.submit(next, at: CACurrentMediaTime())) }
 
     /// Shows what synchronized output released, and has the pacer wake at the deadline of what it holds.

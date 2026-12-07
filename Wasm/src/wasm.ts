@@ -21,9 +21,9 @@ export interface CoreExports extends Exports {
 
 /** The exports of thrush.wasm, the module `thrush` loads for a browser's views. */
 export interface ViewExports extends Exports {
-    session_new(): number;
-    session_dispose(handle: number): void;
-    session_handle(handle: number, event: number, x: number, y: number, z: number): void;
+    client_new(): number;
+    client_dispose(handle: number): void;
+    client_handle(handle: number, event: number, x: number, y: number, z: number): void;
     thrush_layout(
         handle: number,
         width: number,
@@ -92,7 +92,7 @@ export interface ViewExports extends Exports {
     thrush_end_find(handle: number): void;
 }
 
-/** The actions the view's module performs during a session's `session_handle`, which its driver takes right after. */
+/** The actions the view's module performs during a client's `client_handle`, which its driver takes right after. */
 export const actions: [number, number, number, number][] = [];
 
 /** Starts thrush.wasm, which adds each action it performs to `actions`. */

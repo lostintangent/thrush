@@ -407,8 +407,8 @@ struct SplitView: View {
 
     @ViewBuilder private var content: some View {
         switch split.content {
-        case .terminal(let session):
-            TerminalView(session, isActive: isActive, fontFamily: settings.family,
+        case .terminal(let client):
+            TerminalView(client, isActive: isActive, fontFamily: settings.family,
                          fontSize: settings.size(offset: split.fontSizeOffset),
                          optionAsMeta: settings.optionAsMeta.keys)
                 .environment(\.openURL, OpenURLAction { [window] url in

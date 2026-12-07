@@ -10,7 +10,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private var marked = NSAttributedString()
     private var insertion = NSRange(location: 0, length: 0)
     private var preview: NSTextView?
-    /// When a displaced terminal's primary button came down, which may reclaim its session as a click.
+    /// When a displaced terminal's primary button came down, which may reclaim its client as a click.
     private var displacedClick: TimeInterval?
     private var singleClick: Task<Void, Never>?
     private let history = MacHistoryScrollView()

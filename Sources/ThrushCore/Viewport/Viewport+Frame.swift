@@ -144,8 +144,8 @@ extension Viewport {
                           at: time, blinksCursor: blinksCursor, reducesMotion: reducesMotion)
     }
 
-    /// Where a view draws its spinner while the session waits, in the shown rows, and its ink. The spinner is the
-    /// cursor while the session loads, so it covers the cursor's cell while the cursor is visible in those rows,
+    /// Where a view draws its spinner while the client waits, in the shown rows, and its ink. The spinner is the
+    /// cursor while the client loads, so it covers the cursor's cell while the cursor is visible in those rows,
     /// otherwise the first cell, and takes the cursor's color wherever it is, as the cursor does.
     package func spinner(theme: TerminalTheme) -> (row: Int, column: Int, ink: Terminal.RGB) {
         let ink = (box?.terminal.programColors ?? .init()).resolve(.cursor, palette: theme.palette,

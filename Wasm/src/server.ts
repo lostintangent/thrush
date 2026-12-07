@@ -1,11 +1,11 @@
-// The server's end of the terminal protocol, which docs/protocol.md describes. A TerminalHost keeps the shells an app
+// The server's end of the terminal protocol, which docs/protocol.md describes. A TerminalServer keeps the shells an app
 // starts, each with a terminal for its replay, and attaches each socket the app accepts to the shell it asks for. The
-// protocol's HostState decides what happens, the same state the Mac's TerminalHost drives, in an instance of the module
+// protocol's ServerState decides what happens, the same state the Mac's TerminalServer drives, in an instance of the module
 // thrush/core carries. The driver here hands it each event and performs the actions it returns with the app's sockets
 // and PTYs, timers and each shell's terminal.
 
 import { Terminal } from "./core.ts";
-import { host as base64, shells } from "./module.js";
+import { server as base64, shells } from "./module.js";
 import { control, EventQueue } from "./protocol.ts";
 import { compile, defaultHistoryLimit, start } from "./wasm.ts";
 
@@ -15,12 +15,12 @@ type Size = { columns: number; rows: number };
 type PTY = {
     write(bytes: Uint8Array): unknown;
     resize(columns: number, rows: number): unknown;
-    /** Ends the program, as closing its PTY does. The host waits for a promise it returns when it's disposed. */
+    /** Ends the program, as closing its PTY does. The server waits for a promise it returns when it's disposed. */
     close(): unknown;
 };
 
 /**
- * A server's WebSocket, such as a Bun socket, one from `ws` or a crossws peer. The host reads how much it has queued,
+ * A server's WebSocket, such as a Bun socket, one from `ws` or a crossws peer. The server reads how much it has queued,
  * so a client that falls behind skips output and catches up with a replay instead.
  */
 type Socket = {
@@ -30,18 +30,18 @@ type Socket = {
     getBufferedAmount?(): number;
 };
 
-export interface TerminalHostOptions {
+export interface TerminalServerOptions {
     /**
      * Starts the terminal's `shell` for a new shell, with its `environment` over the app's own, in a PTY of the
-     * terminal's `columns` by `rows`, and returns the PTY, or a promise of it. The host keeps the terminal's screen
+     * terminal's `columns` by `rows`, and returns the PTY, or a promise of it. The server keeps the terminal's screen
      * for replays and shows it to the attached client. Its `id` is the ID the shell's socket asked for, or undefined
      * for a socket with no ID, and its `columns` and `rows` follow each resize of the PTY. Write each chunk the PTY
      * reads to the terminal, and close it when the program ends by itself. A program that fails to start has ended,
-     * and the host holds what it writes to one until the promise settles.
+     * and the server holds what it writes to one until the promise settles.
      */
-    spawn(terminal: {
+    pty(terminal: {
         readonly id?: string;
-        /** The path of the shell to start, the host's `shell` when the terminal was made. */
+        /** The path of the shell to start, the server's `shell` when the terminal was made. */
         readonly shell: string;
         /**
          * What Thrush adds to the shell's environment: `TERM`, `COLORTERM` and what sets zsh and bash up to report
@@ -59,15 +59,15 @@ export interface TerminalHostOptions {
      */
     idleTimeout?: number;
     /**
-     * How many shells the host keeps, 16 by default. A new one past that ends the detached shell idle longest, or
-     * turns the new socket away with 4001 when every shell has a client, and the session that opened it keeps trying.
+     * How many shells the server keeps, 16 by default. A new one past that ends the detached shell idle longest, or
+     * turns the new socket away with 4001 when every shell has a client, and the client that opened it keeps trying.
      */
     limit?: number;
     /** The path of the shell each new terminal starts, `$SHELL` or else /bin/sh by default. */
     shell?: string;
 }
 
-/** What the host module exports. Wasm/Sources/ThrushWasmHost/Exports.swift numbers its events and actions. */
+/** What the server module exports. Wasm/Sources/ThrushWasmServer/Exports.swift numbers its events and actions. */
 interface State {
     readonly memory: WebAssembly.Memory;
     _initialize(): void;
@@ -90,11 +90,11 @@ const enum Event {
     attachWithNoID,
 }
 
-/** A shell the host keeps, and its program once it starts. */
+/** A shell the server keeps, and its program once it starts. */
 interface Shell {
     readonly id?: string;
     readonly terminal: Terminal;
-    /** The terminal the app's spawn holds, whose size follows the PTY's. */
+    /** The terminal the app's pty holds, whose size follows the PTY's. */
     readonly size: Size;
     pty: Promise<PTY | undefined>;
     readonly timers: Set<ReturnType<typeof setTimeout>>;
@@ -108,23 +108,23 @@ interface Connection {
     poll?: ReturnType<typeof setInterval>;
 }
 
-/** The module each host's state runs in, which the first host compiles. */
+/** The module each server's state runs in, which the first server compiles. */
 let module: WebAssembly.Module | undefined;
 
 /**
- * The shells a JavaScript server keeps for `TerminalSession`s, which speaks the terminal protocol on the sockets the
- * server accepts. Each socket asks for a shell by ID, and the host starts it with the app's `spawn` or attaches the
+ * The shells a JavaScript server keeps for `TerminalClient`s, which speaks the terminal protocol on the sockets the
+ * server accepts. Each socket asks for a shell by ID, and the server starts it with the app's `pty` or attaches the
  * socket to it again. A shell no socket shows lives on until it has written nothing for the idle timeout, and its
  * terminal redraws what the client missed when one comes back. A socket with no ID gets a shell of its own, which ends
  * when the socket closes.
  */
-export class TerminalHost {
+export class TerminalServer {
     /**
      * The path of the shell each new terminal starts, from the options. Changing it changes the shell of the next new
      * terminal, and those already running keep theirs.
      */
     shell: string;
-    readonly #spawn: TerminalHostOptions["spawn"];
+    readonly #pty: TerminalServerOptions["pty"];
     readonly #state: State;
     readonly #events = new EventQueue();
     readonly #actions: [number, number, number, number][] = [];
@@ -135,17 +135,17 @@ export class TerminalHost {
     readonly #numbers = new Map<string, number>();
     #disposed = false;
 
-    /** Takes the app's `spawn`, or options with it that change the defaults. */
-    constructor(options: TerminalHostOptions | TerminalHostOptions["spawn"]) {
-        if (typeof options === "function") options = { spawn: options };
-        const { spawn, idleTimeout = 5, limit = 16 } = options;
+    /** Takes the app's `pty`, or options with it that change the defaults. */
+    constructor(options: TerminalServerOptions | TerminalServerOptions["pty"]) {
+        if (typeof options === "function") options = { pty: options };
+        const { pty, idleTimeout = 5, limit = 16 } = options;
         this.shell = options.shell ?? (globalThis.process?.env.SHELL || "/bin/sh");
         const fits = (value: number, least: number, scale = 1) =>
             Number.isInteger(value) && value >= least && value * scale < 2 ** 31;
         if (!fits(idleTimeout, 0, 60_000) || !fits(limit, 1)) {
-            throw new RangeError(`A host's idle timeout is whole minutes and its limit at least one shell.`);
+            throw new RangeError(`A server's idle timeout is whole minutes and its limit at least one shell.`);
         }
-        this.#spawn = spawn;
+        this.#pty = pty;
         module ??= compile(base64);
         const perform = (action: number, x: number, y: number, z: number) => this.#actions.push([action, x, y, z]);
         this.#state = start<State>(module, { thrush: { perform } });
@@ -153,7 +153,7 @@ export class TerminalHost {
     }
 
     /**
-     * Attaches a socket the server accepted to the shell its request URL asks for, which `TerminalSession` writes,
+     * Attaches a socket the server accepted to the shell its request URL asks for, which `TerminalClient` writes,
      * with the shell's ID and grid. Check who may reach the shell before attaching. Hand the attachment each message
      * the socket receives as its library hands it over, with whether the message was binary when the library says so
      * beside it, as `ws` does, and call its `close` when the socket closes.
@@ -218,7 +218,7 @@ export class TerminalHost {
     }
 
     /**
-     * Performs an action, numbered as Wasm/Sources/ThrushWasmHost/Exports.swift numbers them, with what the event
+     * Performs an action, numbered as Wasm/Sources/ThrushWasmServer/Exports.swift numbers them, with what the event
      * carried: a binary message or output, or the ID of a shell to start.
      */
     #perform([action, x, y, z]: [number, number, number, number], bytes?: Uint8Array, id?: string) {
@@ -323,7 +323,7 @@ export class TerminalHost {
         this.#shells.set(number, shell);
         if (id !== undefined) this.#numbers.set(id, number);
         try {
-            shell.pty = Promise.resolve(this.#spawn(terminal)).catch(() => {
+            shell.pty = Promise.resolve(this.#pty(terminal)).catch(() => {
                 terminal.close();
                 return undefined;
             });
@@ -355,7 +355,7 @@ export class TerminalHost {
         connection.sent += data.length;
     }
 
-    /** Forgets a socket, closing it with `code` when the host ends it. */
+    /** Forgets a socket, closing it with `code` when the server ends it. */
     #detach(a: number, code?: number) {
         const connection = this.#connections.get(a);
         if (!connection) return;
@@ -387,12 +387,12 @@ export class TerminalHost {
     }
 }
 
-/** The reasons the protocol's own close codes carry, the same bytes the Mac's TerminalHost sends. */
+/** The reasons the protocol's own close codes carry, the same bytes the Mac's TerminalServer sends. */
 const reasons: Record<number, string> = { 4000: "Another client took the shell", 4001: "The server is full" };
 
 /**
  * What Thrush adds to a shell's environment, with what sets the shell up to run its script from
- * Sources/ThrushHost/Shells, the one row per shell here. zsh starts with `ZDOTDIR` at a folder whose `.zshenv` is its
+ * Sources/ThrushServer/Shells, the one row per shell here. zsh starts with `ZDOTDIR` at a folder whose `.zshenv` is its
  * script, which puts back any `ZDOTDIR` the server has, and bash runs its script as `PROMPT_COMMAND`. A shell with no
  * row, such as fish, starts as it is.
  */
@@ -416,19 +416,19 @@ function environment(shell: string): Record<string, string> {
 }
 
 /**
- * The folder whose `.zshenv` is zsh's `script`, which the host writes again when the system clears temporary files,
+ * The folder whose `.zshenv` is zsh's `script`, which the server writes again when the system clears temporary files,
  * or nothing when it can't. A shell whose `ZDOTDIR` has no `.zshenv` would skip the user's own, so it starts without
  * one instead.
  */
 function zsh(script: string): string | undefined {
     try {
         const fs = process.getBuiltinModule("node:fs");
-        // Each version of the script has a folder of its own, so hosts that carry different ones share none.
+        // Each version of the script has a folder of its own, so servers that carry different ones share none.
         const hash = process.getBuiltinModule("node:crypto").createHash("sha256").update(script).digest("hex");
         const folder = `${process.getBuiltinModule("node:os").tmpdir()}/thrush-zsh-${hash.slice(0, 16)}`;
         const file = `${folder}/.zshenv`;
         fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
-        // Others can write to a temporary folder such as Linux's /tmp, so a folder by this name may not be the host's.
+        // Others can write to a temporary folder such as Linux's /tmp, so a folder by this name may not be the server's.
         const stat = fs.lstatSync(folder);
         if (!stat.isDirectory() || stat.uid !== process.getuid?.() || stat.mode & 0o077) return undefined;
         if (!fs.existsSync(file) || fs.readFileSync(file, "utf8") !== script) {
@@ -451,7 +451,7 @@ function attempt(call: () => unknown) {
     try {
         call();
     } catch {
-        // The socket closed, which the app tells the host about too.
+        // The socket closed, which the app tells the server about too.
     }
 }
 

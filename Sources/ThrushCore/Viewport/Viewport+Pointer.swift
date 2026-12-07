@@ -13,7 +13,7 @@ extension Viewport {
         case menu
         /// Open the link, or show its menu where it doesn't open at once.
         case open(number: UInt32, link: Terminal.Link)
-        /// One click without modifiers that didn't move or select. A displaced terminal reclaims its session with it
+        /// One click without modifiers that didn't move or select. A displaced terminal reclaims its client with it
         /// once the platform knows no second click follows.
         case click
     }

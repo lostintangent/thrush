@@ -18,11 +18,11 @@ struct CommandTiming: Encodable {
     private static let warmups = 3, measured = 25
 
     static func measure() throws -> CommandTiming {
-        var session = Terminal(size: grid.size)
-        guard session.write(markedSession()).isEmpty, session.history.count == 1_000 else {
+        var client = Terminal(size: grid.size)
+        guard client.write(markedSession()).isEmpty, client.history.count == 1_000 else {
             throw BenchmarkError("The marked session at \(grid) must fill 1000 history rows without a reply.")
         }
-        let snapshot = session.snapshot()
+        let snapshot = client.snapshot()
         let commands = (0..<snapshot.rowCount).filter { snapshot.row(atAbsoluteIndex: $0).mark?.isPrompt == true }
         // Going up stops at every command above the screen. Going down stops at each again but the oldest, then at
         // the latest screen, and every stop selects the output of the command at the top.

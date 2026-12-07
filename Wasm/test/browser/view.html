@@ -17,9 +17,9 @@
             }
         </style>
         <!-- The page loads thrush as the package ships it, under a strict Content Security Policy, and logs what the
-             policy refuses, which fails the checks. view.ts and session.ts make the views and sessions. -->
+             policy refuses, which fails the checks. view.ts and client.ts make the views and clients. -->
         <script type="module" nonce="checks">
-            import { TerminalSession, TerminalTheme, TerminalView } from "/package/index.js";
+            import { TerminalClient, TerminalTheme, TerminalView } from "/package/index.js";
             document.addEventListener("securitypolicyviolation", (event) =>
                 console.error(
                     `The page's policy refused ${event.effectiveDirective} ${event.sample || event.blockedURI}`,
@@ -28,7 +28,7 @@
             window.views = {};
             window.TerminalView = TerminalView;
             window.TerminalTheme = TerminalTheme;
-            window.TerminalSession = TerminalSession;
+            window.TerminalClient = TerminalClient;
         </script>
     </head>
     <body>

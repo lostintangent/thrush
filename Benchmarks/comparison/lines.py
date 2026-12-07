@@ -35,10 +35,10 @@ THRUSH = {
     "Metal renderer": ["Sources/Thrush/Renderer/*.swift"],
     "Mac and iPhone views": ["Sources/Thrush/*.swift", "Sources/Thrush/View/*.swift", "Sources/Thrush/macOS/*.swift",
                              "Sources/Thrush/iOS/*.swift"],
-    "Session": ["Sources/Thrush/Session/*.swift", "Wasm/src/session.ts", "Wasm/Sources/ThrushWasmView/Session.swift"],
+    "Client": ["Sources/Thrush/Client/*.swift", "Wasm/src/client.ts", "Wasm/Sources/ThrushWasmView/Client.swift"],
     "Protocol": ["Sources/ThrushProtocol/*.swift"],
-    "Server": ["Sources/ThrushServer/*.swift", "Wasm/src/core.ts", "Wasm/src/host.ts", "Wasm/src/module.d.ts",
-               "Wasm/Sources/ThrushWasmHost/*.swift"],
+    "Server": ["Sources/thrush-server/*.swift", "Wasm/src/core.ts", "Wasm/src/server.ts", "Wasm/src/module.d.ts",
+               "Wasm/Sources/ThrushWasmServer/*.swift"],
 }
 
 NUMBERS = re.compile(r"[\s,;.:+\-\[\](){}]*(?:(?:0x[\da-fA-F_]+|0[ob][01_]+|\d[\d_]*)[\s,;.:+\-\[\](){}]*)+")

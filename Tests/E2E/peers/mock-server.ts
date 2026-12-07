@@ -122,10 +122,10 @@ function buildLinks(cols: number) {
 
 type Test = "shell" | "editor" | "log" | "vim" | "prompt" | "glyphs" | "styles" | "colors" | "links";
 type Appearance = "light" | "dark";
-type Session = {
+type Attachment = {
     test: Test; id: string; cols: number; rows: number; input: string; appearance?: Appearance;
 };
-type Socket = ServerWebSocket<Session>;
+type Socket = ServerWebSocket<Attachment>;
 const encode = (text: string) => Buffer.from(text, "utf8");
 
 function recording(until: string, events: { name: string; bytes?: string }[]) {
@@ -235,11 +235,11 @@ const server = Bun.serve({
             return new Response("Expected a terminal attachment", { status: 400 });
         const candidate = path[1] as Test;
         const test = tests.has(candidate) ? candidate : "shell";
-        const data: Session = { test, id, cols, rows, input: "" };
+        const data: Attachment = { test, id, cols, rows, input: "" };
         if (!server.upgrade(request, { data })) return new Response("Expected a WebSocket upgrade", { status: 426 });
     },
     websocket: {
-        data: {} as Session,
+        data: {} as Attachment,
         open(socket) {
             const state = socket.data;
             ready(socket);

@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 import ServiceManagement
-import ThrushHost
+import ThrushServer
 
 /// The folder in Application Support where the app saves its windows and the server its address. Only the user can
 /// open it, since the address holds the server's secret.
@@ -133,7 +133,7 @@ enum Server {
         var address = read() ?? Address(port: 0, secret: UUID().uuidString, process: 0)
         var listened = false
         func run(at port: UInt16) throws {
-            try TerminalHost(port: port, secret: address.secret, limit: limit, historyLimit: historyLimit).run { port in
+            try TerminalServer(port: port, secret: address.secret, limit: limit, historyLimit: historyLimit).run { port in
                 listened = true
                 address.port = port
                 address.process = getpid()

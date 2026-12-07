@@ -3,8 +3,8 @@
 // from the Mac view's on under 0.5% of its pixels. The Mac's frames come from `THRUSH_BROWSER_REFERENCES=<directory> swift test --filter
 // writesTheBrowserViewsReferences`, and the page draws with out/package/thrush.wasm and the Mac's font. Then it
 // draws a few captures with Menlo, the font apps bring most often, and the second browser's frames must differ from
-// the first's on under 0.5% too. Last, view.ts checks the package's TerminalView as a page uses it, and session.ts its
-// TerminalSession against a TerminalHost with a real shell. Images of the frames that differ, or of every frame with
+// the first's on under 0.5% too. Last, view.ts checks the package's TerminalView as a page uses it, and client.ts its
+// TerminalClient against a TerminalServer with a real shell. Images of the frames that differ, or of every frame with
 // --all, go to .build/browser/<browser>.
 // Usage: bun test/browser/run.ts <Mac references> [--all] [chromium | webkit ...]
 
@@ -13,7 +13,7 @@ import { join, relative } from "node:path";
 import { type BrowserType, chromium, webkit } from "playwright-core";
 import page from "./index.html";
 import type { Comparison, Frame } from "./page.ts";
-import { checkSession, stopShells, upgrade, websocket } from "./session.ts";
+import { checkClient, stopShells, upgrade, websocket } from "./client.ts";
 import { checkView } from "./view.ts";
 
 const share = 0.005;
@@ -65,7 +65,7 @@ const server = Bun.serve({
                 return new Response();
             },
         },
-        // A strict policy, where only the page's own style and script carry its nonce, so every view and session
+        // A strict policy, where only the page's own style and script carry its nonce, so every view and client
         // check runs under what a strict app allows. The hash lets the empty style WebKit's screenshots add to settle
         // animations.
         "/view": new Response(Bun.file(new URL("./view.html", import.meta.url)), {
@@ -124,9 +124,9 @@ for (const name of browsers) {
         );
     }
     drawn.push(name);
-    const findings = [await checkView(browser, server.url), await checkSession(browser, server.url)];
+    const findings = [await checkView(browser, server.url), await checkClient(browser, server.url)];
     const failures = findings.flatMap((found) => found.failures);
-    console.log(`${version}'s view and session: ${failures.length ? failures.length : "no"} checks failed`);
+    console.log(`${version}'s view and client: ${failures.length ? failures.length : "no"} checks failed`);
     for (const failure of failures) console.log(`  ${failure}`);
     // What the pages logged explains a failure the checks can't see, such as a GPU that lost a page's WebGL.
     const logged = new Set(findings.flatMap((found) => found.logged));
