@@ -4,7 +4,7 @@
 
 ![A terminal tab in Dark and Light. One strip of glass holds the window buttons, four tabs and New Tab over a canvas that takes a soft wash of color from the desktop behind it.](window.png)
 
-Every image here is a capture of a native prototype on macOS 27.2, drawing the system's own materials, glass and window, with a mock grid in the library's metrics. The desktop behind each window is a stand-in wallpaper. The same prototype plays every motion below, and its numbers were settled by stepping recordings of it frame by frame. [The strip's states](#the-strip), [the location field](#the-location-field), [a moving split](#moving), [a command's bar](#commands), [the close sheet](#closing-a-running-program), [the quick terminal](#the-quick-terminal), [the command palette](#the-command-palette), [the list of themes](#themes) and [the paste sheet](#pasting) are the exceptions. The prototype draws their boards offscreen, where the system gives it no material and no glass, so both are imitated there with a blur of what's beneath, a rim and a shadow, and their timings haven't been stepped in a recording.
+Every image here is a capture of a native prototype on macOS 27.2, drawing the system's own materials, glass and window, with a mock grid in the library's metrics. The desktop behind each window is a stand-in wallpaper. The same prototype plays every motion below, and its numbers were settled by stepping recordings of it frame by frame. [The strip's states, a lone tab and the strip's menus](#the-strip), [a page that hasn't loaded](#the-web-tab), [the location field](#the-location-field), [a moving split](#moving), [a command's bar](#commands), [the close sheet](#closing-a-running-program), [the quick terminal](#the-quick-terminal), [the command palette](#the-command-palette), [the list of themes](#themes) and [the paste sheet](#pasting) are the exceptions. The prototype draws their boards offscreen, where the system gives it no material and no glass, so both are imitated there with a blur of what's beneath, a rim and a shadow, and their timings haven't been stepped in a recording.
 
 Four rules shape the rest.
 
@@ -83,6 +83,8 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 
 **A window's only tab has no fill.** The capsule around it already says it's the tab you're in, and a fill inside it would be a pill within a pill on the first window a new install shows. Its icon and title are a selected tab's. As a second tab opens, the fill fades in over 0.15 s on the tab that's selected, and it fades out as the tabs go back to one.
 
+![A window with one tab in Dark and Light. The tab has no fill of its own, so the capsule is the tab.](one-tab.png)
+
 **Icons.** A terminal's icon is a chevron in its tint, and a page's is its favicon, or `globe` until it has one. A tab's title is the spec's: the program's title, or the running program and its folder. Resting the pointer shows the full title and folder or address.
 
 **Tint.** A tab's hue is one of the theme's own, so the chrome always belongs to the terminal's palette and follows a theme change. It comes from the tab's project, which is the nearest folder above it with a `.git`, hashed over the theme's blue, magenta, green and cyan, so a project keeps its color across tabs, windows and launches. A project is never red or yellow, because in the strip those mean Failed and Bell, and a red chevron would read as an alarm on a tab where nothing is wrong. Tabs in the home folder have no tint, and a page takes the tint of the tab that opened it. Tab Color in a tab's menu sets any of the six by hand, red and yellow included, or goes back to the project's. The tint colors only the icon, the selection's wash at 16% in Dark and 10% in Light, the handle of a focused split, and the slab that shows where a split will land.
@@ -115,6 +117,8 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 | Close Tab and Close Other Tabs | `xmark` on Close Tab, which stands for both |
 
 A divider follows New Tab After, Split Down, the favorite and Move Tab to New Window.
+
+![A tab's menu in Dark, with a symbol beside each action and none beside Close Other Tabs, and New Tab's menu in Light, with New Terminal Tab and Open Location over two favorites and five recents under their headers, each with its icon.](menus.png)
 
 ## Tabs in motion
 
@@ -167,6 +171,8 @@ Any other failure shows on the same canvas, centered in the same place, and noth
 
 The tab keeps `globe` and shows the address's host as its title. In a split too narrow for 360 pt the text wraps 16 pt inside the split's edges.
 
+![A page that hasn't loaded. In Dark the canvas shows a spinner over "Waiting for localhost:5173". In Light it shows a failure: a triangle, "Can't open staging.acme.dev", the reason and Try Again.](waiting.png)
+
 ⌘F shows the system's find bar along the page's top, below the strip, since WebKit's public find reports no count and highlights only one match, so it can't drive the terminal's find bar. Safari's Develop menu inspects the page, since an app can't open the Web Inspector itself.
 
 ## The location field
@@ -182,7 +188,7 @@ The tab keeps `globe` and shows the address's host as its title. In a split too 
 - Recents are the last 50 pages and folders opened in any window, kept across launches. Clear Recents, in the File menu and the palette, forgets them and keeps your favorites.
 - Esc closes the field and gives the keyboard back.
 
-Holding New Tab, or a secondary click on it, shows a menu with New Terminal Tab, Open Location, your favorites and the five pages and folders opened last. New Terminal Tab has `plus` and Open Location has `globe`, as they do in the menu bar. Favorites and Recents each sit under the system's section header, and each row shows the icon it has in the field's list: a page's own icon or `globe`, and `folder`. New Tab stays one circle with no chevron, as a Mac toolbar button with a menu does, and its tooltip, “New Tab. Hold for more”, tells people the menu is there.
+Holding New Tab, or a secondary click on it, shows a menu with New Terminal Tab, Open Location, your favorites and the five pages and folders opened last. New Terminal Tab has `plus` and Open Location has `globe`, as they do in the menu bar, and [the strip's board of menus](#the-strip) shows it. Favorites and Recents each sit under the system's section header, and each row shows the icon it has in the field's list: a page's own icon or `globe`, and `folder`. New Tab stays one circle with no chevron, as a Mac toolbar button with a menu does, and its tooltip, “New Tab. Hold for more”, tells people the menu is there.
 
 The field grows from the trailing edge with Glide, or out of the page's controls when they're showing, and the list fades in 0.12 s. No tab moves for it. If the row lacks room, the tabs it would cover fade out while it's open. With Reduce Motion it fades in at full width.
 
