@@ -79,6 +79,39 @@ import Testing
                 "A download carries Gatekeeper's quarantine, as Safari's do.")
     }
 
+    @Test func aPagePlayingSoundSaysSoMutedOrNotButNotWhenItsOwnMediaIsMuted() async throws {
+        let site = try await Site(["/": Data("<title>Sound</title><audio id=a src='\(silence)' autoplay loop></audio>".utf8)])
+        let page = Page(site.address)
+        // WebKit starts a page's media once its view is in a window, which needn't be on screen.
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: .borderless,
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = page.view
+        try await settle(page) { page.isPlayingSound }
+        page.isMuted = true
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(page.isPlayingSound, "A muted page plays on, so its tab can show that it's muted.")
+        #expect(page.view.value(forKey: "_mediaMutedState") as? UInt == 1, "WebKit should hold the page's sound muted.")
+        page.isMuted = false
+        _ = try await page.view.evaluateJavaScript("document.getElementById('a').muted = true")
+        try await settle(page) { !page.isPlayingSound }
+    }
+
+    /// A second of silence as a WAV, so a test plays sound no one hears.
+    private var silence: String {
+        var wav = Data("RIFF".utf8)
+        func append<Number: FixedWidthInteger>(_ number: Number) { withUnsafeBytes(of: number.littleEndian) { wav.append(contentsOf: $0) } }
+        append(UInt32(36 + 16_000))
+        wav.append(Data("WAVEfmt ".utf8))
+        // 16 bytes of format: PCM, one channel, 8 kHz, 16 kB a second, 2 bytes a frame, 16 bits a sample.
+        append(UInt32(16)); append(UInt16(1)); append(UInt16(1)); append(UInt32(8_000)); append(UInt32(16_000))
+        append(UInt16(2)); append(UInt16(16))
+        wav.append(Data("data".utf8))
+        append(UInt32(16_000))
+        wav.append(Data(count: 16_000))
+        return "data:audio/wav;base64," + wav.base64EncodedString()
+    }
+
     @Test func aDownloadsNameStaysInItsFolder() {
         let folder = URL(filePath: "/tmp/thrush-downloads-\(UUID().uuidString)/", directoryHint: .isDirectory)
         #expect(Page.destination(for: "../../.ssh/config", in: folder).lastPathComponent == "config")

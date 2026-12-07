@@ -22,7 +22,7 @@ import WebKit
         set { (view as? WebView)?.menuItems = newValue }
     }
 
-    /// A web view whose menu ends with the split's items, as a terminal's does.
+    /// A web view whose menu ends with the split's items, as a terminal's does, and which says when its page plays sound.
     private final class WebView: WKWebView {
         var menuItems: (@MainActor () -> [NSMenuItem])?
 
@@ -32,6 +32,15 @@ import WebKit
             menu.addItem(.separator())
             items.forEach(menu.addItem)
         }
+
+        /// Whether the page plays sound someone could hear, muted by the app or not. WebKit's public API says only
+        /// whether media plays, which a silent video does too, so this asks WebKit's own, as Safari's tabs do, and
+        /// reads false if a later WebKit drops it.
+        @objc dynamic var isPlayingSound: Bool { (self as AnyObject)._isPlayingAudio ?? false }
+        @objc class var keyPathsForValuesAffectingIsPlayingSound: Set<String> { ["_isPlayingAudio"] }
+
+        /// Silences the page's sound or lets it out again, with WebKit's own call, while its media plays on.
+        func mute(_ muted: Bool) { (self as AnyObject)._setPageMuted?(muted ? 1 : 0) }
     }
     private(set) var address: URL
     private(set) var problem: Problem?
@@ -43,6 +52,12 @@ import WebKit
     private(set) var progress = 0.0
     private(set) var canGoBack = false
     private(set) var canGoForward = false
+    /// Whether the page plays sound someone could hear, or would if it weren't muted.
+    private(set) var isPlayingSound = false
+    /// Whether the page's sound is silenced, as a muted tab's is in Safari, from now until it's let out again.
+    var isMuted = false {
+        didSet { (view as? WebView)?.mute(isMuted) }
+    }
     /// The page's color, which the strip's row shows above it: its theme color, else the background at its top edge,
     /// else WebKit's own pick, which is the page's canvas once it paints and the web view's own color before.
     private(set) var background: NSColor = .controlBackgroundColor {
@@ -72,7 +87,7 @@ import WebKit
     }
 
     /// A page in a web view WebKit made for a window another page opened, which loads what that page asked for.
-    private init(view: WKWebView, address: URL) {
+    private init(view: WebView, address: URL) {
         self.address = address
         self.view = view
         super.init()
@@ -94,6 +109,9 @@ import WebKit
             view.observe(\.canGoBack) { [weak self] view, _ in MainActor.assumeIsolated { self?.canGoBack = view.canGoBack } },
             view.observe(\.canGoForward) { [weak self] view, _ in
                 MainActor.assumeIsolated { self?.canGoForward = view.canGoForward }
+            },
+            view.observe(\.isPlayingSound) { [weak self] view, _ in
+                MainActor.assumeIsolated { self?.isPlayingSound = view.isPlayingSound }
             },
             // A page's own scripts move its address without a navigation, as a single-page app's links do.
             view.observe(\.url) { [weak self] view, _ in
@@ -604,4 +622,12 @@ struct PageView: View {
             }
         }
     }
+}
+
+/// WebKit's own calls for a page's sound, which Safari's tabs use and WebKit's public API lacks. A web view answers them
+/// through `AnyObject`, which calls one only if the web view has it.
+@objc private protocol PageSound {
+    var _isPlayingAudio: Bool { get }
+    /// Mutes the page's audio with 1, and lets it out with 0.
+    func _setPageMuted(_ state: UInt)
 }
