@@ -62,7 +62,7 @@ What native tabs give for free the app builds: dragging a tab out into a window 
 
 ![The strip in Dark and Light with every state: two pinned tabs, the selected tab, a tab with a progress ring, a hovered tab with its close button, a tab with an activity dot, a bell, a failed command and a shell that ended, then New Tab and a local address button.](strip.png)
 
-From the leading edge, the strip holds the window buttons, one glass capsule with every tab, and New Tab. Its trailing end belongs to the selected tab, and holds a page's controls, a local address a terminal offers, or the location field. The row between is empty and drags the window, and a double click there zooms it, as on any title bar. The strip is the window's real toolbar: the tabs are one toolbar item, which the system gives its own 36 pt glass capsule, and New Tab and the trailing items are standard ones.
+From the leading edge, the strip holds the window buttons, one glass capsule with every tab, and New Tab. Its trailing end belongs to the selected tab, and holds a page's controls, a local address a terminal offers, or the location field. The row between is empty and drags the window, and a double click there zooms it, as on any title bar. The app draws the strip itself, in the window's content under an empty unified toolbar that seats the window buttons in the row, so it owns every frame of the strip's motion. Each capsule is the system's regular glass.
 
 | Part | Size |
 | --- | --- |
@@ -74,19 +74,19 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 | New Tab | a 36 pt glass circle with `plus` |
 | The trailing end | the row's last 128 pt, which the tabs' capsule and New Tab never enter |
 
-**A tab never changes size because of selection.** Every tab is one width, so selecting moves only the selection, and the tab under the pointer stays under it. While the tabs fit they're 160 pt wide. Past that they all narrow together and share the row equally, down to 72 pt, and then the capsule scrolls under a fade at each end and keeps the selected tab in view. A title that doesn't fit fades out at its end.
+**A tab never changes size because of selection.** Every tab is one width, so selecting moves only the selection, and the tab under the pointer stays under it. While the tabs fit they're 160 pt wide. Past that they all narrow together and share the row equally, down to 72 pt, and then the capsule scrolls under a fade at each end and keeps the selected tab in view. A swipe or the scroll wheel over the strip scrolls it. A title that doesn't fit fades out at its end.
 
 **The selected tab** has a brighter fill inside the glass, as the selected segment of a segmented control does, washed with the tab's tint. That fill is the selection. In Light it has a hairline edge and a soft shadow, so it reads over a white page too. Its title is the primary label color at medium weight, and the others are secondary at regular weight.
 
 **Icons.** A terminal's icon is a chevron in its tint, and a page's is its favicon, or `globe` until it has one. A tab's title is the spec's: the program's title, or the running program and its folder. Resting the pointer shows the full title and folder or address.
 
-**Tint.** A tab takes one of six hues, the theme's blue, magenta, green, cyan, red and yellow, so the chrome always belongs to the terminal's palette and follows a theme change. The hue comes from the tab's project, which is the nearest folder above it with a `.git`, hashed, so a project keeps its color across tabs, windows and launches. Tabs in the home folder have no tint, and a page takes the tint of the tab that opened it. Tab Color in a tab's menu sets one by hand or clears it. The tint colors only the icon, the selection's wash at 16% in Dark and 10% in Light, and the handle of a focused split.
+**Tint.** A tab takes one of six hues, the theme's blue, magenta, green, cyan, red and yellow, so the chrome always belongs to the terminal's palette and follows a theme change. The hue comes from the tab's project, which is the nearest folder above it with a `.git`, hashed, so a project keeps its color across tabs, windows and launches. Tabs in the home folder have no tint, and a page takes the tint of the tab that opened it. Tab Color in a tab's menu sets one by hand or clears it. The tint colors only the icon, the selection's wash at 16% in Dark and 10% in Light, the handle of a focused split, and the slab that shows where a split will land.
 
 **Marks** take the icon's place, and the icon returns when the tab is selected and seen. A tab shows the first of these that applies.
 
 | Mark | When | Looks like |
 | --- | --- | --- |
-| Close | The pointer is over the tab | `xmark` in a 16 pt circle, where the icon was |
+| Close | The pointer is over a tab that isn't pinned or the window's only one | `xmark` in a 16 pt circle, where the icon was |
 | Progress | The program reports progress with OSC 9;4 | A 12 pt ring in the tint, filling clockwise. An error turns it red, and indeterminate progress turns it. |
 | Failed | A command ended with an error in a tab you weren't looking at | `exclamationmark.circle.fill` in the theme's red |
 | Bell | The program rang the bell in a tab you weren't looking at | `bell.fill` in the theme's yellow, which swings twice as it arrives |
@@ -117,14 +117,13 @@ Springs keep their velocity when a new motion interrupts them, so closing three 
 | **A tab from a link** or a local address | The same, growing from the trailing edge of the tab that opened it | The tab fades in beside it |
 | **Select** | The selection glides to the tab and its wash turns to that tab's tint on the way. Glide. Nothing else in the strip moves. The canvas changes in the same frame as the click. | The selection cross-fades |
 | **Close** | The tab's icon and title fade in 0.1 s as its width closes to nothing and its neighbors close the gap. Slide. If it was selected, the tab that takes its place is. A click on a close button doesn't select its tab first. | The tab fades out and the rest move at once |
-| **Close several** | While the pointer stays in the strip, the capsule keeps its width and every tab keeps its own, even tabs the row had narrowed. The next tab slides under the pointer with its close button where the last one was, and takes clicks from the moment the close begins, so each click closes one. Closing the last tab leaves the pointer over empty glass, never over New Tab. 0.3 s after the pointer leaves, the tabs grow back and the capsule closes around them. Slide. | The same holds, without the slide |
+| **Close several** | After a click on a close button, while the pointer stays in the strip, the capsule keeps its width and every tab keeps its own, even tabs the row had narrowed. The next tab slides under the pointer with its close button where the last one was, and takes clicks from the moment the close begins, so each click closes one. Closing the last tab leaves the pointer over empty glass, never over New Tab. 0.3 s after the pointer leaves, the tabs grow back and the capsule closes around them. Slide. A tab closed with ⌘W starts no hold. | The same holds, without the slide |
 | **Reopen** with ⇧⌘T | The tab grows back where it was, as a new tab does | The tab fades in |
 | **Pick up** | A press selects the tab. After 4 pt of travel it lifts to 104% onto its own capsule of glass with a soft shadow, so the tabs it passes over don't show through its title. Lift. The capsule keeps a gap its size. | No scale, the glass and shadow fade in |
 | **Reorder** | The tab follows the pointer exactly, along the strip and inside the capsule. Each neighbor slides aside once the tab covers half of it. Slide. Crossing the hairline pins or unpins it, and it changes width as it crosses. | Neighbors change places at once |
-| **Tear off** | Past 24 pt above or below the strip the tab leaves the capsule, which closes its gap, and a small picture of its canvas grows under the pointer in 0.2 s | The picture fades in |
+| **Tear off** | Past 24 pt above or below the strip the tab leaves the capsule, which closes its gap. It stays in hand as it lifted, and from there it moves as [a split does](#moving). | The same |
 | **Drop** in a strip | The strip opens a gap as the tab comes near and the tab settles into it. Slide. | The tab fades into place |
-| **Drop** on the desktop | The picture grows into a window where it was dropped, 0.4 s with 0.10 bounce | The window fades in |
-| **Drop** on a canvas edge | It becomes a split, as [moving](#moving-and-zooming) describes | |
+| **Drop** anywhere else | It lands as a split or a window, as [moving](#moving) describes | |
 | **Cancel** with Esc | The tab flies back to its gap. Slide. | The tab reappears in place |
 | **A mark arrives** | It scales up from 60% in 0.2 s. A bell swings 12° each way twice in 0.4 s. | It fades in, and the bell holds still |
 
@@ -175,24 +174,51 @@ The split that takes keys is marked three ways, none of which dims its neighbors
 
 Split motions use one more spring, Settle, at 0.30 s with no bounce. A divider must never overshoot, because the text beside it would reflow twice.
 
+**A moving divider is the edge of the canvas on each side of it.** Two canvases never overlap, which would double the glass and show one split's text through another's, and they never part, which would show the bare material.
+
 | Moment | What moves | Reduce Motion |
 | --- | --- | --- |
 | **Split** with ⌘D or ⇧⌘D | The divider enters at the focused split's trailing or bottom edge and travels to the middle. Settle. The new split's shell starts at its final size, so the divider uncovers a grid that never resizes. The old terminal reflows on every frame as it narrows, anchored at its top leading corner, and never scales. Focus moves to the new split. | The split appears at its size and fades in |
 | **Drag a divider** | The divider stays under the pointer on every frame, with no easing. Its hit area is 9 pt wide and shows the resize pointer. Both sides reflow each frame, as the spec's live resize provides. | The same |
-| **Snap** | Within 8 pt of an even division the divider holds there, a trackpad gives the alignment tick, and the line turns the accent color at 2 pt until the pointer pulls away. Holding ⌘ turns snapping off. | The same |
+| **Snap** | Within 8 pt of giving the splits on its two sides equal room, the divider holds there, a trackpad gives the alignment tick, and the line turns the accent color at 2 pt until the pointer pulls away. Holding ⌘ turns snapping off. | The same |
+| **Where dividers meet** | The 15 pt square where a row's divider ends at a column's takes both. The pointer becomes four arrows, and a drag moves every divider that meets there along its own axis, each snapping on its own. A double click evens them all. | The same |
 | **Size** | While a divider or the window's edge is dragged, a glass badge in the middle of each terminal that's changing reads its size, such as 54 × 32, in SF Mono. It fades in over 0.1 s, and out over 0.25 s once the size has held for 0.6 s. Opening, closing and zooming a split show no badge. | The same |
 | **Even** | A double click on a divider evens every split along it. Settle. | They change at once |
-| **Close** | The split's content fades in 0.1 s and its neighbors grow into its space. Settle. Focus moves to the neighbor that took the most. | The neighbors change at once |
+| **Close** | The split's text fades in 0.1 s while its canvas stays, and its neighbors' dividers travel across it. Settle. Focus moves to the neighbor that took the most. | The neighbors change at once |
 
-A split is never narrower than 20 columns or shorter than 4 rows, and a divider stops there.
+A split is never narrower than 20 columns or shorter than 4 rows, counted below the strip, and a divider stops there.
 
-![On the left, in Dark, a tab dragged from the strip over the canvas, whose right half is washed in the accent color to show where it will land. On the right, in Light, a divider held at an even split, drawn in the accent color, with each terminal's size in a glass badge.](arranging.png)
+![A tab of three splits in Light with a divider held where the splits beside it are equal. The line is drawn in the accent color, and a glass badge in each terminal that's changing reads its size.](arranging.png)
 
-### Moving and zooming
+### Moving
 
-A split moves by its handle and a tab by itself, and both land the same way. Over a canvas, the nearest third at an edge fills with a rounded wash of the accent color at 16% with a 1.5 pt outline, inset 6 pt, showing the half the drop will take. The wash fades in over 0.12 s and moves between edges with Glide. A drop there splits that canvas, and the split that was there gives up half with Settle. The middle of a canvas shows no wash, and a drop there or on the desktop makes a window. A split dropped in a strip becomes a tab.
+A split moves by its handle and a tab by itself, and they move the same way. What's in hand is always the chip: the tab it would be in a strip, lifted onto its own glass as a dragged tab is. What shows beside the chip says what a drop there will do. Until the drop nothing else changes, so a hover moves no canvas and no shell hears a new size.
 
-⇧⌘↩ zooms the focused split to fill its tab. Its dividers travel to the tab's edges with Settle and cover the other splits, which keep their size underneath and so never reflow. Nothing cross-fades, because two sheets of glass passing through each other show as a darker band. The handles fade out in 0.15 s, since a zoomed split has nowhere to move, and the tab shows `arrow.up.left.and.arrow.down.right` beside its title until the same key brings the dividers back. With Reduce Motion it changes at once.
+| Moment | What moves | Reduce Motion |
+| --- | --- | --- |
+| **Pick up** | A press on a handle focuses its split. After 4 pt of travel the handle grows into the chip, centered under the pointer. Lift. The split stays where it is, without its handle. A tab pulled out of its strip is the chip already. | The chip fades in |
+| **Over an edge** | In the third of a canvas nearest one of its edges, a slab of glass shows the half a drop will take. It fades in over 0.12 s as it grows from 96% of its size. | It fades in at its size |
+| **Between edges** | The slab glides to the next half, on the same canvas or another, and changes size on the way. Glide. | It cross-fades |
+| **Over a strip** | The slab fades out in 0.12 s and the strip opens a gap as the chip comes near. Slide. | The gap opens at once |
+| **Anywhere else** | Over the middle of a canvas or off the window, the slab fades out in 0.12 s and a small window of glass grows under the chip, which sits in it as its tab. Lift. Over the split's own canvas there's only the chip. | The window fades in |
+| **Drop** on an edge | Everything moves at once. The canvas under the slab gives up that half: its divider travels in from the edge and uncovers the split, which is already there at its final size. Where the split left, its neighbors' dividers travel across the empty canvas. Settle. The slab grows the last 6 pt to the split's edges as it fades out in 0.2 s, and the chip fades in 0.1 s. The split keeps the keyboard. | The splits change at once, and the slab and chip fade out |
+| **Drop** on a strip | The chip settles into the gap as a tab. Slide. Where a split left, its neighbors' dividers travel across the empty canvas. Settle. | The tab fades into place, and the splits change at once |
+| **Drop** anywhere else | The small window grows into a window where it was dropped, at the size the split had, 0.4 s with 0.10 bounce. Where a split left, its neighbors' dividers travel across the empty canvas. Settle. | The window fades in |
+| **Cancel** with Esc, or a drop on its own canvas | The chip flies back and becomes the handle again, or the tab in its gap. Slide. | The chip fades out |
+
+**The slab** is the system's regular glass in the shape of the half it shows, below the strip and inset 6 pt, with a soft shadow. Its corners are 10 pt, the window's 16 pt less the inset, so a slab in a corner of the window follows it. The glass is washed with the split's tint as a selected tab is, and at its center are the split's icon at 20 pt and its title at 15 pt. A slab too narrow for its title shows the icon alone. With Reduce Transparency or Increase Contrast it's the theme's opaque backing with its outline, as the strip is.
+
+An edge shows no slab when a drop there would leave the splits arranged as they are, or would leave any split narrower than 20 columns or shorter than 4 rows. A drop there cancels.
+
+**The small window** is a sheet of the same glass, 240 by 150 pt with 12 pt corners, with the chip at its top leading corner where its first tab will be. It says a drop here makes a window before the drop does.
+
+**What each shell sees.** A hover resizes nothing. On the drop the moved split's shell takes its final size once, and its grid holds still while the dividers uncover it. A split whose size changes reflows on every frame of its divider's travel, anchored at its top leading corner. A split that only changes place keeps its grid and travels with its dividers. No terminal is ever scaled, and the split's old place keeps an empty canvas until its neighbors have crossed it.
+
+A tab of several splits moves as one. Its arrangement lands in the half the slab showed, and each of its shells takes its final size once.
+
+### Zooming
+
+⇧⌘↩ zooms the focused split to fill its tab. Its dividers travel to the tab's edges with Settle and cover the other splits, which keep their size underneath and so never reflow. What a divider has covered isn't drawn, so nothing shows through the zoomed split's glass. Nothing cross-fades, because two sheets of glass passing through each other show as a darker band. The handles fade out in 0.15 s, since a zoomed split has nowhere to move, and the tab shows `arrow.up.left.and.arrow.down.right` beside its title until the same key brings the dividers back. With Reduce Motion it changes at once.
 
 ## A shell that ends
 
