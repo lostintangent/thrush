@@ -291,11 +291,13 @@ extension Page: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
                          for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         let page = Page(view: WKWebView(frame: .zero, configuration: configuration),
                         address: navigationAction.request.url ?? URL(string: "about:blank")!)
-        if let width = windowFeatures.width?.doubleValue, let height = windowFeatures.height?.doubleValue,
-           let window = webView.window {
-            window.beginSheet(Sheet(page: page, size: CGSize(width: width, height: height), over: window))
+        // A window a sign-in opens goes beside the page the sign-in is for, since a sheet holds only one.
+        let sheet = webView.window as? Sheet
+        if sheet == nil, let width = windowFeatures.width?.doubleValue, let height = windowFeatures.height?.doubleValue,
+           width > 0, height > 0, let window = webView.window {
+            window.beginSheet(Sheet(page: page, opener: self, size: CGSize(width: width, height: height), over: window))
         } else {
-            Workspace.shared.open(page, besideTabOf: self)
+            Workspace.shared.open(page, besideTabOf: sheet?.opener ?? self)
         }
         return page.view
     }
@@ -317,21 +319,27 @@ extension Page: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
 
 extension Page {
     /// A window another page opened at a size, such as a sign-in, which shows over its opener until it closes itself or
-    /// Esc closes it.
+    /// Esc or ⌘W closes it.
     final class Sheet: NSWindow {
         private let page: Page
+        /// The page that opened the sheet, beside which a window the sheet opens goes.
+        let opener: Page
 
-        init(page: Page, size: CGSize, over window: NSWindow) {
+        init(page: Page, opener: Page, size: CGSize, over window: NSWindow) {
             self.page = page
+            self.opener = opener
+            // No smaller than a sign-in can use, and no larger than the window it covers.
             let bounds = window.contentLayoutRect.insetBy(dx: 24, dy: 24)
-            let frame = CGRect(origin: .zero, size: CGSize(width: min(size.width, bounds.width),
-                                                           height: min(size.height, bounds.height)))
+            let frame = CGRect(origin: .zero, size: CGSize(width: min(max(size.width, 320), bounds.width),
+                                                           height: min(max(size.height, 240), bounds.height)))
             super.init(contentRect: frame, styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
             isReleasedWhenClosed = false
             contentView = page.view
         }
 
         override func cancelOperation(_ sender: Any?) { sheetParent?.endSheet(self) }
+
+        override func performClose(_ sender: Any?) { sheetParent?.endSheet(self) }
     }
 }
 

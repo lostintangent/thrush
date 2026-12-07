@@ -87,6 +87,11 @@ import XCTest
         XCTAssertTrue(app.webViews.staticTexts["Signed in by the popup"].firstMatch.waitForExistence(timeout: 20),
                       "The sign-in should reach the page that opened it. \(app.debugDescription)")
         save("signed-in")
+        // ⌘W closes a sign-in a person gives up on.
+        signIn.click()
+        XCTAssertTrue(sheet.waitForExistence(timeout: 20), app.debugDescription)
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 10), "⌘W should close a sign-in sheet.")
 
         // A download lands in the Downloads folder, quarantined as Safari's downloads are.
         app.webViews.links["Download notes"].firstMatch.click()
