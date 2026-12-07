@@ -89,7 +89,7 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 
 ![A window with one tab in Dark and Light. The tab has no fill of its own, so the capsule is the tab.](one-tab.png)
 
-**Icons.** A terminal's icon is a chevron in its tint, and a page's is its favicon, or `globe` until it has one. A tab's title is the spec's: the program's title, or else the running program, or else the folder, unless a person has given the tab one, which no program's title replaces. Resting the pointer shows the full title and folder or address.
+**Icons.** A terminal's icon is a chevron in its tint, and a page's is its favicon, or `globe` until it has one. A favicon draws with 3.5 pt corners, so a square one with its own background sits on the glass as softly as the icons beside it. A tab's title is the spec's: the program's title, or else the running program, or else the folder, unless a person has given the tab one, which no program's title replaces. Resting the pointer shows the full title and folder or address.
 
 **Renaming.** A double-click on the selected tab's title, or Rename Tab in its menu, the Window menu or the palette, turns the title into a field right in the tab, with the title selected so typing replaces it, and an accent ring around the tab as around the location field. Its placeholder is the automatic title. Return or a click away keeps what's typed, and Escape puts the title back. Clearing the field gives the tab its automatic title again. Nothing opens a dialog. A pinned tab shows no title, so it offers no Rename.
 
