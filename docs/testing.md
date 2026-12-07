@@ -133,7 +133,7 @@ Each Mac test opens the packaged window on your Mac, or on a disposable hosted M
 
 ### Thrush for Mac
 
-Thrush for Mac's UI tests live beside it in `App/Tests/UITests`, and each file runs as `scripts/test-e2e.sh app NAME`, so `WorkspaceTests.swift` is `app workspace`. Each drives the real app with real keys and clicks, so it runs only on a disposable hosted Mac until agents may drive this one. The runner builds the app with `scripts/build-app.sh app mac` and runs a copy under its own bundle ID, `dev.thrush.desktop.e2e`, so it keeps its own windows and settings. It points the copy at a ThrushServer with an empty folder, which keeps the test off the app's login item, and serves a local page headed "Thrush page" for a web tab to open. The test reads them as `THRUSH_APP`, `THRUSH_SERVER` and `THRUSH_PAGE`.
+Thrush for Mac's UI tests live beside it in `App/Tests/UITests`, and each file runs as `scripts/test-e2e.sh app NAME`, so `WorkspaceTests.swift` is `app workspace`. Each drives the real app with real keys and clicks, so it runs only on a disposable hosted Mac until agents may drive this one. The runner builds the app with `scripts/build-app.sh app mac` and runs a copy under its own bundle ID, `dev.thrush.desktop.e2e`, so it keeps its own windows and settings. It points the copy at a ThrushServer with an empty folder, which keeps the test off the app's login item, and serves a local page headed "Thrush page" for a web tab to open. The test reads them as `THRUSH_APP`, `THRUSH_SERVER` and `THRUSH_PAGE`. CI compiles every Mac UI test on each push with `Tests/E2E/mac/ui-test.py --build-only`, so a test that no longer builds fails there rather than in the next dispatched run.
 
 ```sh
 gh workflow run e2e.yml --ref BRANCH -f test="app workspace"

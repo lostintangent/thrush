@@ -49,13 +49,13 @@ def page():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("test")
+    parser.add_argument("test", nargs="?", help="Leave it out with --build-only to compile every Mac UI test.")
     parser.add_argument("--app", action="store_true", help="Run one of Thrush for Mac's tests.")
     parser.add_argument("--output", required=True, type=Path, help="A new or empty directory for captures and logs.")
     parser.add_argument("--build-only", action="store_true", help="Compile the test without driving the app.")
     args = parser.parse_args()
     tests = APP_TESTS if args.app else TESTS
-    if args.test not in tests:
+    if args.test not in tests and not (args.test is None and args.build_only):
         parser.error(f"Choose one of {', '.join(tests)}.")
     os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
     out = args.output.resolve()
@@ -63,6 +63,13 @@ def main():
     if any(out.iterdir()):
         parser.error("Use an empty output directory.")
     harness.report_failures(out)
+    if args.test is None:
+        # CI compiles every Mac UI test on each push, since only a dispatched run drives one.
+        for source in [*TESTS.values(), *APP_TESTS.values()]:
+            with tempfile.TemporaryDirectory(prefix="thrush-mac-ui-test-") as directory:
+                (out / source.stem).mkdir()
+                harness.build_test_runner(Path(directory), out / source.stem, source, mac=True)
+        return
     with tempfile.TemporaryDirectory(prefix="thrush-mac-ui-test-") as directory:
         work = Path(directory)
         source = tests[args.test]
