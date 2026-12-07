@@ -247,7 +247,7 @@ struct SplitView: View {
         content
             .overlay(alignment: .bottom) {
                 if let exit = split.exit, exit != .status(0) {
-                    EndedBar(exit: exit, isDefault: isActive && isFocused) {
+                    EndedBar(exit: exit, isDefault: isActive && isFocused && !controller.strip.isLocating) {
                         Workspace.shared.newShell(replacing: split, in: tab)
                     }
                     .padding(.bottom, 18)

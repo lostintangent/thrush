@@ -295,23 +295,25 @@ private struct ProgressRing: View {
     let tint: Color
     @State private var turns = false
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     var body: some View {
         let red = Tint.red.color(scheme)
         let indeterminate = progress.state == .indeterminate
+        let spins = indeterminate && !reducesMotion
         ZStack {
             Circle().stroke(.primary.opacity(0.16), lineWidth: 2)
             Circle()
                 .trim(from: 0, to: indeterminate ? 0.3 : Double(progress.percent) / 100)
                 .stroke(progress.state == .error ? red : tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                .rotationEffect(.degrees(-90 + (indeterminate && turns ? 360 : 0)))
-                .animation(indeterminate ? .linear(duration: 1).repeatForever(autoreverses: false) : .default,
-                           value: turns)
+                .rotationEffect(.degrees(-90 + (spins && turns ? 360 : 0)))
+                .animation(spins ? .linear(duration: 1).repeatForever(autoreverses: false) : nil, value: turns)
         }
         .frame(width: 12, height: 12)
         .frame(width: 16, height: 16)
         .opacity(progress.state == .paused ? 0.5 : 1)
-        .onAppear { turns = true }
+        // A ring that turns indeterminate after it appeared starts turning then.
+        .onChange(of: spins, initial: true) { _, spins in turns = spins }
     }
 }
 
@@ -351,7 +353,7 @@ private struct TrailingEnd: View {
 
     var body: some View {
         let split = window.selectedTab.focused
-        let room = motion.width - StripMotion.spacing - (motion.newTabX + StripMotion.newTabSize + StripMotion.spacing)
+        let room = motion.width - StripMotion.spacing - (motion.newTabFrame.maxX + StripMotion.spacing)
         ZStack(alignment: .trailing) {
             if motion.isLocating {
                 LocationField(window: window, motion: motion, controller: controller)
@@ -491,7 +493,7 @@ private struct LocationField: View {
 }
 
 extension View {
-    /// Regular glass, or with Reduce Transparency the theme's opaque backing with an outline.
+    /// Regular glass, or with Reduce Transparency or Increase Contrast the theme's opaque backing with an outline.
     func surface<S: Shape>(_ shape: S, interactive: Bool = false) -> some View {
         modifier(Surface(shape: shape, interactive: interactive))
     }
@@ -500,11 +502,12 @@ extension View {
 private struct Surface<S: Shape>: ViewModifier {
     let shape: S
     let interactive: Bool
-    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.accessibilityReduceTransparency) private var reducesTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
-        if opaque {
+        if reducesTransparency || contrast == .increased {
             let theme = scheme == .dark ? TerminalTheme.dark : TerminalTheme.light
             content
                 .background(shape.fill(scheme == .dark ? Color(red: 0x1D / 255, green: 0x29 / 255, blue: 0x34 / 255)
@@ -519,8 +522,8 @@ private struct Surface<S: Shape>: ViewModifier {
 // MARK: - The pointer
 
 /// The AppKit view over the strip that takes the pointer: hover, a press on a tab or its close button, dragging a tab,
-/// its menu and tooltip, and dragging or zooming the window from the empty row. New Tab and the trailing end take
-/// their own clicks.
+/// its menu and tooltip, scrolling the tabs, and dragging or zooming the window from the empty row. New Tab and the
+/// trailing end take their own clicks.
 private struct StripControl: NSViewRepresentable {
     let window: Window
     let motion: StripMotion
@@ -550,7 +553,7 @@ private struct StripControl: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if window != nil { motion.attach(to: self) }
+            motion.attach(to: self)
         }
 
         override func updateTrackingAreas() {
@@ -596,6 +599,15 @@ private struct StripControl: NSViewRepresentable {
             } else {
                 window.performDrag(with: event)
             }
+        }
+
+        override func scrollWheel(with event: NSEvent) {
+            guard motion.capsuleFrame.contains(location(event)) else { return super.scrollWheel(with: event) }
+            // Down and right both go toward the last tab, and a mouse's wheel turns by lines of 10 points, as a scroll
+            // view's do.
+            let across = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY)
+            let delta = -(across ? event.scrollingDeltaX : event.scrollingDeltaY)
+            motion.scroll(by: event.hasPreciseScrollingDeltas ? delta : delta * 10)
         }
 
         override func mouseDragged(with event: NSEvent) {

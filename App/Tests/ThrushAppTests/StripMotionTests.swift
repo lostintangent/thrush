@@ -5,12 +5,7 @@ import Thrush
 
 @MainActor struct StripMotionTests {
     @Test func draggingATabPastItsNeighborsKeepsTheStripsWidth() {
-        let tabs = (0..<3).map { _ in
-            let id = UUID()
-            let session = TerminalSession(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)
-            return Tab(Split(id: id, content: .terminal(session)))
-        }
-        let window = Window(tabs: tabs)
+        let (window, tabs) = Self.window(tabs: 3)
         let strip = StripMotion()
         strip.sync(window, width: 900)
         let capsule = strip.capsuleFrame
@@ -20,5 +15,39 @@ import Thrush
         #expect(window.tabs.map(\.id) == [tabs[2].id, tabs[0].id, tabs[1].id])
         #expect(strip.width == 900)
         #expect(strip.capsuleFrame == capsule)
+    }
+
+    @Test func aScrollMovesTheTabsAsFarAsTheyGo() {
+        let (window, tabs) = Self.window(tabs: 12)
+        let strip = StripMotion()
+        strip.sync(window, width: 700)
+        let end = CGPoint(x: strip.capsuleFrame.maxX - StripMotion.inset - 1, y: strip.capsuleFrame.midY)
+        let start = CGPoint(x: strip.capsuleFrame.minX + StripMotion.inset + 1, y: end.y)
+        #expect(strip.row(at: start)?.id == tabs[0].id)
+        strip.scroll(by: 10_000)
+        #expect(strip.row(at: end)?.id == tabs[11].id)
+        strip.scroll(by: -10_000)
+        #expect(strip.row(at: start)?.id == tabs[0].id)
+    }
+
+    @Test func choosingAnotherTabClosesTheLocationField() {
+        let (window, tabs) = Self.window(tabs: 2)
+        let strip = StripMotion()
+        strip.sync(window, width: 900)
+        strip.isLocating = true
+        strip.sync(window, width: 900)
+        #expect(strip.isLocating)
+        window.selection = tabs[1].id
+        strip.sync(window, width: 900)
+        #expect(!strip.isLocating)
+    }
+
+    private static func window(tabs count: Int) -> (Window, [Tab]) {
+        let tabs = (0..<count).map { _ in
+            let id = UUID()
+            let session = TerminalSession(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)
+            return Tab(Split(id: id, content: .terminal(session)))
+        }
+        return (Window(tabs: tabs), tabs)
     }
 }

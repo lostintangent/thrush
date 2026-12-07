@@ -72,7 +72,8 @@ import SwiftUI
     /// The tab that lifted last, and how far it's lifted, which falls back to nothing after a drop.
     private(set) var lifted: UUID?
     private(set) var lift = SpringValue(0)
-    /// Whether the location field is open at the trailing end.
+    /// Whether the location field is open at the trailing end, which belongs to the selected tab, so a new selection
+    /// closes it.
     var isLocating = false
     /// Where SwiftUI put the trailing end's controls, which take their own clicks.
     var trailingFrame = CGRect.zero
@@ -94,7 +95,7 @@ import SwiftUI
         clock = FrameClock { [weak self] seconds in self?.step(seconds) ?? false }
     }
 
-    /// Follows the display the strip is on.
+    /// Follows the display the strip is on, and stops once the strip leaves its window.
     func attach(to view: NSView) {
         clock.attach(to: view)
         if isMoving { clock.start() }
@@ -220,6 +221,7 @@ import SwiftUI
             wash.move(to: 1, on: reduces ? Motion.fade(0.15) : Motion.glide)
             selection = window.selection
             selected = true
+            if isLocating { isLocating = false }
         }
         let resized = width != self.width
         if resized { self.width = width }
@@ -314,6 +316,15 @@ import SwiftUI
             next = row(at: pointer)?.id
         }
         if next != hover { hover = next }
+    }
+
+    /// Moves the tabs under a scroll of the wheel or trackpad, as far as they go.
+    func scroll(by delta: Double) {
+        let offset = min(max(0, scroll.target + delta), max(0, content.target - room))
+        guard offset != scroll.target else { return }
+        scroll.jump(to: offset)
+        updateHover()
+        onLayout?()
     }
 
     // MARK: Dragging
