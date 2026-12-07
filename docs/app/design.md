@@ -197,19 +197,30 @@ The field grows from the trailing edge with Glide, or out of the page's controls
 
 ## Splits
 
-![A tab split three ways in Dark and Light: Vim on the left, the page it edits at the top right and the dev server under the page. The left split has a bright handle at its top and a solid cursor, and the server's has a faint handle and a hollow cursor.](splits.png)
+![A tab split three ways in Dark and Light: Vim on the left, the page it edits at the top right and the dev server under the page. Vim's split is the clearer glass with a solid cursor, and the server's is nearer the opaque theme with a hollow cursor. No handle shows.](splits.png)
 
 Splits are panes of the same sheet. A hairline in the separator color divides them, 1 pt wide below the strip, and each split's canvas runs up under the strip as a single canvas does. Nothing else is drawn around a split: no border, no header, no gap. The selected tab shows the focused split's icon and title, and the strip's trailing end holds that split's controls when it's a page.
 
 ### Focus
 
-The split that takes keys is marked three ways, none of which dims its neighbors' text.
+The split that takes keys is marked two ways, neither of which dims its neighbors' text.
 
-- **The handle.** Every split has a handle at the top of its canvas, a pill 36 pt wide and 4 pt tall inside the grid's own padding, so it covers no cell. Dragging it moves the split. On the focused split it draws in the tab's tint, and on the others at 22% of the label color. It rides its canvas, so a new split's handle comes in with its divider from the first frame.
 - **The glass.** The focused split is glass at 70%, and the others step back to 86%, nearer the opaque theme. Text keeps its inks, so in the worst case an unfocused split's default text still reads at 12.9:1 in Dark and 11.6:1 in Light, and a build stays easy to watch there.
 - **The cursor.** The library already draws it solid and blinking where keys go and hollow elsewhere.
 
-⌥⌘ and an arrow moves focus to the split in that direction, and a click focuses the split it lands in. The glass and handles cross-fade in 0.15 s.
+⌥⌘ and an arrow moves focus to the split in that direction, and a click focuses the split it lands in. The glass cross-fades in 0.15 s, and the split that took focus shows its handle for a moment.
+
+### The handle
+
+Every split has a handle at the top of its canvas, a pill 36 pt wide and 4 pt tall inside the grid's own padding, so it covers no cell. Dragging it [moves the split](#moving). It's hidden at rest and shows when it's wanted, as the Mac's scroll bars do. A tab with one terminal has none, and neither has a zoomed split.
+
+| When | The handle |
+| --- | --- |
+| At rest | Nothing shows |
+| The pointer is in the top 32 pt of the split's canvas, below the strip | It shows in the tab's tint on the focused split and at 22% of the label color on another. It fades in over 0.1 s with ease in, so a pointer crossing on its way to a tab shows nothing, and out over 0.15 s. |
+| Its split took focus, or the chip flew back into it | It shows in the tab's tint for 1 s, then fades over 0.25 s |
+
+The top 32 pt only watch the pointer. A click, a selection or a scroll there goes to the terminal or the page, and only the handle's own 64 by 10 pt takes a press, where the pointer is the open hand. A pointer within a divider's reach is the divider's alone, and no handle shows while a divider, a selection or the chip is dragged. The handle rides its canvas, so a new split's comes in with its divider from the first frame.
 
 ### Creating, resizing and closing
 
@@ -266,7 +277,7 @@ A tab of several splits moves as one. Its arrangement lands in the half the slab
 
 ### Zooming
 
-⇧⌘↩ zooms the focused split to fill its tab. Its dividers travel to the tab's edges with Settle and cover the other splits, which keep their size underneath and so never reflow. What a divider has covered isn't drawn, so nothing shows through the zoomed split's glass. Nothing cross-fades, because two sheets of glass passing through each other show as a darker band. The handles fade out in 0.15 s, since a zoomed split has nowhere to move, and the tab shows `arrow.up.left.and.arrow.down.right` beside its title until the same key brings the dividers back. With Reduce Motion it changes at once.
+⇧⌘↩ zooms the focused split to fill its tab. Its dividers travel to the tab's edges with Settle and cover the other splits, which keep their size underneath and so never reflow. What a divider has covered isn't drawn, so nothing shows through the zoomed split's glass. Nothing cross-fades, because two sheets of glass passing through each other show as a darker band. A zoomed split shows no handle, since it has nowhere to move, and the tab shows `arrow.up.left.and.arrow.down.right` beside its title until the same key brings the dividers back. With Reduce Motion it changes at once.
 
 ## Commands
 
