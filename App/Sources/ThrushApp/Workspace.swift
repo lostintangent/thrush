@@ -87,6 +87,14 @@ import WebKit
     /// Every split in reading order.
     var orderedSplits: [Split] { tree.splits.compactMap { splits[$0] } }
 
+    /// Whether a program in the tab wrote while nobody could see it.
+    var hasUnseenOutput: Bool {
+        splits.values.contains { split in
+            guard case .terminal(let session) = split.content else { return false }
+            return session.hasUnseenOutput
+        }
+    }
+
     func insert(_ split: Split, beside target: UUID, on axis: SplitTree.Axis, after: Bool = true) {
         splits[split.id] = split
         tree.insert(split.id, beside: target, on: axis, after: after)

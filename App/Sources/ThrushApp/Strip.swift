@@ -232,19 +232,46 @@ struct TabLabel: View {
         } else if case .terminal(let session) = tab.focused.content, let progress = session.progress {
             ProgressRing(progress: progress, tint: tab.tint?.color(scheme) ?? .accentColor)
         } else {
-            switch tab.focused.content {
-            case .terminal:
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 10.5, weight: .heavy))
-                    .foregroundStyle(tab.tint.map { AnyShapeStyle($0.color(scheme)) } ?? AnyShapeStyle(.secondary))
-                    .frame(width: 16, height: 16)
-            case .page:
-                Image(systemName: "globe")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 16, height: 16)
-            }
+            let unseen = tab.hasUnseenOutput
+            kind
+                .overlay(alignment: .topTrailing) {
+                    if unseen { ActivityDot(tint: tab.tint?.color(scheme) ?? .accentColor) }
+                }
+                .animation(.easeOut(duration: 0.2), value: unseen)
         }
+    }
+
+    @ViewBuilder private var kind: some View {
+        switch tab.focused.content {
+        case .terminal:
+            Image(systemName: "chevron.right")
+                .font(.system(size: 10.5, weight: .heavy))
+                .foregroundStyle(tab.tint.map { AnyShapeStyle($0.color(scheme)) } ?? AnyShapeStyle(.secondary))
+                .frame(width: 16, height: 16)
+        case .page:
+            Image(systemName: "globe")
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 16, height: 16)
+        }
+    }
+}
+
+/// The mark of output that arrived in a tab nobody was looking at, a dot at its icon's corner that grows in as it
+/// arrives, or fades in with Reduce Motion.
+private struct ActivityDot: View {
+    let tint: Color
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+
+    var body: some View {
+        let theme = scheme == .dark ? TerminalTheme.dark : TerminalTheme.light
+        Circle()
+            .fill(tint)
+            .frame(width: 6, height: 6)
+            .overlay(Circle().stroke(Color(theme.palette.background).opacity(0.9), lineWidth: 1.5))
+            .offset(x: 2.5, y: -2)
+            .transition(reducesMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
     }
 }
 
