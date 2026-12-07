@@ -87,7 +87,7 @@ func repeatWritesAtMostSixtyFiveThousandScalars(text: String, repeats: Int) {
     #expect(terminal.snapshot().cursorRow == 1 && terminal.snapshot().rows[1].isWrapped)
     #expect(terminal.text(inRow: 1) == "Z")
     _ = terminal.write((csi + "2K").utf8)
-    #expect(!terminal.snapshot().rows[1].isWrapped && terminal.snapshot().cursorColumn == 1)
+    #expect(terminal.snapshot().rows[1].isWrapped && terminal.snapshot().cursorColumn == 1)
 
     for operation in ["@", "P"] {
         var pending = Terminal(size: .init(columns: 4, rows: 2))
@@ -175,6 +175,29 @@ func eraseAboveCompletesAtTheBottomWithoutHistory(pendingWrap: Bool) {
     #expect(frame.history.isEmpty)
     _ = terminal.write("Z".utf8)
     #expect(terminal.text(inRow: 2) == (pendingWrap ? "Z" : "  Z"))
+}
+
+// zsh crosses the right margin by printing a space past it, then returning to the new row's start and erasing it.
+@Test(arguments: ["K", "J"])
+func aCommandZshWrapsAtTheMarginReflowsAsOneLine(erase: String) {
+    var terminal = Terminal(size: .init(columns: 20, rows: 3))
+    _ = terminal.write(("% echo abcdefghijklm \r" + csi + erase + "nopqrstuvwxyz\r\n").utf8)
+    #expect(terminal.snapshot().rows.map(\.isWrapped) == [false, true, false])
+    terminal.resize(to: .init(columns: 40, rows: 3))
+    #expect(terminal.snapshot().rows.map(\.text) == ["% echo abcdefghijklmnopqrstuvwxyz", "", ""])
+}
+
+@Test(arguments: ["K", "2K"])
+func erasingARowToItsEndEndsItsJoinWithTheRowBelow(erase: String) {
+    var wrapped = Terminal(size: .init(columns: 5, rows: 3))
+    _ = wrapped.write(("ABCDEFGHIJK" + csi + "2;1H" + csi + erase).utf8)
+    #expect(wrapped.snapshot().rows.map(\.isWrapped) == [false, true, false])
+
+    var progress = Terminal(size: .init(columns: 20, rows: 3))
+    _ = progress.write(("$ build\r\n10%\r" + csi + erase + "50%\r" + csi + erase + "100%").utf8)
+    progress.resize(to: .init(columns: 40, rows: 3))
+    #expect(progress.snapshot().rows.map(\.text) == ["$ build", "100%", ""])
+    #expect(progress.snapshot().rows.allSatisfy { !$0.isWrapped })
 }
 
 @Test func eraseAboveSeparatesTheNextVisibleRowWithoutChangingHistoryWraps() {

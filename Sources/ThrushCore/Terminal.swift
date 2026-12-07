@@ -676,18 +676,20 @@ public struct Terminal: Sendable {
         return (column, row[column])
     }
 
-    /// EL erases the cursor's row from or through the cursor, or all of it.
+    /// EL erases the cursor's row from or through the cursor, or all of it. A row erased to its end still continues
+    /// the line above, since a shell crosses the margin by printing a space past it and erasing it from the next
+    /// row's start, but the row below no longer continues it.
     private mutating func eraseLine(_ range: EraseRange) {
         let row = screen.row, column = screen.column
         switch range {
         case .toEnd:
             screen.erase(column..<size.columns, inRow: row, style: pen.eraseStyle)
-            if column == 0 { screen.startLine(at: row) }
+            if row + 1 < size.rows { screen.startLine(at: row + 1) }
         case .toCursor:
             screen.erase(0..<(column + 1), inRow: row, style: pen.eraseStyle)
         case .entire:
             screen.erase(0..<size.columns, inRow: row, style: pen.eraseStyle)
-            screen.startLine(at: row)
+            if row + 1 < size.rows { screen.startLine(at: row + 1) }
         }
     }
 

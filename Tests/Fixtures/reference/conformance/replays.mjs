@@ -7,8 +7,9 @@
 //   every later step, and at the end, with what a probe of hidden state shows.
 // - A terminal resumed in the reference is held to the live ThrushCore terminal too, since that's the screen
 //   the replay carries, place by place. It can differ only where the live reference already differs from
-//   ThrushCore, in a known gap's case, in a case where it gives a character another width, or by a link on an
-//   empty cell. The README gives each rule's reason.
+//   ThrushCore, where it still shows what the replay carried from ThrushCore in place of the live reference's,
+//   in a known gap's case, in a case where it gives a character another width, or by a link on an empty cell.
+//   The README gives each rule's reason.
 //
 //   bun Tests/Fixtures/reference/conformance/replays.mjs --thrush .build/release/ConformanceRunner
 //
@@ -191,12 +192,13 @@ function referenceDivergences({ steps, size, palette, unicode }, { replays, show
       ...(sent !== report ? [`replies: live ${printable(report)}, resumed ${printable(sent)}`] : []),
       ...unexplained([replay.live], [shown.get(replay.step)], [full(resumed, 'replay')])];
     if (differences.length) return { at: 'replay', differences };
+    const carried = carriedFrom(replay.live, shown.get(replay.step));
     for (const index of acting.filter(index => index > replay.step)) {
       const now = shownAfter(resumed, perform(resumed, steps[index]), index, replies);
-      const later = unexplained([thrushSteps.get(index)], [shown.get(index)], [now]);
+      const later = unexplained([thrushSteps.get(index)], [shown.get(index)], [now], carried);
       if (later.length) return { at: `step ${index}`, differences: later };
     }
-    const atEnd = unexplained(thrushEnd, end, finish(resumed, replies));
+    const atEnd = unexplained(thrushEnd, end, finish(resumed, replies), carried);
     if (atEnd.length) return { at: 'end', differences: atEnd };
   }
 }
@@ -205,8 +207,9 @@ function referenceDivergences({ steps, size, palette, unicode }, { replays, show
  * Where resumed checkpoints differ from ThrushCore's, place by place. A place where the live reference already
  * differs from ThrushCore is left out, since the live comparison lists it with its reason, and so is one where
  * the live reference shows what the resumed one does, since that's the reference's own way with the same output.
+ * So is a place where the resumed reference still shows what the replay carried in place of the live reference's.
  */
-function unexplained(thrush, reference, resumed) {
+function unexplained(thrush, reference, resumed, carried = new Map()) {
   return resumed.flatMap((checkpoint, index) => {
     const links = checkpoint.links?.map(withoutReplayID);
     if ([thrush[index], reference[index]].some(other => Bun.deepEquals({ ...checkpoint, links }, other))) return [];
@@ -214,6 +217,7 @@ function unexplained(thrush, reference, resumed) {
     const part = checkpoint.name.startsWith('probe') ? `${checkpoint.name} ` : '';
     return [...new Set([...t.keys(), ...r.keys()])]
       .filter(place => r.get(place) !== t.get(place) && (!x || !shows(reference[index], place) || x.get(place) === t.get(place)))
+      .filter(place => !carried.has(place) || carried.get(place) !== r.get(place))
       .map(place => `${part}${place}: live ${shownAt(place, t)}, resumed ${shownAt(place, r)}`
         + (x ? `, reference ${shownAt(place, x)}` : ''));
   });
@@ -257,6 +261,18 @@ function places({ name, cursor, modes, replies = '', active, normal, links = [],
     }
   }
   return result;
+}
+
+/**
+ * The places where the live reference differed from ThrushCore when a replay was taken, each with ThrushCore's
+ * value, which the replay gave the resumed reference. ThrushCore can change one later where the reference leaves
+ * it alone, as when erasing a row ends the next row's join, so the resumed reference can keep it.
+ */
+function carriedFrom(thrush, reference) {
+  const [t, x] = [thrush, reference].map(places);
+  return new Map([...new Set([...t.keys(), ...x.keys()])]
+    .filter(place => shows(reference, place) && t.get(place) !== x.get(place))
+    .map(place => [place, t.get(place)]));
 }
 
 /** Whether a checkpoint covers a place, since one taken after a step shows only the visible rows. */

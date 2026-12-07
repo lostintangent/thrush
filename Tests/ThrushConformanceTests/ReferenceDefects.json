@@ -537,6 +537,64 @@
       }
     ]
   },
+  "editors program": {
+    "reason": "Vim leaves ^F on its row without a newline, so zsh's PROMPT_SP prints % and spaces past the right margin to move the prompt down a row, then erases that row from its first column and draws the prompt there. The reference ends the prompt row's join with the row above. Thrush keeps it, since the spaces wrapped onto the row, as it keeps the join zsh makes the same way to wrap a long command line.",
+    "differences": [
+      {
+        "checkpoint": "Pico",
+        "path": "normal.visible[2].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      }
+    ]
+  },
+  "fzf program": {
+    "reason": "zsh crosses the right margin of a long command line, here the fzf command, by printing a space past it, then returns to the new row's first column and erases the row from there. The reference ends that row's join with the row above, so the line reads and reflows as two. Thrush keeps the join, so it reads as one line, and ends the erased row's join with the row below, whose text no longer continues it.",
+    "differences": [
+      {
+        "checkpoint": "Inline finder",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "Filtered",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "Chosen",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "Preview",
+        "path": "normal.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "History",
+        "path": "active.history[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.history[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      }
+    ]
+  },
   "helix program": {
     "reason": "Helix asks for the keyboard flags before it pushes any, as in kitty keyboard query. The reference doesn't know the kitty keyboard protocol, so it doesn't answer. Thrush answers 0, so Helix could push flags and tell Shift-Enter from Enter.",
     "differences": [
@@ -695,6 +753,17 @@
         "path": "links[1]",
         "reference": "\";\"",
         "thrush": "\";https://a.example\""
+      }
+    ]
+  },
+  "pager program": {
+    "reason": "less crosses the right margin of a long line by printing a space past it, then returns to the new row's first column and erases the row from there. The reference ends that row's join with the row above, so the line reads and reflows as two. Thrush keeps the join, so it reads as one line, and ends the erased row's join with the row below, whose text no longer continues it.",
+    "differences": [
+      {
+        "checkpoint": "Search highlights",
+        "path": "active.visible[2].wrapped",
+        "reference": "false",
+        "thrush": "true"
       }
     ]
   },
@@ -1195,6 +1264,17 @@
       }
     ]
   },
+  "stream 102": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[11].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      }
+    ]
+  },
   "stream 103": {
     "reason": "The stream sets an underline color, then restores a cursor saved without one. The reference keeps the underline color, as in DECRC · after an underline style and color, and Thrush restores the saved rendition.",
     "differences": [
@@ -1245,6 +1325,28 @@
       }
     ]
   },
+  "stream 115": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "normal.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      }
+    ]
+  },
+  "stream 117": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[4].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      }
+    ]
+  },
   "stream 118": {
     "reason": "The stream asks DECRQSS for the rendition after setting one. The reference always reports the default rendition, and Thrush reports the one the program set.",
     "differences": [
@@ -1253,6 +1355,28 @@
         "path": "replies",
         "reference": "ESCP1$r0m ESC\\",
         "thrush": "ESCP1$r0;3m ESC\\"
+      }
+    ]
+  },
+  "stream 120": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      }
+    ]
+  },
+  "stream 124": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1].wrapped",
+        "reference": "true",
+        "thrush": "false"
       }
     ]
   },
@@ -1312,6 +1436,17 @@
       }
     ]
   },
+  "stream 131": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[5].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      }
+    ]
+  },
   "stream 133": {
     "reason": "The stream asks DECRQSS for the rendition after setting one. The reference always reports the default rendition, and Thrush reports the one the program set.",
     "differences": [
@@ -1320,6 +1455,17 @@
         "path": "replies",
         "reference": "ESCP1$r0m ESC\\",
         "thrush": "ESCP1$r0;2m ESC\\"
+      }
+    ]
+  },
+  "stream 139": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[1].wrapped",
+        "reference": "true",
+        "thrush": "false"
       }
     ]
   },
@@ -1391,6 +1537,28 @@
       }
     ]
   },
+  "stream 168": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[3].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      }
+    ]
+  },
+  "stream 17": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      }
+    ]
+  },
   "stream 172": {
     "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
     "differences": [
@@ -1447,6 +1615,23 @@
       }
     ]
   },
+  "stream 177": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[3].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      }
+    ]
+  },
   "stream 18": {
     "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
     "differences": [
@@ -1470,8 +1655,20 @@
     ]
   },
   "stream 184": {
-    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again.",
+    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again. The stream also erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above and ends its join with the row below, and the reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
     "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
       {
         "checkpoint": "end",
         "path": "active.visible[7][0]",
@@ -1520,13 +1717,37 @@
     ]
   },
   "stream 196": {
-    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again.",
+    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again. The stream also erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above and ends its join with the row below, and the reference ends the join above when the erase starts at the row's first column, and leaves the join below. A later resize reflows the rows by those joins, so some text lands on other rows too.",
     "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[1].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
       {
         "checkpoint": "middle",
         "path": "active.visible[4][26]",
         "reference": "\"🙂\" width 2 {bg=#c86400 italic underline underlineColor=#ffffff}",
         "thrush": "\"🙂\" width 2 {bg=#c86400 italic underline}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.history[0][40]",
+        "reference": "\"x\" {italic}",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.history[1].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[0].wrapped",
+        "reference": "false",
+        "thrush": "true"
       },
       {
         "checkpoint": "end",
@@ -1586,6 +1807,17 @@
       }
     ]
   },
+  "stream 210": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      }
+    ]
+  },
   "stream 211": {
     "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again.",
     "differences": [
@@ -1609,13 +1841,25 @@
     ]
   },
   "stream 213": {
-    "reason": "The stream asks DECRQSS for the rendition after setting one. The reference always reports the default rendition, and Thrush reports the one the program set.",
+    "reason": "The stream asks DECRQSS for the rendition after setting one. The reference always reports the default rendition, and Thrush reports the one the program set. The stream also erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above and ends its join with the row below, and the reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
     "differences": [
       {
         "checkpoint": "end",
         "path": "replies",
         "reference": "ESC[?1;2c ESCP1$r0m ESC\\",
         "thrush": "ESC[?1;2c ESCP1$r0;4:2m ESC\\"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[6].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7].wrapped",
+        "reference": "true",
+        "thrush": "false"
       }
     ]
   },
@@ -1731,6 +1975,23 @@
       }
     ]
   },
+  "stream 222": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[4].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[4].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      }
+    ]
+  },
   "stream 226": {
     "reason": "The stream erases or deletes the row a link opened on while the link is still open, so the reference forgets its target, as in OSC 8 · then ED 2. Thrush keeps the target while the pen or any cell uses it.",
     "differences": [
@@ -1754,13 +2015,19 @@
     ]
   },
   "stream 229": {
-    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way. The stream also erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above and ends its join with the row below, and the reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
     "differences": [
       {
         "checkpoint": "end",
         "path": "active.visible[0][9]",
         "reference": "empty {italic invisible overline}",
         "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3].wrapped",
+        "reference": "true",
+        "thrush": "false"
       }
     ]
   },
@@ -1829,6 +2096,17 @@
       }
     ]
   },
+  "stream 238": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      }
+    ]
+  },
   "stream 239": {
     "reason": "The stream asks DECRQSS for the rendition after setting one. The reference always reports the default rendition, and Thrush reports the one the program set.",
     "differences": [
@@ -1837,6 +2115,23 @@
         "path": "replies",
         "reference": "ESCP1$r0m ESC\\",
         "thrush": "ESCP1$r0;7m ESC\\"
+      }
+    ]
+  },
+  "stream 24": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[5].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[6].wrapped",
+        "reference": "true",
+        "thrush": "false"
       }
     ]
   },
@@ -1959,6 +2254,17 @@
       }
     ]
   },
+  "stream 264": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      }
+    ]
+  },
   "stream 268": {
     "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
     "differences": [
@@ -1967,6 +2273,28 @@
         "path": "active.visible[1][2]",
         "reference": "empty {fg=11 bg=12 underline}",
         "thrush": "empty {bg=12}"
+      }
+    ]
+  },
+  "stream 272": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[6].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      }
+    ]
+  },
+  "stream 274": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1].wrapped",
+        "reference": "true",
+        "thrush": "false"
       }
     ]
   },
@@ -1982,13 +2310,19 @@
     ]
   },
   "stream 28": {
-    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way. The stream also erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above and ends its join with the row below, and the reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
     "differences": [
       {
         "checkpoint": "middle",
         "path": "active.visible[1][12]",
         "reference": "empty {underline=2}",
         "thrush": "blank"
+      },
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[3].wrapped",
+        "reference": "false",
+        "thrush": "true"
       },
       {
         "checkpoint": "end",
@@ -1998,8 +2332,67 @@
       },
       {
         "checkpoint": "end",
+        "path": "active.history[3].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
         "path": "active.visible[2][12]",
         "reference": "empty {underline=2}",
+        "thrush": "blank"
+      }
+    ]
+  },
+  "stream 282": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below. A later resize reflows the rows by those joins, so some text lands on other rows too.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][14]",
+        "reference": "blank",
+        "thrush": "\"l\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3][1]",
+        "reference": "\"l\"",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[4][24]",
+        "reference": "blank",
+        "thrush": "\"x\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[5].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[5][0]",
+        "reference": "blank",
+        "thrush": "\"x\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[6].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[6][0]",
+        "reference": "\"x\"",
         "thrush": "blank"
       }
     ]
@@ -2071,8 +2464,14 @@
     ]
   },
   "stream 298": {
-    "reason": "The stream restores the cursor while a link is open, so the reference drops the link from the text that follows, as in OSC 8 · then DECRC. Thrush keeps the open link.",
+    "reason": "The stream restores the cursor while a link is open, so the reference drops the link from the text that follows, as in OSC 8 · then DECRC. Thrush keeps the open link. The stream also erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above and ends its join with the row below, and the reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
     "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[0].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
       {
         "checkpoint": "middle",
         "path": "active.visible[0][0]",
@@ -2090,6 +2489,12 @@
         "path": "active.visible[0][0]",
         "reference": "\"m\"",
         "thrush": "\"m\" {link=1}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
       }
     ]
   },
@@ -2117,13 +2522,19 @@
     ]
   },
   "stream 307": {
-    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way. The stream also erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above and ends its join with the row below, and the reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
     "differences": [
       {
         "checkpoint": "end",
         "path": "active.visible[0][0]",
         "reference": "empty {bg=12 underline=3}",
         "thrush": "empty {bg=12}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[5].wrapped",
+        "reference": "false",
+        "thrush": "true"
       }
     ]
   },
@@ -2172,6 +2583,68 @@
       }
     ]
   },
+  "stream 323": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[7].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[6].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      }
+    ]
+  },
+  "stream 326": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[9].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      }
+    ]
+  },
+  "stream 327": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[7].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      }
+    ]
+  },
+  "stream 328": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[3].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      }
+    ]
+  },
   "stream 33": {
     "reason": "The stream hides the cursor, then resets the terminal. The reference keeps the cursor hidden, as in RIS, and Thrush shows it as a power-on terminal does.",
     "differences": [
@@ -2203,6 +2676,40 @@
         "path": "active.visible[4][12]",
         "reference": "empty {fg=4 bg=#c86400 invisible}",
         "thrush": "empty {bg=#c86400}"
+      }
+    ]
+  },
+  "stream 335": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[4].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      }
+    ]
+  },
+  "stream 340": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
       }
     ]
   },
@@ -2270,6 +2777,17 @@
         "path": "links[1]",
         "reference": "\";\"",
         "thrush": "\";;✓\""
+      }
+    ]
+  },
+  "stream 362": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.history[1].wrapped",
+        "reference": "true",
+        "thrush": "false"
       }
     ]
   },
@@ -2458,6 +2976,17 @@
       }
     ]
   },
+  "stream 386": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      }
+    ]
+  },
   "stream 388": {
     "reason": "The stream erases or deletes the row a link opened on while the link is still open, so the reference forgets its target, as in OSC 8 · then ED 2. Thrush keeps the target while the pen or any cell uses it.",
     "differences": [
@@ -2486,6 +3015,17 @@
       }
     ]
   },
+  "stream 390": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      }
+    ]
+  },
   "stream 391": {
     "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
     "differences": [
@@ -2494,6 +3034,17 @@
         "path": "active.visible[3][12]",
         "reference": "empty {fg=#0a141e bg=12 bold}",
         "thrush": "empty {bg=12}"
+      }
+    ]
+  },
+  "stream 393": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
       }
     ]
   },
@@ -2624,6 +3175,45 @@
         "path": "active.visible[7][12]",
         "reference": "empty {fg=11 bg=2 underline invisible link=1}",
         "thrush": "empty {bg=2}"
+      }
+    ]
+  },
+  "stream 430": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      }
+    ]
+  },
+  "stream 431": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[8].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      }
+    ]
+  },
+  "stream 433": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[6].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[6].wrapped",
+        "reference": "false",
+        "thrush": "true"
       }
     ]
   },
@@ -3073,13 +3663,19 @@
     ]
   },
   "stream 85": {
-    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way. The stream also erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above and ends its join with the row below, and the reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
     "differences": [
       {
         "checkpoint": "end",
         "path": "active.visible[0][12]",
         "reference": "empty {bg=#c86400 italic underline=2 invisible overline}",
         "thrush": "empty {bg=#c86400}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[4].wrapped",
+        "reference": "false",
+        "thrush": "true"
       }
     ]
   },
@@ -3097,6 +3693,17 @@
         "path": "active.visible[7][0]",
         "reference": "empty {bg=2 inverse}",
         "thrush": "empty {bg=2}"
+      }
+    ]
+  },
+  "stream 92": {
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
       }
     ]
   },
@@ -3200,6 +3807,23 @@
         "path": "replies",
         "reference": "none",
         "thrush": "ESCP1+r4D73=1B5D35323B25703125733B257032257307 ESC\\"
+      }
+    ]
+  },
+  "zsh program": {
+    "reason": "zsh crosses the right margin of a long command line by printing a space past it, then returns to the new row's first column and erases the row from there. The reference ends that row's join with the row above, so the line reads and reflows as two. Thrush keeps the join, so it reads as one line, and ends the erased row's join with the row below, whose text no longer continues it.",
+    "differences": [
+      {
+        "checkpoint": "Wrapped command line",
+        "path": "active.visible[16].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "History search",
+        "path": "active.visible[16].wrapped",
+        "reference": "false",
+        "thrush": "true"
       }
     ]
   }
