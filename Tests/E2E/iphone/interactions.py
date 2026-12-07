@@ -7,6 +7,7 @@ import plistlib
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 # Runners in mac/ and iphone/ import their modules from Tests/E2E.
@@ -17,6 +18,38 @@ from iphone import simulator
 
 # The appearance is a theme, which the renderer and core tests prove, so the gestures run in the dark one.
 PICS = ("typing-dark", "turned-dark", "control-dark-armed", "word-dark-menu", "find-dark-navigator", "history-dark-latest")
+
+
+def press_bar_keys(log, out):
+    """Types the bar dogfood's commands and its ⌘↑ and ⌘↓ on the Mac into Simulator, once the test's first frame is in."""
+    deadline = time.time() + 400
+    while "thrush-e2e__bar-launched__" not in (log.read_text(errors="replace") if log.exists() else ""):
+        if time.time() > deadline:
+            return
+        time.sleep(0.5)
+    events = []
+
+    def press(name, *lines):
+        script = ['tell application "Simulator" to activate', "delay 0.3",
+                  *(f'tell application "System Events" to {line}' for line in lines)]
+        done = subprocess.run(["osascript", *(part for line in script for part in ("-e", line))],
+                              capture_output=True, text=True, timeout=60)
+        events.append(dict(name=name, time=time.time(), status=done.returncode, error=done.stderr.strip()))
+
+    for command in ["clear", "seq 1 6", "ls /nonexistent", "seq 101 140", "seq 201 240", "seq 301 340"]:
+        press(command, f'keystroke "{command}"', "key code 36")
+        time.sleep(1)
+    time.sleep(2)
+    for name, code in [("up1", 126), ("up2", 126), ("down1", 125), ("down2", 125), ("down3", 125)]:
+        press(name, f"key code {code} using command down")
+        time.sleep(2.5)
+    press("rotate right", "key code 124 using command down")
+    time.sleep(3)
+    for name, code in [("landscape up1", 126), ("landscape down1", 125)]:
+        press(name, f"key code {code} using command down")
+        time.sleep(2.5)
+    press("rotate left", "key code 123 using command down")
+    harness.save(out / "keys.json", events)
 
 
 def run_runner(plan, device, result, log):
@@ -96,11 +129,18 @@ def main():
                 simulator.install_and_locate_app(device, app)
                 harness.configure(plan, THRUSH_SERVER=server)
                 result = work / "bar.xcresult"
+                # Simulator's window takes the Mac's keys as the phone's hardware keyboard.
+                subprocess.run(["defaults", "write", "com.apple.iphonesimulator", "ConnectHardwareKeyboard", "-bool", "true"])
+                subprocess.run(["open", "-a", "Simulator", "--args", "-CurrentDeviceUDID", device], check=True)
+                log = out / "ui-bar.log"
+                keys = threading.Thread(target=press_bar_keys, args=(log, out), daemon=True)
+                keys.start()
                 try:
-                    run_runner(plan, device, result, out / "ui-bar.log")
+                    run_runner(plan, device, result, log)
                 finally:
                     if result.exists():
-                        export_attachments(result, out, work)
+                        frames = export_attachments(result, out, work)
+                        harness.save(out / "frames.json", {name: time for name, (_, time) in frames.items()})
             return
         with harness.mock_server(out) as endpoint, simulator.disposable_phone(out) as device:
             phone = simulator.Phone(device, endpoint, app, out, work)
