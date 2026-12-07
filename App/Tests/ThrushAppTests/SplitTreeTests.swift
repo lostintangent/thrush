@@ -331,6 +331,39 @@ struct SplitTreeTests {
         nsWindow.close()
     }
 
+    @MainActor @Test func theSplitTakingAClosingSplitsSpaceTakesTheKeyboardAsTheyMove() async throws {
+        func terminal(_ id: UUID) -> Split {
+            Split(id: id, content: .terminal(TerminalClient(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)))
+        }
+        // The hidden tab's split sits right where the one left behind starts.
+        let tab = Tab(terminal(a)), hidden = Tab(terminal(c))
+        tab.insert(terminal(b), beside: a, on: .horizontal)
+        let window = Window(tabs: [tab, hidden])
+        window.selection = tab.id
+        let controller = WindowController(window: window)
+        let nsWindow = try #require(controller.window)
+        let content = try #require(nsWindow.contentView)
+        func settles(_ condition: () -> Bool) async -> Bool {
+            for _ in 0..<300 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+            return condition()
+        }
+        func keyboard(at x: CGFloat) -> NSView? {
+            var view = content.hitTest(CGPoint(x: x, y: content.frame.height / 3))
+            while let candidate = view, !candidate.acceptsFirstResponder { view = candidate.superview }
+            return view
+        }
+        #expect(await settles { (nsWindow.firstResponder as? NSView).map { $0.convert($0.bounds, to: nil).minX } ?? 0 > 0 })
+        let left = try #require(keyboard(at: content.frame.width / 4))
+        let closing = try #require(keyboard(at: content.frame.width * 3 / 4))
+        #expect(nsWindow.firstResponder === closing)
+
+        _ = tab.remove(b)
+        #expect(await settles { nsWindow.firstResponder === left })
+        // The closing split's canvas stays until its neighbor has crossed it, unless motion is reduced.
+        #expect(closing.window === nsWindow || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        nsWindow.close()
+    }
+
     @Test func focusMovesToTheNearestSplitItOverlapsMost() {
         // a | (b / (c | d))
         var tree = SplitTree(a)

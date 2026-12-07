@@ -5,9 +5,10 @@ import SwiftUI
 /// tells the workspace when the window comes to the front or a person closes it, and moves the keyboard between
 /// splits.
 ///
-/// Each split marks its place with a ``Marker``. Focusing a split gives the keyboard to the view that takes it at the
-/// split's middle, below the strip, and the focus follows the keyboard back, so a click, a drop, a shortcut and a
-/// reopen all leave the keyboard in the split the tab focuses.
+/// Each split marks its place with a ``Marker``. Focusing a split gives the keyboard straight to the split's own view,
+/// its terminal or web page, wherever the splits around it are moving. The focus follows the keyboard back to the split
+/// whose view is on top where the keyboard is, so a click, a drop, a shortcut and a reopen all leave the keyboard in the
+/// split the tab focuses.
 @MainActor package final class WindowController: NSWindowController, NSWindowDelegate {
     let model: Window
     /// Where the strip's tabs are and where they're going.
@@ -157,10 +158,9 @@ import SwiftUI
 
     // MARK: Focus
 
-    /// Gives the keyboard to a split once it's in place. SwiftUI places a new split's views after this update, and
-    /// the splits around it may still be moving aside over it, so the keyboard waits up to a second for the split's
-    /// own view to come out on top. A split that holds the keyboard already keeps it where it is, in its find field
-    /// say. The keys typed on the way reach the split once it takes the keyboard, or nowhere.
+    /// Gives the keyboard to a split once its views are in the window, which SwiftUI places after this update, so the
+    /// keyboard waits up to a second for them. A split that holds the keyboard already keeps it where it is, in its find
+    /// field say. The keys typed on the way reach the split once it takes the keyboard, or nowhere.
     func focus(_ split: UUID) {
         if pendingFocus != split { heldKeys = [] }
         pendingFocus = split
@@ -182,14 +182,33 @@ import SwiftUI
         }
     }
 
-    /// Gives the keyboard to a split's own view now, if it's in place, and returns whether the split has it.
+    /// Gives the keyboard to a split's own view now, if it's in the window, and returns whether the split has it.
     @discardableResult func takeKeyboard(_ split: UUID) -> Bool {
-        if !hasKeyboard(split), let marker = markers[split]?.view, marker.window === window,
-           let view = responder(at: middle(belowStrip: marker.convert(marker.bounds, to: nil))),
-           self.split(holding: view) == split {
-            window?.makeFirstResponder(view)
+        if hasKeyboard(split) { return true }
+        guard let view = keyboardView(of: split) else { return false }
+        return window?.makeFirstResponder(view) == true
+    }
+
+    /// The view that takes a split's keyboard, its terminal or web page: the largest view that takes the keyboard in
+    /// the split's frame, of those nearest the split's marker. Each tab keeps its views in a container of its own, so a
+    /// hidden tab's split in the same place never answers, and a closing split's view lies outside the frames of the
+    /// splits taking its space until they've grown over it.
+    private func keyboardView(of split: UUID) -> NSView? {
+        guard let marker = markers[split]?.view, marker.window === window,
+              let content = window?.contentView as? ContentView else { return nil }
+        let frame = marker.convert(marker.bounds, to: nil).insetBy(dx: -1, dy: -1)
+        func keyboards(in view: NSView) -> [NSView] {
+            guard !view.isHidden else { return [] }
+            let fits = view.acceptsFirstResponder && frame.contains(view.convert(view.bounds, to: nil))
+            return (fits ? [view] : []) + view.subviews.flatMap(keyboards)
         }
-        return hasKeyboard(split)
+        func area(_ view: NSView) -> CGFloat { view.bounds.width * view.bounds.height }
+        var container = marker.superview
+        while let view = container, view !== content, view !== content.hosting {
+            if let largest = keyboards(in: view).max(by: { area($0) < area($1) }) { return largest }
+            container = view.superview
+        }
+        return nil
     }
 
     /// Whether the keyboard is in a split, which a new terminal can take for itself as it lands.
