@@ -3,16 +3,18 @@
 # simulator, and keeps its captures and logs in .build/e2e/results/PLATFORM-TEST. Options after the
 # test go to its runner, such as --appearance light.
 #   scripts/test-e2e.sh mac window-lifecycle|links
+#   scripts/test-e2e.sh app TEST
 #   scripts/test-e2e.sh iphone interactions|links|SCREEN
 #   scripts/test-e2e.sh live mac|simulator
-# An iPhone SCREEN is a recorded screen to capture alone, such as editor.
+# An iPhone SCREEN is a recorded screen to capture alone, such as editor. An app TEST is one of Thrush for Mac's UI
+# tests, named for its file in App/Tests/UITests, so WorkspaceTests.swift is workspace.
 # A live test drives the shell, Vim and Codex workflows through real programs, so it needs Homebrew's Bash,
 # and it fetches the pinned Codex once.
 set -euo pipefail
 source "$(dirname "$0")/heavy-lock.sh"
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-usage="Usage: scripts/test-e2e.sh mac|iphone|live TEST [OPTIONS...]"
+usage="Usage: scripts/test-e2e.sh mac|iphone|live|app TEST [OPTIONS...]"
 [[ $# -ge 2 ]] || { echo "$usage" >&2; exit 2; }
 platform=$1 test=$2
 shift 2
@@ -50,6 +52,7 @@ fetch_codex() {
 case "$platform $test" in
     "mac window-lifecycle") run=(python3 -B Tests/E2E/mac/window-lifecycle.py) ;;
     "mac links") run=(python3 -B Tests/E2E/mac/ui-test.py "$test") ;;
+    "app "*) run=(python3 -B Tests/E2E/mac/ui-test.py --app "$test") ;;
     "iphone interactions") run=(python3 -B Tests/E2E/iphone/interactions.py) ;;
     "iphone links") run=(python3 -B Tests/E2E/iphone/interactions.py --links-only) ;;
     "iphone "*) run=(python3 -B Tests/E2E/iphone/simulator.py --test "$test") ;;

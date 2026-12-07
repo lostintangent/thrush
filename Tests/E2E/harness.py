@@ -84,10 +84,10 @@ def mock_server(out):
                 server.wait()
 
 
-def mac_app(out, **source):
-    """Packages the end-to-end test app for the Mac and saves what it was built from."""
-    subprocess.run([ROOT / "scripts/build-app.sh", "e2e", "mac"], cwd=ROOT, check=True)
-    bundle = ROOT / ".build/e2e/mac/Thrush.app"
+def mac_app(out, kind="e2e", **source):
+    """Packages the end-to-end test app, or Thrush for Mac as `app`, and saves what it was built from."""
+    subprocess.run([ROOT / "scripts/build-app.sh", kind, "mac"], cwd=ROOT, check=True)
+    bundle = ROOT / f".build/{kind}/mac/Thrush.app"
     info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
     save(out / "source.json", dict(commit=info["ThrushGitCommit"], dirty=info["ThrushWorktreeDirty"],
                                    toolchain=info["ThrushToolchain"], **source,

@@ -76,14 +76,14 @@ scripts/build-app.sh e2e simulator
 
 The Mac app is `.build/e2e/mac/Thrush.app`. The iPhone app at `.build/e2e/simulator/Thrush.app` installs as `app.thrush.e2e`. Pass `--endpoint` with the http or ws base URL of a server, and the app hands it to the sample as its `server` default.
 
-`scripts/test-e2e.sh mac|iphone|live TEST` runs one test on your Mac and keeps its captures, checks and logs in `.build/e2e/results/PLATFORM-TEST`. Options after the test go to its runner. The [E2E workflow](../.github/workflows/e2e.yml) runs the same command on a disposable hosted runner and uploads that folder as an artifact. Each test has a limit of about twice its slowest passing run, so a test that hangs fails in its own step, and its job still uploads the folder and shuts down any phone the test left running. A failing test ends its output with the first failure, including the first assertion or compiler error from the log it read, and the folder to look in.
+`scripts/test-e2e.sh mac|iphone|live|app TEST` runs one test on your Mac and keeps its captures, checks and logs in `.build/e2e/results/PLATFORM-TEST`. Options after the test go to its runner. The [E2E workflow](../.github/workflows/e2e.yml) runs the same command on a disposable hosted runner and uploads that folder as an artifact. Each test has a limit of about twice its slowest passing run, so a test that hangs fails in its own step, and its job still uploads the folder and shuts down any phone the test left running. A failing test ends its output with the first failure, including the first assertion or compiler error from the log it read, and the folder to look in.
 
 ```sh
 scripts/test-e2e.sh iphone links
 gh workflow run e2e.yml --ref BRANCH -f test="iphone links"
 ```
 
-The runners live in `Tests/E2E` by platform, and the XCUITest checks in `Tests/E2E/UITests`. When an XCUITest check fails, its folder keeps XCTest's recording of the screen through that test as `TEST-failure.mp4`, named for the test method. When the app stops answering XCTest, such as a launch that never loads accessibility, the folder also keeps XCTest's spindump of it as `TEST-spindump.txt`, which shows whether the app's main thread was busy in Thrush or waiting on the system.
+The runners live in `Tests/E2E` by platform, and the XCUITest checks in `Tests/E2E/UITests`, apart from Thrush for Mac's. When an XCUITest check fails, its folder keeps XCTest's recording of the screen through that test as `TEST-failure.mp4`, named for the test method. When the app stops answering XCTest, such as a launch that never loads accessibility, the folder also keeps XCTest's spindump of it as `TEST-spindump.txt`, which shows whether the app's main thread was busy in Thrush or waiting on the system.
 
 ### Recorded screens
 
@@ -129,6 +129,14 @@ Each Mac test opens the packaged window on your Mac, or on a disposable hosted M
 
 - `window-lifecycle` runs a shell in a SwiftUI `Window` scene's window. Minimizing the window and restoring it keeps the shell's one socket, and the window draws nothing while minimized, then shows the output the shell wrote meanwhile, as the [lifetime rules](design/lifecycle.md) promise. Then, with a second window open as an app's main window would be, it closes the terminal's window and opens it again, and SwiftUI must show the same window. A wheel scroll must draw the rows it scrolls to, typing must return to the latest and draw it, and the cursor must blink while the window is key, then draw outlined and steady once the other window takes the keyboard. A hosted Mac can keep activation with Finder once the window closes, so the app opens its own bundle when `activate()` doesn't bring it forward.
 - `links` points at a web link in the links test, in the dark appearance. Holding ⌘ over it must show the pointing hand, a ⌘-click must open it in the browser, and its right-click menu's Copy Link must copy it. Then ⌘F must give the find bar's field the keyboard to find a word in the prompt, and Esc must close the bar, give the terminal the keyboard back and leave the match selected for ⌘C. `MacLinkTests.swift` holds every check.
+
+### Thrush for Mac
+
+Thrush for Mac's UI tests live beside it in `App/Tests/UITests`, and each file runs as `scripts/test-e2e.sh app NAME`, so `WorkspaceTests.swift` is `app workspace`. Each drives the real app with real keys and clicks, so it runs only on a disposable hosted Mac until agents may drive this one. The runner builds the app with `scripts/build-app.sh app mac` and runs a copy under its own bundle ID, `dev.thrush.desktop.e2e`, so it keeps its own windows and settings. It points the copy at a ThrushServer with an empty folder, which keeps the test off the app's login item, and serves a local page headed "Thrush page" for a web tab to open. The test reads them as `THRUSH_APP`, `THRUSH_SERVER` and `THRUSH_PAGE`.
+
+```sh
+gh workflow run e2e.yml --ref BRANCH -f test="app workspace"
+```
 
 ### Live workflows
 

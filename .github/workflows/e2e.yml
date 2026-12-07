@@ -40,12 +40,13 @@ jobs:
           # and its job still uploads the evidence and shuts the phone down. A test not listed here gets 40.
           MINUTES: >-
             {"iphone interactions": 35, "iphone links": 30, "live simulator": 35,
-            "mac window-lifecycle": 15, "mac links": 10, "live mac": 10}
+            "mac window-lifecycle": 15, "mac links": 10, "live mac": 10, "app workspace": 10}
         run: |
           if [[ "$TEST" == release ]]; then TEST=$RELEASE; fi
           tests=$(jq -cR --argjson minutes "$MINUTES" 'select(. != "") |
             ([splits(" +")][0:2] | join(" ")) as $test | {command: .,
-            name: (gsub("--"; "") | gsub(" +"; " ") | sub("^iphone"; "iPhone") | sub("^mac"; "Mac") | sub("^live"; "Live")),
+            name: (gsub("--"; "") | gsub(" +"; " ") | sub("^iphone"; "iPhone") | sub("^mac"; "Mac") | sub("^live"; "Live")
+              | sub("^app"; "Thrush for Mac")),
             artifact: (gsub("--"; "") | gsub(" +"; "-")),
             minutes: ($minutes[$test] // 40), phone: test("^(iphone|live simulator)")}' <<< "$TEST" | jq -cs .)
           { echo "phone=$(jq -c 'map(select(.phone))' <<< "$tests")"
