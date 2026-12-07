@@ -15,6 +15,24 @@ import WebKit
 
     /// The web view, which every page's tab shares sign-ins and storage with.
     let view: WKWebView
+
+    /// What a right-click on the page offers after WebKit's own items, which its split sets.
+    var menuItems: (@MainActor () -> [NSMenuItem])? {
+        get { (view as? WebView)?.menuItems }
+        set { (view as? WebView)?.menuItems = newValue }
+    }
+
+    /// A web view whose menu ends with the split's items, as a terminal's does.
+    private final class WebView: WKWebView {
+        var menuItems: (@MainActor () -> [NSMenuItem])?
+
+        override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+            super.willOpenMenu(menu, with: event)
+            guard let items = menuItems?(), !items.isEmpty else { return }
+            menu.addItem(.separator())
+            items.forEach(menu.addItem)
+        }
+    }
     private(set) var address: URL
     private(set) var problem: Problem?
     /// The page's icon, once it has loaded one.
@@ -47,7 +65,7 @@ import WebKit
         configuration.applicationNameForUserAgent = Self.safari
         // A video can fill the screen, as in Safari.
         configuration.preferences.isElementFullscreenEnabled = true
-        self.init(view: WKWebView(frame: .zero, configuration: configuration), address: address)
+        self.init(view: WebView(frame: .zero, configuration: configuration), address: address)
         load(address)
     }
 
@@ -343,7 +361,7 @@ extension Page: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     /// A page no one sees opens even a sized window as a tab, so it never covers what's in front.
     package func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                          for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        let page = Page(view: WKWebView(frame: .zero, configuration: configuration),
+        let page = Page(view: WebView(frame: .zero, configuration: configuration),
                         address: navigationAction.request.url ?? URL(string: "about:blank")!)
         // A window a sign-in opens goes beside the page the sign-in is for, since a sheet holds only one.
         let sheet = webView.window as? Sheet
