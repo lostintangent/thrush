@@ -82,13 +82,13 @@ import Thrush
         }
     }
 
-    /// A terminal's title: the one its program set, or the running program and its folder, or the folder alone at
-    /// the shell's prompt. The home folder is `~`, as the shell spells it.
+    /// A terminal's title: the one its program set, or else the running program, or else the folder at the shell's
+    /// prompt. The home folder is `~`, as the shell spells it.
     static func title(_ title: String, program: String?, folder: URL?) -> String {
         if !title.isEmpty { return title }
-        var name = "~"
-        if let folder = folder?.standardizedFileURL, folder.pathComponents != home { name = folder.lastPathComponent }
-        return program.map { "\($0) — \(name)" } ?? name
+        if let program { return program }
+        guard let folder = folder?.standardizedFileURL, folder.pathComponents != home else { return "~" }
+        return folder.lastPathComponent
     }
 
     private static let home = URL.homeDirectory.standardizedFileURL.pathComponents

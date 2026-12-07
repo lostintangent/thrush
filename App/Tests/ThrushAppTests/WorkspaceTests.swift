@@ -45,7 +45,7 @@ import Testing
 }
 
 @MainActor struct SplitTitleTests {
-    @Test func aTerminalIsNamedForItsProgramAndFolderFromItsFirstFrame() {
+    @Test func aTerminalIsNamedForItsProgramOrElseItsFolderFromItsFirstFrame() {
         let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
         let workspace = Workspace(server: URL(string: "ws://127.0.0.1:9/")!, file: file)
         // Before its shell reports a folder, a new terminal is named for the one it opens in.
@@ -53,8 +53,7 @@ import Testing
         #expect(workspace.terminal().title == "~")
 
         let thrush = URL(filePath: "/Users/someone/thrush/", directoryHint: .isDirectory)
-        #expect(Split.title("", program: "vim", folder: thrush) == "vim — thrush")
-        #expect(Split.title("", program: "codex", folder: .homeDirectory) == "codex — ~")
+        #expect(Split.title("", program: "btop", folder: .homeDirectory) == "btop")
         #expect(Split.title("notes.md - VIM", program: "vim", folder: thrush) == "notes.md - VIM")
     }
 }

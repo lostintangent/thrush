@@ -85,7 +85,7 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 
 ![A window with one tab in Dark and Light. The tab has no fill of its own, so the capsule is the tab.](one-tab.png)
 
-**Icons.** A terminal's icon is a chevron in its tint, and a page's is its favicon, or `globe` until it has one. A tab's title is the spec's: the program's title, or the running program and its folder. Resting the pointer shows the full title and folder or address.
+**Icons.** A terminal's icon is a chevron in its tint, and a page's is its favicon, or `globe` until it has one. A tab's title is the spec's: the program's title, or else the running program, or else the folder. Resting the pointer shows the full title and folder or address.
 
 **Tint.** A tab's hue is one of the theme's own, so the chrome always belongs to the terminal's palette and follows a theme change. It comes from the tab's project, which is the nearest folder above it with a `.git`, hashed over the theme's blue, magenta, green and cyan, so a project keeps its color across tabs, windows and launches. A project is never red or yellow, because in the strip those mean Failed and Bell, and a red chevron would read as an alarm on a tab where nothing is wrong. Tabs in the home folder have no tint, and a page takes the tint of the tab that opened it. Tab Color in a tab's menu sets any of the six by hand, red and yellow included, or goes back to the project's. The tint colors only the icon, the selection's wash at 16% in Dark and 10% in Light, the handle of a focused split, and the slab that shows where a split will land.
 
@@ -328,7 +328,7 @@ The alert sound is `NSSound.beep()`, so it's the sound and volume the Mac is set
 | --- | --- | --- |
 | The bell | The split's title, as its tab would show it | "Bell" |
 | A program's | The program's title, with the split's title as the subtitle. When the program gives none, the split's title. | The program's text |
-| A long command | The title the split had while the command ran, such as "swift — thrush" | "Finished in 2 min 14 s", or "Failed with exit status 1 after 2 min 14 s" |
+| A long command | The title the split had while the command ran, such as "swift" | "Finished in 2 min 14 s", or "Failed with exit status 1 after 2 min 14 s" |
 
 **A click** on a notification brings its window forward, selects its tab and gives its split the keyboard, ending a zoom that covers it.
 
@@ -342,7 +342,7 @@ A tab, split or window whose terminals are all at their prompts closes at once. 
 
 | Part | Says |
 | --- | --- |
-| Title | What would close, as `Close "vim — thrush"?` for a tab or split, "Close this window?" or "Close 4 tabs?" |
+| Title | What would close, as `Close "vim"?` for a tab or split, "Close this window?" or "Close 4 tabs?" |
 | Text | What would end, by name up to three: "vim is still running.", or "vim, npm and 2 other programs are still running." Then: "They keep running for 30 seconds, and ⇧⌘T brings them back until then.", or "It keeps running" and "brings it back" for one. |
 | Buttons | Close, which Return presses, and Cancel, which Esc presses |
 | Checkbox | The alert's own, "Don't ask again". Settings turns it back on with "Ask before closing a running program". |
