@@ -17,9 +17,10 @@ struct StripControl: NSViewRepresentable {
         let motion: StripMotion
         /// The tab whose close button is pressed, which closes if the press ends on it.
         private var closing: UUID?
-        /// Whether a press on the empty row moves the window once the pointer moves. The window server follows a drag
-        /// it's handed from a drag event, but not reliably from the press that began it.
-        private var movesWindow = false
+        /// Where the pointer and the window were at a press on the empty row, which moves the window once the pointer
+        /// moves, and whether the window server has been offered the drag. On some Macs it takes a drag it's handed
+        /// from a drag event, and on others it declines at once, so the strip moves the window itself.
+        private var windowMove: (mouse: CGPoint, origin: CGPoint, isOffered: Bool)?
         /// Where the tabs' tooltips are.
         private var tips: [CGRect] = []
 
@@ -73,7 +74,7 @@ struct StripControl: NSViewRepresentable {
         override func mouseExited(with event: NSEvent) { motion.pointerMoved(to: nil) }
 
         override func mouseDown(with event: NSEvent) {
-            movesWindow = false
+            windowMove = nil
             let point = location(event)
             motion.pointerMoved(to: point)
             // A click away from a tab being renamed keeps its title, and gives the keyboard back to the split.
@@ -102,7 +103,7 @@ struct StripControl: NSViewRepresentable {
                 default: window.performZoom(nil)
                 }
             } else {
-                movesWindow = true
+                windowMove = (NSEvent.mouseLocation, window.frame.origin, false)
             }
         }
 
@@ -116,9 +117,22 @@ struct StripControl: NSViewRepresentable {
         }
 
         override func mouseDragged(with event: NSEvent) {
-            if movesWindow {
-                movesWindow = false
-                window?.performDrag(with: event)
+            if let move = windowMove, let window {
+                if !move.isOffered {
+                    windowMove?.isOffered = true
+                    window.performDrag(with: event)
+                    // Once the window server has moved the window, the drag is over.
+                    guard window.frame.origin == move.origin else {
+                        windowMove = nil
+                        return
+                    }
+                }
+                // The window follows the pointer, and its top stays below the menu bar of the screen the pointer is on.
+                let mouse = NSEvent.mouseLocation
+                let frame = CGRect(origin: CGPoint(x: move.origin.x + mouse.x - move.mouse.x,
+                                                   y: move.origin.y + mouse.y - move.mouse.y), size: window.frame.size)
+                let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? window.screen
+                window.setFrameOrigin(window.constrainFrameRect(frame, to: screen).origin)
                 return
             }
             guard closing == nil else { return }
@@ -132,7 +146,7 @@ struct StripControl: NSViewRepresentable {
         }
 
         override func mouseUp(with event: NSEvent) {
-            movesWindow = false
+            windowMove = nil
             let point = location(event)
             if let id = closing {
                 closing = nil
