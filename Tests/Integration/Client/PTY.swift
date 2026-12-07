@@ -68,12 +68,13 @@ extension Integration {
     static func runPTY(at endpoint: URL, token: String, scenario: String, directory: URL) async throws {
         let scenarios = ["paced", "live", "suspended", "resize", "full", "no-id", "directory", "shell", "exit",
                          "folder", "program", "command", "command-wait", "marks", "prompt-marks", "prompt-resize",
-                         "prompt-burst"]
+                         "prompt-burst", "prompt-end"]
         guard UUID(uuidString: token) != nil, scenarios.contains(scenario)
         else { throw Failure("Run scripts/test-integration.sh pty") }
         if scenario == "resize" { return try await runResize(at: endpoint, token: token, directory: directory) }
         if scenario == "prompt-resize" { return try await runPromptResize(at: endpoint) }
         if scenario == "prompt-burst" { return try await runPromptBurst(at: endpoint) }
+        if scenario == "prompt-end" { return try await runPromptEnd(at: endpoint) }
         if scenario == "full" { return try await runFull(at: endpoint) }
         if scenario == "no-id" { return try await runWithNoID(at: endpoint, token: token, directory: directory) }
         if scenario == "directory" { return try await runInDirectory(at: endpoint, directory: directory) }
@@ -457,6 +458,67 @@ extension Integration {
             }
         }
         reader.cancel()
+        await client.closeShell()
+    }
+
+    /// zsh ends its prompt with B through the server's script, once however many prompts it draws, and from the
+    /// second prompt a theme's own precmd hook builds on. A click on the command line walks zsh's cursor there by
+    /// character, past a wide one, so the next key types there.
+    private static func runPromptEnd(at endpoint: URL) async throws {
+        let client = await ClientActor(size: .init(columns: 80, rows: 24),
+                                       makeSocket: terminalSocket(at: endpoint, id: UUID().uuidString))
+        try await expectEqual(client.nextEvent(), .ready(resumed: false), "The first event")
+        @Sendable func line() async -> String {
+            let terminal = await client.snapshot()
+            return String(terminal.rows[terminal.cursorRow].text.reversed().drop { $0 == " " }.reversed())
+        }
+        // Types `text`, then waits for the cursor's row to read `shown` with the cursor at `column` and for the screen
+        // to show `prompts` prompts, and returns where the command line starts there, or nil where the shell marked
+        // none.
+        func type(_ text: String, until shown: String, at column: Int, prompts: Int) async throws -> Viewport.Cell? {
+            if !text.isEmpty { try await client.send(.text(text)) }
+            return try await waiting(for: "the line \(shown)", seen: { "The cursor's line is \(await line())" }) {
+                while true {
+                    let terminal = await client.snapshot()
+                    if await line() == shown, terminal.cursorColumn == column,
+                       terminal.rows.count(where: { $0.mark?.isPrompt == true }) == prompts {
+                        return terminal.commandLineStart.map {
+                            .init(row: $0.row - terminal.history.count - terminal.cursorRow, column: $0.column)
+                        }
+                    }
+                    try await expectEqual(client.nextEvent(), .output, "An event before the line \(shown)")
+                }
+            }
+        }
+        // The cell where the command line starts, on the cursor's row.
+        func start(_ column: Int) -> Viewport.Cell { .init(row: 0, column: column) }
+        let marks = "print marks=$(print -rn -- $PS1 | tr -cd '\\007' | wc -c | tr -d ' ')\r"
+        try await expectEqual(type("", until: "%", at: 2, prompts: 1), start(2), "The first prompt's command line")
+        try await expectEqual(type("true\r", until: "%", at: 2, prompts: 2), start(2), "The second prompt's command line")
+        try await expectEqual(type(marks, until: "%", at: 2, prompts: 3), start(2), "The third prompt's command line")
+        @Sendable func rows() async -> [String] {
+            await client.snapshot().rows.map { String($0.text.reversed().drop { $0 == " " }.reversed()) }
+        }
+        guard await rows().contains("marks=1") else { throw Failure("PS1 doesn't end with one B: \(await rows())") }
+        // A theme's hook builds the prompt after the script's has run, until the script's runs last again.
+        let theme = "__theme() { PS1='theme %# ' }; precmd_functions+=(__theme)\r"
+        try await expectEqual(type(theme, until: "theme %", at: 8, prompts: 4), nil, "The theme's first prompt")
+        try await expectEqual(type("true\r", until: "theme %", at: 8, prompts: 5), start(8), "The theme's second prompt")
+        try await expectEqual(type("echo 界abc", until: "theme % echo 界abc", at: 18, prompts: 5), start(8),
+                              "The typed command line")
+        var viewport = Viewport()
+        viewport.layout(height: 240, metrics: GridMetrics(scale: 1, pointSize: 10, lineHeight: 1, padding: (0, 0, 0, 0),
+                                                          advance: 10, ascent: 8, xHeight: 5, ascender: 7), inset: 0)
+        let terminal = await client.snapshot()
+        viewport.display(terminal)
+        // The right half of 界.
+        let point = (x: 145.0, y: Double(terminal.cursorRow * 10 + 5))
+        guard let arrows = viewport.arrows(to: point), case .left = arrows.key, arrows.count == 4 else {
+            throw Failure("A click on 界 walks \(String(describing: viewport.arrows(to: point))) rather than 4 to the left")
+        }
+        for _ in 0..<arrows.count { try await client.send(.key(arrows.key)) }
+        _ = try await type("X\r", until: "theme %", at: 8, prompts: 6)
+        guard await rows().contains("X界abc") else { throw Failure("X wasn't typed before 界: \(await rows())") }
         await client.closeShell()
     }
 

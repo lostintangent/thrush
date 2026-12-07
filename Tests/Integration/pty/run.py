@@ -42,10 +42,11 @@ def bash_version(path):
 
 def run_commands(binary, address, token, root, shell, home):
     """Checks the marks `shell` makes through the server's script, of each command's prompt and, from bash 4.4, its
-    start and end, and keeps zsh's prompt once through a resize and through bursts of them. It runs a client's command
-    once the line editor draws the first marked prompt. Then bash's own startup files replace PROMPT_COMMAND, so it
-    marks no prompt, and the command runs again. bash 5.1 turns on bracketed paste as its line editor starts either
-    way, where bash 3.2 unmarked shows nothing, so the client waits it out."""
+    start and end, and keeps zsh's prompt once through a resize and through bursts of them. zsh marks where its command
+    line starts, and a click there walks its cursor. It runs a client's command once the line editor draws the first
+    marked prompt. Then bash's own startup files replace PROMPT_COMMAND, so it marks no prompt, and the command runs
+    again. bash 5.1 turns on bracketed paste as its line editor starts either way, where bash 3.2 unmarked shows
+    nothing, so the client waits it out."""
     def run(scenario):
         subprocess.run([binary, "--pty", f"{address}/", token, scenario, root], check=True, timeout=60)
 
@@ -54,6 +55,7 @@ def run_commands(binary, address, token, root, shell, home):
     if version is None:
         run("prompt-resize")
         run("prompt-burst")
+        run("prompt-end")
     run("command")
     if version is not None:
         with (home / ".bashrc").open("a") as rc:
@@ -351,6 +353,8 @@ def main():
                   "each prompt, through the server's script, with zsh's prompt on two lines", flush=True)
             print("zsh drew its prompt once, above output left intact, as the grid narrowed, replayed and widened, "
                   "and through bursts of a grid a frame", flush=True)
+            print("zsh marked where its command line starts, under a theme's prompt too, and a click there walked its "
+                  "cursor past a wide character", flush=True)
             print(f"zsh, bash 3.2{f' and {newer}' if newer else ''} ran a client's command once at their first prompt, "
                   "marked or not, as soon as they showed their line editor, or after the wait in bash 3.2 unmarked",
                   flush=True)
