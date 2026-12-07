@@ -248,6 +248,23 @@ import UIKit
     #expect(sent == [[119]])
 }
 
+@MainActor
+@Test func accessibilityTypesIntoThePhoneInputWhileTheTerminalTakesInput() throws {
+    let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 420))
+    let window = try #require(mountTestView(view) as? UIWindow)
+    defer { withExtendedLifetime(window) {} }
+    view.display(Terminal(size: .init(columns: 40, rows: 20)))
+    window.makeKeyAndVisible()
+    let input = view.phoneInput
+    // Full Keyboard Access, a braille keyboard and UI tests type into the element accessibility reports as focused.
+    #expect(input.isAccessibilityElement && !input.accessibilityElementsHidden)
+    #expect(input.accessibilityActivate() && input.isFirstResponder)
+    view.setInputAvailability(.blocked, dismissKeyboard: true)
+    #expect(input.accessibilityElementsHidden && !input.accessibilityActivate())
+    view.setInputAvailability(.live, dismissKeyboard: false)
+    #expect(!input.accessibilityElementsHidden)
+}
+
 @MainActor private func buttonStack(_ view: UIView) -> UIStackView? {
     view as? UIStackView ?? view.subviews.lazy.compactMap(buttonStack).first
 }

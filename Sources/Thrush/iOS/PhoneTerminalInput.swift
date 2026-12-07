@@ -26,8 +26,11 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
         super.init(frame: .zero, textContainer: nil)
         delegate = self
         pasteDelegate = self
-        isAccessibilityElement = false
-        accessibilityElementsHidden = true
+        // Accessibility sees the input as the terminal's text field at the cursor, so Full Keyboard Access, a braille
+        // keyboard and UI tests type into it. VoiceOver reads the lines through the history view.
+        isAccessibilityElement = true
+        accessibilityLabel = "Terminal"
+        accessibilityIdentifier = "terminal.input"
         isScrollEnabled = false
         contentInsetAdjustmentBehavior = .never
         textContainerInset = .zero
@@ -55,6 +58,8 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
 
     // The history scroll view handles terminal selection, scrolling and keyboard focus.
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { false }
+    // Otherwise VoiceOver taps the cursor's cell, which a program that tracks taps would hear as a click.
+    override func accessibilityActivate() -> Bool { metalView?.focusInput() ?? false }
     override var hasText: Bool { true }
     // The shell owns echo, so Shake to Undo and ⌘Z find nothing to undo here.
     override var undoManager: UndoManager? { nil }
@@ -86,6 +91,7 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
         if keyRow.isUserInteractionEnabled != acceptsInput {
             keyRow.isUserInteractionEnabled = acceptsInput
             keyRow.accessibilityElementsHidden = !acceptsInput
+            accessibilityElementsHidden = !acceptsInput
             if !acceptsInput { keyRow.clearModifier() }
         }
         let width = metalView?.bounds.width ?? 0
