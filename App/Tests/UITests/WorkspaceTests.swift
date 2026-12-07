@@ -27,6 +27,28 @@ import XCTest
         XCTAssertEqual(visibleTerminals().count, 3)
         save("splits")
 
+        // Only the strip's empty row moves the window. A drag from a split's handle or its terminal's top row, both
+        // under the toolbar's band, stays in the split, and a double-click on the strip zooms the window and a second
+        // puts it back.
+        let frame = window.frame, canvas = terminal(second).frame
+        for start in [point(x: canvas.midX, y: canvas.minY + 5), point(x: canvas.minX + 40, y: canvas.minY + 12)] {
+            start.click(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: 60, dy: 40)), withVelocity: .slow,
+                        thenHoldForDuration: 0.1)
+            XCTAssertEqual(window.frame, frame, "A drag in a split shouldn't move the window.")
+        }
+        let strip = point(x: (window.menuButtons["New Tab"].frame.maxX + frame.maxX) / 2, y: frame.minY + 26)
+        strip.click(forDuration: 0.2, thenDragTo: strip.withOffset(CGVector(dx: 60, dy: 40)), withVelocity: .slow,
+                    thenHoldForDuration: 0.1)
+        XCTAssertTrue(wait { self.near(window.frame, frame.offsetBy(dx: 60, dy: 40)) },
+                      "A drag on the strip should move the window. \(window.frame) from \(frame)")
+        let moved = window.frame
+        point(x: (window.menuButtons["New Tab"].frame.maxX + moved.maxX) / 2, y: moved.minY + 26).doubleClick()
+        XCTAssertTrue(wait { window.frame.width > moved.width }, "A double-click on the strip should zoom the window.")
+        save("zoomed")
+        let zoomed = window.frame
+        point(x: (window.menuButtons["New Tab"].frame.maxX + zoomed.maxX) / 2, y: zoomed.minY + 26).doubleClick()
+        XCTAssertTrue(wait { self.near(window.frame, moved) }, "A second double-click should put the window back.")
+
         // ⌥⌘← moves the keyboard to the split on the left.
         app.typeKey(.leftArrow, modifierFlags: [.command, .option])
         run("echo left", in: first)
@@ -158,6 +180,11 @@ import XCTest
         let window = app.windows.firstMatch
         return window.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: x - window.frame.minX, dy: y - window.frame.minY))
+    }
+
+    private func near(_ frame: CGRect, _ other: CGRect) -> Bool {
+        [frame.minX - other.minX, frame.minY - other.minY, frame.width - other.width, frame.height - other.height]
+            .allSatisfy { abs($0) <= 2 }
     }
 
     private func visibleTerminals() -> [XCUIElement] {

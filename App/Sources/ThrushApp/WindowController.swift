@@ -46,10 +46,10 @@ import SwiftUI
         firstResponder = window.observe(\.firstResponder) { [weak self] _, _ in
             MainActor.assumeIsolated { self?.followKeyboard() }
         }
-        let content = ContentView(rootView: WindowContent(window: model, controller: self))
-        content.sceneBridgingOptions = [.title]
-        content.sizingOptions = []
-        window.contentView = content
+        let hosting = HostingView(rootView: WindowContent(window: model, controller: self))
+        hosting.sceneBridgingOptions = [.title]
+        hosting.sizingOptions = []
+        window.contentView = ContentView(hosting)
         window.delegate = self
         let name = Self.frameName(model.id)
         if let frame {
@@ -219,10 +219,10 @@ import SwiftUI
 
     /// The view that takes the keyboard at a point in the window.
     private func responder(at point: CGPoint?) -> NSView? {
-        guard let point, let content = window?.contentView else { return nil }
+        guard let point, let content = window?.contentView as? ContentView else { return nil }
         var view = content.hitTest(content.superview?.convert(point, from: nil) ?? point)
         while let candidate = view, !candidate.acceptsFirstResponder { view = candidate.superview }
-        return view === content ? nil : view
+        return view === content || view === content.hosting ? nil : view
     }
 
     /// The middle of the part of a frame in the window below the strip, which the window's top holds.
@@ -248,12 +248,38 @@ import SwiftUI
         if pendingFocus == split { focus(split) }
     }
 
-    /// The window's SwiftUI content, which takes every press itself. The toolbar's band reaches 14 points below the
-    /// strip, where a press would otherwise move the window rather than a split's handle or a divider. The strip's
-    /// empty row moves the window on its own.
-    private final class ContentView: NSHostingView<WindowContent> {
-        override var mouseDownCanMoveWindow: Bool { false }
+    /// The window's content, which holds its SwiftUI view and keeps the system from moving the window. The empty
+    /// toolbar's band reaches 14 points below the strip, over the splits' handles and the terminals' top rows, and the
+    /// window server moves the window from a press anywhere in it that no view claims. AppKit only counts a view that
+    /// takes the keyboard and overrides `mouseDown(with:)`, and SwiftUI leaves the band unclaimed when a view spans the
+    /// window's top. So this view claims the whole window and passes every press through, and only the strip's empty
+    /// row moves the window, on its own.
+    private final class ContentView: NSView {
+        let hosting: HostingView
 
+        init(_ hosting: HostingView) {
+            self.hosting = hosting
+            super.init(frame: .zero)
+            hosting.autoresizingMask = [.width, .height]
+            addSubview(hosting)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        /// Flipped like the SwiftUI view, so a point means the same in both.
+        override var isFlipped: Bool { true }
+        override var acceptsFirstResponder: Bool { true }
+        override var canBecomeKeyView: Bool { false }
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func mouseDown(with event: NSEvent) {}
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            let view = super.hitTest(point)
+            return view === self ? nil : view
+        }
+    }
+
+    /// The window's SwiftUI view, which takes every press itself.
+    private final class HostingView: NSHostingView<WindowContent> {
         /// Keeps the terminals' grids right under the strip, whatever the toolbar keeps. In a window the empty toolbar
         /// seats the window buttons in the strip's 52 points and keeps from 38 to 66 points by the version of macOS, so
         /// the inset can be negative, and in full screen there's no toolbar.
