@@ -7,14 +7,14 @@ import Thrush
 enum Tint: String, Codable, CaseIterable, Sendable {
     case blue, magenta, green, cyan, red, yellow
 
-    /// The project's tint for a folder: its nearest folder with a `.git`, hashed, so a project keeps its color across
-    /// tabs, windows and launches. The home folder and anything outside it have none.
+    /// The project's tint for a folder: its nearest folder with a `.git`, hashed over blue, magenta, green and cyan, so a
+    /// project keeps its color across tabs, windows and launches. The home folder and anything outside it have none.
     @MainActor static func project(of folder: URL?) -> Tint? {
         guard let folder else { return nil }
         let path = folder.standardizedFileURL.path(percentEncoded: false)
-        if let known = projects[path] { return known }
-        let tint = root(of: path).map { root in all[Int(fnv1a(root) % UInt64(all.count))] }
-        projects[path] = tint
+        if let tint = known[path] { return tint }
+        let tint = root(of: path).map { root in projects[Int(fnv1a(root) % UInt64(projects.count))] }
+        known[path] = tint
         return tint
     }
 
@@ -37,8 +37,9 @@ enum Tint: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    private static let all: [Tint] = [.blue, .magenta, .green, .cyan, .red, .yellow]
-    @MainActor private static var projects: [String: Tint?] = [:]
+    /// The hues a project takes. Red and yellow mean Failed and Bell in the strip, so only Tab Color gives them.
+    private static let projects: [Tint] = [.blue, .magenta, .green, .cyan]
+    @MainActor private static var known: [String: Tint?] = [:]
 
     private static func root(of path: String) -> String? {
         let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path(percentEncoded: false)

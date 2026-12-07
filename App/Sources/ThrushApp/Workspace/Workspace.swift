@@ -41,10 +41,14 @@ import WebKit
     }
     /// The command running in the split: when it started, and the title the split had as it ran.
     @ObservationIgnored var command: (start: ContinuousClock.Instant, title: String)?
+    /// The folder a terminal opened in, or nil for the home folder. It stands for the folder the terminal is in until
+    /// its shell reports one, so a new terminal is named for its folder from its first frame.
+    private let openedIn: URL?
 
-    init(id: UUID, content: Content) {
+    init(id: UUID, content: Content, in folder: URL? = nil) {
         self.id = id
         self.content = content
+        openedIn = folder
         if case .terminal = content { keepCommandTitle() }
     }
 
@@ -70,9 +74,7 @@ import WebKit
     var title: String {
         switch content {
         case .terminal(let client):
-            if !client.title.isEmpty { return client.title }
-            if let folder = client.workingDirectory?.lastPathComponent, !folder.isEmpty { return folder }
-            return "Terminal"
+            return Self.title(client.title, program: client.program, folder: folder)
         case .page(let page):
             // A page that didn't load keeps the title of the one before it, which isn't what it shows.
             if page.problem == nil, !page.web.title.isEmpty { return page.web.title }
@@ -80,9 +82,22 @@ import WebKit
         }
     }
 
+    /// A terminal's title: the one its program set, or the running program and its folder, or the folder alone at
+    /// the shell's prompt. The home folder is `~`, as the shell spells it.
+    static func title(_ title: String, program: String?, folder: URL?) -> String {
+        if !title.isEmpty { return title }
+        var name = "~"
+        if let folder = folder?.standardizedFileURL,
+           folder.pathComponents != URL.homeDirectory.standardizedFileURL.pathComponents {
+            name = folder.lastPathComponent
+        }
+        return program.map { "\($0) — \(name)" } ?? name
+    }
+
     /// The folder a terminal is in, so a tab opened from it starts there too.
     var folder: URL? {
-        guard case .terminal(let client) = content, let url = client.workingDirectory, url.isFileURL else { return nil }
+        guard case .terminal(let client) = content else { return nil }
+        guard let url = client.workingDirectory, url.isFileURL else { return openedIn }
         return URL(filePath: url.path(percentEncoded: false), directoryHint: .isDirectory)
     }
 
@@ -323,7 +338,8 @@ import WebKit
         if let shell = TerminalSettings.namedShell {
             url.queryItems = (url.queryItems ?? []) + [URLQueryItem(name: "shell", value: shell)]
         }
-        let split = Split(id: id, content: .terminal(TerminalClient(url: url.url!, id: id.uuidString, command: command)))
+        let client = TerminalClient(url: url.url!, id: id.uuidString, command: command)
+        let split = Split(id: id, content: .terminal(client), in: folder)
         Notifications.shared.listen(to: split)
         return split
     }
