@@ -80,6 +80,7 @@ Every motion is interruptible, keeps up with the pointer, and becomes a cross-fa
 - Themes: Thrush's light and dark, which follow the system, and a gallery of others with a live preview. Solarized, Gruvbox, Catppuccin, Rosé Pine, Tokyo Night, GitHub and One follow the system too, and Dracula and Nord are dark. Each ships with its license, and its colors are the originals. One rule deepens any ink that falls short over the glass as the theme loads, Thrush's own included, so no theme is a hand-edited copy.
 - Option as Meta, for either Option key or both.
 - History of 10,000 rows, the most a resize reflows within one frame in every engine the core runs in, with instant find. A larger limit waits until reflow is cheaper.
+- The shell new terminals start, your login shell unless Settings names another.
 - Shell integration for zsh, bash and fish, set up automatically:
   - New tabs and splits open in the current folder.
   - ⌘↑ and ⌘↓ jump between commands.
@@ -131,6 +132,7 @@ The app picks the server's port and secret the first time it runs and keeps them
 
 - report each terminal's running program, so a tab can show it and closing can name it
 - recreate a terminal under its ID after a restart, in its last folder
+- start a terminal in the shell the app names, and set up zsh, bash and fish to mark commands
 
 **What Thrush adds.** Each of these lands in the library with its own tests and benchmarks, and helps every app.
 
@@ -144,7 +146,7 @@ The app picks the server's port and secret the first time it runs and keeps them
 | Notifications | OSC 9, OSC 777 and the bell, reported on `TerminalSession` | Core and Connection |
 | Background tabs | A hidden `TerminalView` keeps its session attached and its terminal current, drawing nothing until it shows, as the browser's does, and the session says when output arrives | Demo and Connection |
 | Keys | Option as Meta for either Option key or both, as `optionAsMeta` on the Mac's `TerminalView`, and dragging files to type their paths. iPhone hardware keyboards and the browser view keep Option for typing until someone needs Meta there | Demo |
-| Server | `TerminalHost` in a `ThrushHost` product, with login shells, chosen folders, no idle expiry, the owner's secret and the running program | Connection |
+| Server | `TerminalHost` in a `ThrushHost` product, with login shells and folders the app chooses, shell integration, no idle expiry, the owner's secret and the running program | Connection |
 | Ended terminals | That a terminal's program ended, and how, reported on `TerminalSession` | Connection |
 
 Links need nothing new. `TerminalView` opens them through SwiftUI's `openURL`, so the app routes them to its web tabs.
