@@ -419,6 +419,10 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
                                 ("Select All", #selector(selectAll(_:)))] {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
+        if let items = metalView.menuItems?(), !items.isEmpty {
+            menu.addItem(.separator())
+            items.forEach(menu.addItem)
+        }
         return menu
     }
 

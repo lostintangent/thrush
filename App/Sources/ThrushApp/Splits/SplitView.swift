@@ -32,7 +32,7 @@ struct SplitView: View {
         switch split.content {
         case .terminal(let client):
             Terminal(client: client, window: window, controller: controller, isActive: isActive,
-                     isFocused: tab.focus == split.id, zoom: split.zoom)
+                     isFocused: tab.focus == split.id, zoom: split.zoom, menuItems: menuItems)
         case .page(let page):
             PageView(page: page)
         }
@@ -40,6 +40,35 @@ struct SplitView: View {
 }
 
 extension SplitView {
+    /// What a right-click in the split offers after its own items: splitting it right or down, and maximizing it or
+    /// restoring the tab, as the menu bar does for the focused split. Each acts on this split, wherever focus is.
+    private func menuItems() -> [NSMenuItem] {
+        let (window, tab, split) = (window, tab, split)
+        let workspace = Workspace.shared
+        var items: [NSMenuItem] = []
+        for (title, symbol, axis, flags) in [("Split Right", Symbol.splitRight, SplitTree.Axis.horizontal,
+                                              NSEvent.ModifierFlags.command),
+                                             ("Split Down", Symbol.splitDown, .vertical, [.command, .shift])] {
+            let item = StripControl.Item(title, symbol) {
+                tab.focus = split.id
+                workspace.split(window, on: axis)
+            }
+            (item.keyEquivalent, item.keyEquivalentModifierMask) = ("d", flags)
+            items.append(item)
+        }
+        if tab.splits.count > 1 {
+            let maximized = tab.isMaximized
+            let item = StripControl.Item(maximized ? "Restore Split" : "Maximize Split",
+                                         maximized ? Symbol.restore : Symbol.maximize) {
+                if !tab.isMaximized { tab.focus = split.id }
+                tab.isMaximized.toggle()
+            }
+            (item.keyEquivalent, item.keyEquivalentModifierMask) = ("\r", [.command, .shift])
+            items.append(item)
+        }
+        return items
+    }
+
     /// A split's terminal, drawn and typed as Settings say. It reads the settings itself, since a view holding them
     /// differs from its last one each time its parent runs, and every split would then run its body on each frame of a
     /// motion.
@@ -50,13 +79,14 @@ extension SplitView {
         let isActive: Bool
         let isFocused: Bool
         let zoom: Double
+        let menuItems: @MainActor () -> [NSMenuItem]
         private var settings = TerminalSettings()
         /// Whether the terminal draws as the focused split, which follows focus a transaction later.
         @State private var looksFocused: Bool?
 
         var body: some View {
             TerminalView(client, isActive: isActive, isFocused: looksFocused ?? isFocused, settings: settings,
-                         zoom: zoom) { [weak controller] in controller?.window }
+                         zoom: zoom, menuItems: menuItems) { [weak controller] in controller?.window }
                 // The glass cross-fades with the handle as focus moves, in a transaction of its own, since an animation
                 // in the one that moves or opens a split would glide its terminal across the tab too.
                 .onChange(of: isFocused, initial: true) { _, focused in

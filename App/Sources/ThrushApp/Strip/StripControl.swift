@@ -291,7 +291,7 @@ struct StripControl: NSViewRepresentable {
     }
 
     /// A menu item that runs a closure, with its action's symbol. A contextual menu shows no shortcuts.
-    private final class Item: NSMenuItem {
+    final class Item: NSMenuItem {
         private let handler: () -> Void
 
         init(_ title: String, _ symbol: String? = nil, _ handler: @escaping () -> Void) {

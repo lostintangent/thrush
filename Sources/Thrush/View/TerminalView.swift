@@ -21,6 +21,7 @@ import ThrushCore
     private var showsKeyRow = true
     #else
     private var optionAsMeta: OptionKeys = []
+    private var menuItems: (@MainActor () -> [NSMenuItem])?
     #endif
 
     /// Creates a terminal view for a client, using the system appearance unless a theme is supplied.
@@ -66,16 +67,21 @@ import ThrushCore
     }
     #else
     /// Creates a terminal view whose chosen Option keys are Meta, so Option-B reaches the program as Escape and B
-    /// rather than typing ∫.
+    /// rather than typing ∫, and whose menu offers the app's own items.
     ///
-    /// - Parameter optionAsMeta: The Option keys that are Meta. The default is neither, so Option types é and ∂ as
-    ///   it does in any Mac app. Dead keys on a Meta side are Meta too, and the other Option key keeps typing.
+    /// - Parameters:
+    ///   - optionAsMeta: The Option keys that are Meta. The default is neither, so Option types é and ∂ as it does in
+    ///     any Mac app. Dead keys on a Meta side are Meta too, and the other Option key keeps typing.
+    ///   - menuItems: Items for the terminal's menu, which it adds after a separator below Select All. The view asks
+    ///     each time the menu opens, so a title can follow the app's state.
     public init(_ client: TerminalClient, isActive: Bool = true, theme: TerminalTheme? = nil,
                 fontFamily: String? = nil, fontSize: CGFloat? = nil, blinksCursor: Bool = true,
-                confirmPaste: (@MainActor (String) async -> Bool)? = nil, optionAsMeta: OptionKeys) {
+                confirmPaste: (@MainActor (String) async -> Bool)? = nil, optionAsMeta: OptionKeys,
+                menuItems: (@MainActor () -> [NSMenuItem])? = nil) {
         self.init(client, isActive: isActive, theme: theme, fontFamily: fontFamily, fontSize: fontSize,
                   blinksCursor: blinksCursor, confirmPaste: confirmPaste)
         self.optionAsMeta = optionAsMeta
+        self.menuItems = menuItems
     }
 
     /// The Option keys on a Mac keyboard, left and right.
@@ -248,6 +254,7 @@ import ThrushCore
             metalView.showsKeyRow = next.showsKeyRow
             #else
             metalView.optionAsMeta = next.optionAsMeta
+            metalView.menuItems = next.menuItems
             #endif
             updateActivity()
         }

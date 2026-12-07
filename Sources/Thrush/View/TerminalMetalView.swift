@@ -179,6 +179,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     lazy var macInput = MacTerminalInput(metalView: self)
     /// The Option keys that are Meta, which ``TerminalView`` sets.
     package var optionAsMeta: TerminalView.OptionKeys = []
+    /// The app's items for the terminal's menu, which ``TerminalView`` sets.
+    package var menuItems: (@MainActor () -> [NSMenuItem])?
     #else
     var showsKeyRow: Bool {
         get { phoneInput.showsKeyRow }

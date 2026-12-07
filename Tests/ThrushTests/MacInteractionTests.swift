@@ -424,6 +424,27 @@ private struct MacInputFixture {
     #expect(writes.isEmpty)
 }
 
+/// The app's own items follow a separator below Select All, asked for each time the menu opens.
+@MainActor
+@Test func appKitMenuEndsWithTheAppsOwnItems() throws {
+    let host = try MacInputFixture()
+    host.view.display(Terminal(size: .init(columns: 20, rows: 4)))
+    var title = "Maximize Split"
+    host.view.menuItems = { [NSMenuItem(title: "Split Right", action: nil, keyEquivalent: ""),
+                             NSMenuItem(title: title, action: nil, keyEquivalent: "")] }
+    func menu() throws -> NSMenu {
+        let cell = host.view.cellRect(row: 0, column: 2)
+        let event = try #require(NSEvent.mouseEvent(with: .rightMouseDown,
+                                                   location: host.input.convert(CGPoint(x: cell.midX, y: cell.midY), to: nil),
+                                                   modifierFlags: [], timestamp: 0, windowNumber: host.window.windowNumber,
+                                                   context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        return try #require(host.input.menu(for: event))
+    }
+    #expect(try menu().items.map(\.title) == ["Copy", "Paste", "Select All", "", "Split Right", "Maximize Split"])
+    title = "Restore Split"
+    #expect(try menu().items.last?.title == "Restore Split")
+}
+
 /// A link's menu and tooltip name where it goes, and a file link only copies its path.
 @MainActor
 @Test func appKitLinksExplainThemselvesInMenusAndTooltips() throws {

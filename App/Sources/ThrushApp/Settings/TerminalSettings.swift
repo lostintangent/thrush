@@ -100,10 +100,11 @@ struct TerminalSettings: DynamicProperty {
 extension TerminalView {
     /// A terminal drawn and typed as Settings say, zoomed `zoom` points from the Settings size, over the window's
     /// material as the split that takes keys or one stepped back. A paste that would press Return asks first, in a
-    /// sheet on the window `window` finds, unless Settings say not to. Every terminal the app shows, in a split or the
-    /// quick terminal, is made here, so they all look and type alike.
+    /// sheet on the window `window` finds, unless Settings say not to. Its menu ends with `menuItems`. Every terminal
+    /// the app shows, in a split or the quick terminal, is made here, so they all look and type alike.
     init(_ client: TerminalClient, isActive: Bool = true, isFocused: Bool = true, settings: TerminalSettings,
-         zoom: Double = 0, window: @escaping @MainActor () -> NSWindow?) {
+         zoom: Double = 0, menuItems: (@MainActor () -> [NSMenuItem])? = nil,
+         window: @escaping @MainActor () -> NSWindow?) {
         let family = settings.family
         var confirmPaste: (@MainActor (String) async -> Bool)?
         if settings.asksBeforePasting {
@@ -114,7 +115,7 @@ extension TerminalView {
         }
         self.init(client, isActive: isActive, theme: settings.theme(focused: isFocused), fontFamily: family,
                   fontSize: settings.size(zoom: zoom), confirmPaste: confirmPaste,
-                  optionAsMeta: settings.optionAsMeta)
+                  optionAsMeta: settings.optionAsMeta, menuItems: menuItems)
     }
 }
 
