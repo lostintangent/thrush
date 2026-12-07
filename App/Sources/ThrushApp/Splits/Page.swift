@@ -467,40 +467,7 @@ struct PageView: View {
                 strip = $0
             }
             .overlay {
-                if let problem = page.problem {
-                    ZStack {
-                        EmptyCanvas()
-                        switch problem {
-                        case .waiting:
-                            VStack(spacing: 12) {
-                                ProgressView().controlSize(.small)
-                                Text("Waiting for \(page.site)")
-                                    .foregroundStyle(.secondary)
-                            }
-                        case .failed(let reason):
-                            // Nothing here is colored, since a page that didn't load isn't an alarm.
-                            VStack(spacing: 0) {
-                                Image(systemName: "exclamationmark.triangle")
-                                    .font(.system(size: 28))
-                                    .foregroundStyle(.secondary)
-                                Text("Can\u{2019}t open \(page.address.host(percentEncoded: false) ?? page.address.absoluteString)")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .padding(.top, 10)
-                                Text(reason)
-                                    .foregroundStyle(.secondary)
-                                    .frame(maxWidth: 360)
-                                    .padding(.top, 4)
-                                Button("Try Again") { page.load(page.address) }
-                                    .buttonStyle(.glass)
-                                    .padding(.top, 14)
-                            }
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 16)
-                        }
-                    }
-                    .font(.system(size: 13))
-                    .transition(.opacity)
-                }
+                if let problem = page.problem { notice(for: problem) }
             }
             .animation(.easeOut(duration: 0.15), value: page.problem)
             .task(id: page.problem == .waiting ? page.address : nil) {
@@ -511,6 +478,15 @@ struct PageView: View {
                     tries += 1
                 }
             }
+    }
+
+    /// The spinner while the page's local server isn't up yet, or the failure's reason with Try Again. Either way it's
+    /// the one notice, so a failure after a wait changes what it says without fading the canvas.
+    private func notice(for problem: Page.Problem) -> Notice {
+        guard case .failed(let reason) = problem else { return Notice(title: "Waiting for \(page.site)") }
+        let host = page.address.host(percentEncoded: false) ?? page.address.absoluteString
+        return Notice(symbol: "exclamationmark.triangle", title: "Can\u{2019}t open \(host)", reason: reason,
+                      action: ("Try Again", { page.load(page.address) }))
     }
 
     /// The web view in a view that holds the find bar below the strip and paints the strip's row in the page's

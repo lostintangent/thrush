@@ -308,6 +308,52 @@ struct EmptyCanvas: View {
     }
 }
 
+/// What a split shows on an empty canvas while it can't show its terminal or page: the system's spinner while it
+/// waits, or a symbol once it has failed, then its title, the reason and what a person can do. Nothing in it is
+/// colored, since a split that waits or fails isn't an alarm.
+struct Notice: View {
+    /// The symbol a failure shows, or nil for the spinner while the split waits.
+    var symbol: String?
+    let title: String
+    var reason: String?
+    var action: (title: String, perform: () -> Void)?
+
+    var body: some View {
+        ZStack {
+            EmptyCanvas()
+            VStack(spacing: 0) {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: 28))
+                        .foregroundStyle(.secondary)
+                    Text(title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .padding(.top, 10)
+                } else {
+                    ProgressView().controlSize(.small)
+                    Text(title)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 12)
+                }
+                if let reason {
+                    Text(reason)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: 360)
+                        .padding(.top, 4)
+                }
+                if let action {
+                    Button(action.title, action: action.perform)
+                        .buttonStyle(.glass)
+                        .padding(.top, 14)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16)
+        }
+        .font(.system(size: 13))
+    }
+}
+
 /// A split's handle, a pill at the top of its canvas inside the grid's padding, which a drag moves the split by. On the
 /// focused split it takes the tab's tint.
 private struct SplitHandle: View {
