@@ -418,7 +418,7 @@ package struct RowBuilder {
         let columns = min(max(1, cell.width), available)
         let width = metrics.x(column + columns) - x
         let height = Float(metrics.rowHeightPixels)
-        let style = row.style(of: cell)
+        let style = row.style(of: cell, at: column)
         let link = links.engaged.contains { $0.contains(column) } ? links.engagedMark
             : style.link != 0 || links.found.contains { $0.contains(column) } ? links.restingMark : .none
         var ink = Paint.token(style.foreground, default: Paint.foreground)

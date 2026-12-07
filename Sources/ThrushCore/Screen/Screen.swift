@@ -477,7 +477,7 @@ extension Terminal {
                     next += 1
                 } else {
                     let scalar = Unicode.Scalar(glyph.scalar)!
-                    let mayJoin = glyph.glyph & StoredCell.mayJoin != 0
+                    let mayJoin = glyphs[next] & StoredCell.mayJoin != 0
                     if joinsPrevious, column > 0, !mayJoin, scalar != "\u{fe0f}" {
                         // A combining mark joins the character before the cursor and leaves its width.
                         revision &+= 1

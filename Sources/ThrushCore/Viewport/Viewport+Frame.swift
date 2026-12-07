@@ -193,9 +193,9 @@ extension Viewport {
             let end = row.trimmedLength
             var x = 0
             while x < end {
-                let link = row.style(of: row.stored(at: x)).link
+                let link = row.style(of: row.stored(at: x), at: x).link
                 var next = x + 1
-                while next < end, row.style(of: row.stored(at: next)).link == link { next += 1 }
+                while next < end, row.style(of: row.stored(at: next), at: next).link == link { next += 1 }
                 if link != 0, number == nil || number == link {
                     runs.append(LinkRun(number: link, row: y, columns: x..<next))
                 }

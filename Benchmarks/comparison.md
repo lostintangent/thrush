@@ -21,7 +21,7 @@ The runner needs Node and Bun, and uses the first Node on the PATH. It installs 
 - **Size.** Gzipped, a page that shows a terminal loads 0.7% less for Thrush than for xterm.js with its style sheet and the fit, Unicode 11, WebGL, search and web links addons Thrush replaces, 165,395 bytes against 166,507. `thrush/core`'s module, which a server runs, is 86,560 bytes gzipped against 125,497 for ghostty-web's. [Size](#size)
 - **Lines.** ThrushCore is 6,207 lines of code, against 8,215 in xterm.js's core and 63,978 in libghostty-vt. Thrush's core and browser view are 8,600 lines against 19,792 for xterm.js with its addons, and all of Thrush, from the core to the server, is 17,003. [Lines](#lines)
 - **Screen checks.** Thrush and xterm under Bun matched the Node reference in all 18 conditions, and libghostty-vt in 16. Under both runtimes, the WebAssembly core ended on native ThrushCore's replay, byte for byte, in all 18. [Screens](#screens)
-- **Allocations.** Thrush recorded 21 to 7,786 allocations per workload and libghostty-vt recorded 0 to 1,154. [Allocations](#allocations)
+- **Allocations.** Thrush recorded 21 to 8,249 allocations per workload and libghostty-vt recorded 0 to 1,154. [Allocations](#allocations)
 
 ## Identical work
 
@@ -241,17 +241,17 @@ Allocation counts for one pass. The terminal starts each pass with empty screens
 
 | Workload | Thrush 80 × 24 | Thrush 240 × 60 | libghostty-vt 80 × 24 | libghostty-vt 240 × 60 |
 | --- | ---: | ---: | ---: | ---: |
-| shell | 3,673 | 3,935 | 134 | 140 |
-| vim | 5,915 | 7,786 | 1,154 | 1,154 |
-| codex | 3,318 | 3,318 | 475 | 477 |
-| ascii | 1,035 | 1,071 | 2 | 9 |
-| sgr | 3,088 | 3,196 | 6 | 15 |
-| wide | 1,035 | 1,071 | 2 | 9 |
+| shell | 3,668 | 3,930 | 134 | 140 |
+| vim | 6,429 | 8,249 | 1,154 | 1,154 |
+| codex | 4,124 | 4,123 | 475 | 477 |
+| ascii | 1,030 | 1,066 | 2 | 9 |
+| sgr | 3,221 | 3,334 | 6 | 15 |
+| wide | 1,030 | 1,066 | 2 | 9 |
 | cursor | 24 | 24 | 0 | 0 |
-| scroll | 1,035 | 1,071 | 2 | 9 |
+| scroll | 1,030 | 1,066 | 2 | 9 |
 | region | 21 | 21 | 0 | 0 |
 
-A row allocates its cells once, on its first write. A line feed, an erase or a region scroll clears a row in place, so once the screen and 1,000 rows of history fill, steady output stops allocating. Dense ASCII, wide text and scrolling settle at 1,035 allocations at 80 × 24, one for each row the screen and history hold plus a few for the terminal itself. Cursor addressing and the scroll region stay on the screen and allocate 24 and 21 times. A row's style list allocates when the row's first non-default style arrives and doubles as it fills. A row that changes style about every other cell grows it straight to the row's width, so per-cell SGR adds 2,053 allocations while its 1 MiB fills the first 1,024 rows. Vim and Codex add style lists the same way. A row's cluster table allocates on the row's first combining mark and stays when the row clears. The shell recording puts an accent on 18,634 lines and allocates 3,673 times. [Where Thrush loses time](#where-thrush-loses-time)
+A row allocates its cells once, on its first write. A line feed, an erase or a region scroll clears a row in place, so once the screen and 1,000 rows of history fill, steady output stops allocating. Dense ASCII, wide text and scrolling settle at 1,030 allocations at 80 × 24, one for each row the screen and history hold plus a few for the terminal itself. Cursor addressing and the scroll region stay on the screen and allocate 24 and 21 times. A row's style list allocates room for one style when the row's first non-default style arrives. It grows to eight on the next style, then doubles as it fills. A row that changes style about every other cell grows it straight to the row's width, so per-cell SGR adds 2,191 allocations while its 1 MiB fills the first 1,024 rows. Vim and Codex add style lists the same way, and starting each list small costs them about 500 and 800 allocations a pass. A row's cluster table allocates on the row's first combining mark and stays when the row clears. The shell recording puts an accent on 18,634 lines and allocates 3,668 times. [Where Thrush loses time](#where-thrush-loses-time)
 
 ## Where Thrush loses time
 

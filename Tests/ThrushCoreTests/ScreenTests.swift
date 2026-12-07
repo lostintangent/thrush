@@ -245,6 +245,33 @@ func historyKeepsItsTerminalsLimit(limit: Int) {
     #expect((0..<4).map { earlier.rows[0][$0].style } == [99, 9, 10, 11].map(style))
 }
 
+@Test func aRowWithMoreStylesThanItsCellsNameKeepsEveryStyleThroughResizeAndReplay() {
+    // A cell names one of 510 styles in its row, so a row of 600 colors keeps the last ones in its overflow. Half
+    // blocks between the letters print the way an image does.
+    var terminal = Terminal(size: .init(columns: 600, rows: 3))
+    let colors = (0..<600).map { Terminal.Color.rgb(UInt8($0 % 256), UInt8($0 / 256), 7) }
+    let cells = (0..<600).map { "\u{1b}[38;2;\($0 % 256);\($0 / 256);7m\($0 % 2 == 0 ? "x" : "▀")" }
+    _ = terminal.write((cells.joined() + "\u{1b}[m\r\n").utf8)
+    func written(_ terminal: Terminal) -> [Terminal.Color] {
+        let snapshot = terminal.snapshot()
+        return (snapshot.history + snapshot.rows).flatMap { row in
+            (0..<row.columns).compactMap { row[$0].text.isEmpty ? nil : row[$0].style.foreground }
+        }
+    }
+    #expect(written(terminal) == colors)
+    // Narrowing wraps the line into two rows, and widening joins them again.
+    terminal.resize(to: .init(columns: 300, rows: 3))
+    #expect(written(terminal) == colors)
+    terminal.resize(to: .init(columns: 600, rows: 3))
+    #expect(written(terminal) == colors)
+    var replayed = Terminal(size: terminal.size)
+    _ = replayed.write(terminal.replay())
+    #expect(written(replayed) == colors)
+    // An inserted blank moves every cell, and the overflowed styles move with theirs.
+    _ = replayed.write("\u{1b}[1;1H\u{1b}[@".utf8)
+    #expect(written(replayed) == Array(colors.dropLast()))
+}
+
 @Test func reflowCarriesEachCellsStyleIntoItsNewRow() {
     var terminal = Terminal(size: .init(columns: 4, rows: 3))
     // The cursor moves below the line, so the line reflows rather than waiting for a repaint.
