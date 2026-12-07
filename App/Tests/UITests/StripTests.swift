@@ -11,7 +11,7 @@ final class StripTests: AppTestCase {
         defer { app.terminate() }
         let window = app.windows.firstMatch
         let first = run("echo one")
-        let newTab = window.menuButtons["New Tab"]
+        let newTab = window.buttons["New Tab"]
         XCTAssertTrue(newTab.waitForExistence(timeout: 10), app.debugDescription)
 
         // A ring holds still while a program's progress is a percentage, and turns once it can't say, unless the Mac
@@ -128,8 +128,9 @@ final class StripTests: AppTestCase {
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Esc should close the location field.")
 
-        // New Tab's menu lists the folder the field opened under the system's Recents header.
-        newTab.rightClick()
+        // New Tab's menu, here from a Control-click, lists the folder the field opened under the system's Recents
+        // header.
+        XCUIElement.perform(withKeyModifiers: .control) { newTab.click() }
         XCTAssertNotNil(shown("Recents"), app.debugDescription)
         save("menu-recents", of: XCUIScreen.main)
         app.typeKey(.escape, modifierFlags: [])

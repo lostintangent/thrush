@@ -26,7 +26,7 @@ final class LocationTests: AppTestCase {
         XCTAssertTrue(folderTabs.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
         open("localhost:8999")
         XCTAssertTrue(window.staticTexts["Waiting for localhost:8999"].waitForExistence(timeout: 20), app.debugDescription)
-        let newTab = window.menuButtons["New Tab"]
+        let newTab = window.buttons["New Tab"]
         newTab.rightClick()
         XCTAssertNotNil(shown("localhost:8999"), "New Tab's menu should list a page opened last. \(app.debugDescription)")
         XCTAssertNotNil(shown(folder), "New Tab's menu should list a folder opened last.")

@@ -110,6 +110,8 @@ import SwiftUI
     @ObservationIgnored private var clock: FrameClock!
     /// Called whenever the tabs' places change, for what follows them, such as tooltips.
     @ObservationIgnored var onLayout: (() -> Void)?
+    /// Shows New Tab's menu, as holding it does.
+    @ObservationIgnored var showNewTabMenu: (() -> Void)?
 
     /// A gap for a tab in hand, before the tab at `index` among the ones the strip shows, and where it's going.
     struct Gap {

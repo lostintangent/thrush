@@ -16,8 +16,9 @@ struct Strip: View {
             TabsCapsule(motion: motion)
             TabsLayer(motion: motion)
             LiftedTab(motion: motion)
-            StripControl(window: window, motion: motion)
             NewTabButton(window: window, motion: motion)
+            // Over New Tab, to take the secondary clicks it lets through.
+            StripControl(window: window, motion: motion)
             TrailingEnd(window: window, motion: motion, controller: controller)
         }
         .coordinateSpace(.named(Strip.space))
@@ -384,48 +385,29 @@ private struct ProgressRing: View {
 }
 
 /// New Tab, a glass circle that follows the capsule's trailing edge. A click opens a terminal, and holding it or a
-/// secondary click shows what else a tab can be, as a toolbar button with a menu does.
+/// secondary click shows what else a tab can be, as a toolbar button with a menu does. It's no control and takes no
+/// focus, because any control in the strip has the window rebuild its key view loop on every frame of a resize. Its
+/// gestures and actions do what a button's would, and the strip's control shows its menu.
 private struct NewTabButton: View {
     let window: Window
     let motion: StripMotion
 
     var body: some View {
-        Menu {
-            items
-        } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 14, weight: .medium))
-                .frame(width: StripMotion.newTabSize, height: StripMotion.newTabSize)
-                .contentShape(Circle())
-        } primaryAction: {
-            Workspace.shared.newTab(in: window)
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .foregroundStyle(.primary.opacity(0.85))
-        .surface(Circle(), interactive: true)
-        .focusable(false)
-        .accessibilityLabel("New Tab")
-        .help("New Tab. Hold for more")
-        .contextMenu { items }
-        .offset(x: motion.newTabX, y: StripMotion.capsuleY)
-    }
-
-    @ViewBuilder private var items: some View {
-        let workspace = Workspace.shared
-        Button("New Terminal Tab", systemImage: Symbol.newTab) { workspace.newTab(in: window) }
-        Button("Open Location", systemImage: Symbol.openLocation) { window.isLocating = true }
-        ForEach([("Favorites", workspace.favorites), ("Recents", workspace.lastOpened)].filter { !$0.1.isEmpty },
-                id: \.0) { title, locations in
-            Section(title) {
-                ForEach(locations, id: \.url) { location in
-                    Button(location.text, systemImage: Symbol.of(location)) {
-                        workspace.open(location, in: window)
-                    }
-                }
-            }
-        }
+        Image(systemName: "plus")
+            .font(.system(size: 14, weight: .medium))
+            .frame(width: StripMotion.newTabSize, height: StripMotion.newTabSize)
+            .contentShape(Circle())
+            .foregroundStyle(.primary.opacity(0.85))
+            .surface(Circle(), interactive: true)
+            .gesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in motion.showNewTabMenu?() }
+                .exclusively(before: TapGesture().onEnded { Workspace.shared.newTab(in: window) }))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("New Tab")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { Workspace.shared.newTab(in: window) }
+            .accessibilityAction(.showMenu) { motion.showNewTabMenu?() }
+            .help("New Tab. Hold for more")
+            .offset(x: motion.newTabX, y: StripMotion.capsuleY)
     }
 }
 

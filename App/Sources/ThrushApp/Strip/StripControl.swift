@@ -2,8 +2,9 @@ import AppKit
 import SwiftUI
 
 /// The AppKit view over the strip that takes the pointer: hover, a press on a tab or its close button, dragging a tab,
-/// its menu and tooltip, scrolling the tabs, and dragging or zooming the window from the empty row. New Tab and the
-/// trailing end take their own clicks.
+/// its menu and tooltip, scrolling the tabs, and dragging or zooming the window from the empty row. New Tab takes its
+/// own clicks and holds, and this view shows its menu for them and for a secondary click on it. The trailing end takes
+/// its own clicks.
 struct StripControl: NSViewRepresentable {
     let window: Window
     let motion: StripMotion
@@ -24,6 +25,7 @@ struct StripControl: NSViewRepresentable {
             self.motion = motion
             super.init(frame: .zero)
             motion.onLayout = { [weak self] in self?.updateToolTips() }
+            motion.showNewTabMenu = { [weak self] in self?.showNewTabMenu() }
         }
 
         required init?(coder: NSCoder) { nil }
@@ -47,9 +49,13 @@ struct StripControl: NSViewRepresentable {
 
         override func hitTest(_ point: NSPoint) -> NSView? {
             let local = convert(point, from: superview)
-            guard bounds.contains(local), !motion.newTabFrame.contains(local),
-                  !motion.trailingFrame.contains(local) else { return nil }
-            return self
+            guard bounds.contains(local), !motion.trailingFrame.contains(local) else { return nil }
+            guard motion.newTabFrame.contains(local) else { return self }
+            // New Tab, under this view, takes its own clicks, and this view only a secondary one, to show its menu.
+            guard let event = NSApp.currentEvent else { return nil }
+            let secondary = event.type == .rightMouseDown
+                || event.type == .leftMouseDown && event.modifierFlags.contains(.control)
+            return secondary ? self : nil
         }
 
         private func location(_ event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
@@ -122,8 +128,34 @@ struct StripControl: NSViewRepresentable {
         // MARK: Menu and tooltips
 
         override func menu(for event: NSEvent) -> NSMenu? {
-            guard let slot = motion.slot(at: location(event)) else { return nil }
+            let point = location(event)
+            if motion.newTabFrame.contains(point) { return newTabMenu() }
+            guard let slot = motion.slot(at: point) else { return nil }
             return menu(for: slot.tab)
+        }
+
+        /// Shows New Tab's menu below it, as a toolbar button's menu opens.
+        private func showNewTabMenu() {
+            let frame = motion.newTabFrame
+            newTabMenu().popUp(positioning: nil, at: CGPoint(x: frame.minX, y: frame.maxY + 4), in: self)
+        }
+
+        /// What else a new tab can be: a location to open, or a favorite or recent one.
+        private func newTabMenu() -> NSMenu {
+            let workspace = Workspace.shared
+            let model = model
+            let menu = NSMenu()
+            menu.addItem(Item("New Terminal Tab", Symbol.newTab) { workspace.newTab(in: model) })
+            menu.addItem(Item("Open Location", Symbol.openLocation) { model.isLocating = true })
+            for (title, locations) in [("Favorites", workspace.favorites), ("Recents", workspace.lastOpened)]
+            where !locations.isEmpty {
+                menu.addItem(.separator())
+                menu.addItem(.sectionHeader(title: title))
+                for location in locations {
+                    menu.addItem(Item(location.text, Symbol.of(location)) { workspace.open(location, in: model) })
+                }
+            }
+            return menu
         }
 
         private func menu(for tab: Tab) -> NSMenu {

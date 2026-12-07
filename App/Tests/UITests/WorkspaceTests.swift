@@ -40,17 +40,17 @@ final class WorkspaceTests: AppTestCase {
                         thenHoldForDuration: 0.1)
             XCTAssertEqual(window.frame, before, "A drag in a split shouldn't move the window.")
         }
-        let strip = point(x: (window.menuButtons["New Tab"].frame.maxX + before.maxX) / 2, y: before.minY + 26)
+        let strip = point(x: (window.buttons["New Tab"].frame.maxX + before.maxX) / 2, y: before.minY + 26)
         strip.click(forDuration: 0.2, thenDragTo: strip.withOffset(CGVector(dx: 60, dy: 40)), withVelocity: .slow,
                     thenHoldForDuration: 0.1)
         XCTAssertTrue(wait { self.near(window.frame, before.offsetBy(dx: 60, dy: 40)) },
                       "A drag on the strip should move the window. \(window.frame) from \(before)")
         let moved = window.frame
-        point(x: (window.menuButtons["New Tab"].frame.maxX + moved.maxX) / 2, y: moved.minY + 26).doubleClick()
+        point(x: (window.buttons["New Tab"].frame.maxX + moved.maxX) / 2, y: moved.minY + 26).doubleClick()
         XCTAssertTrue(wait { window.frame.width > moved.width }, "A double-click on the strip should zoom the window.")
         save("zoomed")
         let zoomed = window.frame
-        point(x: (window.menuButtons["New Tab"].frame.maxX + zoomed.maxX) / 2, y: zoomed.minY + 26).doubleClick()
+        point(x: (window.buttons["New Tab"].frame.maxX + zoomed.maxX) / 2, y: zoomed.minY + 26).doubleClick()
         XCTAssertTrue(wait { self.near(window.frame, moved) }, "A second double-click should put the window back.")
 
         // ⌥⌘← moves the keyboard to the split on the left, whose handle shows a moment in the tab's tint.
@@ -168,7 +168,7 @@ final class WorkspaceTests: AppTestCase {
         XCTAssertEqual(frame(of: tab).minY, 52, accuracy: 1, "The menu bar shouldn't move the grid.")
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).hover()
         Thread.sleep(forTimeInterval: 1.5)
-        let newTab = app.windows.firstMatch.menuButtons["New Tab"]
+        let newTab = app.windows.firstMatch.buttons["New Tab"]
         XCTAssertTrue(newTab.isHittable, "New Tab should take clicks in full screen. \(app.debugDescription)")
         newTab.click()
         run("echo full", notIn: [first, second, third, tab])
