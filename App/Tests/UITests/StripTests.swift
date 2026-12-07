@@ -130,7 +130,7 @@ final class StripTests: AppTestCase {
         // New Tab's menu lists the folder the field opened under the system's Recents header.
         newTab.rightClick()
         XCTAssertNotNil(shown("Recents"), app.debugDescription)
-        save("menu-recents", screen: true)
+        save("menu-recents", of: XCUIScreen.main)
         app.typeKey(.escape, modifierFlags: [])
     }
 
