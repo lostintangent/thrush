@@ -63,8 +63,9 @@ private final class Connection: @unchecked Sendable {
 /// Runs a Mac app's own shells and serves each one over [the terminal protocol](https://github.com/lostintangent/thrush/blob/main/docs/protocol.md)
 /// to a `TerminalSession`, so a shell outlives the app's windows and the app itself.
 ///
-/// Each shell is the user's login shell, in their home folder unless a client names another, with this process's
-/// environment. The host listens only on 127.0.0.1 and turns away any socket whose URL doesn't carry its secret, so
+/// Each shell is the user's login shell, in their home folder unless a client names another. It starts with what a
+/// login gives every app, whoever started the host, and the login shell builds the rest. zsh, bash and fish report
+/// their working folder to the session before each prompt. The host listens only on 127.0.0.1 and turns away any socket whose URL doesn't carry its secret, so
 /// other users and web pages can't reach the shells. A detached shell lives until it ends.
 ///
 /// ```swift
@@ -125,17 +126,14 @@ public final class TerminalHost: @unchecked Sendable {
         let files = FileManager.default
         var shell = getpwuid(getuid()).map { String(cString: $0.pointee.pw_shell) } ?? ""
         if !shell.hasPrefix("/") || !files.isExecutableFile(atPath: shell) { shell = "/bin/zsh" }
-        var environment = ProcessInfo.processInfo.environment
-        environment["SHELL"] = shell
-        environment["TERM"] = "xterm-256color"
-        environment["COLORTERM"] = "truecolor"
-        if environment["LANG"] == nil { environment["LANG"] = Self.language }
+        let environment = Self.loginEnvironment(shell: shell)
+        let home = environment["HOME"].map { URL(filePath: $0, directoryHint: .isDirectory) }
         try self.init(port: port, secret: secret, limit: limit, historyLimit: historyLimit, shell: shell, login: true,
-                      directory: files.homeDirectoryForCurrentUser, environment: environment)
+                      directory: home ?? files.homeDirectoryForCurrentUser, environment: environment)
     }
 
-    /// Creates a host that starts `shell` in `directory` with exactly `environment`. A nil `secret` lets any local
-    /// socket attach.
+    /// Creates a host that starts `shell` in `directory` with `environment`, and what makes zsh and bash report their
+    /// folder. A nil `secret` lets any local socket attach.
     package init(port: UInt16, secret: String?, limit: Int, historyLimit: Int = 1_000, shell: String, login: Bool,
                  directory: URL, environment: [String: String]) throws {
         precondition(limit > 0, "A terminal host keeps at least one shell.")
@@ -193,16 +191,6 @@ public final class TerminalHost: @unchecked Sendable {
         done.wait()
         cleanup.wait()
         if let failure = failure ?? queue.sync(execute: { self.failure }) { throw failure }
-    }
-
-    /// The user's language and region as a UTF-8 locale, as Terminal sets it, when the system has that locale.
-    private static var language: String {
-        let locale = Locale.current
-        if let language = locale.language.languageCode?.identifier, let region = locale.region?.identifier,
-           FileManager.default.fileExists(atPath: "/usr/share/locale/\(language)_\(region).UTF-8") {
-            return "\(language)_\(region).UTF-8"
-        }
-        return "en_US.UTF-8"
     }
 
     private func stop() {
@@ -313,7 +301,8 @@ public final class TerminalHost: @unchecked Sendable {
         case .spawn(let id, let size):
             do {
                 let pty = try PseudoTerminal(shell: shell, name: name, directory: folder(request?.directory),
-                                             environment: environment, size: size, queue: queue, cleanup: cleanup)
+                                             environment: Self.reportingFolder(environment, shell: shell),
+                                             size: size, queue: queue, cleanup: cleanup)
                 let shell = Shell(pty, size: size, historyLimit: historyLimit)
                 shells[id] = shell
                 pty.onOutput = { [weak self, weak shell] bytes in

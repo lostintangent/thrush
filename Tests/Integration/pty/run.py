@@ -245,6 +245,14 @@ def main():
                 if upgrades(address, None) or upgrades(address, "wrong") or not upgrades(address, secret):
                     raise RuntimeError("The server didn't open only a socket that carried its secret")
                 print("The server opened only a socket that carried its secret", flush=True)
+            # zsh and bash report their folder through what the server adds to their startup.
+            for shell in ("/bin/zsh", "/bin/bash"):
+                log = root / f"{Path(shell).name}.log"
+                with server(binary.with_name("ThrushServer"), root / Path(shell).name, shell, log) as address:
+                    folder = (root / f"{Path(shell).name} folder").resolve()
+                    (folder / "a b%é#?").mkdir(parents=True)
+                    subprocess.run([binary, "--pty", f"{address}/", token, "folder", folder], check=True, timeout=60)
+            print("zsh and bash reported each folder they were in", flush=True)
         except BaseException:
             if log.exists():
                 print(log.read_text()[-4000:], file=sys.stderr)

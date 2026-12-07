@@ -66,7 +66,7 @@ private struct PTYResult: Encodable {
 extension Integration {
     /// Runs one numbered log through a real shell and writes the wire capture beside the producer's report.
     static func runPTY(at endpoint: URL, token: String, scenario: String, directory: URL) async throws {
-        let scenarios = ["paced", "live", "suspended", "resize", "full", "no-id", "directory", "exit"]
+        let scenarios = ["paced", "live", "suspended", "resize", "full", "no-id", "directory", "exit", "folder"]
         guard UUID(uuidString: token) != nil, scenarios.contains(scenario)
         else { throw Failure("Run scripts/test-integration.sh pty") }
         if scenario == "resize" { return try await runResize(at: endpoint, token: token, directory: directory) }
@@ -74,6 +74,7 @@ extension Integration {
         if scenario == "no-id" { return try await runWithNoID(at: endpoint, token: token, directory: directory) }
         if scenario == "directory" { return try await runInDirectory(at: endpoint, directory: directory) }
         if scenario == "exit" { return try await runExit(at: endpoint) }
+        if scenario == "folder" { return try await runFolder(at: endpoint, directory: directory) }
         let capture = WireCapture(), id = UUID().uuidString
         let size = Terminal.Size(columns: 80, rows: 24)
         let socket = terminalSocket(at: endpoint, id: id)
@@ -169,6 +170,24 @@ extension Integration {
             }
             await session.close()
         }
+    }
+
+    /// The shell reports the folder it starts in and each one it moves to, as a session's working directory, even
+    /// when the folder's name has to be percent-encoded.
+    private static func runFolder(at endpoint: URL, directory: URL) async throws {
+        var url = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
+        url.queryItems = (url.queryItems ?? []) + [URLQueryItem(name: "directory", value: directory.path)]
+        let session = await TerminalSession(url: url.url!, id: UUID().uuidString)
+        guard await session.actor.show() else { throw Failure("The session did not open its shell") }
+        try await expectEqual(session.actor.nextEvent(), .ready(resumed: false), "The first event")
+        let next = directory.appending(path: "a b%é#?")
+        for folder in [directory, next] {
+            if folder == next { try await session.actor.send(.text("cd '\(next.path)'\r")) }
+            while await session.workingDirectory?.path != folder.path {
+                try await expectEqual(session.actor.nextEvent(), .output, "An event before the shell reported \(folder.path)")
+            }
+        }
+        await session.close()
     }
 
     /// A shell that exits says the status it exited with, and one a signal ends says the signal.

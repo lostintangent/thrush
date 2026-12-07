@@ -62,7 +62,7 @@ For your own colors, edit a copy of `TerminalTheme.dark` or `.light` and pass it
 
 ### Show the session's status
 
-SwiftUI observes `session.title`, `session.workingDirectory`, `session.progress`, `session.status` and `session.exit` directly. The working directory is the `file` URL a shell reports, which fish does on its own, and the progress is how far a long task such as a build says it has come, or `nil`. The status is `.connected`, `.disconnected`, `.full` or `.closed`. A session is `.full` while the server has every shell it allows open. It keeps trying and connects once one lets go. A shell that ended by itself sets `exit` to `.status(0)` for a clean exit, another `.status` for a failure, or `.signal` with the signal that ended it, and it stays `nil` when the app closes the session. A closed session keeps its last screen and history readable, and passing a new `TerminalSession` to the same view starts over. [Session lifecycle](docs/design/lifecycle.md)
+SwiftUI observes `session.title`, `session.workingDirectory`, `session.progress`, `session.status` and `session.exit` directly. The working directory is the `file` URL a shell reports, which fish does on its own and zsh and bash do under [`TerminalHost`](#keep-shells-in-a-mac-app), and the progress is how far a long task such as a build says it has come, or `nil`. The status is `.connected`, `.disconnected`, `.full` or `.closed`. A session is `.full` while the server has every shell it allows open. It keeps trying and connects once one lets go. A shell that ended by itself sets `exit` to `.status(0)` for a clean exit, another `.status` for a failure, or `.signal` with the signal that ended it, and it stays `nil` when the app closes the session. A closed session keeps its last screen and history readable, and passing a new `TerminalSession` to the same view starts over. [Session lifecycle](docs/design/lifecycle.md)
 
 ```swift
 TerminalView(session)
@@ -225,7 +225,9 @@ A page's Content Security Policy needs `'wasm-unsafe-eval'` in `script-src`, and
 
 A Mac app can run its own shells with `TerminalHost`, so they outlive its windows and the app itself. Link the `ThrushHost` product to the target that runs them. The host serves the shells to the app's `TerminalSession`s over [the terminal protocol](docs/protocol.md) on 127.0.0.1.
 
-- Each shell is the user's login shell with the host process's environment. It starts in their home folder, or in the folder a session's URL names as `directory`.
+- Each shell is the user's login shell. It starts in their home folder, or in the folder a session's URL names as `directory`.
+- A shell starts with what a login gives every app, such as `HOME`, `TMPDIR`, `LANG` and `SSH_AUTH_SOCK`, and its login builds the rest, so it's the same whoever started the host.
+- zsh, bash and fish report the folder they're in as the session's `workingDirectory`. bash reports it through `PROMPT_COMMAND`, so a bash whose own startup files replace `PROMPT_COMMAND` rather than add to it doesn't.
 - The host opens only a socket whose URL carries its `secret`, so other users and web pages can't reach the shells.
 - A shell lives until it ends. A client that comes back resumes it, and one that falls behind catches up with a replay.
 - Each shell keeps 1,000 rows of history, or up to 10,000 with the `historyLimit` you pass, and its sessions keep as many.
