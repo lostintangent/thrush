@@ -84,7 +84,7 @@ TerminalView(client)
 
 ### Connect over WebSocket
 
-The client opens a WebSocket at `url` each time it attaches, and your server speaks the [Thrush terminal protocol](docs/protocol.md). Give each shell a stable ID, such as a UUID the app saves, so a reconnect or a relaunch comes back to the same shell. Pass your own `urlSession:` for the server's cookies, headers, proxy or certificate trust. The client keeps as many rows of history as the server says it keeps, or 1,000 when it doesn't say. [The sample's window](examples/swiftui/Sources/Sample/ShellWindow.swift)
+The client opens a WebSocket at `url` each time it attaches, and your server speaks the [Thrush terminal protocol](docs/protocol.md). Give each shell a stable ID, such as a UUID the app saves, so a reconnect or a relaunch comes back to the same shell. Pass your own `urlSession:` for the server's cookies, headers, proxy or certificate trust. The client keeps as many rows of history as the server says it keeps, or 1,000 when it doesn't say. Pass `command:` to run a command in the shell the client starts. The client types it at the shell's first prompt, followed by Return, so it lands in the shell's history and the shell stays when it ends, and it never types it into a shell it resumes. `TerminalClient(command:pty:)` types it the same way. [The sample's window](examples/swiftui/Sources/Sample/ShellWindow.swift)
 
 ### Bring your own PTY
 

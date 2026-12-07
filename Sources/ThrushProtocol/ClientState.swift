@@ -54,6 +54,8 @@ package struct ClientState: Sendable {
         /// The app ends the shell. `canReattach` says whether the shell outlives its socket, so ending it while no
         /// socket is open takes a new one to send exit on.
         case close(canReattach: Bool)
+        /// The terminal marked its first prompt, or the wait for one ended.
+        case prompt(attachment: Int)
     }
 
     package enum Action: Equatable, Sendable {
@@ -88,6 +90,11 @@ package struct ClientState: Sendable {
         case report
         /// Hands back `retry(attachment:)` after `milliseconds`.
         case wait(milliseconds: Int, attachment: Int)
+        /// Hands back `prompt(attachment:)` once the terminal has a prompt mark, at once if it has one already, or
+        /// after `milliseconds` for a shell that marks none.
+        case awaitPrompt(milliseconds: Int, attachment: Int)
+        /// Types the client's command and Return.
+        case typeCommand
         /// The client's status changed. `full` says the server turned the last socket away because it has every
         /// shell it allows open, which holds while the client tries again.
         case status(Status, full: Bool = false)
@@ -109,11 +116,14 @@ package struct ClientState: Sendable {
     private var hasSeenReady = false
     private var held = (count: 0, bytes: 0)
     private var retryDelay = 250
+    /// Whether the client has a command to type at the first prompt of the shell it starts. It types it once, and
+    /// never into a shell it resumes without having started or one that replaces it.
+    private var command: Bool
 
     /// Whether the client holds a socket, open or opening.
     private var socket: Bool { status == .connecting || status == .resuming || status == .connected || status == .closing }
 
-    package init() {}
+    package init(command: Bool = false) { self.command = command }
 
     package mutating func handle(_ event: Event, _ perform: (Action) -> Void) {
         switch event {
@@ -131,6 +141,8 @@ package struct ClientState: Sendable {
             case .connecting:
                 // A fresh ready after the client has seen one means the server replaced a shell that ended.
                 let replaced = hasSeenReady && !resumed
+                // A shell resumed at the first ready was already running, so the client didn't start it.
+                if replaced || (resumed && !hasSeenReady) { command = false }
                 hasSeenReady = true
                 retryDelay = 250
                 if resumed {
@@ -201,6 +213,10 @@ package struct ClientState: Sendable {
         case .fit(let size):
             requested = size.clamped
             if status == .connected && !catchingUp { resizeIfNeeded(perform) }
+        case .prompt(let a):
+            guard a == attachment, status == .connected, command else { return }
+            command = false
+            perform(.typeCommand)
         case .close(let canReattach):
             switch status {
             case .closing, .closed: return
@@ -231,6 +247,8 @@ package struct ClientState: Sendable {
         if held.count > 0 { perform(.release) }
         held = (0, 0)
         enter(.connected, perform)
+        // The command waits for the line editor's prompt, since the shell echoes what arrives before it as a stray line.
+        if command { perform(.awaitPrompt(milliseconds: 2_000, attachment: attachment)) }
     }
 
     private mutating func resizeIfNeeded(_ perform: (Action) -> Void) {

@@ -249,4 +249,39 @@ struct ClientStateTests {
         _ = twice(.ready(attachment: 1, resumed: true))
         #expect(twice(.ready(attachment: 1, resumed: true)) == [.disconnect, .status(.idle)])
     }
+
+    @Test func typesItsCommandOnceAtTheFirstPromptOfTheShellItStarts() {
+        var client = Client(state: ClientState(command: true))
+        _ = client(.show(reclaim: false))
+        #expect(client(.ready(attachment: 1, resumed: false))
+            == [.reset(size(80, 24)), .report, .status(.connected), .awaitPrompt(milliseconds: 2_000, attachment: 1)])
+        // A drop before the prompt comes back to the same shell, which waits for its command still.
+        _ = client(.dropped(attachment: 1, code: 1006))
+        #expect(client(.prompt(attachment: 1)) == [])
+        _ = client(.retry(attachment: 2))
+        _ = client(.ready(attachment: 3, resumed: true))
+        #expect(client(.binary(attachment: 3)) == [.write(replayAt: size(80, 24)), .report, .status(.connected),
+                                                   .awaitPrompt(milliseconds: 2_000, attachment: 3)])
+        #expect(client(.prompt(attachment: 3)) == [.typeCommand])
+        #expect(client(.prompt(attachment: 3)) == [])
+        _ = client(.hide)
+        _ = client(.show(reclaim: false))
+        _ = client(.ready(attachment: 5, resumed: true))
+        #expect(client(.binary(attachment: 5)) == [.write(replayAt: size(80, 24)), .report, .status(.connected)])
+    }
+
+    @Test func neverTypesItsCommandIntoAShellItDidntStart() {
+        var resumed = Client(state: ClientState(command: true))
+        _ = resumed(.show(reclaim: false))
+        _ = resumed(.ready(attachment: 1, resumed: true))
+        #expect(resumed(.binary(attachment: 1)) == [.write(replayAt: size(80, 24)), .report, .status(.connected)])
+
+        var replaced = Client(state: ClientState(command: true))
+        _ = replaced(.show(reclaim: false))
+        _ = replaced(.ready(attachment: 1, resumed: false))
+        _ = replaced(.dropped(attachment: 1, code: 1006))
+        _ = replaced(.retry(attachment: 2))
+        #expect(replaced(.ready(attachment: 3, resumed: false)) == [.startNewShell(size(80, 24)), .report, .status(.connected)])
+        #expect(replaced(.prompt(attachment: 3)) == [])
+    }
 }

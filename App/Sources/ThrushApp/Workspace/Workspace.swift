@@ -246,13 +246,13 @@ import WebKit
 
     // MARK: Splits
 
-    /// A new terminal, started in `folder` when there is one.
-    func terminal(id: UUID = UUID(), in folder: URL? = nil) -> Split {
+    /// A new terminal, started in `folder` when there is one, that types `command` at its shell's first prompt.
+    func terminal(id: UUID = UUID(), in folder: URL? = nil, command: String? = nil) -> Split {
         var url = URLComponents(url: server, resolvingAgainstBaseURL: false)!
         if let folder {
             url.queryItems = (url.queryItems ?? []) + [URLQueryItem(name: "directory", value: folder.path(percentEncoded: false))]
         }
-        return Split(id: id, content: .terminal(TerminalClient(url: url.url!, id: id.uuidString)))
+        return Split(id: id, content: .terminal(TerminalClient(url: url.url!, id: id.uuidString, command: command)))
     }
 
     func page(id: UUID = UUID(), _ url: URL) -> Split {

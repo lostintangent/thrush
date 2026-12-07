@@ -79,16 +79,20 @@ import UIKit
     /// ID gets a shell that ends when its socket closes, as when the view goes or the network drops. Configure
     /// `urlSession` for the server's cookies, headers, proxy and certificate trust.
     ///
+    /// A `command` is typed at the first prompt of the shell this client starts, followed by Return, so it's in
+    /// the shell's history and the shell stays once the command ends. It's never typed into a shell the client
+    /// resumes without having started it, or one that replaces it.
+    ///
     /// The URL needs a host and an http, https, ws or wss scheme, since no other URL can connect, and any other URL
     /// traps. Check a URL a person enters before passing it.
-    public convenience init(url: URL, id: String? = nil, urlSession: URLSession = .shared) {
+    public convenience init(url: URL, id: String? = nil, command: String? = nil, urlSession: URLSession = .shared) {
         precondition(Self.socketURL(url, id: id, size: Terminal.Size(columns: 80, rows: 24)) != nil,
                      "A terminal socket's URL needs a host and an http, https, ws or wss scheme, not \(url)")
         self.init { observer in
             let connection = WebSocketConnection(hasID: id != nil) { size in
                 urlSession.webSocketTask(with: TerminalClient.socketURL(url, id: id, size: size)!)
             }
-            return ClientActor(connection: connection, observer: observer)
+            return ClientActor(connection: connection, command: command, observer: observer)
         }
     }
 
@@ -114,8 +118,9 @@ import UIKit
     }
 
     /// Opens a socket the app's code supplies on each attachment, for tests that script the server.
-    convenience init(makeSocket: @escaping @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask) {
-        self.init { ClientActor(connection: WebSocketConnection(makeSocket: makeSocket), observer: $0) }
+    convenience init(command: String? = nil,
+                     makeSocket: @escaping @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask) {
+        self.init { ClientActor(connection: WebSocketConnection(makeSocket: makeSocket), command: command, observer: $0) }
     }
 
     /// Creates a client on a PTY the app opens, such as a local pseudoterminal or an SSH channel.
@@ -124,13 +129,15 @@ import UIKit
     /// keeps reading while the view is hidden. EOF, a PTY failure, or an explicit
     /// close closes the client. Create a new client to open another PTY.
     ///
-    /// The terminal keeps up to `historyLimit` rows of history, from 0 to 10,000, and any other limit traps.
-    public convenience init(historyLimit: Int = 1_000,
+    /// The terminal keeps up to `historyLimit` rows of history, from 0 to 10,000, and any other limit traps. A
+    /// `command` is typed at the program's first prompt, followed by Return, as a person would type it.
+    public convenience init(historyLimit: Int = 1_000, command: String? = nil,
                             pty: @escaping @Sendable (Terminal.Size) async throws -> any PTY) {
         precondition(Terminal.historyLimits.contains(historyLimit),
                      "History keeps from 0 to 10,000 rows, not \(historyLimit)")
         self.init {
-            ClientActor(connection: PTYConnection(open: pty), historyLimit: historyLimit, observer: $0)
+            ClientActor(connection: PTYConnection(open: pty), historyLimit: historyLimit, command: command,
+                        observer: $0)
         }
     }
 

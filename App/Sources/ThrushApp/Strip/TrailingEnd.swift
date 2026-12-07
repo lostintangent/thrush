@@ -98,8 +98,9 @@ private struct PageControls: View {
     }
 }
 
-/// The field ⌘L opens, which takes an address or a folder. A page loads an address in place, and a terminal opens
-/// what's typed in a tab beside it, or with ⌥Return in a split.
+/// The field ⌘L opens, which takes an address, a folder or a command. A page loads an address in place, and a
+/// terminal opens what's typed in a tab beside it, or with ⌥Return in a split. A command runs in a new terminal in
+/// the focused one's folder.
 private struct LocationField: View {
     let window: Window
     let motion: StripMotion
@@ -144,7 +145,7 @@ private struct LocationField: View {
 
         func makeNSView(context: Context) -> Editor {
             let field = Editor(string: text)
-            field.placeholderString = "Address or folder"
+            field.placeholderString = "Address, folder or command"
             field.font = .systemFont(ofSize: 13)
             field.isBordered = false
             field.drawsBackground = false
@@ -197,14 +198,12 @@ private struct LocationField: View {
 
     private func open(_ text: String, inSplit: Bool) {
         let workspace = Workspace.shared
-        let entry = text.trimmingCharacters(in: .whitespaces)
-        if let folder = Workspace.folder(from: entry) {
-            let split = workspace.terminal(in: folder)
-            if inSplit { workspace.openSplit(split, in: window) } else {
-                window.insert(Tab(split))
-                workspace.save()
-            }
-        } else if let url = Workspace.address(from: entry) {
+        let terminal: Split
+        switch Workspace.entry(text) {
+        case nil: return close()
+        case .folder(let folder): terminal = workspace.terminal(in: folder)
+        case .command(let command): terminal = workspace.terminal(in: window.selectedTab.focused.folder, command: command)
+        case .address(let url):
             if inSplit {
                 workspace.openSplit(workspace.page(url), in: window)
             } else if case .page(let page) = window.selectedTab.focused.content {
@@ -213,6 +212,11 @@ private struct LocationField: View {
             } else {
                 workspace.openPage(url, in: window)
             }
+            return close()
+        }
+        if inSplit { workspace.openSplit(terminal, in: window) } else {
+            window.insert(Tab(terminal))
+            workspace.save()
         }
         close()
     }

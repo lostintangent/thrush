@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 
 /// Takes Thrush for Mac's strip through a progress ring, New Tab's click, hold and secondary click, a tab that closes
-/// as its terminal's program ends, and the location field over other tabs.
+/// as its terminal's program ends, and the location field over other tabs, opening a folder and running commands.
 @MainActor final class StripTests: XCTestCase {
     private var app: XCUIApplication!
     private var step = 0
@@ -88,6 +88,34 @@ import XCTest
         let lines = { (self.terminal(fourth)?.value as? String ?? "").split(separator: "\n") }
         XCTAssertTrue(wait { lines().contains { $0.trimmingCharacters(in: .whitespaces).hasSuffix("/tmp") } },
                       "The field should open its folder in a new tab.")
+        // A command runs once at the first prompt of a new terminal in the focused split's folder, and ⌥Return runs
+        // one in a split.
+        step += 1
+        let ran = "ran-\(step)"
+        app.typeKey("l", modifierFlags: .command)
+        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+        app.typeText("echo \(ran)-$((6*7)); pwd\n")
+        XCTAssertTrue(wait(timeout: 20) { self.terminal(ran) != nil },
+                      "The field should run a command in a new tab. \(app.debugDescription)")
+        let ranText = { self.terminal(ran)?.value as? String ?? "" }
+        let ranInTmp = {
+            ranText().split(separator: "\n").contains { $0.trimmingCharacters(in: .whitespaces).hasSuffix("/tmp") }
+        }
+        XCTAssertTrue(wait { ranText().contains("\(ran)-42") && ranInTmp() },
+                      "The command should run in the focused split's folder. \(ranText())")
+        XCTAssertEqual(ranText().components(separatedBy: "\(ran)-$((6*7))").count, 2, "The command should run once.")
+        XCTAssertFalse(ranText().contains(fourth), "The command should run in a terminal of its own.")
+        save("command")
+        step += 1
+        let split = "split-\(step)"
+        app.typeKey("l", modifierFlags: .command)
+        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+        app.typeText("echo \(split)-$((6*7))")
+        app.typeKey(.return, modifierFlags: .option)
+        XCTAssertTrue(wait(timeout: 20) { (self.terminal(split)?.value as? String ?? "").contains("\(split)-42") },
+                      "⌥Return should run a command in a new split. \(app.debugDescription)")
+        XCTAssertNotNil(terminal(ran), "The split should open beside the terminal it split.")
+        save("command-split")
         // An address typed right after ⌘T and ⌘L stays in the field, though the new tab's terminal was about to take
         // the keyboard.
         app.typeKey("t", modifierFlags: .command)

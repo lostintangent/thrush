@@ -66,6 +66,8 @@ func handle(client: UnsafeMutablePointer<ClientState>, event: Int, x: Int, y: In
         case .report: perform(13)
         case .wait(let milliseconds, let attachment): perform(14, milliseconds, attachment)
         case .status(let status, let full): perform(15, status.rawValue, full ? 1 : 0)
+        // The browser's client has no command to type yet.
+        case .awaitPrompt, .typeCommand: break
         }
     }
 }

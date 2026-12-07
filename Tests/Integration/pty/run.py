@@ -300,8 +300,19 @@ def main():
                     (folder / "a b%é#?").mkdir(parents=True)
                     subprocess.run([binary, "--pty", f"{address}/", token, "folder", folder], check=True, timeout=60)
                     subprocess.run([binary, "--pty", f"{address}/", token, "program", root], check=True, timeout=60)
+                    # A client's command waits out a shell that marks no prompt, then one that marks it from zsh's hook
+                    # before the line editor draws it, or in bash's prompt.
+                    subprocess.run([binary, "--pty", f"{address}/", token, "command", root], check=True, timeout=60)
+                    name, text = {
+                        "zsh": (".zshrc", "__mark() { printf '\\e]133;A\\a' }\nprecmd_functions+=(__mark)\n"),
+                        "bash": (".bashrc", "PS1='\\[\\e]133;A\\a\\]\\$ '\n"),
+                    }[Path(shell).name]
+                    with (root / Path(shell).name / "home" / name).open("a") as rc:
+                        rc.write(text)
+                    subprocess.run([binary, "--pty", f"{address}/", token, "command", root], check=True, timeout=60)
             print("zsh and bash reported each folder they were in", flush=True)
             print("zsh and bash reported their running program or script, which kept a detached shell", flush=True)
+            print("zsh and bash ran a client's command once at their first prompt, marked or not", flush=True)
         except BaseException:
             if log.exists():
                 print(log.read_text()[-4000:], file=sys.stderr)

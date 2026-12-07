@@ -52,7 +52,7 @@ package actor ClientActor {
     }
 
     let connection: any Connection
-    private var state = ClientState()
+    private var state: ClientState
     package var status: Status { state.status }
     package internal(set) var terminal: Terminal
     // A native action may still be queued for the screen displayed before a replacement.
@@ -94,6 +94,11 @@ package actor ClientActor {
     private var lastWrite: Task<Void, Error>?
     private let sleepForRetry: @Sendable (Duration) async throws -> Void
     private var retry: Task<Void, Never>?
+    /// What the client types at the first prompt of the shell it starts.
+    private let command: String?
+    /// The attachment whose shell the client waits on to draw its first prompt, and the end of the wait for a shell
+    /// that marks none.
+    private var promptWait: (attachment: Int, timer: Task<Void, Never>)?
 
     /// Events go only to a view that shows the client. Showing or hiding it starts a new lifetime, which ends the
     /// reads begun in an earlier one.
@@ -111,16 +116,21 @@ package actor ClientActor {
     private var metadataRevision: UInt64 = 0
 
     init(connection: any Connection, size: Terminal.Size? = nil, palette: Terminal.Palette = .default,
-         historyLimit: Int = 1_000,
+         historyLimit: Int = 1_000, command: String? = nil,
          sleepForRetry: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
          observer: TerminalClient.MetadataObserver? = nil) {
         self.connection = connection
         self.sleepForRetry = sleepForRetry
         self.observer = observer
+        self.command = command
+        state = ClientState(command: command != nil)
         terminal = Terminal(size: size ?? .init(columns: 80, rows: 24), palette: palette, historyLimit: historyLimit)
     }
 
-    deinit { retry?.cancel() }
+    deinit {
+        retry?.cancel()
+        promptWait?.timer.cancel()
+    }
 
     /// Shows the client. Returns true when its status changes, as when it starts opening.
     /// Only a user action can reclaim a displaced shell. A closed client stays closed.
@@ -300,6 +310,7 @@ package actor ClientActor {
             // The reply reports this moment's focus, so it's queued before a later focus report can overtake it.
             if !reply.isEmpty { start(connection.write(.reply(reply), in: self)) }
             emit(replay == nil ? .output : .replay)
+            checkForPrompt()
         case .resizeTerminal(let size):
             terminal.resize(to: size)
             emit(.output)
@@ -315,6 +326,16 @@ package actor ClientActor {
                 do { try await sleepForRetry(.milliseconds(milliseconds)) } catch { return }
                 await self?.handle(.retry(attachment: attachment))
             }
+        case .awaitPrompt(let milliseconds, let attachment):
+            promptWait?.timer.cancel()
+            let timer = Task { [weak self, sleepForRetry] in
+                do { try await sleepForRetry(.milliseconds(milliseconds)) } catch { return }
+                await self?.endPromptWait(attachment: attachment)
+            }
+            promptWait = (attachment, timer)
+            checkForPrompt()
+        case .typeCommand:
+            if let command { write(.input(terminal.encode(.text(command)) + terminal.encode(.key(.enter)))) }
         case .status(let next, let full):
             if next != .waiting {
                 retry?.cancel()
@@ -331,6 +352,21 @@ package actor ClientActor {
             }
             publishStatus(TerminalClient.Status(next, full: full))
         }
+    }
+
+    /// Tells the state once the shell has drawn a prompt after its mark, while it waits for one. A prompt the line
+    /// editor draws takes what's typed into its line, where a mark a hook prints may come before the line editor
+    /// does, while the terminal would still echo typing above the prompt.
+    private func checkForPrompt() {
+        guard let attachment = promptWait?.attachment, terminal.promptMarked, terminal.cursorColumn > 0 else { return }
+        endPromptWait(attachment: attachment)
+    }
+
+    private func endPromptWait(attachment: Int) {
+        guard let wait = promptWait, wait.attachment == attachment else { return }
+        wait.timer.cancel()
+        promptWait = nil
+        handle(.prompt(attachment: attachment))
     }
 
     private func write(_ write: Write) {
