@@ -20,8 +20,6 @@ import SwiftUI
     private(set) static var lastInput: TimeInterval = 0
     /// Puts back what a drag under way holds, which Esc does instead of reaching the terminal.
     var cancelDrag: (() -> Void)?
-    /// Where views float over the splits, such as the location field's list, which take their own clicks.
-    fileprivate var overlays: [UUID: CGRect] = [:]
     private var markers: [UUID: Weak] = [:]
     private var monitor: Any?
     private var pendingFocus: UUID?
@@ -54,7 +52,7 @@ import SwiftUI
         // The window opens with the keyboard on its way to the selected tab's focus, whichever terminal mounts first.
         pendingFocus = model.selectedTab.focus
         firstResponder = window.observe(\.firstResponder) { [weak self] _, _ in
-            MainActor.assumeIsolated { self?.followKeyboard() }
+            MainActor.assumeIsolated { self?.followKeyboard(onClick: NSApp.currentEvent?.type == .leftMouseDown) }
         }
         let hosting = HostingView(rootView: WindowContent(window: model, controller: self))
         hosting.sceneBridgingOptions = [.title]
@@ -73,21 +71,13 @@ import SwiftUI
         monitor = NSEvent.addLocalMonitorForEvents(matching: input) { [weak self] event in
             let handled = MainActor.assumeIsolated {
                 Self.lastInput = event.timestamp
-                guard let self, event.window === self.window else { return false }
-                switch event.type {
-                case .keyDown:
-                    // 53 is Esc.
-                    if event.keyCode == 53, let cancelDrag = self.cancelDrag {
-                        cancelDrag()
-                        return true
-                    }
-                    return self.holds(event) || Self.increasesFontSize(event)
-                case .leftMouseDown:
-                    self.click(at: event.locationInWindow)
-                default:
-                    break
+                guard let self, event.window === self.window, event.type == .keyDown else { return false }
+                // 53 is Esc.
+                if event.keyCode == 53, let cancelDrag = self.cancelDrag {
+                    cancelDrag()
+                    return true
                 }
-                return false
+                return self.holds(event) || Self.increasesFontSize(event)
             }
             return handled ? nil : event
         }
@@ -257,12 +247,16 @@ import SwiftUI
         for key in keys { NSApp.sendEvent(key) }
     }
 
-    /// Focuses the split that took the keyboard, unless the keyboard is on its way to another or in the palette, which
-    /// floats over the splits.
-    private func followKeyboard() {
-        guard pendingFocus == nil, !palette.isOpen, let view = window?.firstResponder as? NSView,
-              let split = split(holding: view)
+    /// Focuses the split that took the keyboard, unless the keyboard is in the palette, which floats over the splits.
+    /// While the keyboard is on its way to another split, only a click takes it elsewhere, since AppKit hands it on by
+    /// itself as views come and go.
+    func followKeyboard(onClick: Bool) {
+        guard !palette.isOpen, let view = window?.firstResponder as? NSView, let split = split(holding: view)
         else { return }
+        if let pending = pendingFocus, pending != split {
+            guard onClick else { return }
+            cancelFocus()
+        }
         let tab = model.selectedTab
         if tab.focus != split { tab.focus = split }
     }
@@ -294,17 +288,6 @@ import SwiftUI
         guard let content = window?.contentView else { return nil }
         let top = min(frame.maxY, content.frame.maxY - StripMotion.height)
         return top > frame.minY ? CGPoint(x: frame.midX, y: (frame.minY + top) / 2) : nil
-    }
-
-    /// Focuses the selected tab's split under a click, which takes the keyboard itself. A zoomed split covers the
-    /// rest, so a click there stays with it, and the palette covers the window, so a click anywhere is its own.
-    private func click(at point: CGPoint) {
-        let tab = model.selectedTab
-        guard !tab.isZoomed, !palette.isShown, let content = window?.contentView else { return }
-        let local = content.convert(point, from: nil)
-        let point = CGPoint(x: local.x, y: content.isFlipped ? local.y : content.bounds.height - local.y)
-        guard !overlays.values.contains(where: { $0.contains(point) }) else { return }
-        if let split = SplitsView.split(at: point, in: tab.tree, bounds: content.bounds) { tab.focus = split }
     }
 
     fileprivate func mark(_ split: UUID, with view: NSView) {
@@ -409,21 +392,3 @@ import SwiftUI
     }
 }
 
-extension View {
-    /// Marks a view that floats over the splits, such as the location field's list, so a click on it stays with it
-    /// rather than focusing the split beneath.
-    func overlaysSplits(in controller: WindowController) -> some View {
-        modifier(Overlay(controller: controller))
-    }
-}
-
-private struct Overlay: ViewModifier {
-    let controller: WindowController
-    @State private var id = UUID()
-
-    func body(content: Content) -> some View {
-        content
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { controller.overlays[id] = $0 }
-            .onDisappear { controller.overlays[id] = nil }
-    }
-}

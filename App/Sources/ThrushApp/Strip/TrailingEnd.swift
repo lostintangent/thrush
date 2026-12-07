@@ -237,7 +237,6 @@ private struct LocationField: View {
                     Workspace.shared.toggleFavorite(row)
                     refresh()
                 }
-                .overlaysSplits(in: controller)
                 .offset(y: StripMotion.capsuleHeight + 6)
                 .transition(.opacity)
             }

@@ -137,6 +137,10 @@ package struct SplitsView: View {
                             SplitHandle(tab: tab, split: split, isHeld: isHeld)
                                 .allowsHitTesting(!tab.isZoomed)
                                 .gesture(moving(split.id, in: bounds))
+                                // A press focuses the split, before it moves.
+                                .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in
+                                    if tab.focus != split.id { tab.focus = split.id }
+                                })
                                 .position(x: frame.midX, y: frame.minY + SplitHandle.height / 2)
                                 // A zoomed split has nowhere to move, and one in hand is the chip.
                                 .opacity(tab.isZoomed || isHeld ? 0 : 1)
@@ -375,22 +379,6 @@ package struct SplitsView: View {
         } completion: {
             if drag?.isReturning == true { drag = nil }
         }
-    }
-
-    /// The split a click at a point in a tab's bounds gives the keyboard to. A click in the strip is the strip's, and
-    /// one on a divider's handle or where dividers meet moves them, so none of these focuses a split.
-    static func split(at point: CGPoint, in tree: SplitTree, bounds: CGRect) -> UUID? {
-        guard point.y >= StripMotion.height else { return nil }
-        let frames = tree.frames(in: bounds, spacing: spacing)
-        let onHandle = frames.dividers.contains { divider, frame in
-            let reach = (DividerHandle.reach - spacing) / 2
-            return frame.insetBy(dx: divider.axis == .horizontal ? -reach : 0,
-                                 dy: divider.axis == .horizontal ? 0 : -reach).contains(point)
-        }
-        let onCorner = frames.corners.values.contains {
-            abs(point.x - $0.x) <= CornerHandle.size / 2 && abs(point.y - $0.y) <= CornerHandle.size / 2
-        }
-        return onHandle || onCorner ? nil : frames.splits.first { $0.value.contains(point) }?.key
     }
 
     /// The terminal whose canvas ends where a column's divider starts and runs up under the strip.

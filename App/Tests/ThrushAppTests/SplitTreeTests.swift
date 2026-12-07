@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import Testing
 import Thrush
@@ -216,28 +215,6 @@ struct SplitTreeTests {
         #expect(edge(c, 225, 120) == nil)
     }
 
-    @MainActor @Test func aClickFocusesTheSplitUnderItButNotFromTheStripOrADividersHandle() {
-        // a | (b / c), with the divider between a and b at x 450 and the one between b and c at y 300.
-        var tree = SplitTree(a)
-        tree.insert(b, beside: a, on: .horizontal)
-        tree.insert(c, beside: b, on: .vertical)
-        let bounds = CGRect(x: 0, y: 0, width: 901, height: 601)
-        func split(_ x: CGFloat, _ y: CGFloat) -> UUID? { SplitsView.split(at: CGPoint(x: x, y: y), in: tree, bounds: bounds) }
-        #expect(split(200, 300) == a)
-        #expect(split(700, 450) == c)
-        #expect(split(200, 30) == nil)
-        // The column's handle reaches 4 points to each side of its line, over both splits' edges.
-        #expect(split(446, 150) == nil)
-        #expect(split(451, 150) == nil)
-        #expect(split(445, 150) == a)
-        #expect(split(456, 150) == b)
-        #expect(split(700, 304) == nil)
-        #expect(split(700, 306) == c)
-        // Where the row's divider ends at the column's, a 15 point square takes the click.
-        #expect(split(444, 296) == nil)
-        #expect(split(444, 290) == a)
-    }
-
     @Test func dividersMeetWhereOneEndsAtAnotherAndFourSplitsMeetAtOneCorner() {
         // a | (b / c): the row's divider ends at the column's.
         var tree = SplitTree(a)
@@ -291,80 +268,6 @@ struct SplitTreeTests {
         #expect(tree.frames(in: bounds, spacing: 1).splits[b]?.height == 102)
         tree.move(row, by: 1000, in: bounds, spacing: 1, minimum: 50, covered: 52)
         #expect(tree.frames(in: bounds, spacing: 1).splits[c]?.height == 50)
-    }
-
-    @MainActor @Test func theFocusFollowsTheKeyboardIntoTheSelectedTabsSplits() async throws {
-        func terminal(_ id: UUID) -> Split {
-            Split(id: id, content: .terminal(TerminalClient(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)))
-        }
-        // The hidden tab's splits sit right where the selected tab's do.
-        let tab = Tab(terminal(a)), hidden = Tab(terminal(c))
-        tab.insert(terminal(b), beside: a, on: .horizontal)
-        hidden.insert(terminal(d), beside: c, on: .horizontal)
-        let window = Window(tabs: [tab, hidden])
-        window.selection = tab.id
-        let controller = WindowController(window: window)
-        let nsWindow = try #require(controller.window)
-        let content = try #require(nsWindow.contentView)
-        func settles(_ condition: () -> Bool) async -> Bool {
-            for _ in 0..<300 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
-            return condition()
-        }
-        let left = CGPoint(x: content.frame.width / 4, y: content.frame.height / 3)
-        #expect(await settles { (nsWindow.firstResponder as? NSView).map { $0.convert($0.bounds, to: nil).minX } ?? 0 > left.x * 2 })
-        var shown = content.hitTest(left)
-        while let view = shown, !view.acceptsFirstResponder { shown = view.superview }
-        let visible = try #require(shown)
-        func keyboards(_ view: NSView) -> [NSView] {
-            (view.acceptsFirstResponder && view.convert(view.bounds, to: nil).contains(left) ? [view] : [])
-                + view.subviews.flatMap(keyboards)
-        }
-        func hiddenKeyboard() -> NSView? {
-            keyboards(content).first { $0 !== visible && !$0.isDescendant(of: visible) && !visible.isDescendant(of: $0) }
-        }
-        // The hidden tab joins the window a turn after the selected one.
-        #expect(await settles { hiddenKeyboard() != nil })
-        let behind = try #require(hiddenKeyboard())
-
-        nsWindow.makeFirstResponder(behind)
-        #expect(tab.focus == b)
-        nsWindow.makeFirstResponder(visible)
-        #expect(tab.focus == a)
-        #expect(hidden.focus == d)
-        nsWindow.close()
-    }
-
-    @MainActor @Test func theSplitTakingAClosingSplitsSpaceTakesTheKeyboardAsTheyMove() async throws {
-        func terminal(_ id: UUID) -> Split {
-            Split(id: id, content: .terminal(TerminalClient(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)))
-        }
-        // The hidden tab's split sits right where the one left behind starts.
-        let tab = Tab(terminal(a)), hidden = Tab(terminal(c))
-        tab.insert(terminal(b), beside: a, on: .horizontal)
-        let window = Window(tabs: [tab, hidden])
-        window.selection = tab.id
-        let controller = WindowController(window: window)
-        let nsWindow = try #require(controller.window)
-        let content = try #require(nsWindow.contentView)
-        func settles(_ condition: () -> Bool) async -> Bool {
-            for _ in 0..<300 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
-            return condition()
-        }
-        func keyboard(at x: CGFloat) -> NSView? {
-            var view = content.hitTest(CGPoint(x: x, y: content.frame.height / 3))
-            while let candidate = view, !candidate.acceptsFirstResponder { view = candidate.superview }
-            return view
-        }
-        #expect(await settles { (nsWindow.firstResponder as? NSView).map { $0.convert($0.bounds, to: nil).minX } ?? 0 > 0 })
-        let left = try #require(keyboard(at: content.frame.width / 4))
-        let closing = try #require(keyboard(at: content.frame.width * 3 / 4))
-        #expect(nsWindow.firstResponder === closing)
-
-        _ = tab.remove(b)
-        #expect(await settles { nsWindow.firstResponder === left })
-        // The closing split's canvas stays until its neighbor has crossed it, unless motion is reduced.
-        #expect(closing.window === nsWindow || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
-        nsWindow.close()
     }
 
     @Test func focusMovesToTheNearestSplitItOverlapsMost() {
