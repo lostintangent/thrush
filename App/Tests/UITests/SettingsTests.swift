@@ -4,9 +4,7 @@ import XCTest
 /// Takes Thrush for Mac's Settings window through Option as Meta and the font size with a terminal open, which follows
 /// each change as it's made, and steps one split's font size from the keyboard. Then it quits and opens the app again
 /// to find them all kept. It also names the shell new terminals start.
-@MainActor final class SettingsTests: XCTestCase {
-    private var app: XCUIApplication!
-    private var step = 0
+final class SettingsTests: AppTestCase {
 
     func testOpenTerminalsFollowSettings() throws {
         try launch()
@@ -75,7 +73,7 @@ import XCTest
         shellPicker.menuItems["Other…"].click()
         let panel = app.sheets.firstMatch
         XCTAssertTrue(panel.waitForExistence(timeout: 10), "Other… should open the open panel. \(app.debugDescription)")
-        save("shell-panel", screen: true)
+        save("shell-panel", of: XCUIScreen.main)
         // Go to Folder selects bash, and some releases of macOS choose it with the same Return.
         app.typeKey("g", modifierFlags: [.command, .shift])
         app.typeText("/bin/bash\n")
@@ -84,7 +82,7 @@ import XCTest
         if panel.exists { choose.click() }
         XCTAssertTrue(wait { !panel.exists }, app.debugDescription)
         XCTAssertEqual(shellPicker.value as? String, "/bin/bash")
-        save("shell-bash", screen: true)
+        save("shell-bash", of: XCUIScreen.main)
         app.typeKey("w", modifierFlags: .command)
         XCTAssertTrue(wait { !self.shellPicker.exists }, "⌘W should close Settings.")
         app.typeKey("t", modifierFlags: .command)
@@ -106,14 +104,6 @@ import XCTest
         app.typeKey("w", modifierFlags: .command)
         app.typeKey("2", modifierFlags: .command)
         app.typeKey("w", modifierFlags: .command)
-    }
-
-    private func launch() throws {
-        let env = ProcessInfo.processInfo.environment
-        app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_APP"])))
-        app.launchArguments = ["-server", try XCTUnwrap(env["THRUSH_SERVER"])]
-        app.launch()
-        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
     }
 
     /// The pop-up button that names the shell, showing the login shell or a path.
@@ -154,7 +144,7 @@ import XCTest
         field.typeKey("a", modifierFlags: .command)
         field.typeText("\(size)\n")
         XCTAssertEqual(field.value as? String, "\(size)")
-        save("settings-\(size)", screen: true)
+        save("settings-\(size)", of: XCUIScreen.main)
         app.typeKey("w", modifierFlags: .command)
         XCTAssertTrue(wait { !picker.exists }, "⌘W should close Settings.")
     }
@@ -186,27 +176,5 @@ import XCTest
 
     private func text() -> String {
         visibleTerminals().map { $0.value as? String ?? "" }.joined(separator: "\n")
-    }
-
-    private func visibleTerminals() -> [XCUIElement] {
-        app.textViews.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
-    }
-
-    private func wait(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            Thread.sleep(forTimeInterval: 0.2)
-        }
-        return condition()
-    }
-
-    private func save(_ name: String, screen: Bool = false) {
-        Thread.sleep(forTimeInterval: 0.4)
-        let shot = screen ? XCUIScreen.main.screenshot() : app.windows.firstMatch.screenshot()
-        let attachment = XCTAttachment(data: shot.pngRepresentation, uniformTypeIdentifier: "public.png")
-        attachment.name = "thrush-e2e__app-\(name)__"
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

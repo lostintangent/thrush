@@ -5,17 +5,11 @@ import XCTest
 /// back still running, and Don’t ask again stops the asking until Settings turns it back on. Then the window's close
 /// button asks for the window, a tab at its prompt closes at once, and Quit and Close All Terminals asks with Cancel
 /// as its default.
-@MainActor final class ClosingTests: XCTestCase {
-    private var app: XCUIApplication!
-    private var step = 0
+final class ClosingTests: AppTestCase {
 
     func testClosingARunningProgramAsksFirst() throws {
-        let env = ProcessInfo.processInfo.environment
-        app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_APP"])))
-        app.launchArguments = ["-server", try XCTUnwrap(env["THRUSH_SERVER"])]
-        app.launch()
+        try launch()
         defer { app.terminate() }
-        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
         let first = run("echo first")
         app.typeKey("t", modifierFlags: .command)
         let busy = run("echo busy", notIn: [first])
@@ -92,44 +86,5 @@ import XCTest
             XCTAssertTrue(sheet.waitForNonExistence(timeout: 10), "\(key.rawValue) should cancel. \(app.debugDescription)")
             XCTAssertNotNil(terminal(busy), "Cancel should keep every terminal.")
         }
-    }
-
-    /// Types a command and waits for its output in a terminal, returning the marker that finds that terminal again.
-    @discardableResult
-    private func run(_ command: String, notIn others: [String] = []) -> String {
-        step += 1
-        let output = "\(command.split(separator: " ").last!)-\(step)"
-        let focused = app.textViews.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
-        XCTAssertTrue(wait(timeout: 10) {
-            focused.exists && others.allSatisfy { !(focused.value as? String ?? "").contains($0) }
-        }, "A new terminal should take the keyboard. \(app.debugDescription)")
-        app.typeText("\(command)-\(step)\n")
-        XCTAssertTrue(wait(timeout: 20) { self.terminal(output) != nil }, "\(command) should run. \(app.debugDescription)")
-        return output
-    }
-
-    /// The visible terminal whose text holds the marker twice, once typed and once printed.
-    private func terminal(_ marker: String) -> XCUIElement? {
-        app.textViews.allElementsBoundByIndex.first {
-            $0.exists && $0.isHittable && ($0.value as? String ?? "").components(separatedBy: marker).count > 2
-        }
-    }
-
-    private func wait(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            Thread.sleep(forTimeInterval: 0.2)
-        }
-        return condition()
-    }
-
-    private func save(_ name: String) {
-        Thread.sleep(forTimeInterval: 0.4)
-        let attachment = XCTAttachment(data: app.windows.firstMatch.screenshot().pngRepresentation,
-                                       uniformTypeIdentifier: "public.png")
-        attachment.name = "thrush-e2e__app-\(name)__"
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

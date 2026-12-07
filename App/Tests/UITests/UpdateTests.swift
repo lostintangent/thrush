@@ -6,9 +6,7 @@ import XCTest
 /// app quits, takes the new version's place and opens again, with its terminal still running on the server the older
 /// app left. Then Check for Updates says it's up to date. The app runs its own server here, as it does for a person,
 /// rather than the runner's.
-@MainActor final class UpdateTests: XCTestCase {
-    private var app: XCUIApplication!
-
+final class UpdateTests: AppTestCase {
     func testRestartToUpdateKeepsTheTerminalRunning() throws {
         let env = ProcessInfo.processInfo.environment
         let bundle = URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_APP"]))
@@ -23,7 +21,7 @@ import XCTest
 
         // The update downloads in the background, and the Thrush menu offers it.
         XCTAssertTrue(menu(offers: "Restart to Update", timeout: 90), "The update should be ready. \(app.debugDescription)")
-        save("ready")
+        save("update-ready", of: XCUIScreen.main)
         let before = Set(NSRunningApplication.runningApplications(withBundleIdentifier: identifier).map(\.processIdentifier))
         app.menuItems["Restart to Update"].click()
 
@@ -38,13 +36,13 @@ import XCTest
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertEqual(try process(after: "after"), shell,
                        "The terminal should keep running on the server the older app left.")
-        save("updated")
+        save("update-updated", of: XCUIScreen.main)
 
         // The new version is the latest, and Check for Updates says so.
         XCTAssertTrue(menu(offers: "Check for Updates…", timeout: 10), app.debugDescription)
         app.menuItems["Check for Updates…"].click()
         XCTAssertTrue(app.staticTexts["Thrush is up to date"].waitForExistence(timeout: 20), app.debugDescription)
-        save("up-to-date")
+        save("update-up-to-date", of: XCUIScreen.main)
         app.buttons["OK"].firstMatch.click()
     }
 
@@ -71,23 +69,5 @@ import XCTest
             Thread.sleep(forTimeInterval: 2)
             return false
         }
-    }
-
-    private func wait(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            Thread.sleep(forTimeInterval: 0.2)
-        }
-        return condition()
-    }
-
-    private func save(_ name: String) {
-        Thread.sleep(forTimeInterval: 0.4)
-        let attachment = XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation,
-                                       uniformTypeIdentifier: "public.png")
-        attachment.name = "thrush-e2e__app-update-\(name)__"
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

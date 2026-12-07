@@ -233,14 +233,17 @@ def save_checks(**fields):
 
 
 def build_test_runner(work, out, source, *, mac=False):
-    """Builds a UI-test bundle of one XCTest source, named for it, and returns its test plan."""
+    """Builds a UI-test bundle of one XCTest source, named for it, and returns its test plan. A Support.swift beside
+    the source holds what the tests in its folder share, and builds with each of them."""
     # XCUITest needs a UI-test bundle. Keep the product and its generated project inside
     # the disposable build directory; the real app is always the normal SwiftPM bundle.
     name = source.stem
     project = work / (name + ".xcodeproj")
     shared = project / "xcshareddata/xcschemes"
     shared.mkdir(parents=True)
-    (work / (name + ".swift")).symlink_to(source)
+    sources = [source, *source.parent.glob("Support.swift")]
+    for file in sources:
+        (work / file.name).symlink_to(file)
     objects = {}
 
     def item(key, isa, **values):
@@ -249,16 +252,20 @@ def build_test_runner(work, out, source, *, mac=False):
     item("PROJECT", "PBXProject", mainGroup="GROUP", productRefGroup="PRODUCTS", buildConfigurationList="CFG",
          targets=["TARGET"], projectDirPath="", projectRoot="", compatibilityVersion="Xcode 14.0",
          developmentRegion="en", knownRegions=["en", "Base"])
-    item("GROUP", "PBXGroup", children=["SOURCE", "PRODUCTS"], sourceTree="<group>")
+    item("GROUP", "PBXGroup", children=[f"SOURCE{index}" for index in range(len(sources))] + ["PRODUCTS"],
+         sourceTree="<group>")
     item("PRODUCTS", "PBXGroup", children=["BUNDLE"], name="Products", sourceTree="<group>")
-    item("SOURCE", "PBXFileReference", lastKnownFileType="sourcecode.swift", path=name + ".swift", sourceTree="<group>")
+    for index, file in enumerate(sources):
+        item(f"SOURCE{index}", "PBXFileReference", lastKnownFileType="sourcecode.swift", path=file.name,
+             sourceTree="<group>")
+        item(f"BUILD{index}", "PBXBuildFile", fileRef=f"SOURCE{index}")
     item("BUNDLE", "PBXFileReference", explicitFileType="wrapper.cfbundle", path=name + ".xctest",
          sourceTree="BUILT_PRODUCTS_DIR")
     item("TARGET", "PBXNativeTarget", name=name, productName=name, productReference="BUNDLE",
          productType="com.apple.product-type.bundle.ui-testing", buildConfigurationList="TARGETCFG",
          buildPhases=["COMPILE", "LINK"], buildRules=[], dependencies=[])
-    item("TEST", "PBXBuildFile", fileRef="SOURCE")
-    for key, kind, files in [("COMPILE", "PBXSourcesBuildPhase", ["TEST"]), ("LINK", "PBXFrameworksBuildPhase", [])]:
+    compiled = [f"BUILD{index}" for index in range(len(sources))]
+    for key, kind, files in [("COMPILE", "PBXSourcesBuildPhase", compiled), ("LINK", "PBXFrameworksBuildPhase", [])]:
         item(key, kind, buildActionMask="2147483647", files=files, runOnlyForDeploymentPostprocessing="0")
     platform = dict(SDKROOT="macosx", MACOSX_DEPLOYMENT_TARGET="27.0") if mac else dict(
         SDKROOT="iphoneos", IPHONEOS_DEPLOYMENT_TARGET="27.2", TARGETED_DEVICE_FAMILY="1")

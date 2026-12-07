@@ -3,18 +3,12 @@ import XCTest
 
 /// Takes Thrush for Mac's favorites and recents through the location field, a tab's menu, New Tab's menu and Clear
 /// Recents, and a local address a terminal prints through the strip's button and the field.
-@MainActor final class LocationTests: XCTestCase {
-    private var app: XCUIApplication!
+final class LocationTests: AppTestCase {
 
     func testFavoritesAndRecents() throws {
-        let env = ProcessInfo.processInfo.environment
-        app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_APP"])))
-        app.launchArguments = ["-server", try XCTUnwrap(env["THRUSH_SERVER"])]
-        app.launch()
+        try launch()
         defer { app.terminate() }
         let window = app.windows.firstMatch
-        XCTAssertTrue(window.waitForExistence(timeout: 20), app.debugDescription)
-        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
         // The test server's shells have a home of their own, so the folder is named from the root.
         app.typeText("mkdir -p project/alpha project/beta; echo \"folder=$(pwd -P)/project.\"\n")
         var folder = ""
@@ -36,7 +30,7 @@ import XCTest
         newTab.rightClick()
         XCTAssertNotNil(shown("localhost:8999"), "New Tab's menu should list a page opened last. \(app.debugDescription)")
         XCTAssertNotNil(shown(folder), "New Tab's menu should list a folder opened last.")
-        save("new-tab-menu", screen: true)
+        save("new-tab-menu", of: XCUIScreen.main)
         app.typeKey(.escape, modifierFlags: [])
 
         // A tab's menu keeps its folder as a favorite, and New Tab's menu opens it.
@@ -53,7 +47,7 @@ import XCTest
         newTab.rightClick()
         XCTAssertNotNil(shown(folder), "Clearing recents should keep the favorites.")
         XCTAssertNil(shown("localhost:8999", timeout: 2), "Clearing recents should forget the page.")
-        save("cleared", screen: true)
+        save("cleared", of: XCUIScreen.main)
         try XCTUnwrap(shown(folder)).click()
         XCTAssertTrue(wait { folderTabs.count == 2 },
                       "A favorite in New Tab's menu should open a terminal there. \(app.debugDescription)")
@@ -110,14 +104,9 @@ import XCTest
     }
 
     func testALocalAddress() throws {
-        let env = ProcessInfo.processInfo.environment
-        app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_APP"])))
-        app.launchArguments = ["-server", try XCTUnwrap(env["THRUSH_SERVER"])]
-        app.launch()
+        try launch()
         defer { app.terminate() }
         let window = app.windows.firstMatch
-        XCTAssertTrue(window.waitForExistence(timeout: 20), app.debugDescription)
-        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
         // The terminal serves a page on a free port, in the foreground so Control-C stops it, with http.server skipping
         // the name lookup it makes as it binds, which can raise macOS's local network prompt.
         app.typeText("port=$(python3 -c 'import socket; s = socket.socket(); s.bind((\"127.0.0.1\", 0)); " +
@@ -136,13 +125,13 @@ import XCTest
 
         // The strip offers the address a server prints once it answers, and the field lists it.
         XCTAssertTrue(button.waitForExistence(timeout: 30), "The strip should offer the address. \(app.debugDescription)")
-        save("offered")
+        save("local-offered")
         app.typeKey("l", modifierFlags: .command)
         let field = window.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
         app.typeText("127.0")
         XCTAssertEqual(field.value as? String, address, "Typing should complete to the printed address.")
-        save("listed")
+        save("local-listed")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(field.waitForNonExistence(timeout: 10), app.debugDescription)
 
@@ -153,7 +142,7 @@ import XCTest
         XCTAssertTrue(heading.waitForExistence(timeout: 30), "An Option-click should open the page. \(app.debugDescription)")
         XCTAssertTrue(terminalShows, "The page should open in a split beside the terminal.")
         XCTAssertTrue(button.waitForNonExistence(timeout: 10), "The button should leave once the page is open.")
-        save("split")
+        save("local-split")
         app.typeKey("w", modifierFlags: .command)
         XCTAssertTrue(button.waitForExistence(timeout: 10), "Closing the page should offer the address again.")
 
@@ -164,7 +153,7 @@ import XCTest
         app.typeKey("[", modifierFlags: [.command, .shift])
         XCTAssertTrue(wait { self.terminalShows }, app.debugDescription)
         XCTAssertFalse(button.waitForExistence(timeout: 4), "A page open in another tab shouldn't be offered.")
-        save("open-elsewhere")
+        save("local-open-elsewhere")
         app.typeKey("]", modifierFlags: [.command, .shift])
         app.typeKey("w", modifierFlags: .command)
         XCTAssertTrue(button.waitForExistence(timeout: 10), "Closing the page's tab should offer the address again.")
@@ -172,46 +161,11 @@ import XCTest
         // Stopping the server takes the button away.
         app.typeKey("c", modifierFlags: .control)
         XCTAssertTrue(button.waitForNonExistence(timeout: 10), "The button should leave once the server stops.")
-        save("stopped")
+        save("local-stopped")
     }
 
     private var terminalShows: Bool {
         let terminal = app.textViews.firstMatch
         return terminal.exists && terminal.isHittable
-    }
-
-    /// Opens a page or folder from ⌘L's field.
-    private func open(_ entry: String) {
-        app.typeKey("l", modifierFlags: .command)
-        let field = app.windows.firstMatch.textFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
-        app.typeKey("a", modifierFlags: .command)
-        app.typeText(entry + "\n")
-        XCTAssertTrue(field.waitForNonExistence(timeout: 10), app.debugDescription)
-    }
-
-    /// A menu item on screen, rather than its namesake in the menu bar.
-    private func shown(_ title: String, timeout: TimeInterval = 10) -> XCUIElement? {
-        let items = app.menuItems.matching(NSPredicate(format: "title == %@", title))
-        _ = wait(timeout: timeout) { items.allElementsBoundByIndex.contains { $0.isHittable } }
-        return items.allElementsBoundByIndex.first { $0.isHittable }
-    }
-
-    private func wait(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            Thread.sleep(forTimeInterval: 0.2)
-        }
-        return condition()
-    }
-
-    private func save(_ name: String, screen: Bool = false) {
-        Thread.sleep(forTimeInterval: 0.4)
-        let shot = screen ? XCUIScreen.main.screenshot() : app.windows.firstMatch.screenshot()
-        let attachment = XCTAttachment(data: shot.pngRepresentation, uniformTypeIdentifier: "public.png")
-        attachment.name = "thrush-e2e__app-location-\(name)__"
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

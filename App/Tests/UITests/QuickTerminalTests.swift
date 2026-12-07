@@ -6,17 +6,12 @@ import XCTest
 /// typing, ⌘V and focus, and the hotkey sends it away with the keyboard back in TextEdit. The menu bar item brings it
 /// back with its text, its bottom edge resizes it, a click in another window and ⌘W send it away, and `exit` leaves it
 /// to start a new terminal. Last, the app quits and opens again to find the same terminal.
-@MainActor final class QuickTerminalTests: XCTestCase {
-    private var app: XCUIApplication!
+final class QuickTerminalTests: AppTestCase {
     private var textEdit: XCUIApplication!
 
     func testTheQuickTerminalComesAndGoesOverAnotherApp() throws {
-        let env = ProcessInfo.processInfo.environment
-        app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_APP"])))
-        app.launchArguments = ["-server", try XCTUnwrap(env["THRUSH_SERVER"])]
-        app.launch()
+        try launch()
         defer { app.terminate() }
-        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
 
         // Settings records the hotkey from the next key typed with a modifier.
         app.typeKey(",", modifierFlags: .command)
@@ -55,8 +50,8 @@ import XCTest
         }, "The sheet should hang 6 pt under the menu bar and 8 pt inside the screen's side. \(sheet.frame)")
         XCTAssertEqual(sheet.frame.width, screen.visibleFrame.width - 16, accuracy: 1)
         XCTAssertEqual(sheet.frame.height, (screen.frame.height * 0.45).rounded(), accuracy: 1)
-        save("summoned", screen: true)
-        save(sheet, "summoned-sheet")
+        save("summoned", of: XCUIScreen.main)
+        save("summoned-sheet", of: sheet)
 
         // The sheet's terminal has the keyboard, so typing reaches it, a program that asks hears that it's focused, and
         // ⌘V pastes into it. TextEdit's document gets none of it. XCUITest brings forward whatever app it types into,
@@ -72,8 +67,8 @@ import XCTest
         terminal.typeText("\n")
         XCTAssertTrue(wait { self.text(terminal).contains("pasted-25") }, text(terminal))
         XCTAssertEqual(document.value as? String, "Front", "TextEdit's document shouldn't take the sheet's keys.")
-        save("typed", screen: true)
-        save(sheet, "typed-sheet")
+        save("typed", of: XCUIScreen.main)
+        save("typed-sheet", of: sheet)
 
         // The hotkey sends it away, and TextEdit has the keyboard back.
         terminal.typeKey("`", modifierFlags: .control)
@@ -95,7 +90,7 @@ import XCTest
         XCTAssertTrue(wait { abs(sheet.frame.height - (height - 150)) <= 3 },
                       "The bottom edge should follow the pointer. \(sheet.frame.height) from \(height)")
         let resized = sheet.frame
-        save("resized", screen: true)
+        save("resized", of: XCUIScreen.main)
 
         // A click in another window sends it away.
         let window = textEdit.windows.firstMatch.frame
@@ -109,7 +104,7 @@ import XCTest
         item.rightClick()
         XCTAssertTrue(app.menuItems["Settings…"].waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.menuItems["Quit Thrush"].exists)
-        save("item-menu", screen: true)
+        save("item-menu", of: XCUIScreen.main)
         app.typeKey(.escape, modifierFlags: [])
 
         // It comes back at the height it was given, the item sends it away, and so does ⌘W.
@@ -150,38 +145,12 @@ import XCTest
         XCTAssertTrue(sheet.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(wait(timeout: 20) { self.text(terminal).contains("fresh-9") },
                       "The terminal should come back after the app opens again. \(text(terminal))")
-        save("relaunched", screen: true)
+        save("relaunched", of: XCUIScreen.main)
     }
 
     private var frontmost: String? { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
 
     private func text(_ terminal: XCUIElement) -> String {
         terminal.exists ? terminal.value as? String ?? "" : ""
-    }
-
-    private func wait(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            Thread.sleep(forTimeInterval: 0.2)
-        }
-        return condition()
-    }
-
-    /// Keeps a capture of one window, such as the sheet, as the window server draws it.
-    private func save(_ window: XCUIElement, _ name: String) {
-        let attachment = XCTAttachment(data: window.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
-        attachment.name = "thrush-e2e__app-\(name)__"
-        attachment.lifetime = .keepAlways
-        add(attachment)
-    }
-
-    private func save(_ name: String, screen: Bool = false) {
-        Thread.sleep(forTimeInterval: 0.4)
-        let shot = screen ? XCUIScreen.main.screenshot() : app.windows.firstMatch.screenshot()
-        let attachment = XCTAttachment(data: shot.pngRepresentation, uniformTypeIdentifier: "public.png")
-        attachment.name = "thrush-e2e__app-\(name)__"
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

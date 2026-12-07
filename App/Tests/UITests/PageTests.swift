@@ -3,20 +3,14 @@ import XCTest
 
 /// Takes a web tab through a local server that isn't up yet, the page it serves once a terminal starts it, finding in
 /// that page, and an address that fails with its reason and Try Again.
-@MainActor final class PageTests: XCTestCase {
-    private var app: XCUIApplication!
+final class PageTests: AppTestCase {
     /// The late page's favicon, a small orange square.
     private static let icon = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGN4FqBBEmIY1TCqYfhqAADQeF4Q06foawAAAABJRU5ErkJggg=="
 
     func testWaitingFindingAndFailing() throws {
-        let env = ProcessInfo.processInfo.environment
-        app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_APP"])))
-        app.launchArguments = ["-server", try XCTUnwrap(env["THRUSH_SERVER"])]
-        app.launch()
+        try launch()
         defer { app.terminate() }
         let window = app.windows.firstMatch
-        XCTAssertTrue(window.waitForExistence(timeout: 20), app.debugDescription)
-        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
 
         // A local address waits for its server, here a dev server the terminal starts once the page's tab is open,
         // and loads once the server answers.
@@ -78,32 +72,5 @@ import XCTest
         open("http://127.0.0.1:\(port)/")
         XCTAssertTrue(app.staticTexts["Signed in"].waitForExistence(timeout: 30),
                       "A page's cookie should last across a quit. \(app.debugDescription)")
-    }
-
-    /// Opens an address with ⌘L, in the selected tab when it holds a page or in a new tab beside it.
-    private func open(_ address: String) {
-        app.typeKey("l", modifierFlags: .command)
-        let field = app.windows.firstMatch.textFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
-        app.typeKey("a", modifierFlags: .command)
-        app.typeText(address + "\n")
-    }
-
-    private func wait(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            Thread.sleep(forTimeInterval: 0.2)
-        }
-        return condition()
-    }
-
-    private func save(_ name: String) {
-        Thread.sleep(forTimeInterval: 0.4)
-        let attachment = XCTAttachment(data: app.windows.firstMatch.screenshot().pngRepresentation,
-                                       uniformTypeIdentifier: "public.png")
-        attachment.name = "thrush-e2e__app-page-\(name)__"
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

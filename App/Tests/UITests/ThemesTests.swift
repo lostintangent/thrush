@@ -7,19 +7,12 @@ import XCTest
 /// the app dark while it's in use, which shows on a Mac in Light. The theme kept outlasts a relaunch. Opening Settings
 /// ends a preview, and Settings' pop-up names the kept theme and chooses another. Its captures are the gallery over two
 /// splits of colored output.
-@MainActor final class ThemesTests: XCTestCase {
-    private var app: XCUIApplication!
-    private var step = 0
+final class ThemesTests: AppTestCase {
 
     func testTheGallery() throws {
-        let env = ProcessInfo.processInfo.environment
-        app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_APP"])))
-        let server = try XCTUnwrap(env["THRUSH_SERVER"])
         // Each run starts on Thrush, whatever the last one kept.
-        app.launchArguments = ["-server", server, "-theme", "Thrush"]
-        app.launch()
+        try launch(["-theme", "Thrush"])
         defer { app.terminate() }
-        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
 
         // The eight colors and their bright forms as blocks, then the six hues a row shows, as text.
         let colors = run(#"printf '\e]2;colors\a'; for i in 0 1 2 3 4 5 6 7; do printf '\e[4%dm      ' $i; done; "#
@@ -77,9 +70,7 @@ import XCTest
 
         // Nord outlasts a relaunch. Opening Settings ends a preview, and Settings names Nord and chooses Thrush again.
         app.terminate()
-        app.launchArguments = ["-server", server]
-        app.launch()
-        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+        try launch()
         XCTAssertTrue(wait { self.lightness() < 0.3 }, "Nord should be kept.")
         app.menuBars.menuBarItems["View"].click()
         app.menuBars.menuItems["Theme"].click()
@@ -93,7 +84,7 @@ import XCTest
         XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(picker.value as? String, "Nord")
         picker.click()
-        save("themes-settings", screen: true)
+        save("themes-settings", of: XCUIScreen.main)
         picker.menuItems["Thrush"].click()
         XCTAssertTrue(wait { picker.value as? String == "Thrush" }, app.debugDescription)
         app.typeKey("w", modifierFlags: .command)
@@ -145,45 +136,5 @@ import XCTest
         let rows = app.buttons.matching(NSPredicate(format: "isSelected == true"))
         _ = wait(timeout: 5) { rows.firstMatch.exists }
         return rows.firstMatch.exists ? rows.firstMatch : nil
-    }
-
-    /// Types a command and waits for its output in a terminal, returning the marker that finds that terminal again.
-    /// Without a terminal to type in, it waits for one that isn't one of the others to take the keyboard.
-    @discardableResult
-    private func run(_ command: String, notIn others: [String] = []) -> String {
-        step += 1
-        let output = "\(command.split(separator: " ").last!)-\(step)"
-        let focused = app.textViews.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
-        XCTAssertTrue(wait(timeout: 10) {
-            let value = focused.value as? String ?? ""
-            return focused.exists && others.allSatisfy { !value.contains($0) }
-        }, "The terminal should have the keyboard. \(app.debugDescription)")
-        app.typeText("\(command)-\(step)\n")
-        let found = wait(timeout: 20) {
-            self.app.textViews.allElementsBoundByIndex.contains {
-                let value = $0.value as? String ?? ""
-                return value.components(separatedBy: output).count > 2 && others.allSatisfy { !value.contains($0) }
-            }
-        }
-        XCTAssertTrue(found, "\(command) should run. \(app.debugDescription)")
-        return output
-    }
-
-    private func wait(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            Thread.sleep(forTimeInterval: 0.2)
-        }
-        return condition()
-    }
-
-    private func save(_ name: String, screen: Bool = false) {
-        Thread.sleep(forTimeInterval: 0.4)
-        let shot = screen ? XCUIScreen.main.screenshot() : app.windows.firstMatch.screenshot()
-        let attachment = XCTAttachment(data: shot.pngRepresentation, uniformTypeIdentifier: "public.png")
-        attachment.name = "thrush-e2e__app-\(name)__"
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

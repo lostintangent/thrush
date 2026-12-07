@@ -5,8 +5,7 @@ import XCTest
 /// window opens over its page, answers its opener and closes itself, a download lands quarantined in Downloads, a page's
 /// alerts, confirmations and questions show as sheets and answer it, a page takes a file the person chooses, a site asks
 /// before it uses the person's location, a video can fill the screen, and protected media can play.
-@MainActor final class BrowseTests: XCTestCase {
-    private var app: XCUIApplication!
+final class BrowseTests: AppTestCase {
 
     /// The site a terminal serves for the test, file by file.
     private static let site = [
@@ -46,14 +45,9 @@ import XCTest
     ]
 
     func testWindowsOpenAsTabsAndSignInsOverTheirPage() throws {
-        let env = ProcessInfo.processInfo.environment
-        app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_APP"])))
-        app.launchArguments = ["-server", try XCTUnwrap(env["THRUSH_SERVER"])]
-        app.launch()
+        try launch()
         defer { app.terminate() }
         let window = app.windows.firstMatch
-        XCTAssertTrue(window.waitForExistence(timeout: 20), app.debugDescription)
-        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
 
         // The terminal serves the site on a free port, with http.server skipping the name lookup it makes as it binds,
         // which can raise macOS's local network prompt.
@@ -170,35 +164,8 @@ import XCTest
         // A page can fill the screen, and Esc gives the window back.
         app.webViews.buttons["Fill the screen"].firstMatch.click()
         XCTAssertTrue(app.webViews.staticTexts["Full screen"].firstMatch.waitForExistence(timeout: 20), app.debugDescription)
-        save("full-screen", screen: true)
+        save("full-screen", of: XCUIScreen.main)
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(app.webViews.staticTexts["Windowed"].firstMatch.waitForExistence(timeout: 20), app.debugDescription)
-    }
-
-    /// Opens an address with ⌘L.
-    private func open(_ address: String) {
-        app.typeKey("l", modifierFlags: .command)
-        let field = app.windows.firstMatch.textFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
-        app.typeKey("a", modifierFlags: .command)
-        app.typeText(address + "\n")
-    }
-
-    private func wait(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            Thread.sleep(forTimeInterval: 0.2)
-        }
-        return condition()
-    }
-
-    private func save(_ name: String, screen: Bool = false) {
-        Thread.sleep(forTimeInterval: 0.4)
-        let shot = screen ? XCUIScreen.main.screenshot() : app.windows.firstMatch.screenshot()
-        let attachment = XCTAttachment(data: shot.pngRepresentation, uniformTypeIdentifier: "public.png")
-        attachment.name = "thrush-e2e__app-browse-\(name)__"
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }
