@@ -225,7 +225,7 @@ final class FramePacer {
                 // The main thread was busy past the draw time, so the frame draws now.
                 fire()
             } else {
-                // A paused link predicted the refresh. Place it on the display's actual cadence.
+                // The schedule predicted the refresh while no link ticked. Place it on the display's actual cadence.
                 let refresh = schedule.refresh(after: now, past: drawn)
                 self.pending = refresh
                 arm(drawTime(for: refresh))
@@ -240,7 +240,9 @@ final class FramePacer {
     private func updateLink() {
         let output = pending != nil || awaitingTick
         guard output || changing || tickDraws else {
-            link?.isPaused = true
+            // A paused link would still wake the main thread at the next few refreshes, so the pacer lets it go.
+            link?.invalidate()
+            link = nil
             return
         }
         if link == nil {
@@ -262,7 +264,6 @@ final class FramePacer {
             link.preferredFrameRateRange = displayRate ? .default
                 : CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         }
-        link.isPaused = false
     }
 }
 
@@ -277,8 +278,8 @@ extension FramePacer {
 
         /// The latest refresh the display link reported.
         private var refresh: Double?
-        /// The measured time between refreshes. It averages over every refresh since `epoch`, so a
-        /// paused link still predicts refreshes on the display's own cadence.
+        /// The measured time between refreshes. It averages over every refresh since `epoch`, so it
+        /// still predicts refreshes on the display's own cadence while no link ticks.
         private(set) var interval = 1.0 / 60
         private var epoch: Double?
         /// The slowest recent frame, from when it was due until its GPU work ended. It rises to a

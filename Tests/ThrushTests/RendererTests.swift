@@ -981,15 +981,16 @@ func motionAndOutputTickAtTheDisplaysRateAndAFadeAtSixtyHertz() throws {
     let view = TerminalMetalView(frame: .zero, device: try #require(MTLCreateSystemDefaultDevice()))
     let pacer = FramePacer(view: view)
     defer { pacer.stop() }
-    // The rate the running link ticks at, or nil while it's paused or there's none.
-    func rate() -> CAFrameRateRange? { pacer.link.flatMap { $0.isPaused ? nil : $0.preferredFrameRateRange } }
+    // The rate the link ticks at, or nil while there's none.
+    func rate() -> CAFrameRateRange? { pacer.link?.preferredFrameRateRange }
     let fade = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60), past = CACurrentMediaTime() - 1
     pacer.drew(next: past, moves: false)
     #expect(rate() == fade)
     pacer.drew(next: past, moves: true)
     #expect(rate() == .default)
+    // With nothing to tick for, it keeps no link, since a paused one still wakes the main thread.
     pacer.drew(next: nil)
-    #expect(rate() == nil)
+    #expect(pacer.link == nil)
     // Output takes the display's rate until the refresh after it arrives, whatever the frame said.
     pacer.drew(next: past, moves: false)
     #expect(rate() == fade)
