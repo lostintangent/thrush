@@ -161,6 +161,7 @@ Links need nothing new. `TerminalView` opens them through SwiftUI's `openURL`, s
   - Twenty tabs of build output at 80 columns, each with 10,000 rows of history, take under 250 MiB in the app and under 250 MiB in its server.
 - **It's polished.** Every surface and motion is signed off against [the design](design.md) in light and dark, with Reduce Transparency and Reduce Motion, from recordings of the benchmark's scripted run stepped through frame by frame, so the frames signed off are the frames measured. A frame that stretches, flickers, jumps or lags the pointer is a bug, and the app is held to the best Mac apps rather than to other terminals.
 - **It keeps Thrush honest.** The app uses only public API, and the library's line count and benchmarks hold.
+- **It's minimal.** The app's code meets the core's bar. Each type is a noun from this spec or [the design](design.md), or a mechanism a reader already knows, and each concept has one word across the menus, the docs and the code. Each piece of state lives in one place, nothing is left over from an approach the app moved past, and the folders follow the nouns, so a reader finds a surface's code by its name. Each test proves something no other check does, and its name says what. The first milestone ends with a pass that holds the app, and everything it added to the library, to this bar.
 
 ## Milestones
 
