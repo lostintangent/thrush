@@ -137,9 +137,9 @@ import SwiftUI
         }
     }
 
-    /// Grows the small window into a window of `size`, placed so its first tab is where the chip is, in 0.4 s with
-    /// 0.10 bounce, then calls `then` with the window's frame, where the window takes its place. With Reduce Motion
-    /// the window fades in at once.
+    /// Grows the small window into a window of `size`, as `windowFrame(_:)` places it, in 0.4 s with 0.10 bounce, as
+    /// the chip settles into its first tab, then calls `then` with the window's frame, where the window takes its
+    /// place. With Reduce Motion the window fades in at once.
     func open(_ size: CGSize, then: @escaping @MainActor (CGRect) -> Void) {
         let chip = chipFrame
         let frame = windowFrame(size)
@@ -148,11 +148,15 @@ import SwiftUI
             return then(frame)
         }
         let current = pickUps
-        cover([screen(state.window), chip, frame])
+        let tab = CGRect(x: frame.minX + StripMotion.tabsX, y: frame.maxY - StripMotion.tabsY - self.size.height,
+                         width: self.size.width, height: self.size.height)
+        cover([screen(state.window), chip, frame, tab])
         withAnimation(.spring(duration: 0.4, bounce: 0.1)) {
             state.showsWindow = true
             state.window = local(frame)
             state.corner = 16
+            state.chip = local(tab)
+            state.scale = 1
         } completion: { [weak self] in
             guard let self, self.pickUps == current else { return }
             then(frame)
@@ -171,11 +175,13 @@ import SwiftUI
 
     // MARK: Where things are
 
-    /// A window of `size` whose first tab is where the chip is, so the chip becomes that tab without moving.
+    /// A window of `size` whose first tab is where the chip is, so the chip becomes that tab without moving, unless
+    /// the screen's edge would cut the window, which then moves inside it as any window opening there does.
     func windowFrame(_ size: CGSize) -> CGRect {
         let chip = chipFrame
-        return CGRect(x: chip.minX - StripMotion.tabsX, y: chip.maxY + StripMotion.tabsY - size.height,
-                      width: size.width, height: size.height)
+        return WindowController.onScreen(CGRect(x: chip.minX - StripMotion.tabsX,
+                                                y: chip.maxY + StripMotion.tabsY - size.height,
+                                                width: size.width, height: size.height))
     }
 
     /// The small window under a chip, which holds the chip at its top leading corner.

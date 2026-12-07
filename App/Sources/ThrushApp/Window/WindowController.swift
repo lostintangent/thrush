@@ -123,7 +123,7 @@ import SwiftUI
     }
 
     /// Moves a frame inside the visible part of the screen its top leading corner is on.
-    private static func onScreen(_ frame: CGRect) -> CGRect {
+    static func onScreen(_ frame: CGRect) -> CGRect {
         let corner = CGPoint(x: frame.minX, y: frame.maxY)
         guard let visible = (NSScreen.screens.first { $0.frame.contains(corner) } ?? NSScreen.main)?.visibleFrame
         else { return frame }
