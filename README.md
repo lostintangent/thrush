@@ -163,7 +163,7 @@ For your own colors, edit a copy of `TerminalTheme.dark` or `.light`, such as `{
 
 The view takes a new `theme`, `fontFamily`, `fontSize` or `lineHeight` while it shows, such as `view.fontSize += 1` for ⌘+. A new font fits the grid again, as a resize does.
 
-A shell that marks its commands with OSC 133 lets a person on Apple's systems jump between them with ⌘↑ and ⌘↓, and the bar beside the command a jump lands on shows in the page's `accent-color` for a second, or the theme's blue without one. With a mouse, the bar shows faintly beside a finished command under the pointer, and a click on it selects the command's output.
+A shell that marks its commands with OSC 133 lets a person on Apple's systems jump between them with ⌘↑ and ⌘↓, and the bar beside the command a jump lands on shows in the page's `accent-color` for a second, or the theme's blue without one. In a desktop browser with a mouse, the bar shows faintly beside a finished command under the pointer, and a click on it selects the command's output.
 
 A ⌘-click on a link opens it in a new tab, as a Control-click does off Apple's systems and a tap does on a touch screen. An app that opens links itself passes `onLink`, such as `onLink: (url, event) => openPane(url, event.shiftKey)`, which gets each link and its click in the new tab's place.
 
