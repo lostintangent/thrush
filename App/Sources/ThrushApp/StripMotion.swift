@@ -357,7 +357,7 @@ import SwiftUI
             }
             guard let to = window.tabs.firstIndex(where: { $0.id == neighbor.id }) else { return }
             window.move(row.tab, to: to)
-            sync(window, width: width)
+            sync(window, width: self.width)
         }
     }
 
