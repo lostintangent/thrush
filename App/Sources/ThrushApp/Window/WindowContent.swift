@@ -19,7 +19,8 @@ struct WindowContent: View {
             // Each canvas runs up under the strip, and the terminal keeps its grid below it.
             ZStack(alignment: .topLeading) {
                 ForEach(window.tabs.filter { $0.id == window.selection || (joined?.contains($0.id) ?? true) }) { tab in
-                    let isSelected = tab.id == window.selection
+                    // A window whose only tab is in hand shows nothing.
+                    let isSelected = tab.id == window.selection && tab.id != controller.strip.torn
                     // A hidden tab keeps the size it was last laid out at, or the shown tab's as it joins, and takes
                     // none of the stack's, so resizing the window lays out only the tab that shows. A hidden tab
                     // catches up as it shows.
@@ -38,6 +39,7 @@ struct WindowContent: View {
                         .zIndex(isSelected ? 1 : 0)
                         .transition(.identity)
                 }
+                if controller.strip.torn == window.selection { EmptyCanvas() }
             }
             Strip(window: window, motion: controller.strip, controller: controller)
         }

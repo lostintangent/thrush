@@ -139,6 +139,58 @@ import Thrush
         } while strip.step(1.0 / 120)
     }
 
+    /// Past 24 pt below the strip a tab leaves it, and the window shows what it showed before the press, or what
+    /// would take the tab's place had it closed, or with its only tab nothing.
+    @Test func aTabPulledOffTheStripLeavesItsWindowShowingWhatItShowedBefore() throws {
+        func tear(_ index: Int, of count: Int, selected: Int) -> (Window, [Tab], StripMotion) {
+            let (window, tabs) = Self.window(tabs: count)
+            window.selection = tabs[selected].id
+            let strip = StripMotion(window: window)
+            strip.sync(width: 900)
+            let start = strip.frame(of: strip.slots[index])
+            strip.press(strip.slots[index], at: CGPoint(x: start.midX, y: start.midY))
+            strip.drag(to: CGPoint(x: start.midX, y: StripMotion.height + StripMotion.tearDistance - 1))
+            #expect(strip.torn == nil && window.selection == tabs[index].id)
+            strip.drag(to: CGPoint(x: start.midX, y: StripMotion.height + StripMotion.tearDistance + 1))
+            #expect(strip.torn == tabs[index].id)
+            return (window, tabs, strip)
+        }
+        let (window, tabs, strip) = tear(2, of: 3, selected: 0)
+        #expect(window.selection == tabs[0].id)
+        #expect(try #require(strip.slots.last).width.target == 0)
+        let shown = tear(1, of: 3, selected: 1)
+        #expect(shown.0.selection == shown.1[2].id)
+        let (only, onlyTabs, _) = tear(0, of: 1, selected: 0)
+        #expect(only.selection == onlyTabs[0].id)
+
+        // A cancel puts it back where it was, selected again.
+        let frame = try #require(strip.putBack(at: nil))
+        #expect(strip.torn == nil && window.selection == tabs[2].id && window.tabs.map(\.id) == tabs.map(\.id))
+        #expect(frame == strip.frame(of: strip.slots[2]) && frame.width > 0)
+    }
+
+    /// A strip opens a gap for a tab in hand where its middle is, and a tab dropped there lands in that gap at once.
+    @Test func aTabDroppedInAStripLandsInTheGapOpenedForIt() throws {
+        let (window, tabs) = Self.window(tabs: 2)
+        let strip = StripMotion(window: window)
+        strip.sync(width: 900)
+        let tab = Self.tab()
+        let between = strip.frame(of: strip.slots[0]).maxX
+        strip.openGap(for: tab, at: between)
+        strip.openGap(for: tab, at: between + 1)
+        let gap = try #require(strip.gapFrame)
+        #expect(strip.gap?.index == 1)
+        #expect(gap.minX > strip.frame(of: strip.slots[0]).maxX && gap.maxX < strip.frame(of: strip.slots[1]).minX)
+
+        Workspace(server: URL(string: "ws://127.0.0.1:9/")!,
+                  file: FileManager.default.temporaryDirectory.appending(path: "\(UUID()).json"))
+            .move(tab, from: Window(tabs: [tab]), to: window, at: 1)
+        strip.sync(width: 900)
+        let landed = try #require(strip.slots.first { $0.id == tab.id })
+        #expect(window.tabs.map(\.id) == [tabs[0].id, tab.id, tabs[1].id] && window.selection == tab.id)
+        #expect(strip.gap == nil && strip.frame(of: landed) == gap && landed.width.value == gap.width)
+    }
+
     private static func tab() -> Tab {
         let id = UUID()
         let client = TerminalClient(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)

@@ -470,13 +470,26 @@ import Thrush
         save()
     }
 
-    /// Moves a tab out to a window of its own, which opens a step down and across from this one.
-    func moveToNewWindow(_ tab: Tab, from window: Window) {
+    /// Moves a tab out to a window of its own, which fills `frame` on the screen or opens a step down and across from
+    /// this one.
+    func moveToNewWindow(_ tab: Tab, from window: Window, frame: CGRect? = nil) {
         guard window.tabs.count > 1, window.remove(tab) != nil else { return }
         let new = Window(tabs: [tab])
         windows.append(new)
         save()
-        show(new)
+        show(new, frame: frame)
+    }
+
+    /// Moves a tab into another window's strip at `index` and selects it there. A window whose last tab leaves closes,
+    /// with nothing for ⇧⌘T to bring back.
+    func move(_ tab: Tab, from source: Window, to target: Window, at index: Int) {
+        if source.tabs.count > 1 {
+            _ = source.remove(tab)
+        } else {
+            closeWindow(source, keepsTerminals: false)
+        }
+        target.insert(tab, at: index)
+        save()
     }
 
     /// Moves every other window's tabs to the end of this one and closes those windows, as Merge All Windows does.

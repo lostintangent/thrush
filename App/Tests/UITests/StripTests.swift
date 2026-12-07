@@ -2,7 +2,8 @@ import AppKit
 import XCTest
 
 /// Takes Thrush for Mac's strip through a progress ring, New Tab's click, hold and secondary click, a tab that closes
-/// as its terminal's program ends, and the location field over other tabs, opening a folder and running commands.
+/// as its terminal's program ends, the location field over other tabs, opening a folder and running commands, and a
+/// tab torn off into a window of its own and dropped back.
 final class StripTests: AppTestCase {
 
     func testNewTabAndTheLocationField() throws {
@@ -132,6 +133,30 @@ final class StripTests: AppTestCase {
         XCTAssertNotNil(shown("Recents"), app.debugDescription)
         save("menu-recents", of: XCUIScreen.main)
         app.typeKey(.escape, modifierFlags: [])
+
+        // The first tab pulled down out of the strip and dropped off every window opens in a window of its own there.
+        // The drags go by the screen's points, since a window's own coordinates follow whichever window is in front.
+        let screen = app.menuBars.firstMatch.coordinate(withNormalizedOffset: .zero)
+        let at = { (x: CGFloat, y: CGFloat) in screen.withOffset(CGVector(dx: x, dy: y)) }
+        let shows = { (frame: CGRect) in
+            self.terminal(first).map { frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) } ?? false
+        }
+        let home = window.frame
+        let below = try XCTUnwrap(NSScreen.main).frame.height - home.maxY
+        let off = below > 40 ? home.maxY + min(below / 2, 80) : home.minY - min(home.minY / 2 + 12, 80)
+        at(home.minX + 160, home.minY + 26).click(forDuration: 0.3, thenDragTo: at(home.minX + 160, off),
+                                                  withVelocity: 600, thenHoldForDuration: 0.3)
+        XCTAssertTrue(wait { self.app.windows.count == 2 }, "The tab should open a window. \(app.debugDescription)")
+        let torn = try XCTUnwrap(app.windows.allElementsBoundByIndex.map(\.frame).first { $0 != home })
+        XCTAssertTrue(wait { shows(torn) }, "The new window should show the torn off tab. \(app.debugDescription)")
+        save("tear-off", of: XCUIScreen.main)
+
+        // Dropped in the first window's strip, before its first tab, it comes back selected, and its window closes.
+        at(torn.minX + 160, torn.minY + 26).click(forDuration: 0.3, thenDragTo: at(home.minX + 120, home.minY + 26),
+                                                  withVelocity: 600, thenHoldForDuration: 0.3)
+        XCTAssertTrue(wait { self.app.windows.count == 1 }, "The emptied window should close. \(app.debugDescription)")
+        XCTAssertTrue(wait { shows(home) }, "The tab should come back selected. \(app.debugDescription)")
+        save("drop-back")
     }
 
     /// The strip's pixels before New Tab, which change only when something in it moves.

@@ -156,7 +156,7 @@ private struct PinnedHairline: View {
             Capsule()
                 .fill(.primary.opacity(0.14))
                 .frame(width: 1, height: 14)
-                .offset(x: first.x.value - StripMotion.gap - (StripMotion.hairline + 1) / 2 + 0.5, y: 7)
+                .offset(x: first.x.value - StripMotion.tabSpacing - (StripMotion.hairline + 1) / 2 + 0.5, y: 7)
         }
     }
 }
