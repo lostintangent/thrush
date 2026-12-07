@@ -164,7 +164,7 @@ class Spindump(Run):
         harness.export_attachments(self.out / "links.xcresult", self.out, work)
         self.assertEqual((self.out / "testDarkLinks-spindump.txt").read_text(), "dump")
         self.assertEqual((self.out / "testDarkLinks-spindump-2.txt").read_text(), "second dump")
-        self.assertEqual((self.out / "testDarkLinks-failure.mp4").read_text(), "video")
+        self.assertEqual((self.out / "testDarkLinks.mp4").read_text(), "video")
 
 
 if __name__ == "__main__":

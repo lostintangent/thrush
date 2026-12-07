@@ -285,6 +285,14 @@ def configure(plan, **environment):
     plan.write_bytes(plistlib.dumps(settings))
 
 
+def keep_recording(plan):
+    """Keeps XCTest's recording of the screen through the plan's test when it passes, as it does when it fails."""
+    settings = plistlib.loads(plan.read_bytes())
+    target, = (value for key, value in settings.items() if not key.startswith("__"))
+    target["SystemAttachmentLifetime"] = "keepAlways"
+    plan.write_bytes(plistlib.dumps(settings))
+
+
 def export_attachments(result, out, work):
     """Saves the runner's screenshots, and returns every attachment's file and time."""
     # XCTest retains completed frames and motion intervals when a later gesture fails.
@@ -296,9 +304,12 @@ def export_attachments(result, out, work):
         for attachment in test["attachments"]:
             match = re.search(r"thrush-e2e__([a-z0-9-]+)__", attachment["suggestedHumanReadableName"])
             test_name = re.sub(r"\W", "", test.get("testIdentifier", "test").split("/")[-1])
-            # XCTest keeps its own recording of the screen through a test that failed.
+            # XCTest keeps its own recording of the screen through a test that failed, and through any of Thrush for
+            # Mac's.
             if attachment["suggestedHumanReadableName"].startswith("Screen Recording"):
-                shutil.copyfile(exported / Path(attachment["exportedFileName"]).name, out / f"{test_name}-failure.mp4")
+                recordings = len(list(out.glob(f"{test_name}*.mp4")))
+                shutil.copyfile(exported / Path(attachment["exportedFileName"]).name,
+                                out / f"{test_name}{f'-{recordings + 1}' if recordings else ''}.mp4")
             # And a spindump of the app when it stops answering, such as a launch that never loads accessibility,
             # which shows whether its main thread was busy in Thrush or waiting on the system.
             if attachment["suggestedHumanReadableName"].startswith("Spindump"):

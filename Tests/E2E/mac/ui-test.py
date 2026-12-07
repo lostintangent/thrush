@@ -144,6 +144,8 @@ def main():
             with harness.server(harness.build_server(out), work / "data", "/bin/zsh", out / "server.log") as server, \
                     page() as address:
                 harness.configure(plan, THRUSH_APP=str(bundle), THRUSH_SERVER=server, THRUSH_PAGE=address)
+                # The recording is how the app's motion is judged without a Mac to drive.
+                harness.keep_recording(plan)
                 run()
         else:
             bundle = harness.mac_app(out)
