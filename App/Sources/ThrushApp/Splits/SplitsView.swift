@@ -95,11 +95,14 @@ package struct SplitsView: View {
                         .allowsHitTesting(!tab.isZoomed)
                     // Where the line doesn't run, under the strip and past an end that stops short, the terminals beside
                     // it meet as a single canvas would, so the point between them takes the background of the one before.
-                    let fills = fills(of: divider, at: rect.value, joins: joins)
+                    // It comes in as the line fades, so the glass and the line fade out together.
+                    let fills = fills(of: divider, at: rect.value)
                     ForEach(fills.indices, id: \.self) { index in
                         let fill = fills[index]
                         EmptyCanvas(isFocused: fill.split == tab.focus, covers: false)
                             .frame(width: fill.frame.width, height: fill.frame.height)
+                            .mask(DividerHandle.strength(along: fill.along, of: frame, divider: divider, joins: joins,
+                                                         inverted: true))
                             .position(x: fill.frame.midX, y: fill.frame.midY)
                             .allowsHitTesting(false)
                     }
@@ -315,26 +318,23 @@ package struct SplitsView: View {
         return shrinks ? nil : (under.split, edge)
     }
 
-    /// The parts of the point between canvases where a divider's line doesn't run at full strength, under the strip
-    /// and toward each end that stops short, each beside the terminal before it, which fills it.
-    private func fills(of divider: SplitTree.Divider, at rect: CGRect,
-                       joins: (start: Bool, end: Bool)) -> [(split: UUID, frame: CGRect)] {
+    /// The point between canvases along a divider, beside each terminal before it, which fills it. `along` is where
+    /// each part lies along the divider's line below the strip.
+    private func fills(of divider: SplitTree.Divider,
+                       at rect: CGRect) -> [(split: UUID, frame: CGRect, along: ClosedRange<CGFloat>)] {
         let isColumn = divider.axis == .horizontal
-        let line = Self.belowStrip(rect), soft = DividerHandle.short + DividerHandle.fade
-        let span = isColumn ? (rect.minY, rect.maxY) : (rect.minX, rect.maxX)
-        let full = isColumn ? (line.minY, line.maxY) : (line.minX, line.maxX)
-        let strong = (full.0 + (joins.start ? 0 : soft), full.1 - (joins.end ? 0 : soft))
-        return motion.canvases.flatMap { canvas -> [(split: UUID, frame: CGRect)] in
+        let line = Self.belowStrip(rect)
+        return motion.canvases.compactMap { canvas in
             let frame = canvas.frame.value
             guard !canvas.isClosing, case .terminal = tab.splits[canvas.id]?.content,
-                  abs((isColumn ? frame.maxX : frame.maxY) - (isColumn ? rect.minX : rect.minY)) < 0.5 else { return [] }
-            let start = max(span.0, isColumn ? frame.minY : frame.minX)
-            let end = min(span.1, isColumn ? frame.maxY : frame.maxX)
-            let pieces = strong.0 < strong.1 ? [(start, min(end, strong.0)), (max(start, strong.1), end)] : [(start, end)]
-            return pieces.filter { $0.0 < $0.1 }.map { piece in
-                (canvas.id, isColumn ? CGRect(x: rect.minX, y: piece.0, width: rect.width, height: piece.1 - piece.0)
-                    : CGRect(x: piece.0, y: rect.minY, width: piece.1 - piece.0, height: rect.height))
-            }
+                  abs((isColumn ? frame.maxX : frame.maxY) - (isColumn ? rect.minX : rect.minY)) < 0.5 else { return nil }
+            let start = max(isColumn ? rect.minY : rect.minX, isColumn ? frame.minY : frame.minX)
+            let end = min(isColumn ? rect.maxY : rect.maxX, isColumn ? frame.maxY : frame.maxX)
+            guard start < end else { return nil }
+            let origin = isColumn ? line.minY : line.minX
+            return (canvas.id, isColumn ? CGRect(x: rect.minX, y: start, width: rect.width, height: end - start)
+                        : CGRect(x: start, y: rect.minY, width: end - start, height: rect.height),
+                    (start - origin)...(end - origin))
         }
     }
 
@@ -519,17 +519,39 @@ struct DividerHandle: View {
     /// same in every look. The pointer still takes the divider along its whole length.
     private func line(_ style: some ShapeStyle, width: CGFloat) -> some View {
         let isColumn = divider.axis == .horizontal
-        // In a line too short for both ends, the fades meet in its middle.
-        let soft = min((Self.short + Self.fade) / max(length, 1), 0.5), short = min(Self.short / max(length, 1), soft)
-        let stops: [Gradient.Stop] = (joins.start ? [.init(color: .black, location: 0)]
-            : [.init(color: .clear, location: short), .init(color: .black, location: soft)])
-            + (joins.end ? [.init(color: .black, location: 1)]
-                : [.init(color: .black, location: 1 - soft), .init(color: .clear, location: 1 - short)])
         return Rectangle()
             .fill(style)
             .frame(width: isColumn ? width : length, height: isColumn ? length : width)
-            .mask(LinearGradient(stops: stops, startPoint: isColumn ? .top : .leading,
-                                 endPoint: isColumn ? .bottom : .trailing))
+            .mask(Self.strength(along: 0...length, of: length, isColumn: isColumn, joins: joins))
+    }
+
+    /// How strongly the line draws at a point `position` along a line of `length`: not at all within 12 pt of an end
+    /// that stops short, rising evenly over the next 24 pt to full strength, and full at an end that joins another.
+    static func strength(at position: CGFloat, of length: CGFloat, joins: (start: Bool, end: Bool)) -> CGFloat {
+        func rise(_ distance: CGFloat) -> CGFloat { min(max((distance - short) / fade, 0), 1) }
+        return min(joins.start ? 1 : rise(position), joins.end ? 1 : rise(length - position))
+    }
+
+    /// A mask over the part of a line `along` it, opaque as strongly as the line draws there, or as weakly when
+    /// `inverted`, which is how much the canvas beside it fills the point between canvases.
+    static func strength(along: ClosedRange<CGFloat>, of length: CGFloat, isColumn: Bool,
+                         joins: (start: Bool, end: Bool), inverted: Bool = false) -> LinearGradient {
+        let span = max(along.upperBound - along.lowerBound, 1)
+        let bends = [0, short, short + fade, length - short - fade, length - short, length].filter(along.contains)
+        let stops = Set(bends + [along.lowerBound, along.upperBound]).sorted().map { position in
+            let strength = strength(at: position, of: length, joins: joins)
+            return Gradient.Stop(color: .black.opacity(inverted ? 1 - strength : strength),
+                                 location: (position - along.lowerBound) / span)
+        }
+        return LinearGradient(stops: stops, startPoint: isColumn ? .top : .leading, endPoint: isColumn ? .bottom : .trailing)
+    }
+
+    /// The same mask for a divider whose line below the strip is `line`.
+    static func strength(along: ClosedRange<CGFloat>, of line: CGRect, divider: SplitTree.Divider,
+                         joins: (start: Bool, end: Bool), inverted: Bool) -> LinearGradient {
+        let isColumn = divider.axis == .horizontal
+        return strength(along: along, of: isColumn ? line.height : line.width, isColumn: isColumn, joins: joins,
+                        inverted: inverted)
     }
 }
 

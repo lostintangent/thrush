@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 import Thrush
 @testable import ThrushApp
@@ -172,6 +173,34 @@ struct SplitTreeTests {
         tree.insert(d, beside: a, on: .vertical)
         let four = tree.frames(in: bounds, spacing: 1)
         #expect(four.dividers.keys.filter { $0.axis == .vertical }.allSatisfy { four.joins($0) != (false, false) })
+    }
+
+    /// Toward an end that stops short, the line and the glass under it fade out together into the canvas, with no
+    /// step where the canvas starts to fill the point between canvases.
+    @MainActor @Test func aDividersEndFadesWithTheGlassUnderIt() throws {
+        let length: CGFloat = 100, joins = (start: true, end: false)
+        let view = ZStack {
+            // The window's glass, the canvas that fills the point between canvases, and the hairline over them.
+            Color(white: 0.1)
+            Color(white: 0.6)
+                .mask(DividerHandle.strength(along: 0...length, of: length, isColumn: true, joins: joins, inverted: true))
+            Color(white: 1, opacity: 0.5)
+                .mask(DividerHandle.strength(along: 0...length, of: length, isColumn: true, joins: joins))
+        }
+        .frame(width: 1, height: length)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 1
+        let image = try #require(renderer.cgImage)
+        var pixels = [UInt8](repeating: 0, count: Int(length) * 4)
+        let context = try #require(CGContext(data: &pixels, width: 1, height: Int(length), bitsPerComponent: 8,
+                                             bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: length))
+        let rows = (0..<Int(length)).map { Int(pixels[$0 * 4]) }
+        // The line at full strength over the glass, and only canvas past the end.
+        #expect(abs(rows[0] - rows[30]) <= 2)
+        #expect(abs(rows[0] - rows[Int(length) - 1]) > 8)
+        #expect(zip(rows, rows.dropFirst()).allSatisfy { abs($0 - $1) <= 4 }, "\(rows)")
     }
 
     @Test func eveningAStackGivesEachPartTheSameShare() {
