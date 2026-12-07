@@ -96,16 +96,18 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     #expect(!view.subviews.lazy.flatMap(\.subviews).contains { $0 is MacLatestControl && !$0.isHidden })
 }
 
-/// A terminal in a 200 pt split keeps to its split with find showing, so it never spills over the split beside it.
-/// Find's bar takes its width from the field and keeps its buttons whole.
-@MainActor @Test func macViewKeepsToANarrowSplitWithFindShowing() throws {
+/// A narrow terminal keeps to its split with find showing, so it never spills over the split beside it. Find's bar
+/// takes width from the field first, then drops the arrows and then Done, and the field keeps what's left. 160 pt is
+/// about the app's least split.
+@MainActor @Test(arguments: zip([320.0, 240, 160], [["next", "previous", "done"], ["done"], []]))
+func macViewKeepsToANarrowSplitWithFindShowing(width: CGFloat, buttons: [String]) throws {
     _ = NSApplication.shared
     let session = TerminalSession { _ in throw URLError(.cannotConnectToHost) }
     let metalView = TerminalMetalView(frame: .zero)
     let root = HStack(spacing: 0) {
         TerminalView(session, isActive: false, theme: .dark)
             .environment(\.terminalProbe, .init(metalView: metalView))
-            .frame(width: 200)
+            .frame(width: width)
         Color.clear
     }
     let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: 600, height: 300),
@@ -129,13 +131,23 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     let bar = try #require(input.subviews.compactMap { $0 as? MacFindBar }.first)
     let canvas = try #require(metalView.superview)
     #expect(!bar.isHidden)
-    #expect(canvas.convert(canvas.bounds, to: nil) == CGRect(x: 0, y: 0, width: 200, height: hosting.bounds.height))
-    #expect(input.convert(input.bounds, to: nil).width == 200)
-    #expect(bar.frame == CGRect(x: 16, y: 8, width: 168, height: bar.idealSize.height))
-    let done = try #require(bar.descendants.compactMap { $0 as? NSButton }.first { $0.title == "Done" })
-    let field = bar.field.convert(bar.field.bounds, to: bar), button = done.convert(done.bounds, to: bar)
-    #expect(field.minX >= 0 && field.width > 0 && field.width < 180 && field.maxX < button.minX)
-    #expect(button.maxX <= bar.bounds.maxX)
+    #expect(canvas.convert(canvas.bounds, to: nil) == CGRect(x: 0, y: 0, width: width, height: hosting.bounds.height))
+    #expect(input.convert(input.bounds, to: nil).width == width)
+    #expect(bar.frame == CGRect(x: 16, y: 8, width: width - 32, height: bar.idealSize.height))
+
+    var shown: [String] = []
+    var end = bar.bounds.maxX
+    for name in ["done", "previous", "next"] {
+        let button = try #require(bar.descendants.first { $0.accessibilityIdentifier() == "terminal.find.\(name)" })
+        guard !button.isHidden else { continue }
+        shown.insert(name, at: 0)
+        let frame = button.convert(button.bounds, to: bar)
+        #expect(frame.maxX <= end)
+        end = frame.minX
+    }
+    #expect(shown == buttons)
+    let field = bar.field.convert(bar.field.bounds, to: bar)
+    #expect(field.minX >= 0 && field.width >= min(120, bar.bounds.width - 12) && field.maxX <= end)
 }
 
 extension NSView {

@@ -67,7 +67,7 @@ The app draws its own bar, in its own style, and calls `findNext` as the person 
 
 ### The Mac
 
-A find bar made of AppKit's own controls floats at the canvas's top trailing corner in the Regular glass that [glass](glass.md) describes, clear of the scroller, and resizes nothing. It holds a search field, whose magnifier menu has Match Case and which reads "2 of 6" at its trailing end, up and down arrow buttons, and Done. A reveal keeps the current match below it. The field is 180 pt wide where there's room. In a narrower split it gives up width so the buttons stay whole and the bar keeps 16 pt from each edge, and the terminal never grows to fit it.
+A find bar made of AppKit's own controls floats at the canvas's top trailing corner in the Regular glass that [glass](glass.md) describes, clear of the scroller, and resizes nothing. It holds a search field, whose magnifier menu has Match Case and which reads "2 of 6" at its trailing end, up and down arrow buttons, and Done. A reveal keeps the current match below it. The field is 180 pt wide where there's room, and in a narrower split it gives up width down to 120 pt, enough for a short query beside the count. A narrower bar drops the arrows, since Return and ⇧Return still step, and then Done, since Esc still ends find, and the field keeps what's left. The bar keeps 16 pt from each edge, and the terminal never grows to fit it.
 
 - ⌘F shows it with the last query selected and the keyboard in its field. ⌘G and ⌘⇧G find next and previous, opening the bar if it's closed, and so do Return and ⇧Return in the field. ⌘E makes the selection the query when it's on one line.
 - The query is the system's find pasteboard, so a query from Safari or Xcode is waiting in the terminal, and one typed here is waiting there.

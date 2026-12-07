@@ -151,14 +151,18 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
 }
 
 extension MacFindBar {
-    /// The field, then the arrows and Done, each centered on the row. The field is 180 pt wide where there's room,
-    /// and gives way to keep the buttons whole.
+    /// The field, then the arrows and Done, each centered on the row. The field is 180 pt wide where there's room and
+    /// gives way down to its least width. A narrower row drops the arrows, then Done, since Return, ⇧Return and Esc
+    /// still step and end find, and the field keeps what's left, because typing is the point.
     private final class Row: NSView {
+        private typealias Item = (view: NSView, width: CGFloat, space: CGFloat)
         let field: Field
         let arrows: [NSButton]
         let done: NSButton
         private static let inset: CGFloat = 6
         private static let fieldWidth: CGFloat = 180
+        /// Room to type a short query beside a count such as "2 of 6".
+        private static let leastFieldWidth: CGFloat = 120
 
         init(field: Field, arrows: [NSButton], done: NSButton) {
             (self.field, self.arrows, self.done) = (field, arrows, done)
@@ -168,26 +172,33 @@ extension MacFindBar {
 
         required init?(coder: NSCoder) { nil }
 
-        /// What follows the field, each with its width and the space before it.
-        private var trailing: [(view: NSView, width: CGFloat, space: CGFloat)] {
-            arrows.map { ($0, 24, 4) } + [(done, done.intrinsicContentSize.width, 8)]
-        }
+        /// The buttons, in the order a narrow row drops them, each with its width and the space before it.
+        private var groups: [[Item]] { [arrows.map { ($0, 24, 4) }, [(done, done.intrinsicContentSize.width, 8)]] }
 
         var idealSize: NSSize {
             let height = ([field] + arrows + [done]).map(\.intrinsicContentSize.height).max() ?? 0
-            let width = trailing.reduce(2 * Self.inset + Self.fieldWidth) { $0 + $1.width + $1.space }
-            return NSSize(width: width, height: height)
+            return NSSize(width: 2 * Self.inset + Self.fieldWidth + Self.width(of: groups), height: height)
         }
 
         override func layout() {
             super.layout()
+            var groups = groups
+            while !groups.isEmpty, bounds.width - 2 * Self.inset - Self.width(of: groups) < Self.leastFieldWidth {
+                groups.removeFirst()
+            }
+            let shown = groups.flatMap { $0 }
             var x = bounds.width - Self.inset
-            for (view, width, space) in trailing.reversed() {
+            for (view, width, space) in shown.reversed() {
                 x -= width
                 place(view, x: x, width: width)
                 x -= space
             }
+            for view in arrows + [done] { view.isHidden = !shown.contains { $0.view === view } }
             place(field, x: Self.inset, width: max(0, x - Self.inset))
+        }
+
+        private static func width(of groups: [[Item]]) -> CGFloat {
+            groups.joined().reduce(0) { $0 + $1.width + $1.space }
         }
 
         private func place(_ view: NSView, x: CGFloat, width: CGFloat) {
