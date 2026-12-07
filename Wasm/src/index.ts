@@ -260,6 +260,12 @@ export class TerminalView {
     #composing = false;
     /** The last mouse event over the view, where the pointer rests. */
     #over: MouseEvent | undefined;
+    /**
+     * Whether the pointer that last moved or pressed in the view is a mouse, which rests there, rather than a finger
+     * or a pen, which taps. A page can have both, so each press and its links and bar go by the one that made it. It
+     * starts as the page's primary pointer.
+     */
+    #mouse = hovers.matches;
     /** The last event the pointer took, which says whether the link key is held. */
     #held: MouseEvent | KeyboardEvent = new KeyboardEvent("keyup");
     /** Whether a press in the view holds a button, and whether it was a Control-click, the secondary click on Apple's platforms. */
@@ -362,6 +368,20 @@ export class TerminalView {
         document.body.append(keyRow);
         this.#applyTheme(options.theme);
 
+        // Each pointer event names its device, and the mouse events a browser makes for a tap follow the tap's own, so
+        // they go by the finger too. Links show their marks only to a finger, so a change of device redraws them.
+        for (const type of ["pointerdown", "pointermove"] as const) {
+            element.addEventListener(
+                type,
+                (event) => {
+                    const mouse = event.pointerType === "mouse";
+                    if (mouse === this.#mouse) return;
+                    this.#mouse = mouse;
+                    this.#requestFrame();
+                },
+                { signal },
+            );
+        }
         element.addEventListener("mousedown", (event) => this.#press(event), { signal });
         element.addEventListener(
             "mousemove",
@@ -398,8 +418,8 @@ export class TerminalView {
                 if (this.#displaced && (result & 7) === 5 && event.timeStamp - this.#pressed < 500) {
                     this.#reclaiming = setTimeout(() => this.#driver.reclaim(), 500);
                 }
-                // No mouse rests over a link on a touch screen, so a tap opens its link through the anchor itself.
-                if (this.#opens && !hovers.matches && !this.#anchor.hidden) this.#anchor.click();
+                // No mouse rests over the link a finger taps, so the tap opens it through the anchor itself.
+                if (this.#opens && !this.#mouse && !this.#anchor.hidden) this.#anchor.click();
             },
             { signal },
         );
@@ -522,7 +542,6 @@ export class TerminalView {
         dark.addEventListener("change", () => this.#theme ?? this.#applyTheme(undefined), { signal });
         opaque.addEventListener("change", () => this.#theme && this.#applyTheme(this.#theme), { signal });
         reducedMotion.addEventListener("change", () => this.#placeSpinner(), { signal });
-        hovers.addEventListener("change", () => this.#requestFrame(), { signal });
         this.#observe();
         this.#watchScale();
         this.#loadFont();
@@ -816,7 +835,7 @@ export class TerminalView {
             this.#options.blinksCursor ?? true,
             reducedMotion.matches,
             !this.#spinner,
-            !hovers.matches,
+            !this.#mouse,
             this.#accent,
         );
         if (place) {
@@ -1209,8 +1228,8 @@ export class TerminalView {
     }
 
     /**
-     * A press in the view focuses it, unless it holds a link down, as a tap on a link does on a touch screen. A press
-     * on the scroll bar drags it.
+     * A press in the view focuses it, unless it holds a link down, as a finger's tap on a link does. A press on the
+     * scroll bar drags it.
      */
     #press(event: MouseEvent) {
         clearTimeout(this.#reclaiming);
@@ -1219,7 +1238,7 @@ export class TerminalView {
         this.#pressing = true;
         this.#pressed = event.timeStamp;
         this.#controlClick = apple && event.button === 0 && event.ctrlKey;
-        const result = this.#pointer(hovers.matches ? 0 : 5, event, event.button);
+        const result = this.#pointer(this.#mouse ? 0 : 5, event, event.button);
         this.#reported = (result & 7) === 1;
         if ((result & 7) === 0 && result & 16) return;
         this.#textarea.focus({ preventScroll: true });
@@ -1231,7 +1250,7 @@ export class TerminalView {
      * pointing hand while a link is engaged and the arrow beside a command, sends any report to the program and covers
      * the link under the pointer.
      */
-    #pointer(type: number, event: MouseEvent | KeyboardEvent, button = 0, rests = hovers.matches): number {
+    #pointer(type: number, event: MouseEvent | KeyboardEvent, button = 0, rests = this.#mouse): number {
         const at = event instanceof MouseEvent ? event : this.#over;
         if (!at) return 0;
         this.#held = event;
@@ -1257,12 +1276,12 @@ export class TerminalView {
     }
 
     /**
-     * Covers the web or app link under a mouse at `x`, `y` with the anchor, or hides the anchor off one. On a touch
-     * screen it covers only a link a tap opens.
+     * Covers the web or app link under a mouse at `x`, `y` with the anchor, or hides the anchor off one. Under a
+     * finger it covers only a link the tap opens.
      */
     #cover(x: number, y: number) {
         const anchor = this.#anchor,
-            count = hovers.matches || this.#opens ? core.thrush_link(this.#handle, x, y) : 0;
+            count = this.#mouse || this.#opens ? core.thrush_link(this.#handle, x, y) : 0;
         anchor.hidden = !count;
         if (!count) return;
         const box = words(core, 4),

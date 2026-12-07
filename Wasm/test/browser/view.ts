@@ -9,10 +9,10 @@
 // click hand a link to the app, and the app finds text in history. It's gone once the app disposes it, while its client
 // reads on, and a new view shows the client's screen. Its text carries the page's own ink, and a translucent theme
 // shows the page through its background. On a touch screen, a tap focuses it and raises the key row with the grid above
-// it, a Ctrl chord comes from the row, a tap opens a link, and output that reaches the bottom stays above the row as
-// the keyboard rises and the browser pans the page. The page serves a strict Content Security Policy, so every check
-// runs under it. The core's tests prove what the terminal answers, such as each key's encoding under a program's modes.
-// The bytes each check expects come from the xterm protocol.
+// it, a Ctrl chord comes from the row, a tap opens a link while a mouse there still acts as a mouse, and output that
+// reaches the bottom stays above the row as the keyboard rises and the browser pans the page. The page serves a strict
+// Content Security Policy, so every check runs under it. The core's tests prove what the terminal answers, such as each
+// key's encoding under a program's modes. The bytes each check expects come from the xterm protocol.
 
 import type { Browser, Page } from "playwright-core";
 import type { TerminalClient, TerminalClientOptions, TerminalTheme, TerminalView } from "../../src/index.ts";
@@ -964,6 +964,26 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
                 document.activeElement === document.querySelector("#first textarea"),
             ]),
             ["", true],
+        );
+
+        // A mouse on a touch screen is still a mouse, since each press goes by the device that made it. Its click
+        // beside the command selects the output, links show nothing under it, and its plain click on a link opens
+        // nothing, while a tap there opens it and marks links again.
+        const linkRow = async () => {
+            const view = (await touch.locator("#first").boundingBox())!;
+            await touch.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+            return touch.screenshot({ clip: { x: view.x, y: view.y + onLink.y - 8, width: 160, height: 16 } });
+        };
+        const marked = await linkRow();
+        await touch.locator("#first").click({ position: beside });
+        const mouseSelected = await touch.evaluate(() => window.views.main!.view.selection);
+        const unmarked = await linkRow();
+        await touch.locator("#first").click({ position: onLink });
+        await touch.locator("#first").tap({ position: onLink });
+        expect(
+            "a mouse and then a finger on a touch screen",
+            [mouseSelected, unmarked.equals(marked), await touch.evaluate(() => window.opens.splice(0))],
+            ["one", false, ["", "https://example.com/a"]],
         );
 
         // As the keyboard rises, the grid fits above the row on it, and output and typing that reach the bottom row
