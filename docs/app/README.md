@@ -143,7 +143,7 @@ The app picks the server's port and secret the first time it runs and keeps them
 | Prompts | OSC 133 prompt and command marks, which the viewport jumps between and selects output by | Core |
 | Notifications | OSC 9, OSC 777 and the bell, reported on `TerminalSession` | Core and Connection |
 | Background tabs | A hidden `TerminalView` keeps its session attached and its terminal current, drawing nothing until it shows, as the browser's does, and the session says when output arrives | Demo and Connection |
-| Keys | Option as Meta for either Option key, and dragging files to type their paths | Demo |
+| Keys | Option as Meta for either Option key or both, as `optionAsMeta` on the Mac's `TerminalView`, and dragging files to type their paths. iPhone hardware keyboards and the browser view keep Option for typing until someone needs Meta there | Demo |
 | Server | `TerminalHost` in a `ThrushHost` product, with login shells, chosen folders, no idle expiry, the owner's secret and the running program | Connection |
 | Ended shells | How a shell ended, as an exit status or a signal, reported on `TerminalSession` | Connection |
 

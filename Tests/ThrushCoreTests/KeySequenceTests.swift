@@ -104,6 +104,24 @@ private func letterAndNumberedKeyReports(_ sample: (Terminal.Input.Key, [String]
             == ["\u{1b}[97:65;6u", "\u{3}", "\r"])
 }
 
+/// With Option as Meta, readline's Meta bindings and Vim's `<M-…>` maps get Escape and the key, or a kitty report
+/// once a program such as Neovim asks for one: Meta-Backspace, Meta-period, Meta-Shift-J and Control-Meta-X.
+@Test func metaChordsReachReadlineAndVim() {
+    var terminal = Terminal(size: .init(columns: 10, rows: 4))
+    let chords: [(Terminal.Input.Key, Terminal.Input.Modifiers)] = [
+        (.backspace, .alt), (.character("."), .alt), (.character("J"), [.alt, .shift]),
+        (.character("x"), [.alt, .control]),
+    ]
+    func send() -> [String] {
+        chords.map { String(decoding: terminal.encode(.key($0, modifiers: $1)), as: UTF8.self) }
+    }
+    #expect(send() == ["\u{1b}\u{7f}", "\u{1b}.", "\u{1b}J", "\u{1b}\u{18}"])
+    _ = terminal.write(Array("\u{1b}[>1u".utf8))
+    #expect(send() == ["\u{1b}[127;3u", "\u{1b}[46;3u", "\u{1b}[106;4u", "\u{1b}[120;7u"])
+    _ = terminal.write(Array("\u{1b}[=5u".utf8))
+    #expect(send()[2] == "\u{1b}[106:74;4u")
+}
+
 /// Each screen keeps a stack of up to eight entries. A query answers with the flags in effect, keeping
 /// only the two the terminal applies, and either reset empties both stacks.
 @Test func kittyFlagsFollowEachScreensStack() {

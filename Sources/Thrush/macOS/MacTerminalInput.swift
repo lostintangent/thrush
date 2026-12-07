@@ -57,6 +57,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         NotificationCenter.default.addObserver(self, selector: #selector(liveScrollEnded),
                                                name: NSScrollView.didEndLiveScrollNotification, object: history)
         addSubview(history)
+        registerForDraggedTypes([.fileURL])
     }
     required init?(coder: NSCoder) { nil }
     override var isFlipped: Bool { true }
@@ -162,13 +163,27 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             let modifiers = Self.modifiers(flags)
             if let key = Self.specialKey(event.keyCode) { return metalView.sendInput(.key(key, modifiers: modifiers)) }
             guard metalView.acceptsTerminalInput else { return }
-            if flags.contains(.control), let text = event.charactersIgnoringModifiers, text.count == 1, let key = text.first {
+            if flags.contains(.control) || optionIsMeta(flags), let text = event.charactersIgnoringModifiers,
+               text.count == 1, let key = text.first {
                 metalView.sendInput(.key(.character(key), modifiers: modifiers))
                 return
             }
         }
         if metalView.acceptsTerminalInput { interpretKeyEvents([event]) }
     }
+
+    /// Whether the Option key held is one the app made Meta, so the key skips the text system that would compose
+    /// with it. The flags' device bits say which Option key is down. An event that marks neither, as a synthesized
+    /// one can, counts as either.
+    private func optionIsMeta(_ flags: NSEvent.ModifierFlags) -> Bool {
+        let meta = metalView.optionAsMeta
+        guard flags.contains(.option), !meta.isEmpty else { return false }
+        let left = flags.rawValue & Self.leftOptionBit != 0, right = flags.rawValue & Self.rightOptionBit != 0
+        return (!left && !right) || (left && meta.contains(.left)) || (right && meta.contains(.right))
+    }
+
+    /// The device bits IOKit sets in a key event's flags for the left and right Option keys.
+    private static let leftOptionBit: UInt = 0x20, rightOptionBit: UInt = 0x40
 
     private static func specialKey(_ keyCode: UInt16) -> Terminal.Input.Key? {
         switch keyCode {
@@ -376,6 +391,42 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
         return menu
+    }
+
+    // MARK: - Dropped files
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        metalView.acceptsTerminalInput && !Self.files(on: sender.draggingPasteboard).isEmpty ? .copy : []
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        dropFiles(from: sender.draggingPasteboard)
+    }
+
+    /// Types the files' paths as a paste, quoted for a shell, with a space after each so the next drop or argument
+    /// stays apart.
+    func dropFiles(from pasteboard: NSPasteboard) -> Bool {
+        let files = Self.files(on: pasteboard)
+        guard metalView.acceptsTerminalInput, !files.isEmpty else { return false }
+        discardComposition()
+        metalView.focusInput()
+        metalView.sendInput(.paste(files.map { Self.shellQuoted($0.path) + " " }.joined()))
+        return true
+    }
+
+    private static func files(on pasteboard: NSPasteboard) -> [URL] {
+        pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    }
+
+    /// Letters, digits and the characters no shell treats specially, which a path can hold bare, as `shlex.quote` says.
+    private static let bare = CharacterSet(charactersIn: "a"..."z").union(CharacterSet(charactersIn: "A"..."Z"))
+        .union(CharacterSet(charactersIn: "0"..."9")).union(CharacterSet(charactersIn: "@%+=:,./_-"))
+
+    /// The path bare when it can be, and in single quotes otherwise, with each quote it holds closed, escaped and
+    /// reopened.
+    private static func shellQuoted(_ path: String) -> String {
+        if !path.isEmpty, path.unicodeScalars.allSatisfy(bare.contains) { return path }
+        return "'" + path.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
     }
 
     // MARK: - Find

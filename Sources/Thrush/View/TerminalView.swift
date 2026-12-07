@@ -18,6 +18,8 @@ import ThrushCore
     private let blinksCursor: Bool
     #if os(iOS)
     private var showsKeyRow = true
+    #else
+    private var optionAsMeta: OptionKeys = []
     #endif
 
     /// Creates a terminal view for a session, using the system appearance unless a theme is supplied.
@@ -53,6 +55,31 @@ import ThrushCore
         self.init(session, isActive: isActive, theme: theme, fontFamily: fontFamily, fontSize: fontSize,
                   blinksCursor: blinksCursor)
         self.showsKeyRow = showsKeyRow
+    }
+    #else
+    /// Creates a terminal view whose chosen Option keys are Meta, so Option-B reaches the program as Escape and B
+    /// rather than typing ∫.
+    ///
+    /// - Parameter optionAsMeta: The Option keys that are Meta. The default is neither, so Option types é and ∂ as
+    ///   it does in any Mac app. Dead keys on a Meta side are Meta too, and the other Option key keeps typing.
+    public init(_ session: TerminalSession, isActive: Bool = true, theme: TerminalTheme? = nil,
+                fontFamily: String? = nil, fontSize: CGFloat? = nil, blinksCursor: Bool = true,
+                optionAsMeta: OptionKeys) {
+        self.init(session, isActive: isActive, theme: theme, fontFamily: fontFamily, fontSize: fontSize,
+                  blinksCursor: blinksCursor)
+        self.optionAsMeta = optionAsMeta
+    }
+
+    /// The Option keys on a Mac keyboard, left and right.
+    public struct OptionKeys: OptionSet, Sendable {
+        public let rawValue: UInt8
+        public init(rawValue: UInt8) { self.rawValue = rawValue }
+        /// The Option key left of the space bar.
+        public static let left = Self(rawValue: 1)
+        /// The Option key right of the space bar.
+        public static let right = Self(rawValue: 2)
+        /// Both Option keys.
+        public static let both: Self = [.left, .right]
     }
     #endif
 
@@ -209,6 +236,8 @@ import ThrushCore
             metalView.blinksCursor = next.blinksCursor
             #if os(iOS)
             metalView.showsKeyRow = next.showsKeyRow
+            #else
+            metalView.optionAsMeta = next.optionAsMeta
             #endif
             updateActivity()
         }

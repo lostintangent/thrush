@@ -45,7 +45,7 @@ TerminalView(session)
 
 The session opens `url` as you give it, with the shell's ID and grid added to its query, so your server takes the socket at whatever path and query you choose.
 
-The view fits its grid to the space it's given, draws its own padding around it, and runs under bars and the home indicator on its own, with no `.padding()` or `.ignoresSafeArea()`. Links open through SwiftUI's `openURL`, so your app decides where they go. ⌘F finds in history, on the Mac in a bar over the terminal and on iPhone in the system's find navigator, which Find Selection in the edit menu opens too. Each argument after the session is optional.
+The view fits its grid to the space it's given, draws its own padding around it, and runs under bars and the home indicator on its own, with no `.padding()` or `.ignoresSafeArea()`. Links open through SwiftUI's `openURL`, so your app decides where they go. ⌘F finds in history, on the Mac in a bar over the terminal and on iPhone in the system's find navigator, which Find Selection in the edit menu opens too. Files dropped on the Mac view type their paths, quoted for the shell. Each argument after the session is optional.
 
 ```swift
 TerminalView(
@@ -58,6 +58,8 @@ TerminalView(
     showsKeyRow: false              // iPhone only. The row is shown by default
 )
 ```
+
+On the Mac, pass `optionAsMeta: .left`, `.right` or `.both` in place of `showsKeyRow` to make those Option keys Meta, so Option-B reaches the program as Escape and B. Without it, Option types é and ∂ as in any Mac app.
 
 Powerline's separators fill their cells in any font. A Nerd Font draws its own icons, and with any other font the view draws them from Symbols Nerd Font Mono when it can find it. To show them for everyone, bundle that font with your app and name it in your Info.plist, under `ATSApplicationFontsPath` on the Mac or `UIAppFonts` on iPhone, as Thrush for Mac does. Otherwise they show only where a person installed it.
 

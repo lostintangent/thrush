@@ -21,10 +21,12 @@ private struct MacInputFixture {
         try #require(view.focusInput())
     }
 
-    func key(_ code: UInt16, characters: String, flags: NSEvent.ModifierFlags = []) throws {
+    func key(_ code: UInt16, characters: String, ignoringModifiers: String? = nil,
+             flags: NSEvent.ModifierFlags = []) throws {
         let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
                                                  timestamp: 0, windowNumber: window.windowNumber, context: nil,
-                                                 characters: characters, charactersIgnoringModifiers: characters,
+                                                 characters: characters,
+                                                 charactersIgnoringModifiers: ignoringModifiers ?? characters,
                                                  isARepeat: false, keyCode: code))
         input.keyDown(with: event)
     }
@@ -157,6 +159,61 @@ private struct MacInputFixture {
     #expect(writes == ["\u{1b}[A", "\u{1b}OA", "\u{1b}[1;6C", "\u{14}", "\u{1b}[Z",
                        "\u{1b}OP", "\u{1b}[24;2~", "\u{1b}[2~", "\u{1b}[13;2u", "\u{1b}[13;2~",
                        "\u{1b}[200~one\rtwo\u{1b}[201~"].map { Array($0.utf8) })
+}
+
+/// Only the Option keys the app makes Meta send Escape and the key, or a kitty report once the program asks for one.
+/// Option on the other side, and on either while neither is Meta, goes to the text system to type.
+@MainActor
+@Test func appKitOptionIsMetaOnlyOnTheSidesTheAppChose() throws {
+    let host = try MacInputFixture()
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    host.view.display(terminal)
+    var writes = [String]()
+    host.view.onInput = { writes.append(String(decoding: terminal.encode($0), as: UTF8.self)) }
+    let left = NSEvent.ModifierFlags(rawValue: NSEvent.ModifierFlags.option.rawValue | 0x20)
+    let right = NSEvent.ModifierFlags(rawValue: NSEvent.ModifierFlags.option.rawValue | 0x40)
+    func optionB(_ flags: NSEvent.ModifierFlags) throws {
+        try host.key(11, characters: "∫", ignoringModifiers: "b", flags: flags)
+    }
+    try optionB(left)
+    host.view.optionAsMeta = .left
+    try optionB(right)
+    #expect(writes.allSatisfy { !$0.hasPrefix("\u{1b}") })
+    writes = []
+    try optionB(left)
+    // A dead key on a Meta side is Meta, and Shift stays in the chord.
+    try host.key(14, characters: "", ignoringModifiers: "e", flags: left)
+    try host.key(11, characters: "ı", ignoringModifiers: "B", flags: left.union(.shift))
+    host.view.optionAsMeta = .both
+    try optionB(right)
+    _ = terminal.write("\u{1b}[>1u".utf8)
+    try optionB(left)
+    #expect(writes == ["\u{1b}b", "\u{1b}e", "\u{1b}B", "\u{1b}b", "\u{1b}[98;3u"])
+}
+
+/// Dropped files type their paths as one paste, quoted only where a shell needs it, each followed by a space.
+@MainActor
+@Test func appKitDroppedFilesPasteTheirQuotedPaths() throws {
+    let host = try MacInputFixture()
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    host.view.display(terminal)
+    var writes = [String]()
+    host.view.onInput = { writes.append(String(decoding: terminal.encode($0), as: UTF8.self)) }
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    board.setString("not a file", forType: .string)
+    #expect(!host.input.dropFiles(from: board))
+
+    board.clearContents()
+    board.writeObjects(["/tmp/notes-2.txt", "/tmp/It's here", "/tmp/Café $HOME"].map { NSURL(fileURLWithPath: $0) })
+    _ = terminal.write("\u{1b}[?2004h".utf8)
+    #expect(host.input.dropFiles(from: board))
+    #expect(writes == ["\u{1b}[200~/tmp/notes-2.txt '/tmp/It'\\''s here' '/tmp/Café $HOME' \u{1b}[201~"])
+    #expect(host.view.hasInputFocus)
+
+    host.view.setInputAvailability(.blocked, dismissKeyboard: true)
+    #expect(!host.input.dropFiles(from: board))
+    #expect(writes.count == 1)
 }
 
 @MainActor

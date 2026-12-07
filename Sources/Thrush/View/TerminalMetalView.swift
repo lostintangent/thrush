@@ -173,6 +173,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     // The state they keep, since an extension can't store properties.
     #if os(macOS)
     lazy var macInput = MacTerminalInput(metalView: self)
+    /// The Option keys that are Meta, which ``TerminalView`` sets.
+    package var optionAsMeta: TerminalView.OptionKeys = []
     #else
     var showsKeyRow: Bool {
         get { phoneInput.showsKeyRow }
