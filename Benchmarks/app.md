@@ -40,7 +40,7 @@ A motion meets the bar when its worst frame's work is under 8.3 ms and it misses
 **What it holds to the design.** On the same display link, the run notes where every tab and every terminal's or page's canvas is in each frame, once the main thread has laid the frame out and committed it, since SwiftUI lays out a change made between frames only in the next one. After the motions it prints what each rule of [the design](../docs/app/design.md) measured at its worst, with the design's words beside one that broke:
 - A spring brings everything within half a point of its place in more than half its duration and less than twice it, by the design's numbers. A play with a frame more than 50 ms late isn't timed, since that time is the Mac's.
 - A divider's edge overshoots by no more than half a point.
-- The grids start right under the strip, and below it the canvases never overlap and never part by more than a divider's point.
+- The grids start right under the strip, and below it the canvases never part by more than a divider's point and never overlap, but for a zoomed split over the ones it covers. Each canvas counts only where it shows, inside the views that clip it, such as a new split's grid its divider is still uncovering.
 - Selecting a tab moves no tab, and closing several keeps the capsule's width.
 - The press, key or command that starts a motion moves something in the next display frame, counted from the input to the first frame where a tab, the selection or a canvas has moved.
 - With Reduce Motion no frame falls between where a thing began and where it ended.

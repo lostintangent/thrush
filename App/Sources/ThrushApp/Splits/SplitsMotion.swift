@@ -14,7 +14,7 @@ import SwiftUI
         var canvas: SpringRect
         /// Where a new split's grid sits at its final size while its canvas grows to uncover it, until they meet.
         var grid: CGRect?
-        /// How much of the split shows, which fades as it closes.
+        /// How much of the split's text shows, which fades as it closes while its canvas stays.
         var ink = SpringValue(1)
         var isClosing = false
 
@@ -52,9 +52,10 @@ import SwiftUI
     /// when `animated`. A view calls it as it draws, so a change moves in the frame that made it, where a change
     /// made from `onChange` would draw a frame later.
     ///
-    /// A new split's divider uncovers it from its trailing or bottom edge at its final size, and a closing split
-    /// fades as its neighbors take its room. The first layout, a new size and Reduce Motion put everything in place
-    /// at once, with nothing fading, since a canvas fading in or out would show the bare material behind it.
+    /// A new split's divider uncovers it from its trailing or bottom edge at its final size, and a closing split's
+    /// text fades while its canvas stays until its neighbors have crossed it. The first layout, a new size and Reduce
+    /// Motion put everything in place at once, with nothing fading, since a canvas fading in or out would show the
+    /// bare material behind it.
     func follow(_ tab: Tab, in bounds: CGRect, animated: Bool) {
         _ = frames
         let layout = Layout(tree: tab.tree, zoomed: tab.isZoomed ? tab.focus : nil, bounds: bounds)
@@ -115,6 +116,20 @@ import SwiftUI
         return start
     }
 
+    /// The part of a closing split's canvas its neighbors haven't grown over yet, from whichever sides they come.
+    func uncovered(_ slot: Slot) -> CGRect {
+        let canvas = slot.canvas.value
+        var minX = canvas.minX, maxX = canvas.maxX, minY = canvas.minY, maxY = canvas.maxY
+        for neighbor in slots where !neighbor.isClosing && neighbor.canvas.value.intersects(canvas) {
+            let edge = neighbor.canvas.value
+            if edge.minX < canvas.minX { minX = max(minX, edge.maxX) }
+            if edge.maxX > canvas.maxX { maxX = min(maxX, edge.minX) }
+            if edge.minY < canvas.minY { minY = max(minY, edge.maxY) }
+            if edge.maxY > canvas.maxY { maxY = min(maxY, edge.minY) }
+        }
+        return CGRect(x: minX, y: minY, width: max(0, maxX - minX), height: max(0, maxY - minY))
+    }
+
     private var isMoving: Bool {
         slots.contains { $0.canvas.isMoving || $0.ink.isMoving } || dividers.values.contains(where: \.isMoving)
     }
@@ -128,7 +143,9 @@ import SwiftUI
             slots[index].ink.step(seconds)
             if !slots[index].canvas.isMoving { slots[index].grid = nil }
         }
-        slots.removeAll { $0.isClosing && !$0.ink.isMoving }
+        // A closing split's canvas goes once its text has faded and its neighbors have settled over it.
+        let isSettling = slots.contains { !$0.isClosing && $0.canvas.isMoving }
+        slots.removeAll { $0.isClosing && !$0.ink.isMoving && !isSettling }
         self.slots = slots
         if covering != layout?.zoomed, slots.first(where: { $0.id == covering })?.canvas.isMoving != true {
             covering = nil

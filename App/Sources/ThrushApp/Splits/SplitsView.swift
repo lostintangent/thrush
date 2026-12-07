@@ -66,21 +66,24 @@ package struct SplitsView: View {
             let _ = motion.follow(tab, in: bounds, animated: isActive && !tab.isResizing)
             ZStack(alignment: .topLeading) {
                 ForEach(motion.slots) { slot in
-                    let canvas = slot.canvas.value
-                    let grid = slot.grid ?? canvas
+                    // A new split's grid holds its final size while its divider uncovers it, and a closing split keeps
+                    // its place while its neighbors' dividers cross it, so each shows only part of where it lies.
+                    let place = slot.grid ?? slot.canvas.value
+                    let shown = slot.isClosing ? motion.uncovered(slot) : slot.canvas.value
                     // A terminal's canvas reaches up under the strip and insets its grid by as much as the view that
-                    // clips it lies under the strip, so the clip reaches the tab's top unless it hides a new grid's.
-                    let top = grid.minY < canvas.minY ? canvas.minY : bounds.minY
+                    // clips it lies under the strip, so the clip reaches the tab's top unless it hides the split's.
+                    let top = place.minY < shown.minY ? shown.minY : bounds.minY
                     let isZoomed = tab.isZoomed && slot.id == tab.focus && !slot.isClosing
                     SplitView(window: window, tab: tab, split: slot.split, isActive: isActive, controller: controller)
-                        .frame(width: grid.width, height: grid.height)
-                        // A new split's grid holds its final size while its divider uncovers it from the trailing or
-                        // bottom edge.
-                        .frame(width: canvas.width, height: canvas.height, alignment: .bottomTrailing)
-                        .padding(.top, canvas.minY - top)
+                        .frame(width: place.width, height: place.height)
+                        // What the zoomed split covers isn't drawn through its glass.
+                        .background { if motion.covering == slot.id { WindowMaterial() } }
+                        .overlay { if slot.isClosing { EmptyCanvas().opacity(1 - slot.ink.value) } }
+                        .padding(.leading, place.minX - shown.minX)
+                        .padding(.top, place.minY - top)
+                        .frame(width: shown.width, height: shown.maxY - top, alignment: .topLeading)
                         .clipped()
-                        .opacity(slot.ink.value)
-                        .padding(.leading, canvas.minX)
+                        .padding(.leading, shown.minX)
                         .padding(.top, top)
                         // A zoomed split's neighbors keep drawing under it, so they're current when it unzooms.
                         .allowsHitTesting(!slot.isClosing && (!tab.isZoomed || isZoomed))
@@ -364,6 +367,21 @@ package struct SplitsView: View {
         guard frame.minY < StripMotion.height else { return frame }
         return CGRect(x: frame.minX, y: StripMotion.height, width: frame.width,
                       height: max(0, frame.maxY - StripMotion.height))
+    }
+}
+
+/// What a canvas with nothing in it shows: the theme's background over the window's material, as an empty terminal
+/// draws it.
+private struct EmptyCanvas: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reducesTransparency
+
+    var body: some View {
+        let theme = scheme == .dark ? TerminalTheme.dark : TerminalTheme.light
+        ZStack {
+            WindowMaterial()
+            Color(theme.palette.background).opacity(reducesTransparency ? 1 : theme.backgroundOpacity)
+        }
     }
 }
 

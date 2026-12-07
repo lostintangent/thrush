@@ -32,7 +32,7 @@ struct SplitsMotionTests {
         #expect(motion.slots[1].grid == nil)
     }
 
-    @Test func aClosingSplitShowsUntilItsTextHasFaded() {
+    @Test func aClosingSplitsCanvasStaysUntilItsNeighborHasCrossedIt() {
         let first = Self.split(), second = Self.split()
         let tab = Tab(first)
         tab.insert(second, beside: first.id, on: .vertical)
@@ -44,11 +44,17 @@ struct SplitsMotionTests {
 
         #expect(motion.slots.map(\.id) == [first.id, second.id])
         #expect(motion.dividers.isEmpty)
-        var frames = 0
-        while motion.step(1.0 / 120) { frames += 1 }
-        #expect(frames > 5)
+        repeat {
+            let neighbor = motion.slots[0].canvas.value
+            if let closing = motion.slots.first(where: \.isClosing) {
+                let empty = motion.uncovered(closing)
+                #expect(empty.minY >= neighbor.maxY && empty.minY <= neighbor.maxY + SplitsView.spacing)
+                #expect(empty.maxY == bounds.maxY)
+            } else {
+                #expect(neighbor == bounds)
+            }
+        } while motion.step(1.0 / 120)
         #expect(motion.slots.map(\.id) == [first.id])
-        #expect(motion.slots[0].canvas.value == bounds)
     }
 
     private static func split() -> Split {

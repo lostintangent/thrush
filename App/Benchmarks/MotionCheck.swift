@@ -123,8 +123,8 @@ import WebKit
             found.append((.underStrip, tops.max() ?? 0))
             found.append((.apart, covers.map(\.apart).max() ?? 0))
         }
-        // A new split, a closing one and a zoomed one each lie over their neighbors, which a mask or the zoom hides.
-        if ["Drag divider", "Drag corner", "Even", "Resize window"].contains(moment) {
+        // A zoomed split lies over its neighbors, which keep drawing under it.
+        if ["Split", "Drag divider", "Drag corner", "Even", "Close split", "Resize window"].contains(moment) {
             found.append((.overlap, covers.map(\.overlap).max() ?? 0))
         }
         return found
@@ -286,17 +286,19 @@ import WebKit
         FileHandle.standardOutput.write(Data((lines.joined(separator: "\n") + "\n").utf8))
     }
 
-    /// Notes each terminal and page under a view that shows in full. A hidden tab's are in the window too, and clear,
-    /// and one that's fading doesn't cover the material yet. A terminal draws its grid below the strip, so the strip's
-    /// row is left out of what the canvases must cover.
-    private static func note(_ view: NSView, in content: NSView, into sample: inout Sample) {
+    /// Notes the part of each terminal and page that shows, inside every view that clips it. A hidden tab's are in the
+    /// window too, and clear. A terminal draws its grid below the strip, so the strip's row is left out of what the
+    /// canvases must cover.
+    private static func note(_ view: NSView, in content: NSView, clip: CGRect = .infinite, into sample: inout Sample) {
         guard !view.isHidden, view.alphaValue >= 0.99 else { return }
-        guard view is MTKView || view is WKWebView else {
-            for subview in view.subviews { note(subview, in: content, into: &sample) }
-            return
-        }
         var frame = view.convert(view.bounds, to: content)
         if !content.isFlipped { frame.origin.y = content.bounds.height - frame.maxY }
-        sample.canvases[ObjectIdentifier(view)] = frame
+        let clip = view.clipsToBounds || view.layer?.masksToBounds == true ? clip.intersection(frame) : clip
+        guard view is MTKView || view is WKWebView else {
+            for subview in view.subviews { note(subview, in: content, clip: clip, into: &sample) }
+            return
+        }
+        let shown = frame.intersection(clip)
+        if !shown.isEmpty { sample.canvases[ObjectIdentifier(view)] = shown }
     }
 }
