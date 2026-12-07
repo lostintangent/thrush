@@ -40,6 +40,15 @@ struct TerminalSettings: DynamicProperty {
     }
 }
 
+extension TerminalView {
+    /// A terminal drawn and typed as Settings say, `fontSizeOffset` points from the Settings size. Every terminal the
+    /// app shows, in a split or the quick terminal, is made here, so they all look and type alike.
+    init(_ client: TerminalClient, isActive: Bool = true, settings: TerminalSettings, fontSizeOffset: Double = 0) {
+        self.init(client, isActive: isActive, fontFamily: settings.family,
+                  fontSize: settings.size(offset: fontSizeOffset), optionAsMeta: settings.optionAsMeta.keys)
+    }
+}
+
 /// The Option keys that are Meta, which the Settings window and the defaults name.
 enum OptionAsMeta: String, CaseIterable {
     case off, left, right, both

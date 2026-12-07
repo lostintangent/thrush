@@ -26,9 +26,7 @@ struct SplitView: View {
     @ViewBuilder private var content: some View {
         switch split.content {
         case .terminal(let client):
-            TerminalView(client, isActive: isActive, fontFamily: settings.family,
-                         fontSize: settings.size(offset: split.fontSizeOffset),
-                         optionAsMeta: settings.optionAsMeta.keys)
+            TerminalView(client, isActive: isActive, settings: settings, fontSizeOffset: split.fontSizeOffset)
                 .environment(\.openURL, OpenURLAction { [window] url in
                     // A Thrush view opens a link on ⌘-click, and ⇧⌘-click sends it to the default browser.
                     let inBrowser = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
