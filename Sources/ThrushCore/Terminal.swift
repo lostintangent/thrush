@@ -143,6 +143,9 @@ public struct Terminal: Sendable {
     /// in UTF-8, each ended by a NUL, which a string's text never holds. The browser's view hands it to JavaScript as
     /// it is, which spares its build a second encoder, and ``notifications`` reads it natively. Each write starts over.
     package internal(set) var notificationText: [UInt8] = []
+    /// The commands the last write started and ended, in order. Starts and ends alternate, so a command that started
+    /// before the write can end first. Each write starts over.
+    package private(set) var commandEvents: [CommandEvent] = []
     private(set) var screen: Screen
     private(set) var pen = Style()
     private(set) var characterSets = CharacterSets()
@@ -210,6 +213,7 @@ public struct Terminal: Sendable {
     package mutating func write(_ bytes: Span<UInt8>) -> [UInt8] {
         bells = 0
         notificationText = []
+        commandEvents = []
         var reply: [UInt8] = []
         var index = 0
         while let token = parser.next(in: bytes, from: &index) {
@@ -683,7 +687,8 @@ public struct Terminal: Sendable {
     ///   already ended, since then it's another command's. With no command running, D does nothing.
     ///
     /// B, the end of the prompt, and other letters do nothing, as do the options other integrations add. ED erasing
-    /// the prompt's row moves or forgets it, as `eraseRows` says.
+    /// the prompt's row moves or forgets it, as `eraseRows` says. Each command's start and end go to `commandEvents`
+    /// once, so a second C or a stray D adds nothing.
     private mutating func markCommand(_ payload: [UInt8]) {
         guard let letter = payload.first, payload.count == 1 || payload[1] == UInt8(ascii: ";") else { return }
         switch letter {
@@ -694,11 +699,13 @@ public struct Terminal: Sendable {
             }
             screen.startLine(at: screen.row)
             screen.mark(history.count + screen.row, as: .prompt(failed: nil))
+            if commandRunning { commandEvents.append(.end(status: nil)) }
             commandRunning = false
             promptMarked = true
         case UInt8(ascii: "C"):
             let row = history.count + screen.row
             if self.row(atAbsoluteIndex: row).mark?.isPrompt != true { screen.mark(row, as: .output) }
+            if !commandRunning { commandEvents.append(.start) }
             commandRunning = true
         case UInt8(ascii: "D"):
             guard commandRunning else { return }
@@ -709,6 +716,7 @@ public struct Terminal: Sendable {
                 let failed = !status.elementsEqual("0".utf8) && !status.elementsEqual("130".utf8)
                 screen.mark(prompt, as: .prompt(failed: failed))
             }
+            commandEvents.append(.end(status: Self.exitStatus(status)))
             (commandRunning, promptMarked) = (false, false)
         default: return
         }

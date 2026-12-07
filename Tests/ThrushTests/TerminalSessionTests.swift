@@ -105,6 +105,40 @@ import ThrushCore
     #expect(heard == ["bell", ": Tests passed", "Codex: Done; 3 files changed", "bell"])
 }
 
+@MainActor @Test func theAppHearsEachCommandStartAndEndButNoneAReplayRestores() async throws {
+    let peer = try ShellTestPeer()
+    defer { peer.stop() }
+    let urlSession = URLSession(configuration: .ephemeral)
+    defer { urlSession.invalidateAndCancel() }
+    let session = TerminalSession(url: try await endpoint(of: peer), id: UUID().uuidString, urlSession: urlSession)
+    var heard: [String] = []
+    session.onCommandStart = { heard.append("start") }
+    session.onCommandEnd = { heard.append("end \($0.map(String.init) ?? "")") }
+    func attach(resumed: Bool) async throws {
+        peer.resumeNextAttachment = resumed
+        try #require(await session.actor.show())
+        try #require(try await session.actor.nextEvent() == .ready(resumed: resumed))
+    }
+    func output(_ text: String, expecting expected: SessionActor.Event = .output) async throws {
+        try peer.send(text, opcode: .binary)
+        #expect(try await session.actor.nextEvent() == expected)
+    }
+    let (a, c) = ("\u{1b}]133;A\u{7}", "\u{1b}]133;C\u{7}")
+    let make = "\(a)$ make\r\n\(c)built\r\n\u{1b}]133;D;2\u{7}\(a)$ sleep 60\r\n\(c)"
+
+    try await attach(resumed: false)
+    try await output(make)
+    #expect(heard == ["start", "end 2", "start"])
+
+    // The replay restores both commands without the app hearing either again, and the running one still ends.
+    await session.actor.hide()
+    try await attach(resumed: true)
+    try await output(make, expecting: .replay)
+    #expect(heard == ["start", "end 2", "start"])
+    try await output("\u{1b}]133;D;0\u{7}")
+    #expect(heard == ["start", "end 2", "start", "end 0"])
+}
+
 // A size badge reads the grid the screen shows, so it follows the server's answer, not the view's request.
 @MainActor @Test func sessionSizeChangesWhereTheAnswerLands() async throws {
     let peer = try ShellTestPeer()

@@ -71,6 +71,8 @@ SwiftUI observes `session.title`, `session.workingDirectory`, `session.progress`
 
 A program rings the bell to get attention and posts notifications with OSC 9 or OSC 777, as agents and builds do when they finish. Set `session.onBell` to hear the bell, once for each read however many times it rang, and `session.onNotification` to receive each `TerminalNotification`, with its `title` and `body`, in order. Thrush never plays a sound, flashes or shows a notification on its own, so an app that sets neither shows nothing. A replay carries neither, so one sent while the session wasn't attached isn't heard.
 
+A shell whose integration marks its commands with OSC 133 says as each one starts and ends. Set `session.onCommandStart` to hear a command start, and `session.onCommandEnd` to hear it end with its exit status, or `nil` when the shell gave none, so an app can say when a long build is done and whether it failed. A session hears only what happens while it's attached, so one that resumes while a command runs hears it end without hearing it start, and a command that ends while the session is away isn't heard to end.
+
 ```swift
 TerminalView(session)
     .toolbar {

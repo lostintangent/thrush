@@ -83,10 +83,11 @@ package actor SessionActor {
     /// Text the program copied that the app hasn't heard of yet. The session takes it from the terminal as each write
     /// returns, so a view's copy never keeps it alive.
     private var copiedText: String?
-    /// Whether the program rang the bell, and what it posted, since the app last heard. The session takes both from
-    /// the terminal as each write returns, since the next write starts them over.
+    /// Whether the program rang the bell, what it posted and which commands started and ended, since the app last
+    /// heard. The session takes them from the terminal as each write returns, since the next write starts them over.
     private var rang = false
     private var notifications: [TerminalNotification] = []
+    private var commandEvents: [Terminal.CommandEvent] = []
 
     private var queue: [SessionState.Event] = []
     private var started: [Task<Void, Error>] = []
@@ -293,6 +294,8 @@ package actor SessionActor {
             if let text = terminal.copiedText.take() { copiedText = text }
             rang = rang || terminal.bells > 0
             notifications += terminal.notifications
+            // A replay marks again the commands it restores, which the app heard, if at all, as each happened.
+            if replay == nil { commandEvents += terminal.commandEvents }
             appliedTrace?(bytes)
             // The reply reports this moment's focus, so it's queued before a later focus report can overtake it.
             if !reply.isEmpty { start(transport.write(.reply(reply), in: self)) }
@@ -384,7 +387,8 @@ package actor SessionActor {
     }
 
     /// Tells the app the terminal's title, working directory, progress and grid, the running program, the session's
-    /// status, any text the program copied, and whether it rang the bell or posted notifications. Once this returns for a closed session, the app has heard that it closed.
+    /// status, any text the program copied, whether it rang the bell or posted notifications, and which commands
+    /// started and ended. Once this returns for a closed session, the app has heard that it closed.
     func publishMetadata() async {
         guard let observer else { return }
         let metadata = TerminalSession.Metadata(title: terminal.title, workingDirectory: terminal.workingDirectory,
@@ -392,15 +396,17 @@ package actor SessionActor {
                                                 size: hasScreen ? terminal.size : nil)
         let status = TerminalSession.Status(status, full: state.full)
         let copiedText = copiedText.take()
-        let rang = rang, notifications = notifications
+        let rang = rang, notifications = notifications, commandEvents = commandEvents
         self.rang = false
         self.notifications = []
+        self.commandEvents = []
         guard metadata != reported || status != reportedStatus || copiedText != nil || rang || !notifications.isEmpty
+            || !commandEvents.isEmpty
         else { return }
         reported = metadata
         metadataRevision &+= 1
         await observer.apply(metadata, status: status, copiedText: copiedText, rang: rang, notifications: notifications,
-                             revision: metadataRevision)
+                             commandEvents: commandEvents, revision: metadataRevision)
         reportedStatus = status
     }
 
@@ -414,7 +420,8 @@ package actor SessionActor {
         metadata.program = program
         let revision = metadataRevision
         Task { @MainActor in
-            observer.apply(metadata, status: status, copiedText: nil, rang: false, notifications: [], revision: revision)
+            observer.apply(metadata, status: status, copiedText: nil, rang: false, notifications: [], commandEvents: [],
+                           revision: revision)
         }
     }
 

@@ -14,6 +14,27 @@ extension Terminal {
         package var isPrompt: Bool { if case .prompt = self { true } else { false } }
     }
 
+    /// A command starting or ending, which a write reports in ``commandEvents`` so the app hears each as it happens.
+    package enum CommandEvent: Equatable, Sendable {
+        /// C started a command.
+        case start
+        /// D ended the running command with its exit status, or with none when D carried no number. A prompt that
+        /// starts while a command runs ends it with none too.
+        case end(status: Int32?)
+    }
+
+    /// The exit status D gives in decimal, saturating at the largest, or nil when it gives none or one that isn't a
+    /// number.
+    static func exitStatus(_ digits: ArraySlice<UInt8>) -> Int32? {
+        guard !digits.isEmpty else { return nil }
+        var status = 0
+        for byte in digits {
+            guard (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) else { return nil }
+            status = min(Int(Int32.max), status * 10 + Int(byte - UInt8(ascii: "0")))
+        }
+        return Int32(status)
+    }
+
     /// The row the nearest command's prompt starts on, looking from `row` through older rows if `older`, or newer ones
     /// if not.
     package func command(from row: Int, older: Bool) -> Int? {

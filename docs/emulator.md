@@ -47,7 +47,7 @@ Besides the screen, the terminal keeps what a program sets about itself and its 
 - the program's title, working directory and progress
 - whether a shell's command is running, between the [command marks](#the-screen) that start and end it, and whether its prompt still holds its mark for its end
 - text a program copied with OSC 52, until the app takes it
-- the bells and notifications of the last write, which the next starts over, since they're events for the app rather than state
+- the bells, notifications and command starts and ends of the last write, which the next starts over, since they're events for the app rather than state
 
 ### The parser
 

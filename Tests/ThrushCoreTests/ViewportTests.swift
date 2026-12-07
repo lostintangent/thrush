@@ -1268,3 +1268,22 @@ private extension Viewport {
     moved = viewport.showCommand(older: false)
     #expect(!moved && !viewport.isAtLatest)
 }
+
+@Test func eachCommandStartsAndEndsOnceAsItsWriteReports() {
+    let a = "\u{1b}]133;A\u{7}", c = "\u{1b}]133;C\u{7}"
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write("\(a)$ make\r\n\(c)\(c)building\r\n\u{1b}]133;D;2\u{7}\u{1b}]133;D;0\u{7}\(a)$ ".utf8)
+    #expect(terminal.commandEvents == [.start, .end(status: 2)])
+    _ = terminal.write("quiet".utf8)
+    #expect(terminal.commandEvents.isEmpty)
+
+    // A build that clears the screen still runs, and ends once, at its exit, in a later write.
+    _ = terminal.write("sleep 60\r\n\(c)\u{1b}[H\u{1b}[2J".utf8)
+    #expect(terminal.commandEvents == [.start])
+    _ = terminal.write("\u{1b}]133;D;23\u{7}\(a)$ ls\r\n\(c)".utf8)
+    #expect(terminal.commandEvents == [.end(status: 23), .start])
+
+    // A prompt ends a command whose D never came, and a D with no number ends one with no status.
+    _ = terminal.write("^C\r\n\(a)$ true\r\n\(c)\u{1b}]133;D\u{7}\(a)$ odd\r\n\(c)\u{1b}]133;D;1x\u{7}".utf8)
+    #expect(terminal.commandEvents == [.end(status: nil), .start, .end(status: nil), .start, .end(status: nil)])
+}

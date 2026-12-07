@@ -42,6 +42,14 @@ import UIKit
     /// agent saying it's done. A replay never posts one, so a notification posted while no client was attached is
     /// missed.
     @ObservationIgnored public var onNotification: ((TerminalNotification) -> Void)?
+    /// Called as the shell starts running a command, such as one a person typed at its prompt. A shell reports its
+    /// commands with OSC 133 only when its integration is on, so without it this is never called.
+    @ObservationIgnored public var onCommandStart: (() -> Void)?
+    /// Called as the running command ends, with its exit status, or with nil when the shell gave none, such as when its
+    /// prompt comes back before the command's end. The session hears only what happens while it's attached, so one that
+    /// resumes while a command runs hears it end without hearing it start, and a command that ends while the session is
+    /// away isn't heard to end.
+    @ObservationIgnored public var onCommandEnd: ((Int32?) -> Void)?
 
     /// Whether the session can reach its shell.
     public enum Status: Sendable {
@@ -167,7 +175,7 @@ import UIKit
         private var latestRevision: UInt64 = 0
 
         func apply(_ metadata: Metadata, status: Status, copiedText: String?, rang: Bool,
-                   notifications: [TerminalNotification], revision: UInt64) {
+                   notifications: [TerminalNotification], commandEvents: [Terminal.CommandEvent], revision: UInt64) {
             guard let session else { return }
             if let copiedText { Self.copyToPasteboard(copiedText) }
             if revision > latestRevision {
@@ -180,9 +188,15 @@ import UIKit
                 if session.size != metadata.size { session.size = metadata.size }
                 if session.status != status { session.status = status }
             }
-            // Like a copy, a bell or a notification happened whether or not a later status overtook it.
+            // Like a copy, a bell, a notification or a command happened whether or not a later status overtook it.
             if rang { session.onBell?() }
             for notification in notifications { session.onNotification?(notification) }
+            for event in commandEvents {
+                switch event {
+                case .start: session.onCommandStart?()
+                case .end(let status): session.onCommandEnd?(status)
+                }
+            }
         }
 
         /// A program copies with OSC 52, such as a yank in Neovim or tmux.
