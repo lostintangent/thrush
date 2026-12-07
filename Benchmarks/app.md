@@ -52,7 +52,7 @@ A motion meets the bar when its worst frame's work is under 8.3 ms and it misses
 - The press, key or command that starts a motion moves something in the next display frame, counted from the input to the first frame where a tab, the selection or a canvas has moved.
 - With Reduce Motion no frame falls between where a thing began and where it ended.
 
-It reads only where things are, so how they look still takes a recording. The run moves a split the way a drop lands it, past the lift and the slab, so nothing checks that a hover moves no canvas.
+It reads only where things are, so how they look still takes a recording. The run moves a split the way a drop lands it, past the lift and the slab, so it can't check that a hover moves no canvas. A recording judges that: while a split is held over an edge, nothing changes outside the slab and its chip.
 
 ## Recorded measurements
 
