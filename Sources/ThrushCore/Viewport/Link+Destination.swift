@@ -153,9 +153,8 @@ private func filePath(_ rest: ArraySlice<UInt8>) -> String? {
             bytes.append(byte)
         }
     }
-    let path = String(decoding: bytes, as: UTF8.self)
-    let plain = !bytes.isEmpty && path.utf8.elementsEqual(bytes)
-    return plain && !path.unicodeScalars.contains(where: isControlOrDirectionMark) ? path : nil
+    guard !bytes.isEmpty, let path = String(validating: bytes, as: UTF8.self) else { return nil }
+    return path.unicodeScalars.contains(where: isControlOrDirectionMark) ? nil : path
 }
 
 /// A control, or a character that sets the direction of the text around it, which can make a URI read in another
