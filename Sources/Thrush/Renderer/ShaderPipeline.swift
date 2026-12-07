@@ -9,7 +9,7 @@ using namespace metal;
 struct Quad {
     float4 rect;
     float2 uv;
-    uint4 paint;  // color token, material (solid / mask / curl / dots / RGBA), effects (1 dim, 2 blink, 4 link mark, 8 press), unused
+    uint4 paint;  // color token, material (solid / mask / curl / dots / RGBA / capsule), effects (1 dim, 2 blink, 4 link mark, 8 press), unused
 };
 
 struct Raster {
@@ -18,7 +18,7 @@ struct Raster {
     float4 ink;
     float light [[flat]];
     uint material [[flat]];
-    // The glyph's tile, inset half a texel, while the quad draws scaled.
+    // The glyph's tile, inset half a texel, while the quad draws scaled, or a capsule's half size.
     float4 tile [[flat]];
     bool scaled [[flat]];
 };
@@ -37,6 +37,11 @@ vertex Raster terminalVertex(uint corner [[vertex_id]], uint instance [[instance
     out.position = float4(pixel / viewport.xy * float2(2, -2) + float2(-1, 1), 0, 1);
     out.uv = q.uv + q.rect.zw * unit;
     out.tile = float4(q.uv + 0.5, q.uv + q.rect.zw - 0.5);
+    // A capsule reads each pixel's offset from its middle.
+    if (q.paint.y == 5) {
+        out.uv = q.rect.zw * (unit - 0.5);
+        out.tile = float4(q.rect.zw / 2, 0, 0);
+    }
     out.scaled = overlay.x != 1;
     uint c = q.paint.x;
     out.ink = (c & 0x80000000) ? float4((c >> 16) & 255, (c >> 8) & 255, c & 255, 255) / 255.0 : palette[c];
@@ -74,6 +79,14 @@ fragment float4 terminalFragment(Raster in [[stage_in]], texture2d<float> atlas 
     if (in.material == 0) return float4(in.ink.rgb * in.ink.a, in.ink.a);
     if (in.material == 2 || in.material == 3) {
         float coverage = decoration(in.material, in.uv, line) * in.ink.a;
+        return float4(in.ink.rgb * coverage, coverage);
+    }
+    if (in.material == 5) {
+        // A capsule's ends are round, with a radius of half its narrower side, so its straight sides cover whole
+        // pixels.
+        float2 size = in.tile.xy;
+        float radius = min(size.x, size.y);
+        float coverage = saturate(0.5 - (length(max(abs(in.uv) - (size - radius), 0)) - radius)) * in.ink.a;
         return float4(in.ink.rgb * coverage, coverage);
     }
     // A scaled glyph blends its tile's nearest texels, and never its neighbor's.

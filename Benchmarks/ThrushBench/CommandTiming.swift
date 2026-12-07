@@ -43,10 +43,16 @@ struct CommandTiming: Encodable {
                 if pass >= warmups { samples.append(DispatchTime.now().uptimeNanoseconds - start) }
                 return true
             }
-            while time(&jumpTimes, { $0.showCommand(older: true) }) { jumps += 1 }
+            // A jump with Reduce Motion goes straight to where the command lands.
+            func jump(_ viewport: inout Viewport, older: Bool) -> Bool {
+                guard let target = viewport.landOnCommand(older: older) else { return false }
+                viewport.scroll(by: target - viewport.position)
+                return true
+            }
+            while time(&jumpTimes, { jump(&$0, older: true) }) { jumps += 1 }
             while true {
                 if time(&selectTimes, { $0.selectOutput(at: top) }) { selections += 1 }
-                guard time(&jumpTimes, { $0.showCommand(older: false) }) else { break }
+                guard time(&jumpTimes, { jump(&$0, older: false) }) else { break }
                 jumps += 1
             }
             guard above > 100, jumps == 2 * above, selections == above + 1 else {
@@ -57,10 +63,10 @@ struct CommandTiming: Encodable {
                             measuredPasses: measured, jump: Timing(jumpTimes), select: Timing(selectTimes))
     }
 
-    /// `swift test` runs from a shell whose integration marks them, with one to eleven lines of output each, and
-    /// every seventh failing.
-    static func markedSession() -> [UInt8] {
-        func mark(_ code: String) -> String { "\u{1b}]133;\(code)\u{7}" }
+    /// `swift test` runs from a shell whose integration marks them, unless not `marked`, with one to eleven lines of
+    /// output each, and every seventh failing.
+    static func markedSession(marked: Bool = true) -> [UInt8] {
+        func mark(_ code: String) -> String { marked ? "\u{1b}]133;\(code)\u{7}" : "" }
         let prompt = mark("A") + "\u{1b}[34m~/thrush\u{1b}[0m \u{1b}[32m❯\u{1b}[0m " + mark("B")
         var output = ""
         for command in 0..<300 {

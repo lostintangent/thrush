@@ -269,26 +269,26 @@ A tab of several splits moves as one. Its arrangement lands in the half the slab
 
 A shell that marks its prompts gives the app each command as one thing: its prompt, what was typed and what it printed. The app uses that to jump between commands, to select one's output and to show which failed. All of it is quiet. A terminal where nothing failed and the pointer is elsewhere looks exactly as it does without the marks.
 
-**The bar** is the only thing drawn. It sits in the grid's leading padding, 3 pt wide with round ends and 4 pt from the canvas's edge, and runs beside a command from 2 pt inside the top of its prompt's first row to 2 pt inside the bottom of its last row of output. It takes no cell and moves no text.
+**The command bar** is the only thing drawn. It sits in the grid's leading padding, 3 pt wide with round ends and 4 pt from the canvas's edge, and runs beside a command from 2 pt inside the top of its prompt's first row to 2 pt inside the bottom of its last row of output. It takes no cell and moves no text.
 
 | When | The bar |
 | --- | --- |
 | At rest | Nothing shows |
 | The command failed | The part beside the prompt's first row shows in the theme's red for as long as the row lasts, in history and after a resume too |
 | The pointer is in the padding beside a finished command | The whole bar shows in the label color at 22%, as an unfocused split's handle does, and the pointer is the arrow. It fades in over 0.1 s and out over 0.15 s. |
-| ⌘↑ or ⌘↓ landed on the command | The whole bar shows in the tab's tint for 1 s, then fades over 0.25 s |
+| ⌘↑ or ⌘↓ landed on the command | The whole bar shows in the accent color for 1 s, then fades over 0.25 s |
 
 Beside a failed command, the first row's part stays red while the rest of the bar shows.
 
-![Four small windows. In Dark, a failed test run with a short red bar beside its prompt, and then the pointer in the padding beside the next command, whose whole bar shows in gray. In Light, the command's three rows of output selected after a click, and then a command scrolled to the top row with its bar in the tab's blue and Latest at the bottom.](commands.png)
+![Four small windows. In Dark, a failed test run with a short red bar beside its prompt, and then the pointer in the padding beside the next command, whose whole bar shows in gray. In Light, the command's three rows of output selected after a click, and then a command scrolled to the top row with its bar in the accent color and Latest at the bottom.](commands.png)
 
 **Failed** means the command ended with a status other than 0. A command you stopped with ⌃C, which ends with 130, isn't marked, and neither is a prompt you abandoned, which has no status. The same rule sets a tab's [Failed mark](#the-strip).
 
-**Jumping.** ⌘↑ scrolls to the nearest prompt above the top row and ⌘↓ to the nearest below it, and the prompt lands on the top row, below the strip. It's the animated scroll Latest makes, and a jump with Reduce Motion. Past the last prompt, ⌘↓ goes to the latest. The tinted bar shows the whole command the press landed on, and a press during the scroll goes on from where the scroll was headed.
+**Jumping.** ⌘↑ scrolls to the nearest prompt above the top row and ⌘↓ to the nearest below it, and the prompt lands on the top row, below the strip. It's the animated scroll Latest makes, and a jump with Reduce Motion. Past the last prompt, ⌘↓ goes to the latest. The bar shows the whole command the press landed on in the accent color, and a press during the scroll goes on from where the scroll was headed.
 
 **Selecting output.** A click on a finished command's bar selects its output: every row after the command line through the last row before the next prompt, rows outside the view included, in the selection's colors. ⌘C copies it. The bar runs the height of the command, so the click works beside any row of it, with the prompt scrolled far out of view. A press that drags selects text as it always does. Select Output in the Edit menu, ⇧⌘A, selects the output of the command at the top of the view, or of the last finished command when the view is at the latest. A right-click in a finished command offers Select Output and Copy Output above Copy.
 
-A command that's still running has no bar to click, and one that printed nothing selects nothing. A full-screen program has no prompts, so the keys and the padding do nothing there, and the same goes for a shell that sends no marks.
+A command that's still running has no bar to click, and one that printed nothing selects nothing. When ⌘↓ lands on the running command, its bar runs through the cursor's row. A full-screen program has no prompts, so the keys and the padding do nothing there, and the same goes for a shell that sends no marks.
 
 ## Notifications
 

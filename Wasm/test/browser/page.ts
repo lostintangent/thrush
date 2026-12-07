@@ -173,7 +173,7 @@ async function draw(
 /**
  * Draws find's pop on the bottom row four refreshes of a 60 Hz display in, then a copy's glow over the match find
  * selects as it ends, at the moments the Mac's references show them, in each default theme on a view of its own.
- * Returns nothing once WebGL loses the context.
+ * Then a failed command's part of the command bar, on another. Returns nothing once WebGL loses the context.
  */
 async function animate(
     core: ViewExports,
@@ -206,6 +206,20 @@ async function animate(
             frames.push(...(await check(canvas, `animations/glow-${dark ? "dark" : "light"}`, share, comparison)));
         } finally {
             close();
+        }
+        const commands = open(core, 20, 4, font);
+        try {
+            commands.theme(dark);
+            const [a, c] = ["\x1b]133;A\x07", "\x1b]133;C\x07"];
+            const d = (status: number) => `\x1b]133;D;${status}\x07`;
+            const session = `\x1b[?25l${a}$ ls\r\n${c}x\r\n${d(0)}${a}$ false\r\n${c}${d(1)}${a}$ `;
+            core.thrush_write(commands.handle, send(session));
+            if (!commands.renderer.draw(true, 6)) return undefined;
+            frames.push(
+                ...(await check(commands.canvas, `animations/failed-${dark ? "dark" : "light"}`, share, comparison)),
+            );
+        } finally {
+            commands.close();
         }
     }
     return frames;

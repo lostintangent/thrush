@@ -30,8 +30,8 @@ extension Viewport {
         package var cursor: (top: Float, quads: [Quad])?
         /// The overlays an animation draws, which are new quads in every frame.
         package var overlays: [Overlay] = []
-        /// The color table, when it changed since the last frame: 256 indexed colors, then the foreground,
-        /// background, cursor, cursor foreground, selection and selection foreground, as `Paint` numbers them.
+        /// The color table, when it changed since the last frame: 256 indexed colors, then the theme's colors as
+        /// `Paint` numbers them.
         package var colors: [Terminal.RGB]?
         /// The glyph numbers this frame gives keys for the first time, which a renderer rasterizes before it draws.
         /// When the numbers start over, they start at 0, and a renderer drops the tiles it kept from there on.
@@ -79,6 +79,8 @@ package enum Material {
     package static let curl: UInt32 = 2
     /// A dotted underline, in square dots a stroke wide and a stroke apart.
     package static let dots: UInt32 = 3
+    /// Its rectangle with round ends as wide as it is, such as the command bar. A renderer draws a color glyph as 4.
+    package static let capsule: UInt32 = 5
 }
 
 /// Bits in a quad's effects. Each lowers the ink's opacity.

@@ -88,6 +88,11 @@ package struct Viewport {
     var press: Press?
     /// The link a menu holds, and whether the menu lifted its cells.
     var menuLink: (number: UInt32, lifted: Bool)?
+    /// The finished command whose bar shows under the pointer, as its prompt's absolute row, and whether the pointer
+    /// has left it, while its bar fades out.
+    package internal(set) var hoveredCommand: (prompt: Int, left: Bool)?
+    /// The command a jump landed on, as its prompt's absolute row, while its bar shows.
+    package internal(set) var landedCommand: Int?
     /// Whether the content is a copy ``resizeAhead(to:)`` resized, until the next content replaces it.
     package private(set) var isResizedAhead = false
 
@@ -211,6 +216,7 @@ package struct Viewport {
         var row = place.row
         if resized {
             endPress()
+            (hoveredCommand, landedCommand) = (nil, nil)
             if holds || selection != nil || currentMatchStart != nil {
                 let before = Lines(old.terminal), after = Lines(box!.terminal, numberedLike: before)
                 func find(_ cell: Cell) -> Cell? { after.cell(of: cell, from: before, nearest: true) }
@@ -227,7 +233,10 @@ package struct Viewport {
                 let shifted = range.shifted(by: -discarded)
                 selection = min(shifted.headRow, shifted.anchorRow) >= 0 ? shifted : nil
             }
-            if discarded > 0 { shiftPress(by: -discarded) }
+            if discarded > 0 {
+                shiftPress(by: -discarded)
+                shiftCommands(by: -discarded)
+            }
             updateMatches(from: old, discarded: discarded)
         }
         restore(place, at: row, holdingPlace: holds, from: old)
@@ -255,6 +264,7 @@ package struct Viewport {
         menuLink = nil
         endPress()
         engagedLink = nil
+        (hoveredCommand, landedCommand) = (nil, nil)
         if keepingPreviousShell {
             // The previous shell's rows keep their positions in history, including identical prompts.
             let history = next.history.count
@@ -370,32 +380,12 @@ package struct Viewport {
         holdRowsAround()
     }
 
-    /// Ends any scroll and puts the prompt of the nearest command above the canvas's top, or below it unless `older`,
-    /// at the top, as far as the content goes. Past the last command, a terminal whose shell marks its commands goes
-    /// to the latest instead. Returns whether the view moved.
-    @discardableResult
-    package mutating func showCommand(older: Bool) -> Bool {
-        guard let terminal = box?.terminal, !terminal.isAlternate else { return false }
-        let row = older ? (position + rowHeight - 1) / rowHeight - 1 : position / rowHeight + 1
-        guard let command = terminal.command(from: row, older: older) else {
-            guard !older, !isAtLatest, terminal.command(from: row - 1, older: true) != nil else { return false }
-            scrollToLatest()
-            return true
-        }
-        (isScrolling, passes) = (false, false)
-        let target = resting(at: command * rowHeight)
-        guard target != position else { return false }
-        position = target
-        holdRowsAround()
-        return true
-    }
-
     /// The last row that shows whole above the inset, where find starts with nothing current.
     var lastShownRow: Int { lineAtTop.row + rows(fitting: height - inset) - 1 }
 
     /// The content's pixels that show between the canvas's top `barHeight` pixels and the inset, where row `r` takes
     /// those from `r` × ``rowHeight`` up to the next row's, or nil before a layout.
-    private func shownBand(barHeight: Int) -> (top: Int, bottom: Int)? {
+    func shownBand(barHeight: Int) -> (top: Int, bottom: Int)? {
         guard let clip = metrics?.clip(height: height - inset) else { return nil }
         return (position + max(0, barHeight - clip.lowerBound),
                 position + max(clip.upperBound, barHeight) - clip.lowerBound)
@@ -446,6 +436,7 @@ package struct Viewport {
         menuLink = nil
         endPress()
         engagedLink = nil
+        (hoveredCommand, landedCommand) = (nil, nil)
         unpassed = 0
         position = screenTop
         scrollToLatest()

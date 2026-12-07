@@ -80,6 +80,8 @@ package enum Paint {
     /// Find's matches, then the current match, each with its text color after it.
     package static let match: UInt32 = 262
     package static let currentMatch: UInt32 = 264
+    /// The theme's red, which marks a failed command beside its prompt, whatever red the program sets.
+    package static let failed: UInt32 = 266
 
     package static func token(_ color: Terminal.Color, default fallback: UInt32) -> UInt32 {
         switch color {
@@ -121,7 +123,8 @@ package enum Paint {
         return back.isDark ? 0x80ffffff : 0x80000000
     }
 
-    /// The program's colors replace the theme's where it set them. Selection and find's matches stay on the theme.
+    /// The program's colors replace the theme's where it set them. Selection, find's matches and a failed command's mark
+    /// stay on the theme.
     package static func table(_ theme: TerminalTheme, _ program: Terminal.ProgramColors) -> [Terminal.RGB] {
         func color(_ slot: Terminal.ColorSlot) -> Terminal.RGB {
             program.resolve(slot, palette: theme.palette, cursor: theme.cursor)
@@ -138,7 +141,7 @@ package enum Paint {
                                                 green: mix(yellow.green, background.green),
                                                 blue: mix(yellow.blue, background.blue))
         let current = theme.currentMatch ?? yellow
-        colors += [match, match.ink, current, current.ink]
+        colors += [match, match.ink, current, current.ink, theme.palette.ansi[1]]
         return colors
     }
 }

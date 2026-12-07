@@ -84,6 +84,15 @@ package struct GridMetrics: Equatable {
         Float(paddingTop) + Float(row * rowHeightPixels)
     }
 
+    /// Where the command bar runs in the leading padding, in whole pixels: its left edge 4 points from the canvas's,
+    /// its width of 3 points, and how far inside a row's top and bottom it stops, 2 points. It's nil where the
+    /// padding is too narrow for it.
+    package var commandBar: (x: Float, width: Float, inset: Float)? {
+        let x = (4 * scale).rounded(), width = max(1, (3 * scale).rounded())
+        guard x + width <= paddingLeft else { return nil }
+        return (Float(x), Float(width), Float((2 * scale).rounded()))
+    }
+
     /// The pixel rows between the top and bottom padding of a canvas `height` pixels tall. Rows clip
     /// here, so the padding looks the same wherever the rows sit.
     package func clip(height: Int) -> Range<Int> {

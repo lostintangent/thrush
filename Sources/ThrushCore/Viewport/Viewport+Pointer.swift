@@ -171,7 +171,13 @@ extension Viewport {
                 guard let hit, hit.number == number, press.clicks <= 1 else { return .none }
                 return .open(number: number, link: hit.link)
             }
-            return !cancelled && press.plain && !press.moved && modifiers.isEmpty && !linkModifier ? .click : .none
+            guard !cancelled, press.plain, !press.moved, modifiers.isEmpty, !linkModifier else { return .none }
+            // A click on a finished command's bar selects its output.
+            if let prompt = command(at: point), let output = box?.terminal.output(around: prompt) {
+                selection = output
+                return .select
+            }
+            return .click
         }
         guard captured & button.bit != 0 else { return .none }
         captured &= ~button.bit

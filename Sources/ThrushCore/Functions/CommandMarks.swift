@@ -47,4 +47,12 @@ extension Terminal {
         }
         return nil
     }
+
+    /// The rows of the command whose prompt starts on row `prompt`, through the row before the next prompt or the
+    /// cursor's row for the newest command, or nil when no prompt starts there, as after a clear.
+    package func commandRows(from prompt: Int) -> ClosedRange<Int>? {
+        guard (0..<rowCount).contains(prompt), row(atAbsoluteIndex: prompt).mark?.isPrompt == true else { return nil }
+        let last = command(from: prompt + 1, older: false).map { $0 - 1 } ?? history.count + cursorRow
+        return prompt...max(prompt, last)
+    }
 }

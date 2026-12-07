@@ -135,6 +135,16 @@ package struct RowBuilder {
     package var copyGlow = Viewport.Animation(duration: 0.45)
     /// Find's current match grows a little and settles, as Safari's does, which find starts when it shows a match.
     package var findPop = Viewport.Animation(duration: 0.22)
+    /// The command bar under the pointer fades in, and out once the pointer leaves it, which ``fadeHover(in:)``
+    /// starts. Each fade starts from how far the bar showed, `hoverFrom`, so a pointer that crosses the padding
+    /// doesn't flash it, and `hoverShown` is how far it showed in the latest frame, from 0 to 1.
+    private var hoverFade = Viewport.Animation(duration: 0.1)
+    private var hoverShown = 0.0, hoverFrom = 0.0
+    /// The bar of the command a jump lands on holds until a second after the first frame that shows it, which draws
+    /// no frames, then fades over ``landingFade``. ``land()`` starts it.
+    private var landing = Landing.over
+    private var landingFade = Viewport.Animation(duration: 0.25)
+    private enum Landing: Equatable { case over, starting, held(until: Double), fading }
     /// Whether the latest frame's blinking text fades.
     private var fades = false
 
@@ -169,15 +179,27 @@ package struct RowBuilder {
     /// the first colors that cover it of the cursor, the selection, the current match, a match and its own. Unless
     /// `focused`, a block cursor outlines its cell and leaves the glyph's colors.
     ///
+    /// A failed command's prompt row draws its part of the command bar in the theme's red. Over the rows, the whole
+    /// bar of the `hovered` command shows faintly, fading out once the pointer has `left` it, and the `landed`
+    /// command's shows in `accent`, or the theme's blue without one. Each names its command by its prompt's absolute
+    /// row, like the selection.
+    ///
     /// The frame shows at `time`, in seconds on the clock the view draws by, which sets blinking text's opacity and
-    /// how far a copy's glow and find's pop have played. When the view `reducesMotion`, blinking text holds still and
-    /// the pop doesn't play. With `blinksCursor`, a focused cursor blinks unless the program chose a steady one.
+    /// how far a copy's glow, find's pop and the command bars' fades have played. When the view `reducesMotion`,
+    /// blinking text holds still and the pop doesn't play. With `blinksCursor`, a focused cursor blinks unless the
+    /// program chose a steady one.
+    ///
+    /// Out of line, so the viewport's frame, which only gathers what this takes, folds into the view that asks for it,
+    /// and the browser's page loads about 0.4 KB less.
+    @inline(never)
     package mutating func frame(_ rows: [Terminal.Row], of terminal: Terminal, cursorRow: Int,
                                 width: Int, height: Int, metrics: GridMetrics,
                                 theme: TerminalTheme, part: Int = 0, firstRow: Int = 0, selection: Selection? = nil,
                                 links: [RowLinks] = [], matches: [Selection] = [], currentMatch: Selection? = nil,
-                                showsCursor: Bool = true, focused: Bool = true, at time: Double = 0,
-                                blinksCursor: Bool = false, reducesMotion: Bool = false) -> Viewport.Frame {
+                                hovered: (prompt: Int, left: Bool)? = nil, landed: Int? = nil,
+                                accent: Terminal.RGB? = nil, showsCursor: Bool = true, focused: Bool = true,
+                                at time: Double = 0, blinksCursor: Bool = false,
+                                reducesMotion: Bool = false) -> Viewport.Frame {
         if self.metrics != metrics {
             reset()
             self.metrics = metrics
@@ -259,6 +281,7 @@ package struct RowBuilder {
                     links: marks, to: &quads)
                 column = span.upperBound + (spills ? 1 : 0)
             }
+            if case .prompt(failed: true)? = row.mark { quads.failedCommand() }
             let id = nextRow
             nextRow &+= 1
             next[key] = Built(id: id, drawsAnything: !quads.list.isEmpty, blinks: quads.blinks,
@@ -349,12 +372,63 @@ package struct RowBuilder {
                                                              center: middle))
             }
         }
+        // The command bar beside `lines` in `paint` at `opacity`, with a failed command's red over it at `red`, so its
+        // part stays red. An end past the clip stops a row beyond it, so the clip cuts it square, and a round end
+        // always means the command ends there. Out of line, so the hovered and landed bars share one copy.
+        @inline(never) func commandBar(_ lines: ClosedRange<Int>, paint: UInt32, opacity: Float, red: Float) {
+            guard let bar = metrics.commandBar, opacity > 0 else { return }
+            let rowHeight = Float(metrics.rowHeightPixels)
+            let top = max(metrics.y(lines.lowerBound - firstRow) - Float(part) + bar.inset,
+                          Float(frame.clip.lowerBound) - rowHeight)
+            let bottom = min(metrics.y(lines.upperBound + 1 - firstRow) - Float(part) - bar.inset,
+                             Float(frame.clip.upperBound) + rowHeight)
+            guard top < bottom else { return }
+            let whole = Quad(x: bar.x, y: top, width: bar.width, height: bottom - top, paint: paint,
+                             material: Material.capsule)
+            frame.overlays.append(Viewport.Frame.Overlay(top: 0, quads: [whole], clip: frame.clip, opacity: opacity))
+            let prompt = lines.lowerBound - firstRow
+            guard drawn.contains(prompt), case .prompt(failed: true)? = rows[prompt].mark else { return }
+            var failed = Quads(metrics: metrics)
+            failed.failedCommand()
+            frame.overlays.append(Viewport.Frame.Overlay(top: metrics.y(prompt) - Float(part), quads: failed.list,
+                                                         clip: frame.clip, opacity: red))
+        }
         // The animations playing at `time`, out of line so this function stays small enough for the row loop's
         // lookups to inline, which keeps every frame as fast as one with no animation.
         @inline(never) func animate() {
             // An animation with nothing to show stops, so the view doesn't draw for it.
             if selection == nil { copyGlow.stop() }
             if currentMatch == nil || reducesMotion { findPop.stop() }
+            // A command whose prompt is gone, as after a clear, has no bar.
+            if let hovered, let lines = terminal.commandRows(from: hovered.prompt) {
+                let shows = hovered.left ? 0.0 : 1
+                hoverShown = hoverFade.progress(at: time).map { hoverFrom + (shows - hoverFrom) * $0 } ?? shows
+                // The label color at 22%, black or white against the canvas, as an unfocused split's handle shows.
+                let ink = table[Int(Paint.background)].ink
+                commandBar(lines, paint: Paint.token(.rgb(ink.red, ink.green, ink.blue), default: 0),
+                           opacity: Float(0.22 * hoverShown), red: Float(hoverShown))
+            } else {
+                hoverFade.stop()
+                hoverShown = 0
+            }
+            if let landed = landed.flatMap(terminal.commandRows) {
+                if landing == .starting { landing = .held(until: time + 1) }
+                if case .held(let until) = landing, time >= until {
+                    landing = .fading
+                    landingFade.start()
+                }
+                var fade = 1.0
+                if landing == .fading {
+                    if let t = landingFade.progress(at: time) { fade = 1 - t } else { landing = .over }
+                }
+                if landing != .over {
+                    let blue = accent ?? theme.palette.ansi[4]
+                    commandBar(landed, paint: Paint.token(.rgb(blue.red, blue.green, blue.blue), default: 0),
+                               opacity: Float(fade), red: Float(fade))
+                }
+            } else {
+                landing = .over
+            }
             if let t = copyGlow.progress(at: time), let selection {
                 glow(selection, opacity: Float(0.45 * (1 - t) * (1 - t)))
             }
@@ -377,11 +451,34 @@ package struct RowBuilder {
     /// the latest frame's blinking text, otherwise at its next fade or the cursor's next switch. It's nil when
     /// nothing plays or blinks.
     package func nextFrame(after time: Double) -> Double? {
-        if copyGlow.isPlaying || findPop.isPlaying { return time }
-        let fade = fades ? TextBlink.nextFade(from: time) : nil
-        guard let cursor = cursorBlink.next(after: time) else { return fade }
-        return min(fade ?? cursor, cursor)
+        if copyGlow.isPlaying || findPop.isPlaying || hoverFade.isPlaying { return time }
+        var next = fades ? TextBlink.nextFade(from: time) : nil
+        if let cursor = cursorBlink.next(after: time) { next = min(next ?? cursor, cursor) }
+        switch landing {
+        case .over: return next
+        case .starting, .fading: return time
+        case .held(let until): return min(next ?? until, until)
+        }
     }
+
+    /// Fades the hovered command's bar in from the next frame, or out unless `in`, from as far as it shows.
+    package mutating func fadeHover(in: Bool) {
+        hoverFrom = hoverShown
+        hoverFade = Viewport.Animation(duration: `in` ? 0.1 : 0.15)
+        hoverFade.start()
+    }
+
+    /// Whether the hovered command's bar shows or is fading.
+    package var isHovering: Bool { hoverShown > 0 || hoverFade.isPlaying }
+
+    /// Shows the landed command's bar from the next frame, from the start of its hold again if it shows already.
+    package mutating func land() {
+        landing = .starting
+        landingFade.stop()
+    }
+
+    /// Whether the landed command's bar shows or is about to.
+    package var isLanding: Bool { landing != .over }
 
     /// Shows a blinking cursor and starts its cycle again at `time`, as a keystroke does. It returns whether the
     /// cursor was hidden, so the view draws again at once.
@@ -393,6 +490,9 @@ package struct RowBuilder {
         cursorBlink.stop()
         copyGlow.stop()
         findPop.stop()
+        hoverFade.stop()
+        hoverShown = 0
+        landing = .over
         fades = false
     }
 
@@ -542,6 +642,14 @@ package struct RowBuilder {
 
         mutating func fill(x: Float, y: Float, width: Float, height: Float, paint: UInt32, effects: UInt32 = 0) {
             append(Quad(x: x, y: y, width: width, height: height, paint: paint, material: Material.solid, effects: effects))
+        }
+
+        /// The part of the command bar beside a failed command's prompt row, in the theme's red.
+        mutating func failedCommand() {
+            guard let bar = metrics.commandBar else { return }
+            append(Quad(x: bar.x, y: bar.inset, width: bar.width,
+                        height: Float(metrics.rowHeightPixels) - 2 * bar.inset, paint: Paint.failed,
+                        material: Material.capsule))
         }
 
         /// An underline whose columns each clear their middle third, so every dash bridges two cells rather than

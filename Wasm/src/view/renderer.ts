@@ -38,7 +38,7 @@ export interface Place {
 // the two.
 const vertexShader = `#version 300 es
 layout(location = 0) in vec4 rect;
-layout(location = 1) in uvec4 paint;  // color token, material (solid, glyph, curl, dots), effects, glyph
+layout(location = 1) in uvec4 paint;  // color token, material (solid, glyph, curl, dots, capsule), effects, glyph
 uniform vec4 viewport;  // drawable size, row top, blink opacity
 uniform vec4 line;  // stroke, curl, advance, the grid's left edge
 uniform highp sampler2D palette;
@@ -50,7 +50,7 @@ out vec2 uv;
 out vec4 ink;
 flat out float light;
 flat out uint material;
-flat out vec4 bounds;  // the glyph's tile, inset half a texel
+flat out vec4 bounds;  // the glyph's tile, inset half a texel, or a capsule's half size
 void main() {
     vec2 unit = vec2(gl_VertexID & 1, gl_VertexID >> 1);
     vec2 pixel = rect.xy + rect.zw * unit + vec2(0, viewport.z);
@@ -85,6 +85,10 @@ void main() {
         bounds = vec4(vec2(tile.xy) + 0.5, vec2(tile.xy) + rect.zw - 0.5);
         if (tile.z == 2u) material = 4u;
         if (tile.z == 0u) ink = vec4(0);
+    } else if (material == 5u) {
+        // A capsule reads each pixel's offset from its middle.
+        uv = rect.zw * (unit - 0.5);
+        bounds = vec4(rect.zw / 2.0, 0, 0);
     } else {
         // A curl or dots reads each pixel's offset from the grid's left edge and from its band's center.
         uv = vec2(rect.x - line.w, -rect.w / 2.0) + rect.zw * unit;
@@ -129,6 +133,12 @@ void main() {
     } else if (material == 2u || material == 3u) {
         float coverage = decoration(uv) * ink.a;
         color = vec4(ink.rgb * coverage, coverage);
+    } else if (material == 5u) {
+        // A capsule's ends are round, with a radius of half its narrower side, so its straight sides cover whole
+        // pixels.
+        float radius = min(bounds.x, bounds.y);
+        float coverage = clamp(0.5 - (length(max(abs(uv) - (bounds.xy - radius), 0.0)) - radius), 0.0, 1.0) * ink.a;
+        color = vec4(ink.rgb * coverage, coverage);
     } else {
         vec4 glyph = overlay.x == 1.0 ? texelFetch(atlas, ivec2(uv), 0) : between(uv);
         float coverage = mix(glyph.g, glyph.a, light) * ink.a;
@@ -145,8 +155,8 @@ interface Row {
 
 const quadWords = 8;
 const keptRow = 0xffffffff;
-/** The color table's length, the 256 indexed colors and then the theme's ten, as `Paint` numbers them. */
-const colors = 266;
+/** The color table's length, the 256 indexed colors and then the theme's eleven, as `Paint` numbers them. */
+const colors = 267;
 
 /**
  * The one context every view draws with, on a canvas outside the document, with the shaders and an atlas for each

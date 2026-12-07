@@ -65,6 +65,8 @@ private final class OffscreenTerminal {
     func draw(_ terminal: Terminal?, theme: TerminalTheme, metrics: GridMetrics = .init(scale: 2),
               width: Int = Probe.canvasWidth, height: Int = Probe.canvasHeight, part: Int = 0, selection: Selection? = nil,
               links: [RowLinks] = [], matches: [Selection] = [], currentMatch: Selection? = nil,
+              hovered: (prompt: Int, left: Bool)? = nil, landed: Int? = nil,
+              accent: Terminal.RGB? = nil,
               showsCursor: Bool = true, focused: Bool = true, at time: Double = 0, blinksCursor: Bool = false,
               reducesMotion: Bool = false, background: Terminal.RGB? = nil, fontFamily: String? = nil) throws -> Pixels {
         view.theme = theme
@@ -91,6 +93,7 @@ private final class OffscreenTerminal {
         let frame = terminal.map {
             rows.frame($0.rows, of: $0, cursorRow: $0.cursorRow, width: width, height: height, metrics: metrics, theme: view.resolvedTheme, part: part,
                       selection: selection, links: links, matches: matches, currentMatch: currentMatch,
+                      hovered: hovered, landed: landed, accent: accent,
                       showsCursor: showsCursor, focused: focused, at: time,
                       blinksCursor: blinksCursor, reducesMotion: reducesMotion)
         }
@@ -1109,6 +1112,82 @@ func viewsShareAnAtlasAndBuildTheirRowsAgainWhenAnotherStartsItOver() async thro
     #expect(atlas == nil)
 }
 
+/// A shell's session at 20 × 4 where `ls` prints a line, `false` fails and a prompt waits, with the cursor hidden.
+/// Unless `marked`, the shell doesn't mark its commands.
+private func commandSession(marked: Bool = true) -> Terminal {
+    let a = marked ? "\u{1b}]133;A\u{7}" : "", c = marked ? "\u{1b}]133;C\u{7}" : ""
+    func d(_ status: Int) -> String { marked ? "\u{1b}]133;D;\(status)\u{7}" : "" }
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write((escape + "?25l\(a)$ ls\r\n\(c)x\r\n\(d(0))\(a)$ false\r\n\(c)\(d(1))\(a)$ ").utf8)
+    return terminal
+}
+
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func aSessionThatMarksItsCommandsDrawsAsOneThatDoesntUntilOneFailsWhichDrawsARoundedCapsule() async throws {
+    for scale in [1.0, 2.0, 3.0] {
+        let metrics = GridMetrics(scale: scale)
+        let bar = try #require(metrics.commandBar)
+        let canvas = metrics.canvas(for: .init(columns: 20, rows: 4))
+        func draw(marked: Bool) async throws -> Pixels {
+            try await OffscreenTerminal().draw(commandSession(marked: marked), theme: .dark, metrics: metrics,
+                                               width: canvas.width, height: canvas.height)
+        }
+        let marked = try await draw(marked: true), plain = try await draw(marked: false)
+        // Only `false`'s prompt row differs, where its part of the bar is.
+        let left = Int(bar.x), right = Int(bar.x + bar.width)
+        let top = Int(metrics.y(2) + bar.inset), bottom = Int(metrics.y(3) - bar.inset)
+        let differing = (0..<canvas.height).flatMap { y in
+            (0..<canvas.width).compactMap { x in marked[x, y] != plain[x, y] ? (x, y) : nil }
+        }
+        #expect(!differing.isEmpty && differing.allSatisfy { (left..<right).contains($0.0) && (top..<bottom).contains($0.1) })
+        let red = pack(TerminalTheme.dark.palette.ansi[1]), middle = left + (right - left) / 2
+        #expect(marked[middle, (top + bottom) / 2] == red)
+        // Its ends are round, so a corner takes less of the red than the middle of its top edge.
+        func redness(_ x: Int, _ y: Int) -> Int { Int(marked[x, y] >> 16) - Int(plain[x, y] >> 16) }
+        #expect(redness(left, top) < redness(middle, top) && redness(left, bottom - 1) < redness(middle, bottom - 1))
+    }
+}
+
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func anAppearanceSwitchRecolorsAFailedCommandsBarWithoutBuildingItsRow() async throws {
+    let host = try await OffscreenTerminal()
+    let terminal = commandSession()
+    let metrics = GridMetrics(scale: 2)
+    let bar = try #require(metrics.commandBar)
+    let x = Int(bar.x + bar.width / 2), y = Int(metrics.y(2)) + metrics.rowHeightPixels / 2
+    #expect(try host.draw(terminal, theme: .dark)[x, y] == pack(TerminalTheme.dark.palette.ansi[1]))
+    let light = try host.draw(terminal, theme: .light)
+    #expect(light.rowsPrepared == 0 && light[x, y] == pack(TerminalTheme.light.palette.ansi[1]))
+}
+
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func theHoveredBarShowsFaintlyAndTheLandedOneInTheAccentWhileAFailedPartStaysRed() async throws {
+    let terminal = commandSession()
+    let metrics = GridMetrics(scale: 2)
+    let bar = try #require(metrics.commandBar)
+    let x = Int(bar.x + bar.width / 2)
+    func middle(_ row: Int) -> Int { Int(metrics.y(row)) + metrics.rowHeightPixels / 2 }
+    let red = pack(TerminalTheme.dark.palette.ansi[1]), pink = Terminal.RGB(red: 255, green: 45, blue: 85)
+    let plain = try await OffscreenTerminal().draw(terminal, theme: .dark)
+    // White at 22% over the background, as the label color shows on a dark canvas.
+    let hovered = try await OffscreenTerminal().draw(terminal, theme: .dark, hovered: (0, false))
+    for row in 0...1 {
+        for shift: UInt32 in [0, 8, 16] {
+            let blended = (Double(plain[x, middle(row)] >> shift & 0xff) * 0.78 + 255 * 0.22).rounded()
+            #expect(abs(Int(hovered[x, middle(row)] >> shift & 0xff) - Int(blended)) <= 1)
+        }
+    }
+    let landing = try await OffscreenTerminal()
+    landing.rows.land()
+    let landed = try landing.draw(terminal, theme: .dark, landed: 0, accent: pink)
+    #expect(landed[x, middle(0)] == pack(pink) && landed[x, middle(1)] == pack(pink))
+    let failed = try await OffscreenTerminal().draw(terminal, theme: .dark, hovered: (2, false))
+    #expect(failed[x, middle(2)] == red)
+}
+
 #if os(macOS)
 /// A program capture from Tests/Fixtures/reference, with the events the browser view's comparison plays.
 private struct Capture: Decodable {
@@ -1179,7 +1258,8 @@ func writesTheBrowserViewsReferences() async throws {
         }
     }
     // Find's pop on the bottom row four refreshes of a 60 Hz display in, then a copy's glow over the match find
-    // selects as it ends, as the browser's page draws them, each theme on a view of its own.
+    // selects as it ends, as the browser's page draws them, each theme on a view of its own. Then a failed command's
+    // part of the command bar, on another.
     let animations = output.appending(path: "animations")
     try FileManager.default.createDirectory(at: animations, withIntermediateDirectories: true)
     for (name, theme) in [("dark", TerminalTheme.dark), ("light", .light)] {
@@ -1203,6 +1283,11 @@ func writesTheBrowserViewsReferences() async throws {
         let glow = try host.draw(snapshot, theme: theme, width: canvas.width, height: canvas.height, selection: match,
                                  at: 18)
         try write(glow, width: canvas.width, height: canvas.height, to: animations.appending(path: "glow-\(name).png"))
+        let commands = metrics.canvas(for: .init(columns: 20, rows: 4))
+        let failed = try await OffscreenTerminal().draw(commandSession(), theme: theme, width: commands.width,
+                                                        height: commands.height)
+        try write(failed, width: commands.width, height: commands.height,
+                  to: animations.appending(path: "failed-\(name).png"))
     }
 }
 

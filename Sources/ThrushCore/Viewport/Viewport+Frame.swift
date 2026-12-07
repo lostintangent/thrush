@@ -124,11 +124,12 @@ extension Viewport {
     }
 
     /// The frame of the shown rows on a canvas `width` × `height` pixels at the metrics of the last layout, with
-    /// the selection, find's matches, the found and engaged links and the part, as `RowBuilder.frame` describes.
-    /// Unless `marksLinks`, as where a pointer finds them, a link shows nothing until it's engaged.
-    /// While a turn holds the frame, ``rowsAround`` more rows draw above and below them. With no content or before
-    /// a layout there's no frame and nothing blinks, so the next terminal starts its blinks over.
-    package mutating func frame(width: Int, height: Int, theme: TerminalTheme,
+    /// the selection, find's matches, the found and engaged links, the part and the hovered and landed commands' bars,
+    /// the landed one in `accent`, as `RowBuilder.frame` describes. Unless `marksLinks`, as where a pointer finds them,
+    /// a link shows nothing until it's engaged. While a turn holds the frame, ``rowsAround`` more rows draw above and
+    /// below them. With no content or before a layout there's no frame and nothing blinks, so the next terminal starts
+    /// its blinks over.
+    package mutating func frame(width: Int, height: Int, theme: TerminalTheme, accent: Terminal.RGB? = nil,
                                 marksLinks: Bool = true, showsCursor: Bool = true, focused: Bool = true, at time: Double = 0,
                                 blinksCursor: Bool = false, reducesMotion: Bool = false) -> Frame? {
         guard let box, let metrics else {
@@ -136,12 +137,18 @@ extension Viewport {
             return nil
         }
         let drawn = shown(around: rowsAround), first = top - rowsAround
-        return rows.frame(drawn, of: box.terminal, cursorRow: historyCount + box.terminal.cursorRow - first,
-                          width: width, height: height, metrics: metrics, theme: theme, part: part,
-                          firstRow: first, selection: selection,
-                          links: links(in: drawn, from: first, marked: marksLinks), matches: matches,
-                          currentMatch: currentMatch.map { matches[$0] }, showsCursor: showsCursor, focused: focused,
-                          at: time, blinksCursor: blinksCursor, reducesMotion: reducesMotion)
+        let frame = rows.frame(drawn, of: box.terminal, cursorRow: historyCount + box.terminal.cursorRow - first,
+                               width: width, height: height, metrics: metrics, theme: theme, part: part,
+                               firstRow: first, selection: selection,
+                               links: links(in: drawn, from: first, marked: marksLinks), matches: matches,
+                               currentMatch: currentMatch.map { matches[$0] }, hovered: hoveredCommand,
+                               landed: landedCommand, accent: accent,
+                               showsCursor: showsCursor, focused: focused, at: time, blinksCursor: blinksCursor,
+                               reducesMotion: reducesMotion)
+        // A bar that has faded out is gone.
+        if !rows.isLanding { landedCommand = nil }
+        if !rows.isHovering { hoveredCommand = nil }
+        return frame
     }
 
     /// Where a view draws its spinner while the client waits, in the shown rows, and its ink. The spinner is the

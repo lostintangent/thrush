@@ -1208,22 +1208,51 @@ private extension Viewport {
 
 // MARK: Commands
 
-@Test func commandsAreStopsAndEachFinishedCommandsOutputSelectsWhole() {
-    // A shell marking its commands as zsh's and bash's integrations do, where `printf hi` leaves the cursor after
-    // its output, so the next prompt starts a fresh line.
+private extension Viewport {
+    /// ⌘↑, or ⌘↓ unless `older`, with Reduce Motion: a jump to where the command lands. Returns whether it moved.
+    @discardableResult
+    mutating func jump(older: Bool, barHeight: Int = 0) -> Bool {
+        guard let target = landOnCommand(older: older, barHeight: barHeight) else { return false }
+        scroll(by: target - position)
+        return true
+    }
+}
+
+/// A shell marking its commands as zsh's and bash's integrations do, at 20 × 4. `ls` prints two lines, `false` fails
+/// and prints nothing, and `printf hi` leaves the cursor after its output, so the next prompt starts a fresh line.
+/// Then `seq 6` prints six lines, and the last prompt waits for the next command. The prompts start on rows 0, 3, 4,
+/// 6 and 13.
+private func commandSession(historyLimit: Int = 1_000) -> Terminal {
     let a = "\u{1b}]133;A\u{7}", c = "\u{1b}]133;C\u{7}"
     func d(_ status: Int) -> String { "\u{1b}]133;D;\(status)\u{7}" }
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    var terminal = Terminal(size: .init(columns: 20, rows: 4), historyLimit: historyLimit)
     _ = terminal.write(("\(a)$ ls\r\n\(c)one\r\ntwo\r\n\(d(0))\(a)$ false\r\n\(c)\(d(1))\(a)$ printf hi\r\n\(c)hi\(d(0))"
         + "\(a)$ seq 6\r\n\(c)1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n\(d(0))\(a)$ ").utf8)
+    return terminal
+}
+
+/// Cells 10 px square, with 12 px of padding at the left, as on a Mac, where the command bar fits.
+private let padded = GridMetrics(scale: 1, pointSize: 10, lineHeight: 1, padding: (0, 0, 0, 12), advance: 10, ascent: 8,
+                                 xHeight: 5, ascender: 7)
+
+/// A Mac's viewport onto `terminal` with room for the command bar.
+private func barred(_ terminal: Terminal) -> Viewport {
+    var viewport = Viewport()
+    viewport.layout(height: terminal.size.rows * 10, metrics: padded, inset: 0)
+    viewport.display(terminal.snapshot())
+    return viewport
+}
+
+@Test func commandsAreStopsAndEachFinishedCommandsOutputSelectsWhole() {
+    let terminal = commandSession()
     var viewport = mac(terminal)
     #expect(viewport.canvasLines == ["4", "5", "6", "$ "])
 
     var stops: [String] = []
-    while viewport.showCommand(older: true) { stops.append(viewport.canvasLines[0]) }
+    while viewport.jump(older: true) { stops.append(viewport.canvasLines[0]) }
     #expect(stops == ["$ seq 6", "$ printf hi", "$ false", "$ ls"])
     stops = []
-    while viewport.showCommand(older: false) { stops.append(viewport.canvasLines[0]) }
+    while viewport.jump(older: false) { stops.append(viewport.canvasLines[0]) }
     // The last command is on the screen, which rests at the latest.
     #expect(stops == ["$ false", "$ printf hi", "$ seq 6", "4"] && viewport.isAtLatest)
 
@@ -1232,16 +1261,16 @@ private extension Viewport {
     // The last command hasn't finished.
     selected = viewport.selectOutput(at: at(3, 0))
     #expect(!selected && selectedText(viewport) == "1\n2\n3\n4\n5\n6")
-    viewport.showCommand(older: true)
-    viewport.showCommand(older: true)
+    viewport.jump(older: true)
+    viewport.jump(older: true)
     #expect(viewport.canvasLines == ["$ printf hi", "hi", "$ seq 6", "1"])
     selected = viewport.selectOutput(at: at(1, 5))
     #expect(selected && selectedText(viewport) == "hi")
     // `false` printed nothing.
-    viewport.showCommand(older: true)
+    viewport.jump(older: true)
     selected = viewport.selectOutput(at: at(0, 0))
     #expect(!selected)
-    viewport.showCommand(older: true)
+    viewport.jump(older: true)
     selected = viewport.selectOutput(at: at(2, 19))
     #expect(selected && selectedText(viewport) == "one\ntwo")
     #expect(terminal.row(atAbsoluteIndex: 0).mark == .prompt(failed: false))
@@ -1253,11 +1282,11 @@ private extension Viewport {
     var terminal = Terminal(size: .init(columns: 20, rows: 4))
     _ = terminal.write("\u{1b}]133;A\u{7}$ seq 9\r\n\u{1b}]133;C\u{7}1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9".utf8)
     var viewport = mac(terminal)
-    var moved = viewport.showCommand(older: true)
+    var moved = viewport.jump(older: true)
     #expect(moved && viewport.canvasLines[0] == "$ seq 9")
-    moved = viewport.showCommand(older: false)
+    moved = viewport.jump(older: false)
     #expect(moved && viewport.isAtLatest && viewport.canvasLines == ["6", "7", "8", "9"])
-    moved = viewport.showCommand(older: false)
+    moved = viewport.jump(older: false)
     #expect(!moved)
 
     // A shell that marks no commands leaves nothing to move between.
@@ -1265,7 +1294,7 @@ private extension Viewport {
     _ = terminal.write("1\r\n2\r\n3\r\n4\r\n5\r\n6".utf8)
     viewport = mac(terminal)
     viewport.scroll(by: -20)
-    moved = viewport.showCommand(older: false)
+    moved = viewport.jump(older: false)
     #expect(!moved && !viewport.isAtLatest)
 }
 
@@ -1299,4 +1328,104 @@ private extension Viewport {
         #expect(terminal.commandEvents == [.start, .end(status: status)], "\(field)")
         #expect(terminal.row(atAbsoluteIndex: 0).mark == .prompt(failed: failed), "\(field)")
     }
+}
+
+@Test func aPointInTheLeadingPaddingFindsTheFinishedCommandBesideIt() {
+    var viewport = barred(commandSession())
+    func commands(x: Double = 6) -> [Int?] { (0..<4).map { viewport.command(at: (x, Double($0 * 10 + 5))) } }
+    // At the latest, `seq 6`'s output, then the prompt waiting for the next command, which has no bar to click.
+    #expect(commands() == [6, 6, 6, nil])
+    // Only the padding finds one.
+    #expect(commands(x: 0) == [6, 6, 6, nil] && commands(x: 11.9) == [6, 6, 6, nil])
+    #expect(commands(x: 12) == [nil, nil, nil, nil] && commands(x: -1) == [nil, nil, nil, nil])
+    // The bar runs the height of the command, so a point beside any of its rows finds it.
+    viewport.scroll(by: -70)
+    #expect(viewport.canvasLines == ["$ false", "$ printf hi", "hi", "$ seq 6"] && commands() == [3, 4, 4, 6])
+
+    // Padding too narrow for the bar finds none, and neither does a full-screen program.
+    var narrow = Viewport()
+    narrow.layout(height: 40, metrics: GridMetrics(scale: 1, pointSize: 10, lineHeight: 1, padding: (0, 0, 0, 6),
+                                                   advance: 10, ascent: 8, xHeight: 5, ascender: 7), inset: 0)
+    narrow.display(commandSession().snapshot())
+    #expect(narrow.command(at: (3, 5)) == nil)
+    var terminal = commandSession()
+    _ = terminal.write("\u{1b}[?1049h".utf8)
+    viewport.display(terminal.snapshot())
+    #expect(commands() == [nil, nil, nil, nil])
+}
+
+@Test func aClickOnACommandsBarSelectsItsOutputAndADragSelectsText() {
+    var viewport = barred(commandSession())
+    viewport.scroll(by: -70)
+    func click(_ point: (x: Double, y: Double), modifiers: Terminal.Input.Modifiers = []) -> Viewport.PointerOutcome {
+        _ = viewport.press(.left, clicks: 1, modifiers: modifiers, linkModifier: false, at: point)
+        return viewport.release(.left, modifiers: modifiers, linkModifier: false, at: point)
+    }
+    // Beside `hi`, which `printf hi` printed.
+    guard case .select = click((6, 25)) else { Issue.record("A click on the bar selects"); return }
+    #expect(selectedText(viewport) == "hi")
+    // `false` printed nothing, so its click selects nothing, and a click with a modifier selects no output.
+    guard case .click = click((6, 5)) else { Issue.record("A click that selects nothing is a click"); return }
+    #expect(viewport.selection == nil)
+    _ = click((6, 25), modifiers: .alt)
+    #expect(viewport.selection == nil)
+    // A press that drags selects text as it always does, from the first cell beside the bar.
+    _ = viewport.press(.left, clicks: 1, modifiers: [], linkModifier: false, at: (6, 15))
+    _ = viewport.drag(.left, modifiers: [], at: (95, 25))
+    _ = viewport.release(.left, modifiers: [], linkModifier: false, at: (95, 25))
+    #expect(selectedText(viewport) == "$ printf hi\nhi")
+}
+
+@Test func aJumpLandsBelowTheStripAndGoesOnFromWhereAScrollIsHeaded() {
+    var viewport = mac(commandSession())
+    // The strip covers the canvas's top 15 px, so a prompt lands at 15 px, below it.
+    #expect(viewport.landOnCommand(older: true, barHeight: 15) == 45 && viewport.landedCommand == 6)
+    // A press during the scroll goes on from where it was headed, while the view is still at the latest.
+    #expect(viewport.landOnCommand(older: true, from: 45, barHeight: 15) == 25 && viewport.landedCommand == 4)
+    #expect(viewport.landOnCommand(older: false, from: 25, barHeight: 15) == 45 && viewport.landedCommand == 6)
+    #expect(viewport.isAtLatest)
+    // The waiting prompt is the last command, and it lands on the latest.
+    #expect(viewport.landOnCommand(older: false, from: 45, barHeight: 15) == 100 && viewport.landedCommand == 13)
+    #expect(viewport.landOnCommand(older: false, from: 100, barHeight: 15) == nil)
+}
+
+@Test func selectOutputTakesTheCommandAtTheTopOrTheLastFinishedAtTheLatest() {
+    var viewport = mac(commandSession())
+    #expect(viewport.selectOutput() && selectedText(viewport) == "1\n2\n3\n4\n5\n6")
+    viewport.scroll(by: -75)
+    #expect(viewport.canvasLines[0] == "two" && viewport.selectOutput() && selectedText(viewport) == "one\ntwo")
+    // Below a strip that covers what shows of `two`, the command at the top is `false`, which printed nothing.
+    viewport.selection = nil
+    #expect(!viewport.selectOutput(barHeight: 5) && viewport.selection == nil)
+    // Below one that covers `$ false` as well, it's `printf hi`.
+    #expect(viewport.selectOutput(barHeight: 15) && selectedText(viewport) == "hi")
+}
+
+@Test func theHoveredAndLandedCommandsFollowTheirPromptsAsHistoryDropsRows() {
+    // History is full, so each new row drops the oldest.
+    var terminal = commandSession(historyLimit: 10)
+    var viewport = barred(terminal)
+    #expect(viewport.hoverCommand(at: (6, 5)) && viewport.landOnCommand(older: true) != nil)
+    #expect(viewport.hoveredCommand?.prompt == 6 && viewport.landedCommand == 6)
+    _ = terminal.write("ls\r\n".utf8)
+    viewport.display(terminal.snapshot())
+    #expect(terminal.row(atAbsoluteIndex: 5).text == "$ seq 6")
+    #expect(viewport.hoveredCommand?.prompt == 5 && viewport.landedCommand == 5)
+    _ = terminal.write("\r\n\r\n\r\n\r\n\r\n\r\n".utf8)
+    viewport.display(terminal.snapshot())
+    #expect(viewport.hoveredCommand == nil && viewport.landedCommand == nil)
+}
+
+@Test func aCommandsBarIsGoneOnceItHasFadedOut() {
+    var viewport = barred(commandSession())
+    func settle() {
+        for refresh in 0..<120 { _ = viewport.frame(width: 212, height: 40, theme: .dark, at: Double(refresh) / 60) }
+    }
+    #expect(viewport.hoverCommand(at: (6, 5)) && viewport.landOnCommand(older: true) == 60)
+    settle()
+    // The pointer is still there, and the landing's second is over.
+    #expect(viewport.hoveredCommand?.prompt == 6 && viewport.landedCommand == nil)
+    #expect(!viewport.hoverCommand(at: (20, 5)) && viewport.hoveredCommand?.left == true)
+    settle()
+    #expect(viewport.hoveredCommand == nil)
 }

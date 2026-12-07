@@ -24,15 +24,6 @@ extension Viewport {
         selection = box?.terminal.line(through: row)
     }
 
-    /// Selects the output of the finished command under a point, as ``Terminal/output(around:)`` finds it. Returns
-    /// whether there was output to select.
-    @discardableResult
-    package mutating func selectOutput(at point: (x: Double, y: Double)) -> Bool {
-        guard let box, let cell = cell(at: point), let output = box.terminal.output(around: cell.row) else { return false }
-        selection = output
-        return true
-    }
-
     /// Drags one end of the selection to the cell under a point, its start if `movingStart`, while the other end stays.
     /// An end dragged past the other becomes the other end. Returns whether the start moves now.
     package mutating func moveSelectionEnd(movingStart: Bool, to point: (x: Double, y: Double)) -> Bool {

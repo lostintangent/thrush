@@ -89,7 +89,32 @@ struct DrawingTiming: Encodable {
             let p95 = Double(aheadDrawing.timing.cold.p95Nanoseconds) / 1e6
             throw BenchmarkError("A frame resized ahead of the answer took \(p95) ms at p95, over one 120 Hz frame of 8.333 ms.")
         }
-        return [styledDrawing.timing, shellDrawing.timing, logDrawing.timing, aheadDrawing.timing]
+
+        // The marked session's latest screen, where failed commands draw their part of the command bar, beside the
+        // same text from a shell that doesn't mark it, in the Mac's padding, where the bar fits.
+        let padded = GridMetrics(scale: 2, pointSize: 13, lineHeight: 1.3, padding: (4, 6, 4, 12), advance: 7.83,
+                                 ascent: 12.4, xHeight: 6.8, ascender: 9.6)
+        let paddedWidth = padded.canvas(for: grid.size).width
+        var sessions: [DrawingTiming] = []
+        for marked in [true, false] {
+            var session = Terminal(size: grid.size)
+            _ = session.write(CommandTiming.markedSession(marked: marked))
+            let rows = session.rows
+            let drawing = try measure(marked ? "Marked commands" : "Unmarked commands", grid) {
+                var builder = RowBuilder()
+                return {
+                    let frame = builder.frame(rows, of: session, cursorRow: session.cursorRow, width: paddedWidth,
+                                              height: height, metrics: padded, theme: .dark)
+                    return (frame, 0)
+                }
+            }
+            let bars = drawing.first.rows.filter { $0.quads?.contains { $0.material == Material.capsule } == true }
+            guard bars.isEmpty != marked else {
+                throw BenchmarkError("The \(marked ? "" : "un")marked session at \(grid) must draw a failed command's bar \(marked ? "" : "nowhere").")
+            }
+            sessions.append(drawing.timing)
+        }
+        return [styledDrawing.timing, shellDrawing.timing, logDrawing.timing, aheadDrawing.timing] + sessions
     }
 
     /// Draws `screen` cold with a drawer `fresh` makes for each pass, then warm with the same drawer. A drawer

@@ -581,7 +581,7 @@ private final class View {
     /// not the cursor draws. Then come the left and top of the cell the spinner covers while the client waits, as
     /// floats, and its ink as `0xrrggbb`, as `Viewport.spinner` gives them, and last how many matches find has and
     /// the current match's number, counting from the newest at 1, or 0 when none is current.
-    /// Then come the color table's 266 `0xrrggbb` words and the opacity the background draws at as a float, each row's
+    /// Then come the color table's 267 `0xrrggbb` words and the opacity the background draws at as a float, each row's
     /// id, top as a float, quad count and quads, the cursor's quads, the overlays' count and each overlay's top as a
     /// float, quad count, scale, center's x and y and opacity as floats, its clip's top and bottom, and quads, then
     /// each new glyph's key. A quad is `Quad`'s 8 fields in order. A kept row's quad count is `0xffffffff`, and it

@@ -637,3 +637,133 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
     // A hidden cursor's spinner goes on the first cell.
     #expect(spinner("\u{1b}]112\u{7}" + escape + "?25l") == (0, 0, theme.cursor))
 }
+
+// MARK: The command bar
+
+/// The metrics above with room in the leading padding for the command bar: 8 px from the canvas's left edge, 6 px
+/// wide, and 4 px inside each row it runs beside.
+private let barred = GridMetrics(scale: 2, pointSize: 13, lineHeight: 1.3, padding: (5, 6, 4, 12), advance: 7.8,
+                                 ascent: 12, xHeight: 6, ascender: 9.5)
+
+/// `false` fails, then `ls` prints a line, and the last prompt waits. The prompts start on rows 0, 1 and 3.
+private func commands() -> Terminal {
+    let a = "\u{1b}]133;A\u{7}", c = "\u{1b}]133;C\u{7}"
+    var terminal = Terminal(size: .init(columns: 12, rows: 4))
+    _ = terminal.write("\(a)$ false\r\n\(c)\u{1b}]133;D;1\u{7}\(a)$ ls\r\n\(c)x\r\n\u{1b}]133;D;0\u{7}\(a)$ ".utf8)
+    return terminal
+}
+
+private func capsule(_ rows: ClosedRange<Int>, paint: UInt32) -> Quad {
+    let top = barred.y(rows.lowerBound) + 4
+    return Quad(x: 8, y: top, width: 6, height: barred.y(rows.upperBound + 1) - 4 - top, paint: paint,
+                material: Material.capsule)
+}
+
+@Test func aFailedCommandsPromptDrawsItsPartOfTheBarInTheThemesRedAndMarksDrawNothingElse() {
+    let terminal = commands()
+    var builder = RowBuilder()
+    let frame = draw(&builder, terminal, metrics: barred)
+    let failed = Quad(x: 8, y: 4, width: 6, height: Float(barred.rowHeightPixels) - 8, paint: Paint.failed,
+                      material: Material.capsule)
+    #expect(frame.rows.map { $0.quads!.filter { $0.material == Material.capsule } } == [[failed], [], [], []])
+    #expect(frame.colors?[Int(Paint.failed)] == TerminalTheme.dark.palette.ansi[1])
+    // Otherwise a session that marks its commands draws as one that doesn't.
+    var unmarked = Terminal(size: .init(columns: 12, rows: 4))
+    _ = unmarked.write("$ false\r\n$ ls\r\nx\r\n$ ".utf8)
+    builder = RowBuilder()
+    let plain = draw(&builder, unmarked, metrics: barred).rows.map(\.quads)
+    #expect(frame.rows.map { $0.quads!.filter { $0.material != Material.capsule } } == plain)
+    // Padding too narrow for the bar draws none.
+    builder = RowBuilder()
+    #expect(draw(&builder, terminal).rows.allSatisfy { $0.quads!.allSatisfy { $0.material != Material.capsule } })
+}
+
+@Test func theHoveredCommandsBarFadesInFaintlyAndOutFromAsFarAsItShowed() throws {
+    let terminal = commands()
+    let canvas = barred.canvas(for: terminal.size)
+    var builder = RowBuilder()
+    func frame(_ prompt: Int, left: Bool = false, of shown: Terminal? = nil, at time: Double) -> Viewport.Frame {
+        // The rows at the top of history show, a screen of them.
+        let terminal = shown ?? terminal
+        let rows = (0..<terminal.size.rows).map { terminal.row(atAbsoluteIndex: $0) }
+        return builder.frame(rows, of: terminal, cursorRow: terminal.history.count + terminal.cursorRow,
+                             width: canvas.width, height: canvas.height, metrics: barred, theme: .dark,
+                             hovered: (prompt, left), at: time)
+    }
+    // `ls` runs from its prompt through its output, and its bar fades in over 0.1 s, at 22% of the label color.
+    builder.fadeHover(in: true)
+    #expect(frame(1, at: 1).overlays.isEmpty && builder.nextFrame(after: 1) == 1)
+    let rising = frame(1, at: 1 + 3 / 60)
+    #expect(rising.overlays.map(\.quads) == [[capsule(1...2, paint: 0x80FF_FFFF)]] && rising.nextFrame == 1 + 3 / 60)
+    #expect(abs(rising.overlays[0].opacity - 0.11) < 0.001 && rising.overlays[0].clip == rising.clip)
+    let shown = frame(1, at: 2)
+    #expect(shown.overlays.map(\.opacity) == [0.22] && shown.nextFrame == nil)
+
+    // A pointer that crosses the padding in a frame or two takes the bar only as far as it faded in, and it fades
+    // out over 0.15 s, here at a frame every 1/64 s.
+    builder = RowBuilder()
+    builder.fadeHover(in: true)
+    _ = frame(1, at: 3)
+    let crossing = frame(1, at: 3 + 1 / 64)
+    builder.fadeHover(in: false)
+    var opacities: [Float] = []
+    for refresh in 0... {
+        let time = 4 + Double(refresh) / 64
+        let fading = frame(1, left: true, at: time)
+        guard let opacity = fading.overlays.first?.opacity else {
+            #expect(fading.nextFrame == nil && !builder.isHovering)
+            break
+        }
+        opacities.append(opacity)
+    }
+    #expect(opacities.first == crossing.overlays[0].opacity && opacities.count == 10)
+    #expect(zip(opacities, opacities.dropFirst()).allSatisfy { $0 > $1 })
+
+    // A failed command's part of the bar stays red, and a bar past the clip stops a row beyond it, so the clip cuts
+    // it square. This command printed 40 lines.
+    var make = Terminal(size: terminal.size)
+    _ = make.write("\u{1b}]133;A\u{7}$ make\r\n\u{1b}]133;C\u{7}\(String(repeating: "x\r\n", count: 40))\u{1b}]133;D;2\u{7}\u{1b}]133;A\u{7}$ ".utf8)
+    builder.fadeHover(in: true)
+    _ = frame(0, of: make, at: 5)
+    _ = frame(0, of: make, at: 6)
+    let failed = frame(0, of: make, at: 7)
+    let clip = Float(failed.clip.upperBound), rowHeight = Float(barred.rowHeightPixels)
+    var long = capsule(0...0, paint: 0x80FF_FFFF)
+    long.height = clip + rowHeight - long.y
+    #expect(failed.overlays.map(\.quads) == [[long], [Quad(x: 8, y: 4, width: 6, height: rowHeight - 8,
+                                                         paint: Paint.failed, material: Material.capsule)]])
+    #expect(failed.overlays.map(\.top) == [0, barred.y(0)] && failed.overlays.map(\.opacity) == [0.22, 1])
+}
+
+@Test func theLandedCommandsBarHoldsInTheAccentForASecondWithNoFramesThenFades() {
+    let terminal = commands()
+    let canvas = barred.canvas(for: terminal.size)
+    var builder = RowBuilder()
+    func frame(accent: Terminal.RGB? = nil, at time: Double) -> Viewport.Frame {
+        builder.frame(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width,
+                      height: canvas.height, metrics: barred, theme: .dark, landed: 1, accent: accent, at: time)
+    }
+    let pink = Terminal.RGB(red: 255, green: 45, blue: 85)
+    builder.land()
+    let landed = frame(accent: pink, at: 5)
+    #expect(landed.overlays.map(\.quads) == [[capsule(1...2, paint: 0x80FF_2D55)]])
+    #expect(landed.overlays.map(\.opacity) == [1] && landed.nextFrame == 6)
+    #expect(frame(accent: pink, at: 5.5).nextFrame == 6)
+    var opacities: [Float] = []
+    for refresh in 0... {
+        let time = 6 + Double(refresh) / 64
+        let fading = frame(accent: pink, at: time)
+        guard let opacity = fading.overlays.first?.opacity else {
+            #expect(fading.nextFrame == nil && !builder.isLanding)
+            break
+        }
+        #expect(fading.nextFrame == time)
+        opacities.append(opacity)
+    }
+    #expect(opacities.first == 1 && opacities.count == 16)
+    // Without an accent, it takes the theme's blue.
+    builder.land()
+    let blue = TerminalTheme.dark.palette.ansi[4]
+    #expect(frame(at: 7).overlays.map(\.quads)
+            == [[capsule(1...2, paint: Paint.token(.rgb(blue.red, blue.green, blue.blue), default: 0))]])
+}
