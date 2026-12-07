@@ -71,7 +71,7 @@ SwiftUI observes `client.title`, `client.workingDirectory`, `client.progress`, `
 
 A program rings the bell to get attention and posts notifications with OSC 9 or OSC 777, as agents and builds do when they finish. Set `client.onBell` to hear the bell, once for each read however many times it rang, and `client.onNotification` to receive each `TerminalNotification`, with its `title` and `body`, in order. Thrush never plays a sound, flashes or shows a notification on its own, so an app that sets neither shows nothing. A replay carries neither, so one sent while the client wasn't attached isn't heard.
 
-A shell whose integration marks its commands with OSC 133 says as each one starts and ends. Set `client.onCommandStart` to hear a command start, and `client.onCommandEnd` to hear it end with its exit status, or `nil` when the shell gave none, so an app can say when a long build is done and whether it failed. A client hears only what happens while it's attached, so one that resumes while a command runs hears it end without hearing it start, and a command that ends while the client is away isn't heard to end.
+A shell whose integration marks its commands with OSC 133 says as each one starts and ends, as fish 4 does on its own and zsh and bash do under [`TerminalServer`](#keep-shells-in-a-mac-app). Set `client.onCommandStart` to hear a command start, and `client.onCommandEnd` to hear it end with its exit status, or `nil` when the shell gave none, so an app can say when a long build is done and whether it failed. A client hears only what happens while it's attached, so one that resumes while a command runs hears it end without hearing it start, and a command that ends while the client is away isn't heard to end.
 
 ```swift
 TerminalView(client)
@@ -240,7 +240,7 @@ A Mac app can run its own shells with `TerminalServer`, so they outlive its wind
 
 - Each shell is the user's login shell, or the shell a client's URL names as `shell` when that's the path of a program. It starts in their home folder, or in the folder a client's URL names as `directory`.
 - A shell starts with what a login gives every app, such as `HOME`, `TMPDIR`, `LANG` and `SSH_AUTH_SOCK`, and its login builds the rest, so it's the same whoever started the server.
-- zsh, bash and fish report the folder they're in as the client's `workingDirectory`. fish does it on its own, and zsh and bash run [Thrush's script for each](Sources/ThrushServer/Shells), which adds to their startup files without changing them. bash runs its script as `PROMPT_COMMAND`, so a bash whose own startup files replace `PROMPT_COMMAND` rather than add to it doesn't.
+- zsh, bash and fish report the folder they're in as the client's `workingDirectory`, and mark each command's prompt, start and end with OSC 133, so the client hears each command start and end. fish does both on its own, and zsh and bash run [Thrush's script for each](Sources/ThrushServer/Shells), which adds hooks to their startup files without changing them. bash runs its script as `PROMPT_COMMAND`, so a bash whose own startup files replace `PROMPT_COMMAND` rather than add to it doesn't, and bash 3.2, which macOS ships, marks only its prompts.
 - The server reports the program in each shell's foreground as the client's `program`, by the name it ran under, such as `vim`. A script that runs through its `#!` line reports its own name rather than its interpreter's, so `copilot` reports `copilot`, not `node`.
 - The server opens only a socket whose URL carries its `secret`, so other users and web pages can't reach the shells.
 - A shell lives until it ends. A client that comes back resumes it, and one that falls behind catches up with a replay.
@@ -284,7 +284,7 @@ The package's `thrush/core` runs the same emulator on Bun and Node 22.3 and late
 - A shell no client shows ends once it's written nothing for 5 minutes. A shell with a client never times out.
 - Past 16 shells, a new one ends the detached shell idle longest. When every shell has a client, the server turns a new client away, and its client reports `full` while it keeps trying.
 - A client that falls behind skips the shell's output and catches up with a replay.
-- Each shell is the server's `shell`, `$SHELL` by default, and zsh, bash and fish report the folder they're in, as on a Mac.
+- Each shell is the server's `shell`, `$SHELL` by default, and zsh, bash and fish report the folder they're in and mark their commands, as on a Mac.
 
 ```ts
 import { TerminalServer } from "thrush/core";

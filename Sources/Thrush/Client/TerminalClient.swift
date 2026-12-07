@@ -43,7 +43,8 @@ import UIKit
     /// missed.
     @ObservationIgnored public var onNotification: ((TerminalNotification) -> Void)?
     /// Called as the shell starts running a command, such as one a person typed at its prompt. A shell reports its
-    /// commands with OSC 133 only when its integration is on, so without it this is never called.
+    /// commands with OSC 133 only when its integration is on, as fish 4's is and zsh's and bash's are under
+    /// `TerminalServer`, so without it this is never called.
     @ObservationIgnored public var onCommandStart: (() -> Void)?
     /// Called as the running command ends, with its exit status, or with nil when the shell gave none, such as when its
     /// prompt comes back before the command's end. The client hears only what happens while it's attached, so one that

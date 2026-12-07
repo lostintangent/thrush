@@ -385,8 +385,8 @@ const reasons: Record<number, string> = { 4000: "Another client took the shell",
 /**
  * What Thrush adds to a shell's environment, with what sets the shell up to run its script from
  * Sources/ThrushServer/Shells, the one row per shell here. zsh starts with `ZDOTDIR` at a folder whose `.zshenv` is its
- * script, which puts back any `ZDOTDIR` the server has, and bash runs its script as `PROMPT_COMMAND`. A shell with no
- * row, such as fish, starts as it is.
+ * script, which puts back any `ZDOTDIR` the server has, and bash runs its script as `PROMPT_COMMAND` and shows `PS0`
+ * as each command starts. A shell with no row, such as fish, starts as it is.
  */
 function environment(shell: string): Record<string, string> {
     const environment: Record<string, string> = { TERM: "xterm-256color", COLORTERM: "truecolor" };
@@ -402,6 +402,8 @@ function environment(shell: string): Record<string, string> {
         case "bash":
             // Without the script's last newline, a command the user's startup files add after it still parses.
             environment.PROMPT_COMMAND = shells.bash!.trimEnd();
+            // OSC 133 C marks where the command's output starts, written as prompt escapes that bash decodes.
+            environment.PS0 = String.raw`\e]133;C\a`;
             break;
     }
     return environment;

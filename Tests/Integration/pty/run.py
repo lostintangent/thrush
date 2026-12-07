@@ -31,30 +31,31 @@ def wait_for(description, check, process, seconds=45):
     raise TimeoutError(description)
 
 
-def bash_51(path):
-    """Whether `path` is bash 5.1 or later, whose readline turns on bracketed paste."""
+def bash_version(path):
+    """`path`'s bash version as a number, such as 302 for bash 3.2, or 0 when there's none to run there."""
     if not os.access(path, os.X_OK):
-        return False
+        return 0
     version = subprocess.run([path, "-c", "echo $((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1]))"],
                              capture_output=True, text=True, timeout=10).stdout.strip()
-    return version.isdigit() and int(version) >= 501
+    return int(version) if version.isdigit() else 0
 
 
 def run_commands(binary, address, token, root, shell, home):
-    """Runs a client's command in `shell` while it marks no prompt, then once it marks it from zsh's hook before the
-    line editor draws it, or in bash's prompt. zsh and bash 5.1 turn on bracketed paste as their line editor starts
-    either way, where bash 3.2 unmarked shows nothing, so the client waits it out."""
-    zsh = Path(shell).name == "zsh"
-    first = "command" if zsh or bash_51(shell) else "command-wait"
-    subprocess.run([binary, "--pty", f"{address}/", token, first, root], check=True, timeout=60)
-    name, text = (
-        (".zshrc", "__mark() { printf '\\e]133;A\\a' }\nprecmd_functions+=(__mark)\n")
-        if zsh
-        else (".bashrc", "PS1='\\[\\e]133;A\\a\\]\\$ '\n")
-    )
-    with (home / name).open("a") as rc:
-        rc.write(text)
-    subprocess.run([binary, "--pty", f"{address}/", token, "command", root], check=True, timeout=60)
+    """Checks the marks `shell` makes through the server's script, of each command's prompt and, from bash 4.4, its
+    start and end, and runs a client's command once the line editor draws the first marked prompt. Then bash's own
+    startup files replace PROMPT_COMMAND, so it marks no prompt, and the command runs again. bash 5.1 turns on
+    bracketed paste as its line editor starts either way, where bash 3.2 unmarked shows nothing, so the client waits
+    it out."""
+    def run(scenario):
+        subprocess.run([binary, "--pty", f"{address}/", token, scenario, root], check=True, timeout=60)
+
+    version = bash_version(shell) if Path(shell).name == "bash" else None
+    run("marks" if version is None or version >= 404 else "prompt-marks")
+    run("command")
+    if version is not None:
+        with (home / ".bashrc").open("a") as rc:
+            rc.write("PROMPT_COMMAND=true\n")
+        run("command" if version >= 501 else "command-wait")
 
 
 @contextmanager
@@ -309,32 +310,36 @@ def main():
                 if upgrades(address, None) or upgrades(address, "wrong") or not upgrades(address, secret):
                     raise RuntimeError("The server didn't open only a socket that carried its secret")
                 print("The server opened only a socket that carried its secret", flush=True)
-            # zsh and bash report their folder through what the server adds to their startup, and each shell's
-            # running program from its foreground. The user's own startup files can't stop the report, whether they
-            # break autoload in zsh or set -u and take its working names in bash.
+            # zsh and bash report their folder and mark their commands through what the server adds to their
+            # startup, and each shell's running program from its foreground. The user's own startup files can't stop
+            # them, whether they break autoload in zsh or set -u and take its working names in bash, and zsh's prompt
+            # takes two lines.
             startup = {
-                "zsh": (".zshenv", "fpath=()\nalias autoload=false\nsetopt nounset\n"),
-                "bash": (".bashrc", "set -u\nunset HOSTNAME\nreadonly s=1 p=x\ndeclare -i c=0\n"),
+                "zsh": {".zshenv": "fpath=()\nalias autoload=false\nsetopt nounset\n", ".zshrc": "PROMPT=$'%m\\n%# '\n"},
+                "bash": {".bashrc": "set -u\nunset HOSTNAME\nreadonly s=1 p=x\ndeclare -i c=0\n"},
             }
             for shell in ("/bin/zsh", "/bin/bash"):
                 log = root / f"{Path(shell).name}.log"
                 with server(binary.with_name("thrush-server"), root / Path(shell).name, shell, log,
                             "--limit", "1") as address:
-                    name, text = startup[Path(shell).name]
-                    (root / Path(shell).name / "home" / name).write_text(text)
+                    for name, text in startup[Path(shell).name].items():
+                        (root / Path(shell).name / "home" / name).write_text(text)
                     folder = (root / f"{Path(shell).name} folder").resolve()
                     (folder / "a b%é#?").mkdir(parents=True)
                     subprocess.run([binary, "--pty", f"{address}/", token, "folder", folder], check=True, timeout=60)
                     subprocess.run([binary, "--pty", f"{address}/", token, "program", root], check=True, timeout=60)
                     run_commands(binary, address, token, root, shell, root / Path(shell).name / "home")
             # bash 5.1's readline turns on bracketed paste at every prompt, as zsh's line editor does.
-            newer = next((bash for bash in ("/opt/homebrew/bin/bash", "/usr/local/bin/bash") if bash_51(bash)), None)
+            newer = next((bash for bash in ("/opt/homebrew/bin/bash", "/usr/local/bin/bash") if bash_version(bash) >= 501),
+                         None)
             if newer:
                 log = root / "bash5.log"
                 with server(binary.with_name("thrush-server"), root / "bash5", newer, log, "--limit", "1") as address:
                     run_commands(binary, address, token, root, newer, root / "bash5" / "home")
             print("zsh and bash reported each folder they were in", flush=True)
             print("zsh and bash reported their running program or script, which kept a detached shell", flush=True)
+            print(f"zsh{f' and {newer}' if newer else ''} marked each command's prompt, start and end, and bash 3.2 "
+                  "each prompt, through the server's script, with zsh's prompt on two lines", flush=True)
             print(f"zsh, bash 3.2{f' and {newer}' if newer else ''} ran a client's command once at their first prompt, "
                   "marked or not, as soon as they showed their line editor, or after the wait in bash 3.2 unmarked",
                   flush=True)

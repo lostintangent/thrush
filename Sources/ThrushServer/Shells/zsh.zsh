@@ -1,15 +1,20 @@
-# zsh reads this as its first .zshenv, from the folder the server names as ZDOTDIR. It hooks the folder report before
-# the user's own .zshenv runs, without autoload, so that file's fpath or aliases can't stop it. Then it puts back the
-# ZDOTDIR that came in as THRUSH_ZDOTDIR, or none, and zsh reads the rest of the user's startup files from there or
-# from home.
+# zsh reads this as its first .zshenv, from the folder the server names as ZDOTDIR. It adds hooks before the user's
+# own .zshenv runs, without autoload, so that file's fpath or aliases can't stop them. Then it puts back the ZDOTDIR
+# that came in as THRUSH_ZDOTDIR, or none, and zsh reads the rest of the user's startup files from there or from home.
 
 if [[ -o interactive ]]; then
-    # Reports the folder before each prompt as a percent-encoded file URL in OSC 7.
-    __thrush_report_folder() {
+    # Before each prompt, ends the last command with its exit status and marks where the prompt starts, in OSC 133,
+    # and reports the folder as a percent-encoded file URL in OSC 7. zsh gives every precmd hook the command's status.
+    __thrush_precmd() {
+        local s=$?
         emulate -L zsh -o extended_glob -o no_multibyte
-        printf '\e]7;file://%s%s\a' $HOST ${PWD//(#m)[^A-Za-z0-9\/._~-]/%${(l:2::0:)$(([##16] #MATCH))}}
+        printf '\e]133;D;%s\a\e]133;A\a\e]7;file://%s%s\a' $s $HOST \
+            ${PWD//(#m)[^A-Za-z0-9\/._~-]/%${(l:2::0:)$(([##16] #MATCH))}}
     }
-    precmd_functions+=(__thrush_report_folder)
+    # Marks where a command's output starts, once zsh has read the command and before it runs.
+    __thrush_preexec() { printf '\e]133;C\a' }
+    precmd_functions+=(__thrush_precmd)
+    preexec_functions+=(__thrush_preexec)
 fi
 if (( ${+THRUSH_ZDOTDIR} )); then
     ZDOTDIR=$THRUSH_ZDOTDIR

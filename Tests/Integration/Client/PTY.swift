@@ -67,7 +67,7 @@ extension Integration {
     /// Runs one numbered log through a real shell and writes the wire capture beside the producer's report.
     static func runPTY(at endpoint: URL, token: String, scenario: String, directory: URL) async throws {
         let scenarios = ["paced", "live", "suspended", "resize", "full", "no-id", "directory", "shell", "exit",
-                         "folder", "program", "command", "command-wait"]
+                         "folder", "program", "command", "command-wait", "marks", "prompt-marks"]
         guard UUID(uuidString: token) != nil, scenarios.contains(scenario)
         else { throw Failure("Run scripts/test-integration.sh pty") }
         if scenario == "resize" { return try await runResize(at: endpoint, token: token, directory: directory) }
@@ -79,6 +79,7 @@ extension Integration {
         if scenario == "folder" { return try await runFolder(at: endpoint, directory: directory) }
         if scenario == "program" { return try await runProgram(at: endpoint, directory: directory) }
         if scenario.hasPrefix("command") { return try await runCommand(at: endpoint, waits: scenario == "command-wait") }
+        if scenario.hasSuffix("marks") { return try await runMarks(at: endpoint, starts: scenario == "marks") }
         let capture = WireCapture(), id = UUID().uuidString
         let size = Terminal.Size(columns: 80, rows: 24)
         let socket = terminalSocket(at: endpoint, id: id)
@@ -306,6 +307,50 @@ extension Integration {
             try await expectEqual(client.nextEvent(), .output, "An event before the shell ran the next command")
         }
         await client.closeShell()
+    }
+
+    /// The shell marks each command's prompt, where its output starts and how it ended with OSC 133, through the
+    /// script the server gives it, so the client hears each command start and end, and a failed command's prompt says
+    /// it failed. Output without a final newline keeps its row. ⌃L moves the prompt's mark to the top, where the next
+    /// command's end lands. bash 3.2 shows no PS0, so it marks only its prompts, and `starts` is false.
+    private static func runMarks(at endpoint: URL, starts: Bool) async throws {
+        let client = await TerminalClient(url: endpoint, id: UUID().uuidString), heard = Mutex<[String]>([])
+        await MainActor.run {
+            client.onCommandStart = { heard.withLock { $0.append("start") } }
+            client.onCommandEnd = { status in heard.withLock { $0.append("end \(status.map { String($0) } ?? "none")") } }
+        }
+        guard await client.actor.show() else { throw Failure("The client did not open its shell") }
+        try await expectEqual(client.actor.nextEvent(), .ready(resumed: false), "The first event")
+        // Each command goes once the line editor has drawn the prompt after the last, so the terminal won't echo it.
+        func type(_ command: String, until prompts: Int) async throws -> [Terminal.Row] {
+            if !command.isEmpty { try await client.actor.send(.text(command)) }
+            while true {
+                let terminal = await client.actor.snapshot(), rows = terminal.rows
+                if rows.count(where: { $0.mark?.isPrompt == true }) == prompts, terminal.promptMarked,
+                   terminal.cursorColumn > 0 { return rows }
+                try await expectEqual(client.actor.nextEvent(), .output, "An event before prompt \(prompts)")
+            }
+        }
+        _ = try await type("", until: 1)
+        _ = try await type("false\r", until: 2)
+        _ = try await type("true\r", until: 3)
+        var rows = try await type("printf x\r", until: 4)
+        let marks: [Terminal.CommandMark] = starts
+            ? [.prompt(failed: true), .prompt(failed: false), .prompt(failed: false), .output, .prompt(failed: nil)]
+            : Array(repeating: .prompt(failed: nil), count: 4)
+        try expectEqual(rows.compactMap(\.mark), marks, "The marks after false, true and printf x in \(rows.map(\.text))")
+        guard let prompt = rows.lastIndex(where: { $0.mark != nil }), rows[prompt - 1].text.hasPrefix("x"),
+              !rows[prompt].text.hasPrefix("x") else {
+            throw Failure("The prompt didn't start a fresh line after output without a final newline: \(rows.map(\.text))")
+        }
+        let events = starts ? ["start", "end 1", "start", "end 0", "start", "end 0"] : []
+        let deadline = ContinuousClock.now + .seconds(5)
+        while heard.withLock({ $0 }) != events, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try expectEqual(heard.withLock { $0 }, events, "The commands the client heard start and end")
+        _ = try await type("\u{c}", until: 1)
+        rows = try await type("false\r", until: 2)
+        try expectEqual(rows.first?.mark, .prompt(failed: starts ? true : nil), "The mark ⌃L moved, after false ran")
+        await client.close()
     }
 
     /// A shell closes its client however it ends, whether it exits with a failure or a signal ends it.

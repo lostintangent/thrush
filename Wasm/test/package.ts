@@ -219,7 +219,8 @@ await settle(10);
 check("A detached shell's idle timeout", programs[7]!.closed, true);
 await brief.dispose();
 // Each new shell starts the server's shell at the time, with TERM, COLORTERM and what sets zsh and bash up to report
-// their folder, as fish does on its own. zsh reads its script from a folder only the user can reach.
+// their folder and mark their commands, as fish does on its own. zsh reads its script from a folder only the user can
+// reach.
 const shells = new TerminalServer({ ...options, shell: "/bin/zsh" });
 shells.attach(socket(), url("zsh"));
 shells.shell = "/usr/local/bin/bash";
@@ -245,8 +246,9 @@ check(
         files.readFileSync(`${zdotdir}/.zshenv`, "utf8").startsWith("# zsh reads this"),
         bash!.environment.PROMPT_COMMAND?.startsWith("# bash runs this"),
         bash!.environment.PROMPT_COMMAND?.endsWith(")"),
+        bash!.environment.PS0,
     ],
-    [true, 0o700, true, true, true],
+    [true, 0o700, true, true, true, String.raw`\e]133;C\a`],
 );
 console.log(`thrush works in ${navigator.userAgent}`);
 

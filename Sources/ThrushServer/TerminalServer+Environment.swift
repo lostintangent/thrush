@@ -39,7 +39,8 @@ extension TerminalServer {
 
     /// `environment` with what sets `shell` up to run its script from Shells, the one row per shell here. zsh starts
     /// with `ZDOTDIR` at a folder whose `.zshenv` is its script, which puts back any `ZDOTDIR` that came in, and bash
-    /// runs its script as `PROMPT_COMMAND`. A shell with no row, such as fish, starts as it is.
+    /// runs its script as `PROMPT_COMMAND` and shows `PS0` as each command starts. A shell with no row, such as fish,
+    /// starts as it is.
     static func settingUp(_ shell: String, in environment: [String: String]) -> [String: String] {
         var environment = environment
         switch URL(filePath: shell).lastPathComponent {
@@ -64,6 +65,8 @@ extension TerminalServer {
             // Without the script's last newline, a command the user's startup files add after it still parses.
             environment["PROMPT_COMMAND"] = String(decoding: PackageResources.bash_bash, as: UTF8.self)
                 .trimmingCharacters(in: .newlines)
+            // OSC 133 C marks where the command's output starts, written as prompt escapes that bash decodes.
+            environment["PS0"] = #"\e]133;C\a"#
         default:
             break
         }
