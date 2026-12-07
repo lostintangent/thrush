@@ -195,7 +195,7 @@ private struct RowView: View {
     @ViewBuilder private var icon: some View {
         switch row.icon {
         case .symbol(let name):
-            Image(systemName: name).font(.system(size: 13))
+            Image(systemName: name).font(.system(size: 13, weight: .medium))
         case .image(let image):
             Image(nsImage: image).renderingMode(image.isTemplate ? .template : .original)
         case .tab(let tab):

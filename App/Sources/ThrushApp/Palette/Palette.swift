@@ -378,6 +378,8 @@ extension Palette {
                 }
             }
         let used = usedCommands
+        // A command's symbol draws at the medium weight of the rows' other symbols, which reads beside its title.
+        let medium = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
         let commands = commands(in: NSApp.mainMenu)
             .enumerated()
             .sorted { first, second in
@@ -387,7 +389,8 @@ extension Palette {
             }
             .map { _, item in
                 let title = item.title
-                return Row(id: "command \(title)", icon: item.image.map { .image($0) }, title: title,
+                let icon = item.image.map { $0.withSymbolConfiguration(medium) ?? $0 }
+                return Row(id: "command \(title)", icon: icon.map { .image($0) }, title: title,
                            detail: shortcut(of: item)) { _ in run(title) }
             }
         var seen = Set<URL>()
