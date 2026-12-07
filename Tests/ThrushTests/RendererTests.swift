@@ -3,6 +3,7 @@ import MetalKit
 import SwiftUI
 import Testing
 import ThrushCore
+import ThrushFixtures
 @testable import Thrush
 
 // Backing-pixel edges at 2× from the default type advance and padding. Keep these
@@ -413,13 +414,6 @@ func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async t
     window.layoutIfNeeded()
     #endif
     defer { withExtendedLifetime(window) {} }
-    func canvasBackground() -> CGColor? {
-        #if os(macOS)
-        canvas.layer?.backgroundColor
-        #else
-        canvas.backgroundColor?.cgColor
-        #endif
-    }
     func color(_ hex: UInt32) -> CGColor {
         CGColor(srgbRed: CGFloat(hex >> 16) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
     }
@@ -445,7 +439,7 @@ func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async t
     #expect(shot.colors(in: 0..<1).contains(0x202020))
     #expect(shot[Probe.edges[1] + 1, Probe.top + 1] == 0x336699)
     #expect(shot[Probe.edges[2] + 1, Probe.top + 1] == 0xff0000)
-    #expect(canvasBackground() == color(0xfaf0e6))
+    #expect(canvas.backingColor == color(0xfaf0e6))
     #if os(macOS)
     // The dark window's title bar takes the light canvas's appearance, so its title stays readable over it.
     #expect(canvas.titlebarAppearance == .aqua)
@@ -466,7 +460,7 @@ func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async t
     let reset = try host.draw(restored, theme: theme)
     #expect(reset[0, 0] == pack(theme.palette.background))
     #expect(reset[Probe.edges[1] + 1, Probe.top + 1] == 0x336699)
-    #expect(canvasBackground() == color(pack(theme.palette.background)))
+    #expect(canvas.backingColor == color(pack(theme.palette.background)))
     #if os(macOS)
     #expect(canvas.titlebarAppearance == nil)
     // A hidden canvas, or one the title bar no longer overlaps, gives the title bar back to the window.
@@ -495,13 +489,6 @@ func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async t
 func aTranslucentBackgroundShowsTheGridAsTheOpaqueThemeDoes() async throws {
     let host = try await OffscreenTerminal()
     let canvas = CanvasView(metalView: host.view)
-    func canvasBackground() -> CGColor? {
-        #if os(macOS)
-        canvas.layer?.backgroundColor
-        #else
-        canvas.backgroundColor?.cgColor
-        #endif
-    }
     func layerIsOpaque() -> Bool? { (host.view.layer as CALayer?)?.isOpaque }
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
     _ = terminal.write((escape + "?25lHi" + escape + "41m x" + escape + "0m \u{2502}" + escape + "1mB" + escape + "0m").utf8)
@@ -513,7 +500,7 @@ func aTranslucentBackgroundShowsTheGridAsTheOpaqueThemeDoes() async throws {
         host.view.drawsOpaque = false
         let clear = try host.draw(terminal, theme: glass)
         // The canvas draws the background at the theme's opacity, and the drawable holds only the grid's cells.
-        let backing = try #require(canvasBackground())
+        let backing = try #require(canvas.backingColor)
         #expect(abs(backing.alpha - 0.7) < 0.001 && backing.copy(alpha: 1) == theme.palette.background.cgColor)
         #expect(layerIsOpaque() == false && clear.bytes[3] == 0)
         #expect(clear.bytes[((Probe.top + 1) * clear.width + Probe.edges[2] + 1) * 4 + 3] == 255)
@@ -532,7 +519,7 @@ func aTranslucentBackgroundShowsTheGridAsTheOpaqueThemeDoes() async throws {
         // Under either setting, the same theme draws exactly as the opaque one.
         host.view.drawsOpaque = true
         let solid = try host.draw(terminal, theme: glass)
-        #expect(canvasBackground()?.alpha == 1 && layerIsOpaque() == true && solid.bytes == opaque.bytes)
+        #expect(canvas.backingColor?.alpha == 1 && layerIsOpaque() == true && solid.bytes == opaque.bytes)
     }
 
     // A background the program sets draws opaque, even the theme's own color, once a window shows it.
@@ -553,7 +540,66 @@ func aTranslucentBackgroundShowsTheGridAsTheOpaqueThemeDoes() async throws {
     _ = terminal.write("\u{1b}]11;#fbfdfe\u{7}".utf8)
     host.view.display(terminal.snapshot())
     #expect(host.view.clearColor.alpha == 1 && layerIsOpaque() == true)
-    #expect(canvasBackground()?.alpha == 1)
+    #expect(canvas.backingColor?.alpha == 1)
+}
+
+@MainActor @Observable private final class Translucency { var opacity = 0.7 }
+
+@MainActor private struct TranslucentTerminal: View {
+    let client: TerminalClient
+    let translucency: Translucency
+    var body: some View {
+        var theme = TerminalTheme.dark
+        theme.backgroundOpacity = translucency.opacity
+        return TerminalView(client, theme: theme)
+    }
+}
+
+/// An app fades a terminal's background by changing the theme's opacity in an animated transaction, as a split
+/// does when it takes or loses focus, and a change outside one shows at once, as a theme's preview does.
+@MainActor @Test func theBackgroundFadesToANewOpacityWithTheTransaction() async throws {
+    func canvas(in view: PlatformView) -> CanvasView? {
+        if let canvas = view as? CanvasView { return canvas }
+        return view.subviews.lazy.compactMap { canvas(in: $0) }.first
+    }
+    let translucency = Translucency()
+    let terminal = TranslucentTerminal(client: TerminalClient(pty: { _ in ControlledPTY() }), translucency: translucency)
+    let rect = CGRect(x: 0, y: 0, width: 440, height: 300)
+    #if os(macOS)
+    _ = NSApplication.shared
+    let host = NSHostingView(rootView: terminal)
+    host.sizingOptions = []
+    let window = UncoveredWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.orderFront(nil)
+    defer { window.close() }
+    let root: PlatformView = host
+    #else
+    let host = UIHostingController(rootView: terminal)
+    let window = UIWindow(frame: rect)
+    window.rootViewController = host
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let root: PlatformView = host.view
+    #endif
+    try await waitFor("The view mounted.") { canvas(in: root) != nil }
+    let mounted = try #require(canvas(in: root))
+    // The machine's Reduce Transparency and Increase Contrast never reach the checks.
+    mounted.metalView.drawsOpaque = false
+    func shown() -> CGFloat { mounted.backingColor?.alpha ?? 0 }
+    try await waitFor("The background shows at the theme's opacity.") { abs(shown() - 0.7) < 0.001 }
+
+    // A fade far longer than a wait for it can last.
+    withAnimation(.linear(duration: 1000)) { translucency.opacity = 0.86 }
+    try await waitFor("The background began to fade.") { shown() > 0.70001 }
+    #expect(shown() < 0.85)
+
+    // A change with no animation ends the fade where it stands.
+    translucency.opacity = 0.5
+    try await waitFor("The background shows the new opacity.") { abs(shown() - 0.5) < 0.001 }
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(abs(shown() - 0.5) < 0.001)
 }
 
 @MainActor

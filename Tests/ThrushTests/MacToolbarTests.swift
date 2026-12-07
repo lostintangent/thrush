@@ -57,7 +57,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     let shade = TerminalTheme.dark.palette.background
     let fill = CGColor(srgbRed: CGFloat(shade.red) / 255, green: CGFloat(shade.green) / 255,
                        blue: CGFloat(shade.blue) / 255, alpha: 1)
-    #expect(canvas.layer?.backgroundColor == fill)
+    #expect(canvas.backingColor == fill)
     #expect(metalView.convert(metalView.bounds, to: nil) == safe)
     let input = try #require(metalView.subviews.compactMap { $0 as? MacTerminalInput }.first)
     let firstCell = input.convert(metalView.cellRect(row: 0, column: 0), to: nil)

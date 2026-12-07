@@ -15,6 +15,13 @@ typealias PlatformView = UIView
 @MainActor final class CanvasView: PlatformView {
     let metalView: TerminalMetalView
     var onVisibility: (() -> Void)?
+    /// The background behind the grid and every bar, drawn opaque and shown at the background's opacity, so a
+    /// change of opacity can fade.
+    private let backing = PlatformView()
+    /// The opacity the backing shows or fades to.
+    private var opacity: CGFloat?
+    /// The SwiftUI animation a change of opacity fades with, while a theme changes in an animated transaction.
+    private var fade: ((() -> Void) -> Void)?
     #if os(iOS)
     // Clips the terminal at the padding, inside the safe area at the sides and top, so rows that a scroll or the
     // lift moves past the padding are cut there.
@@ -65,8 +72,10 @@ typealias PlatformView = UIView
         super.init(frame: .zero)
         #if os(macOS)
         wantsLayer = true
+        backing.wantsLayer = true
         toolbarCover.wantsLayer = true
         toolbarCover.isHidden = true
+        addSubview(backing)
         addSubview(metalView)
         metalView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -87,6 +96,7 @@ typealias PlatformView = UIView
         // The history scroll view, Latest and the selection handles belong to the canvas, so the lift never moves
         // what a finger drags. The terminal rises inside the clip.
         let history = metalView.historyScrollView
+        addSubview(backing)
         addSubview(clip)
         clip.clipsToBounds = true
         clip.addSubview(metalView)
@@ -113,6 +123,13 @@ typealias PlatformView = UIView
         keyboardLayoutGuide.usesBottomSafeArea = false
         history.placeLatest(above: keyboardLayoutGuide)
         #endif
+        backing.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            backing.topAnchor.constraint(equalTo: topAnchor),
+            backing.bottomAnchor.constraint(equalTo: bottomAnchor),
+            backing.leadingAnchor.constraint(equalTo: leadingAnchor),
+            backing.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ])
         metalView.onBackgroundChange = { [weak self] in self?.updateBacking() }
         #if os(macOS)
         metalView.onWindowOpenChange = { [weak self] in
@@ -293,14 +310,52 @@ typealias PlatformView = UIView
     /// The area outside the grid follows the program. An overlapping Mac toolbar may need the app's theme. Behind a
     /// translucent background, the canvas draws the background for the whole grid, at the theme's opacity.
     private func updateBacking() {
-        let opacity = CGFloat(metalView.backgroundOpacity)
-        let background = metalView.color(.background).cgColor.copy(alpha: opacity)!
+        let background = metalView.color(.background).cgColor
+        let next = CGFloat(metalView.backgroundOpacity)
         #if os(macOS)
-        layer?.backgroundColor = background
+        backing.layer?.backgroundColor = background
         #else
-        backgroundColor = UIColor(cgColor: background)
+        backing.backgroundColor = UIColor(cgColor: background)
         #endif
+        if next != opacity {
+            opacity = next
+            let show = { [backing] in
+                #if os(macOS)
+                backing.alphaValue = next
+                #else
+                backing.alpha = next
+                #endif
+            }
+            if let fade {
+                fade(show)
+            } else {
+                // A change outside an animation ends a fade where it stands, rather than once the fade finishes. On
+                // iPhone a fade runs through SwiftUI's bridge rather than as a layer animation, and only an instant
+                // animation through the same bridge ends it.
+                #if os(macOS)
+                show()
+                #else
+                UIView.animate(.linear(duration: 0), changes: show)
+                #endif
+            }
+        }
         updateBar()
+    }
+
+    /// Changes the theme, fading a change of the background's opacity with `animate`, the SwiftUI animation of the
+    /// transaction that changed it. Nothing else the change moves animates. A fade runs between translucent
+    /// opacities, since an opaque background draws in the drawable at once.
+    func changeTheme(fading animate: ((() -> Void) -> Void)?, _ change: () -> Void) {
+        fade = animate
+        defer { fade = nil }
+        change()
+    }
+
+    /// The background the canvas shows behind the grid, at the opacity it shows it, partway through a fade.
+    var backingColor: CGColor? {
+        let layer: CALayer? = backing.layer
+        guard let layer, let color = layer.backgroundColor else { return nil }
+        return color.copy(alpha: CGFloat((layer.presentation() ?? layer).opacity))
     }
 
     /// A bar over the canvas takes the scheme of the background the canvas draws, so its title stays readable.
