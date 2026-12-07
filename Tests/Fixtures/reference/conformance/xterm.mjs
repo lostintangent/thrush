@@ -50,7 +50,9 @@ function markCommands(t) {
       if (!status || !marked) return true;
       let prompt = cursor;
       while (prompt >= 0 && !isPrompt(prompt)) prompt--;
-      if (prompt >= 0) marks.set(line(prompt), status === '0' || status === '130' ? 'prompt succeeded' : 'prompt failed');
+      if (prompt >= 0 && marks.get(line(prompt)) === 'prompt') {
+        marks.set(line(prompt), status === '0' || status === '130' ? 'prompt succeeded' : 'prompt failed');
+      }
     }
     return true;
   });

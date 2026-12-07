@@ -679,8 +679,8 @@ public struct Terminal: Sendable {
     ///   any command still running without a status, so a shell that skips D after an interrupt leaves none running.
     /// - C starts a command, and marks its output's first row unless the output starts on the prompt's row.
     /// - D ends the running command, and whether its exit status says it failed goes to the prompt of the nearest
-    ///   command at or above the cursor, unless the prompt's row was erased while the command ran. With no command
-    ///   running, D does nothing.
+    ///   command at or above the cursor, unless the prompt's row was erased while the command ran or that prompt has
+    ///   already ended, since then it's another command's. With no command running, D does nothing.
     ///
     /// B, the end of the prompt, and other letters do nothing, as do the options other integrations add. ED erasing
     /// the prompt's row moves or forgets it, as `eraseRows` says.
@@ -704,7 +704,8 @@ public struct Terminal: Sendable {
             guard commandRunning else { return }
             // A command fails when it ends with a status other than 0, except 130, which ⌃C stops a command with.
             let status = payload.dropFirst(2).prefix { $0 != UInt8(ascii: ";") }
-            if promptMarked, !status.isEmpty, let prompt = command(from: history.count + screen.row, older: true) {
+            if promptMarked, !status.isEmpty, let prompt = command(from: history.count + screen.row, older: true),
+               self.row(atAbsoluteIndex: prompt).mark == .prompt(failed: nil) {
                 let failed = !status.elementsEqual("0".utf8) && !status.elementsEqual("130".utf8)
                 screen.mark(prompt, as: .prompt(failed: failed))
             }

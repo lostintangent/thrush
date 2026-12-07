@@ -775,6 +775,8 @@ for (const [subject, variant, ...steps] of [
   ['OSC 133 D', 'on the next command after none ended', `${prompt}a\r\n${prompt}b\r\n${mark('C')}${mark('D;3')}`],
   ['OSC 133 D', 'after its prompt scrolled into history', command('seq 5', '1\r\n2\r\n3\r\n4\r\n5\r\n', 0)],
   ['OSC 133 D', 'after its prompt was erased', `${prompt}\r\n1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n${prompt}clear\r\n${mark('C')}${CSI}H${CSI}2J${mark('D;0')}`],
+  ['OSC 133 D', 'after DL deleted its prompt', `${command('true', '', 0)}${prompt}top\r\n${mark('C')}1\r\n${CSI}2;1H${CSI}M${CSI}3;1H`,
+    { checkpoint: 'subject' }, mark('D;1')],
   ['OSC 133 D', 'after its prompt left a full history', `${prompt}seq\r\n${mark('C')}${Array.from({ length: 1010 }, (_, n) => n).join('\r\n')}\r\n${mark('D;0')}${prompt}`],
   ['ED 0', 'over command marks', session, `${CSI}2;2H${CSI}J`],
   ['ED 1', 'over command marks', session, `${CSI}4;3H${CSI}1J`],
@@ -795,6 +797,11 @@ for (const [subject, variant, ...steps] of [
     { resize: [8, 6] }, { checkpoint: 'resize 1' }, { resize: [16, 6] }, { checkpoint: 'resize 2' },
     { resize: [16, 2] }, { checkpoint: 'resize 3' }, { resize: [12, 6] }, { checkpoint: 'resize 4' }],
 ]) addSized([12, 6], subject, variant, ...steps);
+// A command whose prompt reflows to another row ends at the prompt its rows carried there, not the one that took its
+// old row.
+addSized([40, 8], 'OSC 133 D', 'after a resize reflowed its prompt',
+  `${'x'.repeat(39)}\r\n${command('good', '', 0)}${prompt}running\r\n${mark('C')}`, { resize: [13, 8] },
+  { checkpoint: 'subject' }, mark('D;1'));
 
 // Erasing the screen at a two-line prompt, in the bytes zsh 5.9 and bash 5.3 send at 20 columns with hooks that end
 // each command and start its prompt from precmd or PROMPT_COMMAND, and run its command from preexec or PS0. ⌃L draws
