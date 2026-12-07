@@ -19,6 +19,8 @@ export function create([columns, rows], palette, unicode) {
 // loses its mark. The rules are docs/emulator.md's, except that a prompt starts no fresh line here.
 const marks = new WeakMap();
 const running = new WeakMap();
+// Whether the prompt the shell last started still holds its mark for its command's end.
+const promptMarked = new WeakMap();
 let reusedLinesLoseMarks = false;
 
 function markCommands(t) {
@@ -37,25 +39,34 @@ function markCommands(t) {
     if (letter === 'A') {
       marks.set(line(cursor), 'prompt');
       running.set(t, false);
+      promptMarked.set(t, true);
     } else if (letter === 'C') {
       if (!isPrompt(cursor)) marks.set(line(cursor), 'output');
       running.set(t, true);
     } else if (letter === 'D' && running.get(t)) {
       running.set(t, false);
-      const status = options[0];
-      if (!status) return true;
+      const status = options[0], marked = promptMarked.get(t);
+      promptMarked.set(t, false);
+      if (!status || !marked) return true;
       let prompt = cursor;
       while (prompt >= 0 && !isPrompt(prompt)) prompt--;
       if (prompt >= 0) marks.set(line(prompt), status === '0' || status === '130' ? 'prompt succeeded' : 'prompt failed');
     }
     return true;
   });
-  // Erasing in the display erases whole the rows past the cursor's, and declines so the reference's erase still runs.
+  // Erasing in the display erases whole the rows past the cursor's, and declines so the reference's erase still runs,
+  // in place on the same lines. Erasing the lowest prompt on the screen while the shell waits at it moves the prompt to
+  // the cursor's row, as ⌃L in zsh and bash redraws it there, and while its command runs, leaves its end no prompt.
   for (const prefix of ['', '?']) {
     t.parser.registerCsiHandler({ prefix, final: 'J' }, params => {
       const { ybase, y } = core.buffer;
       const [start, end] = { 0: [y + 1, t.rows], 1: [0, y], 2: [0, t.rows] }[params[0] ?? 0] ?? [0, 0];
+      let lowest = t.rows - 1;
+      while (lowest >= 0 && !isPrompt(ybase + lowest)) lowest--;
+      const erasesPrompt = promptMarked.get(t) && lowest >= start && lowest < end;
       for (let row = start; row < end; row++) marks.delete(line(ybase + row));
+      if (erasesPrompt && running.get(t)) promptMarked.set(t, false);
+      else if (erasesPrompt) marks.set(line(ybase + y), 'prompt');
       return false;
     });
   }

@@ -796,4 +796,28 @@ for (const [subject, variant, ...steps] of [
     { resize: [16, 2] }, { checkpoint: 'resize 3' }, { resize: [12, 6] }, { checkpoint: 'resize 4' }],
 ]) addSized([12, 6], subject, variant, ...steps);
 
+// Erasing the screen at a two-line prompt, in the bytes zsh 5.9 and bash 5.3 send at 20 columns with hooks that end
+// each command and start its prompt from precmd or PROMPT_COMMAND, and run its command from preexec or PS0. ⌃L draws
+// the prompt again without its mark, so the prompt erased with the screen takes the cursor's row. A command that
+// erases its own prompt leaves its end none to mark, so an older one in history keeps its status.
+const zshPrompt = status => `${CSI}1m${CSI}7m%${CSI}27m${CSI}1m${CSI}0m${' '.repeat(19)}\r \r${mark(`D;${status}`)}`
+  + `${mark('A')}\r${CSI}0m${CSI}27m${CSI}24m${CSI}J~/thrush\r\n% ${CSI}K${CSI}?2004h`;
+const zshCommand = (line, output, status) => `${line}${CSI}?2004l\r\r\n${mark('C')}${output}${zshPrompt(status)}`;
+const bashPrompt = status => `${mark(`D;${status}`)}${mark('A')}${CSI}?2004h~/thrush\r\r\n$ `;
+const bashCommand = (line, output, status) => `${line}\r\n${CSI}?2004l\r${mark('C')}${output}${bashPrompt(status)}`;
+for (const [subject, variant, ...steps] of [
+  ['ED 2', "at a two-line prompt, as zsh's ⌃L sends it",
+    zshPrompt(0) + zshCommand('echo hi', 'hi\r\n', 0) + zshCommand('echo hi', 'hi\r\n', 0) + 'ech',
+    `${CSI}H${CSI}2J${CSI}0m${CSI}27m${CSI}24m${CSI}J~/thrush\r\n% ech${CSI}K`, { checkpoint: 'subject' },
+    zshCommand('o x; false', 'x\r\n', 1)],
+  ['ED 2', "at a two-line prompt, as bash's ⌃L sends it",
+    bashPrompt(0) + bashCommand('echo hi', 'hi\r\n', 0) + bashCommand('echo hi', 'hi\r\n', 0) + 'ech',
+    `${CSI}H${CSI}2J~/thrush\r\r\n$ ech`, { checkpoint: 'subject' }, bashCommand('o x; false', 'x\r\n', 1)],
+  ['ED 0', 'from the top at a two-line prompt', bashPrompt(0) + bashCommand('echo hi', 'hi\r\n', 0) + 'ech',
+    `${CSI}H${CSI}J~/thrush\r\r\n$ ech`, { checkpoint: 'subject' }, bashCommand('o x; false', 'x\r\n', 1)],
+  ['ED 2', "over a running command's prompt", bashPrompt(0) + bashCommand('echo hi', 'hi\r\n', 0)
+    + `make\r\n${CSI}?2004l\r${mark('C')}1\r\n${CSI}H${CSI}2J`, { checkpoint: 'subject' },
+    `2\r\n${bashPrompt(23)}`],
+]) addSized([20, 6], subject, variant, ...steps);
+
 export const functionCases = cases;

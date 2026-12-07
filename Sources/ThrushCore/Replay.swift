@@ -15,7 +15,10 @@ extension Terminal {
         writer.output += "\u{7}"
         writer.output += "\u{1b}]104\u{7}\u{1b}]110\u{7}\u{1b}]111\u{7}\u{1b}]112\u{7}"
         // A command can run on with its marks gone, so the client starts it, then erases the mark that starting left.
-        if commandRunning { writer.output += "\u{1b}]133;C\u{7}\u{1b}[2J" }
+        if commandRunning {
+            writer.output += "\u{1b}]133;C\u{7}\u{1b}[2J"
+            writer.client.running = true
+        }
         if !programColors.isEmpty {
             var settings: [UInt8] = []
             for slot in (0...255).map(ColorSlot.indexed) + [.foreground, .background, .cursor] {
@@ -30,7 +33,7 @@ extension Terminal {
         let normal = screen.normal
         writer.push(normal.keyboard)
         if screen.isAlternate {
-            writer.draw(normal, commandRunning: commandRunning)
+            writer.draw(normal, command: (commandRunning, promptMarked))
             writer.position(row: normal.row, column: normal.column, in: normal)
             writer.setStyle(.init())
             writer.output += "\u{1b}[?47h"
@@ -38,7 +41,7 @@ extension Terminal {
         } else {
             writer.saveInactiveAlternate(screen.inactive, size: size)
         }
-        writer.draw(screen.active, commandRunning: commandRunning)
+        writer.draw(screen.active, command: (commandRunning, promptMarked))
         let buffer = screen.active
         // Origin mode homes the cursor, so it comes before the cursor is placed.
         if modes.origin { writer.setOrigin(top: buffer.scrollRegion.lowerBound) }
@@ -79,6 +82,9 @@ extension Terminal {
         let links: Links
         let openLink: UInt32
         var output = ""
+        /// Whether a command runs on the client, and whether its prompt still holds its mark, as the replay leaves them
+        /// so far.
+        var client = (running: false, promptMarked: false)
         private var currentStyle = Style()
         private var originTop = 0
         private let escape = "\u{1b}"
@@ -118,7 +124,7 @@ extension Terminal {
             for index in 0..<keyboard.count { output += csi + ">\(keyboard.entries[index].rawValue)u" }
         }
 
-        mutating func draw(_ buffer: Buffer, commandRunning: Bool) {
+        mutating func draw(_ buffer: Buffer, command: (running: Bool, promptMarked: Bool)) {
             // A replay describes this shell. The app may also show previous shells above it.
             let history = buffer.history
             let start = history.previousShellCount
@@ -155,11 +161,8 @@ extension Terminal {
                 }
                 if let mark = row.mark {
                     self.mark(mark)
-                    // After the last mark, a command runs on the client as it does here.
-                    if commandRunning != (mark == .output) {
-                        lastMarked = lastMarked ?? (index..<drawn).last { drawnRow($0).mark != nil }
-                        if index == lastMarked { output += escape + (commandRunning ? "]133;C\u{7}" : "]133;D\u{7}") }
-                    }
+                    lastMarked = lastMarked ?? (index..<drawn).last { drawnRow($0).mark != nil }
+                    if index == lastMarked { settle(command) }
                 }
                 draw(row)
                 // A saved cursor can have scrolled into history. Save it while its row is visible.
@@ -198,8 +201,29 @@ extension Terminal {
             switch mark {
             case .prompt(let failed):
                 output += escape + "]133;A\u{7}"
-                if let failed { output += escape + "]133;C\u{7}" + escape + (failed ? "]133;D;1\u{7}" : "]133;D;0\u{7}") }
-            case .output: output += escape + "]133;C\u{7}"
+                client = (false, true)
+                if let failed {
+                    output += escape + "]133;C\u{7}" + escape + (failed ? "]133;D;1\u{7}" : "]133;D;0\u{7}")
+                    client = (false, false)
+                }
+            case .output:
+                output += escape + "]133;C\u{7}"
+                client.running = true
+            }
+        }
+
+        /// At the last mark's row, where C and D change no mark, brings the client's command to this terminal's. Only A
+        /// marks a prompt, so a client whose marks have no prompt left for a command's end stays without one, as this
+        /// terminal does in effect, since its own prompt has scrolled out of history.
+        private mutating func settle(_ command: (running: Bool, promptMarked: Bool)) {
+            if client.promptMarked && !command.promptMarked || client.running && !command.running {
+                // D ends a running command, and C then D one that isn't, so none runs and no prompt takes its end.
+                output += escape + (client.running ? "]133;D\u{7}" : "]133;C\u{7}" + escape + "]133;D\u{7}")
+                client = (false, false)
+            }
+            if command.running && !client.running {
+                output += escape + "]133;C\u{7}"
+                client.running = true
             }
         }
 

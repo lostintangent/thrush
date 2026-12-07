@@ -130,6 +130,9 @@ public struct Terminal: Sendable {
     /// Whether the shell has started a command that hasn't ended, as it marks them with OSC 133. A reset keeps it,
     /// since the command that reset is still running.
     package private(set) var commandRunning = false
+    /// Whether the prompt the shell last started still holds its mark, from A until the command's end, so the end can
+    /// say there whether the command failed. Erasing the prompt's row while its command runs clears it.
+    package private(set) var promptMarked = false
     /// Text the program copied with OSC 52 that the app hasn't put on the pasteboard yet. Each copy
     /// replaces the one before, so the app takes it after applying output, before a reader's copy can keep it alive.
     package var copiedText: String?
@@ -676,9 +679,11 @@ public struct Terminal: Sendable {
     ///   any command still running without a status, so a shell that skips D after an interrupt leaves none running.
     /// - C starts a command, and marks its output's first row unless the output starts on the prompt's row.
     /// - D ends the running command, and whether its exit status says it failed goes to the prompt of the nearest
-    ///   command at or above the cursor. With no command running, or no status, D does nothing.
+    ///   command at or above the cursor, unless the prompt's row was erased while the command ran. With no command
+    ///   running, D does nothing.
     ///
-    /// B, the end of the prompt, and other letters do nothing, as do the options other integrations add.
+    /// B, the end of the prompt, and other letters do nothing, as do the options other integrations add. ED erasing
+    /// the prompt's row moves or forgets it, as `eraseRows` says.
     private mutating func markCommand(_ payload: [UInt8]) {
         guard let letter = payload.first, payload.count == 1 || payload[1] == UInt8(ascii: ";") else { return }
         switch letter {
@@ -690,19 +695,20 @@ public struct Terminal: Sendable {
             screen.startLine(at: screen.row)
             screen.mark(history.count + screen.row, as: .prompt(failed: nil))
             commandRunning = false
+            promptMarked = true
         case UInt8(ascii: "C"):
             let row = history.count + screen.row
             if self.row(atAbsoluteIndex: row).mark?.isPrompt != true { screen.mark(row, as: .output) }
             commandRunning = true
         case UInt8(ascii: "D"):
             guard commandRunning else { return }
-            commandRunning = false
             // A command fails when it ends with a status other than 0, except 130, which ⌃C stops a command with.
             let status = payload.dropFirst(2).prefix { $0 != UInt8(ascii: ";") }
-            if !status.isEmpty, let prompt = command(from: history.count + screen.row, older: true) {
+            if promptMarked, !status.isEmpty, let prompt = command(from: history.count + screen.row, older: true) {
                 let failed = !status.elementsEqual("0".utf8) && !status.elementsEqual("130".utf8)
                 screen.mark(prompt, as: .prompt(failed: failed))
             }
+            (commandRunning, promptMarked) = (false, false)
         default: return
         }
         generation &+= 1
@@ -771,15 +777,31 @@ public struct Terminal: Sendable {
         switch range {
         case .toEnd:
             eraseLine(.toEnd)
-            screen.erase(rows: (row + 1)..<size.rows, style: pen.eraseStyle)
+            eraseRows((row + 1)..<size.rows)
         case .toCursor:
             eraseLine(.toCursor)
             screen.startLine(at: row)
             // An erased right margin ends the next row's continuation.
             if screen.column + 1 >= size.columns, row + 1 < size.rows { screen.startLine(at: row + 1) }
-            screen.erase(rows: 0..<row, style: pen.eraseStyle)
+            eraseRows(0..<row)
         case .entire:
-            screen.erase(rows: 0..<size.rows, style: pen.eraseStyle)
+            eraseRows(0..<size.rows)
+        }
+    }
+
+    /// ED erases whole rows here. Erasing the prompt the shell last started, the lowest on the screen, while the shell
+    /// waits at it moves the prompt's mark to the cursor's row, since zsh and bash home the cursor and erase the screen
+    /// for ⌃L, then draw the prompt again there. Erasing it while its command runs leaves the command running, and the
+    /// command's end then marks no prompt, so its status can't reach an older command's.
+    private mutating func eraseRows(_ rows: Range<Int>) {
+        let erasesPrompt = promptMarked
+            && (0..<size.rows).last { screen[row: $0].mark?.isPrompt == true }.map(rows.contains) == true
+        screen.erase(rows: rows, style: pen.eraseStyle)
+        guard erasesPrompt else { return }
+        if commandRunning {
+            promptMarked = false
+        } else {
+            screen.mark(history.count + screen.row, as: .prompt(failed: nil))
         }
     }
 
@@ -830,11 +852,13 @@ public struct Terminal: Sendable {
 
     /// RIS also resets mouse reporting and starts both screens over, without history. It keeps the title, the
     /// working directory and the colors, including those the program set, which are all still true. It ends the
-    /// progress, since a program that resets has stopped the task, and one still working sends it again.
+    /// progress, since a program that resets has stopped the task, and one still working sends it again. A command
+    /// still running runs on, and since the reset erased its prompt, its end marks none.
     private mutating func fullReset() {
         resetModes()
         screen.reset()
         progress = nil
+        promptMarked = false
     }
 
     /// Both resets return the modes, the pen and the character sets to their defaults, except LNM and the

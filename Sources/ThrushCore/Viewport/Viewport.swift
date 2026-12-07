@@ -371,12 +371,17 @@ package struct Viewport {
     }
 
     /// Ends any scroll and puts the prompt of the nearest command above the canvas's top, or below it unless `older`,
-    /// at the top, as far as the content goes. Returns whether the view moved.
+    /// at the top, as far as the content goes. Past the last command, a terminal whose shell marks its commands goes
+    /// to the latest instead. Returns whether the view moved.
     @discardableResult
     package mutating func showCommand(older: Bool) -> Bool {
         guard let terminal = box?.terminal, !terminal.isAlternate else { return false }
         let row = older ? (position + rowHeight - 1) / rowHeight - 1 : position / rowHeight + 1
-        guard let command = terminal.command(from: row, older: older) else { return false }
+        guard let command = terminal.command(from: row, older: older) else {
+            guard !older, !isAtLatest, terminal.command(from: row - 1, older: true) != nil else { return false }
+            scrollToLatest()
+            return true
+        }
         (isScrolling, passes) = (false, false)
         let target = resting(at: command * rowHeight)
         guard target != position else { return false }

@@ -1247,3 +1247,24 @@ private extension Viewport {
     #expect(terminal.row(atAbsoluteIndex: 0).mark == .prompt(failed: false))
     #expect(terminal.row(atAbsoluteIndex: 3).mark == .prompt(failed: true))
 }
+
+@Test func theNextCommandPastTheLastIsTheLatest() {
+    // A command still printing, read from its prompt, has no prompt below it yet.
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write("\u{1b}]133;A\u{7}$ seq 9\r\n\u{1b}]133;C\u{7}1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9".utf8)
+    var viewport = mac(terminal)
+    var moved = viewport.showCommand(older: true)
+    #expect(moved && viewport.canvasLines[0] == "$ seq 9")
+    moved = viewport.showCommand(older: false)
+    #expect(moved && viewport.isAtLatest && viewport.canvasLines == ["6", "7", "8", "9"])
+    moved = viewport.showCommand(older: false)
+    #expect(!moved)
+
+    // A shell that marks no commands leaves nothing to move between.
+    terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write("1\r\n2\r\n3\r\n4\r\n5\r\n6".utf8)
+    viewport = mac(terminal)
+    viewport.scroll(by: -20)
+    moved = viewport.showCommand(older: false)
+    #expect(!moved && !viewport.isAtLatest)
+}
