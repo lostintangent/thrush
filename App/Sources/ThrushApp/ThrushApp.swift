@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Workspace.shared.launch()
+        QuickTerminal.shared.start()
         Server.start()
         NSApp.servicesProvider = self
     }

@@ -44,7 +44,8 @@ import UserNotifications
     func ring(in split: Split) {
         guard !split.isClosed else { return }
         let isActive = NSApplication.shared.isActive
-        if isActive { beep() }
+        // The quick terminal's sheet is in front while another app is active.
+        if isActive || split.isInFront { beep() }
         guard !split.isInFront else { return }
         split.mark = max(split.mark ?? .bell, .bell)
         if !isActive { send(.bell, from: split, title: split.title, body: "Bell") }

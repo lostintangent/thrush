@@ -304,6 +304,8 @@ import WebKit
     package var mainWindow: Window? {
         didSet { mainWindow?.selectedTab.lastShown = .now }
     }
+    /// The quick terminal's terminal, from its first summon until its program ends.
+    var quickTerminal: Split?
     @ObservationIgnored private var controllers: [UUID: WindowController] = [:]
     private var closed: [Closed] = []
     /// Set as the app quits, when windows close without closing their terminals.
@@ -358,6 +360,7 @@ import WebKit
 
     /// The split with an ID, in any window.
     func split(_ id: UUID) -> Split? {
+        if quickTerminal?.id == id { return quickTerminal }
         for window in windows {
             for tab in window.tabs { if let split = tab.splits[id] { return split } }
         }
@@ -365,8 +368,10 @@ import WebKit
     }
 
     /// Brings a split in front of a person, as a click on its notification does: its window comes forward with Thrush
-    /// active, its tab is selected, a zoom that covers it ends and it takes the keyboard.
+    /// active, its tab is selected, a zoom that covers it ends and it takes the keyboard. The quick terminal's sheet
+    /// comes down instead.
     func show(_ split: Split) {
+        if split === quickTerminal { return QuickTerminal.shared.summon() }
         for window in windows {
             guard let tab = window.tabs.first(where: { $0.splits[split.id] === split }) else { continue }
             window.selection = tab.id
@@ -751,6 +756,14 @@ import WebKit
         var front: UUID?
         var favorites: [Location]?
         var recents: [Location]?
+        var quickTerminal: Split?
+
+        /// A split outside every tab, as the quick terminal's is.
+        struct Split: Codable {
+            var id: UUID
+            var location: URL?
+            var fontSizeOffset: Double?
+        }
     }
 
     /// Saves the workspace for the next launch. It's encoded here, where it can't change underneath, and written on
@@ -767,7 +780,10 @@ import WebKit
                                  fontSizeOffsets: offsets.isEmpty ? nil : offsets, pinned: tab.isPinned ? true : nil,
                                  color: tab.color, inherited: tab.inherited)
             }, selection: window.selection)
-        }, front: mainWindow?.id, favorites: favorites, recents: recents)
+        }, front: mainWindow?.id, favorites: favorites, recents: recents, quickTerminal: quickTerminal.map { split in
+            Saved.Split(id: split.id, location: split.location?.url,
+                        fontSizeOffset: split.fontSizeOffset == 0 ? nil : split.fontSizeOffset)
+        })
         let file = file
         do {
             let data = try JSONEncoder().encode(saved)
@@ -805,5 +821,10 @@ import WebKit
         mainWindow = windows.first { $0.id == saved.front }
         favorites = saved.favorites ?? []
         recents = saved.recents ?? []
+        quickTerminal = saved.quickTerminal.map { saved in
+            let split = terminal(id: saved.id, in: saved.location)
+            split.fontSizeOffset = saved.fontSizeOffset ?? 0
+            return split
+        }
     }
 }

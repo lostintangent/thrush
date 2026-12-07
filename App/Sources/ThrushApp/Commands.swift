@@ -5,6 +5,7 @@ import WebKit
 /// The menu commands for windows, tabs, splits and pages, acting on the window in front.
 struct WorkspaceCommands: Commands {
     private let workspace = Workspace.shared
+    private let quickTerminal = QuickTerminal.shared
     private var settings = TerminalSettings()
     private var window: Window? { workspace.mainWindow }
 
@@ -72,7 +73,8 @@ struct WorkspaceCommands: Commands {
             Button("Reset Font Size", systemImage: Symbol.resetFontSize) { stepFontSize(nil) }
                 .keyboardShortcut("0")
                 .disabled((terminal?.fontSizeOffset ?? 0) == 0)
-            if case .page(let page)? = window?.selectedTab.focused.content {
+            // A page's commands act on the window's page, which the quick terminal's sheet covers while it shows.
+            if !quickTerminal.isShown, case .page(let page)? = window?.selectedTab.focused.content {
                 Divider()
                 Button("Back", systemImage: Symbol.back) { page.web.goBack() }
                     .disabled(page.web.backForwardList.backList.isEmpty)
@@ -135,11 +137,15 @@ struct WorkspaceCommands: Commands {
                 .keyboardShortcut(.return, modifiers: [.command, .shift])
                 .disabled((window?.selectedTab.splits.count ?? 0) < 2)
             Divider()
+            Button("Quick Terminal", systemImage: Symbol.quickTerminal) { QuickTerminal.shared.toggle() }
+            Divider()
         }
     }
 
-    /// The focused split, when it's a terminal.
+    /// The terminal the keyboard is in: the quick terminal's while its sheet shows, or the focused split when it's a
+    /// terminal.
     private var terminal: Split? {
+        if quickTerminal.isShown { return workspace.quickTerminal }
         guard let split = window?.selectedTab.focused, case .terminal = split.content else { return nil }
         return split
     }

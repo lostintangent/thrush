@@ -30,7 +30,11 @@ extension WindowController {
     /// Asks before Quit and Close All Terminals ends every program that's running, with Close All drawn as
     /// destructive and Cancel as the default, because nothing brings those back.
     static func closeAll(in window: NSWindow?, _ close: @escaping () -> Void) {
-        let programs = Workspace.shared.windows.flatMap { $0.tabs.flatMap(\.orderedSplits) }.compactMap(\.program)
+        let workspace = Workspace.shared
+        // The quick terminal's program ends with the rest.
+        var splits = workspace.windows.flatMap { $0.tabs.flatMap(\.orderedSplits) }
+        if let quick = workspace.quickTerminal { splits.append(quick) }
+        let programs = splits.compactMap(\.program)
         guard !programs.isEmpty else { return close() }
         let alert = NSAlert()
         alert.messageText = "Quit and close every terminal?"

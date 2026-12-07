@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import SwiftUI
 import Thrush
 
@@ -9,6 +10,8 @@ struct SettingsView: View {
     /// The shells /etc/shells lists besides the login shell, which the picker offers first.
     @State private var shells = TerminalSettings.listedShells().filter { $0 != TerminalSettings.loginShell }
     @FocusState private var editingSize: Bool
+    @AppStorage(QuickTerminal.hotkeyKey) private var hotkey: Hotkey?
+    @AppStorage(QuickTerminal.menuBarItemKey) private var showsMenuBarItem = true
 
     var body: some View {
         Form {
@@ -33,11 +36,13 @@ struct SettingsView: View {
                 Picker("Option as Meta", selection: settings.$optionAsMeta) {
                     ForEach(OptionAsMeta.allCases, id: \.self) { Text($0.name).tag($0) }
                 }
+                LabeledContent("Quick Terminal") { HotkeyRecorder(hotkey: $hotkey) }
             } header: {
                 Text("Keyboard")
             } footer: {
                 Text("A Meta key sends Escape and the key, for shortcuts such as ⌥B and ⌥F at the prompt and in Emacs. "
-                     + "An Option key that isn't Meta types characters such as é and ∂.")
+                     + "An Option key that isn't Meta types characters such as é and ∂. The quick terminal's hotkey "
+                     + "works from any app, and ⌃` is the usual choice.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -56,6 +61,7 @@ struct SettingsView: View {
                     Text("Shell")
                     Text("The next terminal that opens starts it, and open ones keep theirs.")
                 }
+                Toggle("Show Quick Terminal in Menu Bar", isOn: $showsMenuBarItem)
                 Toggle("Ask before closing a running program", isOn: settings.$asksBeforeClosing)
             }
         }
@@ -114,5 +120,65 @@ struct SettingsView: View {
         let path = url.path(percentEncoded: false)
         return FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) && isFolder.boolValue
             || TerminalSettings.runs(path)
+    }
+}
+
+/// The quick terminal's hotkey, as a button that records the next key typed with a modifier, and a button that clears
+/// it. Esc stops recording, and Delete clears the hotkey. A click anywhere else, or Settings losing the keyboard, stops
+/// recording and leaves the hotkey as it was.
+private struct HotkeyRecorder: View {
+    @Binding var hotkey: Hotkey?
+    @State private var monitors: [Any] = []
+    @State private var isHovered = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button(monitors.isEmpty ? hotkey?.description ?? "Record Hotkey" : "Type a Hotkey") {
+                monitors.isEmpty ? record() : stop()
+            }
+            .onHover { isHovered = $0 }
+            if hotkey != nil, monitors.isEmpty {
+                Button("Clear Hotkey", systemImage: "xmark.circle.fill") { hotkey = nil }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .onDisappear(perform: stop)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in stop() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in stop() }
+    }
+
+    private func record() {
+        guard let settings = NSApp.keyWindow else { return }
+        QuickTerminal.shared.isRecordingHotkey = true
+        let keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.window === settings else { return event }
+            MainActor.assumeIsolated {
+                switch Int(event.keyCode) {
+                case kVK_Escape: stop()
+                case kVK_Delete, kVK_ForwardDelete:
+                    hotkey = nil
+                    stop()
+                default:
+                    guard let typed = Hotkey(event) else { return NSSound.beep() }
+                    hotkey = typed
+                    stop()
+                }
+            }
+            return nil
+        }
+        let clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
+            MainActor.assumeIsolated { if !isHovered { stop() } }
+            return event
+        }
+        monitors = [keys, clicks].compactMap { $0 }
+    }
+
+    private func stop() {
+        guard !monitors.isEmpty else { return }
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors = []
+        QuickTerminal.shared.isRecordingHotkey = false
     }
 }
