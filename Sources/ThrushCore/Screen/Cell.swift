@@ -358,19 +358,16 @@ extension Terminal {
         }
 
         /// A full list twice the row's width drops the styles no cell uses, so it never outgrows
-        /// the row. Until then, a row's first style takes room for itself alone, since most lines
-        /// use at most one. A row that takes a second likely takes several, so its list makes room
-        /// for 8 and doubles from there, keeping room for about the styles it uses, in history too.
-        /// A row that has changed style about every other cell, as an image drawn in half blocks
-        /// does, will fill its width, so its list grows straight there.
+        /// the row. Until then, a row's first style makes room for 8, since a row that takes one
+        /// style usually takes a few, and the list doubles from there, keeping room for about the
+        /// styles it uses, in history too. A row that has changed style about every other cell, as
+        /// an image drawn in half blocks does, will fill its width, so its list grows straight there.
         @inline(never)
         private mutating func makeRoomForStyle() {
             if styles.count >= 2 * columns {
                 compactStyles()
-            } else if styles.isEmpty {
-                styles.reserveCapacity(1)
             } else {
-                let filling = 2 * styles.count >= length
+                let filling = !styles.isEmpty && 2 * styles.count >= length
                 let room = filling ? max(columns, 2 * styles.count) : max(8, 2 * styles.count)
                 styles.reserveCapacity(min(room, 2 * columns))
             }
