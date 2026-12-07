@@ -32,7 +32,7 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     }
 }
 
-@Test func aRowSendsItsQuadsOnceAndAMovingCursorOrANewThemeBuildsNoRow() {
+@Test func aRowSendsItsQuadsOnceAndANewThemeBuildsOnlyTheRowsWhoseTextKeepsItsContrast() {
     var terminal = Terminal(size: .init(columns: 10, rows: 3))
     _ = terminal.write((escape + "41mab" + escape + "0m ab\r\nab").utf8)
     var builder = RowBuilder()
@@ -47,8 +47,41 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     #expect(moved.rows.map(\.id) == first.rows.map(\.id) && moved.rows.allSatisfy { $0.quads == nil })
     #expect(moved.cursor?.top == metrics.y(0) && first.cursor?.top == metrics.y(1))
 
+    // Text on the theme's red takes its ink from the table, so only its row builds again.
     let light = draw(&builder, terminal, theme: .light)
-    #expect(light.rowsBuilt == 0 && light.colors == Paint.table(.light, .init()))
+    #expect(light.rowsBuilt == 1 && light.colors == Paint.table(.light, .init()))
+    #expect(light.rows[0].id != first.rows[0].id && light.rows[1].id == first.rows[1].id)
+    var glass = TerminalTheme.light
+    glass.backgroundOpacity = 0.7
+    #expect(draw(&builder, terminal, theme: glass).rowsBuilt == 0)
+}
+
+@Test func textOnTheThemesColorsKeepsItsContrastWhileAProgramsOwnColorsDrawAsItChose() throws {
+    func rgb(_ hex: UInt32) -> Terminal.RGB {
+        Terminal.RGB(red: UInt8(truncatingIfNeeded: hex >> 16), green: UInt8(truncatingIfNeeded: hex >> 8),
+                     blue: UInt8(truncatingIfNeeded: hex))
+    }
+    // The ink of each glyph in the first row, left to right.
+    func inks(_ text: String, theme: TerminalTheme = .light) throws -> [Terminal.RGB] {
+        var terminal = Terminal(size: .init(columns: 10, rows: 1))
+        _ = terminal.write(text.utf8)
+        var builder = RowBuilder()
+        let frame = draw(&builder, terminal, theme: theme)
+        let colors = try #require(frame.colors)
+        return try #require(frame.rows.first?.quads).filter { $0.material == Material.glyph }.map {
+            $0.paint & 0x80000000 == 0 ? colors[Int($0.paint)] : rgb($0.paint)
+        }
+    }
+    let white = rgb(0xffffff), gray = rgb(0x757575), blue = rgb(0x005e9e)
+    // Bright white on the theme's blue and on a standard blue, on the theme's background, on its own blue as hidden
+    // text, as a powerline separator, as the program's own RGB pair, and a standard gray on the theme's blue.
+    let line = escape + "97;44ma" + escape + "48;5;24mb" + escape + "0;97mc" + escape + "34;44md"
+        + escape + "97;44m\u{E0B0}" + escape + "0;38;2;117;117;117;48;2;0;94;158me" + escape + "0;38;5;250;44mf"
+    #expect(try inks(line) == [white, white, gray, blue, gray, gray, white])
+    // Once the program sets the blue, it's the program's, so the standard gray on it is the program's own pair.
+    #expect(try inks("\u{1b}]4;4;#005e9e\u{7}" + escape + "38;5;250;44mf") == [rgb(0xbcbcbc)])
+    // In the dark theme, text on its light blue takes black.
+    #expect(try inks(escape + "97;44ma", theme: .dark) == [rgb(0x000000)])
 }
 
 @Test func aThemeWithOnlyABackgroundAndACursorDrawsTheirTextInBlackOrWhite() throws {

@@ -105,11 +105,7 @@ package struct RowBuilder {
         let id: UInt32
         let drawsAnything: Bool
         let blinks: Bool
-    }
-
-    private struct Colors: Equatable {
-        let theme: TerminalTheme
-        let program: Terminal.ProgramColors
+        let keepsContrast: Bool
     }
 
     private var built: [Key: Built] = [:]
@@ -122,7 +118,17 @@ package struct RowBuilder {
     /// The numbers of glyphs that are one scalar, keyed as `glyph` packs them, so most cells find their glyph
     /// without building its text.
     private var scalarNumbers: [UInt64: UInt32] = [:]
-    private var colors: Colors?
+    /// The theme the color table was made from, nil until a frame carries it, and the program's colors.
+    private var theme: TerminalTheme?
+    private var program = Terminal.ProgramColors()
+    /// The color each token names, which decides the inks of text that keeps its contrast.
+    private var table: [Terminal.RGB] = []
+    /// Which colors are the theme's, as `Paint.themeColors` packs them.
+    private var themeColors = Paint.themeColors(under: .init())
+    /// The paper the theme's own colors read on, its background, or no token when the program set the background.
+    private var themePaper = Paint.background
+    /// The latest colors text took, and the ink that keeps its contrast there, nil where both are the program's.
+    private var latestLegible: (ink: UInt32, paper: UInt32, legible: UInt32?) = (.max, .max, nil)
     private var metrics: GridMetrics?
     private var cursorBlink = CursorBlink()
     /// A copy's selection lights up in its text's color and settles back, which a copy starts.
@@ -152,7 +158,7 @@ package struct RowBuilder {
         keys.removeAll()
         numbers.removeAll()
         scalarNumbers.removeAll()
-        colors = nil
+        theme = nil
     }
 
     /// The frame of `rows` of `terminal` on a canvas `width` × `height` pixels, with every row, the cursor in row
@@ -178,11 +184,22 @@ package struct RowBuilder {
         }
         let firstGlyph = UInt32(keys.count)
         var frame = Viewport.Frame(glyphs: firstGlyph..<firstGlyph, clip: metrics.clip(height: height))
-        // Rows keep color tokens, so a theme or program color change sends only this table.
-        let colors = Colors(theme: theme, program: terminal.programColors)
-        if self.colors != colors {
-            frame.colors = Paint.table(theme, colors.program)
-            self.colors = colors
+        // Rows keep color tokens, so a theme or program color change sends this table. Text that keeps its contrast
+        // takes its ink from the table's colors, so its rows build again when they change, and every row does when
+        // the program sets or restores a color that decides which colors are the theme's.
+        let program = terminal.programColors
+        if self.theme != theme || self.program != program {
+            let table = Paint.table(theme, program), themeColors = Paint.themeColors(under: program)
+            let cells = Int(Paint.cursor)
+            if themeColors != self.themeColors {
+                built.removeAll()
+            } else if !table[..<cells].elementsEqual(self.table.prefix(cells)) {
+                built = built.filter { !$0.value.keepsContrast }
+            }
+            frame.colors = table
+            (self.theme, self.program, self.table, self.themeColors) = (theme, program, table, themeColors)
+            themePaper = Paint.isTheme(Paint.background, themeColors) ? Paint.background : .max
+            latestLegible = (.max, .max, nil)
         }
         let columns = terminal.size.columns
         let count = min(columns, metrics.size(width: width, height: height).columns)
@@ -244,7 +261,8 @@ package struct RowBuilder {
             }
             let id = nextRow
             nextRow &+= 1
-            next[key] = Built(id: id, drawsAnything: !quads.list.isEmpty, blinks: quads.blinks)
+            next[key] = Built(id: id, drawsAnything: !quads.list.isEmpty, blinks: quads.blinks,
+                              keepsContrast: quads.keepsContrast)
             if !quads.list.isEmpty { frame.rows.append(Viewport.Frame.Row(id: id, top: top, quads: quads.list)) }
             frame.blinks = frame.blinks || quads.blinks
             frame.rowsBuilt += 1
@@ -406,6 +424,10 @@ package struct RowBuilder {
         var ink = Paint.token(style.foreground, default: Paint.foreground)
         var paper = Paint.token(style.background, default: Paint.background)
         if style.inverse { swap(&ink, &paper) }
+        // The theme chose its colors to read on its own background, so only text on another keeps its contrast.
+        if paper != themePaper, highlight == nil, !underCursor {
+            ink = legible(ink, on: paper, cell.scalar, style: style, to: &quads)
+        }
         var underline = Paint.token(style.underlineColor, default: ink)
         if let highlight { (ink, paper) = (highlight &+ 1, highlight) }
         if underCursor {
@@ -455,6 +477,25 @@ package struct RowBuilder {
         if style.overline { quads.fill(x: x, y: line.overline, width: width, height: line.thickness, paint: ink, effects: effects) }
     }
 
+    /// The ink a cell's text takes on `paper`. Where the theme chose either color, text keeps its contrast, as
+    /// `Paint.legible` gives it, and the row builds again when the table changes. A shape, such as a powerline
+    /// separator, keeps its color, which joins it to the paper beside it, and so does a blank cell with no line or
+    /// link, which shows no ink. Out of line, so a cell on the theme's background retires no more instructions.
+    @inline(never)
+    private mutating func legible(_ ink: UInt32, on paper: UInt32, _ scalar: UInt32, style: Terminal.Style,
+                                  to quads: inout Quads) -> UInt32 {
+        // The cells of a run share their colors, so the latest answer usually serves the next.
+        if latestLegible.ink != ink || latestLegible.paper != paper {
+            let theme = Paint.isTheme(ink, themeColors) || Paint.isTheme(paper, themeColors)
+            latestLegible = (ink, paper, theme ? Paint.legible(ink, on: paper, in: table) : nil)
+        }
+        guard let legible = latestLegible.legible, !BoxDrawing.draws(scalar),
+              scalar > 0x20 || style.underline != .none || style.strikethrough
+                || style.overline || style.link != 0 else { return ink }
+        quads.keepsContrast = true
+        return legible
+    }
+
     /// The number of the glyph a cell `width` pixels wide shows, or nil when it shows none.
     private mutating func glyph(_ cell: Terminal.StoredCell, of row: Terminal.Row, column: Int, width: Int,
                                 spills: Bool, style: Terminal.Style) -> UInt32? {
@@ -486,11 +527,13 @@ package struct RowBuilder {
         return number
     }
 
-    /// One row's quads as they're built, and whether any of their ink blinks.
+    /// One row's quads as they're built, whether any of their ink blinks, and whether any text keeps its contrast,
+    /// so its ink depends on the color table.
     private struct Quads {
         let metrics: GridMetrics
         var list: [Quad] = []
         var blinks = false
+        var keepsContrast = false
 
         mutating func append(_ quad: Quad) {
             if quad.effects & Effect.blink != 0 { blinks = true }

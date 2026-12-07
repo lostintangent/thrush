@@ -89,6 +89,38 @@ package enum Paint {
         }
     }
 
+    /// Which colors are still the theme's under the program's: bit `i` for ANSI color `i`, then bits 16 and 17 for
+    /// the default text and background, each set unless the program set that color. The 240 indexed colors past the
+    /// ANSI ones are a standard set, so, like RGB, they're always the program's own.
+    package static func themeColors(under program: Terminal.ProgramColors) -> UInt32 {
+        var colors: UInt32 = 0
+        for index in 0..<16 where program[.indexed(UInt8(index))] == nil { colors |= 1 << index }
+        if program[.foreground] == nil { colors |= 1 << 16 }
+        if program[.background] == nil { colors |= 1 << 17 }
+        return colors
+    }
+
+    /// Whether `token` names one of `themeColors`.
+    package static func isTheme(_ token: UInt32, _ themeColors: UInt32) -> Bool {
+        let bit = token < 16 ? token : token == foreground ? 16 : token == background ? 17 : 32
+        return bit < 32 && themeColors >> bit & 1 != 0
+    }
+
+    /// The ink text draws in on `paper` when the theme chose either color. Text that contrasts with its paper by less
+    /// than WCAG's 4.5:1, the level for body text, takes black or white instead, whichever contrasts more. Text in its
+    /// paper's own color stays hidden, as the program meant.
+    package static func legible(_ ink: UInt32, on paper: UInt32, in table: [Terminal.RGB]) -> UInt32 {
+        func color(_ token: UInt32) -> Terminal.RGB {
+            guard token & 0x80000000 != 0 else { return table[Int(token)] }
+            return Terminal.RGB(red: UInt8(truncatingIfNeeded: token >> 16),
+                                green: UInt8(truncatingIfNeeded: token >> 8), blue: UInt8(truncatingIfNeeded: token))
+        }
+        let text = color(ink), back = color(paper)
+        let a = text.luminance + 0.05, b = back.luminance + 0.05
+        guard text != back, max(a, b) < 4.5 * min(a, b) else { return ink }
+        return back.isDark ? 0x80ffffff : 0x80000000
+    }
+
     /// The program's colors replace the theme's where it set them. Selection and find's matches stay on the theme.
     package static func table(_ theme: TerminalTheme, _ program: Terminal.ProgramColors) -> [Terminal.RGB] {
         func color(_ slot: Terminal.ColorSlot) -> Terminal.RGB {

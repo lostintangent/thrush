@@ -435,8 +435,9 @@ func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async t
     let program = terminal.snapshot()
     host.view.display(program)
     let shot = try host.draw(program, theme: theme)
-    // Rows keep color tokens, so the program's colors reach every cell without rebuilding one.
-    #expect(shot.rowsPrepared == 0 && shot.uploads == 0)
+    // The program's colors decide which are the theme's, and so which text keeps its contrast, so its rows build
+    // again, from the glyphs the atlas holds.
+    #expect(shot.rowsPrepared == 2 && shot.uploads == 0)
     #expect(shot[0, 0] == 0xfaf0e6)
     #expect(shot.colors(in: 0..<1).contains(0x202020))
     #expect(shot[Probe.edges[1] + 1, Probe.top + 1] == 0x336699)
@@ -889,8 +890,9 @@ func linksCarryAQuietMarkOnTouchUntilEngagedOrPressed() async throws {
 func blinkingInkFadesOverSteadyCellsWithoutRebuildingRows() async throws {
     let host = try await OffscreenTerminal()
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    // A blinking underlined H on red, a steady H, then a blinking H under the block cursor.
-    _ = terminal.write((escape + "5;4;41mH" + escape + "0mH" + escape + "5mH" + escape + "0m" + escape + "1;3H").utf8)
+    // A blinking underlined H on the program's own red, a steady H, then a blinking H under the block cursor.
+    _ = terminal.write((escape + "5;4;38;2;227;234;240;48;2;255;111;116mH" + escape + "0mH" + escape + "5mH"
+                        + escape + "0m" + escape + "1;3H").utf8)
     let snapshot = terminal.snapshot()
     let underline = (x: Probe.edges[0] + 2, y: Probe.top + Probe.underline)
     let shown = try host.draw(snapshot, theme: .dark)
