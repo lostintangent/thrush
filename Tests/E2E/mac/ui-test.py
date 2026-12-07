@@ -2,7 +2,8 @@
 """Run one Mac UI test, driving this Mac's pointer and keyboard. `links` opens the links test's links in the packaged
 end-to-end test app with ⌘-clicks, tooltips and menus, then finds a word in it. With --app, a test in App/Tests/UITests
 drives Thrush for Mac against a server and a local page of its own. Each test runs on the Mac a person has, with
-Reduce Transparency and Reduce Motion off and, with --appearance, in Dark or Light, and this Mac goes back after."""
+Reduce Transparency and Reduce Motion off, or Reduce Transparency on with --reduce-transparency, and with --appearance in
+Dark or Light, and this Mac goes back after."""
 import argparse
 from contextlib import ExitStack, contextmanager
 import functools
@@ -152,9 +153,10 @@ def read_default(domain, key):
 
 
 @contextmanager
-def persons_mac(appearance):
+def persons_mac(appearance, reduces_transparency=False):
     """Gives a test the Mac a person has, then puts this one back as it was. The hosted image turns on Reduce
-    Transparency and Reduce Motion, which take the app's glass and motion away, so both go off. It also leaves the
+    Transparency and Reduce Motion, which take the app's glass and motion away, so both go off, unless
+    `reduces_transparency` asks for a person who keeps Reduce Transparency on. It also leaves the
     desktop solid black, which gives glass nothing to show, so a black desktop gets one of macOS's own pictures.
     `appearance` puts the Mac in Dark or Light, since the apps follow the system. Each prints what it reads back, and
     the desktop the picture it sets, so the log shows the Mac the test saw."""
@@ -164,7 +166,8 @@ def persons_mac(appearance):
     desktop = system_events("get picture of desktop 1")
     try:
         for key in reductions:
-            subprocess.run(["defaults", "write", access, key, "-bool", "false"], check=False)
+            on = reduces_transparency and key == "reduceTransparency"
+            subprocess.run(["defaults", "write", access, key, "-bool", str(on).lower()], check=False)
             print(f"{key}: {read_default(access, key)}", flush=True)
         if desktop == BLACK:
             system_events(f'set picture of every desktop to "{PICTURE}"')
@@ -192,6 +195,8 @@ def main():
     parser.add_argument("--output", required=True, type=Path, help="A new or empty directory for captures and logs.")
     parser.add_argument("--build-only", action="store_true", help="Compile the test without driving the app.")
     parser.add_argument("--appearance", choices=("dark", "light"), help="Put this Mac in Dark or Light for the test.")
+    parser.add_argument("--reduce-transparency", action="store_true",
+                        help="Keep Reduce Transparency on for the test, as some people do.")
     args = parser.parse_args()
     tests = APP_TESTS if args.app else TESTS
     if args.test not in tests and not (args.test is None and args.build_only):
@@ -219,7 +224,7 @@ def main():
 
         def run():
             try:
-                with persons_mac(args.appearance):
+                with persons_mac(args.appearance, args.reduce_transparency):
                     harness.run_logged(["xcodebuild", "test-without-building", "-xctestrun", plan,
                                         "-destination", "platform=macOS", "-parallel-testing-enabled", "NO",
                                         "-resultBundlePath", result], out / (args.test + ".log"), 900)
