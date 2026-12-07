@@ -63,7 +63,8 @@ import SwiftUI
     package private(set) var selectionWidth = SpringValue(0)
     /// Whether the window has one tab, which draws no fill, since the capsule around it already says it's the tab.
     private(set) var hasOneTab = true
-    /// The tint the selection's wash is leaving, and how far it has turned to the selected tab's.
+    /// The tab the selection is leaving and its tint, and how far the wash has turned to the selected tab's.
+    private(set) var selectionFrom: UUID?
     private(set) var washFrom: Tint?
     private(set) var wash = SpringValue(1)
     /// How wide the tabs are together, which the capsule wraps up to the room it has.
@@ -158,6 +159,12 @@ import SwiftUI
         return CGRect(x: frame.minX + 3, y: frame.minY, width: 28, height: frame.height)
     }
 
+    /// Whether a tab's title looks selected. The tab the selection leaves keeps that look until the wash is halfway to
+    /// the next, which by then has grown in if it's new, so every frame shows one selected tab.
+    func looksSelected(_ slot: Slot) -> Bool {
+        slot.id == (wash.value < 0.5 ? selectionFrom : selection)
+    }
+
     /// Whether a tab shows a close button under the pointer. A pinned tab has none, and neither has a window's
     /// last tab.
     func canClose(_ slot: Slot) -> Bool {
@@ -234,7 +241,11 @@ import SwiftUI
 
         var selected = false
         if selection != window.selection {
-            washFrom = slots.first { $0.id == selection }?.tab.tint
+            // The selection leaves the tab that looks selected, which is still the one it was leaving until halfway.
+            if wash.value >= 0.5 {
+                selectionFrom = selection
+                washFrom = slots.first { $0.id == selection }?.tab.tint
+            }
             wash.jump(to: 0)
             wash.move(to: 1, on: reduces ? Motion.fade(0.15) : Motion.glide)
             selection = window.selection
@@ -436,7 +447,7 @@ import SwiftUI
     }
 
     /// Moves everything one frame on, and returns whether anything still moves.
-    private func step(_ seconds: Double) -> Bool {
+    func step(_ seconds: Double) -> Bool {
         for slot in slots {
             if slot.x.isMoving { slot.x.step(seconds) }
             if slot.width.isMoving { slot.width.step(seconds) }

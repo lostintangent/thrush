@@ -82,12 +82,29 @@ import Thrush
         #expect(strip.slot(at: CGPoint(x: last.minX + 1, y: last.midY))?.id == tabs[3].id)
     }
 
+    @Test func aNewTabShowsOneSelectedTabInEveryFrame() {
+        let (window, _) = Self.window(tabs: 1)
+        let strip = StripMotion(window: window)
+        strip.sync(width: 900)
+        window.insert(Self.tab())
+        strip.sync(width: 900)
+        var frame = 0
+        repeat {
+            // A title shows once it's half in.
+            let shown = strip.slots.filter { strip.looksSelected($0) && $0.width.value > 0 && $0.ink.value >= 0.5 }
+            #expect(shown.count == 1, "frame \(frame)")
+            frame += 1
+        } while strip.step(1.0 / 120)
+    }
+
+    private static func tab() -> Tab {
+        let id = UUID()
+        let client = TerminalClient(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)
+        return Tab(Split(id: id, content: .terminal(client)))
+    }
+
     private static func window(tabs count: Int) -> (Window, [Tab]) {
-        let tabs = (0..<count).map { _ in
-            let id = UUID()
-            let client = TerminalClient(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)
-            return Tab(Split(id: id, content: .terminal(client)))
-        }
+        let tabs = (0..<count).map { _ in tab() }
         return (Window(tabs: tabs), tabs)
     }
 }
