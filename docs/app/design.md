@@ -4,7 +4,7 @@
 
 ![A terminal tab in Dark and Light. One strip of glass holds the window buttons, four tabs and New Tab over a canvas that takes a soft wash of color from the desktop behind it.](window.png)
 
-Every image here is a capture of a native prototype on macOS 27.2, drawing the system's own materials, glass and window, with a mock grid in the library's metrics. The desktop behind each window is a stand-in wallpaper. The same prototype plays every motion below, and its numbers were settled by stepping recordings of it frame by frame. [A moving split](#moving), [a command's bar](#commands), [the quick terminal](#the-quick-terminal) and [the command palette](#the-command-palette) are the exceptions. The prototype draws their boards offscreen, where the system gives it no material and no glass, so both are imitated there with a blur of what's beneath, a rim and a shadow, and their timings haven't been stepped in a recording.
+Every image here is a capture of a native prototype on macOS 27.2, drawing the system's own materials, glass and window, with a mock grid in the library's metrics. The desktop behind each window is a stand-in wallpaper. The same prototype plays every motion below, and its numbers were settled by stepping recordings of it frame by frame. [A moving split](#moving), [a command's bar](#commands), [the close sheet](#closing-a-running-program), [the quick terminal](#the-quick-terminal) and [the command palette](#the-command-palette) are the exceptions. The prototype draws their boards offscreen, where the system gives it no material and no glass, so both are imitated there with a blur of what's beneath, a rim and a shadow, and their timings haven't been stepped in a recording.
 
 Four rules shape the rest.
 
@@ -145,7 +145,7 @@ A local address that doesn't answer yet is common, since the page often opens be
 
 ![The location field at the strip's trailing end in Dark and Light, with "loc" typed and completed to localhost:5173, and a glass list under it with two local addresses and a folder.](field.png)
 
-⌘T opens a shell at once, since that's what a new tab is nine times in ten, so nothing stands between the key and the prompt. The field is how a tab becomes anything else. ⌘L, or a click on a page's address, opens the field at the strip's trailing end, where a toolbar's search field opens on the Mac. It's a glass capsule 300 pt wide with the system's focus ring, and it takes an address, a folder or a command.
+⌘T opens a shell at once, since that's what a new tab is nine times in ten, so nothing stands between the key and the prompt. The field is how a tab becomes anything else. ⌘L, or a click on a page's address, opens the field at the strip's trailing end, where a toolbar's search field opens on the Mac. It's a glass capsule 300 pt wide with the system's focus ring and `magnifyingglass` at its leading edge, and it takes an address, a folder or a command. Empty, it says so with the placeholder "Address, folder or command".
 
 - For a page the field holds the page's full address, selected. Return loads there.
 - For a terminal the field starts empty and the terminal's cursor goes hollow. Return opens a tab beside it: a page for an address, a terminal in that folder for a folder, and a terminal running it for a command. ⌥Return opens the same in a split.
@@ -293,9 +293,11 @@ A tab, split or window whose shells are all at their prompts closes at once. One
 | Part | Says |
 | --- | --- |
 | Title | What would close, as `Close "vim — thrush"?` for a tab or split, "Close this window?" or "Close 4 tabs?" |
-| Text | What would end, by name up to three: "vim is still running.", or "vim, npm and 2 other programs are still running." Then: "They keep running for 30 seconds, and ⇧⌘T brings them back until then." |
+| Text | What would end, by name up to three: "vim is still running.", or "vim, npm and 2 other programs are still running." Then: "They keep running for 30 seconds, and ⇧⌘T brings them back until then.", or "It keeps running" and "brings it back" for one. |
 | Buttons | Close, which Return presses, and Cancel, which Esc presses |
 | Checkbox | The alert's own, "Don't ask again". Settings turns it back on with "Ask before closing a running program". |
+
+![A tab of three splits in Dark and Light under the system's alert. The window is dimmed, and the alert shows Thrush's icon, the title Close "vite — site"?, the two programs still running and how long they keep running, a "Don't ask again" checkbox, Cancel, and Close in the accent color.](closing.png)
 
 Close is the default and isn't drawn as destructive, because for 30 s it can be undone. Quit never asks, since every shell outlives the app. Quit and End All Shells does, in an alert that counts the programs it would end, with End All drawn as destructive and Cancel as the default, because nothing brings those back.
 
