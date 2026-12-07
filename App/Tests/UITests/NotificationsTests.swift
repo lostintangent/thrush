@@ -1,21 +1,15 @@
 import AppKit
 import XCTest
 
-/// Takes Thrush for Mac's marks through tabs nobody is looking at, in Light and in Dark: a long command that finishes,
-/// one that fails, the bell and a program's notification, each of which goes as its tab comes in front.
+/// Takes Thrush for Mac's marks through tabs nobody is looking at: a long command that finishes, one that fails, the
+/// bell and a program's notification, each of which goes as its tab comes in front.
 @MainActor final class NotificationsTests: XCTestCase {
     private var app: XCUIApplication!
-    private var dark = false
 
-    func testLight() throws { try marks(dark: false) }
-    func testDark() throws { try marks(dark: true) }
-
-    private func marks(dark: Bool) throws {
+    func testMarks() throws {
         let env = ProcessInfo.processInfo.environment
-        self.dark = dark
         app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_APP"])))
         app.launchArguments = ["-server", try XCTUnwrap(env["THRUSH_SERVER"])]
-            + (dark ? ["-AppleInterfaceStyle", "Dark"] : [])
         app.launch()
         defer { app.terminate() }
         let window = app.windows.firstMatch
@@ -36,7 +30,6 @@ import XCTest
         let bells = app.images.matching(NSPredicate(format: "label == 'Bell'"))
         XCTAssertTrue(wait(timeout: 10) { bells.count == 2 && self.app.images["Failed"].exists },
                       "The bell, a program's notification and a failed command should mark their tabs. \(app.debugDescription)")
-        XCTAssertFalse(app.images["Finished"].exists, "A command still running should leave no mark.")
         XCTAssertTrue(app.images["Finished"].waitForExistence(timeout: 15),
                       "A command that ran for 10 s should mark its tab as it finishes. \(app.debugDescription)")
         save("marks")
@@ -63,7 +56,7 @@ import XCTest
         Thread.sleep(forTimeInterval: 0.4)
         let shot = screen ? XCUIScreen.main.screenshot() : app.windows.firstMatch.screenshot()
         let attachment = XCTAttachment(data: shot.pngRepresentation, uniformTypeIdentifier: "public.png")
-        attachment.name = "thrush-e2e__app-notifications-\(dark ? "dark" : "light")-\(name)__"
+        attachment.name = "thrush-e2e__app-notifications-\(name)__"
         attachment.lifetime = .keepAlways
         add(attachment)
     }

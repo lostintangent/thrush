@@ -64,6 +64,38 @@ import Thrush
         #expect(split.mark == .failed)
     }
 
+    @Test func aClosedSplitAsksForNothingUntilItsBroughtBack() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let tabs = (0..<3).map { _ in let id = UUID(); return Workspace.Saved.Tab(id: UUID(), tree: SplitTree(id), focus: id) }
+        let saved = Workspace.Saved(windows: [.init(id: UUID(), tabs: tabs, selection: tabs[0].id)])
+        try JSONEncoder().encode(saved).write(to: file)
+        let workspace = Workspace(server: URL(string: "ws://127.0.0.1:9/")!, file: file)
+        let window = try #require(workspace.windows.first)
+        let (closing, ending) = (window.tabs[1].focused, window.tabs[2].focused)
+        guard case .terminal(let client) = closing.content, case .terminal(let program) = ending.content else {
+            Issue.record("Both splits should be terminals.")
+            return
+        }
+
+        client.onBell?()
+        #expect(closing.mark == .bell)
+        workspace.close(window.tabs[1], in: window)
+        #expect(closing.mark == nil)
+        client.onBell?()
+        client.onCommandEnd?(1)
+        #expect(closing.mark == nil, "A split ⇧⌘T could still bring back should ask for nothing.")
+        workspace.reopen(in: window)
+        client.onBell?()
+        #expect(window.tabs[1].mark == .bell)
+
+        program.onCommandEnd?(1)
+        #expect(ending.mark == .failed)
+        workspace.close(ended: ending, in: window)
+        #expect(ending.mark == nil)
+        await workspace.saved()
+    }
+
     @Test func aLongCommandsNotificationSaysHowItEndedAndHowLongItRan() {
         #expect(Notifications.summary(afterRunning: .seconds(134), status: 0) == "Finished in 2 min 14 s")
         #expect(Notifications.summary(afterRunning: .seconds(134), status: 1)

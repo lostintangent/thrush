@@ -42,6 +42,7 @@ import UserNotifications
     }
 
     func ring(in split: Split) {
+        guard !split.isClosed else { return }
         let isActive = NSApplication.shared.isActive
         if isActive { beep() }
         guard !split.isInFront else { return }
@@ -50,7 +51,7 @@ import UserNotifications
     }
 
     func post(_ notification: TerminalNotification, from split: Split) {
-        guard !split.isInFront else { return }
+        guard !split.isInFront, !split.isClosed else { return }
         split.mark = max(split.mark ?? .bell, .bell)
         let title = notification.title
         send(.notification, from: split, title: title.isEmpty ? split.title : title,
@@ -62,13 +63,14 @@ import UserNotifications
         let command = split.command
         split.command = nil
         let duration = command.map { now - $0.start }
-        guard !split.isInFront, let mark = Self.mark(afterRunning: duration, status: status) else { return }
+        guard !split.isInFront, !split.isClosed,
+              let mark = Self.mark(afterRunning: duration, status: status) else { return }
         split.mark = max(split.mark ?? mark, mark)
         guard let command, let duration, duration >= Self.longCommand else { return }
         send(.command, from: split, title: command.title, body: Self.summary(afterRunning: duration, status: status))
     }
 
-    /// Takes a split's notifications out of Notification Center as it comes in front.
+    /// Takes a split's notifications out of Notification Center as it comes in front or closes.
     func remove(from split: Split) {
         let identifiers = Kind.allCases.map { Self.identifier(of: split.id, $0) }
         perform { center in center.removeDeliveredNotifications(withIdentifiers: identifiers) }

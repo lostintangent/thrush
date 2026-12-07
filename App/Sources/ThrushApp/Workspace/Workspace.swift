@@ -32,11 +32,12 @@ import WebKit
     /// the active app. The view that shows it keeps it current. As the split comes in front, its mark goes, and so do
     /// its notifications.
     @ObservationIgnored var isInFront = false {
-        didSet {
-            guard isInFront, !oldValue else { return }
-            mark = nil
-            Notifications.shared.remove(from: self)
-        }
+        didSet { if isInFront, !oldValue { clearMark() } }
+    }
+    /// Whether the split closed, as a person closed it or its program ended. Until ⇧⌘T brings it back, it asks for no
+    /// attention, and its mark and notifications are gone.
+    @ObservationIgnored var isClosed = false {
+        didSet { if isClosed, !oldValue { clearMark() } }
     }
     /// The command running in the split: when it started, and the title the split had as it ran.
     @ObservationIgnored var command: (start: ContinuousClock.Instant, title: String)?
@@ -45,6 +46,11 @@ import WebKit
         self.id = id
         self.content = content
         if case .terminal = content { keepCommandTitle() }
+    }
+
+    private func clearMark() {
+        mark = nil
+        Notifications.shared.remove(from: self)
     }
 
     /// Keeps the title a running command gives its split. The title a read sets changes before the read's commands are
@@ -285,6 +291,14 @@ import WebKit
         }
         let id = UUID()
         let item: Item
+
+        @MainActor var splits: [Split] {
+            switch item {
+            case .split(let split, _, _): [split]
+            case .tab(let tab, _, _): Array(tab.splits.values)
+            case .window(let window): window.tabs.flatMap { $0.splits.values }
+            }
+        }
     }
 
     init(server: URL, file: URL = Workspace.file) {
@@ -438,6 +452,7 @@ import WebKit
     /// window's last tab. Nothing is left for ⇧⌘T to bring back. Terminals that end as the app quits stay saved.
     func close(ended split: Split, in window: Window) {
         guard !isQuitting, let tab = window.tabs.first(where: { $0.splits[split.id] != nil }) else { return }
+        split.isClosed = true
         if tab.remove(split.id) == nil {
             guard window.tabs.count > 1 else { return closeWindow(window, keepsTerminals: false) }
             _ = window.remove(tab)
@@ -496,6 +511,7 @@ import WebKit
     /// Brings back the last split, tab or window closed.
     package func reopen(in current: Window?) {
         guard let last = closed.popLast() else { return }
+        for split in last.splits { split.isClosed = false }
         switch last.item {
         case .split(let split, let tabID, let tree):
             if let window = windows.first(where: { $0.tabs.contains { $0.id == tabID } }),
@@ -529,6 +545,7 @@ import WebKit
 
     private func bury(_ item: Closed.Item) {
         let entry = Closed(item: item)
+        for split in entry.splits { split.isClosed = true }
         closed.append(entry)
         Task { [weak self] in
             try? await Task.sleep(for: Self.closedTerminalLifetime)
@@ -544,12 +561,7 @@ import WebKit
     }
 
     private static func closeTerminals(of entry: Closed) async {
-        let splits: [Split] = switch entry.item {
-        case .split(let split, _, _): [split]
-        case .tab(let tab, _, _): Array(tab.splits.values)
-        case .window(let window): window.tabs.flatMap { $0.splits.values }
-        }
-        for split in splits {
+        for split in entry.splits {
             if case .terminal(let client) = split.content { await client.close() }
         }
     }
