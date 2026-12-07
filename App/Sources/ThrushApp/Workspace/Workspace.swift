@@ -101,6 +101,12 @@ import WebKit
         return URL(filePath: url.path(percentEncoded: false), directoryHint: .isDirectory)
     }
 
+    /// The program a terminal is running, such as vim, or nil at its prompt and for a page.
+    var program: String? {
+        guard case .terminal(let client) = content else { return nil }
+        return client.program
+    }
+
     /// Whether a terminal's program has ended, however it ended.
     var hasEnded: Bool {
         guard case .terminal(let client) = content else { return false }

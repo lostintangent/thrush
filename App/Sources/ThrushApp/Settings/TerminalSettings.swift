@@ -2,14 +2,16 @@ import AppKit
 import SwiftUI
 import Thrush
 
-/// The settings every terminal draws and types with, saved in the app's defaults like any Mac app's. A launch argument
-/// such as `-optionAsMeta left` sets one for a single run.
+/// The settings every terminal draws and types with, and whether closing one that's running a program asks first,
+/// saved in the app's defaults like any Mac app's. A launch argument such as `-optionAsMeta left` sets one for a single
+/// run.
 struct TerminalSettings: DynamicProperty {
     @AppStorage("fontFamily") var fontFamily = ""
     @AppStorage("fontSize") var fontSize = 13.0
     @AppStorage("optionAsMeta") var optionAsMeta = OptionAsMeta.off
     /// The path of the shell new terminals start, or empty for the login shell.
     @AppStorage("shell") var shell = ""
+    @AppStorage("asksBeforeClosing") var asksBeforeClosing = true
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reducesTransparency
     @Environment(\.colorSchemeContrast) private var contrast

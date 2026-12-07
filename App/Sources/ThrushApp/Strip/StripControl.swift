@@ -101,8 +101,7 @@ struct StripControl: NSViewRepresentable {
                 closing = nil
                 if let row = motion.rows.first(where: { $0.id == id && !$0.isClosing }),
                    motion.closeFrame(of: row).contains(point) {
-                    motion.holdForClose()
-                    Workspace.shared.close(row.tab, in: model)
+                    close(row.tab, holding: true)
                 }
                 return
             }
@@ -157,14 +156,34 @@ struct StripControl: NSViewRepresentable {
             move.isEnabled = model.tabs.count > 1
             menu.addItem(move)
             menu.addItem(.separator())
-            let close = Item("Close Tab") { workspace.close(tab, in: model) }
+            let close = Item("Close Tab") { [weak self] in self?.close(tab) }
             close.isEnabled = model.tabs.count > 1
             menu.addItem(close)
-            let others = Item("Close Other Tabs") { workspace.closeOthers(tab, in: model) }
-            others.isEnabled = model.tabs.contains { $0.id != tab.id && !$0.isPinned }
+            let closing = model.tabs.filter { $0.id != tab.id && !$0.isPinned }
+            let others = Item("Close Other Tabs") {
+                let title = closing.count == 1 ? WindowController.closing(closing[0].title) : "Close \(closing.count) tabs?"
+                workspace.controller(of: model)?.close(closing.flatMap(\.orderedSplits), titled: title) {
+                    // The tab may have closed on its own while the sheet asked.
+                    if model.tabs.contains(where: { $0 === tab }) { workspace.closeOthers(tab, in: model) }
+                }
+            }
+            others.isEnabled = !closing.isEmpty
             menu.addItem(others)
             menu.autoenablesItems = false
             return menu
+        }
+
+        /// Closes a tab, once its window has asked when a program in it is running. A click on its close button holds
+        /// the strip for the next click when the tab closes at once, and not after a sheet has taken the click.
+        private func close(_ tab: Tab, holding: Bool = false) {
+            let workspace = Workspace.shared
+            var asked = false
+            workspace.controller(of: model)?.close(tab.orderedSplits, titled: WindowController.closing(tab.title)) {
+                if holding, !asked { self.motion.holdForClose() }
+                workspace.close(tab, in: self.model)
+            }
+            // The tab closed already unless the window is asking.
+            asked = true
         }
 
         private static func swatch(_ color: NSColor) -> NSImage {

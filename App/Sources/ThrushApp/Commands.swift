@@ -11,8 +11,10 @@ struct WorkspaceCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .appTermination) {
             Button("Quit and Close All Terminals", systemImage: "power") {
-                workspace.closesTerminals = true
-                NSApp.terminate(nil)
+                WindowController.closeAll(in: NSApp.mainWindow) {
+                    workspace.closesTerminals = true
+                    NSApp.terminate(nil)
+                }
             }
             .keyboardShortcut("q", modifiers: [.command, .option])
         }
@@ -38,11 +40,15 @@ struct WorkspaceCommands: Commands {
             // front, so Close is always on.
             Button("Close", systemImage: "xmark") {
                 // Another window in front, such as Settings, closes as any Mac window does.
-                guard let window, NSApp.keyWindow?.windowController is WindowController else {
+                guard let window, let controller = NSApp.keyWindow?.windowController as? WindowController else {
                     NSApp.keyWindow?.performClose(nil)
                     return
                 }
-                workspace.close(in: window)
+                let split = window.selectedTab.focused
+                controller.close([split], titled: WindowController.closing(split.title)) {
+                    // The split may have closed on its own while the sheet asked, and focus moved on.
+                    if window.selectedTab.focused === split { workspace.close(in: window) }
+                }
             }
             .keyboardShortcut("w")
             Button("Close Window", systemImage: "xmark.rectangle") { NSApp.mainWindow?.performClose(nil) }

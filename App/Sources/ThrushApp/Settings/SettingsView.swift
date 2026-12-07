@@ -56,6 +56,7 @@ struct SettingsView: View {
                     Text("Shell")
                     Text("The next terminal that opens starts it, and open ones keep theirs.")
                 }
+                Toggle("Ask before closing a running program", isOn: settings.$asksBeforeClosing)
             }
         }
         .formStyle(.grouped)
