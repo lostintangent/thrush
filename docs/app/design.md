@@ -74,10 +74,13 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 | The first tab | 96 pt from the window's leading edge, where the system puts a toolbar's first item |
 | A tab | 28 pt tall, 4 pt inside the capsule, 2 pt apart, a 16 pt icon and a 13 pt title |
 | A tab's width | 160 pt, selected or not, and 34 pt when pinned |
+| A tab's shortcut | 12 pt in the tertiary label color at the tab's trailing end, 9 pt in |
 | New Tab | a 36 pt glass circle with `plus` |
 | The trailing end | the row's last 128 pt, or the location field's 300 pt and its margins while it's open, which the tabs' capsule and New Tab never enter |
 
 **A tab never changes size because of selection.** Every tab is one width, so selecting moves only the selection, and the tab under the pointer stays under it. While the tabs fit they're 160 pt wide. Past that they all narrow together and share the row equally, down to 72 pt, and then the capsule scrolls under a fade at each end and keeps the selected tab in view. A swipe or the scroll wheel over the strip scrolls it. A title that doesn't fit fades out at its end.
+
+**Shortcuts.** A tab shows the shortcut that selects it at its trailing end, ⌘1 through ⌘8 and ⌘9 on the last, as Mac window tabs do, so a row of short titles never looks empty. A pinned tab, a window's only tab, a tab past the eighth that isn't the last and a tab narrower than 120 pt show none.
 
 **The selected tab** has a brighter fill inside the glass, as the selected segment of a segmented control does, washed with the tab's tint. That fill is the selection. In Light it has a hairline edge and a soft shadow, so it reads over a white page too. Its title is the primary label color at medium weight, and the others are secondary at regular weight. Every frame shows one selected tab. As the selection travels, the tab it leaves keeps the selected title until the wash is halfway, and the tab it reaches takes it in that frame, by when a new tab has grown in.
 
@@ -141,7 +144,7 @@ Springs keep their velocity when a new motion interrupts them, so closing three 
 | **A tab from a link** or a local address | The same, growing from the trailing edge of the tab that opened it | The tab fades in beside it |
 | **Select** | The selection glides to the tab and its wash turns to that tab's tint on the way. Glide. Nothing else in the strip moves. The canvas changes in the same frame as the click. | The selection cross-fades |
 | **Close** | The tab's icon and title fade in 0.1 s as its width closes to nothing and its neighbors close the gap. Slide. If it was selected, the tab that takes its place is. A click on a close button doesn't select its tab first. | The tab fades out and the rest move at once |
-| **Close several** | After a click on a close button, while the pointer stays in the strip, the capsule keeps its width and every tab keeps its own, even tabs the row had narrowed. The next tab slides under the pointer with its close button where the last one was, and takes clicks from the moment the close begins, so each click closes one. Closing the last tab leaves the pointer over empty glass, never over New Tab. 0.3 s after the pointer leaves, the tabs grow back and the capsule closes around them. Slide. A tab closed with ⌘W starts no hold. | The same holds, without the slide |
+| **Close several** | After a click on a close button, while the pointer stays in the strip, the capsule keeps its width and every tab keeps its own, even tabs the row had narrowed. The next tab slides under the pointer with its close button where the last one was, and takes clicks from the moment the close begins, so each click closes one. Closing the last tab leaves the pointer over empty glass, never over New Tab. 0.1 s after the pointer leaves, the tabs grow back and the capsule closes around them. Slide. A tab closed with ⌘W starts no hold. | The same holds, without the slide |
 | **Reopen** with ⇧⌘T | The tab grows back where it was, as a new tab does | The tab fades in |
 | **Pick up** | A press selects the tab. After 4 pt of travel it lifts to 104% onto its own capsule of glass with a soft shadow, so the tabs it passes over don't show through its title. Lift. The capsule keeps a gap its size. | No scale, the glass and shadow fade in |
 | **Reorder** | The tab follows the pointer exactly, along the strip and inside the capsule. Each neighbor slides aside once the tab covers half of it. Slide. Crossing the hairline pins or unpins it, and it changes width as it crosses. | Neighbors change places at once |

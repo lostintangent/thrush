@@ -84,6 +84,23 @@ import Thrush
         #expect(try width(tabs[5]) == grown)
     }
 
+    /// ⌘1 through ⌘8 show those tabs and ⌘9 the last, so a tab shows the one that reaches it, while it's wide enough.
+    @Test func eachTabShowsTheShortcutThatSelectsIt() {
+        let (window, tabs) = Self.window(tabs: 11)
+        tabs[0].isPinned = true
+        let strip = StripMotion(window: window)
+        strip.sync(width: 3000)
+        #expect(strip.slots.map { strip.shortcut($0) } == [nil, 2, 3, 4, 5, 6, 7, 8, nil, nil, 9])
+
+        strip.sync(width: 1200)
+        #expect(strip.slots.allSatisfy { strip.shortcut($0) == nil })
+
+        let (one, _) = Self.window(tabs: 1)
+        let alone = StripMotion(window: one)
+        alone.sync(width: 900)
+        #expect(alone.shortcut(alone.slots[0]) == nil)
+    }
+
     @Test func theTabsMakeRoomForTheLocationFieldInEveryFrame() throws {
         let (window, tabs) = Self.window(tabs: 4)
         window.selection = tabs[3].id

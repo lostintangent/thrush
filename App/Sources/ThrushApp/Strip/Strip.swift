@@ -139,7 +139,8 @@ private struct TabSlot: View {
         let isHovered = motion.hover == slot.id
         let isRenaming = motion.window.renaming == slot.id && !slot.isPinned
         TabLabel(tab: slot.tab, isPinned: slot.isPinned, isSelected: isSelected,
-                 showsClose: isHovered && motion.canClose(slot) && !isRenaming, isRenaming: isRenaming)
+                 showsClose: isHovered && motion.canClose(slot) && !isRenaming, isRenaming: isRenaming,
+                 shortcut: motion.shortcut(slot))
             .frame(width: max(0, slot.fadeWidth ?? slot.width.value), height: StripMotion.tabHeight,
                    alignment: slot.isPinned ? .center : .leading)
             .background { if isHovered && !isSelected { Capsule().fill(.primary.opacity(0.07)) } }
@@ -207,14 +208,15 @@ struct Chip<Label: View>: View {
     }
 }
 
-/// What a tab shows: its icon or mark, and its title, which fades out at its end when it doesn't fit, or the field
-/// that renames it.
+/// What a tab shows: its icon or mark, its title, which fades out at its end when it doesn't fit, and the number ⌘
+/// selects it with at its trailing end, or the field that renames it.
 struct TabLabel: View {
     let tab: Tab
     let isPinned: Bool
     let isSelected: Bool
     let showsClose: Bool
     var isRenaming = false
+    var shortcut: Int?
 
     var body: some View {
         HStack(spacing: 6) {
@@ -223,10 +225,20 @@ struct TabLabel: View {
                 TitleField(tab: tab)
             } else if !isPinned {
                 title.fadesOut()
+                    .frame(maxWidth: shortcut == nil ? nil : .infinity, alignment: .leading)
                 if tab.isMaximized {
                     Image(systemName: Symbol.maximize)
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(.secondary)
+                }
+                if let shortcut {
+                    // The menu bar reads it, so VoiceOver hears it there.
+                    Text("⌘\(shortcut)")
+                        .font(.system(size: 12))
+                        .monospacedDigit()
+                        .foregroundStyle(.tertiary)
+                        .fixedSize()
+                        .accessibilityHidden(true)
                 }
             }
         }

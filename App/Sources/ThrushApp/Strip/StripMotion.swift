@@ -19,6 +19,8 @@ import SwiftUI
     static let tabHeight: CGFloat = 28
     static let tabWidth: CGFloat = 160
     static let leastTabWidth: CGFloat = 72
+    /// The least width of a tab that shows its shortcut, which leaves its title room to read.
+    static let shortcutWidth: CGFloat = 120
     static let pinnedWidth: CGFloat = 34
     static let tabSpacing: CGFloat = 2
     /// What the line after the pinned tabs adds to the gap there.
@@ -194,6 +196,14 @@ import SwiftUI
     /// the next, which by then has grown in if it's new, so every frame shows one selected tab.
     func looksSelected(_ slot: Slot) -> Bool {
         slot.id == (wash.value < 0.5 ? selectionFrom : selection)
+    }
+
+    /// The number ⌘ selects a tab with, 1 through 8 or 9 for the last, which the tab shows at its end while it's wide enough.
+    /// A pinned tab and a window's only tab show none.
+    func shortcut(_ slot: Slot) -> Int? {
+        guard !slot.isPinned, !hasOneTab, slot.width.target >= Self.shortcutWidth,
+              let index = window.tabs.firstIndex(where: { $0.id == slot.id }) else { return nil }
+        return index < 8 ? index + 1 : index == window.tabs.count - 1 ? 9 : nil
     }
 
     /// Whether a tab shows a close button under the pointer. A pinned tab has none, and neither has a window's
@@ -425,7 +435,7 @@ import SwiftUI
             release = nil
         } else if holds, release == nil {
             release = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(0.3))
+                try? await Task.sleep(for: .seconds(0.1))
                 guard !Task.isCancelled, let self else { return }
                 self.holds = false
                 self.heldWidth = nil
