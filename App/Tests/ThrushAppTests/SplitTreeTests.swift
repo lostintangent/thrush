@@ -165,6 +165,25 @@ struct SplitTreeTests {
         #expect(SplitTree.half(of: frames.splits[b]!, toward: .down) == CGRect(x: 300, y: 150, width: 300, height: 150))
     }
 
+    @MainActor @Test func aClickFocusesTheSplitUnderItButNotFromTheStripOrADividersHandle() {
+        // a | (b / c), with the divider between a and b at x 450 and the one between b and c at y 300.
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        tree.insert(c, beside: b, on: .vertical)
+        let bounds = CGRect(x: 0, y: 0, width: 901, height: 601)
+        func split(_ x: CGFloat, _ y: CGFloat) -> UUID? { SplitsView.split(at: CGPoint(x: x, y: y), in: tree, bounds: bounds) }
+        #expect(split(200, 300) == a)
+        #expect(split(700, 450) == c)
+        #expect(split(200, 30) == nil)
+        // The column's handle reaches 4 points to each side of its line, over both splits' edges.
+        #expect(split(446, 150) == nil)
+        #expect(split(451, 150) == nil)
+        #expect(split(445, 150) == a)
+        #expect(split(456, 150) == b)
+        #expect(split(700, 304) == nil)
+        #expect(split(700, 306) == c)
+    }
+
     @Test func focusMovesToTheNearestSplitItOverlapsMost() {
         // a | (b / (c | d))
         var tree = SplitTree(a)

@@ -115,14 +115,14 @@ import SwiftUI
         }
     }
 
-    /// Focuses the selected tab's split under a click, which takes the keyboard itself.
+    /// Focuses the selected tab's split under a click, which takes the keyboard itself. A zoomed split covers the
+    /// rest, so a click there stays with it.
     private func click(at point: CGPoint) {
         let tab = model.selectedTab
-        let split = markers.first { split, marker in
-            guard tab.splits[split] != nil, let view = marker.view, view.window === window else { return false }
-            return view.convert(view.bounds, to: nil).contains(point)
-        }
-        if let split { tab.focus = split.key }
+        guard !tab.isZoomed, let content = window?.contentView else { return }
+        let local = content.convert(point, from: nil)
+        let point = CGPoint(x: local.x, y: content.isFlipped ? local.y : content.bounds.height - local.y)
+        if let split = SplitsView.split(at: point, in: tab.tree, bounds: content.bounds) { tab.focus = split }
     }
 
     fileprivate func mark(_ split: UUID, with view: NSView) {

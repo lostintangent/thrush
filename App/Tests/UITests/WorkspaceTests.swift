@@ -31,14 +31,15 @@ import XCTest
         app.typeKey(.leftArrow, modifierFlags: [.command, .option])
         run("echo left", in: first)
 
-        // Dragging the divider moves it with the pointer, and a double-click evens it.
+        // Dragging the divider moves it with the pointer, and a double-click evens it. Both hold the divider a quarter
+        // of the way down, clear of where the right column's divider meets it.
         let left = terminal(first).frame
-        let edge = window.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: left.maxX - window.frame.minX + 0.5, dy: left.midY - window.frame.minY))
-        edge.press(forDuration: 0.2, thenDragTo: edge.withOffset(CGVector(dx: 120, dy: 0)))
+        let edge = divider(after: left)
+        edge.click(forDuration: 0.2, thenDragTo: edge.withOffset(CGVector(dx: 120, dy: 0)), withVelocity: .slow,
+                   thenHoldForDuration: 0.1)
         XCTAssertEqual(terminal(first).frame.width, left.width + 120, accuracy: 2, "The divider should follow the pointer.")
         save("dragged")
-        edge.withOffset(CGVector(dx: 120, dy: 0)).doubleClick()
+        divider(after: terminal(first).frame).doubleClick()
         XCTAssertTrue(wait { abs(self.terminal(first).frame.width - self.terminal(second).frame.width) <= 2 },
                       "A double-click should even the divider.")
 
@@ -109,6 +110,13 @@ import XCTest
     private func terminal(_ marker: String) -> XCUIElement {
         visibleTerminals().first { ($0.value as? String ?? "").components(separatedBy: marker).count > 2 }
             ?? app.textViews["missing"]
+    }
+
+    /// A point on the divider at a split's trailing edge, a quarter of the way down it.
+    private func divider(after split: CGRect) -> XCUICoordinate {
+        let window = app.windows.firstMatch
+        return window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+            dx: split.maxX - window.frame.minX + 0.5, dy: split.minY + split.height / 4 - window.frame.minY))
     }
 
     private func visibleTerminals() -> [XCUIElement] {

@@ -60,6 +60,8 @@ struct SplitsView: View {
                         .frame(width: frame.width, height: frame.height)
                         .padding(.leading, frame.minX)
                         .padding(.top, frame.minY)
+                        // A zoomed split's neighbors keep drawing under it, so they're current when it unzooms.
+                        .allowsHitTesting(!tab.isZoomed || isZoomed)
                         .zIndex(isZoomed ? 2 : 0)
                         .transition(.asymmetric(
                             insertion: Self.reveal(tab.tree.axis(of: split.id), in: frame.size),
@@ -195,6 +197,19 @@ struct SplitsView: View {
                 Workspace.shared.moveToNewWindow(id, from: tab, frame: CGRect(origin: origin, size: size))
             }
         }
+    }
+
+    /// The split a click at a point in a tab's bounds gives the keyboard to. A click in the strip is the strip's, and
+    /// one on a divider's handle moves the divider, so neither focuses a split.
+    static func split(at point: CGPoint, in tree: SplitTree, bounds: CGRect) -> UUID? {
+        guard point.y >= StripMotion.height else { return nil }
+        let frames = tree.frames(in: bounds, spacing: spacing)
+        let onHandle = frames.dividers.contains { divider, frame in
+            let reach = (DividerHandle.reach - spacing) / 2
+            return frame.insetBy(dx: divider.axis == .horizontal ? -reach : 0,
+                                 dy: divider.axis == .horizontal ? 0 : -reach).contains(point)
+        }
+        return onHandle ? nil : frames.splits.first { $0.value.contains(point) }?.key
     }
 
     /// A divider's line where it runs below the strip, since the canvases beside it run on up under the strip.
@@ -376,7 +391,7 @@ struct DividerHandle: View {
     @State private var isSnapped = false
 
     /// How wide the handle takes the pointer, centered on the line.
-    private static let reach: CGFloat = 9
+    static let reach: CGFloat = 9
 
     var body: some View {
         let isColumn = divider.axis == .horizontal
