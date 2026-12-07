@@ -245,7 +245,7 @@ A shell that marks its prompts gives the app each command as one thing: its prom
 | When | The bar |
 | --- | --- |
 | At rest | Nothing shows |
-| The command failed | The part beside the prompt's first row shows in the theme's red for as long as the row lasts, in history and after a resume too. Resting the pointer on it shows the status, as "Exit status 1". |
+| The command failed | The part beside the prompt's first row shows in the theme's red for as long as the row lasts, in history and after a resume too |
 | The pointer is in the padding beside a finished command | The whole bar shows in the label color at 22%, as an unfocused split's handle does, and the pointer is the arrow. It fades in over 0.1 s and out over 0.15 s. |
 | ⌘↑ or ⌘↓ landed on the command | The whole bar shows in the tab's tint for 1 s, then fades over 0.25 s |
 

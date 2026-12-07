@@ -58,7 +58,7 @@ Adding, arranging and closing tabs is where people feel a terminal most, so it g
 - **Adding.** A new tab grows into place from where it was asked for, and its neighbors make room for it. A tab opened from a link or a dev server's address lands beside the tab that opened it.
 - **Arranging.** Dragging a tab lifts it, and its neighbors slide aside as it passes. Drop it in another window, drag it out to make a window of its own, or drop it on a tab's edge to split that tab. Splits move the same way by a handle, and a shell keeps running through every move.
 - **Closing.** A closing tab shrinks away and its neighbors close the gap, without the strip jumping under the pointer, so closing several in a row hits each in turn. ⇧⌘T brings back the last closed tab. A closed terminal's shell keeps running for a short while, so bringing it back returns the live shell, not a fresh one.
-- **Color.** Each tab takes a subtle tint in one of the theme's hues, drawn from its project, the nearest folder above it with a `.git`, so a project's tabs read as a group. Tab Color sets one by hand. A tab in the background shows quiet activity when output arrives, and a stronger mark when its command finishes or rings the bell.
+- **Color.** Each tab takes a subtle tint in one of the theme's hues, drawn from its project, the nearest folder above it with a `.git`, so a project's tabs read as a group. Tab Color sets one by hand. A tab in the background shows quiet activity when output arrives, and a stronger mark when a command that ran for 10 s or more finishes, when a command fails or when the bell rings.
 - **Pinning.** Pinned tabs keep a compact place at the start of the strip, for the dev server and the page it serves.
 
 ### Splits
@@ -83,7 +83,7 @@ Every motion is interruptible, keeps up with the pointer, and becomes a cross-fa
 - Shell integration for zsh, bash and fish, set up automatically:
   - New tabs and splits open in the current folder.
   - ⌘↑ and ⌘↓ jump between prompts.
-  - Clicking a finished command selects its output.
+  - A click beside a finished command selects its output, and so does Select Output (⇧⌘A).
   - Clicking in the prompt's line moves the cursor there.
   - A command that fails is marked beside its prompt.
   - A long command that finishes in a tab you aren't looking at sends a notification.
