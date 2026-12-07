@@ -469,6 +469,14 @@ import Thrush
         save()
     }
 
+    /// Opens a blank page at the end of the strip with the field open on it, as Safari's New Tab does, so what's typed
+    /// loads in its place.
+    func newPage(in window: Window) {
+        window.insert(Tab(Split(id: UUID(), content: .page(Page(Page.blank)))), at: window.tabs.count)
+        (window.isLocating, window.isEditingAddress) = (true, true)
+        save()
+    }
+
     /// Opens a terminal in each folder at the end of the window used last, as Finder's New Thrush Tab Here and folders
     /// dropped on the Dock icon do, and brings the window forward with the last one selected. With no window, one
     /// opens. Each folder becomes the latest recent.

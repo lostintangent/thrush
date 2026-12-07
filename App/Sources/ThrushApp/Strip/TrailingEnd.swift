@@ -17,10 +17,13 @@ struct TrailingEnd: View {
         let check = Check(window: window, isKey: windowState == .key, showsAddress: !window.isLocating && split.page == nil)
         ZStack(alignment: .trailing) {
             if case .page(let page) = split.content, !window.isLocating {
-                // A page's controls stay out of sight until the pointer comes to the strip, or while it loads.
+                // A page's controls stay in sight while the row has room for all of them and 120 pt of empty row to
+                // drag the window by. On a shorter row they wait for the pointer to come to the strip, or show while
+                // the page loads.
+                let isShown = room >= PageControls.width + 120 || motion.isPointerNear || page.isLoading
                 PageControls(page: page, room: room) { (window.isLocating, window.isEditingAddress) = (true, true) }
-                    .opacity(motion.isPointerNear || page.isLoading ? 1 : 0)
-                    .animation(.easeInOut(duration: 0.15), value: motion.isPointerNear || page.isLoading)
+                    .opacity(isShown ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.15), value: isShown)
                     .transition(.opacity)
                     .id(split.id)
             } else if let offered, !window.isLocating {
@@ -216,7 +219,7 @@ private struct LocationField: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
-            Field(text: address, open: open, close: close, change: change, move: move, begin: controller.cancelFocus) {
+            Field(text: address, open: open, close: cancel, change: change, move: move, begin: controller.cancelFocus) {
                 window.isLocating = false
             }
         }
@@ -357,7 +360,8 @@ private struct LocationField: View {
 
     /// What the field starts with, the address it edits or nothing.
     private var address: String {
-        guard window.isEditingAddress, case .page(let page) = window.selectedTab.focused.content else { return "" }
+        guard window.isEditingAddress, case .page(let page) = window.selectedTab.focused.content,
+              page.address != Page.blank else { return "" }
         return page.address.absoluteString
     }
 
@@ -381,6 +385,15 @@ private struct LocationField: View {
     /// Opens a location beside this tab or split, or in place over the page whose address the field edits.
     private func open(_ location: Location, inSplit: Bool) {
         Workspace.shared.open(location, in: window, inSplit: inSplit, inPlace: window.isEditingAddress)
+    }
+
+    /// Closes the field on Esc, and with it a new web tab that never opened anything.
+    private func cancel() {
+        let tab = window.selectedTab
+        close()
+        if tab.orderedSplits.count == 1, case .page(let page) = tab.focused.content, page.address == Page.blank {
+            Workspace.shared.close(tab, in: window)
+        }
     }
 
     /// Gives the keyboard back to the focused split, or to the one the field just opened. The field fades out after

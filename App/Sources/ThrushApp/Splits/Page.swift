@@ -57,6 +57,8 @@ import WebKit
     @ObservationIgnored private var downloads: Set<WKDownload> = []
     /// Where downloads go, which tests move.
     static var downloadsFolder = URL.downloadsDirectory
+    /// The address of a page that shows nothing yet, as a new web tab's does.
+    static let blank = URL(string: "about:blank")!
 
     /// A page that loads an address.
     convenience init(_ address: URL) {
@@ -123,7 +125,12 @@ import WebKit
         }
         address = url
         problem = nil
-        view.load(URLRequest(url: url))
+        if url == Self.blank {
+            // A blank page follows the Mac between Dark and Light.
+            view.loadHTMLString("<meta name=color-scheme content='light dark'>", baseURL: nil)
+        } else {
+            view.load(URLRequest(url: url))
+        }
     }
 
     /// Loads the address again, as waiting does until its server answers.
@@ -368,7 +375,7 @@ extension Page: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     package func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                          for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         let page = Page(view: WebView(frame: .zero, configuration: configuration),
-                        address: navigationAction.request.url ?? URL(string: "about:blank")!)
+                        address: navigationAction.request.url ?? Self.blank)
         // A window a sign-in opens goes beside the page the sign-in is for, since a sheet holds only one.
         let sheet = webView.window as? Sheet
         if sheet == nil, let width = windowFeatures.width?.doubleValue, let height = windowFeatures.height?.doubleValue,

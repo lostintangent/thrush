@@ -150,4 +150,18 @@ import Testing
         window.isLocating = true
         #expect(!window.isEditingAddress)
     }
+
+    /// New Web Tab's field edits the blank page it opens, so what's typed loads there.
+    @Test func aNewWebTabOpensTheFieldOnABlankPageAtTheEnd() throws {
+        let workspace = Workspace(server: URL(string: "ws://127.0.0.1:9/")!,
+                                  file: FileManager.default.temporaryDirectory.appending(path: "\(UUID()).json"))
+        let window = Window(tabs: [Tab(workspace.terminal()), Tab(workspace.terminal())])
+        window.selection = window.tabs[0].id
+        workspace.newPage(in: window)
+        #expect(window.tabs.count == 3)
+        #expect(window.selection == window.tabs[2].id)
+        let page = try #require(window.selectedTab.focused.page)
+        #expect(page.address == Page.blank)
+        #expect(window.isLocating && window.isEditingAddress)
+    }
 }

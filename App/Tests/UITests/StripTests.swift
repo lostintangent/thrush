@@ -38,7 +38,8 @@ final class StripTests: AppTestCase {
         XCTAssertTrue(tip.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(tip.frame.minY, newTab.frame.maxY, accuracy: 8, "The tooltip should be New Tab's.")
         save("tooltip", of: XCUIScreen.main)
-        // A person holds it until the menu shows, slides down to Open Location, its second item, and lets go.
+        // A person holds it until the menu shows, slides down to New Web Tab, its second item, and lets go. The field
+        // opens on a blank page in a tab of its own.
         let center = newTab.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         center.click(forDuration: 1, thenDragTo: center.withOffset(CGVector(dx: 30, dy: 62)), withVelocity: 150,
                      thenHoldForDuration: 0.5)

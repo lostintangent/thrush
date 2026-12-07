@@ -138,7 +138,7 @@ struct StripControl: NSViewRepresentable {
                 closing = nil
                 if let slot = motion.slots.first(where: { $0.id == id && !$0.isClosing }),
                    motion.closeFrame(of: slot).contains(point) {
-                    close(slot.tab, holding: true)
+                    close(slot.tab)
                 }
                 return
             }
@@ -164,13 +164,13 @@ struct StripControl: NSViewRepresentable {
             newTabMenu().popUp(positioning: nil, at: CGPoint(x: frame.minX, y: frame.maxY + 4), in: self)
         }
 
-        /// What else a new tab can be: a location to open, or a favorite or recent one.
+        /// What else a new tab can be: a page, or a favorite or recent location.
         private func newTabMenu() -> NSMenu {
             let workspace = Workspace.shared
             let model = model
             let menu = NSMenu()
             menu.addItem(Item("New Terminal Tab", Symbol.newTab) { workspace.newTab(in: model) })
-            menu.addItem(Item("Open Location", Symbol.openLocation) { model.isLocating = true })
+            menu.addItem(Item("New Web Tab", Symbol.page) { workspace.newPage(in: model) })
             for (title, locations) in [("Favorites", workspace.favorites), ("Recents", workspace.lastOpened)]
             where !locations.isEmpty {
                 menu.addItem(.separator())
@@ -253,17 +253,12 @@ struct StripControl: NSViewRepresentable {
             return menu
         }
 
-        /// Closes a tab, once its window has asked when a program in it is running. A click on its close button holds
-        /// the strip for the next click when the tab closes at once, and not after a sheet has taken the click.
-        private func close(_ tab: Tab, holding: Bool = false) {
+        /// Closes a tab, once its window has asked when a program in it is running.
+        private func close(_ tab: Tab) {
             let workspace = Workspace.shared
-            var asked = false
             workspace.controller(of: model)?.close(tab.orderedSplits, titled: WindowController.closing(tab.shownTitle)) {
-                if holding, !asked { self.motion.holdForClose() }
                 workspace.close(tab, in: self.model)
             }
-            // The tab closed already unless the window is asking.
-            asked = true
         }
 
         private static func swatch(_ color: NSColor) -> NSImage {
