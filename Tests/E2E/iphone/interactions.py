@@ -27,10 +27,11 @@ def press_bar_keys(log, out):
         if time.time() > deadline:
             return
         time.sleep(0.5)
+    started = time.time()
     events = []
 
     def press(name, *lines):
-        script = ['tell application "Simulator" to activate', "delay 0.3",
+        script = ['tell application id "com.apple.dt.Devices" to activate', "delay 0.3",
                   *(f'tell application "System Events" to {line}' for line in lines)]
         done = subprocess.run(["osascript", *(part for line in script for part in ("-e", line))],
                               capture_output=True, text=True, timeout=60)
@@ -43,12 +44,11 @@ def press_bar_keys(log, out):
     for name, code in [("up1", 126), ("up2", 126), ("down1", 125), ("down2", 125), ("down3", 125)]:
         press(name, f"key code {code} using command down")
         time.sleep(2.5)
-    press("rotate right", "key code 124 using command down")
-    time.sleep(3)
+    # The test turns the phone 40 s into its recording, which began as the runner saw its first frame.
+    time.sleep(max(0, started + 44 - time.time()))
     for name, code in [("landscape up1", 126), ("landscape down1", 125)]:
         press(name, f"key code {code} using command down")
         time.sleep(2.5)
-    press("rotate left", "key code 123 using command down")
     harness.save(out / "keys.json", events)
 
 
@@ -129,9 +129,10 @@ def main():
                 simulator.install_and_locate_app(device, app)
                 harness.configure(plan, THRUSH_SERVER=server)
                 result = work / "bar.xcresult"
-                # Simulator's window takes the Mac's keys as the phone's hardware keyboard.
+                # Xcode's device window takes the Mac's keys as the phone's hardware keyboard.
                 subprocess.run(["defaults", "write", "com.apple.iphonesimulator", "ConnectHardwareKeyboard", "-bool", "true"])
-                subprocess.run(["open", "-a", "Simulator", "--args", "-CurrentDeviceUDID", device], check=True)
+                devices = Path(os.environ["DEVELOPER_DIR"]).parent / "Applications/DeviceHub.app"
+                subprocess.run(["open", "-a", devices], check=True)
                 log = out / "ui-bar.log"
                 keys = threading.Thread(target=press_bar_keys, args=(log, out), daemon=True)
                 keys.start()

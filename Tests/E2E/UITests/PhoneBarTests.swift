@@ -19,11 +19,17 @@ import XCTest
         save("launched")
         let start = Date()
         var index = 0
-        while Date().timeIntervalSince(start) < 70 {
+        var turned = false
+        while Date().timeIntervalSince(start) < 60 {
+            if !turned, Date().timeIntervalSince(start) > 40 {
+                XCUIDevice.shared.orientation = .landscapeLeft
+                turned = true
+            }
             save(String(format: "frame-%03d", index))
             index += 1
             Thread.sleep(forTimeInterval: 0.25)
         }
+        XCUIDevice.shared.orientation = .portrait
     }
 
     private func save(_ name: String) {
