@@ -778,8 +778,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// pixel in their place.
     private var releasesSurfaces = false
     private var clearPixel: (any MTLCommandBuffer)?
-    /// Waits out the moment before a hidden view gives up its surfaces.
-    private var surfaceRelease: Task<Void, Never>?
     /// The frames the GPU hasn't finished, counted down on the main actor. The view draws no more while three are.
     private(set) var inFlight = 0
     private var renderer: MetalRenderer?
@@ -875,8 +873,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             // A view that let go of its copy shows the newest output at once, as a new view does, rather than nothing
             // while a synchronized update finishes.
             if viewport.source == nil { show(synchronizedOutput.release(at: .infinity)) }
-            surfaceRelease?.cancel()
-            surfaceRelease = nil
             releasesSurfaces = false
             if let clearPixel {
                 self.clearPixel = nil
@@ -906,17 +902,12 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// A hidden view gives up the surfaces its layer keeps for drawing, the one with its last frame included, and
     /// draws its first frame again in the transaction that shows it. Its host calls this as a person stops seeing the
     /// view, such as when its tab hides, but not as its window is covered, which shows its last frame as it uncovers.
-    /// The surfaces go a second later rather than in the frame that hides the view, which has the most to do, and a
-    /// tab shown again within that second, as ⌘1 ⌘2 ⌘1 does, draws into the surfaces it kept.
+    /// It starts in the frame that hides the view, while Core Animation still presents in it. A pixel presented
+    /// a moment later never shows in the hidden view, so the layer would keep its surfaces.
     func releaseSurfaces() {
         guard !active else { return }
-        surfaceRelease?.cancel()
-        surfaceRelease = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1))
-            guard let self, !Task.isCancelled, !self.active else { return }
-            self.releasesSurfaces = true
-            self.releaseSurfacesOnceDrawn()
-        }
+        releasesSurfaces = true
+        releaseSurfacesOnceDrawn()
     }
 
     /// Once no frame is on its way to replace it, a clear pixel takes the place of the last frame. When the pixel is
