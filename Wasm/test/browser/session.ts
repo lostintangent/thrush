@@ -29,6 +29,8 @@ const shells = new Map<string, { input: string; output: string; ended: boolean }
 const sockets = new Map<string, ServerWebSocket<Data>>();
 /** What the host sends while the checks hold it, in order. */
 let held: (() => void)[] | undefined;
+/** The rows of history each ready says while the checks set it, in place of the host's. */
+let history: number | undefined;
 const home = mkdtempSync(join(tmpdir(), "thrush-session-"));
 
 const options: TerminalHostOptions = {
@@ -81,6 +83,8 @@ export const websocket = {
     open(ws: ServerWebSocket<Data>) {
         sockets.set(ws.data.id, ws);
         const send = (data: string | Uint8Array) => {
+            if (typeof data === "string" && history !== undefined)
+                data = data.replace(/"history":\d+/, `"history":${history}`);
             if (!held) return void ws.send(data);
             const copy = typeof data === "string" ? data : new Uint8Array(data);
             held.push(() => ws.send(copy));
@@ -196,6 +200,19 @@ export async function checkSession(browser: Browser, server: URL): Promise<Findi
         await first.waitForSelector("svg[role=status]", { state: "detached", timeout: 10_000 });
         await sum(first, 6, 8);
         expect("the shell a dropped session resumes", shell() === started, true);
+
+        // A server that keeps 5 rows of history says so as the session resumes, and the session keeps as many.
+        history = 5;
+        await reconnect(first);
+        await status(first, "connected");
+        history = undefined;
+        await first.keyboard.type("seq 1001 1200");
+        await first.keyboard.press("Enter");
+        await first.waitForFunction(() => window.view.text(Infinity).split("\n").includes("1200"), null, {
+            timeout: 10_000,
+        });
+        const lines = await first.evaluate(() => window.view.text(Infinity).split("\n"));
+        expect("the oldest of 200 lines a session keeps with 5 rows of history", lines.includes("1001"), false);
 
         // A second page with the same ID takes the shell over, and a click in the first takes it back.
         const second = await open();

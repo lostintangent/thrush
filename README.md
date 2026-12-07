@@ -130,7 +130,7 @@ const session = new TerminalSession({ url: "/terminal", id: shellID });
 const view = new TerminalView({ element: document.getElementById("terminal")!, session });
 ```
 
-The session works as a native one does. It opens `url`, which may be relative to the page, with the shell's ID and grid added to its query, so your server takes the socket at whatever path you choose. It reconnects and resumes on its own, and holds what a person types until the shell can take it. A React app makes the view with a ref and needs no component.
+The session works as a native one does. It opens `url`, which may be relative to the page, with the shell's ID and grid added to its query, so your server takes the socket at whatever path you choose. It reconnects and resumes on its own, keeps as many rows of history as the server says it keeps, and holds what a person types until the shell can take it. A React app makes the view with a ref and needs no component.
 
 Each option after the session is optional.
 

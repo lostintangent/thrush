@@ -20,7 +20,7 @@ Open a WebSocket at the URL the app gives, with `id=ID&cols=C&rows=R` added to i
 | Server | `{"type":"program","name":"vim"}` | The program in the shell's foreground, named as it ran, or `{"type":"program"}` once the shell is back at its prompt. A script that runs through its `#!` line goes by its own name rather than its interpreter's. The server sends it when that changes, and after each replay, so a client that comes back hears the current one. A fresh shell runs none. A server that can't tell never sends it. |
 | Server | `{"type":"exit","status":0}` | The shell ended on its own. Keep the final screen, mark the session closed, then accept the normal WebSocket close (1000). Send all final binary bytes before exit. `status` is the status the shell exited with, or `signal` is the signal that ended it, such as `{"type":"exit","signal":9}`. A server that can't tell sends neither. |
 
-`history` is how many rows of history the server's terminal keeps for the shell, from 0 to 10,000. A native `TerminalSession` keeps as many, so a replay brings back every row the server kept. The browser's keeps 1,000, and a client keeps its own limit when a server leaves `history` out.
+`history` is how many rows of history the server's terminal keeps for the shell, from 0 to 10,000. A `TerminalSession`, native or in the browser, keeps as many, so a replay brings back every row the server kept. A client keeps its own limit when a server leaves `history` out.
 
 A client passes over a control whose type it doesn't know, so a server can add one without breaking older clients.
 

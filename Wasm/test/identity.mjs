@@ -195,7 +195,7 @@ for (const capture of captures) {
     draw(terminal, false);
     record(thrush.thrush_focus(terminal, 1));
     at = `${capture.path} after a reset`;
-    thrush.thrush_reset(terminal, 0, 0, 0);
+    thrush.thrush_reset(terminal, 0, 0, 0, -1);
     draw(terminal);
     thrush.thrush_dispose(terminal);
     core.thrush_dispose(server);

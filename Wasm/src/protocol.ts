@@ -27,7 +27,13 @@ export class EventQueue {
 }
 
 /** A control from the socket, or nothing for one that isn't JSON. Each end checks the fields it accepts. */
-export function control(text: string): { type?: unknown; resumed?: unknown; cols?: unknown; rows?: unknown } {
+export function control(text: string): {
+    type?: unknown;
+    resumed?: unknown;
+    history?: unknown;
+    cols?: unknown;
+    rows?: unknown;
+} {
     try {
         return JSON.parse(text) ?? {};
     } catch {

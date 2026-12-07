@@ -61,8 +61,11 @@ export interface View {
     /** Writes the program's output to the terminal, and returns the terminal's reply, if any. */
     write(bytes: Uint8Array): Uint8Array<ArrayBuffer> | undefined;
     resize(columns: number, rows: number): void;
-    /** Starts over at a grid for the replay the driver writes next, or for a new shell below the last one's screen. */
-    reset(columns: number, rows: number, newShell: boolean): void;
+    /**
+     * Starts over at a grid for the replay the driver writes next, or for a new shell below the last one's screen,
+     * keeping `historyLimit` rows of history, or as many as before without one.
+     */
+    reset(columns: number, rows: number, newShell: boolean, historyLimit?: number): void;
     /** The theme's appearance, for a program that asked to hear it, if any. */
     report(): Uint8Array<ArrayBuffer> | undefined;
     /** Shows where the session is, as each time it changes, and as it is when the view starts to show it. */
@@ -117,6 +120,8 @@ export class Driver {
     readonly #events = new EventQueue();
     /** Typed input that waits for a shell. */
     #held: Encode[] = [];
+    /** How many rows of history the server keeps, as its ready last said, which the view keeps too. */
+    #historyLimit: number | undefined;
     #socket: WebSocket | undefined;
     #retry: { attachment: number; timer: ReturnType<typeof setTimeout> } | undefined;
 
@@ -209,10 +214,10 @@ export class Driver {
                 break;
             case 7: // reset
             case 8: // startNewShell
-                view?.reset(x, y, action === 8);
+                view?.reset(x, y, action === 8, this.#historyLimit);
                 break;
             case 9: // write, a replay at x columns by y rows unless x is zero
-                if (x) view?.reset(x, y, false);
+                if (x) view?.reset(x, y, false, this.#historyLimit);
                 this.#send(view?.write(bytes!));
                 break;
             case 10: // resizeTerminal
@@ -247,9 +252,11 @@ export class Driver {
         socket.onopen = () => this.#handle(Event.opened, attachment);
         socket.onmessage = ({ data }) => {
             if (typeof data !== "string") return this.#handle(Event.binary, attachment, 0, 0, new Uint8Array(data));
-            const { type, resumed, cols, rows } = control(data);
-            if (type === "ready" && typeof resumed === "boolean") this.#handle(Event.ready, attachment, +resumed);
-            else if (type === "resize" && count(cols) && count(rows))
+            const { type, resumed, history, cols, rows } = control(data);
+            if (type === "ready" && typeof resumed === "boolean") {
+                if (Number.isInteger(history)) this.#historyLimit = Math.min(Math.max(history as number, 0), 10_000);
+                this.#handle(Event.ready, attachment, +resumed);
+            } else if (type === "resize" && count(cols) && count(rows))
                 this.#handle(Event.answer, attachment, cols, rows);
             else if (type === "exit") this.#handle(Event.exit, attachment);
             // A server may add a control, and a client that doesn't know it carries on.

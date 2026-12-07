@@ -412,13 +412,19 @@ func restartCursorBlink(handle: Int, time: Double) -> Int {
 }
 
 /// Starts over with a blank terminal for a replay or a new shell, which keeps the app's theme, its focus and the
-/// view's layout. Zero columns keep the terminal's own grid, as a manual reset does. A new shell's screen starts
-/// below the previous shell's in history, where the reader's place stays. Otherwise the view shows the last screen
-/// until it next draws, and then finds the reader's place in the replay written before it.
+/// view's layout. Zero columns keep the terminal's own grid, as a manual reset does, and a negative `historyLimit`
+/// keeps its own limit. A new shell's screen starts below the previous shell's in history, where the reader's place
+/// stays. Otherwise the view shows the last screen until it next draws, and then finds the reader's place in the
+/// replay written before it.
 @_expose(wasm, "thrush_reset")
-func reset(handle: Int, columns: Int, rows: Int, newShell: Bool) {
+func reset(handle: Int, columns: Int, rows: Int, newShell: Bool, historyLimit: Int) {
     let size = columns == 0 ? terminals[handle]!.size : .init(columns: columns, rows: rows)
-    if newShell { terminals[handle]!.startNewShell(at: size) } else { terminals[handle]!.prepareForReplay(at: size) }
+    let limit = historyLimit < 0 ? nil : historyLimit
+    if newShell {
+        terminals[handle]!.startNewShell(at: size, historyLimit: limit)
+    } else {
+        terminals[handle]!.prepareForReplay(at: size, historyLimit: limit)
+    }
     views[handle]?.replaces = newShell ? .newShell : .replay
 }
 

@@ -400,8 +400,8 @@ export class TerminalView {
                     core.thrush_resize(handle, columns, rows);
                     this.#requestFrame();
                 },
-                reset: (columns, rows, newShell) => {
-                    core.thrush_reset(handle, columns, rows, +newShell);
+                reset: (columns, rows, newShell, historyLimit) => {
+                    core.thrush_reset(handle, columns, rows, +newShell, historyLimit ?? -1);
                     this.#requestFrame();
                     if (newShell) this.#tell();
                 },
@@ -608,7 +608,7 @@ export class TerminalView {
      */
     reset() {
         this.#own();
-        core.thrush_reset(this.#handle, 0, 0, 0);
+        core.thrush_reset(this.#handle, 0, 0, 0, -1);
         this.#requestFrame();
         queueMicrotask(() => {
             if (this.#handle >= 0) this.#tell();
