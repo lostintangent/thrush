@@ -306,6 +306,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             renderer?.discardResources()
             needsGeometry = true
         }
+        #if os(macOS)
+        // A layer made while its window was on no screen keeps a scale of 0, and its frames never show.
+        if let layer, layer.contentsScale != scale { layer.contentsScale = scale }
+        #endif
         if lastViewport != pixelSize {
             lastViewport = pixelSize
             if drawableSize != pixelSize { drawableSize = pixelSize }

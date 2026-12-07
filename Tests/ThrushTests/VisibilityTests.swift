@@ -237,6 +237,27 @@ import ThrushCore
     view.releaseSurfaces()
     try await waitFor("the surfaces to go again") { targets.allSatisfy { $0.texture == nil } }
 }
+
+/// A terminal laid out in a window made with no size, which is on no screen, draws at the screen's scale once the window
+/// has a size and shows, rather than presenting frames its layer scales to nothing.
+@MainActor @Test func aTerminalLaidOutBeforeItsWindowHasAScreenDrawsAtTheScreensScale() async throws {
+    let window = UncoveredWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let view = TerminalMetalView(frame: .zero)
+    window.contentView = view
+    view.layoutSubtreeIfNeeded()
+    window.setFrame(.init(x: 0, y: 0, width: 402, height: 370), display: false)
+    window.orderFront(nil)
+    defer { window.close() }
+    var widths: [Int] = []
+    view.onFrameSubmitted = { [unowned view] _, _, _ in widths.append(view.currentDrawable?.texture.width ?? 0) }
+    var terminal = Terminal(size: .init(columns: 40, rows: 10))
+    _ = terminal.write("Shown\r\n".utf8)
+    view.display(terminal)
+    try await waitFor("a frame") { !widths.isEmpty }
+    #expect(widths.last == Int(402 * window.backingScaleFactor))
+    #expect(view.layer?.contentsScale == window.backingScaleFactor)
+}
 #endif
 
 #if os(iOS)
