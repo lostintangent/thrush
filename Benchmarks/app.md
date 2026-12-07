@@ -37,7 +37,7 @@ The app plays the run in process. It presses, drags and clicks the strip with ev
 
 A motion meets the bar when its worst frame's work is under 8.3 ms and it misses no frame. The reference Mac's display runs at 60 Hz, so 120 Hz itself is confirmed on a ProMotion display before each release. Each motion is a signpost interval in Instruments' Points of Interest, and the app prints each motion's wall-clock start, so a profile or a screen recording finds its frames. The report lands in `.build/benchmarks/app.json`, with the commit, the machine and the load average before and after.
 
-**What it holds to the design.** On the same display link, the run notes where every tab and every terminal's or page's canvas is in each frame. After the motions it prints what each rule of [the design](../docs/app/design.md) measured at its worst, with the design's words beside one that broke:
+**What it holds to the design.** On the same display link, the run notes where every tab and every terminal's or page's canvas is in each frame, once the main thread has laid the frame out and committed it, since SwiftUI lays out a change made between frames only in the next one. After the motions it prints what each rule of [the design](../docs/app/design.md) measured at its worst, with the design's words beside one that broke:
 - A spring brings everything within half a point of its place in more than half its duration and less than twice it, by the design's numbers. A play with a frame more than 50 ms late isn't timed, since that time is the Mac's.
 - A divider's edge overshoots by no more than half a point.
 - The grids start right under the strip, and below it the canvases never overlap and never part by more than a divider's point.

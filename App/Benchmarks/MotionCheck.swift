@@ -240,10 +240,10 @@ import WebKit
         inputs.append(CACurrentMediaTime())
     }
 
-    /// Notes where every tab and canvas is in this display frame, while a moment plays.
-    static func sample() {
+    /// Notes where every tab and canvas is in the display frame that began at `time`, while a moment plays.
+    static func sample(at time: Double = CACurrentMediaTime()) {
         guard let (_, content, strip) = moment else { return }
-        var sample = Sample(time: CACurrentMediaTime())
+        var sample = Sample(time: time)
         sample.bounds = content.bounds.divided(atDistance: StripMotion.height, from: .minYEdge).remainder
         for row in strip.rows {
             sample.tabs[row.id] = Span(x: row.x.value - strip.scroll.value, width: row.fadeWidth ?? row.width.value)

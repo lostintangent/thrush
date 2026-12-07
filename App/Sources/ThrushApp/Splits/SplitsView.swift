@@ -3,8 +3,8 @@ import SwiftUI
 import Thrush
 import WebKit
 
-/// A tab's splits in one flat stack keyed by split, each placed at the frame its tree gives it, so any change to the
-/// tree animates by moving splits and none of them leaves the hierarchy as it moves.
+/// A tab's splits in one flat stack keyed by split, each placed where its motion has it, so any change to the tree
+/// moves splits and none of them leaves the hierarchy as it moves.
 package struct SplitsView: View {
     let window: Window
     let tab: Tab
@@ -44,6 +44,7 @@ package struct SplitsView: View {
     /// the split as it lands. With Reduce Motion each new place has a new number, so the slab cross-fades rather than
     /// gliding.
     @State private var slab: (id: Int, split: UUID, frame: CGRect, isLanding: Bool)?
+    @State private var motion = SplitsMotion()
 
     private static let space = "splits"
 
@@ -62,25 +63,32 @@ package struct SplitsView: View {
             let bounds = CGRect(origin: .zero, size: proxy.size)
             let frames = tab.tree.frames(in: bounds, spacing: Self.spacing)
             let many = tab.splits.count > 1
+            let _ = motion.follow(tab, in: bounds, animated: isActive && !tab.isResizing)
             ZStack(alignment: .topLeading) {
-                ForEach(tab.orderedSplits) { split in
-                    let isZoomed = tab.isZoomed && split.id == tab.focus
-                    let frame = isZoomed ? bounds : frames.splits[split.id] ?? .zero
-                    SplitView(window: window, tab: tab, split: split, isActive: isActive, controller: controller)
-                        .frame(width: frame.width, height: frame.height)
-                        .padding(.leading, frame.minX)
-                        .padding(.top, frame.minY)
+                ForEach(motion.slots) { slot in
+                    let canvas = slot.canvas.value
+                    let grid = slot.grid ?? canvas
+                    // A terminal's canvas reaches up under the strip and insets its grid by as much as the view that
+                    // clips it lies under the strip, so the clip reaches the tab's top unless it hides a new grid's.
+                    let top = grid.minY < canvas.minY ? canvas.minY : bounds.minY
+                    let isZoomed = tab.isZoomed && slot.id == tab.focus && !slot.isClosing
+                    SplitView(window: window, tab: tab, split: slot.split, isActive: isActive, controller: controller)
+                        .frame(width: grid.width, height: grid.height)
+                        // A new split's grid holds its final size while its divider uncovers it from the trailing or
+                        // bottom edge.
+                        .frame(width: canvas.width, height: canvas.height, alignment: .bottomTrailing)
+                        .padding(.top, canvas.minY - top)
+                        .clipped()
+                        .opacity(slot.ink.value)
+                        .padding(.leading, canvas.minX)
+                        .padding(.top, top)
                         // A zoomed split's neighbors keep drawing under it, so they're current when it unzooms.
-                        .allowsHitTesting(!tab.isZoomed || isZoomed)
-                        .zIndex(isZoomed ? 2 : 0)
-                        .transition(.asymmetric(
-                            insertion: Self.reveal(tab.tree.axis(of: split.id), in: frame.size),
-                            removal: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-                                ? .identity : .opacity.animation(.easeOut(duration: 0.1))))
+                        .allowsHitTesting(!slot.isClosing && (!tab.isZoomed || isZoomed))
+                        .zIndex(motion.covering == slot.id ? 2 : slot.isClosing ? -1 : 0)
                 }
-                ForEach(frames.dividers.sorted { $0.value.minX + $0.value.minY < $1.value.minX + $1.value.minY },
-                        id: \.key) { divider, frame in
-                    let frame = Self.belowStrip(frame)
+                ForEach(motion.dividers.sorted { $0.value.target.minX + $0.value.target.minY
+                    < $1.value.target.minX + $1.value.target.minY }, id: \.key) { divider, rect in
+                    let frame = Self.belowStrip(rect.value)
                     DividerHandle(divider: divider, length: divider.axis == .horizontal ? frame.height : frame.width,
                                   isSnapped: resize?.snapped.contains(divider) == true)
                         .onTapGesture(count: 2) { even([divider]) }
@@ -88,7 +96,6 @@ package struct SplitsView: View {
                         .position(x: frame.midX, y: frame.midY)
                         .zIndex(1)
                         .allowsHitTesting(!tab.isZoomed)
-                        .transition(Self.afterReveal)
                 }
                 ForEach(frames.corners.sorted { $0.value.x + $0.value.y < $1.value.x + $1.value.y }, id: \.key.id) {
                     corner, point in
@@ -98,15 +105,14 @@ package struct SplitsView: View {
                         .position(point)
                         .zIndex(1.2)
                         .allowsHitTesting(!tab.isZoomed)
-                        .transition(Self.afterReveal)
                 }
                 if many {
-                    ForEach(tab.orderedSplits) { split in
-                        let frame = Self.belowStrip(frames.splits[split.id] ?? .zero)
-                        let isHeld = drag?.split == split.id && drag?.isReturning == false
-                        SplitHandle(tab: tab, split: split, isHeld: isHeld)
+                    ForEach(motion.slots.filter { !$0.isClosing }) { slot in
+                        let frame = Self.belowStrip(slot.canvas.value)
+                        let isHeld = drag?.split == slot.id && drag?.isReturning == false
+                        SplitHandle(tab: tab, split: slot.split, isHeld: isHeld)
                             .allowsHitTesting(!tab.isZoomed)
-                            .gesture(moving(split.id, in: bounds))
+                            .gesture(moving(slot.id, in: bounds))
                             .position(x: frame.midX, y: frame.minY + SplitHandle.height / 2)
                             // A zoomed split has nowhere to move, and one in hand is the chip.
                             .opacity(tab.isZoomed || isHeld ? 0 : 1)
@@ -141,8 +147,12 @@ package struct SplitsView: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .coordinateSpace(.named(Self.space))
+            .onAppear { motion.attach(to: controller.window?.contentView) }
+            .onDisappear { motion.attach(to: nil) }
             .onChange(of: isResizing) { _, isResizing in
-                if !isResizing { resize = nil }
+                guard !isResizing else { return }
+                resize = nil
+                tab.isResizing = false
             }
             .onChange(of: isMoving) { _, isMoving in
                 guard !isMoving else { return }
@@ -169,6 +179,7 @@ package struct SplitsView: View {
             .updating($isResizing) { _, isResizing, _ in isResizing = true }
             .onChanged { drag in
                 var held = resize ?? Resize(dividers: dividers, start: tab.tree)
+                tab.isResizing = true
                 let snap = NSEvent.modifierFlags.contains(.command) ? 0 : Self.snap
                 tab.resize(held.dividers, from: held.start, by: drag.translation, in: bounds, spacing: Self.spacing,
                            minimum: Self.minimum, covered: StripMotion.height, snap: snap)
@@ -186,13 +197,11 @@ package struct SplitsView: View {
     }
 
     private func even(_ dividers: [SplitTree.Divider]) {
-        withAnimation(Motion.animation(Motion.settle)) {
-            for divider in dividers { tab.even(divider) }
-        }
+        for divider in dividers { tab.even(divider) }
         Workspace.shared.save()
     }
 
-    /// A new divider or handle shows once the split it belongs to has slid out to it.
+    /// A new handle shows once the split it belongs to has slid out to it.
     private static let afterReveal = AnyTransition.asymmetric(
         insertion: .opacity.animation(.linear(duration: 0.05).delay(0.25)),
         removal: .opacity.animation(.easeOut(duration: 0.1)))
@@ -302,20 +311,16 @@ package struct SplitsView: View {
         }
         switch drop {
         case .edge(let target, let edge):
-            withAnimation(Motion.animation(Motion.settle)) { tab.move(id, onto: target, at: edge) }
+            tab.move(id, onto: target, at: edge)
             Workspace.shared.save()
         case .tab(let index):
-            withAnimation(Motion.animation(Motion.settle)) {
-                Workspace.shared.moveToNewTab(id, from: tab, in: window, at: index)
-            }
+            Workspace.shared.moveToNewTab(id, from: tab, in: window, at: index)
         case .window:
             // The new window is the split's size with a strip of its own, and opens with its tab under the pointer.
             let size = CGSize(width: max(frame.width, 420), height: max(frame.height + StripMotion.height, 200))
             let pointer = NSEvent.mouseLocation
             let origin = CGPoint(x: pointer.x - StripMotion.tabsX - 24, y: pointer.y + StripMotion.height / 2 - size.height)
-            withAnimation(Motion.animation(Motion.settle)) {
-                Workspace.shared.moveToNewWindow(id, from: tab, frame: CGRect(origin: origin, size: size))
-            }
+            Workspace.shared.moveToNewWindow(id, from: tab, frame: CGRect(origin: origin, size: size))
         }
     }
 
@@ -353,34 +358,6 @@ package struct SplitsView: View {
         guard frame.minY < StripMotion.height else { return frame }
         return CGRect(x: frame.minX, y: StripMotion.height, width: frame.width,
                       height: max(0, frame.maxY - StripMotion.height))
-    }
-
-    /// A new split, which its divider uncovers from the trailing or bottom edge at its final size. With Reduce Motion
-    /// it's there at once, since a canvas fading in would show the bare material behind it.
-    private static func reveal(_ axis: SplitTree.Axis?, in size: CGSize) -> AnyTransition {
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return .identity }
-        guard let axis else { return .opacity.animation(.easeInOut(duration: 0.15)) }
-        return .modifier(active: Reveal(fraction: 0, axis: axis, size: size),
-                         identity: Reveal(fraction: 1, axis: axis, size: size))
-    }
-}
-
-/// Shows the trailing or bottom `fraction` of a split.
-private struct Reveal: ViewModifier, Animatable {
-    var fraction: Double
-    let axis: SplitTree.Axis
-    let size: CGSize
-
-    nonisolated var animatableData: Double {
-        get { fraction }
-        set { fraction = newValue }
-    }
-
-    func body(content: Content) -> some View {
-        content.mask(alignment: .bottomTrailing) {
-            Rectangle().frame(width: axis == .horizontal ? size.width * fraction : nil,
-                              height: axis == .vertical ? size.height * fraction : nil)
-        }
     }
 }
 

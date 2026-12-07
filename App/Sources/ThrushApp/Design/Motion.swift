@@ -62,6 +62,49 @@ package struct SpringValue {
     }
 }
 
+/// A rectangle whose four edges each ride a spring, so each side of a canvas moves with the divider beside it.
+struct SpringRect {
+    private var minX, minY, maxX, maxY: SpringValue
+
+    init(_ rect: CGRect) {
+        minX = SpringValue(rect.minX)
+        minY = SpringValue(rect.minY)
+        maxX = SpringValue(rect.maxX)
+        maxY = SpringValue(rect.maxY)
+    }
+
+    var value: CGRect {
+        CGRect(x: minX.value, y: minY.value, width: max(0, maxX.value - minX.value),
+               height: max(0, maxY.value - minY.value))
+    }
+    var target: CGRect {
+        CGRect(x: minX.target, y: minY.target, width: maxX.target - minX.target, height: maxY.target - minY.target)
+    }
+    var isMoving: Bool { minX.isMoving || minY.isMoving || maxX.isMoving || maxY.isMoving }
+
+    /// Sends each edge to `rect`'s on `spring`, or puts it there for nil.
+    mutating func move(to rect: CGRect, on spring: Spring?) {
+        guard let spring else {
+            minX.jump(to: rect.minX)
+            minY.jump(to: rect.minY)
+            maxX.jump(to: rect.maxX)
+            maxY.jump(to: rect.maxY)
+            return
+        }
+        minX.move(to: rect.minX, on: spring)
+        minY.move(to: rect.minY, on: spring)
+        maxX.move(to: rect.maxX, on: spring)
+        maxY.move(to: rect.maxY, on: spring)
+    }
+
+    mutating func step(_ seconds: Double) {
+        minX.step(seconds)
+        minY.step(seconds)
+        maxX.step(seconds)
+        maxY.step(seconds)
+    }
+}
+
 /// Calls back on every frame of the display a view is on, at that display's rate, and only while asked to.
 @MainActor final class FrameClock: NSObject {
     private var link: CADisplayLink?
@@ -83,6 +126,9 @@ package struct SpringValue {
         link.add(to: .main, forMode: .common)
         self.link = link
     }
+
+    /// Whether the clock has a display to follow, without which nothing it drives would move.
+    var isAttached: Bool { link != nil }
 
     func start() {
         guard let link, link.isPaused else { return }

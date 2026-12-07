@@ -124,11 +124,11 @@ struct StripControl: NSViewRepresentable {
             menu.addItem(.separator())
             menu.addItem(Item("Split Right") {
                 model.selection = tab.id
-                withAnimation(Motion.animation(Motion.settle)) { workspace.split(model, on: .horizontal) }
+                workspace.split(model, on: .horizontal)
             })
             menu.addItem(Item("Split Down") {
                 model.selection = tab.id
-                withAnimation(Motion.animation(Motion.settle)) { workspace.split(model, on: .vertical) }
+                workspace.split(model, on: .vertical)
             })
             menu.addItem(.separator())
             menu.addItem(Item(tab.isPinned ? "Unpin Tab" : "Pin Tab") { workspace.pin(tab, in: model) })

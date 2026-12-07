@@ -1,6 +1,5 @@
 import AppKit
 import QuartzCore
-import func SwiftUI.withAnimation
 import Thrush
 import ThrushApp
 import os
@@ -249,7 +248,7 @@ import os
                 for _ in 0..<3 {
                     await self.play("Reopen") {
                         let count = window.tabs.count
-                        self.settle { self.workspace.reopen(in: window) }
+                        self.workspace.reopen(in: window)
                         return window.tabs.count == count + 1
                     }
                 }
@@ -273,7 +272,7 @@ import os
                 }
                 await self.play("Even") {
                     let tree = window.selectedTab.tree
-                    if let divider = self.dividers.first { self.settle { window.selectedTab.even(divider) } }
+                    if let divider = self.dividers.first { window.selectedTab.even(divider) }
                     return window.selectedTab.tree != tree
                 }
                 await self.play("Split") { self.split(.vertical) }
@@ -285,14 +284,14 @@ import os
                 for _ in 0..<2 {
                     await self.play("Zoom") {
                         let zoomed = window.selectedTab.isZoomed
-                        self.settle { window.selectedTab.isZoomed.toggle() }
+                        window.selectedTab.isZoomed.toggle()
                         return window.selectedTab.isZoomed != zoomed
                     }
                 }
                 for _ in 0..<2 {
                     await self.play("Close split") {
                         let count = window.selectedTab.splits.count
-                        self.settle { self.workspace.close(in: window) }
+                        self.workspace.close(in: window)
                         return window.selectedTab.splits.count == count - 1
                     }
                 }
@@ -357,13 +356,8 @@ import os
 
         private func split(_ axis: SplitTree.Axis) -> Bool {
             let count = window.selectedTab.splits.count
-            settle { workspace.split(window, on: axis) }
+            workspace.split(window, on: axis)
             return window.selectedTab.splits.count == count + 1
-        }
-
-        /// Animates a change to the splits on the springs the menus use.
-        private func settle(_ change: () -> Void) {
-            withAnimation(Motion.animation(Motion.settle), change)
         }
 
         // MARK: A build's output
@@ -618,6 +612,8 @@ import os
             let tab = window.selectedTab
             guard let bounds = nsWindow.contentView?.bounds else { return }
             let start = tab.tree
+            tab.isResizing = true
+            defer { tab.isResizing = false }
             await follow(over: duration) { progress in
                 tab.resize(dividers, from: start,
                            by: CGSize(width: translation.width * progress, height: translation.height * progress),
@@ -658,6 +654,8 @@ import os
         /// Each time the main thread woke, until it slept again, with the processor time it used meanwhile.
         private var work: [(start: Double, end: Double, used: Double)] = []
         private var awake: (time: Double, used: Double)?
+        /// When the frame the run loop is drawing began, until it's noted.
+        private var drawing: Double?
 
         /// One display frame: how many the display showed twice before the next, the main thread's processor and
         /// awake time, and the processor time of the app's other threads, all in seconds.
@@ -677,6 +675,18 @@ import os
                 MainActor.assumeIsolated { self?.observe(activity) }
             }
             CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+            // A frame is noted once the run loop has drawn it, after AppKit and SwiftUI have laid out and committed
+            // what its tick changed, since SwiftUI lays out a change made between frames only in the next one.
+            let drawn = CFRunLoopObserverCreateWithHandler(
+                nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max
+            ) { [weak self] _, _ in
+                MainActor.assumeIsolated {
+                    guard let time = self?.drawing else { return }
+                    self?.drawing = nil
+                    MotionCheck.sample(at: time)
+                }
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), drawn, .commonModes)
             awake = (CACurrentMediaTime(), Self.used())
             let link = window.contentView!.displayLink(target: self, selector: #selector(tick(_:)))
             link.add(to: .main, forMode: .common)
@@ -721,7 +731,8 @@ import os
         @objc private func tick(_ link: CADisplayLink) {
             ticks.append((link.timestamp, Self.processUsed()))
             interval = link.duration
-            MotionCheck.sample()
+            if let time = drawing { MotionCheck.sample(at: time) }
+            drawing = CACurrentMediaTime()
             let waiting = waiters
             waiters = []
             for waiter in waiting { waiter.resume() }

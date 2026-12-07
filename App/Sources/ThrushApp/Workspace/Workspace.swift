@@ -108,6 +108,8 @@ import WebKit
     var inherited: Tint?
     /// Whether the focused split fills the tab, covering the others.
     package var isZoomed = false
+    /// Whether a person is dragging the tab's dividers, which the splits follow at once rather than settling.
+    @ObservationIgnored package var isResizing = false
 
     init(id: UUID = UUID(), tree: SplitTree, splits: [Split], focus: UUID) {
         self.id = id

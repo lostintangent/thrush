@@ -42,19 +42,13 @@ struct WorkspaceCommands: Commands {
                     NSApp.keyWindow?.performClose(nil)
                     return
                 }
-                if window.selectedTab.splits.count > 1 {
-                    withAnimation(Motion.animation(Motion.settle)) { workspace.close(in: window) }
-                } else {
-                    workspace.close(in: window)
-                }
+                workspace.close(in: window)
             }
             .keyboardShortcut("w")
             Button("Close Window") { NSApp.mainWindow?.performClose(nil) }
                 .keyboardShortcut("w", modifiers: [.command, .shift])
                 .disabled(window == nil)
-            Button("Reopen Closed Tab") {
-                withAnimation(Motion.animation(Motion.settle)) { workspace.reopen(in: window) }
-            }
+            Button("Reopen Closed Tab") { workspace.reopen(in: window) }
             .keyboardShortcut("t", modifiers: [.command, .shift])
             .disabled(!workspace.canReopen)
             Divider()
@@ -144,13 +138,13 @@ struct WorkspaceCommands: Commands {
 
     private func split(_ axis: SplitTree.Axis) {
         guard let window else { return }
-        withAnimation(Motion.animation(Motion.settle)) { workspace.split(window, on: axis) }
+        workspace.split(window, on: axis)
     }
 
     /// Fills the tab with its focused split, whose dividers travel to the tab's edges over the others.
     private func zoom() {
         guard let tab = window?.selectedTab, tab.splits.count > 1 else { return }
-        withAnimation(Motion.animation(Motion.settle)) { tab.isZoomed.toggle() }
+        tab.isZoomed.toggle()
     }
 
     /// ⌘1 through ⌘8 show those tabs, and ⌘9 shows the last, as in Safari.
