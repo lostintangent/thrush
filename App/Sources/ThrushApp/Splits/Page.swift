@@ -315,6 +315,62 @@ extension Page: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     package func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         webView.reload()
     }
+
+    package func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                         initiatedByFrame frame: WKFrameInfo) async {
+        _ = await ask(message, from: frame, buttons: ["OK"])
+    }
+
+    package func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                         initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        await ask(message, from: frame, buttons: ["OK", "Cancel"]) == .alertFirstButtonReturn
+    }
+
+    package func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                         defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
+        let field = NSTextField(string: defaultText ?? "")
+        field.frame.size.width = 260
+        let answer = await ask(prompt, from: frame, buttons: ["OK", "Cancel"], field: field)
+        return answer == .alertFirstButtonReturn ? field.stringValue : nil
+    }
+
+    /// Lets a page take the files the person chooses, in the system's open panel as a sheet on its window.
+    package func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                         initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
+        guard let window = showingWindow else { return nil }
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = parameters.allowsDirectories
+        return await panel.beginSheetModal(for: window) == .OK ? panel.urls : nil
+    }
+
+    /// Asks before a site uses the person's location, in WebKit's own prompt, as it does for the camera and microphone.
+    package func webView(_ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin,
+                         initiatedBy frame: WKFrameInfo) async -> WKPermissionDecision {
+        .prompt
+    }
+
+    /// Shows a page's alert, confirmation or question in the system's alert as a sheet on its window, headed by the site
+    /// that asks, as browsers do. Returns nil at once for a page that isn't showing, so a tab behind another never takes
+    /// the window, and the page hears OK for an alert and Cancel otherwise.
+    private func ask(_ message: String, from frame: WKFrameInfo, buttons: [String],
+                     field: NSTextField? = nil) async -> NSApplication.ModalResponse? {
+        guard let window = showingWindow else { return nil }
+        let alert = NSAlert()
+        let host = frame.securityOrigin.host
+        alert.messageText = host.isEmpty ? "This page says" : "“\(host)” says"
+        alert.informativeText = message
+        for title in buttons { alert.addButton(withTitle: title) }
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        return await alert.beginSheetModal(for: window)
+    }
+
+    /// The window the page shows in, when it's in a sheet or its tab is the one its window shows.
+    private var showingWindow: NSWindow? {
+        guard let window = view.window, window is Sheet || Workspace.shared.shows(self) else { return nil }
+        return window
+    }
 }
 
 extension Page {

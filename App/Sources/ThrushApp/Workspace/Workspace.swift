@@ -717,6 +717,11 @@ import Thrush
         }
     }
 
+    /// Whether a page is in the tab its window shows.
+    func shows(_ page: Page) -> Bool {
+        windows.contains { $0.selectedTab.splits.values.contains { $0.page === page } }
+    }
+
     /// Closes the split a page is in, as its own script closing its window does.
     func close(_ page: Page) {
         for window in windows {

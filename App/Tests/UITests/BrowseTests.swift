@@ -2,8 +2,9 @@ import AppKit
 import XCTest
 
 /// Takes a web tab through what browsing asks of it: a link that opens a window opens a tab beside its page, a sign-in
-/// window opens over its page, answers its opener and closes itself, a download lands quarantined in Downloads, a site
-/// asks before it uses the person's location, a video can fill the screen, and protected media can play.
+/// window opens over its page, answers its opener and closes itself, a download lands quarantined in Downloads, a page's
+/// alerts, confirmations and questions show as sheets and answer it, a page takes a file the person chooses, a site asks
+/// before it uses the person's location, a video can fill the screen, and protected media can play.
 @MainActor final class BrowseTests: XCTestCase {
     private var app: XCUIApplication!
 
@@ -20,6 +21,13 @@ import XCTest
             <button onclick="document.documentElement.requestFullscreen()">Fill the screen</button>
             <p id="screen">Windowed</p>
             <p id="drm">FairPlay unknown</p>
+            <button onclick="alert('Hello from the page'); show('dialog', 'Alerted')">Alert</button>
+            <button onclick="show('dialog', 'Confirmed ' + confirm('Keep going?'))">Confirm</button>
+            <button onclick="show('dialog', 'Named ' + prompt('Your name?', 'Thrush'))">Name</button>
+            <p id="dialog">Not asked</p>
+            <input type="file" id="file" hidden onchange="show('upload', 'Uploaded ' + this.files[0].name)">
+            <button onclick="document.getElementById('file').click()">Upload</button>
+            <p id="upload">Nothing uploaded</p>
             <script>
             const show = (id, text) => document.getElementById(id).textContent = text
             addEventListener('message', event => show('status', event.data))
@@ -111,6 +119,42 @@ import XCTest
         // Protected media can play: WebKit offers FairPlay to the page.
         XCTAssertTrue(app.webViews.staticTexts["FairPlay ready"].firstMatch.waitForExistence(timeout: 20),
                       "A page should be offered FairPlay. \(app.webViews.staticTexts.allElementsBoundByIndex.map(\.label))")
+
+        // A page's alert, confirmation and question show as sheets headed by its site, and answer the page.
+        app.webViews.buttons["Alert"].firstMatch.click()
+        let dialog = window.sheets.firstMatch
+        XCTAssertTrue(dialog.staticTexts["“127.0.0.1” says"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(dialog.staticTexts["Hello from the page"].exists, app.debugDescription)
+        save("alert")
+        dialog.buttons["OK"].click()
+        XCTAssertTrue(app.webViews.staticTexts["Alerted"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        app.webViews.buttons["Confirm"].firstMatch.click()
+        XCTAssertTrue(dialog.buttons["Cancel"].waitForExistence(timeout: 10), app.debugDescription)
+        dialog.buttons["OK"].click()
+        XCTAssertTrue(app.webViews.staticTexts["Confirmed true"].firstMatch.waitForExistence(timeout: 10),
+                      app.debugDescription)
+        app.webViews.buttons["Name"].firstMatch.click()
+        // The page's process waits on the answer, so the keys go to the field, since a key sent to the whole app has
+        // XCTest read the page too.
+        let answer = dialog.textFields.firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(answer.value as? String, "Thrush", "A question should offer its default answer.")
+        answer.typeKey("a", modifierFlags: .command)
+        answer.typeText("Bird\n")
+        XCTAssertTrue(app.webViews.staticTexts["Named Bird"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+
+        // A page takes the file the person chooses in the open panel, here the notes it downloaded.
+        app.webViews.buttons["Upload"].firstMatch.click()
+        let panel = window.sheets.firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 10), "A page should open the open panel. \(app.debugDescription)")
+        app.typeKey("g", modifierFlags: [.command, .shift])
+        app.typeText("/Users/\(NSUserName())/Downloads/notes.txt\n")
+        let choose = panel.buttons["Open"].firstMatch
+        XCTAssertTrue(wait { choose.exists && choose.isEnabled }, app.debugDescription)
+        save("upload")
+        choose.click()
+        XCTAssertTrue(app.webViews.staticTexts["Uploaded notes.txt"].firstMatch.waitForExistence(timeout: 10),
+                      "A page should take the file the person chose. \(app.debugDescription)")
 
         // A site asks before it uses the person's location.
         app.webViews.buttons["Locate"].firstMatch.click()
