@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import Carbon.HIToolbox
 import ThrushCore
 
 /// AppKit owns key interpretation and candidate windows. Only committed text leaves this responder.
@@ -127,7 +128,23 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
         metalView.inputFocusDidChange()
+        Self.learnKeyboardLanguages()
         return true
+    }
+
+    private static var learnedKeyboardLanguages = false
+
+    /// macOS works out the keyboard's languages the first time a text view in an app takes a key, which holds the
+    /// main thread for about 8 ms after the key reaches the view. The first terminal to take the keyboard asks for
+    /// them half a second later, once its window has drawn, so that wait comes before a person's first keystroke
+    /// rather than with it. macOS answers only on the main thread, and the default mode keeps it out of a drag.
+    private static func learnKeyboardLanguages() {
+        guard !learnedKeyboardLanguages else { return }
+        learnedKeyboardLanguages = true
+        RunLoop.main.add(Timer(timeInterval: 0.5, repeats: false) { _ in
+            guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else { return }
+            _ = TISGetInputSourceProperty(source, kTISPropertyInputSourceLanguages)
+        }, forMode: .default)
     }
 
     override func resignFirstResponder() -> Bool {

@@ -6,9 +6,9 @@ and to the display showing that frame.
 The gate is the view's own work, at the 95th percentile of every key and of the keys that start a line after a pause.
 The view hands each key to its client within one display refresh, and submits each echo's frame within one refresh
 of the echo arriving from the program. Readline and Vim echo a key as soon as they read it, so in them every key's
-frame also comes within one refresh of the key, through thrush-server and the program. The few keys after a pause
-make that whole trip's p95 their worst, which a busy Mac's scheduling decides, so it's reported. Codex takes its own
-time to draw a key, which the arrival column shows. macOS shows a window's frame at the second refresh after it's
+frame, and every frame after a pause, also comes within one refresh of the key, through thrush-server and the
+program. The shell's first key is the app's first, which macOS's text input makes slow unless the view has prepaid
+it. Codex takes its own time to draw a key, which the arrival column shows. macOS shows a window's frame at the second refresh after it's
 submitted, so the display's time is reported against three refreshes. macOS gives no display time for a frame that
 follows a second or more with none, so those keys are counted as untimed."""
 import argparse
@@ -95,13 +95,13 @@ def judge(result):
             if late > refresh:
                 problems.append(f"{name}'s p95 frame for {which} came {late:.1f} ms after its echo arrived, "
                                 f"over a refresh of {refresh:.1f} ms.")
-        if name in ECHO_AT_ONCE:
-            if percentile(submitted, 0.95) > refresh:
-                problems.append(f"{name}'s p95 frame came {percentile(submitted, 0.95):.1f} ms after the key, "
+            late = percentile([echo["submitted"] for echo in keys], 0.95)
+            if name in ECHO_AT_ONCE and late > refresh:
+                problems.append(f"{name}'s p95 frame for {which} came {late:.1f} ms after the key, "
                                 f"over a refresh of {refresh:.1f} ms.")
-            if not percentile(shown, 0.95) <= 3 * refresh:
-                notes.append(f"{name}'s p95 echo showed {percentile(shown, 0.95):.1f} ms after the key, "
-                             f"over three refreshes.")
+        if name in ECHO_AT_ONCE and not percentile(shown, 0.95) <= 3 * refresh:
+            notes.append(f"{name}'s p95 echo showed {percentile(shown, 0.95):.1f} ms after the key, "
+                         f"over three refreshes.")
     for note in notes:
         print(note)
     return problems
