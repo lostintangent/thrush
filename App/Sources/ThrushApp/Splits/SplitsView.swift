@@ -158,16 +158,25 @@ package struct SplitsView: View {
                 }
                 if let drag, let split = tab.splits[drag.split] {
                     // The handle grows into the chip, and the chip shrinks back into it.
-                    SplitChip(split: split, tint: tab.tint)
-                        .scaleEffect(drag.isReturning && !reducesMotion ? 0.25 : 1)
-                        .opacity(drag.isReturning ? 0 : 1)
-                        .position(drag.location)
-                        .zIndex(4)
-                        .allowsHitTesting(false)
-                        .transition(.asymmetric(
-                            insertion: reducesMotion ? .opacity.animation(.easeInOut(duration: 0.15))
-                                : .opacity.combined(with: .scale(scale: 0.25)),
-                            removal: .opacity))
+                    Chip(tint: tab.tint) {
+                        HStack(spacing: 6) {
+                            SplitIcon(split: split, tint: tab.tint)
+                            Text(split.title)
+                                .font(.system(size: 13, weight: .medium))
+                                .lineLimit(1)
+                                .fadesOut()
+                        }
+                        .padding(.horizontal, 9)
+                    }
+                    .scaleEffect(drag.isReturning && !reducesMotion ? 0.25 : 1)
+                    .opacity(drag.isReturning ? 0 : 1)
+                    .position(drag.location)
+                    .zIndex(4)
+                    .allowsHitTesting(false)
+                    .transition(.asymmetric(
+                        insertion: reducesMotion ? .opacity.animation(.easeInOut(duration: 0.15))
+                            : .opacity.combined(with: .scale(scale: 0.25)),
+                        removal: .opacity))
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
@@ -470,32 +479,6 @@ private struct Slab: View {
         .background(shape.fill((tint?.color(scheme) ?? .clear).opacity(scheme == .dark ? 0.16 : 0.10)))
         .surface(shape)
         .shadow(color: .black.opacity(0.2), radius: 16, y: 6)
-    }
-}
-
-/// What a split moving by its handle shows under the pointer: the tab it would be in the strip, lifted onto its own
-/// glass as a dragged tab is.
-private struct SplitChip: View {
-    let split: Split
-    let tint: Tint?
-
-    var body: some View {
-        HStack(spacing: 6) {
-            SplitIcon(split: split, tint: tint)
-            Text(split.title)
-                .font(.system(size: 13, weight: .medium))
-                .lineLimit(1)
-                .fadesOut()
-        }
-        .padding(.horizontal, 9)
-        .frame(width: StripMotion.tabWidth, height: StripMotion.tabHeight, alignment: .leading)
-        .background {
-            ZStack {
-                Color.clear.surface(Capsule())
-                TabFill(to: tint)
-            }
-        }
-        .shadow(color: .black.opacity(0.28), radius: 10, y: 5)
     }
 }
 

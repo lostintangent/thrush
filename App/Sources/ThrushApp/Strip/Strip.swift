@@ -160,29 +160,43 @@ private struct PinnedHairline: View {
     }
 }
 
-/// A dragged tab, lifted onto its own glass over the strip so the tabs it passes don't show through it.
+/// A dragged tab, lifted over the strip.
 private struct LiftedTab: View {
     let motion: StripMotion
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         if let id = motion.lifted, let row = motion.rows.first(where: { $0.id == id }) {
             let lift = motion.lift.value
             let x = motion.held == id ? motion.heldX : row.x.value
-            TabLabel(tab: row.tab, isPinned: row.isPinned, isSelected: true, showsClose: false)
-                .frame(width: row.width.value, height: StripMotion.tabHeight,
-                       alignment: row.isPinned ? .center : .leading)
-                .background {
-                    ZStack {
-                        Color.clear.surface(Capsule()).opacity(lift)
-                        TabFill(to: row.tab.tint)
-                    }
-                }
-                .shadow(color: .black.opacity(0.28 * lift), radius: 10, y: 5)
-                .scaleEffect(Motion.reducesMotion ? 1 : 1 + 0.04 * lift)
-                .offset(x: StripMotion.tabsX + x - motion.scroll.value, y: StripMotion.tabsY)
-                .allowsHitTesting(false)
+            Chip(tint: row.tab.tint, width: row.width.value, alignment: row.isPinned ? .center : .leading, lift: lift) {
+                TabLabel(tab: row.tab, isPinned: row.isPinned, isSelected: true, showsClose: false)
+            }
+            .scaleEffect(Motion.reducesMotion ? 1 : 1 + 0.04 * lift)
+            .offset(x: StripMotion.tabsX + x - motion.scroll.value, y: StripMotion.tabsY)
+            .allowsHitTesting(false)
         }
+    }
+}
+
+/// A tab or split in hand, lifted onto its own glass as it leaves its place, so what it passes doesn't show through.
+struct Chip<Label: View>: View {
+    let tint: Tint?
+    var width = StripMotion.tabWidth
+    var alignment = Alignment.leading
+    /// How far it has lifted, from 0 in its place to 1 in hand.
+    var lift = 1.0
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        label
+            .frame(width: width, height: StripMotion.tabHeight, alignment: alignment)
+            .background {
+                ZStack {
+                    Color.clear.surface(Capsule()).opacity(lift)
+                    TabFill(to: tint)
+                }
+            }
+            .shadow(color: .black.opacity(0.28 * lift), radius: 10, y: 5)
     }
 }
 
