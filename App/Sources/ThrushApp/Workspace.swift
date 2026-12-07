@@ -150,10 +150,11 @@ import WebKit
         isZoomed = false
     }
 
-    func resize(_ divider: SplitTree.Divider, from start: SplitTree, by distance: CGFloat, in bounds: CGRect,
-                spacing: CGFloat, minimum: CGFloat, snap: CGFloat) {
+    /// Moves dividers from where a drag found them, each by the drag along its own axis.
+    func resize(_ dividers: [SplitTree.Divider], from start: SplitTree, by translation: CGSize, in bounds: CGRect,
+                spacing: CGFloat, minimum: (SplitTree.Axis) -> CGFloat, snap: CGFloat) {
         var tree = start
-        tree.move(divider, by: distance, in: bounds, spacing: spacing, minimum: minimum, snap: snap)
+        tree.move(dividers, by: translation, in: bounds, spacing: spacing, minimum: minimum, snap: snap)
         if tree != self.tree { self.tree = tree }
     }
 

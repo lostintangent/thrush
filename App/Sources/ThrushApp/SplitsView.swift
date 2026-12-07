@@ -31,6 +31,10 @@ struct SplitsView: View {
 
     /// The split a person is moving by its handle, and where the pointer holds it in the tab's points.
     @State private var drag: (split: UUID, location: CGPoint)?
+    /// The dividers a person is dragging by a divider or a corner.
+    @State private var resize: Resize?
+    /// Whether a drag on a divider or corner is under way, which goes back to false when a drag ends or is cancelled.
+    @GestureState private var isResizing = false
     /// The wash over the half of a canvas a drop there would take. With Reduce Motion each new place has a new
     /// number, so the wash cross-fades rather than moving.
     @State private var wash: (id: Int, frame: CGRect)?
@@ -69,8 +73,23 @@ struct SplitsView: View {
                 }
                 ForEach(frames.dividers.sorted { $0.value.minX + $0.value.minY < $1.value.minX + $1.value.minY },
                         id: \.key) { divider, frame in
-                    DividerHandle(tab: tab, divider: divider, frame: Self.belowStrip(frame), bounds: bounds)
+                    let frame = Self.belowStrip(frame)
+                    DividerHandle(divider: divider, length: divider.axis == .horizontal ? frame.height : frame.width,
+                                  isSnapped: resize?.snapped.contains(divider) == true)
+                        .onTapGesture(count: 2) { even([divider]) }
+                        .gesture(resizing([divider], in: bounds))
+                        .position(x: frame.midX, y: frame.midY)
                         .zIndex(1)
+                        .allowsHitTesting(!tab.isZoomed)
+                        .transition(Self.afterReveal)
+                }
+                ForEach(frames.corners.sorted { $0.value.x + $0.value.y < $1.value.x + $1.value.y }, id: \.key.id) {
+                    corner, point in
+                    CornerHandle()
+                        .onTapGesture(count: 2) { even(corner.dividers) }
+                        .gesture(resizing(corner.dividers, in: bounds))
+                        .position(point)
+                        .zIndex(1.2)
                         .allowsHitTesting(!tab.isZoomed)
                         .transition(Self.afterReveal)
                 }
@@ -108,7 +127,49 @@ struct SplitsView: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .coordinateSpace(.named(Self.space))
+            .onChange(of: isResizing) { _, isResizing in
+                if !isResizing { resize = nil }
+            }
         }
+    }
+
+    // MARK: Resizing splits
+
+    /// Dividers being dragged, the tree they started from, and which of them hold at an even division.
+    private struct Resize: Equatable {
+        let dividers: [SplitTree.Divider]
+        let start: SplitTree
+        var snapped: Set<SplitTree.Divider> = []
+    }
+
+    /// Moves dividers with the pointer, each along its own axis and holding near an even division on its own, unless ⌘
+    /// is down. The dividers are the ones under the pointer when the drag began, however the corners change under it.
+    private func resizing(_ dividers: [SplitTree.Divider], in bounds: CGRect) -> some Gesture {
+        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+            .updating($isResizing) { _, isResizing, _ in isResizing = true }
+            .onChanged { drag in
+                var held = resize ?? Resize(dividers: dividers, start: tab.tree)
+                let snap = NSEvent.modifierFlags.contains(.command) ? 0 : Self.snap
+                tab.resize(held.dividers, from: held.start, by: drag.translation, in: bounds, spacing: Self.spacing,
+                           minimum: Self.minimum, snap: snap)
+                let snapped = snap > 0 ? Set(held.dividers.filter(tab.tree.halves)) : []
+                if !snapped.isSubset(of: held.snapped) {
+                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                }
+                held.snapped = snapped
+                if held != resize { resize = held }
+            }
+            .onEnded { _ in
+                resize = nil
+                Workspace.shared.save()
+            }
+    }
+
+    private func even(_ dividers: [SplitTree.Divider]) {
+        withAnimation(Motion.animation(Motion.settle)) {
+            for divider in dividers { tab.even(divider) }
+        }
+        Workspace.shared.save()
     }
 
     /// A new divider or handle shows once the split it belongs to has slid out to it.
@@ -200,7 +261,7 @@ struct SplitsView: View {
     }
 
     /// The split a click at a point in a tab's bounds gives the keyboard to. A click in the strip is the strip's, and
-    /// one on a divider's handle moves the divider, so neither focuses a split.
+    /// one on a divider's handle or where dividers meet moves them, so none of these focuses a split.
     static func split(at point: CGPoint, in tree: SplitTree, bounds: CGRect) -> UUID? {
         guard point.y >= StripMotion.height else { return nil }
         let frames = tree.frames(in: bounds, spacing: spacing)
@@ -209,7 +270,10 @@ struct SplitsView: View {
             return frame.insetBy(dx: divider.axis == .horizontal ? -reach : 0,
                                  dy: divider.axis == .horizontal ? 0 : -reach).contains(point)
         }
-        return onHandle ? nil : frames.splits.first { $0.value.contains(point) }?.key
+        let onCorner = frames.corners.values.contains {
+            abs(point.x - $0.x) <= CornerHandle.size / 2 && abs(point.y - $0.y) <= CornerHandle.size / 2
+        }
+        return onHandle || onCorner ? nil : frames.splits.first { $0.value.contains(point) }?.key
     }
 
     /// A divider's line where it runs below the strip, since the canvases beside it run on up under the strip.
@@ -383,56 +447,60 @@ private struct EndedBar: View {
     }
 }
 
-/// The line between two splits, which a drag moves and a double-click evens. Near an even division it holds there,
-/// unless ⌘ is down.
+/// The line between two splits, which a drag moves and a double-click evens. While a drag holds it at an even division
+/// it takes the accent color.
 struct DividerHandle: View {
-    let tab: Tab
     let divider: SplitTree.Divider
-    let frame: CGRect
-    let bounds: CGRect
-    @State private var start: SplitTree?
-    @State private var isSnapped = false
+    let length: CGFloat
+    let isSnapped: Bool
 
     /// How wide the handle takes the pointer, centered on the line.
     static let reach: CGFloat = 9
 
     var body: some View {
         let isColumn = divider.axis == .horizontal
-        let width = isColumn ? Self.reach : frame.width
-        let height = isColumn ? frame.height : Self.reach
-        let snapped = start != nil && isSnapped
-        let line: CGFloat = snapped ? 2 : 1
+        let line: CGFloat = isSnapped ? 2 : 1
         Rectangle()
-            .fill(snapped ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.separator))
-            .frame(width: isColumn ? line : frame.width, height: isColumn ? frame.height : line)
-            .frame(width: width, height: height)
+            .fill(isSnapped ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.separator))
+            .frame(width: isColumn ? line : length, height: isColumn ? length : line)
+            .frame(width: isColumn ? Self.reach : length, height: isColumn ? length : Self.reach)
             .contentShape(Rectangle())
             .pointerStyle(isColumn ? .columnResize : .rowResize)
-            .onTapGesture(count: 2) {
-                withAnimation(Motion.animation(Motion.settle)) { tab.even(divider) }
-                Workspace.shared.save()
-            }
-            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                .onChanged { drag in
-                    let start = start ?? tab.tree
-                    self.start = start
-                    let snap = NSEvent.modifierFlags.contains(.command) ? 0 : SplitsView.snap
-                    tab.resize(divider, from: start, by: isColumn ? drag.translation.width : drag.translation.height,
-                               in: bounds, spacing: SplitsView.spacing, minimum: SplitsView.minimum(on: divider.axis),
-                               snap: snap)
-                    let halves = snap > 0 && tab.tree.halves(divider)
-                    if halves && !isSnapped {
-                        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-                    }
-                    if halves != isSnapped { isSnapped = halves }
-                }
-                .onEnded { _ in
-                    start = nil
-                    isSnapped = false
-                    Workspace.shared.save()
-                })
-            .offset(x: frame.midX - width / 2, y: frame.midY - height / 2)
     }
+}
+
+/// The square where a row's divider ends at a column's, which takes both: a drag moves every divider that meets there
+/// and a double-click evens them.
+struct CornerHandle: View {
+    static let size: CGFloat = 15
+
+    var body: some View {
+        Color.clear
+            .frame(width: Self.size, height: Self.size)
+            .contentShape(Rectangle())
+            .pointerStyle(.image(Image(nsImage: Self.pointer), hotSpot: .center))
+    }
+
+    /// Four arrows, black with a white edge as the system's resize pointers are.
+    private static let pointer: NSImage = {
+        let configuration = NSImage.SymbolConfiguration(pointSize: 13, weight: .bold)
+        func arrows(_ color: NSColor) -> NSImage? {
+            NSImage(systemSymbolName: "arrow.up.and.down.and.arrow.left.and.right", accessibilityDescription: nil)?
+                .withSymbolConfiguration(configuration.applying(.init(paletteColors: [color])))
+        }
+        guard let black = arrows(.black), let white = arrows(.white) else { return NSImage() }
+        let size = NSSize(width: black.size.width + 4, height: black.size.height + 4)
+        return NSImage(size: size, flipped: false) { rect in
+            let symbol = NSRect(x: 2, y: 2, width: black.size.width, height: black.size.height)
+            for dx in [-1.5, 0, 1.5] {
+                for dy in [-1.5, 0, 1.5] where dx != 0 || dy != 0 {
+                    white.draw(in: symbol.offsetBy(dx: dx, dy: dy))
+                }
+            }
+            black.draw(in: symbol)
+            return true
+        }
+    }()
 }
 
 private extension CGFloat {

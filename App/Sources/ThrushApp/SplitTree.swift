@@ -31,10 +31,59 @@ struct SplitTree: Equatable, Codable, Sendable {
         let next: UUID
     }
 
+    /// Where dividers meet: a divider, and each divider that ends on it at the same point. Dividers keep their names
+    /// as they move, so a view follows the same corner through a drag.
+    struct Corner: Hashable, Sendable {
+        let across: Divider
+        let ending: [Divider]
+
+        /// Every divider a drag at the corner moves.
+        var dividers: [Divider] { [across] + ending }
+
+        /// The corner's name while a drag moves it, which holds even if the dividers that ended together part.
+        var id: [Divider] { [across, ending[0]] }
+    }
+
     /// Where each split and divider falls in a rect, on whole points.
     struct Frames: Equatable {
         var splits: [UUID: CGRect] = [:]
         var dividers: [Divider: CGRect] = [:]
+
+        /// Each corner, at the point where its dividers' lines meet.
+        var corners: [Corner: CGPoint] {
+            var ends: [Divider: [(point: CGPoint, divider: Divider)]] = [:]
+            for (divider, frame) in dividers {
+                let isColumn = divider.axis == .horizontal
+                let points = isColumn
+                    ? [CGPoint(x: frame.midX, y: frame.minY), CGPoint(x: frame.midX, y: frame.maxY)]
+                    : [CGPoint(x: frame.minX, y: frame.midY), CGPoint(x: frame.maxX, y: frame.midY)]
+                for end in points {
+                    // A divider stops where the line of the one across it starts.
+                    guard let (across, line) = dividers.first(where: {
+                        $0.key.axis != divider.axis && $0.value.insetBy(dx: -1, dy: -1).contains(end)
+                    }) else { continue }
+                    let point = isColumn ? CGPoint(x: end.x, y: line.midY) : CGPoint(x: line.midX, y: end.y)
+                    ends[across, default: []].append((point, divider))
+                }
+            }
+            var corners: [Corner: CGPoint] = [:]
+            for (across, ends) in ends {
+                // Dividers that end on the same point from either side make one corner, where four splits meet.
+                var points: [(point: CGPoint, ending: [Divider])] = []
+                for end in ends {
+                    if let index = points.firstIndex(where: { $0.point == end.point }) {
+                        points[index].ending.append(end.divider)
+                    } else {
+                        points.append((end.point, [end.divider]))
+                    }
+                }
+                for (point, ending) in points {
+                    corners[Corner(across: across, ending: ending.sorted { $0.next.uuidString < $1.next.uuidString })] =
+                        point
+                }
+            }
+            return corners
+        }
 
         /// The split under a point, and the edge whose third of the split holds it, the nearest edge in a corner. The
         /// middle third has no edge.
@@ -103,6 +152,16 @@ struct SplitTree: Equatable, Codable, Sendable {
     mutating func move(_ divider: Divider, by distance: CGFloat, in bounds: CGRect, spacing: CGFloat, minimum: CGFloat,
                        snap: CGFloat = 0) {
         root = root.moving(divider, by: distance, in: bounds, spacing: spacing, minimum: minimum, snap: snap)
+    }
+
+    /// Moves each divider by the translation along its own axis, as a drag where dividers meet does, each holding at an
+    /// even division on its own.
+    mutating func move(_ dividers: [Divider], by translation: CGSize, in bounds: CGRect, spacing: CGFloat,
+                       minimum: (Axis) -> CGFloat, snap: CGFloat = 0) {
+        for divider in dividers {
+            move(divider, by: divider.axis == .horizontal ? translation.width : translation.height, in: bounds,
+                 spacing: spacing, minimum: minimum(divider.axis), snap: snap)
+        }
     }
 
     /// Whether the two splits beside a divider share their space equally.

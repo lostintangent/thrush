@@ -214,6 +214,52 @@ struct SplitTreeTests {
         #expect(split(456, 150) == b)
         #expect(split(700, 304) == nil)
         #expect(split(700, 306) == c)
+        // Where the row's divider ends at the column's, a 15 point square takes the click.
+        #expect(split(444, 296) == nil)
+        #expect(split(444, 290) == a)
+    }
+
+    @Test func dividersMeetWhereOneEndsAtAnotherAndFourSplitsMeetAtOneCorner() {
+        // a | (b / c): the row's divider ends at the column's.
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        tree.insert(c, beside: b, on: .vertical)
+        let bounds = CGRect(x: 0, y: 0, width: 901, height: 601)
+        let column = SplitTree.Divider(axis: .horizontal, next: b), row = SplitTree.Divider(axis: .vertical, next: c)
+        #expect(tree.frames(in: bounds, spacing: 1).corners == [.init(across: column, ending: [row]): CGPoint(x: 450.5, y: 300.5)])
+        // (a | b) / (c | d): both columns' dividers end at the row's from either side, so one corner moves all three.
+        tree = SplitTree(a)
+        tree.insert(c, beside: a, on: .vertical)
+        tree.insert(b, beside: a, on: .horizontal)
+        tree.insert(d, beside: c, on: .horizontal)
+        let corners = tree.frames(in: bounds, spacing: 1).corners
+        #expect(corners.count == 1)
+        #expect(corners.values.first == CGPoint(x: 450.5, y: 300.5))
+        #expect(Set(corners.keys.first?.dividers ?? []) == [
+            .init(axis: .vertical, next: c), .init(axis: .horizontal, next: b), .init(axis: .horizontal, next: d),
+        ])
+    }
+
+    @Test func aDragWhereDividersMeetMovesEachAlongItsOwnAxisAndHoldsEachOnItsOwn() {
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        tree.insert(c, beside: b, on: .vertical)
+        let bounds = CGRect(x: 0, y: 0, width: 901, height: 601)
+        let column = SplitTree.Divider(axis: .horizontal, next: b), row = SplitTree.Divider(axis: .vertical, next: c)
+        func minimum(_ axis: SplitTree.Axis) -> CGFloat { axis == .horizontal ? 100 : 50 }
+        tree.move([column, row], by: CGSize(width: 100, height: -100), in: bounds, spacing: 1, minimum: minimum)
+        #expect(tree.frames(in: bounds, spacing: 1).splits[a]?.width == 550)
+        #expect(tree.frames(in: bounds, spacing: 1).splits[b]?.height == 200)
+        // The column lands 4 points from halving and holds there, while the row lands 20 past and doesn't.
+        let start = tree
+        tree.move([column, row], by: CGSize(width: -96, height: 120), in: bounds, spacing: 1, minimum: minimum, snap: 8)
+        #expect(tree.halves(column))
+        #expect(!tree.halves(row))
+        #expect(tree.frames(in: bounds, spacing: 1).splits[b]?.height == 320)
+        tree = start
+        tree.move([column, row], by: CGSize(width: -1000, height: -1000), in: bounds, spacing: 1, minimum: minimum)
+        #expect(tree.frames(in: bounds, spacing: 1).splits[a]?.width == 100)
+        #expect(tree.frames(in: bounds, spacing: 1).splits[b]?.height == 50)
     }
 
     @MainActor @Test func theFocusFollowsTheKeyboardIntoTheSelectedTabsSplits() async throws {

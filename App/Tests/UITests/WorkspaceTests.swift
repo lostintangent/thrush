@@ -43,6 +43,20 @@ import XCTest
         XCTAssertTrue(wait { abs(self.terminal(first).frame.width - self.terminal(second).frame.width) <= 2 },
                       "A double-click should even the divider.")
 
+        // Where the right column's divider meets the middle one, a drag moves both and a double-click evens both.
+        let width = terminal(first).frame.width, row = rowY(between: second, and: third)
+        let corner = point(x: terminal(first).frame.maxX + 0.5, y: row)
+        corner.click(forDuration: 0.2, thenDragTo: corner.withOffset(CGVector(dx: -80, dy: 60)), withVelocity: .slow,
+                     thenHoldForDuration: 0.1)
+        XCTAssertEqual(terminal(first).frame.width, width - 80, accuracy: 2, "The corner should move the column.")
+        XCTAssertEqual(rowY(between: second, and: third), row + 60, accuracy: 2, "The corner should move the row.")
+        save("corner")
+        point(x: terminal(first).frame.maxX + 0.5, y: rowY(between: second, and: third)).doubleClick()
+        XCTAssertTrue(wait {
+            abs(self.terminal(first).frame.width - self.terminal(second).frame.width) <= 2
+                && abs(self.rowY(between: second, and: third) - row) <= 2
+        }, "A double-click where dividers meet should even both.")
+
         // ⌘T opens a tab with its own shell, and ⌘1 comes back to the first with its keyboard where it was.
         app.typeKey("t", modifierFlags: .command)
         let tab = run("echo tab", notIn: [first, second, third])
@@ -114,9 +128,18 @@ import XCTest
 
     /// A point on the divider at a split's trailing edge, a quarter of the way down it.
     private func divider(after split: CGRect) -> XCUICoordinate {
+        point(x: split.maxX + 0.5, y: split.minY + split.height / 4)
+    }
+
+    /// The middle of the row divider between the terminal above and the one below.
+    private func rowY(between above: String, and below: String) -> CGFloat {
+        (terminal(above).frame.maxY + terminal(below).frame.minY) / 2
+    }
+
+    private func point(x: CGFloat, y: CGFloat) -> XCUICoordinate {
         let window = app.windows.firstMatch
-        return window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
-            dx: split.maxX - window.frame.minX + 0.5, dy: split.minY + split.height / 4 - window.frame.minY))
+        return window.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: x - window.frame.minX, dy: y - window.frame.minY))
     }
 
     private func visibleTerminals() -> [XCUIElement] {

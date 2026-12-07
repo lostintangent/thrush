@@ -269,6 +269,11 @@ import os
                     return window.selectedTab.tree != tree
                 }
                 await self.play("Split") { self.split(.vertical) }
+                await self.play("Drag corner", for: 1.2) {
+                    let tree = window.selectedTab.tree
+                    await self.dragCorner(by: CGSize(width: 160, height: -120), over: 1.2)
+                    return window.selectedTab.tree != tree
+                }
                 for _ in 0..<2 {
                     await self.play("Zoom") {
                         let zoomed = window.selectedTab.isZoomed
@@ -534,21 +539,34 @@ import os
 
         // MARK: Dividers and the window
 
-        private var dividers: [SplitTree.Divider] {
-            guard let bounds = nsWindow.contentView?.bounds else { return [] }
-            return Array(window.selectedTab.tree.frames(in: bounds, spacing: SplitsView.spacing).dividers.keys)
+        private var frames: SplitTree.Frames {
+            let bounds = nsWindow.contentView?.bounds ?? .zero
+            return window.selectedTab.tree.frames(in: bounds, spacing: SplitsView.spacing)
         }
+
+        private var dividers: [SplitTree.Divider] { Array(frames.dividers.keys) }
 
         /// Drags the tab's divider by `distance`, a step on each frame, as its drag does. SwiftUI's gestures don't follow
         /// events sent to the window, so the run moves the divider the way the gesture does.
         private func dragDivider(by distance: CGFloat, over duration: Double) async {
+            guard let divider = dividers.first else { return }
+            await drag([divider], by: CGSize(width: distance, height: distance), over: duration)
+        }
+
+        /// Drags where the tab's dividers meet by `translation`, as the corner's drag does.
+        private func dragCorner(by translation: CGSize, over duration: Double) async {
+            guard let corner = frames.corners.keys.first else { return }
+            await drag(corner.dividers, by: translation, over: duration)
+        }
+
+        private func drag(_ dividers: [SplitTree.Divider], by translation: CGSize, over duration: Double) async {
             let tab = window.selectedTab
-            guard let bounds = nsWindow.contentView?.bounds, let divider = dividers.first else { return }
+            guard let bounds = nsWindow.contentView?.bounds else { return }
             let start = tab.tree
             await follow(over: duration) { progress in
-                tab.resize(divider, from: start, by: distance * progress, in: bounds,
-                           spacing: SplitsView.spacing, minimum: SplitsView.minimum(on: divider.axis),
-                           snap: SplitsView.snap)
+                tab.resize(dividers, from: start,
+                           by: CGSize(width: translation.width * progress, height: translation.height * progress),
+                           in: bounds, spacing: SplitsView.spacing, minimum: SplitsView.minimum, snap: SplitsView.snap)
             }
         }
 
