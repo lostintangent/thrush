@@ -471,7 +471,7 @@ private struct LocationField: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
-            Field(text: address, open: open, close: close)
+            Field(text: address, open: open, close: close) { motion.isLocating = false }
         }
         .padding(.horizontal, 12)
         .frame(width: width, height: StripMotion.capsuleHeight, alignment: .leading)
@@ -482,11 +482,12 @@ private struct LocationField: View {
     }
 
     /// The field's text. It takes the keyboard as it lands in the window, with its text selected. It opens what it holds
-    /// on Return, or in a split on ⌥Return, and closes on Esc or once the keyboard goes elsewhere.
+    /// on Return, or in a split on ⌥Return, and closes on Esc, or once the keyboard goes elsewhere and stays there.
     private struct Field: NSViewRepresentable {
         let text: String
         let open: (String, Bool) -> Void
         let close: () -> Void
+        let end: () -> Void
 
         func makeNSView(context: Context) -> Editor {
             let field = Editor(string: text)
@@ -526,7 +527,7 @@ private struct LocationField: View {
                 return true
             }
 
-            func controlTextDidEndEditing(_ notification: Notification) { field.close() }
+            func controlTextDidEndEditing(_ notification: Notification) { field.end() }
         }
     }
 
@@ -558,10 +559,13 @@ private struct LocationField: View {
         close()
     }
 
+    /// Gives the keyboard back to the focused split, or to the one the field just opened. The field fades out after
+    /// it closes, so it lets the keyboard go now, and what's typed until the split takes it waits for the split.
     private func close() {
         guard motion.isLocating else { return }
         motion.isLocating = false
         controller.focus(window.selectedTab.focus)
+        controller.window?.makeFirstResponder(nil)
     }
 }
 

@@ -88,10 +88,11 @@ def main():
                     harness.export_attachments(result, out, work)
 
         if args.app:
-            # A copy under its own bundle ID keeps its own windows, defaults and saved state, and its own server keeps
-            # the run off the app's login item and shells, so it never touches the Thrush someone uses.
+            # A copy under its own bundle ID keeps its own windows, defaults and saved state. Without the login item,
+            # and with a server of its own, it never touches the app's server or shells, or the Thrush someone uses.
             bundle = work / "Thrush.app"
             shutil.copytree(harness.mac_app(out, "app"), bundle, symlinks=True)
+            shutil.rmtree(bundle / "Contents/Library/LaunchAgents", ignore_errors=True)
             subprocess.run(["plutil", "-replace", "CFBundleIdentifier", "-string", "dev.thrush.desktop.e2e",
                             bundle / "Contents/Info.plist"], check=True)
             subprocess.run(["codesign", "--force", "--sign", "-", "--options", "runtime", "--entitlements",

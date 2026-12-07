@@ -57,6 +57,14 @@ import XCTest
         let reset = self.columns()
         XCTAssertGreaterThan(reset, larger, "⌘0 should bring the split back to the Settings size.")
         XCTAssertLessThan(reset, columns * 3 / 4, "⌘0 should keep the Settings size.")
+
+        // With no terminal window open, ⌘W still closes Settings.
+        app.typeKey("w", modifierFlags: [.command, .shift])
+        XCTAssertTrue(wait { self.app.windows.count == 0 }, app.debugDescription)
+        app.typeKey(",", modifierFlags: .command)
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(wait { self.app.windows.count == 0 }, "⌘W should close Settings alone. \(app.debugDescription)")
     }
 
     private func change(optionAsMeta: String, size: Int) {

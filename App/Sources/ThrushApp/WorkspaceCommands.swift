@@ -34,6 +34,8 @@ struct WorkspaceCommands: Commands {
                 .disabled(window == nil)
         }
         CommandGroup(replacing: .saveItem) {
+            // Settings can be open with no terminal window behind it, and the menu can't watch which window is in
+            // front, so Close is always on.
             Button("Close") {
                 // Another window in front, such as Settings, closes as any Mac window does.
                 guard let window, NSApp.keyWindow?.windowController is WindowController else {
@@ -47,7 +49,6 @@ struct WorkspaceCommands: Commands {
                 }
             }
             .keyboardShortcut("w")
-            .disabled(window == nil)
             Button("Close Window") { NSApp.mainWindow?.performClose(nil) }
                 .keyboardShortcut("w", modifiers: [.command, .shift])
                 .disabled(window == nil)

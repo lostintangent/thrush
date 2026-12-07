@@ -16,6 +16,8 @@ import SwiftUI
     private var monitor: Any?
     private var pendingFocus: UUID?
     private var focusing: Task<Void, Never>?
+    /// Keys typed while the keyboard is on its way to a split, which reach it once it takes the keyboard.
+    private var heldKeys: [NSEvent] = []
     private var firstResponder: NSKeyValueObservation?
 
     private struct Weak { weak var view: NSView? }
@@ -59,7 +61,7 @@ import SwiftUI
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
             let handled = MainActor.assumeIsolated {
                 guard let self, event.window === self.window else { return false }
-                if event.type == .keyDown { return Self.increasesFontSize(event) }
+                if event.type == .keyDown { return self.holds(event) || Self.increasesFontSize(event) }
                 self.click(at: event.locationInWindow)
                 return false
             }
@@ -123,6 +125,7 @@ import SwiftUI
         monitor = nil
         firstResponder = nil
         focusing?.cancel()
+        heldKeys = []
         Workspace.shared.windowWillClose(model)
         // ⇧⌘T makes a new window under the same name, which only one window can hold at a time.
         window?.setFrameAutosaveName("")
@@ -156,7 +159,26 @@ import SwiftUI
                     pendingFocus = nil
                 }
             }
+            if pendingFocus == nil { releaseKeys() }
         }
+    }
+
+    /// Holds a key typed while the keyboard is on its way to a split, so what someone types right after ⌘T, ⌘D or
+    /// Return in the location field reaches the new split, which SwiftUI hasn't placed yet, rather than the window or
+    /// the split they left. Shortcuts go on to the menus.
+    private func holds(_ key: NSEvent) -> Bool {
+        guard let split = pendingFocus, !key.modifierFlags.contains(.command) else { return false }
+        if heldKeys.isEmpty, let view = window?.firstResponder as? NSView, self.split(holding: view) == split {
+            return false
+        }
+        heldKeys.append(key)
+        return true
+    }
+
+    private func releaseKeys() {
+        let keys = heldKeys
+        heldKeys = []
+        for key in keys { NSApp.sendEvent(key) }
     }
 
     /// Focuses the split that took the keyboard, unless the keyboard is on its way to another.

@@ -76,9 +76,12 @@ import XCTest
         XCTAssertEqual(field.value as? String, "/tmp", "⌘L's field should take the keyboard.")
         // The field covers the last tab and New Tab, which fade out while it's open.
         save("field-over-tabs")
-        app.typeText("\n")
-        let fourth = run("echo four", notIn: [first, second, third])
-        app.typeText("pwd\n")
+        // What's typed right after Return reaches the tab it opens, before the tab has even drawn.
+        step += 1
+        let fourth = "four-\(step)"
+        app.typeText("\necho \(fourth); pwd\n")
+        XCTAssertTrue(wait(timeout: 20) { self.terminal(fourth) != nil },
+                      "Keys typed right after Return should reach the new tab. \(app.debugDescription)")
         let lines = { (self.terminal(fourth)?.value as? String ?? "").split(separator: "\n") }
         XCTAssertTrue(wait { lines().contains { $0.trimmingCharacters(in: .whitespaces).hasSuffix("/tmp") } },
                       "The field should open its folder in a new tab.")
