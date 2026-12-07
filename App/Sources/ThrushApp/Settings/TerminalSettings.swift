@@ -8,6 +8,8 @@ struct TerminalSettings: DynamicProperty {
     @AppStorage("fontFamily") var fontFamily = ""
     @AppStorage("fontSize") var fontSize = 13.0
     @AppStorage("optionAsMeta") var optionAsMeta = OptionAsMeta.off
+    /// The path of the shell new terminals start, or empty for the login shell.
+    @AppStorage("shell") var shell = ""
 
     /// The sizes a terminal view draws, in points.
     static let sizes = 6.0...96.0
@@ -24,6 +26,32 @@ struct TerminalSettings: DynamicProperty {
     /// The offset that steps a split's size by `step` points from the size it shows.
     func offset(_ offset: Double, steppedBy step: Double) -> Double {
         (size(offset: offset) + step).clamped(to: Self.sizes) - size
+    }
+
+    /// The shell Settings names for new terminals, or `nil` for the login shell.
+    static var namedShell: String? {
+        let shell = (UserDefaults.standard.string(forKey: "shell") ?? "").trimmingCharacters(in: .whitespaces)
+        return shell.isEmpty ? nil : shell
+    }
+
+    /// The user's login shell, which new terminals start unless Settings names another, or zsh as the server takes it.
+    static var loginShell: String {
+        let shell = getpwuid(getuid()).map { String(cString: $0.pointee.pw_shell) } ?? ""
+        return runs(shell) ? shell : "/bin/zsh"
+    }
+
+    /// The shells /etc/shells lists that can run, which the system offers as login shells.
+    static func listedShells() -> [String] {
+        let list = (try? String(contentsOfFile: "/etc/shells", encoding: .utf8)) ?? ""
+        let shells = list.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter(runs)
+        return shells.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
+    /// Whether the server would start the shell at `path`, which needs an absolute path to a file that runs.
+    static func runs(_ path: String) -> Bool {
+        var isFolder: ObjCBool = false
+        return path.hasPrefix("/") && FileManager.default.fileExists(atPath: path, isDirectory: &isFolder)
+            && !isFolder.boolValue && FileManager.default.isExecutableFile(atPath: path)
     }
 
     /// The installed families whose fonts are monospaced and have Latin letters, which leaves out symbol fonts such as

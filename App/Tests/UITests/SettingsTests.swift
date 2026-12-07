@@ -3,18 +3,14 @@ import XCTest
 
 /// Takes Thrush for Mac's Settings window through Option as Meta and the font size with a terminal open, which follows
 /// each change as it's made, and steps one split's font size from the keyboard. Then it quits and opens the app again
-/// to find them all kept.
+/// to find them all kept. It also names the shell new terminals start.
 @MainActor final class SettingsTests: XCTestCase {
     private var app: XCUIApplication!
     private var step = 0
 
     func testOpenTerminalsFollowSettings() throws {
-        let env = ProcessInfo.processInfo.environment
-        app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_APP"])))
-        app.launchArguments = ["-server", try XCTUnwrap(env["THRUSH_SERVER"])]
-        app.launch()
+        try launch()
         defer { app.terminate() }
-        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
 
         // With Option as Meta off, ⌥B types ∫ as in any Mac app. ⌘W closes Settings, not the terminal behind it.
         change(optionAsMeta: "Off", size: 13)
@@ -65,6 +61,79 @@ import XCTest
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
         app.typeKey("w", modifierFlags: .command)
         XCTAssertTrue(wait { self.app.windows.count == 0 }, "⌘W should close Settings alone. \(app.debugDescription)")
+    }
+
+    func testNewTerminalsStartTheShellSettingsNames() throws {
+        try launch()
+        defer { app.terminate() }
+        XCTAssertEqual(shell(), "zsh", "The server starts zsh.")
+
+        // Other… picks bash in the open panel, so a new tab starts it, and the terminal that was open keeps zsh.
+        app.typeKey(",", modifierFlags: .command)
+        XCTAssertTrue(shellPicker.waitForExistence(timeout: 10), app.debugDescription)
+        shellPicker.click()
+        shellPicker.menuItems["Other…"].click()
+        let panel = app.sheets.firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 10), "Other… should open the open panel. \(app.debugDescription)")
+        save("shell-panel", screen: true)
+        // Go to Folder selects bash, and some releases of macOS choose it with the same Return.
+        app.typeKey("g", modifierFlags: [.command, .shift])
+        app.typeText("/bin/bash\n")
+        let choose = panel.buttons["Choose"]
+        XCTAssertTrue(wait { !panel.exists || choose.isEnabled }, "The panel should choose bash. \(app.debugDescription)")
+        if panel.exists { choose.click() }
+        XCTAssertTrue(wait { !panel.exists }, app.debugDescription)
+        XCTAssertEqual(shellPicker.value as? String, "/bin/bash")
+        save("shell-bash", screen: true)
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(wait { !self.shellPicker.exists }, "⌘W should close Settings.")
+        app.typeKey("t", modifierFlags: .command)
+        XCTAssertEqual(shell(), "bash", "A new terminal should start the shell Settings names.")
+        save("shell-new-tab")
+        app.typeKey("1", modifierFlags: .command)
+        XCTAssertEqual(shell(), "zsh", "An open terminal should keep its shell.")
+
+        // Login Shell names none again, so a new terminal starts the server's.
+        app.typeKey(",", modifierFlags: .command)
+        XCTAssertTrue(shellPicker.waitForExistence(timeout: 10), app.debugDescription)
+        shellPicker.click()
+        shellPicker.menuItems.matching(NSPredicate(format: "title BEGINSWITH 'Login Shell'")).firstMatch.click()
+        XCTAssertTrue(wait { (self.shellPicker.value as? String)?.hasPrefix("Login Shell") == true }, app.debugDescription)
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(wait { !self.shellPicker.exists }, "⌘W should close Settings.")
+        app.typeKey("t", modifierFlags: .command)
+        XCTAssertEqual(shell(), "zsh", "With no shell named, a new terminal should start the server's.")
+        app.typeKey("w", modifierFlags: .command)
+        app.typeKey("2", modifierFlags: .command)
+        app.typeKey("w", modifierFlags: .command)
+    }
+
+    private func launch() throws {
+        let env = ProcessInfo.processInfo.environment
+        app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_APP"])))
+        app.launchArguments = ["-server", try XCTUnwrap(env["THRUSH_SERVER"])]
+        app.launch()
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+    }
+
+    /// The pop-up button that names the shell, showing the login shell or a path.
+    private var shellPicker: XCUIElement {
+        let shown = NSPredicate(format: "value BEGINSWITH 'Login Shell' OR value BEGINSWITH '/'")
+        return app.popUpButtons.matching(shown).firstMatch
+    }
+
+    /// The shell the focused terminal runs, bash or zsh, from the variable each sets.
+    private func shell() -> String {
+        step += 1
+        app.typeText("echo shell\(step)-${BASH_VERSION:+bash}${ZSH_VERSION:+zsh}\n")
+        let pattern = try! Regex("shell\(step)-(bash|zsh)")
+        var shell = ""
+        XCTAssertTrue(wait(timeout: 20) {
+            guard let match = self.text().firstMatch(of: pattern), let found = match.output[1].substring else { return false }
+            shell = String(found)
+            return true
+        }, app.debugDescription)
+        return shell
     }
 
     private func change(optionAsMeta: String, size: Int) {
