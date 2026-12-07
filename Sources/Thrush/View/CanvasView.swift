@@ -204,7 +204,8 @@ typealias PlatformView = UIView
     var isDrawingVisible: Bool {
         guard isShellPresented, let window else { return false }
         #if os(macOS)
-        return !NSApp.isHidden && window.isVisible && !window.isMiniaturized
+        // A window that can't hide, such as a Spotlight-style panel, shows while the app is hidden.
+        return (!NSApp.isHidden || !window.canHide) && window.isVisible && !window.isMiniaturized
             && window.occlusionState.contains(.visible)
         #else
         return sceneActivation == .foregroundActive
@@ -212,11 +213,12 @@ typealias PlatformView = UIView
     }
 
     /// Whether keystrokes reach the terminal: its input is first responder in the key window of the
-    /// active app on Mac, or in the active foreground scene on iPhone.
+    /// active app on Mac, or of a panel that takes the keyboard without activating the app, as a
+    /// Spotlight-style panel does, or in the active foreground scene on iPhone.
     var hasKeyboardFocus: Bool {
         guard isShellPresented, metalView.hasInputFocus, let window else { return false }
         #if os(macOS)
-        return NSApp.isActive && window.isKeyWindow
+        return (NSApp.isActive || window.styleMask.contains(.nonactivatingPanel)) && window.isKeyWindow
         #else
         return sceneActivation == .foregroundActive
         #endif
