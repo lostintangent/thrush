@@ -110,7 +110,7 @@ import ThrushFixtures
 
 /// History keeps the limit its terminal was made with through resizes, RIS and a new shell. Every reader's copy keeps
 /// the rows it had while the ring turns.
-@Test(arguments: [0, 1, 600])
+@Test(arguments: [0, 1, 512, 600])
 func historyKeepsItsTerminalsLimit(limit: Int) {
     var terminal = Terminal(size: .init(columns: 4, rows: 2), historyLimit: limit)
     var copies: [(terminal: Terminal, line: Int)] = []

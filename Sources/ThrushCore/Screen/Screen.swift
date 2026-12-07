@@ -3,10 +3,18 @@
 // line into history without shifting every remaining visible row.
 
 extension Terminal {
-    /// The oldest row is always at index zero, including after the backing array wraps.
+    /// The rows above the screen, oldest first. They turn in a ring of at most `limit` rows, so once it's full, each
+    /// row that scrolls in evicts the oldest.
     package struct History: RandomAccessCollection, Sendable {
-        private var storage: [Row] = []
+        // The ring's slots live in pages, so the first append after a reader's copy copies one page and the list
+        // of pages rather than every row. The page that appends write to is held apart in `open`, with an empty array in
+        // its place, so an append checks one array for sharing, as a flat ring would.
+        private static let pageShift = 8, pageSize = 1 << pageShift
+        private var pages: [[Row]] = []
+        private var open: [Row] = []
+        private var openIndex = 0
         private var head = 0
+        package private(set) var count = 0
         /// The most rows history keeps. The alternate screen keeps none.
         package let limit: Int
         /// How many rows history has dropped, so a row's index plus this count stays comparable from one copy
@@ -19,10 +27,25 @@ extension Terminal {
 
         init(limit: Int) { self.limit = limit }
 
-        init(_ rows: some Collection<Row>, limit: Int, evictedRows: Int = 0) {
-            storage = Array(rows.suffix(limit))
+        /// Keeps the newest `limit` rows. Popping a row moves it rather than copying it, so the rows pass through
+        /// `newestFirst` on their way into pages.
+        init(_ rows: consuming [Row], limit: Int, evictedRows: Int = 0) {
             self.limit = limit
-            self.evictedRows = evictedRows &+ (rows.count - storage.count)
+            count = Swift.min(rows.count, limit)
+            self.evictedRows = evictedRows &+ (rows.count - count)
+            var newestFirst: [Row] = []
+            newestFirst.reserveCapacity(count)
+            for _ in 0..<count { newestFirst.append(rows.removeLast()) }
+            while !newestFirst.isEmpty {
+                var page: [Row] = []
+                page.reserveCapacity(Self.pageSize)
+                while page.count < Self.pageSize, let row = newestFirst.popLast() { page.append(row) }
+                pages.append(page)
+            }
+            if !pages.isEmpty {
+                openIndex = pages.count - 1
+                swap(&open, &pages[openIndex])
+            }
         }
 
         /// The rows this shell added, which a taller grid can pull back onto the screen.
@@ -30,45 +53,58 @@ extension Terminal {
 
         func retainingPreviousShells() -> Self {
             if previousShellCount == count { return self }
-            return Self(prefix(previousShellCount), limit: limit, evictedRows: evictedRows)
+            return Self(Array(prefix(previousShellCount)), limit: limit, evictedRows: evictedRows)
         }
 
         mutating func markPreviousShells() { previousShellCount = count }
 
         package var startIndex: Int { 0 }
-        package var endIndex: Int { storage.count }
+        package var endIndex: Int { count }
         package subscript(index: Int) -> Row {
             precondition(indices.contains(index))
-            return storage[(head + index) % storage.count]
+            var slot = head + index
+            if slot >= count { slot -= count }
+            let page = slot >> Self.pageShift, offset = slot & (Self.pageSize - 1)
+            return page == openIndex ? open[offset] : pages[page][offset]
         }
 
         /// Moves the rows out, oldest first, and leaves history empty, so a resize rebuilds history from
         /// them without copying each row.
         mutating func removeRows() -> [Row] {
-            var rows: [Row] = []
-            swap(&rows, &storage)
+            if !pages.isEmpty { swap(&open, &pages[openIndex]) }
+            var newestFirst: [Row] = [], rows: [Row] = []
+            newestFirst.reserveCapacity(count)
+            rows.reserveCapacity(count)
+            while var page = pages.popLast() {
+                while let row = page.popLast() { newestFirst.append(row) }
+            }
+            while let row = newestFirst.popLast() { rows.append(row) }
             rows.rotate(rows.indices, by: -head)
-            head = 0
-            previousShellCount = 0
+            (open, openIndex, head, count, previousShellCount) = ([], 0, 0, 0, 0)
             return rows
         }
 
         /// Cleared rows count as evicted, so absolute positions stay comparable from one copy to the next.
         mutating func removeAll() {
-            evictedRows &+= storage.count
+            evictedRows &+= count
             previousShellCount = 0
-            storage.removeAll(keepingCapacity: true)
+            pages = []
+            open = []
+            openIndex = 0
             head = 0
+            count = 0
         }
 
         /// Moves `row` into history and leaves in its place a row the caller can clear and reuse.
         /// Once history is full, that's the oldest row, which this append evicts.
         mutating func append(_ row: inout Row) {
             // An empty ring is never full, so a history that keeps no rows grows, which drops each row.
-            guard storage.count == limit, head < storage.count else { return grow(with: &row) }
+            guard count == limit, head < count else { return grow(with: &row) }
             evictedRows &+= 1
             previousShellCount = Swift.max(0, previousShellCount - 1)
-            swap(&row, &storage[head])
+            // The ring is full only from slot 0 on, so the open page changes as `head` starts each page.
+            if head & (Self.pageSize - 1) == 0 { open(page: head >> Self.pageShift) }
+            swap(&row, &open[head & (Self.pageSize - 1)])
             head += 1
             if head == limit { head = 0 }
         }
@@ -82,8 +118,24 @@ extension Terminal {
                 evictedRows &+= 1
                 return
             }
-            storage.append(row)
+            // The open page is the last, and once it's full a new one opens after it.
+            if count & (Self.pageSize - 1) == 0 {
+                if !pages.isEmpty { swap(&open, &pages[openIndex]) }
+                pages.append([])
+                openIndex = pages.count - 1
+                open.reserveCapacity(Self.pageSize)
+            }
+            open.append(row)
+            count += 1
             row = Row(columns: row.columns, generation: row.generation)
+        }
+
+        /// Puts the open page back in its place and opens `page`, once every 256 appends.
+        @inline(never)
+        private mutating func open(page: Int) {
+            swap(&open, &pages[openIndex])
+            swap(&open, &pages[page])
+            openIndex = page
         }
     }
 
@@ -300,7 +352,7 @@ extension Terminal {
         func startingShell(at size: Size, historyLimit: Int, includingCurrentShell: Bool) -> Self {
             let history = includingCurrentShell ? normal.history : normal.history.retainingPreviousShells()
             // The new shell's limit can differ, and a smaller one evicts the oldest rows.
-            var previousShells = History(history, limit: historyLimit, evictedRows: history.evictedRows)
+            var previousShells = History(Array(history), limit: historyLimit, evictedRows: history.evictedRows)
             if includingCurrentShell {
                 // Keep blank lines within the transcript and omit unused space below it.
                 let rows = normal.visible

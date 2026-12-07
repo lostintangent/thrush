@@ -20,6 +20,7 @@ struct BulkText: Encodable {
     let grid: BenchmarkGrid
     let historyLimit: Int
     let fullHistory: Bool
+    let readerCopy: Bool
     let inputSHA256: String
     let bytesPerPass: Int
     let chunkBytes: Int
@@ -40,13 +41,15 @@ struct BulkText: Encodable {
         let measured = 5
         // Each pass on the first three grids starts a new terminal, which fills its history as it goes. The wide pair
         // keeps one terminal whose warmup fills its history, so every measured pass writes over a full one, and the
-        // most history an app can keep outgrows the processor's caches.
-        let wide = BenchmarkGrid(columns: 240, rows: 60)
-        let cases: [(grid: BenchmarkGrid, historyLimit: Int, fullHistory: Bool)] = [
-            (.desktop, 1_000, false), (.portrait, 1_000, false), (.landscape, 1_000, false),
-            (wide, 1_000, true), (wide, Terminal.historyLimits.upperBound, true),
+        // most history an app can keep outgrows the processor's caches. The last pair also writes over a full history,
+        // while a view holds a copy of the terminal from before each chunk, so each write starts by copying whatever
+        // it changes that the copy shares.
+        let wide = BenchmarkGrid(columns: 240, rows: 60), most = Terminal.historyLimits.upperBound
+        let cases: [(grid: BenchmarkGrid, historyLimit: Int, fullHistory: Bool, readerCopy: Bool)] = [
+            (.desktop, 1_000, false, false), (.portrait, 1_000, false, false), (.landscape, 1_000, false, false),
+            (wide, 1_000, true, false), (wide, most, true, false), (.desktop, 1_000, true, true), (.desktop, most, true, true),
         ]
-        return try cases.map { grid, historyLimit, fullHistory in
+        return try cases.map { grid, historyLimit, fullHistory, readerCopy in
             var samples = [UInt64]()
             var received = 0, applied = 0
             var terminal = Terminal(size: grid.size, historyLimit: historyLimit)
@@ -54,9 +57,11 @@ struct BulkText: Encodable {
                 if pass > 0, !fullHistory { terminal = Terminal(size: grid.size, historyLimit: historyLimit) }
                 for chunk in chunks {
                     if pass > 0 { received += chunk.count }
+                    let copy = readerCopy ? terminal.snapshot() : nil
                     let start = DispatchTime.now().uptimeNanoseconds
                     let reply = terminal.write(chunk)
                     let elapsed = DispatchTime.now().uptimeNanoseconds - start
+                    withExtendedLifetime(copy) {}
                     guard reply.isEmpty else {
                         throw BenchmarkError("Bulk text reply at \(grid): expected none, got \(Checkpoint.printable(reply))")
                     }
@@ -77,7 +82,8 @@ struct BulkText: Encodable {
             guard received == bytes.count * measured, applied == received else {
                 throw BenchmarkError("Incomplete bulk-text pass at \(grid).")
             }
-            return BulkText(grid: grid, historyLimit: historyLimit, fullHistory: fullHistory, inputSHA256: digest,
+            return BulkText(grid: grid, historyLimit: historyLimit, fullHistory: fullHistory, readerCopy: readerCopy,
+                            inputSHA256: digest,
                             bytesPerPass: bytes.count, chunkBytes: chunkSize, measuredPasses: measured, receivedBytes: received, appliedBytes: applied,
                             receiveMiBPerSecond: mebibytesPerSecond(applied, in: samples.reduce(0, +)),
                             chunkTime: Timing(samples))

@@ -33,7 +33,7 @@ extension Terminal.Buffer {
         // The new program can draw only on its own screen. A taller viewport must never
         // pull a previous shell's lines into it, even when the cursor is at the bottom.
         let previousShells = history.retainingPreviousShells()
-        history = Terminal.History(history.dropFirst(previousShells.count), limit: history.limit)
+        history = Terminal.History(Array(history.dropFirst(previousShells.count)), limit: history.limit)
         let oldColumns = size.columns
         resizeCurrentShell(to: newSize, revision: &revision)
         prependPreviousShells(previousShells, fromColumns: oldColumns, revision: &revision)
@@ -113,7 +113,7 @@ extension Terminal.Buffer {
         rows = Array(lines[historyEnd...])
         // A screen that takes every row shares their storage, so history lets it go rather than copy it.
         if historyEnd == 0 { lines = [] } else { lines.removeSubrange(historyEnd...) }
-        history = Terminal.History(lines, limit: history.limit)
+        history = Terminal.History(consume lines, limit: history.limit)
         head = 0
         size = newSize
         scrollRegion = 0...(newSize.rows - 1)

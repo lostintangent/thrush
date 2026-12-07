@@ -43,6 +43,13 @@ The extra time is the processor's cache, not more work. Each line that scrolls i
 
 Trimming each row to its text as it enters history would let 10,000 wide rows fit, but it made scrolling three to four times slower, so history keeps whole rows. These rates are medians of interleaved Release runs on the Mac above, seven for the pair and three for the widths, under one-minute loads from 117 to 300. Interleaving put each case under the same load, so the ratios hold better than the rates.
 
+A view holds a copy of the terminal it draws while output streams, so the runner also writes over a full history at 80 × 24 while holding a copy taken before each chunk. Each write then starts by copying what it changes that the copy shares, the screen's rows it writes and the page of 256 history slots its lines scroll into, so 10,000 rows cost about what 1,000 do. These are medians of three interleaved Release runs on the Mac above, under one-minute loads near 86, so their ratio holds better than the rates.
+
+| History | Grid | Receive (MiB/s) | Chunk p95 (µs) |
+| --- | --- | ---: | ---: |
+| 1,000 rows, copy held | 80 × 24 | 497.2 | 10.000 |
+| 10,000 rows, copy held | 80 × 24 | 471.3 | 12.380 |
+
 Resizing the normal screen can reflow its history even while Vim’s alternate screen is visible. The table includes every resize that began with **1,000 rows in the normal screen’s history**. Across all 14 recorded resize operations, every p95 fell within the 8.333 ms budget for one 120 Hz frame. The timer measures the synchronous resize call.
 
 | Active screen | Grid change | Resize p95 (ms) |

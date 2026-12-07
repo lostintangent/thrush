@@ -239,9 +239,10 @@ public struct Terminal: Sendable {
     }
 
     /// A copy for a reader to hold while this terminal goes on writing, as a view holds the one it draws. It shares
-    /// the rows and history, and the next write copies only the rows it changes. Whatever else the copy shared, the
-    /// next write would copy whole, so it leaves out what only writing needs: a sequence still arriving, which can hold
-    /// megabytes of an OSC 52 copy, the ring the screen's rows turn in, and the bookkeeping that numbers new links.
+    /// the rows and history, and the next write copies only the rows it changes and the page of history a line scrolls
+    /// into. Whatever else the copy shared, the next write would copy whole, so it leaves out what only writing needs:
+    /// a sequence still arriving, which can hold megabytes of an OSC 52 copy, the ring the screen's rows turn in, and
+    /// the bookkeeping that numbers new links.
     ///
     /// A copy is for reading. Writing to it, replaying from it or starting a shell in it isn't supported.
     package consuming func snapshot() -> Terminal {

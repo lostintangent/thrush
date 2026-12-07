@@ -262,7 +262,7 @@ for (const path of requested.length ? requested : all) {
 const line = 'abcdefghij'.repeat(8).slice(0,78);
 const bulk = utf8((line+'\r\n').repeat(13_108));
 assert.equal(bulk.length, 1_048_640);
-for (const [columns, rows, scrollback] of [[80,24,1000],[40,32,1000],[80,14,1000],[240,60,1000],[240,60,10000]]) {
+for (const [columns, rows, scrollback] of [[80,24,1000],[40,32,1000],[80,14,1000],[240,60,1000],[240,60,10000],[80,24,10000]]) {
   const t = terminal(columns, rows), replies = [];
   t.options.scrollback = scrollback;
   t.onData(value => replies.push(value));
