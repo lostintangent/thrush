@@ -75,8 +75,10 @@ struct WorkspaceCommands: Commands {
             if case .page(let page)? = window?.selectedTab.focused.content {
                 Divider()
                 Button("Back") { page.web.goBack() }
+                    .disabled(page.web.backForwardList.backList.isEmpty)
                     .keyboardShortcut("[")
                 Button("Forward") { page.web.goForward() }
+                    .disabled(page.web.backForwardList.forwardList.isEmpty)
                     .keyboardShortcut("]")
                 Button("Reload Page", action: page.reload)
                     .keyboardShortcut("r")

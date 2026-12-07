@@ -21,6 +21,7 @@ import WebKit
     /// Whether the system's find bar shows over the page.
     var isFinding = false
     @ObservationIgnored private var watcher: Task<Void, Never>?
+    @ObservationIgnored private var iconLoad: Task<Void, Never>?
 
     init(_ address: URL) {
         self.address = address
@@ -31,6 +32,7 @@ import WebKit
 
     isolated deinit {
         watcher?.cancel()
+        iconLoad?.cancel()
     }
 
     func load(_ url: URL) {
@@ -44,9 +46,13 @@ import WebKit
         _ = web.load(address)
     }
 
-    /// Reloads what the page shows, or tries its address again when nothing loaded.
+    /// Reloads what the page shows, or tries its address again when it didn't load, rather than the page before it.
     func reload() {
-        if web.url == nil { retry() } else { _ = web.reload() }
+        switch problem {
+        case .waiting: retry()
+        case .failed: load(address)
+        case nil: if web.url == nil { retry() } else { _ = web.reload() }
+        }
     }
 
     /// Follows every navigation, including a link's in the page. WebKit ends the sequence at each failure, so this
@@ -66,7 +72,7 @@ import WebKit
                             problem = nil
                         case .finished:
                             Workspace.shared.retitle(address, web.title)
-                            await loadIcon()
+                            loadIcon()
                         default: break
                         }
                     }
@@ -98,15 +104,28 @@ import WebKit
         .milliseconds(min(250 << min(tries, 3), 2_000))
     }
 
-    /// The page's own icon, or the site's `/favicon.ico`.
-    private func loadIcon() async {
-        let href = try? await web.callJavaScript("""
-            return [...document.querySelectorAll('link[rel~="icon"]')].map(link => link.href)[0] ?? null
-            """) as? String
-        guard let url = href.flatMap(URL.init(string:)) ?? URL(string: "/favicon.ico", relativeTo: address),
-              let (data, response) = try? await URLSession.shared.data(from: url),
-              (response as? HTTPURLResponse)?.statusCode ?? 200 == 200 else { return }
-        icon = NSImage(data: data)
+    /// Loads the first of the page's icons that decodes, then the site's `/favicon.ico`, beside the navigations, so
+    /// a slow icon never holds them up. The icon only takes its place while the page is still on its site.
+    private func loadIcon() {
+        iconLoad?.cancel()
+        let site = address.host()
+        iconLoad = Task { [weak self, web] in
+            let links = try? await web.callJavaScript("""
+                return [...document.querySelectorAll('link[rel~="icon"]')].map(link => link.href)
+                """) as? [Any]
+            guard let address = self?.address else { return }
+            let urls = (links ?? []).compactMap { ($0 as? String).flatMap(URL.init(string:)) }
+                + [URL(string: "/favicon.ico", relativeTo: address)].compactMap { $0 }
+            for url in urls where ["http", "https", "data"].contains(url.scheme?.lowercased()) {
+                let request = URLRequest(url: url, timeoutInterval: 10)
+                guard let (data, response) = try? await URLSession.shared.data(for: request) else { continue }
+                guard !Task.isCancelled, let self, self.address.host() == site else { return }
+                if (response as? HTTPURLResponse)?.statusCode ?? 200 == 200, let image = NSImage(data: data) {
+                    icon = image
+                    return
+                }
+            }
+        }
     }
 }
 
