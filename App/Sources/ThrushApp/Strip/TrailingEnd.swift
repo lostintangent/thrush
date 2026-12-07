@@ -18,7 +18,7 @@ struct TrailingEnd: View {
         ZStack(alignment: .trailing) {
             if case .page(let page) = split.content, !window.isLocating {
                 // A page's controls stay out of sight until the pointer comes to the strip, or while it loads.
-                PageControls(page: page, room: room) { window.isLocating = true }
+                PageControls(page: page, room: room) { (window.isLocating, window.isEditingAddress) = (true, true) }
                     .opacity(motion.isPointerNear || page.isLoading ? 1 : 0)
                     .animation(.easeInOut(duration: 0.15), value: motion.isPointerNear || page.isLoading)
                     .transition(.opacity)
@@ -195,10 +195,10 @@ private struct PageControls: View {
     }
 }
 
-/// The field ⌘L opens, which takes an address, a folder or a command. A page loads an address in place, and a
-/// terminal opens what's typed in a tab beside it, or with ⌥Return in a split. A command runs in a new terminal in
-/// the focused one's folder. Under the field hangs the list of favorites and recents that match what's typed, which Up
-/// and Down move through and the field completes inline.
+/// The field ⌘L opens, which takes an address, a folder or a command and opens it in a tab beside the selected one,
+/// or with ⌥Return in a split. A click on a page's address opens the field to edit it, and loads what's typed in
+/// place. A command runs in a new terminal in the focused one's folder. Under the field hangs the list of favorites and
+/// recents that match what's typed, which Up and Down move through and the field completes inline.
 private struct LocationField: View {
     let window: Window
     let motion: StripMotion
@@ -353,9 +353,9 @@ private struct LocationField: View {
         }
     }
 
-    /// What the field starts with, a page's address or nothing.
+    /// What the field starts with, the address it edits or nothing.
     private var address: String {
-        guard case .page(let page) = window.selectedTab.focused.content else { return "" }
+        guard window.isEditingAddress, case .page(let page) = window.selectedTab.focused.content else { return "" }
         return page.address.absoluteString
     }
 
@@ -376,9 +376,9 @@ private struct LocationField: View {
         close()
     }
 
-    /// Opens a location beside this tab or split, or a page in place over a page.
+    /// Opens a location beside this tab or split, or in place over the page whose address the field edits.
     private func open(_ location: Location, inSplit: Bool) {
-        Workspace.shared.open(location, in: window, inSplit: inSplit, inPlace: true)
+        Workspace.shared.open(location, in: window, inSplit: inSplit, inPlace: window.isEditingAddress)
     }
 
     /// Gives the keyboard back to the focused split, or to the one the field just opened. The field fades out after

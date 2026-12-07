@@ -48,7 +48,7 @@ import XCTest
         app.textViews.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
     }
 
-    /// Opens a page or folder from ⌘L's field, in the selected tab when it holds a page or in a new tab beside it.
+    /// Opens a page or folder from ⌘L's field, in a new tab beside the selected one.
     func open(_ entry: String) {
         app.typeKey("l", modifierFlags: .command)
         let field = app.windows.firstMatch.textFields.firstMatch

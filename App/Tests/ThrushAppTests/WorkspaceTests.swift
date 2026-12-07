@@ -141,10 +141,13 @@ import Testing
         let workspace = Workspace(server: URL(string: "ws://127.0.0.1:9/")!,
                                   file: FileManager.default.temporaryDirectory.appending(path: "\(UUID()).json"))
         let window = Window(tabs: [Tab(workspace.terminal()), Tab(workspace.terminal())])
-        window.isLocating = true
+        (window.isLocating, window.isEditingAddress) = (true, true)
         window.selection = window.tabs[0].id
-        #expect(window.isLocating)
+        #expect(window.isLocating && window.isEditingAddress)
         window.selection = window.tabs[1].id
         #expect(!window.isLocating)
+        // So the next Open Location opens a tab rather than editing a page's address.
+        window.isLocating = true
+        #expect(!window.isEditingAddress)
     }
 }

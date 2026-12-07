@@ -259,7 +259,12 @@ import Thrush
     }
     /// Whether the location field is open at the strip's trailing end. It belongs to the selected tab, so choosing
     /// another closes it.
-    var isLocating = false
+    var isLocating = false {
+        didSet { if !isLocating { isEditingAddress = false } }
+    }
+    /// Whether the open field edits the selected page's address, as a click on the address opens it, rather than
+    /// opening a new tab as Open Location does.
+    var isEditingAddress = false
     /// The tab whose title is a field in the strip while a person renames it.
     var renaming: UUID?
 
