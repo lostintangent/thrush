@@ -124,6 +124,25 @@ import Thrush
         #expect(WindowController.lastInput == scroll.timestamp)
     }
 
+    /// A closed palette keeps its size as the window resizes, so a resize lays out nothing in it, and it takes the
+    /// window's size as it opens.
+    @Test func aClosedPaletteKeepsItsSizeAsTheWindowResizes() throws {
+        let id = UUID()
+        let client = TerminalClient(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)
+        let controller = WindowController(window: Window(tabs: [Tab(Split(id: id, content: .terminal(client)))]))
+        let window = try #require(controller.window)
+        defer { window.close() }
+        let content = try #require(window.contentView)
+        let host = try #require(controller.palette.host)
+        #expect(host.frame == content.bounds)
+        let size = host.frame.size
+        window.setContentSize(CGSize(width: size.width + 100, height: size.height + 50))
+        #expect(host.frame.size == size)
+        controller.palette.toggle()
+        #expect(host.frame == content.bounds)
+        controller.palette.cancel()
+    }
+
     /// The field stays in the window while the palette is away, out of sight, where Tab from ⌘L's field passes over it.
     @Test func tabFromTheLocationFieldPassesOverTheHiddenField() async throws {
         let id = UUID()

@@ -322,17 +322,23 @@ import SwiftUI
     /// changes as someone types never lays out the window's splits.
     private final class ContentView: NSView {
         let hosting: HostingView
+        let palette: PaletteHost
 
         init(_ hosting: HostingView, palette: PaletteHost) {
             self.hosting = hosting
+            self.palette = palette
             super.init(frame: .zero)
-            for view in [hosting, palette] as [NSView] {
-                view.autoresizingMask = [.width, .height]
-                addSubview(view)
-            }
+            hosting.autoresizingMask = [.width, .height]
+            addSubview(hosting)
+            addSubview(palette)
         }
 
         required init?(coder: NSCoder) { nil }
+
+        override func resizeSubviews(withOldSize oldSize: NSSize) {
+            super.resizeSubviews(withOldSize: oldSize)
+            palette.palette.fit()
+        }
 
         /// Flipped like the SwiftUI view, so a point means the same in both.
         override var isFlipped: Bool { true }

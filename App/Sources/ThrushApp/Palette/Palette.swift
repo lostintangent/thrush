@@ -167,6 +167,7 @@ import Observation
         typed = ""
         selection = nil
         self.list = list
+        fit()
         refresh(selecting: list.selection)
         appearance.move(to: 1, on: Motion.fade(0.12))
         clock.start()
@@ -175,6 +176,14 @@ import Observation
             field.stringValue = ""
             window.makeFirstResponder(field)
         }
+    }
+
+    /// Gives the panel's view the window's size. Out of sight it keeps the size it had, so resizing the window lays out
+    /// nothing in a closed palette, and it takes the window's size again as the palette shows.
+    func fit() {
+        guard let host, let bounds = host.superview?.bounds, host.frame != bounds, isShown || host.frame.isEmpty
+        else { return }
+        host.frame = bounds
     }
 
     /// Closes the palette, puts back what the list changed, and gives the keyboard back.
