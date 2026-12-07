@@ -495,11 +495,7 @@ import Thrush
     /// Moves a tab into another window's strip at `index` and selects it there. A window whose last tab leaves closes,
     /// with nothing for ⇧⌘T to bring back.
     func move(_ tab: Tab, from source: Window, to target: Window, at index: Int) {
-        if source.tabs.count > 1 {
-            _ = source.remove(tab)
-        } else {
-            closeWindow(source, keepsTerminals: false)
-        }
+        remove(tab, from: source)
         target.insert(tab, at: index)
         save()
     }
@@ -508,11 +504,7 @@ import Thrush
     /// were, as dropping the tab there does. A window whose last tab leaves closes, with nothing for ⇧⌘T to bring back.
     func move(_ tab: Tab, from source: Window, onto split: UUID, at edge: SplitTree.Direction, in target: Tab) {
         guard tab !== target, target.tree.contains(split) else { return }
-        if source.tabs.count > 1 {
-            _ = source.remove(tab)
-        } else {
-            closeWindow(source, keepsTerminals: false)
-        }
+        remove(tab, from: source)
         target.take(tab, onto: split, at: edge)
         save()
     }
@@ -530,13 +522,22 @@ import Thrush
         let selection = window.selection
         for other in windows where other !== window {
             for tab in other.tabs {
-                _ = other.remove(tab)
+                remove(tab, from: other)
                 window.insert(tab, at: window.tabs.count)
             }
-            closeWindow(other, keepsTerminals: false)
         }
         window.selection = selection
         save()
+    }
+
+    /// Takes a tab out of its window, or closes the window with its last tab, with nothing for ⇧⌘T to bring back. A
+    /// window always has a tab, since it shows the selected one until it's gone.
+    private func remove(_ tab: Tab, from window: Window) {
+        if window.tabs.count > 1 {
+            _ = window.remove(tab)
+        } else {
+            closeWindow(window, keepsTerminals: false)
+        }
     }
 
     /// Moves a split out of its tab into a tab of its own with the id `new` at `index`, as dropping it in the strip
@@ -578,10 +579,7 @@ import Thrush
     func close(ended split: Split, in window: Window) {
         guard !isQuitting, let tab = window.tabs.first(where: { $0.splits[split.id] != nil }) else { return }
         split.isClosed = true
-        if tab.remove(split.id) == nil {
-            guard window.tabs.count > 1 else { return closeWindow(window, keepsTerminals: false) }
-            _ = window.remove(tab)
-        }
+        if tab.remove(split.id) == nil { remove(tab, from: window) }
         save()
     }
 

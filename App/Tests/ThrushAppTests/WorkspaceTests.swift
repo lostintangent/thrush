@@ -78,10 +78,13 @@ import Testing
         try JSONEncoder().encode(Workspace.Saved(windows: windows, front: windows[0].id)).write(to: file)
         let workspace = Workspace(server: URL(string: "ws://127.0.0.1:9/")!, file: file)
         let front = try #require(workspace.windows.first)
+        let others = workspace.windows.dropFirst()
 
         workspace.mergeAllWindows(into: front)
         #expect(workspace.windows.map(\.id) == [front.id])
         #expect(front.tabs.map(\.id) == ids && front.selection == ids[0])
+        // A window always has a tab, since its view shows the selected one until it's gone.
+        #expect(others.allSatisfy { !$0.tabs.isEmpty })
         await workspace.saved()
     }
 
