@@ -1,0 +1,103 @@
+name: App benchmark
+
+# Plays the app's benchmark on a hosted Mac. A hosted Mac is slower and busier than the reference Mac, so a run here
+# judges a change against what came before it, never the bars themselves. With a base, the job builds both apps and
+# alternates their runs on the one Mac, which warms as it goes, so each round compares the two under the same load.
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: A branch or commit to compare with, such as main, or nothing to measure the dispatched ref alone
+        type: string
+        default: ""
+      rounds:
+        description: How many times each app plays its run
+        type: number
+        default: 2
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      BASE: ${{ inputs.base }}
+      ROUNDS: ${{ inputs.rounds }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Each app plays from its own checkout, with the benchmark it was built with.
+      - name: Build the app, and the base's
+        run: |
+          sysctl -n machdep.cpu.brand_string hw.ncpu; sw_vers -productVersion
+          scripts/build-app.sh benchmark mac > "$RUNNER_TEMP/build-head.log" 2>&1 || { tail -40 "$RUNNER_TEMP/build-head.log"; exit 1; }
+          if [[ -n "$BASE" ]]; then
+            commit=$(git rev-parse --verify --quiet "origin/$BASE^{commit}" || git rev-parse --verify "$BASE^{commit}")
+            git worktree add --detach "$RUNNER_TEMP/base" "$commit"
+            (cd "$RUNNER_TEMP/base" && scripts/build-app.sh benchmark mac) > "$RUNNER_TEMP/build-base.log" 2>&1 ||
+              { tail -40 "$RUNNER_TEMP/build-base.log"; exit 1; }
+          fi
+      # The hosted image turns on Reduce Transparency and Reduce Motion and leaves the desktop black, as a person's
+      # Mac doesn't, so the app's glass and motion run as they would there.
+      - name: Give the app the Mac a person has
+        run: |
+          defaults write com.apple.universalaccess reduceTransparency -bool false
+          defaults write com.apple.universalaccess reduceMotion -bool false
+          osascript -e 'tell application "System Events" to set picture of every desktop to "/System/Library/Desktop Pictures/Sonoma.heic"' || true
+          defaults read com.apple.universalaccess reduceTransparency; defaults read com.apple.universalaccess reduceMotion
+      - name: Play the runs
+        timeout-minutes: 150
+        run: |
+          mkdir -p "$RUNNER_TEMP/reports"
+          status=0
+          for round in $(seq "$ROUNDS"); do
+            for app in ${BASE:+base} head; do
+              folder=$GITHUB_WORKSPACE
+              if [[ "$app" == base ]]; then folder=$RUNNER_TEMP/base; fi
+              echo "::group::The $app app, round $round"
+              rm -f "$folder/.build/benchmarks/app.json"
+              (cd "$folder" && scripts/bench-app.sh --no-build) || status=1
+              cp "$folder/.build/benchmarks/app.json" "$RUNNER_TEMP/reports/$app-$round.json" || status=1
+              echo "::endgroup::"
+            done
+          done
+          python3 - "$RUNNER_TEMP/reports" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, statistics, sys
+          from pathlib import Path
+
+          reports = {}
+          for path in sorted(Path(sys.argv[1]).glob("*.json")):
+              reports.setdefault(path.stem.split("-")[0], []).append(json.loads(path.read_text()))
+          apps = [app for app in ("base", "head") if app in reports]
+          median = lambda values, digits: f"{statistics.median(values):.{digits}f}" if values else "-"
+          print(f"Each cell is the median over {max(len(runs) for runs in reports.values())} runs, in ms, "
+                f"{' then '.join(apps)}. Frames are main-thread work.\n")
+          print("| Motion | Work p95 | Work max | Missed |\n| --- | ---: | ---: | ---: |")
+          for moment in reports[apps[-1]][0]["moments"]:
+              name = moment["name"]
+              cells = []
+              for pick, digits in ((lambda m: m["work"]["p95"], 1), (lambda m: m["work"]["maximum"], 1),
+                                   (lambda m: m["missedFrames"], 0)):
+                  cells.append(" / ".join(median([pick(m) for run in reports[app] for m in run["moments"] if m["name"] == name],
+                                                 digits) for app in apps))
+              print(f"| {name} | " + " | ".join(cells) + " |")
+          print("\n| Launch | Wall | Work |\n| --- | ---: | ---: |")
+          for step in ("window", "keys", "restored"):
+              cells = [" / ".join(median([run["launch"][step][kind] for run in reports[app] if run["launch"].get(step)], 0)
+                                  for app in apps) for kind in ("wall", "work")]
+              print(f"| {step.capitalize()} | " + " | ".join(cells) + " |")
+          PY
+          exit $status
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: app-benchmark-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/reports/
+            ${{ runner.temp }}/build-*.log
+          retention-days: 14

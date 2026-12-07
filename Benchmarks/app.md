@@ -28,6 +28,12 @@ Each round of motions ends where it began, and `--each` with a number of seconds
 
 Runs on one Mac take turns. Every checkout's copy shares the bundle ID's folder, defaults and saved state, and two runs at once would time each other's frames.
 
+**On a hosted Mac.** The [App benchmark workflow](../.github/workflows/app-benchmark.yml) plays the run on a hosted Apple M1 (Virtual), with the Mac a person has as the E2E runner sets it up. That Mac is slower and busier than the reference Mac, so its numbers judge a change against what came before it, never the bars, as [the plan](../docs/plan.md) says of hosted runs. Given a base, it builds the base's app too and alternates the two apps' runs, so each round compares them under the same load, and the job's summary shows each motion's and each launch step's median as base then head. It keeps every report with the run.
+
+```sh
+gh workflow run app-benchmark.yml --ref BRANCH -f base=main
+```
+
 The app plays the run in process. It presses, drags and clicks the strip with events sent to its window, and calls what the menus and keys call for the rest, so it needs no permission, never moves the pointer and never takes focus. A motion that doesn't do what it plays fails the run, so the run never measures a motion that didn't happen.
 
 **What it measures.** The window's display link marks each frame, and a run loop observer times each stretch the main thread is awake. For each frame, the app records:
