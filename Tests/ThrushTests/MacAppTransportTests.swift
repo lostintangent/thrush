@@ -143,6 +143,28 @@ import ThrushFixtures
     await session.close()
 }
 
+// Keys typed into a new terminal before its shell opens reach the shell once it does, as typing right after a new tab
+// opens does.
+@MainActor @Test func keysTypedBeforeANewShellOpensReachIt() async throws {
+    let transport = ControlledTransport()
+    let requested = Mutex(false)
+    let opening = AsyncStream<Void>.makeStream()
+    let session = TerminalSession(openTransport: { _ in
+        requested.withLock { $0 = true }
+        for await _ in opening.stream { break }
+        return transport
+    })
+    let (hostingView, window) = mount(SessionTestView(session: session, shown: true))
+    defer { window.close() }
+
+    try await waitFor("the transport request") { requested.withLock { $0 } }
+    let view = try #require(metalView(in: hostingView))
+    view.sendInput(.text("typed"))
+    opening.continuation.yield()
+    try await waitFor("the keys typed as the shell opened") { await transport.writes.contains(Data("typed".utf8)) }
+    await session.close()
+}
+
 // A window the app keeps to show again holds keys from the moment it shows until its shell answers, so typing as it
 // reopens reaches the shell.
 @MainActor @Test func keysTypedAsAClosedWindowReopensReachTheShell() async throws {

@@ -180,7 +180,7 @@ import ThrushCore
                 updateSpinner()
             }
         }
-        /// Whether the view was handed a screen. While connecting, it holds keys and says "Reconnecting".
+        /// Whether the view was handed a screen. While connecting, it says "Reconnecting".
         private var hasScreen = false {
             didSet { if hasScreen != oldValue, phase == .connecting { updateSpinner() } }
         }
@@ -380,7 +380,7 @@ import ThrushCore
                 default: return
                 }
             }
-            guard phase == .connected || (phase == .connecting && hasScreen) else { return }
+            guard phase != .closed else { return }
             // A pointer position belongs to the screen that was under the pointer.
             if case .pointer = input, phase != .connected { return }
             // A queued keystroke belongs to the shell that was on screen when it was typed.
@@ -561,14 +561,14 @@ import ThrushCore
             updateInput()
         }
 
-        /// A shown view takes keys while its shell is live. While it waits for one it holds them over a screen, and
-        /// a key in a displaced view takes the shell back.
+        /// A shown view takes keys while its shell is live. Until its session answers and while it waits for a shell,
+        /// a new one included, it holds them, so keys typed into a new terminal reach its shell. A key in a displaced
+        /// view takes the shell back.
         private func updateInput() {
             let availability: TerminalMetalView.InputAvailability = switch phase {
             case .connected: .live
-            case .connecting: hasScreen ? .holdingKeys : .blocked
-            case .displaced: .holdingKeys
-            case .idle, .closed: .blocked
+            case .idle, .connecting, .displaced: .holdingKeys
+            case .closed: .blocked
             }
             metalView?.setInputAvailability(shown ? availability : .blocked, dismissKeyboard: false)
         }
