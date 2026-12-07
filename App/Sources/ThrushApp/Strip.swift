@@ -317,30 +317,38 @@ private struct ProgressRing: View {
     }
 }
 
-/// New Tab, a glass circle that follows the capsule's trailing edge.
+/// New Tab, a glass circle that follows the capsule's trailing edge. A click opens a shell, and holding it or a
+/// secondary click shows what else a tab can be, as a toolbar button with a menu does.
 private struct NewTabButton: View {
     let window: Window
     let motion: StripMotion
 
     var body: some View {
-        Button {
-            Workspace.shared.newTab(in: window)
+        Menu {
+            items
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: 14, weight: .medium))
                 .frame(width: StripMotion.newTabSize, height: StripMotion.newTabSize)
                 .contentShape(Circle())
+        } primaryAction: {
+            Workspace.shared.newTab(in: window)
         }
+        .menuStyle(.button)
         .buttonStyle(.plain)
+        .menuIndicator(.hidden)
         .foregroundStyle(.primary.opacity(0.85))
         .surface(Circle(), interactive: true)
         .focusable(false)
-        .help("New Tab")
-        .contextMenu {
-            Button("New Terminal Tab") { Workspace.shared.newTab(in: window) }
-            Button("Open Location") { motion.isLocating = true }
-        }
+        .accessibilityLabel("New Tab")
+        .help("New Tab. Hold for more")
+        .contextMenu { items }
         .offset(x: motion.newTabX, y: StripMotion.capsuleY)
+    }
+
+    @ViewBuilder private var items: some View {
+        Button("New Terminal Tab") { Workspace.shared.newTab(in: window) }
+        Button("Open Location") { motion.isLocating = true }
     }
 }
 
@@ -441,29 +449,71 @@ private struct LocationField: View {
     let window: Window
     let motion: StripMotion
     let controller: WindowController
-    @State private var text = ""
-    @FocusState private var isFocused: Bool
 
     var body: some View {
-        TextField("Address or folder", text: $text)
-            .textFieldStyle(.plain)
-            .font(.system(size: 13))
-            .focused($isFocused)
-            .onSubmit { open(inSplit: NSEvent.modifierFlags.contains(.option)) }
-            .onExitCommand { close() }
+        Field(text: address, open: open, close: close)
             .padding(.horizontal, 13)
             .frame(width: 300, height: StripMotion.capsuleHeight)
             .surface(Capsule())
             .overlay(Capsule().stroke(Color.accentColor.opacity(0.75), lineWidth: 3).padding(-1.5))
-            .onAppear {
-                if case .page(let page) = window.selectedTab.focused.content { text = page.url?.absoluteString ?? "" }
-                isFocused = true
-                Task { @MainActor in NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) }
-            }
-            .onChange(of: isFocused) { _, focused in if !focused { close() } }
     }
 
-    private func open(inSplit: Bool) {
+    /// The field's text. It takes the keyboard as it lands in the window, with its text selected. It opens what it holds
+    /// on Return, or in a split on ⌥Return, and closes on Esc or once the keyboard goes elsewhere.
+    private struct Field: NSViewRepresentable {
+        let text: String
+        let open: (String, Bool) -> Void
+        let close: () -> Void
+
+        func makeNSView(context: Context) -> Editor {
+            let field = Editor(string: text)
+            field.placeholderString = "Address or folder"
+            field.font = .systemFont(ofSize: 13)
+            field.isBordered = false
+            field.drawsBackground = false
+            field.focusRingType = .none
+            field.cell?.isScrollable = true
+            field.delegate = context.coordinator
+            return field
+        }
+
+        func updateNSView(_ field: Editor, context: Context) { context.coordinator.field = self }
+
+        func makeCoordinator() -> Coordinator { Coordinator(field: self) }
+
+        final class Editor: NSTextField {
+            override func viewDidMoveToWindow() {
+                super.viewDidMoveToWindow()
+                window?.makeFirstResponder(self)
+            }
+        }
+
+        final class Coordinator: NSObject, NSTextFieldDelegate {
+            var field: Field
+
+            init(field: Field) { self.field = field }
+
+            func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+                switch selector {
+                case #selector(NSResponder.insertNewline(_:)): field.open(control.stringValue, false)
+                case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): field.open(control.stringValue, true)
+                case #selector(NSResponder.cancelOperation(_:)): field.close()
+                default: return false
+                }
+                return true
+            }
+
+            func controlTextDidEndEditing(_ notification: Notification) { field.close() }
+        }
+    }
+
+    /// What the field starts with, a page's address or nothing.
+    private var address: String {
+        guard case .page(let page) = window.selectedTab.focused.content else { return "" }
+        return page.url?.absoluteString ?? ""
+    }
+
+    private func open(_ text: String, inSplit: Bool) {
         let workspace = Workspace.shared
         let entry = text.trimmingCharacters(in: .whitespaces)
         if let folder = Workspace.folder(from: entry) {
