@@ -39,7 +39,7 @@ struct WindowContent: View {
                         .zIndex(isSelected ? 1 : 0)
                         .transition(.identity)
                 }
-                if controller.strip.torn == window.selection { EmptyCanvas() }
+                if controller.strip.torn == window.selection { EmptyCanvas(covers: false) }
             }
             Strip(window: window, motion: controller.strip, controller: controller)
         }

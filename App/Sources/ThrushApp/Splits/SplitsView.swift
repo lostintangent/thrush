@@ -61,7 +61,7 @@ package struct SplitsView: View {
                         } else {
                             // The place a moved split leaves lies over the window's material, so it draws only the
                             // theme's background, as an empty terminal does.
-                            TerminalBackground(isFocused: false)
+                            EmptyCanvas(covers: false)
                         }
                     }
                         .frame(width: place.width, height: place.height)
@@ -94,7 +94,7 @@ package struct SplitsView: View {
                     // line takes the background of the one before it.
                     if divider.axis == .horizontal, frame.minY > rect.value.minY,
                        let before = terminal(before: rect.value) {
-                        TerminalBackground(isFocused: before == tab.focus)
+                        EmptyCanvas(isFocused: before == tab.focus, covers: false)
                             .frame(width: rect.value.width, height: frame.minY - rect.value.minY)
                             .position(x: rect.value.midX, y: (rect.value.minY + frame.minY) / 2)
                             .allowsHitTesting(false)
@@ -282,33 +282,29 @@ package struct SplitsView: View {
     }
 }
 
-/// A terminal's background, as its theme draws it. It reads the settings itself, since a view holding them differs
-/// from its last one each time its parent runs, and ``SplitsView`` would then run its body for every hidden tab.
-private struct TerminalBackground: View {
-    let isFocused: Bool
+/// What a canvas with nothing in it shows: the theme's background, as an empty terminal draws it. One that covers
+/// something draws the window's material under it too. It reads the settings itself, since a view holding them
+/// differs from its last one each time its parent runs, and ``SplitsView`` would then run its body for every hidden
+/// tab.
+struct EmptyCanvas: View {
+    var isFocused = false
+    var covers = true
     private var settings = TerminalSettings()
 
     var body: some View {
         let theme = settings.theme(focused: isFocused)
-        Color(theme.palette.background)
+        let background = Color(theme.palette.background)
             .animation(.easeInOut(duration: 0.15)) { $0.opacity(theme.backgroundOpacity) }
-    }
-}
-
-/// What a canvas with nothing in it shows: the theme's background over the window's material, as an empty terminal
-/// draws it.
-struct EmptyCanvas: View {
-    private var settings = TerminalSettings()
-
-    var body: some View {
-        // A closing split no longer takes keys, so its terminal has stepped back.
-        let theme = settings.theme(focused: false)
-        ZStack {
-            WindowMaterial()
-            Color(theme.palette.background).opacity(theme.backgroundOpacity)
+        if covers {
+            // The canvas fades as one, so the material doesn't show through the background partway.
+            ZStack {
+                WindowMaterial()
+                background
+            }
+            .compositingGroup()
+        } else {
+            background
         }
-        // The canvas fades as one, so the material doesn't show through the background partway.
-        .compositingGroup()
     }
 }
 
