@@ -124,15 +124,22 @@ import XCTest
         XCTAssertTrue(wait { !sheet.exists }, "⌘W should send the sheet away.")
         XCTAssertTrue(document.exists, "⌘W in the sheet shouldn't close TextEdit's document.")
 
-        // When its program ends the sheet leaves, and the next one starts a new terminal.
+        // When its program ends the sheet leaves, and a new terminal starts while it's away, so the next summon finds
+        // a shell that has run since.
         item.click()
         XCTAssertTrue(sheet.waitForExistence(timeout: 10), app.debugDescription)
         terminal.typeText("exit\n")
         XCTAssertTrue(wait { !sheet.exists }, "The sheet should leave when its program ends.")
+        Thread.sleep(forTimeInterval: 5)
+        let summoned = Int(Date().timeIntervalSince1970)
         item.click()
         XCTAssertTrue(sheet.waitForExistence(timeout: 10), app.debugDescription)
-        terminal.typeText("echo fresh-$((3 * 3))\n")
+        // The shell says when it started, to the second, as the time now less the seconds it has run.
+        terminal.typeText("echo fresh-$((3 * 3)) started-$(( $(date +%s) - SECONDS ))\n")
         XCTAssertTrue(wait { self.text(terminal).contains("fresh-9") }, text(terminal))
+        let started = text(terminal).firstMatch(of: /started-(\d+)/).flatMap { Int($0.1) }
+        XCTAssertLessThanOrEqual(try XCTUnwrap(started, text(terminal)), summoned - 2,
+                                 "The next terminal should start as the last one ends, not on the next summon.")
         XCTAssertFalse(text(terminal).contains("typed-42"), "The next summon should start a new terminal.")
 
         // Its terminal outlives the app, as every Thrush terminal does.

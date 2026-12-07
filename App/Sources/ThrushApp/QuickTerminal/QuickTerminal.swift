@@ -54,14 +54,9 @@ import Thrush
     }
 
     /// Slides the sheet down under the menu bar of the screen you're typing on, with its terminal's text already there
-    /// and the keyboard in it from the first frame. Its terminal starts in the home folder the first time, and again
-    /// after its program ends.
+    /// and the keyboard in it from the first frame. Its terminal starts in the home folder the first time.
     func summon() {
-        if workspace.quickTerminal?.hasEnded == true { forget() }
-        if workspace.quickTerminal == nil {
-            workspace.quickTerminal = workspace.terminal()
-            workspace.save()
-        }
+        if workspace.quickTerminal?.hasEnded ?? true { startTerminal() }
         let sheet = self.sheet ?? makeSheet()
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
         rest = Self.frame(on: screen.frame, visible: screen.visibleFrame, share: share(on: screen))
@@ -106,7 +101,7 @@ import Thrush
         let isMoving = offset.isMoving || opacity.isMoving
         if !isMoving, !isShown {
             sheet.orderOut(nil)
-            if workspace.quickTerminal?.hasEnded == true { forget() }
+            if workspace.quickTerminal?.hasEnded == true { startTerminal() }
         }
         return isMoving
     }
@@ -125,19 +120,21 @@ import Thrush
         dismiss()
     }
 
-    /// The sheet leaves when its terminal's program ends, and the next summon starts a new one.
+    /// The sheet leaves when its terminal's program ends, and a new terminal starts once it's away.
     fileprivate func ended(_ split: Split) {
         guard workspace.quickTerminal === split else { return }
         if isShown {
             dismiss()
         } else if sheet?.isVisible != true {
-            forget()
+            startTerminal()
         }
     }
 
-    private func forget() {
+    /// Starts a terminal in the home folder in place of one whose program ended. The sheet's view attaches it while
+    /// the sheet is away, so the next summon finds its prompt already there.
+    private func startTerminal() {
         workspace.quickTerminal?.isClosed = true
-        workspace.quickTerminal = nil
+        workspace.quickTerminal = workspace.terminal()
         workspace.save()
     }
 

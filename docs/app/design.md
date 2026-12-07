@@ -345,7 +345,7 @@ The quick terminal is one terminal that's a keystroke away from any app. It's a 
 | Its height | 45% of the screen's at first. Its bottom edge drags to resize it, and it keeps the height per screen. |
 | The hotkey | None until Settings records one, since any default would take a key from another app. Its row in Settings says ⌃\` is the usual choice. It works from any app. The app in front stays in front, and has the keyboard back when the sheet leaves. |
 | The menu bar item | Thrush's mark as a template image. A click summons the sheet, as Quick Terminal in the palette does, and a Control-click or right-click offers Settings and Quit. Settings can hide it. |
-| The terminal | Starts in the home folder the first time and keeps running while the sheet is away, as any Thrush terminal does. When its program ends, the sheet leaves, and the next summon starts a new one. |
+| The terminal | Starts in the home folder the first time and keeps running while the sheet is away, as any Thrush terminal does. When its program ends, the sheet leaves and a new one starts behind it, so a summon never finds it empty. |
 
 | Moment | What moves | Reduce Motion |
 | --- | --- | --- |
