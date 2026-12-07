@@ -78,11 +78,11 @@ The closes spend 5 to 6 ms in AppKit tearing down the closed terminal's views, u
 
 ### Response
 
-One run at e462b44f with the response rule and the Type round, on the same Mac with one-minute load averages between 99 and 188. Every strip motion, both drags and the resize moved something in the frame after the input that started it. Split, Even, Zoom and Close split first moved their canvases in the 3rd or 4th frame, so they miss the bar.
+One run at a300a200 with the response rule and the Type round, on the same Mac with one-minute load averages between 74 and 114. Every motion moved something in the frame after the input that started it. Split, Even, Zoom and Close split ride the app's own springs on the display link, as the strip's motions do, and settled in 0.37 to 0.43 s with no overshoot. Their canvases never parted by more than a divider's point, a closing split's included, and none overlapped but the zoomed split. Split's worst frame took 12.5 ms of work, in the frame that builds the new terminal, as New Tab's does.
 
-Each of the four animates with SwiftUI's `withAnimation`, and a small SwiftUI app on macOS 27.2.1 shows the same: an animated change first moves its view in the 4th display frame, about 50 ms after the change, both an AppKit view it hosts and a SwiftUI shape, while the same change without animation shows in the next frame. The strip's motions ride the app's own springs on the display link, so they start in the next frame.
+SwiftUI's `withAnimation` would start them later. A small SwiftUI app on macOS 27.2.1 shows an animated change first moving its view in the 4th display frame, about 50 ms after the change, both an AppKit view it hosts and a SwiftUI shape, while the same change without animation shows in the next frame.
 
-Typing the line spent 0.8 ms of work at p95 and missed no frame.
+Typing the line spent 0.8 ms of work at p95. It missed 11 frames, whose work stayed under 2 ms while their awake time reached 188 ms, so another process held the core.
 
 ### The build and the launch
 
