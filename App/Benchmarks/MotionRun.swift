@@ -352,8 +352,8 @@ import os
             await round {
                 await self.play("Resize window", for: 1.6) { await self.resize(by: -320, over: 1.6) }
             }
-            // The quick terminal comes last, since its sheet has the keyboard while it shows. The first summon starts
-            // its terminal and makes the sheet, and the others find both there.
+            // The quick terminal comes last, since its sheet has the keyboard while it shows. The launch made the sheet
+            // and started its terminal, so the first summon orders the sheet in for the first time.
             await play("First summon", for: 0.8) { await self.pressHotkey(summoning: true) }
             await play("Dismiss") { await self.pressHotkey(summoning: false) }
             await round {

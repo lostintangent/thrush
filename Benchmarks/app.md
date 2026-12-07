@@ -123,7 +123,7 @@ Each moved the sheet in the frame after the hotkey. Summons settled in 0.40 to 0
 - **Making the sheet** and its terminal's views takes 8 to 11 ms. Starting the terminal takes under half a millisecond.
 - **Ordering the sheet in** for the first time takes 6 to 9 ms, where a summon into a sheet already shown takes about 3 ms in all.
 
-A quick terminal kept from before makes its sheet at launch, so a summon after a launch makes none, but it still orders the sheet in for the first time, which the run doesn't play.
+**The launch makes the sheet.** Once the launch first leaves the main thread idle, after Core Animation commits its frame, the app starts the sheet's terminal and makes the sheet, unless no hotkey or menu bar item can summon it and no terminal was kept. That takes 8 to 12 ms, and the first summon only orders the sheet in. Four runs at 9dc8e883 with it, at one-minute load averages of 190 to 320, took 10.9, 8.2, 6.1 and 5.6 ms in the first summon's worst frame, missing one frame in the first run, where Summon's took 5.5 to 6.0. Two of the runs also ordered the sheet in once at no opacity as the launch made it, and the first summon's order-in cost the same, so the app doesn't.
 
 **Text rides the glass.** Two runs were recorded at the display's 60 Hz with ScreenCaptureKit, one with the sheet's terminal full of numbered lines. In every frame of a summon and a dismiss, the lines sit where they sit at rest against the sheet's bottom edge, so no frame shows text behind or ahead of the glass, and the sheet's place and opacity change in the same frame. Every frame shows a place the app set.
 

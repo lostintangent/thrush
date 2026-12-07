@@ -42,15 +42,29 @@ import Thrush
     /// The sheet's height, and how far down the screens the pointer was, as a drag on its bottom edge began.
     @ObservationIgnored private var resizing: (height: CGFloat, pointer: CGFloat)?
 
-    /// Puts the item in the menu bar and listens for the hotkey, as Settings say. A quick terminal kept from before
-    /// attaches now, so its text is there the moment it's summoned.
+    /// Puts the item in the menu bar and listens for the hotkey, as Settings say. Once the launch first leaves the main
+    /// thread idle, the sheet's terminal starts and the sheet is made, so the first summon makes neither in its frames
+    /// and its text is there the moment it comes.
     func start() {
         applySettings()
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil,
                                                queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.applySettings() }
         }
-        if workspace.quick != nil { _ = makeSheet() }
+        // It runs once, last as the main thread goes to wait, after Core Animation commits the launch's frame.
+        let idle = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false,
+                                                      .max) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.prepare() }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), idle, .defaultMode)
+    }
+
+    /// Starts the sheet's terminal and makes the sheet ahead of a summon, unless no hotkey or menu bar item can summon
+    /// it and no terminal was kept from before.
+    private func prepare() {
+        guard sheet == nil, hotkey != nil || item != nil || workspace.quick != nil else { return }
+        if workspace.quick?.hasEnded ?? true { startTerminal() }
+        _ = makeSheet()
     }
 
     func toggle() {
