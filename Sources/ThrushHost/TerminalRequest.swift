@@ -10,6 +10,8 @@ struct TerminalRequest {
     let size: Terminal.Size
     /// The folder a new shell starts in, if the request names one.
     let directory: String?
+    /// The shell a new shell starts, if the request names one.
+    let shell: String?
 
     /// Reads a request for a socket on `port`, which must carry `secret` unless it's empty.
     init?(_ header: String, port: NWEndpoint.Port, secret: String) {
@@ -31,7 +33,8 @@ struct TerminalRequest {
               fields["origin"] == nil || fields["origin"] == "http://" + host else { return nil }
         // The rest of the query is the app's, so only the attach parameters must appear once.
         var query: [String: String] = [:]
-        for item in url.queryItems ?? [] where ["id", "cols", "rows", "secret", "directory"].contains(item.name) {
+        let names = ["id", "cols", "rows", "secret", "directory", "shell"]
+        for item in url.queryItems ?? [] where names.contains(item.name) {
             guard let value = item.value, query[item.name] == nil else { return nil }
             query[item.name] = value
         }
@@ -42,6 +45,7 @@ struct TerminalRequest {
         self.id = id
         size = .clamped(columns: columns, rows: rows)
         directory = query["directory"]
+        shell = query["shell"]
     }
 
     /// Compares in a time that depends only on the lengths, so a wrong guess learns nothing of the secret.

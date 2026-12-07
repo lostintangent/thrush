@@ -18,7 +18,9 @@ let package = Package(
         .executableTarget(name: "ThrushE2E", dependencies: ["Thrush", "ThrushFixtures"],
                           path: "Tests/E2E/App", exclude: ["Sample/Sample.swift"]),
         .testTarget(name: "ThrushTests", dependencies: ["Thrush", "ThrushCore", "ThrushFixtures"]),
-        .target(name: "ThrushHost", dependencies: ["ThrushCore", "ThrushProtocol"]),
+        // Each shell's script compiles in as bytes, so an app that runs the host carries no resource bundle.
+        .target(name: "ThrushHost", dependencies: ["ThrushCore", "ThrushProtocol"],
+                resources: [.embedInCode("Shells")]),
         // The server for development and the live checks, with an isolated home and any shell.
         .executableTarget(name: "ThrushServer", dependencies: ["ThrushHost"]),
         .testTarget(name: "ThrushHostTests", dependencies: ["ThrushHost"]),

@@ -5,7 +5,7 @@
 // and PTYs, timers and each shell's terminal.
 
 import { Terminal } from "./core.ts";
-import { host as base64 } from "./module.js";
+import { host as base64, shells } from "./module.js";
 import { control, EventQueue } from "./protocol.ts";
 import { compile, defaultHistoryLimit, start } from "./wasm.ts";
 
@@ -32,16 +32,23 @@ type Socket = {
 
 export interface TerminalHostOptions {
     /**
-     * Starts the program for a new shell's terminal in a PTY of the terminal's `columns` by `rows`, and returns the
-     * PTY, or a promise of it. The host keeps the terminal's screen for replays and shows it to the attached client.
-     * Its `id` is the ID the shell's socket asked for, or undefined for a socket with no ID, and its `columns` and
-     * `rows` follow each resize of the PTY. Write each chunk the PTY reads to the terminal, and close it when the
-     * program ends by itself, with the status it exited with or the signal that ended it, such as
-     * `close({ status: 0 })`, so the client can say how it ended. A program that fails to start has ended, and the
-     * host holds what it writes to one until the promise settles.
+     * Starts the terminal's `shell` for a new shell, with its `environment` over the app's own, in a PTY of the
+     * terminal's `columns` by `rows`, and returns the PTY, or a promise of it. The host keeps the terminal's screen
+     * for replays and shows it to the attached client. Its `id` is the ID the shell's socket asked for, or undefined
+     * for a socket with no ID, and its `columns` and `rows` follow each resize of the PTY. Write each chunk the PTY
+     * reads to the terminal, and close it when the program ends by itself, with the status it exited with or the
+     * signal that ended it, such as `close({ status: 0 })`, so the client can say how it ended. A program that fails
+     * to start has ended, and the host holds what it writes to one until the promise settles.
      */
     spawn(terminal: {
         readonly id?: string;
+        /** The path of the shell to start, the host's `shell` when the terminal was made. */
+        readonly shell: string;
+        /**
+         * What Thrush adds to the shell's environment: `TERM`, `COLORTERM` and what sets zsh and bash up to report
+         * their folder, as fish does on its own.
+         */
+        readonly environment: Readonly<Record<string, string>>;
         readonly columns: number;
         readonly rows: number;
         write(bytes: Uint8Array): void;
@@ -57,6 +64,8 @@ export interface TerminalHostOptions {
      * turns the new socket away with 4001 when every shell has a client, and the session that opened it keeps trying.
      */
     limit?: number;
+    /** The path of the shell each new terminal starts, `$SHELL` or else /bin/sh by default. */
+    shell?: string;
 }
 
 /** What the host module exports. Wasm/Sources/ThrushWasmHost/Exports.swift numbers its events and actions. */
@@ -113,6 +122,11 @@ let module: WebAssembly.Module | undefined;
  * when the socket closes.
  */
 export class TerminalHost {
+    /**
+     * The path of the shell each new terminal starts, from the options. Changing it changes the shell of the next new
+     * terminal, and those already running keep theirs.
+     */
+    shell: string;
     readonly #spawn: TerminalHostOptions["spawn"];
     readonly #state: State;
     readonly #events = new EventQueue();
@@ -128,6 +142,7 @@ export class TerminalHost {
     constructor(options: TerminalHostOptions | TerminalHostOptions["spawn"]) {
         if (typeof options === "function") options = { spawn: options };
         const { spawn, idleTimeout = 5, limit = 16 } = options;
+        this.shell = options.shell ?? (globalThis.process?.env.SHELL || "/bin/sh");
         const fits = (value: number, least: number, scale = 1) =>
             Number.isInteger(value) && value >= least && value * scale < 2 ** 31;
         if (!fits(idleTimeout, 0, 60_000) || !fits(limit, 1)) {
@@ -291,6 +306,8 @@ export class TerminalHost {
         const current = () => this.#shells.get(number) === shell;
         const terminal = {
             id,
+            shell: this.shell,
+            environment: environment(this.shell),
             columns,
             rows,
             write: (bytes: Uint8Array) => {
@@ -381,6 +398,57 @@ export class TerminalHost {
 
 /** The reasons the protocol's own close codes carry, the same bytes the Mac's TerminalHost sends. */
 const reasons: Record<number, string> = { 4000: "Another client took the shell", 4001: "The server is full" };
+
+/**
+ * What Thrush adds to a shell's environment, with what sets the shell up to run its script from
+ * Sources/ThrushHost/Shells, the one row per shell here. zsh starts with `ZDOTDIR` at a folder whose `.zshenv` is its
+ * script, which puts back any `ZDOTDIR` the server has, and bash runs its script as `PROMPT_COMMAND`. A shell with no
+ * row, such as fish, starts as it is.
+ */
+function environment(shell: string): Record<string, string> {
+    const environment: Record<string, string> = { TERM: "xterm-256color", COLORTERM: "truecolor" };
+    switch (shell.slice(shell.lastIndexOf("/") + 1)) {
+        case "zsh": {
+            const folder = zsh(shells.zsh!);
+            if (folder === undefined) break;
+            const zdotdir = globalThis.process?.env.ZDOTDIR;
+            if (zdotdir !== undefined) environment.THRUSH_ZDOTDIR = zdotdir;
+            environment.ZDOTDIR = folder;
+            break;
+        }
+        case "bash":
+            // Without the script's last newline, a command the user's startup files add after it still parses.
+            environment.PROMPT_COMMAND = shells.bash!.trimEnd();
+            break;
+    }
+    return environment;
+}
+
+/**
+ * The folder whose `.zshenv` is zsh's `script`, which the host writes again when the system clears temporary files,
+ * or nothing when it can't. A shell whose `ZDOTDIR` has no `.zshenv` would skip the user's own, so it starts without
+ * one instead.
+ */
+function zsh(script: string): string | undefined {
+    try {
+        const fs = process.getBuiltinModule("node:fs");
+        // Each version of the script has a folder of its own, so hosts that carry different ones share none.
+        const hash = process.getBuiltinModule("node:crypto").createHash("sha256").update(script).digest("hex");
+        const folder = `${process.getBuiltinModule("node:os").tmpdir()}/thrush-zsh-${hash.slice(0, 16)}`;
+        const file = `${folder}/.zshenv`;
+        fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+        // Others can write to a temporary folder such as Linux's /tmp, so a folder by this name may not be the host's.
+        const stat = fs.lstatSync(folder);
+        if (!stat.isDirectory() || stat.uid !== process.getuid?.() || stat.mode & 0o077) return undefined;
+        if (!fs.existsSync(file) || fs.readFileSync(file, "utf8") !== script) {
+            fs.writeFileSync(`${file}.${process.pid}`, script);
+            fs.renameSync(`${file}.${process.pid}`, file);
+        }
+        return folder;
+    } catch {
+        return undefined;
+    }
+}
 
 /** Calls a shell's program once it has started, if it did, and settles once the call does. */
 function use(shell: Shell, call: (pty: PTY) => unknown): Promise<unknown> {

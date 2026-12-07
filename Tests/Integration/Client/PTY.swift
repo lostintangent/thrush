@@ -66,13 +66,15 @@ private struct PTYResult: Encodable {
 extension Integration {
     /// Runs one numbered log through a real shell and writes the wire capture beside the producer's report.
     static func runPTY(at endpoint: URL, token: String, scenario: String, directory: URL) async throws {
-        let scenarios = ["paced", "live", "suspended", "resize", "full", "no-id", "directory", "exit", "folder", "program"]
+        let scenarios = ["paced", "live", "suspended", "resize", "full", "no-id", "directory", "shell", "exit",
+                         "folder", "program"]
         guard UUID(uuidString: token) != nil, scenarios.contains(scenario)
         else { throw Failure("Run scripts/test-integration.sh pty") }
         if scenario == "resize" { return try await runResize(at: endpoint, token: token, directory: directory) }
         if scenario == "full" { return try await runFull(at: endpoint) }
         if scenario == "no-id" { return try await runWithNoID(at: endpoint, token: token, directory: directory) }
         if scenario == "directory" { return try await runInDirectory(at: endpoint, directory: directory) }
+        if scenario == "shell" { return try await runShell(at: endpoint, directory: directory) }
         if scenario == "exit" { return try await runExit(at: endpoint) }
         if scenario == "folder" { return try await runFolder(at: endpoint, directory: directory) }
         if scenario == "program" { return try await runProgram(at: endpoint, directory: directory) }
@@ -168,6 +170,29 @@ extension Integration {
             try await session.actor.send(.text("echo > \(file) && echo wrote-$((6*7))\r"))
             while !(await session.actor.snapshot().rows.contains { $0.text == "wrote-42" }) {
                 try await expectEqual(session.actor.nextEvent(), .output, "An event before the shell wrote \(file)")
+            }
+            await session.close()
+        }
+    }
+
+    /// A shell starts the program its URL names, here bash, set up to report its folder. One that names a folder or a
+    /// missing file starts the server's shell rather than fail.
+    private static func runShell(at endpoint: URL, directory: URL) async throws {
+        let missing = directory.appending(path: "missing").path
+        for (shell, started) in [("/bin/bash", "/bin/bash"), (directory.path, "/bin/sh"), (missing, "/bin/sh")] {
+            var url = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
+            url.queryItems = (url.queryItems ?? []) + [URLQueryItem(name: "shell", value: shell),
+                                                       URLQueryItem(name: "directory", value: directory.path)]
+            let session = await TerminalSession(url: url.url!, id: UUID().uuidString)
+            guard await session.actor.show() else { throw Failure("The session for \(shell) did not open its shell") }
+            try await expectEqual(session.actor.nextEvent(), .ready(resumed: false), "The first event for \(shell)")
+            try await session.actor.send(.text("echo started-$0\r"))
+            while true {
+                let named = await session.actor.snapshot().rows.contains { $0.text == "started-\(started)" }
+                let folder = await session.workingDirectory?.path
+                // Only bash has a row, which reports its folder.
+                if named, (folder == directory.path) == (started == "/bin/bash") { break }
+                try await expectEqual(session.actor.nextEvent(), .output, "An event before \(started) started")
             }
             await session.close()
         }

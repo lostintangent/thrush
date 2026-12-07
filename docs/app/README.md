@@ -131,7 +131,7 @@ The app is a separate Swift package in `App`, beside the sample. It imports only
 
 The app picks the server's port and secret the first time it runs and keeps them in `Server.json`, so its windows attach at once and their sessions retry until the server answers. launchd starts the login item at login and after a crash, but not after Quit and Close All Terminals, so the next launch starts it again. When the system won't run the login item, as in a development build, the app runs the server as a process of its own that outlives it. Programs run under Thrush's name, so a program that opens a folder macOS protects, such as Desktop, waits on the system's prompt to allow it.
 
-**The server.** The server is `TerminalHost`, a library product with a small public API, so the app and any other Mac app can embed it. It starts each terminal with the user's login shell and environment, in their home folder or a folder the app names. It keeps detached terminals until their programs end, and accepts only the user who owns it, through a secret the app keeps in a file only they can read. The app still needs it to:
+**The server.** The server is `TerminalHost`, a library product with a small public API, so the app and any other Mac app can embed it. It starts each terminal with the user's login shell or a shell the app names, and their environment, in their home folder or a folder the app names. It keeps detached terminals until their programs end, and accepts only the user who owns it, through a secret the app keeps in a file only they can read. The app still needs it to:
 
 - report each terminal's running program, so a tab can show it and closing can name it
 - recreate a terminal under its ID after a restart, in its last folder

@@ -232,9 +232,9 @@ A page's Content Security Policy needs `'wasm-unsafe-eval'` in `script-src`, and
 
 A Mac app can run its own shells with `TerminalHost`, so they outlive its windows and the app itself. Link the `ThrushHost` product to the target that runs them. The host serves the shells to the app's `TerminalSession`s over [the terminal protocol](docs/protocol.md) on 127.0.0.1.
 
-- Each shell is the user's login shell. It starts in their home folder, or in the folder a session's URL names as `directory`.
+- Each shell is the user's login shell, or the shell a session's URL names as `shell` when that's the path of a program. It starts in their home folder, or in the folder a session's URL names as `directory`.
 - A shell starts with what a login gives every app, such as `HOME`, `TMPDIR`, `LANG` and `SSH_AUTH_SOCK`, and its login builds the rest, so it's the same whoever started the host.
-- zsh, bash and fish report the folder they're in as the session's `workingDirectory`. bash reports it through `PROMPT_COMMAND`, so a bash whose own startup files replace `PROMPT_COMMAND` rather than add to it doesn't.
+- zsh, bash and fish report the folder they're in as the session's `workingDirectory`. fish does it on its own, and zsh and bash run [Thrush's script for each](Sources/ThrushHost/Shells), which adds to their startup files without changing them. bash runs its script as `PROMPT_COMMAND`, so a bash whose own startup files replace `PROMPT_COMMAND` rather than add to it doesn't.
 - The host reports the program in each shell's foreground as the session's `program`, by the name it ran under, such as `vim`. A script that runs through its `#!` line reports its own name rather than its interpreter's, so `copilot` reports `copilot`, not `node`.
 - The host opens only a socket whose URL carries its `secret`, so other users and web pages can't reach the shells.
 - A shell lives until it ends. A client that comes back resumes it, and one that falls behind catches up with a replay.
@@ -261,7 +261,7 @@ enum Main {
 }
 ```
 
-Each session then asks for its shell with the host's port and secret, and the folder a new shell starts in.
+Each session then asks for its shell with the host's port and secret, and the folder a new shell starts in. Add `shell` to name the shell a new one starts.
 
 ```swift
 var url = URLComponents(string: "http://127.0.0.1:\(port)/")!
@@ -271,22 +271,24 @@ let session = TerminalSession(url: url.url!, id: shellID)
 
 ## Keep terminals on a JavaScript server
 
-The package's `thrush/core` runs the same emulator on Bun and Node 22 and later. A `TerminalHost` keeps a terminal for each shell and serves `TerminalSession`s, native or in a browser, over [the terminal protocol](docs/protocol.md), with the same rules as [a Mac app's host](#keep-shells-in-a-mac-app), except that a shell no client shows can time out. You supply how a shell starts and who may reach it, and the host does the rest.
+The package's `thrush/core` runs the same emulator on Bun and Node 22.3 and later. A `TerminalHost` keeps a terminal for each shell and serves `TerminalSession`s, native or in a browser, over [the terminal protocol](docs/protocol.md), with the same rules as [a Mac app's host](#keep-shells-in-a-mac-app), except that a shell no client shows can time out. You supply how a shell starts and who may reach it, and the host does the rest.
 
 - A client that drops resumes, and one that attaches later sees the screen it missed.
 - A shell goes to the client that asked for it last.
 - A shell no client shows ends once it's written nothing for 5 minutes. A shell with a client never times out.
 - Past 16 shells, a new one ends the detached shell idle longest. When every shell has a client, the host turns a new client away, and its session reports `full` while it keeps trying.
 - A client that falls behind skips the shell's output and catches up with a replay.
+- Each shell is the host's `shell`, `$SHELL` by default, and zsh, bash and fish report the folder they're in, as on a Mac.
 
 ```ts
 import { TerminalHost } from "thrush/core";
 
-// The host makes a terminal for each shell. Start the shell's program in a PTY for it, here Bun's, and write what
-// the PTY reads to the terminal. node-pty works too, with `encoding: null` for bytes and its `kill` as `close`.
+// The host makes a terminal for each shell, which names the shell and what Thrush adds to its environment. Start the
+// shell in a PTY for it, here Bun's, and write what the PTY reads to the terminal. node-pty works too, with
+// `encoding: null` for bytes and its `kill` as `close`.
 const host = new TerminalHost((terminal) => {
-    const pty = Bun.spawn([process.env.SHELL ?? "/bin/bash", "-l"], {
-        env: { ...process.env, TERM: "xterm-256color", COLORTERM: "truecolor" },
+    const pty = Bun.spawn([terminal.shell, "-l"], {
+        env: { ...process.env, ...terminal.environment },
         terminal: { cols: terminal.columns, rows: terminal.rows, data: (_, bytes) => terminal.write(bytes) },
     });
     // Tell clients how the shell ended. Bun reports a signal as 128 plus its number.
@@ -326,7 +328,7 @@ socket.on("message", attachment.message);
 message: (peer, message) => attachment.message(message.rawData),
 ```
 
-To change the defaults, pass `{ spawn, idleTimeout, limit }` instead, with `idleTimeout` in minutes.
+To change the defaults, pass `{ spawn, idleTimeout, limit, shell }` instead, with `idleTimeout` in minutes. Set the host's `shell` to change the shell each new terminal starts, and those already running keep theirs.
 
 ### Use a protocol of your own
 

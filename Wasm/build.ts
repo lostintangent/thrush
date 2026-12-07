@@ -4,7 +4,7 @@
 // and SWIFT_SDKS the directory its SDKs are in when it isn't the default. VERSION sets the package's version, which a
 // release takes from its tag.
 import { $ } from "bun";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
 
 process.chdir(import.meta.dir);
 const swift = process.env.SWIFT ?? "swift";
@@ -47,12 +47,18 @@ for (const [product, output] of Object.entries(products)) {
 }
 
 // thrush's views compile thrush.wasm while it downloads. thrush/core carries its two modules as base64, so each
-// starts without awaiting a fetch, and a server compiled with Bun reads no file to start them.
+// starts without awaiting a fetch, and a server compiled with Bun reads no file to start them. It carries the shells'
+// scripts the same way, from the folder the Mac's host compiles in.
 const base64 = async (path: string) => Buffer.from(await Bun.file(path).bytes()).toString("base64");
+const shells: Record<string, string> = {};
+for (const name of readdirSync("../Sources/ThrushHost/Shells")) {
+    shells[name.slice(0, name.indexOf("."))] = await Bun.file(`../Sources/ThrushHost/Shells/${name}`).text();
+}
 await Bun.write(
     "out/package/module.js",
-    `// ThrushCore and the protocol's HostState built for WebAssembly, written by Wasm/build.ts.\n` +
-        `export const core = "${await base64("out/core.wasm")}";\nexport const host = "${await base64("out/host.wasm")}";\n`,
+    `// ThrushCore and the protocol's HostState built for WebAssembly, and the shells' scripts, written by Wasm/build.ts.\n` +
+        `export const core = "${await base64("out/core.wasm")}";\nexport const host = "${await base64("out/host.wasm")}";\n` +
+        `export const shells = ${JSON.stringify(shells)};\n`,
 );
 await $`${process.execPath} install --frozen-lockfile --silent`;
 // Each entry point builds on its own, so neither carries code only the other uses. Writing declarations type-checks

@@ -67,11 +67,11 @@ private final class Connection: @unchecked Sendable {
 /// Runs a Mac app's own shells and serves each one over [the terminal protocol](https://github.com/lostintangent/thrush/blob/main/docs/protocol.md)
 /// to a `TerminalSession`, so a shell outlives the app's windows and the app itself.
 ///
-/// Each shell is the user's login shell, in their home folder unless a client names another. It starts with what a
-/// login gives every app, whoever started the host, and the login shell builds the rest. zsh, bash and fish report
-/// their working folder to the session before each prompt, and the host reports the program each one runs. The host
-/// listens only on 127.0.0.1 and turns away any socket whose URL doesn't carry its secret, so other users and web pages
-/// can't reach the shells. A detached shell lives until it ends.
+/// Each shell is the user's login shell, in their home folder, unless a client names another shell or folder. It
+/// starts with what a login gives every app, whoever started the host, and the shell builds the rest. zsh, bash and
+/// fish report their working folder to the session before each prompt, and the host reports the program each one runs.
+/// The host listens only on 127.0.0.1 and turns away any socket whose URL doesn't carry its secret, so other users and
+/// web pages can't reach the shells. A detached shell lives until it ends.
 ///
 /// ```swift
 /// TerminalHost.runShellIfLaunched()
@@ -84,9 +84,10 @@ public final class TerminalHost: @unchecked Sendable {
     private let done = DispatchSemaphore(value: 0)
     private let cleanup = DispatchGroup()
     private let listener: NWListener
+    /// The shell a request that names none starts.
     private let shell: String
-    /// The name a shell starts under, which a leading dash makes a login shell.
-    private let name: String
+    /// Whether each shell starts as a login shell, under its name with a leading dash.
+    private let login: Bool
     private let directory: URL
     private let environment: [String: String]
     private let historyLimit: Int
@@ -137,8 +138,8 @@ public final class TerminalHost: @unchecked Sendable {
                       directory: home ?? files.homeDirectoryForCurrentUser, environment: environment)
     }
 
-    /// Creates a host that starts `shell` in `directory` with `environment`, and what makes zsh and bash report their
-    /// folder. A nil `secret` lets any local socket attach.
+    /// Creates a host that starts `shell`, or the one a request names, in `directory` with `environment` and what
+    /// sets that shell up. A nil `secret` lets any local socket attach.
     package init(port: UInt16, secret: String?, limit: Int, historyLimit: Int = 1_000, shell: String, login: Bool,
                  directory: URL, environment: [String: String]) throws {
         precondition(limit > 0, "A terminal host keeps at least one shell.")
@@ -146,8 +147,7 @@ public final class TerminalHost: @unchecked Sendable {
         self.historyLimit = historyLimit
         state = Host(idleTimeout: nil, limit: limit)
         self.shell = shell
-        let file = URL(filePath: shell).lastPathComponent
-        name = login ? "-" + file : shell
+        self.login = login
         self.directory = directory
         self.environment = environment
         let params = NWParameters.tcp
@@ -316,6 +316,14 @@ public final class TerminalHost: @unchecked Sendable {
         return (try? JSONEncoder().encode(Program(name: program))) ?? Data(#"{"type":"program"}"#.utf8)
     }
 
+    /// The shell a request names, when it's an absolute path to an executable file, or else the host's.
+    private func shell(_ path: String?) -> String {
+        var isFolder: ObjCBool = false
+        guard let path, path.hasPrefix("/"), FileManager.default.fileExists(atPath: path, isDirectory: &isFolder),
+              !isFolder.boolValue, FileManager.default.isExecutableFile(atPath: path) else { return shell }
+        return path
+    }
+
     /// The folder a request names, when it's an absolute path to one, or else the host's.
     private func folder(_ path: String?) -> URL {
         var isFolder: ObjCBool = false
@@ -337,8 +345,10 @@ public final class TerminalHost: @unchecked Sendable {
         switch action {
         case .spawn(let id, let size):
             do {
-                let pty = try PseudoTerminal(shell: shell, name: name, directory: folder(request?.directory),
-                                             environment: Self.reportingFolder(environment, shell: shell),
+                let path = shell(request?.shell)
+                let name = login ? "-" + URL(filePath: path).lastPathComponent : path
+                let pty = try PseudoTerminal(shell: path, name: name, directory: folder(request?.directory),
+                                             environment: Self.settingUp(path, in: environment),
                                              size: size, queue: queue, cleanup: cleanup)
                 let shell = Shell(pty, size: size, historyLimit: historyLimit)
                 shells[id] = shell

@@ -218,6 +218,36 @@ brief.attach(socket(), url("one")).close();
 await settle(10);
 check("A detached shell's idle timeout", programs[7]!.closed, true);
 await brief.dispose();
+// Each new shell starts the host's shell at the time, with TERM, COLORTERM and what sets zsh and bash up to report
+// their folder, as fish does on its own. zsh reads its script from a folder only the user can reach.
+const shells = new TerminalHost({ ...options, shell: "/bin/zsh" });
+shells.attach(socket(), url("zsh"));
+shells.shell = "/usr/local/bin/bash";
+shells.attach(socket(), url("bash"));
+shells.shell = "/opt/homebrew/bin/fish";
+shells.attach(socket(), url("fish"));
+await shells.dispose();
+const [zsh, bash, fish] = programs.slice(8).map(({ terminal }) => terminal);
+type Files = { readFileSync(path: string, encoding: "utf8"): string; statSync(path: string): { mode: number } };
+const node = globalThis as unknown as { process: { getBuiltinModule(id: "node:fs"): Files } };
+const files = node.process.getBuiltinModule("node:fs");
+const zdotdir = zsh!.environment.ZDOTDIR ?? "";
+check(
+    "Each shell",
+    [zsh!.shell, bash!.shell, fish!.shell, fish!.environment],
+    ["/bin/zsh", "/usr/local/bin/bash", "/opt/homebrew/bin/fish", { TERM: "xterm-256color", COLORTERM: "truecolor" }],
+);
+check(
+    "zsh's and bash's scripts",
+    [
+        /\/thrush-zsh-[0-9a-f]{16}$/.test(zdotdir),
+        files.statSync(zdotdir).mode & 0o777,
+        files.readFileSync(`${zdotdir}/.zshenv`, "utf8").startsWith("# zsh reads this"),
+        bash!.environment.PROMPT_COMMAND?.startsWith("# bash runs this"),
+        bash!.environment.PROMPT_COMMAND?.endsWith(")"),
+    ],
+    [true, 0o700, true, true, true],
+);
 console.log(`thrush works in ${navigator.userAgent}`);
 
 /** What a page does with thrush, whose module needs a page, so this only type-checks it. */
