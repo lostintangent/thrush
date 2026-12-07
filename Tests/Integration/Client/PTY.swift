@@ -159,8 +159,9 @@ extension Integration {
         await second.close()
     }
 
-    /// A shell starts in the folder its URL names, here one with a space in its name. One whose folder is missing
-    /// starts in the server's, rather than fail. Each writes a file where it started, which the runner looks for.
+    /// A shell starts in the folder its URL names, here a link to one with a space in its name. One whose folder is
+    /// missing starts in the server's, rather than fail. Each writes the folder it says it's in to a file where it
+    /// started, which the runner reads.
     private static func runInDirectory(at endpoint: URL, directory: URL) async throws {
         for (folder, file) in [(directory.path, "started"), (directory.appending(path: "missing").path, "fallback")] {
             var url = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
@@ -169,7 +170,7 @@ extension Integration {
             guard await client.actor.show() else { throw Failure("The client for \(folder) did not open its shell") }
             try await expectEqual(client.actor.nextEvent(), .ready(resumed: false), "The first event for \(folder)")
             // The shell echoes the command as typed, so only its output reads 42.
-            try await client.actor.send(.text("echo > \(file) && echo wrote-$((6*7))\r"))
+            try await client.actor.send(.text("printf %s \"$PWD\" > \(file) && echo wrote-$((6*7))\r"))
             while !(await client.actor.snapshot().rows.contains { $0.text == "wrote-42" }) {
                 try await expectEqual(client.actor.nextEvent(), .output, "An event before the shell wrote \(file)")
             }

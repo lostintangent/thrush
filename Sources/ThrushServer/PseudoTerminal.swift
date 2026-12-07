@@ -208,6 +208,11 @@ final class PseudoTerminal: @unchecked Sendable {
             try check(posix_spawn_file_actions_adddup2(&files, 0, 1))
             try check(posix_spawn_file_actions_adddup2(&files, 0, 2))
             let arguments = [executable, flag, shell, name].map { strdup($0) } + [nil]
+            // chdir alone leaves the shell to read the folder's real path, through any link in it. PWD gives it the
+            // path as named, which a shell keeps only when it names the folder the shell starts in.
+            var environment = environment, folder = directory.path(percentEncoded: false)
+            if folder.count > 1, folder.hasSuffix("/") { folder.removeLast() }
+            environment["PWD"] = folder
             let entries = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
             defer { (arguments + entries).forEach { free($0) } }
             var child: pid_t = 0

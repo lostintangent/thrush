@@ -296,10 +296,16 @@ def main():
                 print("A full server turned a client away until a shell closed", flush=True)
                 folder = root / "start here"
                 folder.mkdir()
-                subprocess.run([binary, "--pty", endpoint, token, "directory", folder], check=True, timeout=60)
-                if not (folder / "started").exists() or not (root / "full" / "work" / "fallback").exists():
+                link = root / "linked here"
+                link.symlink_to(folder)
+                subprocess.run([binary, "--pty", endpoint, token, "directory", link], check=True, timeout=60)
+                started = folder / "started"
+                if not started.exists() or not (root / "full" / "work" / "fallback").exists():
                     raise RuntimeError("A shell didn't start in its URL's folder, or in the server's when that was missing")
-                print("Each shell started in its URL's folder, or in the server's when that was missing", flush=True)
+                if started.read_text() != str(link):
+                    raise RuntimeError(f"A shell started through a link said it was in {started.read_text()}")
+                print("Each shell started in its URL's folder at the path it named, or in the server's when that was "
+                      "missing", flush=True)
                 subprocess.run([binary, "--pty", endpoint, token, "shell", folder.resolve()], check=True, timeout=60)
                 print("A shell started the program its URL named, or the server's when that wasn't one", flush=True)
                 subprocess.run([binary, "--pty", endpoint, token, "exit", root], check=True, timeout=60)
