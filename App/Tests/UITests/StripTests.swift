@@ -21,7 +21,7 @@ import XCTest
         XCTAssertTrue(newTab.waitForExistence(timeout: 10), app.debugDescription)
 
         // A ring holds still while a program's progress is a percentage, and turns once it can't say, unless the Mac
-        // reduces motion, as hosted runners do.
+        // reduces motion.
         app.typeText("printf '\\e]9;4;1;50\\e\\\\'\n")
         terminal(first)?.hover()
         Thread.sleep(forTimeInterval: 1)
