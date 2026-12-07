@@ -2,8 +2,8 @@ import AppKit
 import XCTest
 
 /// Takes Thrush for Mac's command palette back to the last tab and the one before, through an action, a folder opened
-/// as a split and a tab in another window, and closes it with Esc, ⇧⌘P and a click outside. Its captures are the two
-/// frames of design.md's palette.png.
+/// as a split, a tab in another window and a toggle, and closes it with Esc, ⇧⌘P and a click outside. Its captures are
+/// the two frames of design.md's palette.png.
 final class PaletteTests: AppTestCase {
 
     func testThePalette() throws {
@@ -105,6 +105,20 @@ final class PaletteTests: AppTestCase {
         app.typeKey(.return, modifierFlags: [])
         XCTAssertTrue(wait { self.terminal(thrush) != nil }, "The tab's window should come forward with it shown.")
         run("echo front", in: thrush)
+
+        // Return on a toggle sets it, and while it's on its row shows the menu's checkmark in its shortcut's place.
+        open()
+        app.typeText("secure")
+        XCTAssertEqual(selected()?.label, "Secure Keyboard Entry", app.debugDescription)
+        XCTAssertEqual(selected()?.value as? String, "", "A toggle that's off should show no checkmark.")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(palette.waitForNonExistence(timeout: 10), "Return should close the palette.")
+        open()
+        app.typeText("secure")
+        XCTAssertEqual(selected()?.value as? String, "On", "Return should turn the toggle on. \(app.debugDescription)")
+        save("palette-toggle")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(palette.waitForNonExistence(timeout: 10), "Return should close the palette.")
     }
 
     /// Opens the palette with ⇧⌘P and returns its field, which has the keyboard.

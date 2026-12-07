@@ -143,9 +143,9 @@ private struct Rows: View {
 }
 
 /// A row: its icon, its title with the letters what's typed matched in bold, and a trailing detail in the secondary
-/// label color, or a theme's hues. The selected row sits on a quiet fill of the label color, which keeps its text and
-/// icon as they are, so a tab's tint and mark and a theme's hues still show. With Increase Contrast the fill is deeper
-/// and outlined.
+/// label color, a toggle's checkmark or a theme's hues. The selected row sits on a quiet fill of the label color, which
+/// keeps its text and icon as they are, so a tab's tint and mark and a theme's hues still show. With Increase Contrast
+/// the fill is deeper and outlined.
 private struct RowView: View {
     let row: Palette.Row
     let isSelected: Bool
@@ -162,6 +162,10 @@ private struct RowView: View {
             Spacer(minLength: 12)
             if case .theme(let theme) = row.icon {
                 Hues(theme: theme)
+            } else if row.isOn {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
             } else if let detail = row.detail {
                 Text(detail)
                     .lineLimit(1)
@@ -176,7 +180,7 @@ private struct RowView: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.title)
-        .accessibilityValue(row.detail ?? "")
+        .accessibilityValue(row.isOn ? "On" : row.detail ?? "")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 

@@ -364,7 +364,7 @@ The quick terminal is one terminal that's a keystroke away from any app. It's a 
 | --- | --- |
 | The panel | 600 pt wide, or the window's width less 48 pt, centered, its top 96 pt below the window's. 14 pt corners and a soft shadow. |
 | The field | 48 pt tall, with `magnifyingglass` and 17 pt text. The placeholder reads "Actions, tabs and folders". |
-| A row | 32 pt tall, with a 16 pt icon, a 13 pt title and a trailing detail in the secondary label color. A symbol draws at 13 pt and medium weight in the secondary label color, so it holds its own beside the title. The detail is an action's shortcut, a tab's window when there are several, or a folder's path. A tab's icon is the one its tab shows, in its tint with its mark. |
+| A row | 32 pt tall, with a 16 pt icon, a 13 pt title and a trailing detail in the secondary label color. A symbol draws at 13 pt and medium weight in the secondary label color, so it holds its own beside the title. The detail is an action's shortcut, a tab's window when there are several, or a folder's path. An action that's a toggle, such as Secure Keyboard Entry, shows `checkmark` at 13 pt and medium weight in its shortcut's place while it's on, as its menu does. A tab's icon is the one its tab shows, in its tint with its mark. |
 | The list | Up to 9 rows under a hairline, then it scrolls. Tabs, Actions and Folders each sit under a header 28 pt tall, in 11 pt semibold in the secondary label color. |
 | The selected row | A fill of the label color at 14% in Dark and 10% in Light, in a 7 pt rounded rectangle inset 6 pt from the panel's edges. The row's text and icon keep their colors, so a tab's tint and mark still read on it. It starts on the first row. |
 

@@ -37,6 +37,8 @@ import Observation
         let title: String
         /// What trails the title in the secondary label color, such as a command's shortcut or a folder's path.
         var detail: String?
+        /// Whether the row is a toggle that's on, which shows the menu's checkmark in place of its detail.
+        var isOn = false
         /// Runs the row, as ⌥Return or an ⌥-click does when `option` is true.
         let perform: @MainActor (_ option: Bool) -> Void
         /// The letters of the title that what's typed matched, by their offsets, which draw bold.
@@ -288,7 +290,7 @@ import Observation
         // The keyboard stays in the field, so VoiceOver says the row the selection lands on.
         if NSWorkspace.shared.isVoiceOverEnabled, let field {
             NSAccessibility.post(element: field, notification: .announcementRequested, userInfo: [
-                .announcement: ([row.title] + [row.detail].compactMap(\.self)).joined(separator: ", "),
+                .announcement: [row.title, row.isOn ? "On" : row.detail].compactMap { $0 }.joined(separator: ", "),
                 .priority: NSAccessibilityPriorityLevel.high.rawValue,
             ])
         }
@@ -387,8 +389,6 @@ extension Palette {
                 }
             }
         let used = usedCommands
-        // A command's symbol draws at the medium weight of the rows' other symbols, which reads beside its title.
-        let medium = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
         let commands = commands(in: NSApp.mainMenu)
             .enumerated()
             .sorted { first, second in
@@ -396,12 +396,7 @@ extension Palette {
                 let b = used.firstIndex(of: second.element.title) ?? used.count
                 return (a, first.offset) < (b, second.offset)
             }
-            .map { _, item in
-                let title = item.title
-                let icon = item.image.map { $0.withSymbolConfiguration(medium) ?? $0 }
-                return Row(id: "command \(title)", icon: icon.map { .image($0) }, title: title,
-                           detail: shortcut(of: item)) { _ in run(title) }
-            }
+            .map { row(for: $0.element) }
         var seen = Set<URL>()
         let folders = (workspace.favorites + workspace.recents)
             .filter { $0.isFolder && seen.insert($0.url).inserted }
@@ -435,6 +430,15 @@ extension Palette {
                         && item.title != command && !showsTab(item)
                 }
             }
+    }
+
+    /// A command's row, with its menu's symbol, its shortcut and, for a toggle that's on, its checkmark.
+    private static func row(for item: NSMenuItem) -> Row {
+        let title = item.title
+        // A command's symbol draws at the medium weight of the rows' other symbols, which reads beside its title.
+        let icon = item.image.map { $0.withSymbolConfiguration(.init(pointSize: 13, weight: .medium)) ?? $0 }
+        return Row(id: "command \(title)", icon: icon.map { .image($0) }, title: title, detail: shortcut(of: item),
+                   isOn: item.state == .on) { _ in run(title) }
     }
 
     /// Whether an item shows a tab by its number, as ⌘1 through ⌘9 do.
