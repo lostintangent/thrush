@@ -226,12 +226,54 @@ struct TabLabel: View {
             ProgressRing(progress: progress, tint: tab.tint?.color(scheme) ?? .accentColor)
         } else {
             let unseen = tab.hasUnseenOutput
-            SplitIcon(split: tab.focused, tint: tab.tint)
-                .overlay(alignment: .topTrailing) {
-                    if unseen { ActivityDot(tint: tab.tint?.color(scheme) ?? .accentColor) }
+            let mark = tab.mark
+            ZStack {
+                if let mark {
+                    MarkIcon(mark: mark).id(mark)
+                } else {
+                    SplitIcon(split: tab.focused, tint: tab.tint)
+                        .overlay(alignment: .topTrailing) {
+                            if unseen { ActivityDot(tint: tab.tint?.color(scheme) ?? .accentColor) }
+                        }
                 }
-                .animation(.easeOut(duration: 0.2), value: unseen)
+            }
+            .animation(.easeOut(duration: 0.2), value: unseen)
+            .animation(.easeOut(duration: 0.2), value: mark)
         }
+    }
+}
+
+/// What happened in a tab nobody was looking at, in its icon's place: a failed command, the bell or a long command that
+/// finished. It grows in as it arrives, and a bell swings twice. With Reduce Motion it fades in and the bell holds still.
+private struct MarkIcon: View {
+    let mark: Split.Mark
+    @State private var swings = 0
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+
+    var body: some View {
+        let (symbol, tint, label): (String, Tint, String) = switch mark {
+        case .failed: ("exclamationmark.circle.fill", .red, "Failed")
+        case .bell: ("bell.fill", .yellow, "Bell")
+        case .finished: ("checkmark.circle.fill", .green, "Finished")
+        }
+        Image(systemName: symbol)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(tint.color(scheme))
+            .keyframeAnimator(initialValue: 0.0, trigger: swings) { view, angle in
+                view.rotationEffect(.degrees(angle), anchor: .top)
+            } keyframes: { _ in
+                // 12° each way twice in 0.4 s.
+                CubicKeyframe(12, duration: 0.08)
+                CubicKeyframe(-12, duration: 0.08)
+                CubicKeyframe(12, duration: 0.08)
+                CubicKeyframe(-12, duration: 0.08)
+                CubicKeyframe(0, duration: 0.08)
+            }
+            .frame(width: 16, height: 16)
+            .accessibilityLabel(label)
+            .transition(reducesMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
+            .onAppear { if mark == .bell, !reducesMotion { swings += 1 } }
     }
 }
 

@@ -18,6 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Thrush's tabs live in its own strip, so a window never joins another as a system tab.
         NSWindow.allowsAutomaticWindowTabbing = false
+        // A click on a notification can be what launches the app, so it listens before launch ends.
+        Notifications.shared.start()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

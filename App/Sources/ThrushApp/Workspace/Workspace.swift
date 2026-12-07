@@ -11,15 +11,53 @@ import WebKit
         case page(Page)
     }
 
+    /// What happened in a split while it wasn't in front of a person, which its tab shows until it is. A mark that says
+    /// more replaces one that says less.
+    package enum Mark: Comparable {
+        /// A command that ran for 10 s or more ended without failing.
+        case finished
+        /// The program rang the bell or posted a notification.
+        case bell
+        /// A command failed.
+        case failed
+    }
+
     package let id: UUID
     package let content: Content
     /// The points a terminal's font size steps from the Settings size, from ⌘+ and ⌘−, so a change in Settings
     /// still moves it.
     var fontSizeOffset = 0.0
+    var mark: Mark?
+    /// Whether a person sees the split: its tab is selected, no zoomed split covers it, its window is key and Thrush is
+    /// the active app. The view that shows it keeps it current. As the split comes in front, its mark goes, and so do
+    /// its notifications.
+    @ObservationIgnored var isInFront = false {
+        didSet {
+            guard isInFront, !oldValue else { return }
+            mark = nil
+            Notifications.shared.remove(from: self)
+        }
+    }
+    /// The command running in the split: when it started, and the title the split had as it ran.
+    @ObservationIgnored var command: (start: ContinuousClock.Instant, title: String)?
 
     init(id: UUID, content: Content) {
         self.id = id
         self.content = content
+        if case .terminal = content { keepCommandTitle() }
+    }
+
+    /// Keeps the title a running command gives its split. The title a read sets changes before the read's commands are
+    /// heard, so the title is kept only once its read is done, and a command that ends keeps the title it ran under
+    /// rather than the one the shell sets as it ends.
+    private func keepCommandTitle() {
+        withObservationTracking { _ = title } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                if self.command != nil { self.command?.title = self.title }
+                self.keepCommandTitle()
+            }
+        }
     }
 
     /// What the tab strip and window title show for the split.
@@ -90,6 +128,9 @@ import WebKit
 
     /// Every split in reading order.
     var orderedSplits: [Split] { tree.splits.compactMap { splits[$0] } }
+
+    /// What happened in the tab while nobody was looking: the mark of its split that says the most.
+    var mark: Split.Mark? { splits.values.compactMap(\.mark).max() }
 
     /// Whether a program in the tab wrote while nobody could see it.
     var hasUnseenOutput: Bool {
@@ -262,7 +303,34 @@ import WebKit
         if let folder {
             url.queryItems = (url.queryItems ?? []) + [URLQueryItem(name: "directory", value: folder.path(percentEncoded: false))]
         }
-        return Split(id: id, content: .terminal(TerminalClient(url: url.url!, id: id.uuidString, command: command)))
+        let split = Split(id: id, content: .terminal(TerminalClient(url: url.url!, id: id.uuidString, command: command)))
+        Notifications.shared.listen(to: split)
+        return split
+    }
+
+    /// The split with an ID, in any window.
+    func split(_ id: UUID) -> Split? {
+        for window in windows {
+            for tab in window.tabs { if let split = tab.splits[id] { return split } }
+        }
+        return nil
+    }
+
+    /// Brings a split in front of a person, as a click on its notification does: its window comes forward with Thrush
+    /// active, its tab is selected, a zoom that covers it ends and it takes the keyboard.
+    func show(_ split: Split) {
+        for window in windows {
+            guard let tab = window.tabs.first(where: { $0.splits[split.id] === split }) else { continue }
+            window.selection = tab.id
+            if tab.focus != split.id {
+                tab.isZoomed = false
+                tab.focus = split.id
+            }
+            show(window)
+            NSApp.activate()
+            controller(of: window)?.focus(split.id)
+            return
+        }
     }
 
     /// A split at a location: a terminal in a folder, or a page at any other address. With no location it's a

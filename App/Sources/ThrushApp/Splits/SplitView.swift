@@ -10,10 +10,13 @@ struct SplitView: View {
     let isActive: Bool
     let controller: WindowController
     private var settings = TerminalSettings()
+    /// Whether the window is key, which it can't be while another app is active.
+    @Environment(\.controlActiveState) private var windowState
 
     var body: some View {
         content
             .background(WindowController.Marker(controller: controller, split: split.id))
+            .onChange(of: isInFront, initial: true) { _, isInFront in split.isInFront = isInFront }
             .onChange(of: split.hasEnded, initial: true) { _, ended in
                 guard ended else { return }
                 // It closes as ⌘W would, with the splits around it settling into its room.
@@ -21,6 +24,11 @@ struct SplitView: View {
                     Workspace.shared.close(ended: split, in: window)
                 }
             }
+    }
+
+    /// Whether a person sees the split: its tab shows, no zoomed split covers it, and its window is key.
+    private var isInFront: Bool {
+        isActive && (!tab.isZoomed || tab.focus == split.id) && windowState == .key
     }
 
     @ViewBuilder private var content: some View {
