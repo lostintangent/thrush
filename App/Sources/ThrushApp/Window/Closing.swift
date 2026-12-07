@@ -10,6 +10,17 @@ extension WindowController {
         if window.attachedSheet == nil { ask(alert, on: window, then: close) }
     }
 
+    /// Closes a split of the selected tab as ⌘W does, with its tab when it's the tab's last split and the window with the
+    /// window's last tab.
+    func close(_ split: Split) {
+        guard model.selectedTab.splits[split.id] != nil else { return }
+        model.selectedTab.focus = split.id
+        close([split], titled: Self.closing(split.title)) { [model] in
+            // The split may have closed on its own while the sheet asked, and focus moved on.
+            if model.selectedTab.focused === split { Workspace.shared.close(in: model) }
+        }
+    }
+
     /// Asks before the window's close button or ⇧⌘W closes a window that's running a program.
     package func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard sender.attachedSheet == nil else { return false }

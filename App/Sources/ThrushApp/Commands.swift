@@ -61,11 +61,7 @@ struct WorkspaceCommands: Commands {
                     NSApp.keyWindow?.performClose(nil)
                     return
                 }
-                let split = window.selectedTab.focused
-                controller.close([split], titled: WindowController.closing(split.title)) {
-                    // The split may have closed on its own while the sheet asked, and focus moved on.
-                    if window.selectedTab.focused === split { workspace.close(in: window) }
-                }
+                controller.close(window.selectedTab.focused)
             }
             .keyboardShortcut("w")
             Button("Close Window", systemImage: Symbol.closeWindow) { NSApp.mainWindow?.performClose(nil) }

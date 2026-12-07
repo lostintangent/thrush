@@ -1,7 +1,7 @@
 import XCTest
 
-/// Splits a terminal and maximizes it from its own right-click menu, which acts on the split clicked rather than the
-/// one with focus, and splits a page from its menu too.
+/// Splits a terminal, maximizes it and closes it from its own right-click menu, which acts on the split clicked rather
+/// than the one with focus, and splits a page from its menu too.
 final class SplitMenuTests: AppTestCase {
 
     func testSplittingAndMaximizingFromATerminalsMenu() throws {
@@ -25,6 +25,11 @@ final class SplitMenuTests: AppTestCase {
         try XCTUnwrap(shown("Restore Split"), app.debugDescription).click()
         XCTAssertTrue(wait { self.visibleTerminals().count == 2 && self.terminal(second) != nil },
                       "Restore Split should bring the other split back. \(app.debugDescription)")
+        // Close Split closes the split clicked, and the other takes the tab.
+        try XCTUnwrap(self.terminal(first), app.debugDescription).rightClick()
+        try XCTUnwrap(shown("Close Split"), app.debugDescription).click()
+        XCTAssertTrue(wait { self.visibleTerminals().count == 1 && self.terminal(first) == nil && self.terminal(second) != nil },
+                      "Close Split should close the split clicked. \(app.debugDescription)")
 
         // A page's menu offers the same after WebKit's own items. Split Right beside it opens a terminal.
         app.typeText("site=$(mktemp -d); echo '<h1>Menu page</h1>' > $site/index.html; " +

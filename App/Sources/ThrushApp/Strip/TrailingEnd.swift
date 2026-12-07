@@ -27,7 +27,6 @@ struct TrailingEnd: View {
                 LocalAddressButton(address: offered) { inSplit in
                     Workspace.shared.open(Location(offered), in: window, inSplit: inSplit)
                 }
-                .frame(maxWidth: max(room, StripMotion.capsuleHeight), alignment: .trailing)
                 .transition(.opacity)
             }
             // The field stays while it closes, and goes once it's back in the trailing end and faded.
@@ -41,7 +40,10 @@ struct TrailingEnd: View {
         .animation(.easeInOut(duration: 0.15), value: split.id)
         .animation(.easeInOut(duration: 0.15), value: offered)
         .task(id: check) { await offer(check) }
+        // Only what's shown takes the strip's clicks, so the empty row beside it still drags the window. The room is
+        // offered around the measure, since a frame that offers it takes all of it.
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Strip.space)) } action: { motion.trailingFrame = $0 }
+        .frame(maxWidth: max(room, StripMotion.capsuleHeight), alignment: .trailing)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
         .padding(.trailing, StripMotion.spacing)
     }

@@ -126,6 +126,14 @@ final class LocationTests: AppTestCase {
         // The strip offers the address a server prints once it answers, and the field lists it.
         XCTAssertTrue(button.waitForExistence(timeout: 30), "The strip should offer the address. \(app.debugDescription)")
         save("local-offered")
+        // The empty row beside it still drags the window.
+        let before = window.frame
+        let row = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+            dx: (window.buttons["New Tab"].frame.maxX + button.frame.minX) / 2 - before.minX, dy: 26))
+        row.click(forDuration: 0.2, thenDragTo: row.withOffset(CGVector(dx: 60, dy: 40)), withVelocity: .slow,
+                  thenHoldForDuration: 0.1)
+        XCTAssertTrue(wait { abs(window.frame.minX - before.minX - 60) <= 2 && abs(window.frame.minY - before.minY - 40) <= 2 },
+                      "A drag beside the address should move the window. \(window.frame) from \(before)")
         app.typeKey("l", modifierFlags: .command)
         let field = window.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)

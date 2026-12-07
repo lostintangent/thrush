@@ -41,8 +41,9 @@ struct SplitView: View {
 }
 
 extension SplitView {
-    /// What a right-click in the split offers after its own items: splitting it right or down, and maximizing it or
-    /// restoring the tab, as the menu bar does for the focused split. Each acts on this split, wherever focus is.
+    /// What a right-click in the split offers after its own items: splitting it right or down, maximizing it or
+    /// restoring the tab, and closing it, as the menu bar does for the focused split. Each acts on this split, wherever
+    /// focus is.
     private func menuItems() -> [NSMenuItem] {
         let (window, tab, split) = (window, tab, split)
         let workspace = Workspace.shared
@@ -66,6 +67,9 @@ extension SplitView {
             }
             (item.keyEquivalent, item.keyEquivalentModifierMask) = ("\r", [.command, .shift])
             items.append(item)
+            let close = StripControl.Item("Close Split", Symbol.close) { [controller] in controller.close(split) }
+            (close.keyEquivalent, close.keyEquivalentModifierMask) = ("w", .command)
+            items.append(close)
         }
         return items
     }
