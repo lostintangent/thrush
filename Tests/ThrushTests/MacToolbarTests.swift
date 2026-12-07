@@ -207,10 +207,10 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
 }
 
 /// A narrow terminal keeps to its split with find showing, so it never spills over the split beside it. Find's bar
-/// takes width from the field first, then drops the arrows, then Done, then the count, and the field keeps what's
+/// takes width from the field first, then drops the arrows, then the close button, then the count, and the field keeps what's
 /// left for the query. 160 pt is about the app's least split.
 @MainActor @Test(arguments: [
-    (320.0, ["next", "previous", "done"], true), (240, ["done"], false), (160, [], false), (140, [], false),
+    (280.0, ["next", "previous", "close"], true), (240, ["close"], true), (160, [], false), (140, [], false),
     (120, [], false),
 ])
 func macViewKeepsToANarrowSplitWithFindShowing(width: CGFloat, buttons: [String], showsCount: Bool) throws {
@@ -250,7 +250,7 @@ func macViewKeepsToANarrowSplitWithFindShowing(width: CGFloat, buttons: [String]
 
     var shown: [String] = []
     var end = bar.bounds.maxX
-    for name in ["done", "previous", "next"] {
+    for name in ["close", "previous", "next"] {
         let button = try #require(bar.descendants.first { $0.accessibilityIdentifier() == "terminal.find.\(name)" })
         guard !button.isHidden else { continue }
         shown.insert(name, at: 0)

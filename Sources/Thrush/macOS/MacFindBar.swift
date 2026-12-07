@@ -3,7 +3,7 @@ import AppKit
 import ThrushCore
 
 /// Find's bar: a search field whose magnifier menu has Match Case and which reads the count at its trailing end,
-/// arrows to the next and previous match, and Done, on regular glass. Reduce Transparency gives it the theme's
+/// arrows to the next and previous match, and a close button, on regular glass. Reduce Transparency gives it the theme's
 /// opaque backing, as it does Latest. The bar lays out by frame, so a narrow terminal takes width from the field
 /// rather than growing to fit it.
 final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
@@ -38,10 +38,11 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
         self.input = input
         let field = Field()
         self.field = field
-        let next = Self.arrow("chevron.up", "Next Match")
-        let previous = Self.arrow("chevron.down", "Previous Match")
-        let done = NSButton(title: "Done", target: input, action: #selector(MacTerminalInput.endFind))
-        content = Row(field: field, arrows: [next, previous], done: done)
+        let next = Self.button("chevron.up", "Next Match")
+        let previous = Self.button("chevron.down", "Previous Match")
+        let close = Self.button("xmark", "Close")
+        (close.target, close.action) = (input, #selector(MacTerminalInput.endFind))
+        content = Row(field: field, arrows: [next, previous], close: close)
         super.init(frame: .zero)
         wantsLayer = true
         setAccessibilityElement(true)
@@ -54,6 +55,7 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
         field.action = #selector(MacTerminalInput.findQuery)
         field.sendsSearchStringImmediately = true
         field.placeholderString = "Find"
+        field.focusRingType = .none
         field.setAccessibilityIdentifier("terminal.find.field")
         (field.cell as! FieldCell).editor.input = input
         let menu = NSMenu()
@@ -62,7 +64,7 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
 
         (next.target, next.action) = (self, #selector(findNext))
         (previous.target, previous.action) = (self, #selector(findPrevious))
-        for (button, identifier) in [(next, "next"), (previous, "previous"), (done, "done")] {
+        for (button, identifier) in [(next, "next"), (previous, "previous"), (close, "close")] {
             button.setAccessibilityIdentifier("terminal.find.\(identifier)")
         }
 
@@ -112,7 +114,7 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
         layer?.borderWidth = opaque ? 1 : 0
     }
 
-    private static func arrow(_ symbol: String, _ label: String) -> NSButton {
+    private static func button(_ symbol: String, _ label: String) -> NSButton {
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)!
         let button = NSButton(image: image, target: nil, action: nil)
         button.isBordered = false
@@ -151,33 +153,34 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
 }
 
 extension MacFindBar {
-    /// The field, then the arrows and Done, each centered on the row. The field is 180 pt wide where there's room and
-    /// gives way down to its least width. A narrower row drops the arrows, then Done, since Return, ⇧Return and Esc
-    /// still step and end find, and the field keeps what's left, because typing is the point.
+    /// The field, then the arrows and the close button, each centered on the row. The field is 180 pt wide where there's
+    /// room and gives way down to its least width. A narrower row drops the arrows, then the close button, since
+    /// Return, ⇧Return and Esc still step and end find, and the field keeps what's left, because typing is the point.
+    /// The field sits the same inset from every edge, so its capsule nests in the bar's.
     private final class Row: NSView {
         private typealias Item = (view: NSView, width: CGFloat, space: CGFloat)
         let field: Field
         let arrows: [NSButton]
-        let done: NSButton
-        private static let inset: CGFloat = 6
+        let close: NSButton
+        private static let inset: CGFloat = 4
         private static let fieldWidth: CGFloat = 180
         /// Room to type a short query beside a count such as "2 of 6".
         private static let leastFieldWidth: CGFloat = 120
 
-        init(field: Field, arrows: [NSButton], done: NSButton) {
-            (self.field, self.arrows, self.done) = (field, arrows, done)
+        init(field: Field, arrows: [NSButton], close: NSButton) {
+            (self.field, self.arrows, self.close) = (field, arrows, close)
             super.init(frame: .zero)
-            for view in [field] + arrows + [done] { addSubview(view) }
+            for view in [field] + arrows + [close] { addSubview(view) }
         }
 
         required init?(coder: NSCoder) { nil }
 
         /// The buttons, in the order a narrow row drops them, each with its width and the space before it.
-        private var groups: [[Item]] { [arrows.map { ($0, 24, 4) }, [(done, done.intrinsicContentSize.width, 8)]] }
+        private var groups: [[Item]] { [arrows.map { ($0, 24, 4) }, [(close, 24, 4)]] }
 
         var idealSize: NSSize {
-            let height = ([field] + arrows + [done]).map(\.intrinsicContentSize.height).max() ?? 0
-            return NSSize(width: 2 * Self.inset + Self.fieldWidth + Self.width(of: groups), height: height)
+            let height = ([field] + arrows + [close]).map(\.intrinsicContentSize.height).max() ?? 0
+            return NSSize(width: 2 * Self.inset + Self.fieldWidth + Self.width(of: groups), height: 2 * Self.inset + height)
         }
 
         override func layout() {
@@ -193,7 +196,7 @@ extension MacFindBar {
                 place(view, x: x, width: width)
                 x -= space
             }
-            for view in arrows + [done] { view.isHidden = !shown.contains { $0.view === view } }
+            for view in arrows + [close] { view.isHidden = !shown.contains { $0.view === view } }
             place(field, x: Self.inset, width: max(0, x - Self.inset))
         }
 
@@ -219,6 +222,7 @@ extension MacFindBar {
             super.init(frame: .zero)
             count.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
             count.textColor = .secondaryLabelColor
+            count.alignment = .right
             count.setAccessibilityElement(false)
             addSubview(count)
         }
@@ -228,15 +232,17 @@ extension MacFindBar {
 
         override func layout() {
             let cell = cell as! FieldCell
-            let size = count.intrinsicContentSize
+            // Whole points with one to spare, so the label never clips its last digit.
+            let size = NSSize(width: ceil(count.intrinsicContentSize.width) + 1,
+                              height: ceil(count.intrinsicContentSize.height))
             cell.reserved = 0
             let room = cell.searchTextRect(forBounds: bounds).width
             count.isHidden = count.stringValue.isEmpty || room < size.width + 4 + Self.leastTextWidth
             cell.reserved = count.isHidden ? 0 : size.width + 4
             super.layout()
             let end = cell.cancelButtonRect(forBounds: bounds).minX
-            count.frame = NSRect(x: end - size.width - 2, y: (bounds.height - size.height) / 2, width: size.width,
-                                 height: size.height)
+            count.frame = NSRect(x: end - size.width - 2, y: ((bounds.height - size.height) / 2).rounded(),
+                                 width: size.width, height: size.height)
             currentEditor()?.frame = cell.searchTextRect(forBounds: bounds)
         }
 

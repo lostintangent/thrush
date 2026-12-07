@@ -508,7 +508,7 @@ private struct MacInputFixture {
     editor.insertText(" 1", replacementRange: NSRange(location: NSNotFound, length: 0))
     #expect(bar.status == "1 of 2" && host.view.viewport.isAtLatest)
     // The count's frame follows its text before the window next draws, so the field never clips it.
-    #expect(bar.field.count.frame.width == bar.field.count.intrinsicContentSize.width)
+    #expect(bar.field.count.frame.width > bar.field.count.intrinsicContentSize.width)
     editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
     #expect(bar.status == "2 of 2" && !host.view.viewport.isAtLatest)
     #expect(host.input.accessibilityString(for: host.input.accessibilityRange(forLine: 0)) == "Line 1\n")
