@@ -2,14 +2,14 @@
 # Runs one end-to-end test in the packaged end-to-end test app, on this Mac or a fresh iPhone Duo
 # simulator, and keeps its captures and logs in .build/e2e/results/PLATFORM-TEST. Options after the
 # test go to its runner, such as --appearance light.
-#   scripts/test-e2e.sh mac window-lifecycle|links
+#   scripts/test-e2e.sh mac window-lifecycle|links|echo
 #   scripts/test-e2e.sh app TEST
 #   scripts/test-e2e.sh iphone interactions|links|SCREEN
 #   scripts/test-e2e.sh live mac|simulator
 # An iPhone SCREEN is a recorded screen to capture alone, such as editor. An app TEST is one of Thrush for Mac's UI
 # tests, named for its file in App/Tests/UITests, so WorkspaceTests.swift is workspace.
-# A live test drives the shell, Vim and Codex workflows through real programs, so it needs Homebrew's Bash,
-# and it fetches the pinned Codex once.
+# A live test drives the shell, Vim and Codex workflows through real programs, and the Mac's echo check types into
+# them, so both need Homebrew's Bash, and they fetch the pinned Codex once.
 set -euo pipefail
 source "$(dirname "$0")/heavy-lock.sh"
 cd "$(dirname "$0")/.."
@@ -49,18 +49,26 @@ fetch_codex() {
     test "$("$dir/codex" --version)" = "codex-cli 0.166.0"
 }
 
+# Sets $bash to Homebrew's Bash and fetches Codex, for the checks that run real programs.
+programs() {
+    bash="$(brew --prefix 2>/dev/null || echo /opt/homebrew)/bin/bash"
+    [[ -x "$bash" ]] || { echo "Live tests need Bash with bracketed paste. Run brew install bash." >&2; exit 1; }
+    export LIBDISPATCH_COOPERATIVE_POOL_STRICT=1
+    fetch_codex
+}
+
 case "$platform $test" in
     "mac window-lifecycle") run=(python3 -B Tests/E2E/mac/window-lifecycle.py) ;;
+    "mac echo")
+        programs
+        run=(python3 -B Tests/E2E/mac/echo.py --bash "$bash" --codex-bin "$PWD/$codex_dir/codex") ;;
     "mac links") run=(python3 -B Tests/E2E/mac/ui-test.py "$test") ;;
     "app "*) run=(python3 -B Tests/E2E/mac/ui-test.py --app "$test") ;;
     "iphone interactions") run=(python3 -B Tests/E2E/iphone/interactions.py) ;;
     "iphone links") run=(python3 -B Tests/E2E/iphone/interactions.py --links-only) ;;
     "iphone "*) run=(python3 -B Tests/E2E/iphone/simulator.py --test "$test") ;;
     "live mac" | "live simulator")
-        bash="$(brew --prefix 2>/dev/null || echo /opt/homebrew)/bin/bash"
-        [[ -x "$bash" ]] || { echo "Live tests need Bash with bracketed paste. Run brew install bash." >&2; exit 1; }
-        export LIBDISPATCH_COOPERATIVE_POOL_STRICT=1
-        fetch_codex
+        programs
         run=(python3 -B Tests/E2E/launch.py --platform "$test" --bash "$bash" --codex-bin "$PWD/$codex_dir/codex") ;;
     *) echo "$usage" >&2; exit 2 ;;
 esac

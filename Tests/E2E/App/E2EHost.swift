@@ -74,6 +74,8 @@ final class E2EHost: ObservableObject {
     private(set) var session: TerminalSession?
     private(set) var hasUsableSession = false
     var onReady: ((Bool) -> Void)?
+    /// Hears each of the program's writes as the view takes it.
+    var onOutput: (() -> Void)?
     #if os(macOS)
     /// Opens the terminal's window scene again once it has closed.
     var openWindow: (() -> Void)?
@@ -151,6 +153,7 @@ final class E2EHost: ObservableObject {
         while view.window == nil { try? await Task.sleep(for: .milliseconds(10)) }
         if let window = view.window {
             MacWindowLifecycleProbe.startIfRequested(host: self, window: window)
+            MacEchoProbe.startIfRequested(host: self, window: window)
         }
         #endif
     }
@@ -166,6 +169,7 @@ final class E2EHost: ObservableObject {
             onReady?(resumed)
         case .output:
             markSessionUsable(session)
+            onOutput?()
         }
     }
 

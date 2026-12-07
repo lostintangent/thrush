@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Type into a shell, Vim and Codex in the packaged Mac terminal, over its WebSocket session to ThrushServer's PTY on
+loopback, and time each key from its event to the view handing it to its session, to the frame that shows its echo
+and to the display showing that frame.
+
+The gate is the view's own work, at the 95th percentile of every key and of the keys that start a line after a pause.
+The view hands each key to its session within one display refresh, and submits each echo's frame within one refresh
+of the echo arriving from the program. Readline and Vim echo a key as soon as they read it, so in them every key's
+frame also comes within one refresh of the key, through ThrushServer and the program. The few keys after a pause
+make that whole trip's p95 their worst, which a busy Mac's scheduling decides, so it's reported. Codex takes its own
+time to draw a key, which the arrival column shows. macOS shows a window's frame at the second refresh after it's
+submitted, so the display's time is reported against three refreshes. macOS gives no display time for a frame that
+follows a second or more with none, so those keys are counted as untimed."""
+import argparse
+import json
+import math
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+# Runners in mac/ and iphone/ import their modules from Tests/E2E.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import harness
+import launch
+
+# The programs that echo a key as soon as they read it, so the whole wait for its frame is Thrush's.
+ECHO_AT_ONCE = {"shell", "vim"}
+
+def percentile(values, fraction):
+    ordered = sorted(values)
+    return ordered[max(0, math.ceil(fraction * len(ordered)) - 1)] if ordered else math.nan
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--bash", required=True, help="GNU Bash with Readline bracketed paste")
+    parser.add_argument("--codex-bin", required=True, help="the installed native Codex 0.166.0 executable")
+    args = parser.parse_args()
+    out = args.output.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    if any(out.iterdir()):
+        parser.error("The output directory must be empty.")
+    harness.report_failures(out)
+    app = harness.mac_app(out)
+    report = out / "echo.json"
+    with tempfile.TemporaryDirectory() as scratch, launch.live_pty(
+            Path(scratch), out, args.bash, args.codex_bin, launch.WORKFLOWS, asks_codex=False) as (endpoint, _, _):
+        command = ["/usr/bin/open", "-W", "-n", "-a", app, "--stdout", out / "host.stdout.log",
+                   "--stderr", out / "host.log", "--args", "--endpoint", endpoint, "--appearance", "dark",
+                   "--echo", report]
+        with subprocess.Popen(command) as host:
+            try:
+                status = host.wait(timeout=600)
+            except subprocess.TimeoutExpired:
+                host.kill()
+                raise
+            if status:
+                raise subprocess.CalledProcessError(status, command)
+    if not report.exists():
+        raise RuntimeError("The echo check did not finish. " + (out / "host.log").read_text()[-1200:])
+    problems = judge(json.loads(report.read_text()))
+    if problems:
+        raise RuntimeError("\n".join(problems))
+
+
+def judge(result):
+    """Prints the echo check's table and notes, and returns the gate's problems."""
+    refresh = result["refreshInterval"]
+    print(f"Key to echo, in ms, at {1000 / refresh:.0f} Hz ({refresh:.1f} ms a refresh). Sent is the key reaching "
+          f"the session, and drawn is from the echo arriving to its frame.")
+    print(f"{'':8}{'keys':>6}{'sent p95':>10}{'arrived':>9}{'drawn p95':>11}{'submitted':>11}{'p95':>7}{'worst':>7}"
+          f"{'paused p95':>12}{'shown':>7}{'p95':>7}{'worst':>7}{'untimed':>9}")
+    problems, notes = [], []
+    for program in result["programs"]:
+        name, echoes = program["name"], program["echoes"]
+        paused = [echo for echo in echoes if echo["afterPause"]]
+        submitted = [echo["submitted"] for echo in echoes]
+        shown = [echo["presented"] for echo in echoes if "presented" in echo]
+        print(f"{name:8}{len(echoes):>6}{percentile([e['sent'] for e in echoes], 0.95):>10.1f}"
+              f"{percentile([e['arrived'] for e in echoes], 0.5):>9.1f}"
+              f"{percentile([e['submitted'] - e['arrived'] for e in echoes], 0.95):>11.1f}"
+              f"{percentile(submitted, 0.5):>11.1f}{percentile(submitted, 0.95):>7.1f}{max(submitted):>7.1f}"
+              f"{percentile([e['submitted'] for e in paused], 0.95):>12.1f}"
+              f"{percentile(shown, 0.5):>7.1f}{percentile(shown, 0.95):>7.1f}{max(shown, default=math.nan):>7.1f}"
+              f"{len(echoes) - len(shown):>9}")
+        for keys, which in ((echoes, "every key"), (paused, "the keys after a pause")):
+            late = percentile([echo["sent"] for echo in keys], 0.95)
+            if late > refresh:
+                problems.append(f"{name}'s p95 key for {which} reached the session {late:.1f} ms after the key, "
+                                f"over a refresh of {refresh:.1f} ms.")
+            late = percentile([echo["submitted"] - echo["arrived"] for echo in keys], 0.95)
+            if late > refresh:
+                problems.append(f"{name}'s p95 frame for {which} came {late:.1f} ms after its echo arrived, "
+                                f"over a refresh of {refresh:.1f} ms.")
+        if name in ECHO_AT_ONCE:
+            if percentile(submitted, 0.95) > refresh:
+                problems.append(f"{name}'s p95 frame came {percentile(submitted, 0.95):.1f} ms after the key, "
+                                f"over a refresh of {refresh:.1f} ms.")
+            if not percentile(shown, 0.95) <= 3 * refresh:
+                notes.append(f"{name}'s p95 echo showed {percentile(shown, 0.95):.1f} ms after the key, "
+                             f"over three refreshes.")
+    for note in notes:
+        print(note)
+    return problems
+
+
+if __name__ == "__main__":
+    os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
+    main()

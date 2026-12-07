@@ -126,8 +126,9 @@ def configure_workspace(work, home, env, codex, responses):
 
 
 @contextmanager
-def live_pty(root, output, bash, codex, workflows):
-    """Prepare an isolated fixture shell and start ThrushServer with it."""
+def live_pty(root, output, bash, codex, workflows, asks_codex=True):
+    """Prepare an isolated fixture shell and start ThrushServer with it. Unless `asks_codex` is false, Codex's local
+    provider checks that Codex asked it the published question once."""
     # Codex keys workspace trust by the canonical path of its PTY's current directory.
     root = root.resolve()
     env = private_environment(root)
@@ -149,7 +150,8 @@ def live_pty(root, output, bash, codex, workflows):
         responses = None
         if "codex" in workflows:
             provider = load(ROOT / "Tests/Fixtures/reference/workflows/songbird_stream.py")
-            responses = stack.enter_context(provider.local_responses(provider.QUESTION, provider.MODEL))
+            responses = stack.enter_context(provider.local_responses(
+                provider.QUESTION, provider.MODEL, check_single_answer=asks_codex))
         server = harness.build_server(output)
         digest = hashlib.sha256(server.read_bytes()).hexdigest()
         endpoint = stack.enter_context(harness.server(server, data, shell, output / "pty-server.log"))

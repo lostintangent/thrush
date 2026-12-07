@@ -98,7 +98,7 @@ jobs:
       - name: Install the programs the test drives
         run: |
           case "$TEST" in
-            "live "*) if [[ ! -x "$(brew --prefix)/bin/bash" ]]; then brew install bash; fi ;;
+            "live "* | "mac echo"*) if [[ ! -x "$(brew --prefix)/bin/bash" ]]; then brew install bash; fi ;;
           esac
       - name: Run the test
         timeout-minutes: ${{ matrix.minutes }}
