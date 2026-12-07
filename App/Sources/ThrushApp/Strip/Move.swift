@@ -36,6 +36,7 @@ import SwiftUI
         self.init(torn.tab, split: nil, from: source)
         chip.pickUp(torn.tab, from: Self.screen(torn.frame, in: window), scale: torn.scale,
                     at: Self.screen(CGRect(origin: torn.grab, size: .zero), in: window).origin)
+        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
     }
 
     /// Takes a split in hand by its handle.

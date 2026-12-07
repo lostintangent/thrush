@@ -179,15 +179,16 @@ import SwiftUI
     }
 
     /// Fades the slab in over the half of `target`'s canvas a drop on its `edge` would take, with `split`'s icon and
-    /// title, or glides it there from another half.
+    /// title, or glides it there from another half. A trackpad ticks at each new half, as a divider's snap does.
     func showSlab(_ split: Split, onto target: UUID, at edge: SplitTree.Direction) {
         guard let layout, let frame = layout.tree.frames(in: layout.bounds, spacing: SplitsView.spacing).splits[target]
         else { return hideSlab() }
         let half = SplitTree.half(of: SplitsView.belowStrip(frame), toward: edge).insetBy(dx: 6, dy: 6)
+        guard slab?.frame != half || slab?.isLanding == true else { return }
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
         guard let current = slab, !current.isLanding else {
             return withAnimation(.easeOut(duration: 0.12)) { slab = ((slab?.id ?? 0) + 1, split, half, false) }
         }
-        guard current.frame != half else { return }
         if Motion.reducesMotion {
             withAnimation(.easeInOut(duration: 0.15)) { slab = (current.id + 1, split, half, false) }
         } else {

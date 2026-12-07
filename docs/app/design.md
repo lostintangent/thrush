@@ -142,7 +142,7 @@ Springs keep their velocity when a new motion interrupts them, so closing three 
 | **Reopen** with ⇧⌘T | The tab grows back where it was, as a new tab does | The tab fades in |
 | **Pick up** | A press selects the tab. After 4 pt of travel it lifts to 104% onto its own capsule of glass with a soft shadow, so the tabs it passes over don't show through its title. Lift. The capsule keeps a gap its size. | No scale, the glass and shadow fade in |
 | **Reorder** | The tab follows the pointer exactly, along the strip and inside the capsule. Each neighbor slides aside once the tab covers half of it. Slide. Crossing the hairline pins or unpins it, and it changes width as it crosses. | Neighbors change places at once |
-| **Tear off** | Past 24 pt above or below the strip, or past the window's side, the tab leaves the capsule, which closes its gap. Its window goes back to the tab it showed before the press. When that was the tab in hand, it shows the one that would take its place had it closed, or an empty canvas when it was the only tab. So what's under the chip is what a drop there would change. The tab stays in hand as it lifted, and from there it moves as [a split does](#moving). A cancel puts it back in its gap, selected again, and a window whose only tab lands somewhere else closes. | The same |
+| **Tear off** | Past 24 pt above or below the strip, or past the window's side, the tab leaves the capsule, which closes its gap, and a trackpad gives the generic tick. Its window goes back to the tab it showed before the press. When that was the tab in hand, it shows the one that would take its place had it closed, or an empty canvas when it was the only tab. So what's under the chip is what a drop there would change. The tab stays in hand as it lifted, and from there it moves as [a split does](#moving). A cancel puts it back in its gap, selected again, and a window whose only tab lands somewhere else closes. | The same |
 | **Drop** in a strip | The strip opens a gap as the tab comes near and the tab settles into it. Slide. | The tab fades into place |
 | **Drop** anywhere else | It lands as a split or a window, or goes back to its gap, as [moving](#moving) describes | |
 | **Cancel** with Esc | The tab flies back to its gap. Slide. | The tab reappears in place |
@@ -240,8 +240,8 @@ A split moves by its handle and a tab by itself, and they move the same way. Wha
 | Moment | What moves | Reduce Motion |
 | --- | --- | --- |
 | **Pick up** | A press on a handle focuses its split. After 4 pt of travel the handle grows into the chip, centered under the pointer. Lift. The split stays where it is, without its handle. A tab pulled out of its strip is the chip already. | The chip fades in |
-| **Over an edge** | In the third of a canvas nearest one of its edges, a slab of glass shows the half a drop will take. It fades in over 0.12 s as it grows from 96% of its size. | It fades in at its size |
-| **Between edges** | The slab glides to the next half, on the same canvas or another, and changes size on the way. Glide. | It cross-fades |
+| **Over an edge** | In the third of a canvas nearest one of its edges, a slab of glass shows the half a drop will take, and a trackpad gives the alignment tick. It fades in over 0.12 s as it grows from 96% of its size. | It fades in at its size |
+| **Between edges** | The slab glides to the next half, on the same canvas or another, changing size on the way, and a trackpad gives the alignment tick. Glide. | It cross-fades |
 | **Over a strip** | The slab fades out in 0.12 s and the strip opens a gap as the chip comes near. Slide. | The gap opens at once |
 | **Off every window** | The slab fades out in 0.12 s and a small window of glass grows under the chip, which sits in it as its tab. Lift. | The window fades in |
 | **Anywhere else** | Over the middle of a canvas, or the split's own canvas, the slab fades out in 0.12 s and there's only the chip. | The same |
