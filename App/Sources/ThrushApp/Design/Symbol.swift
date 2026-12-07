@@ -21,6 +21,7 @@ enum Symbol {
     static let find = "magnifyingglass"
     static let palette = "command"
     static let quickTerminal = "menubar.dock.rectangle"
+    static let theme = "swatchpalette"
     static let openLocation = "globe"
     static let previousTab = "rectangle.lefthalf.inset.filled.arrow.left"
     static let nextTab = "rectangle.righthalf.inset.filled.arrow.right"

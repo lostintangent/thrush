@@ -23,11 +23,11 @@ import Thrush
         func rgb(_ hex: UInt32) -> Terminal.RGB {
             .init(red: UInt8(hex >> 16), green: UInt8(truncatingIfNeeded: hex >> 8), blue: UInt8(truncatingIfNeeded: hex))
         }
-        #expect(TerminalTheme.darkOnGlass == .dark)
+        #expect(Theme.thrush.onGlass(.dark) == .dark)
         var whites = TerminalTheme.light.palette.ansi
         (whites[7], whites[15]) = (rgb(0x646C72), rgb(0x6B6B6B))
-        #expect(TerminalTheme.lightOnGlass.palette.ansi == whites)
-        #expect(TerminalTheme.lightOnGlass.palette.foreground == TerminalTheme.light.palette.foreground)
+        #expect(Theme.thrush.onGlass(.light).palette.ansi == whites)
+        #expect(Theme.thrush.onGlass(.light).palette.foreground == TerminalTheme.light.palette.foreground)
 
         // Solarized Light's yellow keeps the 2.98:1 it has on its own background. Its orange rounds to `#BC4413`,
         // just short of its 4.27:1, so it takes the next color along the move.

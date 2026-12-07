@@ -35,6 +35,45 @@ import Testing
         ])
     }
 
+    @Test func theGalleryListsThrushThenTheThemesWithBothAppearancesThenTheRestByName() {
+        let names = Gallery.themes.map(\.name)
+        let both = Gallery.themes.dropFirst().filter { $0.light != nil }.map(\.name)
+        let dark = Gallery.themes.dropFirst().filter { $0.light == nil }.map(\.name)
+        let byName = { (names: [String]) in names.sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
+        #expect(names.first == "Thrush" && names == ["Thrush"] + both + dark)
+        #expect(both == byName(both) && dark == byName(dark))
+        #expect(Set(names).count == 10)
+    }
+
+    /// The list starts on the theme in use, the selection previews its theme, Return keeps it and closing the list
+    /// otherwise puts back the one you had, with a theme that has only a dark appearance giving the app its own.
+    @Test func theThemeListPreviewsTheSelectionAndPutsBackTheThemeYouHad() throws {
+        let defaults = try #require(UserDefaults(suiteName: "PaletteTests.gallery"))
+        defer { defaults.removePersistentDomain(forName: "PaletteTests.gallery") }
+        defaults.set("Gone", forKey: "theme")
+        #expect(Gallery(defaults: defaults).chosen == .thrush, "A theme no longer in the gallery falls back to Thrush.")
+        defaults.set("Gruvbox", forKey: "theme")
+        let gallery = Gallery(defaults: defaults)
+        let app = NSApplication.shared
+        defer { app.appearance = nil }
+
+        var list = gallery.list
+        #expect(list.placeholder == "Theme" && list.selection == "Gruvbox")
+        let rows = list.sections("")[0].rows
+        list.preview?(try #require(rows.first { $0.id == "Nord" }))
+        #expect(gallery.inUse == .nord && gallery.chosen == .gruvbox)
+        #expect(app.appearance?.name == .darkAqua)
+        list.cancel?()
+        #expect(gallery.inUse == .gruvbox && app.appearance == nil)
+
+        list = gallery.list
+        let one = try #require(list.sections("on")[0].rows.first)
+        list.preview?(one)
+        one.perform(false)
+        #expect(gallery.chosen == .one && gallery.previewed == nil)
+        #expect(defaults.string(forKey: "theme") == "One")
+    }
+
     @Test func theCommandsAreTheMenuBarsEnabledOnesWithTheAppsMenuLast() {
         let target = Target()
         func item(_ title: String, _ key: String = "", _ flags: NSEvent.ModifierFlags = .command) -> NSMenuItem {

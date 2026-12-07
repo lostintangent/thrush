@@ -18,11 +18,10 @@ private struct Surface<S: Shape>: ViewModifier {
 
     func body(content: Content) -> some View {
         if reducesTransparency || contrast == .increased {
-            let theme = scheme == .dark ? TerminalTheme.dark : TerminalTheme.light
+            let theme = Gallery.shared.inUse
             content
-                .background(shape.fill(scheme == .dark ? Color(red: 0x1D / 255, green: 0x29 / 255, blue: 0x34 / 255)
-                                                      : Color(red: 0xE8 / 255, green: 0xEE / 255, blue: 0xF1 / 255)))
-                .overlay(shape.stroke(Color(theme.palette.ansi[8]).opacity(0.55), lineWidth: 1))
+                .background(shape.fill(Color(theme.backing(scheme))))
+                .overlay(shape.stroke(Color(theme.original(scheme).palette.ansi[8]).opacity(0.55), lineWidth: 1))
         } else {
             content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
         }
@@ -46,10 +45,6 @@ extension TerminalTheme {
     /// How opaque a terminal's background draws over the window's material in the split that takes keys, and in the
     /// others, which step back nearer the opaque theme.
     static let focusedOpacity = 0.7, unfocusedOpacity = 0.86
-
-    /// Thrush's own themes as they draw over the material.
-    static let darkOnGlass = TerminalTheme.dark.deepenedForGlass()
-    static let lightOnGlass = TerminalTheme.light.deepenedForGlass()
 
     /// The theme with every ink glass would cost contrast moved just far enough to keep it. Over the worst canvas, the
     /// background at 70% over the far end of the material's band, an ink keeps 4.5:1, or all the contrast it has on

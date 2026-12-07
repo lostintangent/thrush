@@ -94,6 +94,10 @@ struct WorkspaceCommands: Commands {
             }
             .keyboardShortcut("p", modifiers: [.command, .shift])
             .disabled(window == nil)
+            Button("Theme", systemImage: Symbol.theme) {
+                window.map { workspace.controller(of: $0)?.palette.show(Gallery.shared.list) }
+            }
+            .disabled(window == nil)
             Button("Open Location", systemImage: Symbol.openLocation) {
                 window.map { workspace.controller(of: $0)?.strip.isLocating = true }
             }

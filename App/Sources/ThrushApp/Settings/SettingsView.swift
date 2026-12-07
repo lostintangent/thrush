@@ -15,6 +15,13 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section("Theme") {
+                Picker("Theme", selection: theme) {
+                    swatched(.thrush)
+                    Divider()
+                    ForEach(Gallery.themes.dropFirst(), content: swatched)
+                }
+            }
             Section("Font") {
                 Picker("Family", selection: family) {
                     Text("SF Mono").tag("")
@@ -73,6 +80,16 @@ struct SettingsView: View {
         .onDisappear { editingSize = false }
         .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The chosen theme, by name.
+    private var theme: Binding<String> {
+        Binding { Gallery.shared.chosen.name } set: { Gallery.shared.chosen = Gallery.theme(named: $0) ?? .thrush }
+    }
+
+    /// A theme's name with its swatch, as the palette lists it.
+    private func swatched(_ theme: Theme) -> some View {
+        Label { Text(theme.name) } icon: { Image(nsImage: theme.swatch) }.tag(theme.name)
     }
 
     /// The chosen family, or SF Mono when the chosen one is no longer installed, as the terminals draw it.

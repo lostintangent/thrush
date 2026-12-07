@@ -59,11 +59,12 @@ struct TerminalSettings: DynamicProperty {
             && !isFolder.boolValue && FileManager.default.isExecutableFile(atPath: path)
     }
 
-    /// The theme a terminal draws over the window's material, focused or stepped back, or with Reduce Transparency
-    /// or Increase Contrast, the opaque theme with its own inks.
-    func theme(focused: Bool) -> TerminalTheme {
-        guard !reducesTransparency, contrast != .increased else { return scheme == .dark ? .dark : .light }
-        var theme = scheme == .dark ? TerminalTheme.darkOnGlass : .lightOnGlass
+    /// The theme in use as a terminal draws it over the window's material, focused or stepped back, or with Reduce
+    /// Transparency or Increase Contrast, opaque with its original inks.
+    @MainActor func theme(focused: Bool) -> TerminalTheme {
+        let inUse = Gallery.shared.inUse
+        guard !reducesTransparency, contrast != .increased else { return inUse.original(scheme) }
+        var theme = inUse.onGlass(scheme)
         theme.backgroundOpacity = focused ? TerminalTheme.focusedOpacity : TerminalTheme.unfocusedOpacity
         return theme
     }

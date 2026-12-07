@@ -20,10 +20,11 @@ enum Tint: String, Codable, CaseIterable, Sendable {
 
     var name: String { rawValue.capitalized }
 
-    func color(_ scheme: ColorScheme) -> Color {
-        let theme = scheme == .dark ? TerminalTheme.dark : TerminalTheme.light
-        return Color(theme.palette.ansi[index])
-    }
+    /// The hue in the theme in use, which follows it as the palette previews another.
+    @MainActor func color(_ scheme: ColorScheme) -> Color { color(scheme, in: Gallery.shared.inUse) }
+
+    /// The hue in a theme, as its authors made it.
+    func color(_ scheme: ColorScheme, in theme: Theme) -> Color { Color(theme.original(scheme).palette.ansi[index]) }
 
     /// The color's place in the theme's 16 inks.
     private var index: Int {

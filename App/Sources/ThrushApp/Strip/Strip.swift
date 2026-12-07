@@ -334,7 +334,7 @@ private struct ActivityDot: View {
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     var body: some View {
-        let theme = scheme == .dark ? TerminalTheme.dark : TerminalTheme.light
+        let theme = Gallery.shared.inUse.original(scheme)
         Circle()
             .fill(tint)
             .frame(width: 6, height: 6)

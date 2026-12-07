@@ -28,6 +28,8 @@ import Observation
             case image(NSImage)
             /// A tab's icon, as the strip shows it.
             case tab(Tab)
+            /// A theme's swatch, with its hues trailing the row in place of a detail.
+            case theme(Theme)
         }
 
         let id: String

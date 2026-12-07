@@ -126,8 +126,9 @@ private struct Rows: View {
 }
 
 /// A row: its icon, its title with the letters what's typed matched in bold, and a trailing detail in the secondary
-/// label color. The selected row sits on a quiet fill of the label color, which keeps its text and icon as they are,
-/// so a tab's tint and mark still show. With Increase Contrast the fill is deeper and outlined.
+/// label color, or a theme's hues. The selected row sits on a quiet fill of the label color, which keeps its text and
+/// icon as they are, so a tab's tint and mark and a theme's hues still show. With Increase Contrast the fill is deeper
+/// and outlined.
 private struct RowView: View {
     let row: Palette.Row
     let isSelected: Bool
@@ -144,7 +145,9 @@ private struct RowView: View {
                 .foregroundStyle(.primary)
                 .layoutPriority(1)
             Spacer(minLength: 12)
-            if let detail = row.detail {
+            if case .theme(let theme) = row.icon {
+                Hues(theme: theme)
+            } else if let detail = row.detail {
                 Text(detail)
                     .lineLimit(1)
                     .truncationMode(.head)
@@ -191,8 +194,24 @@ private struct RowView: View {
             Image(nsImage: image).renderingMode(image.isTemplate ? .template : .original)
         case .tab(let tab):
             TabIcon(tab: tab)
+        case .theme(let theme):
+            Image(nsImage: theme.swatch)
         case nil:
             Color.clear
+        }
+    }
+}
+
+/// A theme's red, yellow, green, cyan, blue and magenta as 8 pt dots, in its colors for the panel's appearance.
+private struct Hues: View {
+    let theme: Theme
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach([Tint.red, .yellow, .green, .cyan, .blue, .magenta], id: \.self) { tint in
+                Circle().fill(tint.color(scheme, in: theme)).frame(width: 8, height: 8)
+            }
         }
     }
 }
