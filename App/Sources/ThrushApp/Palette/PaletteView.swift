@@ -55,7 +55,7 @@ private struct Panel: View {
             }
             .padding(.horizontal, 16)
             .frame(height: Palette.fieldHeight)
-            if palette.sections.isEmpty, !palette.typed.isEmpty {
+            if palette.isShown, palette.sections.isEmpty, !palette.typed.isEmpty {
                 Divider()
                 Text("No matches")
                     .font(.system(size: 13))
@@ -63,7 +63,7 @@ private struct Panel: View {
                     .frame(maxWidth: .infinity, minHeight: Palette.rowHeight)
                     .padding(Palette.inset)
             } else {
-                // The list stays in place with no rows while the palette is away.
+                // The list stays in place with no rows while the palette is away, whatever was typed last.
                 Divider().opacity(palette.sections.isEmpty ? 0 : 1)
                 Rows(palette: palette, room: room)
             }
@@ -264,6 +264,10 @@ private struct Field: NSViewRepresentable {
 
     final class Editor: NSTextField {
         weak var palette: Palette?
+
+        // The field stays in the window while the palette is away, out of sight, where Tab mustn't reach it.
+        override var canBecomeKeyView: Bool { palette?.isOpen == true && super.canBecomeKeyView }
+        override var acceptsFirstResponder: Bool { palette?.isOpen == true && super.acceptsFirstResponder }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
