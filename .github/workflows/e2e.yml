@@ -12,10 +12,11 @@ on:
 permissions:
   contents: read
 
-# Each dispatched run runs on its own.
+# A dispatch of the same tests on the same branch replaces the one before it, so a stale run doesn't hold a runner.
+# The release run keeps a group of its own, so no single test cancels it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.run_id }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ inputs.test == 'release' && github.run_id || format('{0}-{1}', github.ref, inputs.test) }}
+  cancel-in-progress: true
 
 jobs:
   plan:
