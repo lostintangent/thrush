@@ -104,27 +104,24 @@ import Thrush
         #expect(gallery.inUse == .thrush)
     }
 
-    /// The palette makes its panel ahead of time only once the app has gone a second without a key, so the work lands
-    /// on no one's typing.
-    @Test func keysHoldOffMakingThePanelAheadOfTime() async throws {
+    /// The palette makes its panel ahead of time only once the app has gone a second without a key, click or scroll,
+    /// which the window's event monitor notes as the app takes each one.
+    @Test func keysAndScrollsHoldOffMakingThePanelAheadOfTime() throws {
         let id = UUID()
         let client = TerminalClient(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)
         let controller = WindowController(window: Window(tabs: [Tab(Split(id: id, content: .terminal(client)))]))
         let window = try #require(controller.window)
         defer { window.close() }
-        let palette = controller.palette
-        palette.prepare()
-        for _ in 0..<8 {
-            let key = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
-                                                    timestamp: ProcessInfo.processInfo.systemUptime,
-                                                    windowNumber: window.windowNumber, context: nil, characters: "a",
-                                                    charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))
-            NSApp.sendEvent(key)
-            try await Task.sleep(for: .milliseconds(250))
-            #expect(!palette.isReady)
-        }
-        for _ in 0..<300 where !palette.isReady { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(palette.isReady)
+        let key = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                timestamp: ProcessInfo.processInfo.systemUptime,
+                                                windowNumber: window.windowNumber, context: nil, characters: "a",
+                                                charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))
+        NSApp.sendEvent(key)
+        #expect(WindowController.lastInput == key.timestamp)
+        let scroll = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 5,
+                                          wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:)))
+        NSApp.sendEvent(scroll)
+        #expect(WindowController.lastInput == scroll.timestamp)
     }
 
     /// The field stays in the window while the palette is away, out of sight, where Tab from ⌘L's field passes over it.
