@@ -6,6 +6,7 @@ import Thrush
 struct SettingsView: View {
     private var settings = TerminalSettings()
     @State private var families = TerminalSettings.monospacedFamilies()
+    @FocusState private var editingSize: Bool
 
     var body: some View {
         Form {
@@ -21,6 +22,7 @@ struct SettingsView: View {
                             .labelsHidden()
                             .multilineTextAlignment(.trailing)
                             .frame(width: 44)
+                            .focused($editingSize)
                         Stepper("Size", value: size, in: TerminalSettings.sizes).labelsHidden()
                     }
                 }
@@ -40,6 +42,11 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        // The form takes the window's focus itself, so Settings opens with nothing a stray key would change, and
+        // closing it ends an edit so it opens that way again.
+        .focusable()
+        .focusEffectDisabled()
+        .onDisappear { editingSize = false }
         .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
     }

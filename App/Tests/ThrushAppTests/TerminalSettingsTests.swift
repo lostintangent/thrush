@@ -1,5 +1,6 @@
+import AppKit
 import CoreText
-import Foundation
+import SwiftUI
 import Testing
 @testable import ThrushApp
 
@@ -14,5 +15,14 @@ import Testing
         #expect(families.contains("Menlo") && families.contains("Monaco"))
         #expect(!families.contains("Helvetica"), "A proportional font draws a ragged grid.")
         #expect(!families.contains("Symbols Nerd Font Mono"), "The app's icon font has no letters to type in.")
+    }
+
+    @Test func settingsOpenWithNothingFocused() async throws {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.makeKeyAndOrderFront(nil)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(!(window.firstResponder is NSText), "A stray key would change the size every terminal draws.")
     }
 }

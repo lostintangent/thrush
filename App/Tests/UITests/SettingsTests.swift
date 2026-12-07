@@ -65,10 +65,14 @@ import XCTest
         let choices = ["Off", "Left Option Key", "Right Option Key", "Both Option Keys"]
         let picker = app.popUpButtons.matching(NSPredicate(format: "value IN %@", choices)).firstMatch
         XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
+        // Settings opens with nothing focused, the second time too, so a stray key changes nothing.
+        let field = app.textFields["Size"]
+        let shown = field.value as? String
+        app.typeText("7")
+        XCTAssertEqual(field.value as? String, shown, "Settings should open with nothing focused.")
         picker.click()
         picker.menuItems[optionAsMeta].click()
         XCTAssertEqual(picker.value as? String, optionAsMeta)
-        let field = app.textFields["Size"]
         field.click()
         field.typeKey("a", modifierFlags: .command)
         field.typeText("\(size)\n")
