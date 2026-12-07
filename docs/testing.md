@@ -14,7 +14,7 @@ The layers share `Tests/Fixtures`: recordings of real programs on real PTYs, and
 
 Run everything from the repository root with the full Xcode toolchain, `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. A failing test prints what it expected and what it got.
 
-`scripts/test-browsers.sh`, `scripts/test-ios.sh` and `scripts/test-e2e.sh` each take the whole Mac, so they run one at a time. A second one waits for the first and says so, rather than both starving for cores and timing out. The lock goes with the run that held it, however it ends.
+`scripts/test-browsers.sh`, `scripts/test-ios.sh` and `scripts/test-e2e.sh` each take the whole Mac, so they run one at a time. A second one waits for the first and says so, rather than both starving for cores and timing out. The lock goes with the run that held it, however it ends. To queue other heavy work behind the same lock, run it through `scripts/heavy-lock.sh`, as in `scripts/heavy-lock.sh swift test`. Taking the lock with `lockf` yourself deadlocks any of the three scripts inside it, and `lockf` without `-k` deletes the file, so two runs go at once.
 
 CI and the WebAssembly package workflow also run when dispatched, such as `gh workflow run ci.yml --ref main`, which checks a commit again without a push. A check passes only on Thrush's behavior when it passes run after run on the same commit, so that's how a flake fix is proven.
 
