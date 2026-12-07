@@ -147,6 +147,11 @@ struct SplitTree: Equatable, Codable, Sendable {
                after: edge == .right || edge == .down)
     }
 
+    /// Whether two trees hold the same splits in the same stacks, whatever share each has.
+    func isArranged(like other: SplitTree) -> Bool {
+        root.isArranged(like: other.root)
+    }
+
     /// Moves a divider `distance` points from where it is in `bounds`, keeping each split at least `minimum` long, and
     /// a split along the top `covered` points taller still, for what covers the top of `bounds`. A divider that lands
     /// within `snap` points of halving the two splits beside it halves them.
@@ -299,6 +304,16 @@ extension SplitTree.Node {
                                                 minimum: minimum, covered: covered, snap: snap)
             return SplitTree.Part(node: node, share: parts[index].share)
         })
+    }
+
+    fileprivate func isArranged(like other: Self) -> Bool {
+        switch (self, other) {
+        case (.split(let id), .split(let other)): id == other
+        case (.stack(let axis, let parts), .stack(let other, let others)):
+            axis == other && parts.count == others.count
+                && zip(parts, others).allSatisfy { $0.node.isArranged(like: $1.node) }
+        default: false
+        }
     }
 
     fileprivate func halves(_ divider: SplitTree.Divider) -> Bool {

@@ -239,17 +239,19 @@ struct TabLabel: View {
 struct SplitIcon: View {
     let split: Split
     let tint: Tint?
+    /// The icon's side, which its symbol scales with.
+    var size: CGFloat = 16
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         switch split.content {
         case .terminal:
             Image(systemName: "chevron.right")
-                .font(.system(size: 10.5, weight: .heavy))
+                .font(.system(size: 10.5 * size / 16, weight: .heavy))
                 .foregroundStyle(tint.map { AnyShapeStyle($0.color(scheme)) } ?? AnyShapeStyle(.secondary))
-                .frame(width: 16, height: 16)
+                .frame(width: size, height: size)
         case .page(let page):
-            PageIcon(page: page)
+            PageIcon(page: page, size: size)
         }
     }
 }
@@ -386,16 +388,18 @@ private struct TrailingEnd: View {
 /// A page's icon, or a globe until it has one.
 private struct PageIcon: View {
     let page: Page
+    var size: CGFloat = 16
 
     var body: some View {
         Group {
             if let icon = page.icon {
                 Image(nsImage: icon).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
             } else {
-                Image(systemName: "globe").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.secondary)
+                Image(systemName: "globe").font(.system(size: 12.5 * size / 16, weight: .medium))
+                    .foregroundStyle(.secondary)
             }
         }
-        .frame(width: 16, height: 16)
+        .frame(width: size, height: size)
     }
 }
 

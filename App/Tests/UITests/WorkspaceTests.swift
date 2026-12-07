@@ -16,7 +16,7 @@ import XCTest
         let window = app.windows.firstMatch
         XCTAssertTrue(window.waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
-        let first = run("echo one")
+        var first = run("echo one")
         save("launch")
 
         // ⌘D splits right and ⇧⌘D splits down, each giving its new terminal the keyboard.
@@ -51,7 +51,7 @@ import XCTest
 
         // ⌥⌘← moves the keyboard to the split on the left.
         app.typeKey(.leftArrow, modifierFlags: [.command, .option])
-        run("echo left", in: first)
+        first = run("echo left", in: first)
 
         // Dragging the divider moves it with the pointer, and a double-click evens it. Both hold the divider a quarter
         // of the way down, clear of where the right column's divider meets it.
@@ -79,13 +79,34 @@ import XCTest
                 && abs(self.rowY(between: second, and: third) - row) <= 2
         }, "A double-click where dividers meet should even both.")
 
+        // Dropping a split by its handle on another's edge moves it there with the keyboard, and leaves the window
+        // where it is, and a drop in the middle of a canvas puts it back.
+        let target = terminal(third).frame, placed = window.frame
+        handle(of: first).click(forDuration: 0.2, thenDragTo: point(x: target.maxX - target.width / 10, y: target.midY),
+                                withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(wait {
+            let moved = self.terminal(first).frame, beside = self.terminal(third).frame
+            return moved.minX >= beside.maxX && moved.minY >= self.terminal(second).frame.maxY
+                && abs(moved.width - beside.width) <= 2
+        }, "The split should take the trailing half of the one it was dropped on.")
+        XCTAssertEqual(window.frame, placed, "Moving a split shouldn't move the window.")
+        save("moved")
+        first = run("echo moved", in: first)
+        let arranged = [first, second, third].map { terminal($0).frame }
+        let middle = terminal(second).frame
+        handle(of: first).click(forDuration: 0.2, thenDragTo: point(x: middle.midX, y: middle.midY),
+                                withVelocity: .slow, thenHoldForDuration: 0.3)
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual([first, second, third].map { terminal($0).frame }, arranged,
+                       "A drop in the middle of a canvas should change nothing.")
+
         // ⌘T opens a tab with its own terminal, and ⌘1 comes back to the first with its keyboard where it was.
         app.typeKey("t", modifierFlags: .command)
         let tab = run("echo tab", notIn: [first, second, third])
         XCTAssertEqual(visibleTerminals().count, 1, "Only the selected tab's splits should show.")
         save("tab")
         app.typeKey("1", modifierFlags: .command)
-        run("echo back", in: first)
+        first = run("echo back", in: first)
 
         // ⌘W closes the focused split, and ⇧⌘T brings back the same terminal.
         app.typeKey("w", modifierFlags: .command)
@@ -93,7 +114,7 @@ import XCTest
         save("closed")
         app.typeKey("t", modifierFlags: [.command, .shift])
         XCTAssertTrue(wait { self.visibleTerminals().count == 3 }, "⇧⌘T should reopen the split.")
-        run("echo again", in: first)
+        first = run("echo again", in: first)
         save("reopened")
 
         // A ⌘-click on a local link opens it in a web tab beside the terminal's tab.
@@ -143,7 +164,8 @@ import XCTest
         save("full-screen", screen: true)
     }
 
-    /// Types a command and waits for its output in a terminal, returning the marker that finds that terminal again.
+    /// Types a command and waits for its output in a terminal, returning that output, the marker that finds the terminal
+    /// while its latest lines show.
     @discardableResult
     private func run(_ command: String, in marker: String? = nil, notIn others: [String] = []) -> String {
         step += 1
@@ -157,7 +179,7 @@ import XCTest
             return others.allSatisfy { !value.contains($0) }
         }
         XCTAssertTrue(found, "\(command) should run in \(marker ?? "a new terminal"). \(app.debugDescription)")
-        return marker ?? output
+        return output
     }
 
     /// The visible terminal whose text holds the marker twice, once typed and once printed.
@@ -174,6 +196,12 @@ import XCTest
     /// The middle of the row divider between the terminal above and the one below.
     private func rowY(between above: String, and below: String) -> CGFloat {
         (terminal(above).frame.maxY + terminal(below).frame.minY) / 2
+    }
+
+    /// The handle at the top of a terminal's split.
+    private func handle(of marker: String) -> XCUICoordinate {
+        let frame = terminal(marker).frame
+        return point(x: frame.midX, y: frame.minY + 5)
     }
 
     private func point(x: CGFloat, y: CGFloat) -> XCUICoordinate {

@@ -12,6 +12,8 @@ import SwiftUI
     let model: Window
     /// Where the strip's tabs are and where they're going.
     let strip = StripMotion()
+    /// Puts back what a drag under way holds, which Esc does instead of reaching the terminal.
+    var cancelDrag: (() -> Void)?
     private var markers: [UUID: Weak] = [:]
     private var monitor: Any?
     private var pendingFocus: UUID?
@@ -61,7 +63,14 @@ import SwiftUI
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
             let handled = MainActor.assumeIsolated {
                 guard let self, event.window === self.window else { return false }
-                if event.type == .keyDown { return self.holds(event) || Self.increasesFontSize(event) }
+                if event.type == .keyDown {
+                    // 53 is Esc.
+                    if event.keyCode == 53, let cancelDrag = self.cancelDrag {
+                        cancelDrag()
+                        return true
+                    }
+                    return self.holds(event) || Self.increasesFontSize(event)
+                }
                 self.click(at: event.locationInWindow)
                 return false
             }

@@ -193,6 +193,38 @@ struct SplitTreeTests {
         #expect(SplitTree.half(of: frames.splits[b]!, toward: .down) == CGRect(x: 300, y: 150, width: 300, height: 150))
     }
 
+    @MainActor @Test func aDropTakesAnEdgeOnlyWhereItRearrangesTheSplitsAndShrinksNoneBelowTheLeast() {
+        let names = [a: "a", b: "b", c: "c", d: "d"]
+        // a | b | c | d, each column 225 points wide.
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        tree.insert(c, beside: b, on: .horizontal)
+        tree.insert(d, beside: c, on: .horizontal)
+        tree.even(.init(axis: .horizontal, next: b))
+        var bounds = CGRect(x: 0, y: 0, width: 903, height: 600)
+        func edge(_ id: UUID, _ x: CGFloat, _ y: CGFloat) -> String? {
+            SplitsView.edge(for: id, at: CGPoint(x: x, y: y), in: tree, bounds: bounds).map { "\(names[$0.split]!) \($0.edge)" }
+        }
+        #expect(edge(a, 100, 300) == nil)
+        #expect(edge(a, 340, 300) == nil)
+        // Either side of a and b's divider leaves them as they are.
+        #expect(edge(b, 200, 300) == nil)
+        #expect(edge(a, 240, 300) == nil)
+        #expect(edge(a, 340, 120) == "b up")
+        #expect(edge(a, 790, 570) == "d down")
+        // Halving d would leave it and a 150 points wide.
+        #expect(edge(a, 880, 300) == nil)
+
+        // a / (b | c), where a is already shorter than four rows below the strip.
+        tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .vertical)
+        tree.insert(c, beside: b, on: .horizontal)
+        bounds = CGRect(x: 0, y: 0, width: 901, height: 220)
+        #expect(edge(c, 30, 165) == "b left")
+        // Above b, c and b would each be a quarter of the height.
+        #expect(edge(c, 225, 120) == nil)
+    }
+
     @MainActor @Test func aClickFocusesTheSplitUnderItButNotFromTheStripOrADividersHandle() {
         // a | (b / c), with the divider between a and b at x 450 and the one between b and c at y 300.
         var tree = SplitTree(a)

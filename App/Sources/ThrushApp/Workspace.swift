@@ -327,8 +327,8 @@ import WebKit
         save()
     }
 
-    /// Moves a split out of its tab into a window of its own that fills `frame` on the screen, as dropping it in the
-    /// middle of a canvas or on the desktop does.
+    /// Moves a split out of its tab into a window of its own that fills `frame` on the screen, as dropping it off
+    /// every window does.
     func moveToNewWindow(_ id: UUID, from tab: Tab, frame: CGRect) {
         guard let split = tab.remove(id) else { return }
         let new = Window(tabs: [Self.tab(holding: split, from: tab)])
