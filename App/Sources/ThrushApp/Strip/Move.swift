@@ -169,10 +169,10 @@ import SwiftUI
     }
 
     /// The edge of a split in the tab a window shows whose third holds a point in its strip, where a drop would put
-    /// what's in hand. A tab can't drop into itself, nor anything into a zoomed tab.
+    /// what's in hand. A tab can't drop into itself, nor anything into a tab whose split is maximized.
     private func edge(at point: CGPoint, in target: WindowController) -> (split: UUID, edge: SplitTree.Direction)? {
         let over = target.model.selectedTab
-        guard split != nil || over !== tab, !over.isZoomed, let size = target.motion(of: over).size else { return nil }
+        guard split != nil || over !== tab, !over.isMaximized, let size = target.motion(of: over).size else { return nil }
         return SplitsView.edge(for: split.map { SplitTree($0.id) } ?? tab.tree, at: point, in: over.tree,
                                bounds: CGRect(origin: .zero, size: size))
     }

@@ -223,8 +223,8 @@ struct TabLabel: View {
                 TitleField(tab: tab)
             } else if !isPinned {
                 title.fadesOut()
-                if tab.isZoomed {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                if tab.isMaximized {
+                    Image(systemName: Symbol.maximize)
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }

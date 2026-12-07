@@ -108,7 +108,7 @@ import Testing
         tab.insert(zoomed, beside: behind.id, on: .horizontal)
         tab.focus = zoomed.id
         #expect(tab.shows(behind.page!) && tab.shows(zoomed.page!))
-        tab.isZoomed = true
+        tab.isMaximized = true
         #expect(!tab.shows(behind.page!), "A page a zoomed split covers shouldn't put its dialogs over that split.")
         #expect(tab.shows(zoomed.page!))
     }

@@ -7,7 +7,7 @@ import Thrush
     @Test func aMatchAtAWordsStartRanksAboveOneInsideIt() {
         let match = { (title: String, typed: String) in Palette.match(title, for: typed).map { [$0.rank] + $0.letters } }
         #expect(match("Split Right", "sp") == [3, 0, 1])
-        #expect(match("Zoom Split", "SP") == [2, 5, 6])
+        #expect(match("Maximize Split", "SP") == [2, 9, 10])
         #expect(match("thrush-specs", "sp") == [2, 7, 8])
         #expect(match("TerminalView", "view") == [2, 8, 9, 10, 11])
         #expect(match("Show Previous Tab", "sp") == [1, 0, 5])
@@ -21,18 +21,18 @@ import Thrush
         func row(_ title: String) -> Palette.Row { Palette.Row(id: title, title: title) { _ in } }
         let sections = [
             Palette.Section(title: "Tabs", rows: [row("vite — site"), row("inspect")]),
-            Palette.Section(title: "Actions", rows: [row("Show Previous Tab"), row("Zoom Split"), row("Split Right")]),
+            Palette.Section(title: "Actions", rows: [row("Show Previous Tab"), row("Maximize Split"), row("Split Right")]),
             Palette.Section(title: "Folders", rows: []),
         ]
         let titles = { (sections: [Palette.Section]) in sections.map { [$0.title ?? ""] + $0.rows.map(\.title) } }
-        #expect(Palette.rank(sections, for: "sp")[0].rows.map(\.matched) == [[0, 1], [5, 6], [0, 5]])
+        #expect(Palette.rank(sections, for: "sp")[0].rows.map(\.matched) == [[0, 1], [9, 10], [0, 5]])
         #expect(titles(Palette.rank(sections, for: "sp")) == [
-            ["Actions", "Split Right", "Zoom Split", "Show Previous Tab"],
+            ["Actions", "Split Right", "Maximize Split", "Show Previous Tab"],
             ["Tabs", "inspect"],
         ])
         #expect(titles(Palette.rank(sections, for: "")) == [
             ["Tabs", "vite — site", "inspect"],
-            ["Actions", "Show Previous Tab", "Zoom Split", "Split Right"],
+            ["Actions", "Show Previous Tab", "Maximize Split", "Split Right"],
         ])
     }
 
@@ -195,9 +195,9 @@ import Thrush
         bar.addItem(menu("Thrush", [item("Settings…", ","), .separator(), item("Quit Thrush", "q")]))
         bar.addItem(menu("File", [item("New Tab", "t"), item(Target.disabled, "t", [.command, .shift]), hidden,
                                   alternate, submenu]))
-        bar.addItem(menu("Window", [item("Show Tab 1", "1"), item("Zoom Split", "\r", [.command, .shift]), window,
+        bar.addItem(menu("Window", [item("Show Tab 1", "1"), item("Maximize Split", "\r", [.command, .shift]), window,
                                     item(Palette.command, "p", [.command, .shift])]))
-        #expect(Palette.commands(in: bar).map(\.title) == ["New Tab", "Zoom Split", "Settings…", "Quit Thrush"])
+        #expect(Palette.commands(in: bar).map(\.title) == ["New Tab", "Maximize Split", "Settings…", "Quit Thrush"])
         withExtendedLifetime(other) {}
     }
 

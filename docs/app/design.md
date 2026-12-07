@@ -215,7 +215,7 @@ The split that takes keys is marked two ways, neither of which dims its neighbor
 
 ### The handle
 
-Every split has a handle at the top of its canvas, a pill 36 pt wide and 4 pt tall inside the grid's own padding, so it covers no cell. Dragging it [moves the split](#moving). It's hidden at rest and shows when it's wanted, as the Mac's scroll bars do. A tab with one terminal has none, and neither has a zoomed split.
+Every split has a handle at the top of its canvas, a pill 36 pt wide and 4 pt tall inside the grid's own padding, so it covers no cell. Dragging it [moves the split](#moving). It's hidden at rest and shows when it's wanted, as the Mac's scroll bars do. A tab with one terminal has none, and neither has a maximized split.
 
 | When | The handle |
 | --- | --- |
@@ -238,7 +238,7 @@ Split motions use one more spring, Settle, at 0.30 s with no bounce. A divider m
 | **Drag a divider** | The divider stays under the pointer on every frame, with no easing, and keeps its line until the drag ends. Both sides reflow each frame, as the spec's live resize provides. | The same |
 | **Snap** | Within 8 pt of giving the splits on its two sides equal room, the divider holds there, a trackpad gives the alignment tick, and its line turns the accent color until the pointer pulls away. Holding ⌘ turns snapping off. | The same |
 | **Where dividers meet** | The 15 pt square where a row's divider ends at a column's takes both. Both lines show, the pointer becomes four arrows, and a drag moves every divider that meets there along its own axis, each snapping on its own. A double click evens them all. | The same |
-| **Size** | While a divider or the window's edge is dragged, a glass badge in the middle of each terminal that's changing reads its size, such as 54 × 32, in SF Mono. It fades in over 0.1 s, and out over 0.25 s once the size has held for 0.6 s. Opening, closing and zooming a split show no badge. | The same |
+| **Size** | While a divider or the window's edge is dragged, a glass badge in the middle of each terminal that's changing reads its size, such as 54 × 32, in SF Mono. It fades in over 0.1 s, and out over 0.25 s once the size has held for 0.6 s. Opening, closing and maximizing a split show no badge. | The same |
 | **Even** | A double click on a divider evens every split along it. Settle. | They change at once |
 | **Close** | The split's text fades in 0.1 s while its canvas stays, and its neighbors' dividers travel across it. Settle. Focus moves to the neighbor that took the most. | The split goes and its neighbors change at once |
 
@@ -281,9 +281,9 @@ An edge shows no slab when a drop there would leave the splits arranged as they 
 
 A tab of several splits moves as one. Its arrangement lands in the half the slab showed, and each of its terminals takes its final size once.
 
-### Zooming
+### Maximizing
 
-⇧⌘↩ zooms the focused split to fill its tab. Its dividers travel to the tab's edges with Settle and cover the other splits, which keep their size underneath and so never reflow. What a divider has covered isn't drawn, so nothing shows through the zoomed split's glass. Nothing cross-fades, because two sheets of glass passing through each other show as a darker band. A zoomed split shows no handle, since it has nowhere to move, and the tab shows `arrow.up.left.and.arrow.down.right` beside its title until the same key brings the dividers back. With Reduce Motion it changes at once.
+Maximize Split, ⇧⌘↩, fills the tab with the focused split. Its dividers travel to the tab's edges with Settle and cover the other splits, which keep their size underneath and so never reflow. What a divider has covered isn't drawn, so nothing shows through the maximized split's glass. Nothing cross-fades, because two sheets of glass passing through each other show as a darker band. A maximized split shows no handle, since it has nowhere to move, and the tab shows `arrow.up.left.and.arrow.down.right` beside its title until Restore Split, the same key, brings the dividers back. With Reduce Motion it changes at once.
 
 ## Commands
 
@@ -314,7 +314,7 @@ A command that's still running has no bar to click, and one that printed nothing
 
 ## Notifications
 
-A terminal asks for attention three ways: its program rings the bell, its program posts a notification with OSC 9 or OSC 777, or a command that ran for 10 s or more ends. A command that fails sooner asks more quietly, with its tab's mark alone. What the app does depends only on whether the split is in front of you, which means its tab is selected, no zoomed split covers it, its window is key and Thrush is the active app.
+A terminal asks for attention three ways: its program rings the bell, its program posts a notification with OSC 9 or OSC 777, or a command that ran for 10 s or more ends. A command that fails sooner asks more quietly, with its tab's mark alone. What the app does depends only on whether the split is in front of you, which means its tab is selected, no maximized split covers it, its window is key and Thrush is the active app.
 
 | What happened | In front of you | Anywhere else |
 | --- | --- | --- |
@@ -335,7 +335,7 @@ The alert sound is `NSSound.beep()`, so it's the sound and volume the Mac is set
 
 A tab a person has given a title lends it to every notification from its splits, in place of the split's title.
 
-**A click** on a notification brings its window forward, selects its tab and gives its split the keyboard, ending a zoom that covers it.
+**A click** on a notification brings its window forward, selects its tab and gives its split the keyboard, restoring a maximized split that covers it.
 
 **Nothing lingers.** A split's notifications stack together in Notification Center, and a newer one of the same kind replaces the last. When the split comes in front of you, its notifications leave Notification Center as its tab's mark goes. The Dock icon's badge counts the tabs showing a Bell, Finished or Failed mark.
 

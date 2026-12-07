@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 
 /// Takes Thrush for Mac's Settings window through Option as Meta and the font size with a terminal open, which follows
-/// each change as it's made, and steps one split's font size from the keyboard. Then it quits and opens the app again
+/// each change as it's made, and zooms one split from the keyboard. Then it quits and opens the app again
 /// to find them all kept. It also names the shell new terminals start.
 final class SettingsTests: AppTestCase {
 
@@ -16,7 +16,7 @@ final class SettingsTests: AppTestCase {
         typeBackWord("off", expecting: "two∫x")
         let columns = self.columns()
 
-        // ⌘= and ⌘+ each step the split's font size up a point, and ⌘− steps it down, to 15 points.
+        // ⌘= and ⌘+ each zoom the split in a point, and ⌘− zooms it out, to 15 points.
         for key in ["=", "=", "+", "-"] { app.typeKey(key, modifierFlags: .command) }
         let stepped = self.columns()
         XCTAssertLessThan(stepped, columns, "⌘+ should make the font larger.")

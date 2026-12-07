@@ -80,7 +80,7 @@ struct SplitsMotionTests {
         let first = Self.split(), second = Self.split()
         let tab = Tab(first)
         tab.insert(second, beside: first.id, on: .horizontal)
-        tab.isZoomed = true
+        tab.isMaximized = true
         let motion = SplitsMotion()
         motion.attach(to: window.contentView)
         motion.follow(tab, in: bounds, animated: true)

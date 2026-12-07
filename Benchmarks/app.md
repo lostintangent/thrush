@@ -14,7 +14,7 @@ scripts/bench-app.sh -- --each 60
 - The palette opening, two letters typed into it, and Esc closing it, then opening again with each letter timed on its own.
 - Close several by clicking three times on one spot as each tab's close button slides under it, the tabs growing back, and Reopen three times.
 - Pin and Unpin.
-- Split, a divider drag, Even, a second Split and a corner drag, moving a split within its column and across columns and back, Zoom in and out, and Close split twice.
+- Split, a divider drag, Even, a second Split and a corner drag, moving a split within its column and across columns and back, Maximize and restore, and Close split twice.
 - Resize the window 320 pt narrower and back over 1.6 s, inside a live resize as dragging its edge makes one.
 - Summon the quick terminal with its hotkey and dismiss it, first cold, which starts its terminal and makes its sheet, then into the sheet already made.
 
@@ -48,7 +48,7 @@ A motion meets the bar when its worst frame's work is under 8.3 ms and it misses
 **What it holds to the design.** On the same display link, the run notes where every tab and every terminal's or page's canvas is in each frame, and where the quick terminal's sheet is on the screen, once the main thread has laid the frame out and committed it, since SwiftUI lays out a change made between frames only in the next one. After the motions it prints what each rule of [the design](../docs/app/design.md) measured at its worst, with the design's words beside one that broke:
 - A spring brings everything within half a point of its place in more than half its duration and less than twice it, by the design's numbers. A play with a frame more than 50 ms late isn't timed, since that time is the Mac's.
 - A divider's edge overshoots by no more than half a point. A canvas that shows nowhere it showed the frame before, as a moved split's does where it lands, starts again there.
-- The grids start right under the strip, and below it the canvases never part by more than a divider's point and never overlap, but for a zoomed split over the ones it covers. Each canvas counts only where it shows, inside the views that clip it, such as a new split's grid its divider is still uncovering, and the empty canvas a moved split leaves counts as one.
+- The grids start right under the strip, and below it the canvases never part by more than a divider's point and never overlap, but for a maximized split over the ones it covers. Each canvas counts only where it shows, inside the views that clip it, such as a new split's grid its divider is still uncovering, and the empty canvas a moved split leaves counts as one.
 - Selecting a tab moves no tab, and closing several keeps the capsule's width.
 - The press, key or command that starts a motion moves something in the next display frame, counted from the input to the first frame where a tab, the selection or a canvas has moved, or the quick terminal's sheet has moved or shows. A sheet the window server holds at no opacity doesn't show yet.
 - With Reduce Motion no frame falls between where a thing began and where it ended.
@@ -73,7 +73,7 @@ One run at d84dccec on a 10-core Apple M1 Max with macOS 27.2.1 and a 60 Hz disp
 | Split | 77 | 0 | 4.37 | 8.28 | 4.74 | 14.3 | 2.14 | 5.30 |
 | Drag divider | 74 | 0 | 3.76 | 4.36 | 3.83 | 4.67 | 2.00 | 2.72 |
 | Even | 39 | 0 | 3.14 | 3.70 | 3.89 | 3.99 | 1.88 | 2.71 |
-| Zoom | 77 | 0 | 3.62 | 5.10 | 5.17 | 16.7 | 1.70 | 2.44 |
+| Maximize | 77 | 0 | 3.62 | 5.10 | 5.17 | 16.7 | 1.70 | 2.44 |
 | Close split | 76 | 0 | 3.11 | 5.30 | 3.33 | 5.35 | 1.63 | 2.15 |
 | Resize window | 98 | 0 | **8.85** | **9.10** | 12.7 | 15.4 | 2.06 | 2.20 |
 
@@ -86,7 +86,7 @@ The closes spend 5 to 6 ms in AppKit tearing down the closed terminal's views, u
 
 ### Response
 
-One run at a300a200 with the response rule and the Type round, on the same Mac with one-minute load averages between 74 and 114. Every motion moved something in the frame after the input that started it. Split, Even, Zoom and Close split ride the app's own springs on the display link, as the strip's motions do, and settled in 0.37 to 0.43 s with no overshoot. Their canvases never parted by more than a divider's point, a closing split's included, and none overlapped but the zoomed split. Split's worst frame took 12.5 ms of work, in the frame that builds the new terminal, as New Tab's does.
+One run at a300a200 with the response rule and the Type round, on the same Mac with one-minute load averages between 74 and 114. Every motion moved something in the frame after the input that started it. Split, Even, Maximize and Close split ride the app's own springs on the display link, as the strip's motions do, and settled in 0.37 to 0.43 s with no overshoot. Their canvases never parted by more than a divider's point, a closing split's included, and none overlapped but the maximized split. Split's worst frame took 12.5 ms of work, in the frame that builds the new terminal, as New Tab's does.
 
 SwiftUI's `withAnimation` would start them later. A small SwiftUI app on macOS 27.2.1 shows an animated change first moving its view in the 4th display frame, about 50 ms after the change, both an AppKit view it hosts and a SwiftUI shape, while the same change without animation shows in the next frame.
 

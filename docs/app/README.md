@@ -68,7 +68,7 @@ A tab divides into splits, each a terminal or a web page. Creating and resizing 
 
 - **Creating.** ⌘D splits side by side and ⇧⌘D top and bottom, or drag a tab or a split to an edge. The new split opens from the divider's place as the old one gives way, and the old terminal's text reflows as it narrows, without stretching, flickering or jumping.
 - **Resizing.** Dragging a divider moves it with the pointer at the display's rate, and both sides reflow on every frame. A program hears its new size as the drag goes, at a pace it can follow, so Vim and Codex redraw smoothly and settle once at the end. Dividers snap gently to even splits, and double-clicking one evens them.
-- **Moving and zooming.** Splits move by a handle, as tabs do. ⇧⌘↩ zooms a split to fill its tab and back, and the others wait where they were.
+- **Moving and maximizing.** Splits move by a handle, as tabs do. Maximize Split (⇧⌘↩) fills the tab with one split and Restore Split puts it back, and the others wait where they were.
 - **Focus.** The split that takes keys is clear at a glance, with its handle in the tab's tint and lighter glass, and the others step back without dimming their text. ⌥⌘ and an arrow moves focus between them, and so does a click.
 - **Closing.** A closing split gives its space back to its neighbors in one motion.
 
@@ -77,7 +77,7 @@ Every motion is interruptible, keeps up with the pointer, and becomes a cross-fa
 ### The terminal
 
 - Glass behind the grid in both appearances, falling back to the opaque theme with Reduce Transparency.
-- Font family and size, with SF Mono by default and the symbols prompts use, such as Powerline and Nerd Font icons, drawn without installing anything. ⌘+, ⌘− and ⌘0 step the focused split's font size a point from the Settings size or back to it, so a change in Settings still moves it. A split made from it starts at its size, and the workspace keeps it.
+- Font family and size, with SF Mono by default and the symbols prompts use, such as Powerline and Nerd Font icons, drawn without installing anything. Zoom In, Zoom Out and Actual Size (⌘+, ⌘− and ⌘0) step the focused split's font size a point from the Settings size or back to it, so a change in Settings still moves it. A split made from it starts at its size, and the workspace keeps it.
 - Themes: Thrush's light and dark, which follow the system, and a gallery of others with a live preview. Solarized, Gruvbox, Catppuccin, Rosé Pine, Tokyo Night, GitHub and One follow the system too, and Dracula and Nord are dark. Each ships with its license, and its colors are the originals. One rule deepens any ink that falls short over the glass as the theme loads, Thrush's own included, so no theme is a hand-edited copy.
 - Option as Meta, for either Option key or both.
 - History of 10,000 rows, the most a resize reflows within one frame in every engine the core runs in, with instant find. A larger limit waits until reflow is cheaper.

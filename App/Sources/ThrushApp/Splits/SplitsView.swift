@@ -54,7 +54,7 @@ package struct SplitsView: View {
                     // A terminal's canvas reaches up under the strip and insets its grid by as much as the view that
                     // clips it lies under the strip, so the clip reaches the tab's top unless it hides the split's.
                     let top = place.minY < shown.minY ? shown.minY : bounds.minY
-                    let isZoomed = tab.isZoomed && canvas.id == tab.focus && !canvas.isClosing
+                    let isMaximized = tab.isMaximized && canvas.id == tab.focus && !canvas.isClosing
                     Group {
                         if let split = canvas.split {
                             SplitView(window: window, tab: tab, split: split, isActive: isActive, controller: controller)
@@ -65,7 +65,7 @@ package struct SplitsView: View {
                         }
                     }
                         .frame(width: place.width, height: place.height)
-                        // What the zoomed split covers isn't drawn through its glass.
+                        // What the maximized split covers isn't drawn through its glass.
                         .background { if motion.covering == canvas.id { WindowMaterial() } }
                         .overlay {
                             if canvas.isClosing, canvas.split != nil { EmptyCanvas().opacity(1 - canvas.ink.value) }
@@ -76,8 +76,8 @@ package struct SplitsView: View {
                         .clipped()
                         .padding(.leading, shown.minX)
                         .padding(.top, top)
-                        // A zoomed split's neighbors keep drawing under it, so they're current when it unzooms.
-                        .allowsHitTesting(!canvas.isClosing && (!tab.isZoomed || isZoomed))
+                        // A maximized split's neighbors keep drawing under it, so they're current when it's restored.
+                        .allowsHitTesting(!canvas.isClosing && (!tab.isMaximized || isMaximized))
                         .zIndex(motion.covering == canvas.id ? 2 : canvas.isClosing ? -1 : 0)
                 }
                 ForEach(motion.dividers.sorted { $0.value.target.minX + $0.value.target.minY
@@ -95,7 +95,7 @@ package struct SplitsView: View {
                         .gesture(resizing([divider], in: bounds))
                         .position(x: frame.midX, y: frame.midY)
                         .zIndex(1)
-                        .allowsHitTesting(!tab.isZoomed)
+                        .allowsHitTesting(!tab.isMaximized)
                     // Past an end that stops short, where the line doesn't run, the terminals beside it meet as a single
                     // canvas would, so the point between them takes the background of the one before. It comes in as
                     // the line fades, so the glass and the line fade out together.
@@ -117,7 +117,7 @@ package struct SplitsView: View {
                         .gesture(resizing(corner.dividers, in: bounds))
                         .position(point)
                         .zIndex(1.2)
-                        .allowsHitTesting(!tab.isZoomed)
+                        .allowsHitTesting(!tab.isMaximized)
                 }
                 if many {
                     ForEach(motion.canvases.filter { !$0.isClosing }) { canvas in
@@ -125,7 +125,7 @@ package struct SplitsView: View {
                             let frame = Self.belowStrip(canvas.frame.value)
                             let isHeld = motion.held == split.id
                             SplitHandle(tab: tab, split: split, motion: motion, isHeld: isHeld)
-                                .allowsHitTesting(!tab.isZoomed)
+                                .allowsHitTesting(!tab.isMaximized)
                                 .gesture(moving(split))
                                 // A press focuses the split, before it moves.
                                 .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in
@@ -137,9 +137,9 @@ package struct SplitsView: View {
                                     Rectangle().frame(width: frame.width, height: frame.height)
                                         .offset(x: frame.minX, y: frame.minY)
                                 }
-                                // A zoomed split has nowhere to move, and one in hand is the chip.
-                                .opacity(tab.isZoomed || isHeld ? 0 : 1)
-                                .animation(.easeInOut(duration: 0.15), value: tab.isZoomed)
+                                // A maximized split has nowhere to move, and one in hand is the chip.
+                                .opacity(tab.isMaximized || isHeld ? 0 : 1)
+                                .animation(.easeInOut(duration: 0.15), value: tab.isMaximized)
                                 .zIndex(1.5)
                                 .transition(.opacity.animation(.easeOut(duration: 0.1)))
                         }
@@ -161,7 +161,7 @@ package struct SplitsView: View {
             // keeps its light, and nothing else lights mid-drag.
             .onContinuousHover(coordinateSpace: .local) { phase in
                 guard !isResizing else { return }
-                guard case .active(let point) = phase, many, !tab.isZoomed, controller.move == nil
+                guard case .active(let point) = phase, many, !tab.isMaximized, controller.move == nil
                 else { return hover(nil, lighting: []) }
                 if let split = motion.canvases.first(where: { Self.handle(on: $0.frame.value).contains(point) }) {
                     return hover(split.id, lighting: [])

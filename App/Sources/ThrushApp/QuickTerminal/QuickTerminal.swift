@@ -196,7 +196,7 @@ import Thrush
     // MARK: Keys
 
     /// The menu commands the sheet answers itself, since the menu bar is the app in front's while it shows: Close, the
-    /// font size, and the edits the terminal takes. Find's keys reach the terminal on their own.
+    /// zoom, and the edits the terminal takes. Find's keys reach the terminal on their own.
     fileprivate func performKeyEquivalent(_ event: NSEvent, in sheet: NSWindow) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         guard let key = event.charactersIgnoringModifiers?.lowercased(),
@@ -211,16 +211,16 @@ import Thrush
         if let edit { return sheet.firstResponder?.tryToPerform(edit, with: nil) ?? false }
         switch key {
         case "w": dismiss()
-        case "=", "+": stepFontSize(1)
-        case "-": stepFontSize(-1)
-        case "0": stepFontSize(nil)
+        case "=", "+": zoom(by: 1)
+        case "-": zoom(by: -1)
+        case "0": zoom(by: nil)
         default: return false
         }
         return true
     }
 
-    /// Steps the terminal's font size by `step` points, or back to the Settings size without one.
-    private func stepFontSize(_ step: Double?) {
+    /// Zooms the terminal in or out by `step` points, or back to the Settings size without one.
+    private func zoom(by step: Double?) {
         guard let split = workspace.quick else { return }
         let settings = TerminalSettings()
         split.zoom = step.map { settings.zoom(split.zoom, steppedBy: $0) } ?? 0

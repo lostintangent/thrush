@@ -23,13 +23,13 @@ import SwiftUI
     /// What places the splits.
     private struct Layout: Equatable {
         let tree: SplitTree
-        let zoomed: UUID?
+        let maximized: UUID?
         let bounds: CGRect
     }
 
     @ObservationIgnored package private(set) var canvases: [Canvas] = []
     @ObservationIgnored private(set) var dividers: [SplitTree.Divider: SpringRect] = [:]
-    /// The split drawn over the others: the zoomed one, and the one that was until it's back in its place.
+    /// The split drawn over the others: the maximized one, and the one that was until it's back in its place.
     @ObservationIgnored private(set) var covering: UUID?
     /// Counts the frames the springs have moved, so a view that follows them draws each one.
     private var frames = 0
@@ -70,10 +70,10 @@ import SwiftUI
     /// fading in or out would show the bare material behind it.
     func follow(_ tab: Tab, in bounds: CGRect, animated: Bool) {
         _ = frames
-        let layout = Layout(tree: tab.tree, zoomed: tab.isZoomed ? tab.focus : nil, bounds: bounds)
+        let layout = Layout(tree: tab.tree, maximized: tab.isMaximized ? tab.focus : nil, bounds: bounds)
         guard layout != self.layout else { return }
         var targets = tab.tree.frames(in: bounds, spacing: SplitsView.spacing)
-        if let zoomed = layout.zoomed { targets.splits[zoomed] = bounds }
+        if let maximized = layout.maximized { targets.splits[maximized] = bounds }
         let settles = animated && bounds == self.layout?.bounds && clock.isAttached && !Motion.reducesMotion
         let spring = settles ? Motion.settle : nil
         // The same splits arranged anew means one moved, and a move focuses the split it moves.
@@ -83,7 +83,7 @@ import SwiftUI
             moved = tab.focus
         }
         self.layout = layout
-        covering = layout.zoomed ?? (spring == nil ? nil : covering)
+        covering = layout.maximized ?? (spring == nil ? nil : covering)
 
         var canvases = canvases
         for index in canvases.indices {
@@ -249,7 +249,7 @@ import SwiftUI
         let isSettling = canvases.contains { !$0.isClosing && $0.frame.isMoving }
         canvases.removeAll { $0.isClosing && !$0.ink.isMoving && !isSettling }
         self.canvases = canvases
-        if covering != layout?.zoomed, canvases.first(where: { $0.id == covering })?.frame.isMoving != true {
+        if covering != layout?.maximized, canvases.first(where: { $0.id == covering })?.frame.isMoving != true {
             covering = nil
         }
         dividers = dividers.mapValues { rect in

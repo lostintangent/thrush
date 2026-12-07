@@ -23,9 +23,9 @@ struct SplitView: View {
             }
     }
 
-    /// Whether a person sees the split: its tab shows, no zoomed split covers it, and its window is key.
+    /// Whether a person sees the split: its tab shows, no maximized split covers it, and its window is key.
     private var isInFront: Bool {
-        isActive && (!tab.isZoomed || tab.focus == split.id) && windowState == .key
+        isActive && (!tab.isMaximized || tab.focus == split.id) && windowState == .key
     }
 
     @ViewBuilder private var content: some View {

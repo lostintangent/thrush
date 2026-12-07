@@ -335,10 +335,10 @@ import os
                     }
                 }
                 for _ in 0..<2 {
-                    await self.play("Zoom") {
-                        let zoomed = window.selectedTab.isZoomed
-                        window.selectedTab.isZoomed.toggle()
-                        return window.selectedTab.isZoomed != zoomed
+                    await self.play("Maximize") {
+                        let maximized = window.selectedTab.isMaximized
+                        window.selectedTab.isMaximized.toggle()
+                        return window.selectedTab.isMaximized != maximized
                     }
                 }
                 for _ in 0..<2 {

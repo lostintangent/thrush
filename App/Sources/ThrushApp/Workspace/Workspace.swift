@@ -28,7 +28,7 @@ import Thrush
     /// in Settings still moves it.
     var zoom = 0.0
     var mark: Mark?
-    /// Whether a person sees the split: its tab is selected, no zoomed split covers it, its window is key and Thrush is
+    /// Whether a person sees the split: its tab is selected, no maximized split covers it, its window is key and Thrush is
     /// the active app. The view that shows it keeps it current. As the split comes in front, its mark goes, and so do
     /// its notifications.
     @ObservationIgnored var isInFront = false {
@@ -128,7 +128,7 @@ import Thrush
     /// Whether the tab sits with the pinned tabs at the start of the strip, as an icon.
     package var isPinned = false
     /// Whether the focused split fills the tab, covering the others.
-    package var isZoomed = false
+    package var isMaximized = false
     /// Whether a person is dragging the tab's dividers, which the splits follow at once rather than settling.
     @ObservationIgnored package var isResizing = false
     /// When the tab last came in front, which orders the palette's tabs.
@@ -162,9 +162,9 @@ import Thrush
     /// Every split in reading order.
     var orderedSplits: [Split] { tree.splits.compactMap { splits[$0] } }
 
-    /// Whether a page is in the tab and no zoomed split covers it.
+    /// Whether a page is in the tab and no maximized split covers it.
     func shows(_ page: Page) -> Bool {
-        isZoomed ? focused.page === page : splits.values.contains { $0.page === page }
+        isMaximized ? focused.page === page : splits.values.contains { $0.page === page }
     }
 
     /// What happened in the tab while nobody was looking: the mark of its split that says the most.
@@ -182,7 +182,7 @@ import Thrush
         splits[split.id] = split
         tree.insert(split.id, beside: target, on: axis, after: after)
         focus = split.id
-        isZoomed = false
+        isMaximized = false
     }
 
     /// Takes a split out of the tab and focuses the one that takes its space. The last split stays.
@@ -191,7 +191,7 @@ import Thrush
         tree.remove(id)
         splits[id] = nil
         if focus == id { focus = neighbor.split }
-        isZoomed = false
+        isMaximized = false
         return split
     }
 
@@ -210,7 +210,7 @@ import Thrush
         }
         splits[split.id] = split
         focus = split.id
-        isZoomed = false
+        isMaximized = false
         return true
     }
 
@@ -218,7 +218,7 @@ import Thrush
     package func move(_ id: UUID, onto target: UUID, at edge: SplitTree.Direction) {
         tree.move(id, onto: target, at: edge)
         focus = id
-        isZoomed = false
+        isMaximized = false
     }
 
     /// Takes another tab's splits onto a split's edge, where they take half its space arranged as they were there,
@@ -230,7 +230,7 @@ import Thrush
         splits.merge(other.splits) { $1 }
         self.tree = tree
         focus = other.focus
-        isZoomed = false
+        isMaximized = false
     }
 
     /// Moves dividers from where a drag found them, each by the drag along its own axis.
@@ -408,7 +408,7 @@ import Thrush
             guard let tab = window.tabs.first(where: { $0.splits[split.id] === split }) else { continue }
             window.selection = tab.id
             if tab.focus != split.id {
-                tab.isZoomed = false
+                tab.isMaximized = false
                 tab.focus = split.id
             }
             show(window)
@@ -800,7 +800,7 @@ import Thrush
         }
     }
 
-    /// Whether a page is in the tab its window shows, and no zoomed split covers it.
+    /// Whether a page is in the tab its window shows, and no maximized split covers it.
     func shows(_ page: Page) -> Bool {
         windows.contains { $0.selectedTab.shows(page) }
     }

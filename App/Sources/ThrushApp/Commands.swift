@@ -89,13 +89,13 @@ struct WorkspaceCommands: Commands {
         }
         CommandGroup(after: .toolbar) {
             // The window's monitor takes ⌘= for ⌘+, since they share a key.
-            Button("Increase Font Size", systemImage: Symbol.increaseFontSize) { stepFontSize(1) }
+            Button("Zoom In", systemImage: Symbol.zoomIn) { zoom(by: 1) }
                 .keyboardShortcut("+")
-                .disabled(!canStepFontSize(1))
-            Button("Decrease Font Size", systemImage: Symbol.decreaseFontSize) { stepFontSize(-1) }
+                .disabled(!canZoom(by: 1))
+            Button("Zoom Out", systemImage: Symbol.zoomOut) { zoom(by: -1) }
                 .keyboardShortcut("-")
-                .disabled(!canStepFontSize(-1))
-            Button("Reset Font Size", systemImage: Symbol.resetFontSize) { stepFontSize(nil) }
+                .disabled(!canZoom(by: -1))
+            Button("Actual Size", systemImage: Symbol.actualSize) { zoom(by: nil) }
                 .keyboardShortcut("0")
                 .disabled((terminal?.zoom ?? 0) == 0)
             // A page's commands act on the window's page, which the quick terminal's sheet covers while it shows.
@@ -174,10 +174,10 @@ struct WorkspaceCommands: Commands {
             Button("Focus Split Down", systemImage: Symbol.focusDown) { focus(.down) }
                 .keyboardShortcut(.downArrow, modifiers: [.command, .option])
                 .disabled(neighbor(.down) == nil)
-            let zoomed = window?.selectedTab.isZoomed == true
-            Button(zoomed ? "Unzoom Split" : "Zoom Split",
-                   systemImage: zoomed ? Symbol.unzoom : Symbol.zoom) {
-                zoom()
+            let maximized = window?.selectedTab.isMaximized == true
+            Button(maximized ? "Restore Split" : "Maximize Split",
+                   systemImage: maximized ? Symbol.restore : Symbol.maximize) {
+                maximize()
             }
                 .keyboardShortcut(.return, modifiers: [.command, .shift])
                 .disabled((window?.selectedTab.splits.count ?? 0) < 2)
@@ -195,14 +195,14 @@ struct WorkspaceCommands: Commands {
         return split
     }
 
-    /// Steps the focused terminal's font size by `step` points, or back to the Settings size without one.
-    private func stepFontSize(_ step: Double?) {
+    /// Zooms the focused terminal in or out by `step` points, or back to the Settings size without one.
+    private func zoom(by step: Double?) {
         guard let terminal else { return }
         terminal.zoom = step.map { settings.zoom(terminal.zoom, steppedBy: $0) } ?? 0
         workspace.save()
     }
 
-    private func canStepFontSize(_ step: Double) -> Bool {
+    private func canZoom(by step: Double) -> Bool {
         guard let terminal else { return false }
         let zoom = terminal.zoom
         return settings.size(zoom: settings.zoom(zoom, steppedBy: step)) != settings.size(zoom: zoom)
@@ -217,10 +217,11 @@ struct WorkspaceCommands: Commands {
         workspace.split(window, on: axis)
     }
 
-    /// Fills the tab with its focused split, whose dividers travel to the tab's edges over the others.
-    private func zoom() {
+    /// Fills the tab with its focused split, whose dividers travel to the tab's edges over the others, or brings them
+    /// back.
+    private func maximize() {
         guard let tab = window?.selectedTab, tab.splits.count > 1 else { return }
-        tab.isZoomed.toggle()
+        tab.isMaximized.toggle()
     }
 
     /// ⌘1 through ⌘8 show those tabs, and ⌘9 shows the last, as in Safari.

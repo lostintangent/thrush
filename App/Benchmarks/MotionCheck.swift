@@ -126,7 +126,7 @@ import WebKit
             found.append((.capsuleHolds, travel(samples.map { ($0.time, ["capsule": $0.capsule]) })))
         case "New Tab", "Close", "Reopen", "Pin", "Unpin":
             rides(.slide, tabs)
-        case "Split", "Even", "Zoom", "Close split", "Move within column", "Move across columns":
+        case "Split", "Even", "Maximize", "Close split", "Move within column", "Move across columns":
             found.append((.overshoot, overshoot(edges)))
             rides(.settle, edges)
         case "First summon", "Summon":
@@ -141,12 +141,12 @@ import WebKit
         let covers = zip(samples, tops).map { sample, top in
             cover(Array(sample.canvases.values), in: sample.bounds.divided(atDistance: top, from: .minYEdge).remainder)
         }
-        if ["Split", "Drag divider", "Drag corner", "Move within column", "Move across columns", "Even", "Zoom", "Close split",
+        if ["Split", "Drag divider", "Drag corner", "Move within column", "Move across columns", "Even", "Maximize", "Close split",
             "Resize window"].contains(moment) {
             found.append((.underStrip, tops.max() ?? 0))
             found.append((.apart, covers.map(\.apart).max() ?? 0))
         }
-        // A zoomed split lies over its neighbors, which keep drawing under it.
+        // A maximized split lies over its neighbors, which keep drawing under it.
         if ["Split", "Drag divider", "Drag corner", "Move within column", "Move across columns", "Even", "Close split",
             "Resize window"].contains(moment) {
             found.append((.overlap, covers.map(\.overlap).max() ?? 0))
