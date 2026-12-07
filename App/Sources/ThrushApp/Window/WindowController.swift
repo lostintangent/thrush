@@ -14,6 +14,8 @@ import SwiftUI
     package let strip = StripMotion()
     /// Puts back what a drag under way holds, which Esc does instead of reaching the terminal.
     var cancelDrag: (() -> Void)?
+    /// Where views float over the splits, such as the location field's list, which take their own clicks.
+    fileprivate var overlays: [UUID: CGRect] = [:]
     private var markers: [UUID: Weak] = [:]
     private var monitor: Any?
     private var pendingFocus: UUID?
@@ -248,6 +250,7 @@ import SwiftUI
         guard !tab.isZoomed, let content = window?.contentView else { return }
         let local = content.convert(point, from: nil)
         let point = CGPoint(x: local.x, y: content.isFlipped ? local.y : content.bounds.height - local.y)
+        guard !overlays.values.contains(where: { $0.contains(point) }) else { return }
         if let split = SplitsView.split(at: point, in: tab.tree, bounds: content.bounds) { tab.focus = split }
     }
 
@@ -322,5 +325,24 @@ import SwiftUI
             }
             override func hitTest(_ point: NSPoint) -> NSView? { nil }
         }
+    }
+}
+
+extension View {
+    /// Marks a view that floats over the splits, such as the location field's list, so a click on it stays with it
+    /// rather than focusing the split beneath.
+    func overlaysSplits(in controller: WindowController) -> some View {
+        modifier(Overlay(controller: controller))
+    }
+}
+
+private struct Overlay: ViewModifier {
+    let controller: WindowController
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { controller.overlays[id] = $0 }
+            .onDisappear { controller.overlays[id] = nil }
     }
 }

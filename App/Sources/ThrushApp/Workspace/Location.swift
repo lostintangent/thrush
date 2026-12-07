@@ -70,6 +70,18 @@ struct Location: Codable, Hashable {
         text.range(of: typed, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil
     }
 
+    /// What the field shows once it completes what's typed to this row: the typing as it was, then the rest.
+    func completion(of typed: String) -> String? {
+        guard !typed.isEmpty, completes(typed) else { return nil }
+        return typed + text.dropFirst(typed.count)
+    }
+
+    /// Whether the field's text names this row, as it does once it completes what's typed to it, whatever the case.
+    func isNamed(by entry: String) -> Bool {
+        text.compare(entry.trimmingCharacters(in: .whitespaces), options: [.caseInsensitive, .diacriticInsensitive])
+            == .orderedSame
+    }
+
     /// The folders a path names the start of, as Go to Folder completes them: the folders in its parent whose names
     /// start with its last part, by name, with hidden ones only once the part starts with a dot.
     static func folders(completing typed: String) -> [Location] {

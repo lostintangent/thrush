@@ -147,6 +147,7 @@ private struct LocationField: View {
                     Workspace.shared.toggleFavorite(row)
                     refresh()
                 }
+                .overlaysSplits(in: controller)
                 .offset(y: StripMotion.capsuleHeight + 6)
                 .transition(.opacity)
             }
@@ -170,9 +171,9 @@ private struct LocationField: View {
         typed = text
         selection = nil
         refresh()
-        guard !deleting, !text.isEmpty, let first = rows.first, first.completes(text) else { return nil }
+        guard !deleting, let completed = rows.first?.completion(of: text) else { return nil }
         selection = 0
-        return text + first.text.dropFirst(text.count)
+        return completed
     }
 
     /// Moves the selection up or down the list, and returns what the field shows for it: the row's text, or what was
@@ -277,7 +278,7 @@ private struct LocationField: View {
     /// Opens the selected row while the field still shows it, or else the address, folder or command typed.
     private func open(_ text: String, inSplit: Bool) {
         let workspace = Workspace.shared
-        if let index = selection, rows.indices.contains(index), rows[index].text == text.trimmingCharacters(in: .whitespaces) {
+        if let index = selection, rows.indices.contains(index), rows[index].isNamed(by: text) {
             open(rows[index], inSplit: inSplit)
         } else {
             switch Workspace.entry(text) {

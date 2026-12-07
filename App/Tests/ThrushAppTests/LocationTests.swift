@@ -44,6 +44,14 @@ struct LocationTests {
         #expect(Location.list(for: "local", favorites: favorites, recents: recents).count == Location.listLimit)
     }
 
+    @Test func aRowTheFieldCompletesInAnotherCaseStillOpensOnReturn() throws {
+        let row = page("http://localhost:5173/App")
+        let shown = try #require(row.completion(of: "localhost:5173/a"))
+        #expect(shown == "localhost:5173/app", "The field keeps what was typed as it was.")
+        #expect(row.isNamed(by: shown), "Return should open the row the field completed to.")
+        #expect(!row.isNamed(by: "localhost:5173/ap"))
+    }
+
     @Test func aPathCompletesToTheFoldersInItAsGoToFolderDoes() throws {
         let files = FileManager.default
         let root = files.temporaryDirectory.appending(path: UUID().uuidString)

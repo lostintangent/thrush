@@ -97,7 +97,14 @@ import XCTest
                       "The star should keep the page as a favorite. \(app.debugDescription)")
         XCTAssertTrue(field.exists, "The field should stay open after a star.")
         save("starred")
-        // A click on a row opens it.
+        // A click on a row opens it, even where the list hangs over a split that isn't focused.
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), app.debugDescription)
+        app.typeKey("d", modifierFlags: .command)
+        app.typeKey(.leftArrow, modifierFlags: [.command, .option])
+        app.typeKey("l", modifierFlags: .command)
+        XCTAssertTrue(window.staticTexts[folder + "/alpha"].waitForExistence(timeout: 10), app.debugDescription)
+        save("over-split")
         window.staticTexts[folder + "/alpha"].click()
         XCTAssertTrue(wait { alpha.count == 2 }, "A click on a row should open it. \(app.debugDescription)")
     }
