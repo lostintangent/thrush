@@ -69,7 +69,8 @@ struct SplitsView: View {
                         .zIndex(isZoomed ? 2 : 0)
                         .transition(.asymmetric(
                             insertion: Self.reveal(tab.tree.axis(of: split.id), in: frame.size),
-                            removal: .opacity.animation(.easeOut(duration: 0.1))))
+                            removal: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                                ? .identity : .opacity.animation(.easeOut(duration: 0.1))))
                 }
                 ForEach(frames.dividers.sorted { $0.value.minX + $0.value.minY < $1.value.minX + $1.value.minY },
                         id: \.key) { divider, frame in
@@ -284,12 +285,11 @@ struct SplitsView: View {
                       height: max(0, frame.maxY - StripMotion.height))
     }
 
-    /// A new split, which its divider uncovers from the trailing or bottom edge at its final size, or which fades in
-    /// with Reduce Motion.
+    /// A new split, which its divider uncovers from the trailing or bottom edge at its final size. With Reduce Motion
+    /// it's there at once, since a canvas fading in would show the bare material behind it.
     private static func reveal(_ axis: SplitTree.Axis?, in size: CGSize) -> AnyTransition {
-        guard let axis, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
-            return .opacity.animation(.easeInOut(duration: 0.15))
-        }
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return .identity }
+        guard let axis else { return .opacity.animation(.easeInOut(duration: 0.15)) }
         return .modifier(active: Reveal(fraction: 0, axis: axis, size: size),
                          identity: Reveal(fraction: 1, axis: axis, size: size))
     }
