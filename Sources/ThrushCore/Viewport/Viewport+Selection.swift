@@ -25,13 +25,17 @@ extension Viewport {
     }
 
     /// Drags one end of the selection to the cell under a point, its start if `movingStart`, while the other end stays.
-    /// An end dragged past the other becomes the other end. Returns whether the start moves now.
+    /// An end dragged past the other becomes the other end. The other end holds as the left button's press's anchor
+    /// until ``endPress()``, so a drag past the rows' top or bottom scrolls history as a press's drag does. Returns
+    /// whether the start moves now.
     package mutating func moveSelectionEnd(movingStart: Bool, to point: (x: Double, y: Double)) -> Bool {
         // The end's handle sits on the boundary after the last cell, so it takes the cell half a point before it, and
         // a handle dragged straight down stays in its column.
         let x = movingStart ? point.x : point.x - 0.5 * (metrics?.scale ?? 1)
         guard let range = selection, let cell = cell(at: (x, point.y)) else { return movingStart }
-        let fixed = movingStart ? max(range.anchor, range.head) : min(range.anchor, range.head)
+        let fixed = press?.anchor ?? (movingStart ? max(range.anchor, range.head) : min(range.anchor, range.head))
+        if press == nil { press = Press(anchor: fixed, clicks: 1, link: nil, plain: false) }
+        dragged = (x, point.y - Double(lift), dragged?.scrolled)
         selection = Selection(anchor: fixed, head: cell)
         return cell == fixed ? movingStart : cell < fixed
     }

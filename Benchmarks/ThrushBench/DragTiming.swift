@@ -5,8 +5,10 @@ import ThrushCore
 /// move that changes the selection draws, as every view does. A double click drags by word from the log's first word
 /// to its last cell. A long press holds the first word and drags by cell to the last cell while the program prints a
 /// line each time the finger reaches another row. History is full, so each line drops the oldest row and the press
-/// moves up with its word. Then the selection's end handle drags back to the first cell. The report gives p50 and p95
-/// for one move with its frame, over every move of every measured pass.
+/// moves up with its word. Then the selection's end handle drags back to the first cell. Past the edge, a drag held 30
+/// rows above the full log's top scrolls history to its oldest line a refresh at a time at 120 Hz, and held 30 rows
+/// below its bottom scrolls back to the latest. The report gives p50 and p95 for one move or step with its frame, over
+/// every move of every measured pass.
 struct DragTiming: Encodable {
     let gesture: String
     let grid: BenchmarkGrid
@@ -18,7 +20,7 @@ struct DragTiming: Encodable {
     let measuredPasses: Int
     let move: Timing
 
-    static func measure() throws -> [DragTiming] { [try byWord(), try longPress()] }
+    static func measure() throws -> [DragTiming] { [try byWord(), try longPress(), try pastTheEdge()] }
 
     private static let grid = DrawingTiming.grid, metrics = DrawingTiming.metrics
     private static let warmups = 2, measured = 10
@@ -147,5 +149,48 @@ struct DragTiming: Encodable {
         }
         return DragTiming(gesture: "Long press", grid: grid, moves: 2 * points.count, drawn: drawn,
                           mostRowsBuilt: mostRowsBuilt, measuredPasses: measured, move: Timing(samples))
+    }
+
+    private static func pastTheEdge() throws -> DragTiming {
+        let (width, height) = metrics.canvas(for: grid.size)
+        let log = DrawingTiming.linkedLog(grid, fullHistory: true).0.snapshot()
+        let rowHeight = Double(metrics.rowHeightPixels), refresh = 1.0 / 120
+        let past = [-30 * rowHeight, Double(height) + 30 * rowHeight]
+        var samples: [UInt64] = [], drawn = 0, mostRowsBuilt = 0, steps = 0
+        for pass in 0..<(warmups + measured) {
+            var viewport = viewport(showing: log)
+            let (latest, top) = (viewport.position, viewport.top)
+            let anchor = Viewport.Cell(row: top + grid.rows / 2, column: 0)
+            guard case .select = viewport.press(.left, clicks: 1, modifiers: [], linkModifier: false,
+                                                at: point((grid.rows / 2, 0))) else {
+                throw BenchmarkError("A press on the linked \(grid) log must select.")
+            }
+            var moves = Moves(measuring: pass >= warmups), time = 0.0
+            steps = 0
+            for (y, end) in zip(past, [Viewport.Cell(row: 0, column: 4), .init(row: top + grid.rows - 1, column: 4)]) {
+                _ = viewport.drag(.left, modifiers: [], at: (point((0, 4)).x, y))
+                _ = viewport.frame(width: width, height: height, theme: .dark)
+                while viewport.scrollsSelection {
+                    time += refresh
+                    steps += 1
+                    moves.time(&viewport) { $0.scrollSelection(at: time) }
+                }
+                guard viewport.position == (end.row == 0 ? 0 : latest),
+                      viewport.selection == Selection(anchor: anchor, head: end) else {
+                    throw BenchmarkError("A selection dragged past the linked \(grid) log's top must scroll to its "
+                                         + "oldest line and select through it, and past its bottom back to the latest.")
+                }
+            }
+            (samples, drawn, mostRowsBuilt) = (samples + moves.samples, moves.drawn, max(mostRowsBuilt, moves.mostRowsBuilt))
+        }
+        // A step 31 rows' height past either edge owes 2.6 rows at 120 Hz, so its frame builds the three whole rows at
+        // most that it scrolls in and the row the selection's head left.
+        let scrolled = Int((31 * 10 * refresh).rounded(.up))
+        guard mostRowsBuilt <= scrolled + 1 else {
+            throw BenchmarkError("A selection dragged past the linked \(grid) log's edges must build only the rows "
+                                 + "each step scrolls in and the row its head left, not \(mostRowsBuilt).")
+        }
+        return DragTiming(gesture: "Past the edge", grid: grid, moves: steps, drawn: drawn, mostRowsBuilt: mostRowsBuilt,
+                          measuredPasses: measured, move: Timing(samples))
     }
 }

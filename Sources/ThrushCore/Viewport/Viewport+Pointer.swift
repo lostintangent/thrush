@@ -52,12 +52,14 @@ extension Viewport {
     /// Whether the program takes a scroll that the viewport passes to it.
     package var programTakesScrolling: Bool { programListens && box?.terminal.programTakesScrolling == true }
 
-    /// The cell under a point, in absolute rows. A point beside the grid or below it takes the nearest cell, and one
-    /// over rows the lift raised past the canvas's top takes the first row on the canvas.
+    /// The cell under a point, in absolute rows. A point beside the grid or below it takes the nearest cell, one over
+    /// rows the lift raised past the canvas's top takes the first row on the canvas, and one over the inset takes the
+    /// last row that shows above it.
     package func cell(at point: (x: Double, y: Double)) -> Cell? {
         guard let metrics, let box else { return nil }
         let columns = box.terminal.size.columns
-        let row = Int(((point.y + Double(part) - Double(metrics.y(0))) / Double(rowHeight)).rounded(.down))
+        let y = min(point.y, Double(metrics.clip(height: height - inset).upperBound + lift - 1))
+        let row = Int(((y + Double(part) - Double(metrics.y(0))) / Double(rowHeight)).rounded(.down))
         var column = max(0, min(columns - 1, Int(((point.x - Double(metrics.x(0))) / metrics.advancePixels).rounded(.down))))
         // Rounded edges can fall either side of the nominal advance.
         if column + 1 < columns, point.x >= Double(metrics.x(column + 1)) {
@@ -128,7 +130,8 @@ extension Viewport {
 
     /// The pointer moves with a button down. A press on a link stays pressed while the pointer is over it. A left
     /// press extends the selection by character, word or line, as many times as it was clicked. A press that selected
-    /// a word or line keeps it whole, and extends from its far end to the cell, word or line under the pointer.
+    /// a word or line keeps it whole, and extends from its far end to the cell, word or line under the pointer. Past
+    /// the rows' top or bottom, history scrolls as ``scrollSelection(at:)`` says.
     package mutating func drag(_ button: Terminal.Input.Pointer.Button, modifiers: Terminal.Input.Modifiers,
                                at point: (x: Double, y: Double)) -> PointerOutcome {
         if button == .left, var press {
@@ -140,6 +143,7 @@ extension Viewport {
                 return .none
             }
             self.press = press
+            dragged = (point.x, point.y - Double(lift), dragged?.scrolled)
             guard let box, let cell = cell(at: point) else { return .none }
             let before = selection
             if let initial = press.initial {
@@ -169,7 +173,7 @@ extension Viewport {
                                   linkModifier: Bool, at point: (x: Double, y: Double),
                                   cancelled: Bool = false, finger: Bool = false) -> PointerOutcome {
         if button == .left, let press {
-            self.press = nil
+            endPress()
             if let number = press.link {
                 let hit = cancelled ? nil : link(at: point)
                 engage(linkModifier ? hit.map { .init(number: $0.number, pressed: false) } : nil)
@@ -190,6 +194,47 @@ extension Viewport {
         guard reportsPointer, let cell = cell(at: point) else { return .none }
         return report(.release, button, at: cell, modifiers: modifiers)
     }
+
+    // MARK: Past the edges
+
+    /// Whether history scrolls under a drag that holds the selection past the rows' top or bottom, as
+    /// ``scrollSelection(at:)`` scrolls it.
+    package var scrollsSelection: Bool { edgeSpeed != 0 }
+
+    /// A drag that holds the selection past the rows' top or bottom scrolls history that way a row at a time, ten rows
+    /// a second at the edge and ten more for each row's height past it, and the selection extends to the rows that move
+    /// under the pointer, as if it dragged there again. Each step scrolls the whole rows due in the time since the
+    /// last, counting at most ``Animation/longestStep`` of it, and the first step only marks the time. Whole rows keep
+    /// a step from ending within half a row of the latest, where the scroll would settle back. The program never hears
+    /// it. Returns whether the scroll goes on, so a host steps it at each refresh until it doesn't. It stops at the
+    /// oldest line and at the latest.
+    package mutating func scrollSelection(at time: Double) -> Bool {
+        let speed = edgeSpeed
+        guard speed != 0, let dragged else {
+            dragged?.scrolled = nil
+            return false
+        }
+        var due = 0.0
+        if let scrolled = dragged.scrolled {
+            due = scrolled.due + speed * min(max(time - scrolled.time, 0), Animation.longestStep)
+            scroll(by: Int(due) * rowHeight)
+        }
+        self.dragged?.scrolled = (time, due.truncatingRemainder(dividingBy: 1))
+        _ = drag(.left, modifiers: [], at: (dragged.x, dragged.y + Double(lift)))
+        return true
+    }
+
+    /// How fast history scrolls under the drag, in rows a second toward newer lines when positive, or 0 between the
+    /// rows' top and bottom and past an edge with no more history that way. Out of line, so the pointer, the frame and
+    /// each step share one copy.
+    private var edgeSpeed: Double { @inline(never) get {
+        guard let point = dragged, let metrics else { return 0 }
+        let clip = metrics.clip(height: height - inset)
+        let (top, bottom, row) = (Double(clip.lowerBound), Double(clip.upperBound), Double(rowHeight))
+        if point.y < top, position > 0 { return -10 * (row + top - point.y) / row }
+        if point.y >= bottom, position < latest { return 10 * (row + point.y - bottom) / row }
+        return 0
+    } }
 
     // MARK: Moves without a button
 
@@ -304,10 +349,11 @@ extension Viewport {
         (captured, lastReport) = (0, nil)
     }
 
-    /// Drops the reader's press in progress, and the link it holds down.
+    /// Drops the reader's press in progress, and the link it holds down. Out of line, so its callers share one copy.
+    @inline(never)
     package mutating func endPress() {
         let link = press?.link
-        press = nil
+        (press, dragged) = (nil, nil)
         if link != nil { engage(nil) }
     }
 

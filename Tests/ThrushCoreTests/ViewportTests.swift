@@ -1056,6 +1056,115 @@ private extension Viewport {
     #expect(selectedText(viewport) == "delta epsilon zeta")
 }
 
+// MARK: Past the edges
+
+@Test func aSelectionDraggedPastTheTopOrBottomScrollsHistoryFasterTheFurtherPastAndStopsAtEitherEnd() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    for i in 0..<100 { _ = terminal.write("row \(i)\r\n".utf8) }
+    var viewport = mac(terminal)
+    let latest = viewport.position
+    _ = viewport.press(1, at(1, 2))
+
+    // At 60 Hz, each step at the edge owes under a fifth of a row, and history scrolls once a whole row is due, so the
+    // view moves clear of the half row by the latest instead of resting back on it.
+    _ = viewport.drag((45, -1))
+    for step in 0...6 { _ = viewport.scrollSelection(at: Double(step) / 60) }
+    #expect(viewport.position == latest - 10)
+    _ = viewport.drag(at(3, 4))
+    var scrolls = viewport.scrollSelection(at: 0.2)
+    #expect(!viewport.scrollsSelection && !scrolls)
+
+    // The first step only marks the time, a step counts at most a twentieth of a second, the part of a row it owes
+    // waits for the next, and the selection takes the rows that move under the pointer.
+    var distances: [Int] = []
+    for (y, time) in [(-10.0, 1.0), (-10, 1.05), (-10, 3), (-20, 3.05), (-30, 3.1)] {
+        _ = viewport.drag((45, y))
+        let before = viewport.position
+        #expect(viewport.scrollsSelection)
+        scrolls = viewport.scrollSelection(at: time)
+        #expect(scrolls)
+        distances.append(viewport.position - before)
+        #expect(viewport.selection?.head == .init(row: viewport.top, column: 4))
+    }
+    #expect(distances == [0, -10, -10, -10, -20])
+    var time = 3.1, steps = 0
+    while viewport.scrollSelection(at: time), steps < 200 { (time, steps) = (time + 0.05, steps + 1) }
+    #expect(viewport.position == 0 && selectedText(viewport)?.hasPrefix("0\nrow 1\n") == true)
+    #expect(selectedText(viewport)?.hasSuffix("row 97\nrow") == true)
+
+    _ = viewport.drag((45, 50))
+    steps = 0
+    while viewport.scrollSelection(at: time), steps < 200 { (time, steps) = (time + 0.05, steps + 1) }
+    #expect(viewport.position == latest && viewport.selection?.head == .init(row: viewport.top + 3, column: 4))
+    _ = viewport.release(at(3, 4))
+    #expect(!viewport.scrollsSelection)
+
+    // A program that takes scrolling never hears it.
+    _ = terminal.write("\u{1b}[?1000h".utf8)
+    viewport.display(terminal.snapshot())
+    viewport.selection = nil
+    _ = viewport.press(1, at(1, 2), modifiers: .shift)
+    _ = viewport.drag((45, -10))
+    _ = viewport.scrollSelection(at: 0)
+    _ = viewport.scrollSelection(at: 0.05)
+    #expect(viewport.programTakesScrolling && viewport.position == latest - 10)
+
+    // The alternate screen has no history to scroll.
+    viewport = mac(agent())
+    _ = viewport.press(1, at(1, 2))
+    _ = viewport.drag((45, -10))
+    #expect(!viewport.scrollsSelection)
+    _ = viewport.drag((45, 300))
+    #expect(!viewport.scrollsSelection)
+}
+
+@Test func aHandleDraggedPastTheTopOrBottomScrollsHistoryAndTheOtherEndHoldsUntilItLifts() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    for i in 0..<10 { _ = terminal.write("row \(i)\r\n".utf8) }
+    var viewport = mac(terminal)
+    viewport.selectWord(at: at(1, 1))
+    var start = viewport.moveSelectionEnd(movingStart: true, to: (5, -10))
+    _ = viewport.scrollSelection(at: 0)
+    var scrolls = viewport.scrollSelection(at: 0.05)
+    #expect(start && scrolls && selectedText(viewport) == "row 6\nrow 7\nrow")
+
+    // Dragged down past the other end and the rows' bottom, it moves the end, and the start stays where it was.
+    start = viewport.moveSelectionEnd(movingStart: true, to: (25, 50))
+    scrolls = viewport.scrollSelection(at: 0.1)
+    #expect(!start && scrolls)
+    #expect(viewport.selection == .init(anchor: .init(row: 8, column: 2), head: .init(row: 10, column: 2)))
+    scrolls = viewport.scrollSelection(at: 0.15)
+    #expect(!scrolls)
+    _ = viewport.moveSelectionEnd(movingStart: false, to: (5, -10))
+    viewport.endPress()
+    scrolls = viewport.scrollSelection(at: 0.2)
+    #expect(!viewport.scrollsSelection && !scrolls)
+}
+
+@Test func aFingerOverTheKeyboardSelectsTheLastRowAboveItAndScrollsHistoryThatShowsAboveIt() {
+    var viewport = phone(shell())
+    viewport.scroll(by: -50)
+    var lift = Double(viewport.lift)
+    _ = viewport.press(1, (45, 105 + lift))
+    _ = viewport.drag((45, 250 + lift))
+    var last = viewport.selection.flatMap { viewport.source?.row(atAbsoluteIndex: $0.head.row).text }
+    #expect(last == viewport.canvasLines.last)
+
+    // Ten points below the keyboard's top, history scrolls a row each twentieth of a second as the view rises.
+    _ = viewport.drag((45, 220 + lift))
+    _ = viewport.scrollSelection(at: 0)
+    let scrolls = viewport.scrollSelection(at: 0.05)
+    #expect(scrolls && Double(viewport.lift) == lift + 10)
+    last = viewport.selection.flatMap { viewport.source?.row(atAbsoluteIndex: $0.head.row).text }
+    #expect(last == viewport.canvasLines.last)
+    var time = 0.05, steps = 0
+    while viewport.scrollSelection(at: time), steps < 200 { (time, steps) = (time + 0.05, steps + 1) }
+    lift = Double(viewport.lift)
+    last = viewport.selection.flatMap { viewport.source?.row(atAbsoluteIndex: $0.head.row).text }
+    #expect(viewport.isAtLatest && lift == 190)
+    #expect(last == viewport.canvasLines.last && last?.hasPrefix("$") == true)
+}
+
 @Test func theSelectionsEdgesTakeWideGlyphsWholeAndOnlyShowOnTheCanvas() {
     var terminal = Terminal(size: .init(columns: 6, rows: 3))
     _ = terminal.write("h0\r\nh1\r\ny\r\nab翼cd\r\nz".utf8)

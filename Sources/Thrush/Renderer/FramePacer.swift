@@ -246,7 +246,10 @@ final class FramePacer {
             return
         }
         if link == nil {
-            let tick = Tick(owner: self)
+            let tick = Tick { [weak self] link in
+                guard let self else { return link.invalidate() }
+                self.tick(link)
+            }
             #if os(macOS)
             link = view.displayLink(target: tick, selector: #selector(Tick.fire(_:)))
             #else
@@ -336,15 +339,12 @@ extension FramePacer {
     }
 }
 
-/// A display link retains its target, so this forwards each tick without retaining the pacer.
+/// A display link retains its target, so this forwards each tick to a closure that holds its owner weakly.
 @MainActor
-private final class Tick: NSObject {
-    weak var owner: FramePacer?
+final class Tick: NSObject {
+    private let action: @MainActor (CADisplayLink) -> Void
 
-    init(owner: FramePacer) { self.owner = owner }
+    init(_ action: @escaping @MainActor (CADisplayLink) -> Void) { self.action = action }
 
-    @objc func fire(_ link: CADisplayLink) {
-        guard let owner else { return link.invalidate() }
-        owner.tick(link)
-    }
+    @objc func fire(_ link: CADisplayLink) { action(link) }
 }

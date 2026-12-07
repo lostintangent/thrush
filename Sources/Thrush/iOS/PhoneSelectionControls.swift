@@ -93,6 +93,8 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
         switch gesture.state {
         case .began:
             dismissMenu()
+            // The drag holds the other end until it lifts, so a press left from before mustn't hold one.
+            metalView.updateViewport { $0.endPress() }
             movingStart = target === visibleButtons.first
             dragOffset = CGPoint(x: target.edge.x - point.x, y: target.edge.y - point.y)
         case .changed, .ended:
@@ -100,6 +102,9 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
             let pixel = metalView.pixel(scrollView.convert(edge, to: metalView))
             movingStart = metalView.updateViewport { [movingStart] in $0.moveSelectionEnd(movingStart: movingStart, to: pixel) }
         default: break
+        }
+        if gesture.state == .ended || gesture.state == .cancelled || gesture.state == .failed {
+            metalView.updateViewport { $0.endPress() }
         }
         if gesture.state == .ended { showMenu() }
     }
