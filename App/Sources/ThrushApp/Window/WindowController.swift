@@ -358,6 +358,20 @@ import SwiftUI
         /// VoiceOver finds the strip and the splits in the window itself, not in a nameless group that spans it.
         override func isAccessibilityElement() -> Bool { false }
 
+        /// SwiftUI answers a hit test over a tab's splits with the window once there are two, so VoiceOver and the UI
+        /// tests would find nothing there. The view a click reaches answers instead, or else the element whose frame
+        /// holds the point, as a divider's middle does.
+        override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+            let element = super.accessibilityHitTest(point)
+            guard element as AnyObject === window, let window else { return element }
+            let local = convert(window.convertPoint(fromScreen: point), from: nil)
+            let view = subviews.reversed().lazy.compactMap { $0.hitTest(local) }.first
+            if let found = view?.accessibilityHitTest(point), found as AnyObject !== window { return found }
+            return accessibilityChildren()?.last {
+                ($0 as? NSAccessibilityElementProtocol)?.accessibilityFrame().contains(point) == true
+            } ?? element
+        }
+
         /// The strip places its tabs for a new width before SwiftUI lays the window out for it, so a resize lays the
         /// strip out once.
         override func setFrameSize(_ size: NSSize) {
