@@ -69,6 +69,8 @@ import SwiftUI
         var canvases = canvases
         for index in canvases.indices {
             guard let frame = targets.splits[canvases[index].id] else {
+                // A closing split's canvas stays where it is, even partway through a motion.
+                canvases[index].frame = SpringRect(canvases[index].frame.value)
                 canvases[index].isClosing = true
                 canvases[index].ink.move(to: 0, on: Motion.fade(0.1))
                 continue
@@ -115,16 +117,22 @@ import SwiftUI
         return start
     }
 
-    /// The part of a closing split's canvas its neighbors haven't grown over yet, from whichever sides they come.
+    /// The part of a closing split's canvas its neighbors haven't grown over yet, from whichever sides they come. A
+    /// neighbor trims a side only where it spans the canvas along that side, give or take a point, so one that grows
+    /// across from beside it trims nothing above or below it.
     func uncovered(_ canvas: Canvas) -> CGRect {
         let frame = canvas.frame.value
         var minX = frame.minX, maxX = frame.maxX, minY = frame.minY, maxY = frame.maxY
         for neighbor in canvases where !neighbor.isClosing && neighbor.frame.value.intersects(frame) {
             let edge = neighbor.frame.value
-            if edge.minX < frame.minX { minX = max(minX, edge.maxX) }
-            if edge.maxX > frame.maxX { maxX = min(maxX, edge.minX) }
-            if edge.minY < frame.minY { minY = max(minY, edge.maxY) }
-            if edge.maxY > frame.maxY { maxY = min(maxY, edge.minY) }
+            if edge.minY <= frame.minY + 1 && edge.maxY >= frame.maxY - 1 {
+                if edge.minX <= frame.minX { minX = max(minX, edge.maxX) }
+                if edge.maxX >= frame.maxX { maxX = min(maxX, edge.minX) }
+            }
+            if edge.minX <= frame.minX + 1 && edge.maxX >= frame.maxX - 1 {
+                if edge.minY <= frame.minY { minY = max(minY, edge.maxY) }
+                if edge.maxY >= frame.maxY { maxY = min(maxY, edge.minY) }
+            }
         }
         return CGRect(x: minX, y: minY, width: max(0, maxX - minX), height: max(0, maxY - minY))
     }

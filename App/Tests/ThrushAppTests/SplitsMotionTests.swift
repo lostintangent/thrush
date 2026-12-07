@@ -2,6 +2,7 @@ import AppKit
 import Testing
 import Thrush
 @testable import ThrushApp
+@testable import ThrushAppBench
 
 @MainActor @Suite(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
 struct SplitsMotionTests {
@@ -55,6 +56,49 @@ struct SplitsMotionTests {
             }
         } while motion.step(1.0 / 120)
         #expect(motion.canvases.map(\.id) == [first.id])
+    }
+
+    @Test func aColumnGrowingAcrossTwoClosingSplitsLeavesNoGap() {
+        let left = Self.split(), top = Self.split(), bottom = Self.split(), right = Self.split()
+        let tab = Tab(left)
+        tab.insert(top, beside: left.id, on: .horizontal)
+        tab.insert(right, beside: top.id, on: .horizontal)
+        tab.insert(bottom, beside: top.id, on: .vertical)
+        let motion = SplitsMotion()
+        motion.attach(to: window.contentView)
+        motion.follow(tab, in: bounds, animated: true)
+        _ = tab.remove(top.id)
+        motion.follow(tab, in: bounds, animated: true)
+        _ = tab.remove(bottom.id)
+        motion.follow(tab, in: bounds, animated: true)
+
+        expectTiled(motion)
+        #expect(motion.canvases.map(\.id) == [left.id, right.id])
+    }
+
+    @Test func closingAZoomedSplitShowsOnlyWhatItsNeighborHasntCrossed() {
+        let first = Self.split(), second = Self.split()
+        let tab = Tab(first)
+        tab.insert(second, beside: first.id, on: .horizontal)
+        tab.isZoomed = true
+        let motion = SplitsMotion()
+        motion.attach(to: window.contentView)
+        motion.follow(tab, in: bounds, animated: true)
+        _ = tab.remove(second.id)
+        motion.follow(tab, in: bounds, animated: true)
+
+        expectTiled(motion)
+        #expect(motion.canvases.map(\.id) == [first.id])
+    }
+
+    /// Plays the motion out, checking that on every frame the canvases, each where it shows, cover the tab with no gap
+    /// wider than a divider and no overlap.
+    private func expectTiled(_ motion: SplitsMotion) {
+        repeat {
+            let shown = motion.canvases.map { $0.isClosing ? motion.uncovered($0) : $0.frame.value }
+            let cover = MotionCheck.cover(shown, in: bounds)
+            #expect(cover.apart <= SplitsView.spacing && cover.overlap == 0)
+        } while motion.step(1.0 / 120)
     }
 
     private static func split() -> Split {
