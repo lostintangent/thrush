@@ -87,12 +87,11 @@ import Thrush
     static func title(_ title: String, program: String?, folder: URL?) -> String {
         if !title.isEmpty { return title }
         var name = "~"
-        if let folder = folder?.standardizedFileURL,
-           folder.pathComponents != URL.homeDirectory.standardizedFileURL.pathComponents {
-            name = folder.lastPathComponent
-        }
+        if let folder = folder?.standardizedFileURL, folder.pathComponents != home { name = folder.lastPathComponent }
         return program.map { "\($0) — \(name)" } ?? name
     }
+
+    private static let home = URL.homeDirectory.standardizedFileURL.pathComponents
 
     /// The folder a terminal is in, so a tab opened from it starts there too.
     var folder: URL? {
