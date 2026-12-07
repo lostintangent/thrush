@@ -12,7 +12,9 @@
 # The report lands in .build/benchmarks/app.json. Launch arguments after `--` reach the app, such as
 # `-NSRequiresAquaSystemAppearance YES` for Light or `-reduceMotion YES`.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+# The app knows its server by the path its process runs from, which has no symbolic links, so the copy's path has none
+# either, as a checkout under /tmp would. Otherwise the app starts a second server that outlives the run.
+cd -P "$(dirname "$0")/.."
 build=true
 if [[ "${1:-}" == --no-build ]]; then build=false; shift; fi
 if [[ "${1:-}" == -- ]]; then shift; fi
