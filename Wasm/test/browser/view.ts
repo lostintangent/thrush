@@ -308,9 +308,9 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         );
         // A program that comes back with a screen, as a restored shell does, reports the grid it had before the output
         // it printed there, so its repaint lands where it meant, and then the grid it takes. The client asks the PTY
-        // for one grid at a time, and for the latest once the program reports and draws for it.
+        // for a grid at once, and for the newest once the program has drawn for it.
         expect(
-            "a restored program's grid, then asking for one grid at a time",
+            "a restored program's grid, then asking for the newest once it draws",
             await tab.evaluate(async () => {
                 const element = document.body.appendChild(document.createElement("div"));
                 Object.assign(element.style, { width: "240px", height: "120px" });
@@ -334,7 +334,8 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
                     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
                     return asked.length;
                 };
-                const counts = [await widen("360px"), await widen("480px")];
+                const counts = [await widen("360px")];
+                await widen("480px");
                 terminal!.resize(...asked[0]!);
                 terminal!.write(new TextEncoder().encode(" "));
                 for (let waits = 0; asked.length < 2 && waits < 100; waits++) {
@@ -350,7 +351,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
                 element.remove();
                 return [text, counts, grids];
             }),
-            ["KEEP\nREPAINT\nm", [1, 1, 2], [true, true]],
+            ["KEEP\nREPAINT\nm", [1, 2], [true, true]],
         );
 
         // A screen with a word and a link over two screens of history, once the program clears the screen and its

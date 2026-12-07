@@ -58,8 +58,8 @@ export interface TerminalClientOptions {
      * Write each chunk the PTY reads to the terminal, and close the terminal when the program ends by itself. Output
      * written before the PTY returns reaches the terminal once it does, in order. The client writes what a person types
      * and pastes and the terminal's replies to the PTY, asks it to resize to the grid that fits the view, and closes it
-     * when the app closes the client. It asks for one grid at a time, and for the latest once the program reports and
-     * has drawn for it, as a server's shell does.
+     * when the app closes the client. It asks for a drag's first grid at once, then for the newest once the program has
+     * drawn for the last, as a server's shell does.
      *
      * The terminal takes a grid only when the program reports it with `resize`, in order with its output, and its
      * `columns` and `rows` follow. So a plain PTY reports each grid once it resizes, and a program that comes back
@@ -230,9 +230,6 @@ export class Driver {
     #attachment = 0;
     /** The terminal's end of the PTY, which the program writes to. */
     #program: { columns: number; rows: number } | undefined;
-    /** Whether the PTY has a resize the program has yet to report, and the grid to ask for once it does. */
-    #asking = false;
-    #wanted: [number, number] | undefined;
     #retry: { attachment: number; timer: ReturnType<typeof setTimeout> } | undefined;
     /** The attachment whose shell the client waits on to draw its first prompt, or 0 while it waits on none. */
     #promptWait = 0;
@@ -369,10 +366,7 @@ export class Driver {
                 break;
             case 11: // sendResize
                 if (this.#socket) this.#socket.send(JSON.stringify({ type: "resize", cols: x, rows: y }));
-                else {
-                    this.#wanted = [x, y];
-                    this.#ask();
-                }
+                else this.#call((pty) => pty.resize(x, y));
                 break;
             case 12: // sendExit, which a PTY hears as its close
                 this.#socket?.send(JSON.stringify({ type: "exit" }));
@@ -534,12 +528,7 @@ export class Driver {
                 if (later.length) hear(() => this.#handle(Event.binary, attachment, 0, 0, later));
             },
             resize: (columns: number, rows: number) =>
-                hear(() => {
-                    this.#handle(Event.answer, attachment, columns, rows);
-                    // Any grid answers the resize the PTY had, since a program may take another than it was asked.
-                    this.#asking = false;
-                    this.#ask();
-                }),
+                hear(() => this.#handle(Event.answer, attachment, columns, rows)),
             close: () =>
                 hear(() => {
                     // The program ended, so its PTY needs no close.
@@ -591,18 +580,6 @@ export class Driver {
             reportError(error);
             this.#handle(Event.exit, attachment);
         });
-    }
-
-    /**
-     * Asks the PTY for the grid the view wants, once it's open and the program has reported the grid it took for the
-     * last ask.
-     */
-    #ask() {
-        if (this.#asking || !this.#wanted || !this.#pty) return;
-        const [columns, rows] = this.#wanted;
-        this.#wanted = undefined;
-        this.#asking = true;
-        this.#call((pty) => pty.resize(columns, rows));
     }
 
     /** Tries again after `milliseconds`, or at once when the page comes back into view, since a hidden page's timers slow. */
