@@ -69,10 +69,12 @@ typealias PlatformView = UIView
     private var heldSize: CGSize?
     /// Whether the terminal keeps its size, as a hidden view's does, so a window's resize lays out only the terminals
     /// a person sees. The hold starts once the terminal has a size. As it ends, the terminal takes the safe area at
-    /// once, so the frame that shows it draws there.
+    /// once, so the frame that shows it draws there. VoiceOver skips a held terminal, since SwiftUI hides a hidden
+    /// view's elements from its own tree but not AppKit's.
     var holdsTerminalSize = false {
         didSet {
             metalView.macInput.holdsHistoryLayout = holdsTerminalSize
+            metalView.macInput.setAccessibilityElement(!holdsTerminalSize)
             guard !holdsTerminalSize, heldSize != nil else { return }
             heldSize = nil
             metalView.frame = safeAreaRect

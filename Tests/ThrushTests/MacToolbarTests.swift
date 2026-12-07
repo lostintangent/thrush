@@ -139,6 +139,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
 /// AppKit lays out every scroll view in a window as the window resizes, and each one's scroll edge effect in a pass of
 /// its own, even one whose size holds. A hidden terminal's history waits out of the window until it shows, so a
 /// resize's work doesn't grow with the window's hidden tabs, and comes back where the reader left it.
+/// VoiceOver skips the hidden terminal, whose parent no longer lists it.
 @MainActor @Test func aHiddenTerminalsHistoryJoinsTheWindowAsItShows() throws {
     _ = NSApplication.shared
     let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: 480, height: 360),
@@ -156,6 +157,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     canvas.holdsTerminalSize = true
     input.frameDrawn()
     #expect(history() == nil)
+    #expect(!input.isAccessibilityElement())
 
     var frame = window.frame
     frame.size.width += 80
@@ -164,6 +166,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     canvas.layoutSubtreeIfNeeded()
     let shown = try #require(history() as? NSScrollView)
     #expect(input.subviews.first === shown && shown.frame == input.bounds)
+    #expect(input.isAccessibilityElement())
 
     var terminal = Terminal(size: try #require(metalView.gridSize))
     _ = terminal.write((1...60).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
