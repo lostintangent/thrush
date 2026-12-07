@@ -57,8 +57,8 @@ package struct ServerState<ID: Equatable & Sendable>: Sendable {
 
     private struct Shell: Sendable {
         let id: ID
-        /// The grid its PTY and terminal have.
-        var size: Terminal.Size
+        /// Paces the grids its PTY and terminal take.
+        var pacer: GridPacer
         var attachment: Int?
         /// Whether it ends when its socket closes, since no other socket can name it.
         var endsWithSocket = false
@@ -70,14 +70,6 @@ package struct ServerState<ID: Equatable & Sendable>: Sendable {
         var idleSince = 0
         /// Whether a program runs in its foreground, which a new shell never ends.
         var running = false
-        /// The timer that runs while it rests after taking a grid, or nil when it can take one at once.
-        var resting: Int?
-        /// The newest grid it waits to take once it rests.
-        var pending: Terminal.Size?
-        /// Whether its program wrote since it took a grid, which a slow prompt does only once it has drawn for it.
-        var drawn = false
-        /// Whether it has rested, and its pending grid waits only for the program to draw.
-        var rested = false
     }
 
     /// How long a shell no socket shows lives on once it writes nothing, in milliseconds, or nil to keep it until it
@@ -88,12 +80,6 @@ package struct ServerState<ID: Equatable & Sendable>: Sendable {
     package let limit: Int
     /// How many bytes a socket can have queued before it misses output.
     package static var backlog: Int { 1_048_576 }
-    /// How long a shell rests after it takes a grid, in milliseconds. A drag's first grid reaches it at once, and then
-    /// only the newest each time it rests, so a program redraws at most 20 times a second rather than for every frame.
-    package static var resizeInterval: Int { 50 }
-    /// How long a shell's rest lasts at most, in milliseconds, while a grid waits for its program to draw for the last.
-    /// A prompt that reads a repository's status can take longer to draw than the rest.
-    package static var drawLimit: Int { 250 }
     /// A server keeps a handful of shells, so finding one is a walk along them.
     private var shells: [Shell] = []
     /// Counts events, to tell when a shell went idle and which of its timers counts, since no two start in one event.
@@ -116,7 +102,7 @@ package struct ServerState<ID: Equatable & Sendable>: Sendable {
                 if let old = shells[i].attachment { perform(.close(old, code: 4000)) }
                 shells[i].attachment = a
                 // The replay is drawn at the socket's grid, so the shell takes it even while it rests.
-                take(i, size, perform)
+                pace(i, .take(size), perform)
                 restore(i, a, perform)
             } else {
                 if shells.count >= limit {
@@ -128,7 +114,7 @@ package struct ServerState<ID: Equatable & Sendable>: Sendable {
                     guard let idlest else { return perform(.close(a, code: 4001)) }
                     end(idlest, perform)
                 }
-                shells.append(Shell(id: id, size: size, attachment: a, endsWithSocket: endsWithSocket))
+                shells.append(Shell(id: id, pacer: GridPacer(size: size), attachment: a, endsWithSocket: endsWithSocket))
                 perform(.spawn(id, size))
                 perform(.ready(a, resumed: false))
             }
@@ -136,11 +122,8 @@ package struct ServerState<ID: Equatable & Sendable>: Sendable {
             if let i = owner(a) { perform(.forward(shells[i].id)) }
         case .resize(let a, let size):
             guard let i = owner(a) else { return }
-            let size = size.clamped
-            guard shells[i].resting == nil else { return shells[i].pending = size }
-            take(i, size, perform)
             // The answer keeps its place in the output, even while the socket misses live output.
-            perform(.answer(a, size))
+            pace(i, .ask(size.clamped), perform)
         case .exit(let a):
             if let i = owner(a) { end(i, perform) }
         case .malformed(let a):
@@ -169,23 +152,15 @@ package struct ServerState<ID: Equatable & Sendable>: Sendable {
                 perform(.write(id, reply: true))
             }
             // The program drew for its grid, so a grid that waits only for that comes after this output.
-            shells[i].drawn = true
-            if shells[i].rested { wake(i, perform) }
+            pace(i, .wrote, perform)
         case .finished(let id):
             if let i = index(of: id) { end(i, finished: true, perform) }
         case .program(let id, let running):
             if let i = index(of: id) { shells[i].running = running }
         case .expire(let id, let timer):
             guard let i = index(of: id) else { return }
-            if shells[i].resting == timer {
-                guard shells[i].pending == nil || shells[i].drawn || shells[i].rested else {
-                    // A grid waits on for a program that hasn't drawn for the last yet, as a slow prompt hasn't.
-                    shells[i].rested = true
-                    shells[i].resting = clock
-                    return perform(.schedule(id, timer: clock, milliseconds: Self.drawLimit - Self.resizeInterval))
-                }
-                return wake(i, perform)
-            }
+            pace(i, .expire(timer: timer), perform)
+            // A rest's timer is never the idle timeout's, since no two of a shell's timers start in one event.
             guard let idleTimeout, shells[i].timer == timer, shells[i].attachment == nil else { return }
             // A shell that wrote output during the timeout gets another, until a whole idle timeout passes quietly.
             guard shells[i].idleSince &- timer > 0 else { return end(i, perform) }
@@ -203,28 +178,16 @@ package struct ServerState<ID: Equatable & Sendable>: Sendable {
 
     private func owner(_ a: Int) -> Int? { shells.firstIndex { $0.attachment == a } }
 
-    /// Resizes the shell's PTY and terminal together, then rests. A terminal that took grids its program hadn't heard
-    /// would wrap the program's redraw for one grid at another, and a shell that moves up by the rows its prompt took
-    /// would then erase output above it, or leave part of the prompt behind. A PTY tells its program only a grid that
-    /// changed, so the grid the shell has needs nothing, and no rest that would wait for a redraw that never comes.
-    private mutating func take(_ i: Int, _ size: Terminal.Size, _ perform: (Action) -> Void) {
-        shells[i].pending = nil
-        guard size != shells[i].size else { return }
-        shells[i].size = size
-        shells[i].resting = clock
-        shells[i].drawn = false
-        shells[i].rested = false
-        perform(.resize(shells[i].id, size))
-        perform(.schedule(shells[i].id, timer: clock, milliseconds: Self.resizeInterval))
-    }
-
-    /// Ends a shell's rest, and takes the grid that waited for it.
-    private mutating func wake(_ i: Int, _ perform: (Action) -> Void) {
-        shells[i].resting = nil
-        shells[i].rested = false
-        guard let size = shells[i].pending else { return }
-        take(i, size, perform)
-        if let a = shells[i].attachment { perform(.answer(a, size)) }
+    /// Hands the shell's pacer `event`, and answers its socket with a grid it asked for once the shell takes it.
+    private mutating func pace(_ i: Int, _ event: GridPacer.Event, _ perform: (Action) -> Void) {
+        let id = shells[i].id
+        let taken = shells[i].pacer.handle(event, timer: clock) { action in
+            switch action {
+            case .resize(let size): perform(.resize(id, size))
+            case .schedule(let timer, let milliseconds): perform(.schedule(id, timer: timer, milliseconds: milliseconds))
+            }
+        }
+        if let taken, let a = shells[i].attachment { perform(.answer(a, taken)) }
     }
 
     /// Catches up `a`, the shell's socket, with a resumed ready and a replay.

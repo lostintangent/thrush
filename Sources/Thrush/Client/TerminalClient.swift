@@ -141,7 +141,9 @@ import UIKit
     ///
     /// `pty` opens the program at the view’s first measured grid size. The client
     /// keeps reading while the view is hidden. EOF, a PTY failure, or an explicit
-    /// close closes the client. Create a new client to open another PTY.
+    /// close closes the client. Create a new client to open another PTY. During a
+    /// drag it resizes the PTY to the first grid at once, then to the newest once the
+    /// program has drawn for the last, as a server's shell does.
     ///
     /// The terminal keeps up to `historyLimit` rows of history, from 0 to 10,000, and any other limit traps. A
     /// `command` is typed at the program's first prompt, followed by Return, as a person would type it.

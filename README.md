@@ -120,7 +120,7 @@ let client = TerminalClient(pty: { size in
 TerminalView(client)
 ```
 
-Return `nil` from `read()` after the last output, and make `close()` release the PTY and wake pending reads. When the PTY ends, the client closes with its last screen intact. The client keeps 1,000 rows of history, and `TerminalClient(historyLimit:pty:)` keeps up to 10,000.
+Return `nil` from `read()` after the last output, and make `close()` release the PTY and wake pending reads. During a drag the client resizes the PTY to the first grid at once, then to the newest once the program has drawn for the last, as a server's shell does. When the PTY ends, the client closes with its last screen intact. The client keeps 1,000 rows of history, and `TerminalClient(historyLimit:pty:)` keeps up to 10,000.
 
 ## Add a terminal to a web app
 
@@ -226,7 +226,7 @@ const client = new TerminalClient({
 const view = new TerminalView({ element: document.getElementById("terminal")!, client });
 ```
 
-The client asks the PTY for the grid that fits the view, and the terminal takes a grid only when the program reports it with `terminal.resize`, in order with its output, so the screen changes grid where the program's output does. A plain PTY reports each grid once it resizes, as above. A program that comes back with a screen, such as a shell your app restores, reports the grid it had before the output it printed there. The client asks for one grid at a time, and for the latest once the program reports. A `pty` or `resize` that throws ends the program. The client keeps 1,000 rows of history, and `historyLimit` keeps up to 10,000. It keeps reading while no view shows it, so a new view shows its screen at once. It opens its PTY once, on a blank terminal, so a replay of the program's screen is just its first output, and a new client starts over.
+The client asks the PTY for the grid that fits the view, and the terminal takes a grid only when the program reports it with `terminal.resize`, in order with its output, so the screen changes grid where the program's output does. A plain PTY reports each grid once it resizes, as above. A program that comes back with a screen, such as a shell your app restores, reports the grid it had before the output it printed there. The client asks for one grid at a time, and for the latest once the program reports and has drawn for it, as a server's shell does. A `pty` or `resize` that throws ends the program. The client keeps 1,000 rows of history, and `historyLimit` keeps up to 10,000. It keeps reading while no view shows it, so a new view shows its screen at once. It opens its PTY once, on a blank terminal, so a replay of the program's screen is just its first output, and a new client starts over.
 
 ### Bundle and serve the package
 

@@ -57,6 +57,8 @@ package struct ClientState: Sendable {
         case close(canReattach: Bool)
         /// The terminal marked its first prompt, or the wait for one ended.
         case prompt(attachment: Int)
+        /// The timer `timer` ended.
+        case expire(timer: Int)
     }
 
     package enum Action: Equatable, Sendable {
@@ -99,6 +101,8 @@ package struct ClientState: Sendable {
         /// The client's status changed. `full` says the server turned the last socket away because it has every
         /// shell it allows open, which holds while the client tries again.
         case status(Status, full: Bool = false)
+        /// Hands back `expire(timer:)` after `milliseconds`.
+        case schedule(timer: Int, milliseconds: Int)
     }
 
     package private(set) var status = Status.idle
@@ -110,6 +114,11 @@ package struct ClientState: Sendable {
     private var requested = Terminal.Size(columns: 80, rows: 24)
     /// The grid the server last heard, in the socket's URL or a resize.
     private var sent = Terminal.Size(columns: 80, rows: 24)
+    /// Paces the grids an app's PTY hears, whose program hears each straight from the client, as a server paces its
+    /// shell's. Over a socket it's nil, since the server paces.
+    private var pacer: GridPacer?
+    /// Counts events, to number each rest's timer.
+    private var clock = 0
     /// The grid the terminal has, which changes only where the server's output says so.
     private var applied = Terminal.Size(columns: 80, rows: 24)
     /// Whether the server is catching a connected socket up after it fell behind, so the next binary message is a replay.
@@ -124,9 +133,14 @@ package struct ClientState: Sendable {
     /// Whether the client holds a socket, open or opening.
     private var socket: Bool { status == .connecting || status == .resuming || status == .connected || status == .closing }
 
-    package init(command: Bool = false) { self.command = command }
+    /// A client that `paces` reaches its program through the app's PTY.
+    package init(command: Bool = false, paces: Bool = false) {
+        self.command = command
+        if paces { pacer = GridPacer(size: sent) }
+    }
 
     package mutating func handle(_ event: Event, _ perform: (Action) -> Void) {
+        clock &+= 1
         switch event {
         case .show(let reclaim):
             if status == .idle || (status == .displaced && reclaim) { connect(perform) }
@@ -175,6 +189,7 @@ package struct ClientState: Sendable {
                 catchingUp = false
                 perform(.write(replayAt: caughtUp ? applied : nil))
                 if caughtUp { resizeIfNeeded(perform) }
+                pace(.wrote, perform)
             default: park(.idle, perform)
             }
         case .answer(let a, let size):
@@ -219,6 +234,8 @@ package struct ClientState: Sendable {
             command = false
             perform(.typeCommand)
             releaseHeld(perform)
+        case .expire(let timer):
+            if status == .connected { pace(.expire(timer: timer), perform) }
         case .close(let canReattach):
             switch status {
             case .closing, .closed: return
@@ -238,6 +255,7 @@ package struct ClientState: Sendable {
     private mutating func connect(_ perform: (Action) -> Void) {
         newAttachment()
         sent = requested
+        if pacer != nil { pacer = GridPacer(size: sent) }
         perform(.connect(attachment: attachment, sent))
         enter(.connecting, full: full, perform)
     }
@@ -253,9 +271,20 @@ package struct ClientState: Sendable {
     }
 
     private mutating func resizeIfNeeded(_ perform: (Action) -> Void) {
+        guard pacer == nil else { return pace(.ask(requested), perform) }
         guard requested != sent else { return }
         sent = requested
         perform(.sendResize(sent))
+    }
+
+    /// Hands the pacer `event`, and sends the grid it takes.
+    private mutating func pace(_ event: GridPacer.Event, _ perform: (Action) -> Void) {
+        _ = pacer?.handle(event, timer: clock) { action in
+            switch action {
+            case .resize(let size): perform(.sendResize(size))
+            case .schedule(let timer, let milliseconds): perform(.schedule(timer: timer, milliseconds: milliseconds))
+            }
+        }
     }
 
     private mutating func finishClose(_ perform: (Action) -> Void) {

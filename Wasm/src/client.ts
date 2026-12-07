@@ -58,7 +58,8 @@ export interface TerminalClientOptions {
      * Write each chunk the PTY reads to the terminal, and close the terminal when the program ends by itself. Output
      * written before the PTY returns reaches the terminal once it does, in order. The client writes what a person types
      * and pastes and the terminal's replies to the PTY, asks it to resize to the grid that fits the view, and closes it
-     * when the app closes the client. It asks for one grid at a time, and for the latest once the program reports.
+     * when the app closes the client. It asks for one grid at a time, and for the latest once the program reports and
+     * has drawn for it, as a server's shell does.
      *
      * The terminal takes a grid only when the program reports it with `resize`, in order with its output, and its
      * `columns` and `rows` follow. So a plain PTY reports each grid once it resizes, and a program that comes back
@@ -191,6 +192,7 @@ const enum Event {
     fit,
     close,
     prompt,
+    expire,
 }
 
 /** ClientState's statuses, in its order. */
@@ -260,7 +262,7 @@ export class Driver {
         if (historyLimit !== undefined) checkHistoryLimit(historyLimit);
         this.#historyLimit = pty ? historyLimit : undefined;
         this.#options = options;
-        this.#handles = { state: core.client_new(options.command === undefined ? 0 : 1), terminal: -1 };
+        this.#handles = { state: core.client_new(options.command === undefined ? 0 : 1, pty ? 1 : 0), terminal: -1 };
         clients.register(this, this.#handles);
     }
 
@@ -397,7 +399,10 @@ export class Driver {
                 input(core, command);
                 this.#send(answer(core.thrush_text(terminal, command.length, 0)));
                 this.#send(answer(core.thrush_key(terminal, 9, 0)));
+                break;
             }
+            case 18: // schedule, timer x after y milliseconds
+                setTimeout(() => this.#handle(Event.expire, x), y);
         }
     }
 

@@ -134,7 +134,7 @@ package actor ClientActor {
         self.sleepForRetry = sleepForRetry
         self.observer = observer
         self.command = command
-        state = ClientState(command: command != nil)
+        state = ClientState(command: command != nil, paces: connection is PTYConnection)
         terminal = Terminal(size: size ?? .init(columns: 80, rows: 24), palette: palette, historyLimit: historyLimit)
     }
 
@@ -351,6 +351,11 @@ package actor ClientActor {
             }
             promptWait = (attachment, timer)
             checkForPrompt()
+        case .schedule(let timer, let milliseconds):
+            Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(milliseconds)) } catch { return }
+                await self?.handle(.expire(timer: timer))
+            }
         case .typeCommand:
             if let command { write(.input(terminal.encode(.text(command)) + terminal.encode(.key(.enter)))) }
         case .status(let next, let full):

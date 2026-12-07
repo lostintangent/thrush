@@ -7,6 +7,8 @@ private func size(_ columns: Int, _ rows: Int) -> Terminal.Size { .init(columns:
 /// A client state that answers each event with the actions it performed.
 private struct Client {
     var state = ClientState()
+    /// The timer the last one it scheduled hands back.
+    var timer = 0
 
     /// A client whose first socket, attachment 1, reached a fresh shell at 80 by 24.
     static func connected() -> Client {
@@ -20,7 +22,13 @@ private struct Client {
     mutating func callAsFunction(_ event: ClientState.Event) -> [ClientState.Action] {
         var actions: [ClientState.Action] = []
         state.handle(event) { actions.append($0) }
+        for case .schedule(let timer, _) in actions { self.timer = timer }
         return actions
+    }
+
+    /// What a client sends as it gives its PTY a grid, then rests.
+    func resize(_ size: Terminal.Size) -> [ClientState.Action] {
+        [.sendResize(size), .schedule(timer: timer, milliseconds: 50)]
     }
 }
 
@@ -45,6 +53,35 @@ struct ClientStateTests {
         #expect(client(.answer(attachment: 1, size(100, 30))) == [.resizeTerminal(size(100, 30))])
         #expect(client(.fit(size(5000, 40))) == [.sendResize(size(2048, 40))])
         #expect(client(.answer(attachment: 1, size(5000, 40))) == [.resizeTerminal(size(2048, 40))])
+    }
+
+    /// An app's PTY tells its program each grid straight from the client, so the client rests after each as a server
+    /// does: for 50 ms and until the program writes, but 250 ms at most, then sends only the newest that waited.
+    @Test func restsAfterEachGridItsPTYTakes() {
+        var client = Client(state: ClientState(paces: true))
+        for event in [.show(reclaim: false), .opened(attachment: 1), .ready(attachment: 1, resumed: false)] as [ClientState.Event] {
+            _ = client(event)
+        }
+        #expect(client(.fit(size(90, 24))) == client.resize(size(90, 24)))
+        let rest = client.timer
+        #expect(client(.fit(size(100, 24))) == [])
+        #expect(client(.fit(size(110, 24))) == [])
+        #expect(client(.answer(attachment: 1, size(90, 24))) == [.resizeTerminal(size(90, 24))])
+        #expect(client(.binary(attachment: 1)) == [.write()])
+        #expect(client(.expire(timer: rest)) == client.resize(size(110, 24)))
+        // A program that hasn't drawn for its grid yet holds the next one, until it writes or 250 ms pass.
+        _ = client(.fit(size(120, 24)))
+        #expect(client(.expire(timer: client.timer)) == [.schedule(timer: client.timer, milliseconds: 200)])
+        let drawLimit = client.timer
+        #expect(client(.binary(attachment: 1)) == [.write()] + client.resize(size(120, 24)))
+        #expect(client(.expire(timer: drawLimit)) == [])
+        _ = client(.fit(size(130, 24)))
+        _ = client(.expire(timer: client.timer))
+        #expect(client(.expire(timer: client.timer)) == client.resize(size(130, 24)))
+        // Over a socket the server rests, so the client sends each grid at once.
+        var socket = Client.connected()
+        #expect(socket(.fit(size(90, 24))) == [.sendResize(size(90, 24))])
+        #expect(socket(.fit(size(100, 24))) == [.sendResize(size(100, 24))])
     }
 
     @Test func asksForASizeThatChangedWithoutASocketInTheNextURL() {

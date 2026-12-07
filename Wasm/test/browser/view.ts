@@ -308,7 +308,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         );
         // A program that comes back with a screen, as a restored shell does, reports the grid it had before the output
         // it printed there, so its repaint lands where it meant, and then the grid it takes. The client asks the PTY
-        // for one grid at a time, and for the latest once the program reports.
+        // for one grid at a time, and for the latest once the program reports and draws for it.
         expect(
             "a restored program's grid, then asking for one grid at a time",
             await tab.evaluate(async () => {
@@ -336,6 +336,10 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
                 };
                 const counts = [await widen("360px"), await widen("480px")];
                 terminal!.resize(...asked[0]!);
+                terminal!.write(new TextEncoder().encode(" "));
+                for (let waits = 0; asked.length < 2 && waits < 100; waits++) {
+                    await new Promise((done) => setTimeout(done, 10));
+                }
                 counts.push(asked.length);
                 const grids = [
                     asked[0]![0] < asked[1]![0],
