@@ -184,6 +184,8 @@ package actor SessionActor {
     /// Remembers the latest measured grid, including while the shell is opening.
     package func sendResize(to size: Terminal.Size) async throws {
         for write in handle(.fit(size)) { try await write.value }
+        // An app transport's answer lands as its write finishes.
+        await publishMetadata()
     }
 
     /// Ends the shell from any status. The session is closed, or closes once its socket opens, when this returns.
@@ -377,12 +379,13 @@ package actor SessionActor {
         inputTrace = inputWrites
     }
 
-    /// Tells the app the terminal's title, working directory and progress, the running program, how the shell ended,
-    /// the session's status and any text the program copied. Once this returns for a closed session, the app has heard that it closed.
+    /// Tells the app the terminal's title, working directory, progress and grid, the running program, how the shell
+    /// ended, the session's status and any text the program copied. Once this returns for a closed session, the app has heard that it closed.
     func publishMetadata() async {
         guard let observer else { return }
         let metadata = TerminalSession.Metadata(title: terminal.title, workingDirectory: terminal.workingDirectory,
-                                                progress: terminal.progress, program: program, exit: exit)
+                                                progress: terminal.progress, program: program, exit: exit,
+                                                size: hasScreen ? terminal.size : nil)
         let status = TerminalSession.Status(status, full: state.full)
         let copiedText = copiedText.take()
         guard metadata != reported || status != reportedStatus || copiedText != nil else { return }

@@ -26,6 +26,9 @@ import UIKit
     /// The program running in the shell, such as `vim` or `codex`, or nil while the shell waits at its prompt and once
     /// the session closes. Only `TerminalHost` says, so it stays nil with other servers and app-supplied transports.
     public private(set) var program: String?
+    /// The terminal's grid in columns and rows, or nil until the session has a screen. A resize changes it where the
+    /// program's answer lands, with the screen that shows it, so it never runs ahead of the text.
+    public private(set) var size: Terminal.Size?
     /// Whether the session can reach its shell, or has closed. A new session starts disconnected.
     public private(set) var status = Status.disconnected
     /// How the shell ended, set as the session closes because it did. It stays nil after ``close()``, for an
@@ -151,7 +154,8 @@ import UIKit
     /// or after 3 seconds when the server or transport doesn't answer, and the request keeps trying after that.
     public func close() async { await actor.closeShell() }
 
-    /// What the program set for the app to show beside the terminal, which program runs and how its shell ended.
+    /// What the program set for the app to show beside the terminal, which program runs, how its shell ended and
+    /// the grid.
     struct Metadata: Equatable, Sendable {
         var title = ""
         /// The URL as the shell sent it, which is empty until it sends one.
@@ -159,6 +163,7 @@ import UIKit
         var progress: TerminalProgress?
         var program: String?
         var exit: Exit?
+        var size: Terminal.Size?
     }
 
     /// A transport read can finish after the app releases the session.
@@ -177,6 +182,7 @@ import UIKit
             if session.progress != metadata.progress { session.progress = metadata.progress }
             if session.program != metadata.program { session.program = metadata.program }
             if session.exit != metadata.exit { session.exit = metadata.exit }
+            if session.size != metadata.size { session.size = metadata.size }
             if session.status != status { session.status = status }
         }
 

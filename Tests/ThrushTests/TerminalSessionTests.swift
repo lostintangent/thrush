@@ -81,6 +81,37 @@ import ThrushCore
     #expect(session.program == nil)
 }
 
+// A size badge reads the grid the screen shows, so it follows the server's answer, not the view's request.
+@MainActor @Test func sessionSizeChangesWhereTheAnswerLands() async throws {
+    let peer = try ShellTestPeer()
+    defer { peer.stop() }
+    let urlSession = URLSession(configuration: .ephemeral)
+    defer { urlSession.invalidateAndCancel() }
+    let session = TerminalSession(url: try await endpoint(of: peer), urlSession: urlSession)
+    let (first, next) = (Terminal.Size(columns: 40, rows: 10), Terminal.Size(columns: 30, rows: 8))
+    try await session.actor.sendResize(to: first)
+    #expect(session.size == nil)
+    try #require(await session.actor.show())
+    #expect(try await session.actor.nextEvent() == .ready(resumed: false))
+    #expect(session.size == first)
+
+    try await session.actor.sendResize(to: next)
+    #expect(session.size == first)
+    try peer.send(#"{"type":"resize","cols":30,"rows":8}"#, opcode: .text)
+    #expect(try await session.actor.nextEvent() == .output)
+    #expect(session.size == next)
+    await session.close()
+
+    // An app transport answers as its resize returns.
+    let app = TerminalSession(openTransport: { _ in ControlledTransport() })
+    try await app.actor.sendResize(to: first)
+    try #require(await app.actor.show())
+    #expect(try await app.actor.nextEvent() == .ready(resumed: false))
+    try await app.actor.sendResize(to: next)
+    #expect(app.size == next)
+    await app.close()
+}
+
 /// A session keeps as many rows of history as its server says it keeps, for live output and for a replay.
 @MainActor @Test func aSessionKeepsTheHistoryItsServerKeeps() async throws {
     let peer = try ShellTestPeer()
