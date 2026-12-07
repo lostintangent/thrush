@@ -70,6 +70,14 @@ struct TerminalSettings: DynamicProperty {
     /// The size in points, within the sizes a terminal draws whatever the defaults hold.
     var size: Double { fontSize.isFinite ? fontSize.clamped(to: Self.sizes) : 13 }
 
+    /// The size a split shows, `offset` points from the chosen one.
+    func size(offset: Double) -> Double { (size + offset).clamped(to: Self.sizes) }
+
+    /// The offset that steps a split's size by `step` points from the size it shows.
+    func offset(_ offset: Double, steppedBy step: Double) -> Double {
+        (size(offset: offset) + step).clamped(to: Self.sizes) - size
+    }
+
     /// The installed families whose fonts are monospaced and have Latin letters, which leaves out symbol fonts such as
     /// the app's own Nerd Font icons. SF Mono comes first in the picker as the system's font, so it isn't listed again.
     @MainActor static func monospacedFamilies() -> [String] {

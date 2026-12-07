@@ -2,7 +2,8 @@ import AppKit
 import XCTest
 
 /// Takes Thrush for Mac's Settings window through Option as Meta and the font size with a terminal open, which follows
-/// each change as it's made, then quits and opens the app again to find them kept.
+/// each change as it's made, and steps one split's font size from the keyboard. Then it quits and opens the app again
+/// to find them all kept.
 @MainActor final class SettingsTests: XCTestCase {
     private var app: XCUIApplication!
     private var step = 0
@@ -21,20 +22,41 @@ import XCTest
         typeBackWord("off", expecting: "two∫x")
         let columns = self.columns()
 
-        // Both Option keys become Meta, so ⌥B moves back a word, and a larger font gives every open terminal fewer columns.
+        // ⌘= and ⌘+ each step the split's font size up a point, and ⌘− steps it down, to 15 points.
+        for key in ["=", "=", "+", "-"] { app.typeKey(key, modifierFlags: .command) }
+        let stepped = self.columns()
+        XCTAssertLessThan(stepped, columns, "⌘+ should make the font larger.")
+
+        // A split made from it starts at its size, so ⌘0 there makes its font smaller and leaves the first split's.
+        app.typeKey("d", modifierFlags: .command)
+        XCTAssertTrue(wait { self.visibleTerminals().count == 2 }, app.debugDescription)
+        let split = self.columns()
+        app.typeKey("0", modifierFlags: .command)
+        XCTAssertGreaterThan(self.columns(), split, "The new split should start at 15 points and reset to 13.")
+        save("split-reset")
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(wait { self.visibleTerminals().count == 1 }, app.debugDescription)
+        XCTAssertEqual(self.columns(), stepped, "The first split should keep its size.")
+
+        // Both Option keys become Meta, so ⌥B moves back a word, and a larger font gives every open terminal fewer
+        // columns. The split keeps its two points over it, at 22.
         change(optionAsMeta: "Both Option Keys", size: 20)
         typeBackWord("both", expecting: "xtwo")
         let larger = self.columns()
-        XCTAssertLessThan(larger, columns * 3 / 4, "The open terminal should take the larger font.")
+        XCTAssertLessThan(larger, columns * 2 / 3, "The open terminal should take the larger font.")
         save("larger")
 
-        // Quitting and opening again keeps both settings.
+        // Quitting and opening again keeps both settings and the split's step, which ⌘0 then clears.
         app.terminate()
         app.launch()
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
         typeBackWord("kept", expecting: "xtwo")
         XCTAssertEqual(self.columns(), larger, "The font size should be kept.")
         save("relaunched")
+        app.typeKey("0", modifierFlags: .command)
+        let reset = self.columns()
+        XCTAssertGreaterThan(reset, larger, "⌘0 should bring the split back to the Settings size.")
+        XCTAssertLessThan(reset, columns * 3 / 4, "⌘0 should keep the Settings size.")
     }
 
     private func change(optionAsMeta: String, size: Int) {

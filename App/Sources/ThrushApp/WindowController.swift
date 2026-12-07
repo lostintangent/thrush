@@ -60,12 +60,28 @@ import SwiftUI
             place(window)
         }
         window.setFrameAutosaveName(name)
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-            MainActor.assumeIsolated {
-                if let self, event.window === self.window { self.click(at: event.locationInWindow) }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
+            let handled = MainActor.assumeIsolated {
+                guard let self, event.window === self.window else { return false }
+                if event.type == .keyDown { return Self.increasesFontSize(event) }
+                self.click(at: event.locationInWindow)
+                return false
             }
-            return event
+            return handled ? nil : event
         }
+    }
+
+    /// Takes ⌘= as ⌘+, which shares its key, so the font grows without Shift as in Safari and Terminal.
+    private static func increasesFontSize(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+              event.charactersIgnoringModifiers == "=",
+              let plus = NSEvent.keyEvent(with: .keyDown, location: event.locationInWindow,
+                                          modifierFlags: event.modifierFlags.union(.shift), timestamp: event.timestamp,
+                                          windowNumber: event.windowNumber, context: nil, characters: "+",
+                                          charactersIgnoringModifiers: "+", isARepeat: event.isARepeat,
+                                          keyCode: event.keyCode)
+        else { return false }
+        return NSApp.mainMenu?.performKeyEquivalent(with: plus) == true
     }
 
     required init?(coder: NSCoder) { nil }

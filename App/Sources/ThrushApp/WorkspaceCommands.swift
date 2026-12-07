@@ -5,6 +5,7 @@ import WebKit
 /// The menu commands for windows, tabs, splits and pages, acting on the window in front.
 struct WorkspaceCommands: Commands {
     private let workspace = Workspace.shared
+    private var settings = TerminalSettings()
     private var window: Window? { workspace.mainWindow }
 
     var body: some Commands {
@@ -57,6 +58,16 @@ struct WorkspaceCommands: Commands {
             .disabled(!workspace.canReopen)
         }
         CommandGroup(after: .toolbar) {
+            // The window's monitor takes ⌘= for ⌘+, since they share a key.
+            Button("Increase Font Size") { stepFontSize(1) }
+                .keyboardShortcut("+")
+                .disabled(!canStepFontSize(1))
+            Button("Decrease Font Size") { stepFontSize(-1) }
+                .keyboardShortcut("-")
+                .disabled(!canStepFontSize(-1))
+            Button("Reset Font Size") { stepFontSize(nil) }
+                .keyboardShortcut("0")
+                .disabled((terminal?.fontSizeOffset ?? 0) == 0)
             if case .page(let page)? = window?.selectedTab.focused.content {
                 Divider()
                 Button("Back") { page.goBack() }
@@ -97,6 +108,25 @@ struct WorkspaceCommands: Commands {
                 .disabled((window?.selectedTab.splits.count ?? 0) < 2)
             Divider()
         }
+    }
+
+    /// The focused split, when it's a terminal.
+    private var terminal: Split? {
+        guard let split = window?.selectedTab.focused, case .terminal = split.content else { return nil }
+        return split
+    }
+
+    /// Steps the focused terminal's font size by `step` points, or back to the Settings size without one.
+    private func stepFontSize(_ step: Double?) {
+        guard let terminal else { return }
+        terminal.fontSizeOffset = step.map { settings.offset(terminal.fontSizeOffset, steppedBy: $0) } ?? 0
+        workspace.save()
+    }
+
+    private func canStepFontSize(_ step: Double) -> Bool {
+        guard let terminal else { return false }
+        let offset = terminal.fontSizeOffset
+        return settings.size(offset: settings.offset(offset, steppedBy: step)) != settings.size(offset: offset)
     }
 
     private func newWindow() {

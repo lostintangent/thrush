@@ -13,6 +13,9 @@ import WebKit
 
     let id: UUID
     let content: Content
+    /// The points a terminal's font size steps from the Settings size, from ⌘+ and ⌘−, so a change in Settings
+    /// still moves it.
+    var fontSizeOffset = 0.0
 
     init(id: UUID, content: Content) {
         self.id = id
@@ -361,7 +364,9 @@ import WebKit
 
     /// Starts a new shell where one ended, in the same folder.
     func newShell(replacing split: Split, in tab: Tab) {
-        tab.replace(split.id, with: terminal(in: split.folder))
+        let new = terminal(in: split.folder)
+        new.fontSizeOffset = split.fontSizeOffset
+        tab.replace(split.id, with: new)
         save()
     }
 
@@ -375,9 +380,12 @@ import WebKit
         save()
     }
 
+    /// Splits the focused split with a terminal in its folder, at its font size.
     func split(_ window: Window, on axis: SplitTree.Axis) {
         let tab = window.selectedTab
-        tab.insert(terminal(in: tab.focused.folder), beside: tab.focus, on: axis)
+        let new = terminal(in: tab.focused.folder)
+        new.fontSizeOffset = tab.focused.fontSizeOffset
+        tab.insert(new, beside: tab.focus, on: axis)
         save()
     }
 
@@ -540,6 +548,8 @@ import WebKit
             var pages: [UUID: URL]
             /// The folder each terminal was in, for a shell started again after the Mac restarts.
             var folders: [UUID: URL]
+            /// Each terminal's step from the Settings size, for those that have one.
+            var fontSizeOffsets: [UUID: Double]?
             var pinned: Bool?
             var color: Tint?
             var inherited: Tint?
@@ -552,15 +562,17 @@ import WebKit
     func save() {
         let saved = Saved(windows: windows.map { window in
             Saved.Window(id: window.id, tabs: window.tabs.map { tab in
-                var pages: [UUID: URL] = [:], folders: [UUID: URL] = [:]
+                var pages: [UUID: URL] = [:], folders: [UUID: URL] = [:], offsets: [UUID: Double] = [:]
                 for split in tab.splits.values {
                     switch split.content {
                     case .page(let page): pages[split.id] = page.url
                     case .terminal: folders[split.id] = split.folder
                     }
+                    if split.fontSizeOffset != 0 { offsets[split.id] = split.fontSizeOffset }
                 }
                 return Saved.Tab(id: tab.id, tree: tab.tree, focus: tab.focus, pages: pages, folders: folders,
-                                 pinned: tab.isPinned ? true : nil, color: tab.color, inherited: tab.inherited)
+                                 fontSizeOffsets: offsets.isEmpty ? nil : offsets, pinned: tab.isPinned ? true : nil,
+                                 color: tab.color, inherited: tab.inherited)
             }, selection: window.selection)
         }, front: mainWindow?.id)
         do {
@@ -576,7 +588,12 @@ import WebKit
         windows = saved.windows.compactMap { window in
             let tabs = window.tabs.map { saved in
                 let tab = Tab(id: saved.id, tree: saved.tree, splits: saved.tree.splits.map { id in
-                    saved.pages[id].map { page(id: id, $0) } ?? terminal(id: id, in: saved.folders[id])
+                    guard let url = saved.pages[id] else {
+                        let split = terminal(id: id, in: saved.folders[id])
+                        split.fontSizeOffset = saved.fontSizeOffsets?[id] ?? 0
+                        return split
+                    }
+                    return page(id: id, url)
                 }, focus: saved.focus)
                 tab.isPinned = saved.pinned ?? false
                 tab.color = saved.color
