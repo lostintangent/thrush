@@ -43,10 +43,13 @@ extension Parser {
         for state in State.allCases {
             let row = Int(state.rawValue) << 8
             func set(_ byte: Int, _ next: State, _ operation: Operation = .ignore) {
-                table[row + byte] = Transition(next, operation)
+                set(byte...byte, next, operation)
             }
+            // The table builds once, so its one writer stays out of line rather than copied into every call, which
+            // keeps the browser's module smaller.
+            @inline(never)
             func set(_ bytes: ClosedRange<Int>, _ next: State, _ operation: Operation = .ignore) {
-                for byte in bytes { set(byte, next, operation) }
+                for byte in bytes { table[row + byte] = Transition(next, operation) }
             }
 
             switch state {
