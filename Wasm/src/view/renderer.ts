@@ -106,15 +106,6 @@ uniform sampler2D atlas;
 uniform vec4 line;
 uniform vec4 overlay;
 out vec4 color;
-// A scaled glyph blends its tile's four nearest texels, and never its neighbor's.
-vec4 between(vec2 p) {
-    p = clamp(p, bounds.xy, bounds.zw) - 0.5;
-    // At the tile's last texel the next weighs nothing, and it stays in the tile, which may end at the page's edge.
-    ivec2 i = ivec2(floor(p)), j = min(i + 1, ivec2(bounds.zw - 0.5));
-    vec2 f = fract(p);
-    return mix(mix(texelFetch(atlas, i, 0), texelFetch(atlas, ivec2(j.x, i.y), 0), f.x),
-               mix(texelFetch(atlas, ivec2(i.x, j.y), 0), texelFetch(atlas, j, 0), f.x), f.y);
-}
 // How much of a pixel a curly or dotted underline covers. One wave spans each cell's advance, and dots are
 // squares a stroke wide and a stroke apart.
 float decoration(vec2 p) {
@@ -140,7 +131,10 @@ void main() {
         float coverage = clamp(0.5 - (length(max(abs(uv) - (bounds.xy - radius), 0.0)) - radius), 0.0, 1.0) * ink.a;
         color = vec4(ink.rgb * coverage, coverage);
     } else {
-        vec4 glyph = overlay.x == 1.0 ? texelFetch(atlas, ivec2(uv), 0) : between(uv);
+        // A scaled glyph blends its tile's four nearest texels, and never its neighbor's, as the GPU filters them.
+        vec4 glyph = overlay.x == 1.0
+            ? texelFetch(atlas, ivec2(uv), 0)
+            : textureLod(atlas, clamp(uv, bounds.xy, bounds.zw) / vec2(textureSize(atlas, 0)), 0.0);
         float coverage = mix(glyph.g, glyph.a, light) * ink.a;
         color = material == 4u ? glyph * ink.a : vec4(ink.rgb * coverage, coverage);
     }

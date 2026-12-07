@@ -84,7 +84,7 @@ export class GlyphAtlas {
         if (grow) this.dimension = Math.min(this.dimension * 2, this.largest);
         if (grow || !this.page) {
             if (this.page) gl.deleteTexture(this.page);
-            this.page = texture(gl, gl.RGBA8, this.dimension, this.dimension);
+            this.page = texture(gl, gl.RGBA8, this.dimension, this.dimension, gl.LINEAR);
         }
         this.entries.clear();
         this.nextX = this.nextY = 0;
@@ -333,12 +333,18 @@ function smoothing(style: GlyphStyle): Float32Array {
     return inks.map((ink) => (white > 0 ? (ink - inks[0]!) / white : 0));
 }
 
-export function texture(gl: WebGL2RenderingContext, format: number, width: number, height: number): WebGLTexture {
+export function texture(
+    gl: WebGL2RenderingContext,
+    format: number,
+    width: number,
+    height: number,
+    filter: number = gl.NEAREST,
+): WebGLTexture {
     const texture = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texStorage2D(gl.TEXTURE_2D, 1, format, width, height);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return texture;
