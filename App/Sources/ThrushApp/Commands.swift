@@ -17,6 +17,10 @@ struct WorkspaceCommands: Commands {
                 Button("Check for Updates…", systemImage: Symbol.checkForUpdates) { updater.checkNow() }
             }
         }
+        CommandGroup(after: .appSettings) {
+            Toggle("Secure Keyboard Entry", systemImage: Symbol.secureKeyboardEntry,
+                   isOn: Bindable(SecureKeyboardEntry.shared).isOn)
+        }
         CommandGroup(replacing: .help) {
             Button("What's New", systemImage: Symbol.whatsNew) {
                 workspace.open(Location(Updater.notes), in: window)

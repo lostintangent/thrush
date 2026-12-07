@@ -15,6 +15,7 @@ enum Symbol {
     static let checkForUpdates = "arrow.down.circle"
     static let restartToUpdate = "arrow.clockwise.circle"
     static let whatsNew = "sparkles"
+    static let secureKeyboardEntry = "lock.shield"
     static let increaseFontSize = "textformat.size.larger"
     static let decreaseFontSize = "textformat.size.smaller"
     static let resetFontSize = "textformat.size"

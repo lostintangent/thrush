@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Workspace.shared.launch()
         QuickTerminal.shared.start()
+        SecureKeyboardEntry.shared.start()
         Server.start()
         Updater.shared.start()
         NSApp.servicesProvider = self

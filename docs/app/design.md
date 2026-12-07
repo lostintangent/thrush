@@ -433,6 +433,8 @@ The tab arrives as any new tab does, at the end of the capsule. The Dock icon's 
 
 Settings is the system's settings window with one pane, a grouped form. Its sections are Theme, with a pop-up button of the gallery's themes and their swatches, Font, with the family and size, Keyboard, with Option as Meta and the quick terminal's hotkey, and General, with the shell, the menu bar item, updating automatically, and asking before closing a running program and before pasting several lines. Shell is a pop-up button of your login shell, which is the default, the other shells in `/etc/shells`, and Other, which picks one in the system's open panel. The next terminal that opens starts it, and the ones already open keep theirs. Every open terminal follows a change as it's made, so the terminals behind the window are the preview. It opens with nothing focused, so a stray key can't change the size of every terminal.
 
+**Secure Keyboard Entry** is a checked item in the Thrush menu under Settings, as it is in Terminal, with `lock.shield`, and it's saved like a setting. While it's on and Thrush has the keys, in a window or the quick terminal's sheet, macOS keeps every other app from reading what's typed. It turns off whenever Thrush loses the keys, so no other app inherits it.
+
 ## What this needs from Thrush
 
 The app uses only Thrush's public API, so each of these is a library feature that every app gets. The first four are among [the spec's gaps](README.md#how-its-built).
