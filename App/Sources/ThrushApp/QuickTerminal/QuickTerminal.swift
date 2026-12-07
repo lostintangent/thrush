@@ -30,6 +30,8 @@ import Thrush
     @ObservationIgnored private var hotkey: Hotkey?
     /// Whether the sheet shows, or is on its way in, which the menus watch so their commands act on its terminal.
     private(set) var isShown = false
+    /// Whether the sheet has slid away and shows nothing, so its terminal lets go of what it draws into.
+    fileprivate private(set) var isAway = true
     /// While Settings records a hotkey, the old one types into the recorder rather than calling the sheet.
     @ObservationIgnored var isRecordingHotkey = false { didSet { applySettings() } }
     /// Where the sheet rests, and how far above that and how opaque it is on its way in and out.
@@ -68,6 +70,7 @@ import Thrush
             opacity.jump(to: 0)
         }
         isShown = true
+        isAway = false
         let spring = reducesMotion ? Motion.fade(0.15) : Motion.settle
         offset.move(to: 0, on: spring)
         opacity.move(to: 1, on: spring)
@@ -102,6 +105,12 @@ import Thrush
         sheet.alphaValue = opacity.value
         let isMoving = offset.isMoving || opacity.isMoving
         if !isMoving, !isShown {
+            // The window server keeps the last frame of a window ordered out, so the sheet's terminal lets its
+            // surfaces go while the sheet shows nothing, and the sheet orders out a frame later.
+            guard isAway else {
+                isAway = true
+                return true
+            }
             sheet.orderOut(nil)
             if workspace.quickTerminal?.hasEnded == true { startTerminal() }
         }
@@ -362,7 +371,8 @@ private struct SheetContent: View {
         ZStack(alignment: .bottom) {
             WindowMaterial()
             if let split = workspace.quickTerminal, case .terminal(let client) = split.content {
-                TerminalView(client, settings: settings, fontSizeOffset: split.fontSizeOffset) {
+                TerminalView(client, isActive: !QuickTerminal.shared.isAway, settings: settings,
+                             fontSizeOffset: split.fontSizeOffset) {
                     QuickTerminal.shared.sheet
                 }
                     .id(split.id)
