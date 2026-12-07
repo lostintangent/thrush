@@ -1095,7 +1095,8 @@ export class TerminalView {
     }
 
     #key(event: KeyboardEvent) {
-        if (event.isComposing || this.#composing) return;
+        // A key the page already handled, as an app's own shortcut is, belongs to the page.
+        if (event.defaultPrevented || event.isComposing || this.#composing) return;
         const { key, keyCode, altKey, ctrlKey, shiftKey, metaKey } = event;
         if (apple && metaKey && !altKey && !ctrlKey && !shiftKey && (key === "ArrowUp" || key === "ArrowDown")) {
             event.preventDefault();

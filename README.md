@@ -169,6 +169,8 @@ A ⌘-click on a link opens it in a new tab, as a Control-click does off Apple's
 
 On Apple's systems ⌘C and ⌘V copy and paste. Elsewhere Control-Shift-C and Control-Shift-V do, so Control-C and Control-V reach the program.
 
+An app takes a key for itself, such as ⌘↑ for its own command, by calling `preventDefault()` on its keydown before the view hears it, from a listener on the window in the capture phase. The view then leaves that key, as a Mac view leaves a key a menu item claims.
+
 An app reads what a copy would, with `view.selection` for what's selected, or `""`, and `view.text(lines)` for the last lines of history and the screen, such as `view.text(Infinity)` to save the whole transcript. A line the program wrapped reads as one.
 
 Find runs from the app's own bar. As a person types a query or presses Return, the bar calls `view.findNext(query)`, with `view.findPrevious(query)` for Shift-Return and `view.endFind()` as the bar closes, which selects the current match. Every match is highlighted, and next goes older, up the screen. Case doesn't count unless the app passes `{ matchCase: true }`. `onMatches` receives the count and the current match's number from the newest, so the bar can read "3 of 12" while the program writes.

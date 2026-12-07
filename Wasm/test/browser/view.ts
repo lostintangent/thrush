@@ -224,6 +224,13 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             await tab.keyboard.press(key!);
             expect(`pressing ${key}`, await sent(), bytes);
         }
+        // A key the page takes for itself before the view hears it stays out of the program.
+        await tab.evaluate(() =>
+            window.addEventListener("keydown", (event) => event.preventDefault(), { capture: true, once: true }),
+        );
+        await tab.keyboard.press("ArrowDown");
+        await tab.keyboard.press("Enter");
+        expect("a key the page took", await sent(), "\r");
         await paste("one\ntwo");
         expect("pasting", await sent(), "one\rtwo");
 
