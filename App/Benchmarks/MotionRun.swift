@@ -302,6 +302,20 @@ import os
                     await self.dragCorner(by: CGSize(width: 160, height: -120), over: 1.2)
                     return window.selectedTab.tree != tree
                 }
+                // Each move twice, so the tab ends as it began: the bottom of the stack onto its top, then onto the
+                // bottom of the split beside the stack.
+                for _ in 0..<2 {
+                    await self.play("Move within column") {
+                        let stack = self.stack
+                        return self.move(stack.splits[1], onto: stack.splits[0], at: .up)
+                    }
+                }
+                for _ in 0..<2 {
+                    await self.play("Move across columns") {
+                        let stack = self.stack
+                        return self.move(stack.splits[1], onto: stack.beside, at: .down)
+                    }
+                }
                 for _ in 0..<2 {
                     await self.play("Zoom") {
                         let zoomed = window.selectedTab.isZoomed
@@ -623,6 +637,22 @@ import os
         }
 
         private var dividers: [SplitTree.Divider] { Array(frames.dividers.keys) }
+
+        /// The tab's two stacked splits, top first, and the split the height of the tab beside them, which is how the
+        /// split round leaves its three.
+        private var stack: (splits: [UUID], beside: UUID) {
+            let splits = frames.splits.sorted { $0.value.minY < $1.value.minY }
+            let beside = splits.max { $0.value.height < $1.value.height }!.key
+            return (splits.map(\.key).filter { $0 != beside }, beside)
+        }
+
+        /// Moves a split onto a target's edge, as dropping it there does. SwiftUI's gestures don't follow events sent to
+        /// the window, so the run lands the drop past the lift and the slab.
+        private func move(_ id: UUID, onto target: UUID, at edge: SplitTree.Direction) -> Bool {
+            let tree = window.selectedTab.tree
+            window.selectedTab.move(id, onto: target, at: edge)
+            return window.selectedTab.tree != tree
+        }
 
         /// Drags the tab's divider by `distance`, a step on each frame, as its drag does. SwiftUI's gestures don't follow
         /// events sent to the window, so the run moves the divider the way the gesture does.

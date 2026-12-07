@@ -12,6 +12,8 @@ struct SplitView: View {
     private var settings = TerminalSettings()
     /// Whether the window is key, which it can't be while another app is active.
     @Environment(\.controlActiveState) private var windowState
+    /// Whether the terminal draws as the focused split, which follows focus a transaction later.
+    @State private var looksFocused: Bool?
 
     var body: some View {
         content
@@ -33,10 +35,13 @@ struct SplitView: View {
         switch split.content {
         case .terminal(let client):
             let isFocused = tab.focus == split.id
-            TerminalView(client, isActive: isActive, isFocused: isFocused, settings: settings,
+            TerminalView(client, isActive: isActive, isFocused: looksFocused ?? isFocused, settings: settings,
                          fontSizeOffset: split.fontSizeOffset)
-                // The glass cross-fades with the handle as focus moves.
-                .animation(.easeInOut(duration: 0.15), value: isFocused)
+                // The glass cross-fades with the handle as focus moves, in a transaction of its own, since an
+                // animation in the one that moves or opens a split would glide its terminal across the tab too.
+                .onChange(of: isFocused, initial: true) { _, focused in
+                    withAnimation(looksFocused == nil ? nil : .easeInOut(duration: 0.15)) { looksFocused = focused }
+                }
                 .environment(\.openURL, OpenURLAction { [window] url in
                     // A Thrush view opens a link on ⌘-click, and ⇧⌘-click sends it to the default browser.
                     let inBrowser = NSApp.currentEvent?.modifierFlags.contains(.shift) == true

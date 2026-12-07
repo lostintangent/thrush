@@ -208,7 +208,7 @@ import WebKit
     }
 
     /// Moves a split onto another's edge, where it takes half that split's space, and focuses it.
-    func move(_ id: UUID, onto target: UUID, at edge: SplitTree.Direction) {
+    package func move(_ id: UUID, onto target: UUID, at edge: SplitTree.Direction) {
         tree.move(id, onto: target, at: edge)
         focus = id
         isZoomed = false

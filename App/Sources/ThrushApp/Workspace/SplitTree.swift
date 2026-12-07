@@ -11,7 +11,7 @@ package struct SplitTree: Equatable, Codable, Sendable {
     package enum Axis: String, Codable, Sendable { case horizontal, vertical }
 
     /// Which way focus moves between splits, and which edge of a split another lands on.
-    enum Direction: Sendable { case left, right, up, down }
+    package enum Direction: Sendable { case left, right, up, down }
 
     enum Node: Equatable, Codable, Sendable {
         case split(UUID)
@@ -46,7 +46,7 @@ package struct SplitTree: Equatable, Codable, Sendable {
 
     /// Where each split and divider falls in a rect, on whole points.
     package struct Frames: Equatable {
-        var splits: [UUID: CGRect] = [:]
+        package var splits: [UUID: CGRect] = [:]
         package var dividers: [Divider: CGRect] = [:]
 
         /// Each corner, at the point where its dividers' lines meet.
@@ -174,11 +174,6 @@ package struct SplitTree: Equatable, Codable, Sendable {
     /// Whether the two splits beside a divider share their space equally.
     func halves(_ divider: Divider) -> Bool {
         root.halves(divider)
-    }
-
-    /// The axis of the stack that holds a split, or nil for a lone split.
-    func axis(of id: UUID) -> Axis? {
-        root.axis(of: id)
     }
 
     /// Gives every part of the divider's stack the same share.
@@ -322,15 +317,6 @@ extension SplitTree.Node {
             return abs(parts[next - 1].share - parts[next].share) < 1e-9
         }
         return parts.contains { $0.node.halves(divider) }
-    }
-
-    fileprivate func axis(of id: UUID) -> SplitTree.Axis? {
-        guard case .stack(let axis, let parts) = self else { return nil }
-        for part in parts {
-            if part.node == .split(id) { return axis }
-            if let inner = part.node.axis(of: id) { return inner }
-        }
-        return nil
     }
 
     fileprivate func evening(_ divider: SplitTree.Divider) -> Self {

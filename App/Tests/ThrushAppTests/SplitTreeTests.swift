@@ -112,15 +112,6 @@ struct SplitTreeTests {
         #expect(!tree.halves(divider))
     }
 
-    @Test func aSplitTakesTheAxisOfTheStackThatHoldsIt() {
-        var tree = SplitTree(a)
-        tree.insert(b, beside: a, on: .horizontal)
-        tree.insert(c, beside: b, on: .vertical)
-        #expect(tree.axis(of: b) == .vertical)
-        #expect(tree.axis(of: a) == .horizontal)
-        #expect(SplitTree(a).axis(of: a) == nil)
-    }
-
     @MainActor @Test func reopeningASplitBringsBackTheTreeItClosedFromUnlessTheTabChanged() {
         let splits = [a, b, c, d].map { id in
             Split(id: id, content: .terminal(TerminalClient(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)))

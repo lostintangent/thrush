@@ -9,15 +9,15 @@ import SwiftUI
 @MainActor @Observable final class SplitsMotion {
     /// The part of the tab that shows a split.
     struct Canvas: Identifiable {
-        let split: Split
+        let id: UUID
+        /// The split it shows, or nil for the empty canvas a moved split leaves where it was.
+        let split: Split?
         var frame: SpringRect
         /// Where a new split's grid sits at its final size while its canvas grows to uncover it, until they meet.
         var grid: CGRect?
         /// How much of the split's text shows, which fades as it closes while its canvas stays.
         var ink = SpringValue(1)
         var isClosing = false
-
-        var id: UUID { split.id }
     }
 
     /// What places the splits.
@@ -51,10 +51,10 @@ import SwiftUI
     /// when `animated`. A view calls it as it draws, so a change moves in the frame that made it, where a change
     /// made from `onChange` would draw a frame later.
     ///
-    /// A new split's divider uncovers it from its trailing or bottom edge at its final size, and a closing split's
-    /// text fades while its canvas stays until its neighbors have crossed it. The first layout, a new size and Reduce
-    /// Motion put everything in place at once, with nothing fading, since a canvas fading in or out would show the
-    /// bare material behind it.
+    /// A new or moved split's divider uncovers it at its final size, and a closing split's text fades while its
+    /// canvas stays until its neighbors have crossed it, as does the empty canvas a moved split leaves. The first
+    /// layout, a new size and Reduce Motion put everything in place at once, with nothing fading, since a canvas
+    /// fading in or out would show the bare material behind it.
     func follow(_ tab: Tab, in bounds: CGRect, animated: Bool) {
         _ = frames
         let layout = Layout(tree: tab.tree, zoomed: tab.isZoomed ? tab.focus : nil, bounds: bounds)
@@ -63,6 +63,12 @@ import SwiftUI
         if let zoomed = layout.zoomed { targets.splits[zoomed] = bounds }
         let settles = animated && bounds == self.layout?.bounds && clock.isAttached && !Self.reducesMotion
         let spring = settles ? Motion.settle : nil
+        // The same splits arranged anew means one moved, and a move focuses the split it moves.
+        var moved: UUID?
+        if spring != nil, let old = self.layout?.tree, Set(old.splits) == Set(tab.tree.splits),
+           !tab.tree.isArranged(like: old) {
+            moved = tab.focus
+        }
         self.layout = layout
         covering = layout.zoomed ?? (spring == nil ? nil : covering)
 
@@ -83,28 +89,51 @@ import SwiftUI
                 }
             }
             if canvases[index].grid != nil { canvases[index].grid = spring == nil ? nil : frame }
+            if canvases[index].id == moved {
+                canvases.append(Canvas(id: UUID(), split: nil, frame: SpringRect(canvases[index].frame.value),
+                                       ink: SpringValue(0), isClosing: true))
+                canvases[index].frame = SpringRect(arrival(at: frame, of: canvases[index].id, in: canvases, targets))
+                canvases[index].grid = frame
+            }
             canvases[index].frame.move(to: frame, on: spring)
         }
         if spring == nil { canvases.removeAll(where: \.isClosing) }
         for split in tab.orderedSplits where !canvases.contains(where: { $0.id == split.id }) {
             let frame = targets.splits[split.id] ?? .zero
-            var canvas = Canvas(split: split, frame: SpringRect(frame))
-            if let spring, let axis = tab.tree.axis(of: split.id) {
-                canvas.frame = SpringRect(axis == .horizontal
-                    ? CGRect(x: frame.maxX, y: frame.minY, width: 0, height: frame.height)
-                    : CGRect(x: frame.minX, y: frame.maxY, width: frame.width, height: 0))
+            var canvas = Canvas(id: split.id, split: split, frame: SpringRect(frame))
+            if let spring {
+                canvas.frame = SpringRect(arrival(at: frame, of: split.id, in: canvases, targets))
                 canvas.frame.move(to: frame, on: spring)
                 canvas.grid = frame
             }
             canvases.append(canvas)
         }
         self.canvases = canvases
+        // A moved split's old dividers go with it, and its new ones enter against its canvas.
+        let previous = self.dividers.filter { $0.key.next != moved }
         dividers = targets.dividers.reduce(into: [:]) { dividers, divider in
-            var rect = self.dividers[divider.key] ?? SpringRect(entrance(of: divider.key, at: divider.value))
+            var rect = previous[divider.key] ?? SpringRect(entrance(of: divider.key, at: divider.value))
             rect.move(to: divider.value, on: spring)
             dividers[divider.key] = rect
         }
         if isMoving { clock.start() }
+    }
+
+    /// Where an arriving split's canvas starts: no wider than a line, against the edge of its place that the
+    /// neighbor now lying over that place leaves first, so the neighbor's divider uncovers it.
+    private func arrival(at frame: CGRect, of id: UUID, in canvases: [Canvas], _ targets: SplitTree.Frames) -> CGRect {
+        func area(_ rect: CGRect) -> CGFloat { rect.isNull ? 0 : rect.width * rect.height }
+        let under = canvases.filter { $0.id != id && !$0.isClosing }
+            .max { area($0.frame.value.intersection(frame)) < area($1.frame.value.intersection(frame)) }
+        guard let under, area(under.frame.value.intersection(frame)) > 0, let to = targets.splits[under.id] else {
+            return frame
+        }
+        let from = under.frame.value
+        if to.minY > from.minY { return CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: 0) }
+        if to.maxY < from.maxY { return CGRect(x: frame.minX, y: frame.maxY, width: frame.width, height: 0) }
+        if to.minX > from.minX { return CGRect(x: frame.minX, y: frame.minY, width: 0, height: frame.height) }
+        if to.maxX < from.maxX { return CGRect(x: frame.maxX, y: frame.minY, width: 0, height: frame.height) }
+        return frame
     }
 
     /// Where a new divider starts: against the canvas after it, so the two travel together.
@@ -118,22 +147,27 @@ import SwiftUI
     }
 
     /// The part of a closing split's canvas its neighbors haven't grown over yet, from whichever sides they come. A
-    /// neighbor trims a side only where it spans the canvas along that side, give or take a point, so one that grows
-    /// across from beside it trims nothing above or below it.
+    /// neighbor trims it only where it spans the canvas along that side, give or take a point, so one that grows
+    /// across from beside it trims nothing above or below it. Each trims from where the others have reached, so one
+    /// that follows another through the canvas, as a moved split's old neighbor follows it, trims past it.
     func uncovered(_ canvas: Canvas) -> CGRect {
         let frame = canvas.frame.value
+        let neighbors = canvases.filter { !$0.isClosing }.map(\.frame.value)
         var minX = frame.minX, maxX = frame.maxX, minY = frame.minY, maxY = frame.maxY
-        for neighbor in canvases where !neighbor.isClosing && neighbor.frame.value.intersects(frame) {
-            let edge = neighbor.frame.value
-            if edge.minY <= frame.minY + 1 && edge.maxY >= frame.maxY - 1 {
-                if edge.minX <= frame.minX { minX = max(minX, edge.maxX) }
-                if edge.maxX >= frame.maxX { maxX = min(maxX, edge.minX) }
+        var before: (CGFloat, CGFloat, CGFloat, CGFloat)
+        repeat {
+            before = (minX, maxX, minY, maxY)
+            for edge in neighbors {
+                if edge.minY <= frame.minY + 1 && edge.maxY >= frame.maxY - 1 {
+                    if edge.minX <= minX + 1 { minX = max(minX, edge.maxX) }
+                    else if edge.maxX >= maxX - 1 { maxX = min(maxX, edge.minX) }
+                }
+                if edge.minX <= frame.minX + 1 && edge.maxX >= frame.maxX - 1 {
+                    if edge.minY <= minY + 1 { minY = max(minY, edge.maxY) }
+                    else if edge.maxY >= maxY - 1 { maxY = min(maxY, edge.minY) }
+                }
             }
-            if edge.minX <= frame.minX + 1 && edge.maxX >= frame.maxX - 1 {
-                if edge.minY <= frame.minY { minY = max(minY, edge.maxY) }
-                if edge.maxY >= frame.maxY { maxY = min(maxY, edge.minY) }
-            }
-        }
+        } while before != (minX, maxX, minY, maxY)
         return CGRect(x: minX, y: minY, width: max(0, maxX - minX), height: max(0, maxY - minY))
     }
 

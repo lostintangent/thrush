@@ -77,9 +77,15 @@ import WebKit
             (sample.time, sample.tabs.reduce(into: [:]) { $0["\($1.key) x"] = $1.value.x; $0["\($1.key) width"] = $1.value.width })
         }
         let selection: Track = samples.map { ($0.time, ["x": $0.selection.x, "width": $0.selection.width]) }
+        // A canvas that shows nowhere it showed the frame before, as a moved split's does where it lands, starts again.
+        var comings: [ObjectIdentifier: Int] = [:], shown: [ObjectIdentifier: CGRect] = [:]
         let edges: Track = samples.map { sample in
-            (sample.time, sample.canvases.reduce(into: [:]) { values, canvas in
-                let (id, frame) = (canvas.key.hashValue, canvas.value)
+            for (view, frame) in sample.canvases where shown[view]?.intersects(frame) != true {
+                comings[view, default: -1] += 1
+            }
+            shown = sample.canvases
+            return (sample.time, sample.canvases.reduce(into: [:]) { values, canvas in
+                let (id, frame) = ("\(canvas.key.hashValue) \(comings[canvas.key]!)", canvas.value)
                 values["\(id) left"] = frame.minX
                 values["\(id) right"] = frame.maxX
                 values["\(id) top"] = frame.minY
@@ -108,7 +114,7 @@ import WebKit
             found.append((.capsuleHolds, travel(samples.map { ($0.time, ["capsule": $0.capsule]) })))
         case "New Tab", "Close", "Reopen", "Pin", "Unpin":
             rides(.slide, tabs)
-        case "Split", "Even", "Zoom", "Close split":
+        case "Split", "Even", "Zoom", "Close split", "Move within column", "Move across columns":
             found.append((.overshoot, overshoot(edges)))
             rides(.settle, edges)
         default:
@@ -119,12 +125,14 @@ import WebKit
         let covers = zip(samples, tops).map { sample, top in
             cover(Array(sample.canvases.values), in: sample.bounds.divided(atDistance: top, from: .minYEdge).remainder)
         }
-        if ["Split", "Drag divider", "Drag corner", "Even", "Zoom", "Close split", "Resize window"].contains(moment) {
+        if ["Split", "Drag divider", "Drag corner", "Move within column", "Move across columns", "Even", "Zoom", "Close split",
+            "Resize window"].contains(moment) {
             found.append((.underStrip, tops.max() ?? 0))
             found.append((.apart, covers.map(\.apart).max() ?? 0))
         }
         // A zoomed split lies over its neighbors, which keep drawing under it.
-        if ["Split", "Drag divider", "Drag corner", "Even", "Close split", "Resize window"].contains(moment) {
+        if ["Split", "Drag divider", "Drag corner", "Move within column", "Move across columns", "Even", "Close split",
+            "Resize window"].contains(moment) {
             found.append((.overlap, covers.map(\.overlap).max() ?? 0))
         }
         return found
@@ -250,7 +258,14 @@ import WebKit
         }
         sample.selection = Span(x: strip.selectionX.value - strip.scroll.value, width: strip.selectionWidth.value)
         sample.capsule = strip.capsuleWidth
-        note(content, in: content, into: &sample)
+        var glass: [ObjectIdentifier: CGRect] = [:]
+        note(content, in: content, into: &sample.canvases, glass: &glass)
+        // Glass under a terminal or page is that canvas's own, where the strip doesn't cover it.
+        let canvases = sample.canvases.values.map { $0.insetBy(dx: -0.5, dy: -0.5) }
+        for (view, shown) in glass {
+            let shown = shown.intersection(sample.bounds)
+            if !shown.isEmpty, !canvases.contains(where: { $0.contains(shown) }) { sample.canvases[view] = shown }
+        }
         samples.append(sample)
     }
 
@@ -286,19 +301,23 @@ import WebKit
         FileHandle.standardOutput.write(Data((lines.joined(separator: "\n") + "\n").utf8))
     }
 
-    /// Notes the part of each terminal and page that shows, inside every view that clips it. A hidden tab's are in the
-    /// window too, and clear. A terminal draws its grid below the strip, so the strip's row is left out of what the
-    /// canvases must cover.
-    private static func note(_ view: NSView, in content: NSView, clip: CGRect = .infinite, into sample: inout Sample) {
+    /// Notes the part of each terminal and page that shows, inside every view that clips it, and the glass inside a
+    /// canvas's clip, which is an empty canvas where no terminal or page covers it. The window's own glass lies under
+    /// everything and nothing clips it, so it isn't one. A hidden tab's canvases are in the window too, and clear. A
+    /// terminal draws its grid below the strip, so the strip's row is left out of what the canvases must cover.
+    private static func note(_ view: NSView, in content: NSView, clip: CGRect = .infinite,
+                             into canvases: inout [ObjectIdentifier: CGRect], glass: inout [ObjectIdentifier: CGRect]) {
         guard !view.isHidden, view.alphaValue >= 0.99 else { return }
         var frame = view.convert(view.bounds, to: content)
         if !content.isFlipped { frame.origin.y = content.bounds.height - frame.maxY }
         let clip = view.clipsToBounds || view.layer?.masksToBounds == true ? clip.intersection(frame) : clip
-        guard view is MTKView || view is WKWebView else {
-            for subview in view.subviews { note(subview, in: content, clip: clip, into: &sample) }
-            return
-        }
         let shown = frame.intersection(clip)
-        if !shown.isEmpty { sample.canvases[ObjectIdentifier(view)] = shown }
+        if view is MTKView || view is WKWebView {
+            if !shown.isEmpty { canvases[ObjectIdentifier(view)] = shown }
+        } else if view is NSVisualEffectView, clip != .infinite {
+            if !shown.isEmpty { glass[ObjectIdentifier(view)] = shown }
+        } else {
+            for subview in view.subviews { note(subview, in: content, clip: clip, into: &canvases, glass: &glass) }
+        }
     }
 }

@@ -91,13 +91,47 @@ struct SplitsMotionTests {
         #expect(motion.canvases.map(\.id) == [first.id])
     }
 
+    @Test(arguments: [false, true]) func aMovedSplitLandsAtItsFinalSizeAndLeavesAnEmptyCanvas(acrossColumns: Bool) throws {
+        let left = Self.split(), top = Self.split(), bottom = Self.split()
+        let tab = Tab(left)
+        tab.insert(top, beside: left.id, on: .horizontal)
+        tab.insert(bottom, beside: top.id, on: .vertical)
+        // The split that moves is the taller, so the neighbor that takes its place slides through where it was.
+        let stack = try #require(tab.tree.frames(in: bounds, spacing: SplitsView.spacing).dividers.keys.first {
+            $0.axis == .vertical
+        })
+        tab.resize([stack], from: tab.tree, by: CGSize(width: 0, height: -150), in: bounds, spacing: SplitsView.spacing,
+                   minimum: { _ in 0 }, covered: 0, snap: 0)
+        let motion = SplitsMotion()
+        motion.attach(to: window.contentView)
+        motion.follow(tab, in: bounds, animated: true)
+        tab.move(bottom.id, onto: acrossColumns ? left.id : top.id, at: acrossColumns ? .down : .up)
+        motion.follow(tab, in: bounds, animated: true)
+
+        let final = tab.tree.frames(in: bounds, spacing: SplitsView.spacing).splits
+        #expect(motion.canvases.count == 4)
+        #expect(motion.canvases.first { $0.id == bottom.id }?.grid == final[bottom.id])
+        expectTiled(motion)
+        #expect(Set(motion.canvases.map(\.id)) == [left.id, top.id, bottom.id])
+        #expect(motion.canvases.allSatisfy { $0.frame.value == final[$0.id] && $0.grid == nil })
+    }
+
     /// Plays the motion out, checking that on every frame the canvases, each where it shows, cover the tab with no gap
-    /// wider than a divider and no overlap.
+    /// wider than a divider and no overlap, and that every divider lies along a canvas's edge.
     private func expectTiled(_ motion: SplitsMotion) {
         repeat {
             let shown = motion.canvases.map { $0.isClosing ? motion.uncovered($0) : $0.frame.value }
             let cover = MotionCheck.cover(shown, in: bounds)
             #expect(cover.apart <= SplitsView.spacing && cover.overlap == 0)
+            for (divider, rect) in motion.dividers {
+                let line = rect.value
+                #expect(motion.canvases.contains { canvas in
+                    let frame = canvas.frame.value
+                    return !canvas.isClosing && (divider.axis == .horizontal
+                        ? abs(frame.maxX - line.minX) < 0.01 || abs(frame.minX - line.maxX) < 0.01
+                        : abs(frame.maxY - line.minY) < 0.01 || abs(frame.minY - line.maxY) < 0.01)
+                })
+            }
         } while motion.step(1.0 / 120)
     }
 

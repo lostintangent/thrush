@@ -14,7 +14,7 @@ scripts/bench-app.sh -- --each 60
 - The palette opening, two letters typed into it, and Esc closing it.
 - Close several by clicking three times on one spot as each tab's close button slides under it, the tabs growing back, and Reopen three times.
 - Pin and Unpin.
-- Split, a divider drag, Even, a second Split, Zoom in and out, and Close split twice.
+- Split, a divider drag, Even, a second Split and a corner drag, moving a split within its column and across columns and back, Zoom in and out, and Close split twice.
 - Resize the window 320 pt narrower and back over 1.6 s.
 
 Each round of motions ends where it began, and `--each` with a number of seconds repeats each round for that long, for the spec's scripted minute of each. Arguments after `--` reach the app, such as `-reduceMotion YES`.
@@ -40,13 +40,13 @@ A motion meets the bar when its worst frame's work is under 8.3 ms and it misses
 
 **What it holds to the design.** On the same display link, the run notes where every tab and every terminal's or page's canvas is in each frame, once the main thread has laid the frame out and committed it, since SwiftUI lays out a change made between frames only in the next one. After the motions it prints what each rule of [the design](../docs/app/design.md) measured at its worst, with the design's words beside one that broke:
 - A spring brings everything within half a point of its place in more than half its duration and less than twice it, by the design's numbers. A play with a frame more than 50 ms late isn't timed, since that time is the Mac's.
-- A divider's edge overshoots by no more than half a point.
-- The grids start right under the strip, and below it the canvases never part by more than a divider's point and never overlap, but for a zoomed split over the ones it covers. Each canvas counts only where it shows, inside the views that clip it, such as a new split's grid its divider is still uncovering.
+- A divider's edge overshoots by no more than half a point. A canvas that shows nowhere it showed the frame before, as a moved split's does where it lands, starts again there.
+- The grids start right under the strip, and below it the canvases never part by more than a divider's point and never overlap, but for a zoomed split over the ones it covers. Each canvas counts only where it shows, inside the views that clip it, such as a new split's grid its divider is still uncovering, and the empty canvas a moved split leaves counts as one.
 - Selecting a tab moves no tab, and closing several keeps the capsule's width.
 - The press, key or command that starts a motion moves something in the next display frame, counted from the input to the first frame where a tab, the selection or a canvas has moved.
 - With Reduce Motion no frame falls between where a thing began and where it ended.
 
-It reads only where things are, so how they look still takes a recording. The run moves no split yet, so nothing checks that a hover moves no canvas.
+It reads only where things are, so how they look still takes a recording. The run moves a split the way a drop lands it, past the lift and the slab, so nothing checks that a hover moves no canvas.
 
 ## Recorded measurements
 
@@ -84,6 +84,10 @@ One run at a300a200 with the response rule and the Type round, on the same Mac w
 SwiftUI's `withAnimation` would start them later. A small SwiftUI app on macOS 27.2.1 shows an animated change first moving its view in the 4th display frame, about 50 ms after the change, both an AppKit view it hosts and a SwiftUI shape, while the same change without animation shows in the next frame.
 
 Typing the line spent 0.8 ms of work at p95. It missed 11 frames, whose work stayed under 2 ms while their awake time reached 188 ms, so another process held the core.
+
+### Moving a split
+
+One run at fbc3eee0 with moving a split, on the same Mac with one-minute load averages between 70 and 115, broke none of the design's rules. Moving a split within its column took 8.14 ms of work at worst and across columns 6.29 ms, with no missed frame. Both settled with no overshoot, their canvases never parted by more than a divider's point, and none overlapped, the empty canvas the split left included. A run at a load near 150 took up to 13.2 ms in one frame of the move across columns, so the worst frame still moves with the Mac's load.
 
 ### The build and the launch
 
