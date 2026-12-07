@@ -586,6 +586,57 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             return [...heard, text];
         });
         expect("a program that exits", exited, ["connected", "closed", "bye"]);
+        // A client's command goes at its shell's first prompt, with Return and before a key typed while it waited, as
+        // the line editor turns on bracketed paste or draws a marked prompt, and after 2 s at a shell that shows
+        // neither. A PTY that opens late, at the view's first size, takes it once, with the key after it.
+        const commanded = await tab.evaluate(() => {
+            const tick = () => new Promise((done) => setTimeout(done, 10));
+            const run = async (prompt: string, late = false) => {
+                const sent: string[] = [];
+                let program: Program | undefined, open: (() => void) | undefined;
+                const client = new window.TerminalClient({
+                    command: "cat",
+                    pty: (terminal) => {
+                        program = terminal;
+                        const pty = {
+                            write: (bytes: Uint8Array) => sent.push(new TextDecoder().decode(bytes)),
+                            resize() {},
+                            close() {},
+                        };
+                        return late ? new Promise((done) => (open = () => done(pty))) : pty;
+                    },
+                });
+                // The view's own children would give a bare element a height.
+                const element = document.body.appendChild(document.createElement("div"));
+                Object.assign(element.style, { width: "240px", height: "0px" });
+                const view = new window.TerminalView({ element, client });
+                if (late) await new Promise((done) => setTimeout(done, 100));
+                const sizeless = program === undefined;
+                element.style.height = "64px";
+                while (!program || (!late && client.status !== "connected")) await tick();
+                view.sendKey({ key: "x" });
+                program.write(new TextEncoder().encode(prompt));
+                open?.();
+                const start = performance.now();
+                while (!sent.join("").includes("x")) await tick();
+                const waited = performance.now() - start > 1000;
+                client.close();
+                view.dispose();
+                element.remove();
+                return [sent.join(""), waited, sizeless];
+            };
+            return Promise.all([run("\x1b]133;A\x07$ "), run("\x1b[?2004h$ "), run("$ "), run("\x1b[?2004h$ ", true)]);
+        });
+        expect(
+            "a client's command at a marked prompt, with bracketed paste, at neither, and in a late PTY",
+            commanded,
+            [
+                ["cat\rx", false, true],
+                ["cat\rx", false, true],
+                ["cat\rx", true, true],
+                ["cat\rx", false, true],
+            ],
+        );
 
         // Text carries the ink of the page's own text in the view's font and colors, within 1% in both themes, in
         // regular, bold and an ANSI color. The ink is how far each pixel goes from the background to the text's color,

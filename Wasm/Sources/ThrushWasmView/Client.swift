@@ -3,10 +3,11 @@ import ThrushProtocol
 
 // Each TerminalClient drives its state in the same module as the view. Bytes stay with the driver.
 
+/// Makes a client's state, which has a command to type at its shell's first prompt when `command` is true.
 @_expose(wasm, "client_new")
-func newClient() -> UnsafeMutablePointer<ClientState> {
+func newClient(command: Bool) -> UnsafeMutablePointer<ClientState> {
     let state = UnsafeMutablePointer<ClientState>.allocate(capacity: 1)
-    state.initialize(to: ClientState())
+    state.initialize(to: ClientState(command: command))
     return state
 }
 
@@ -30,6 +31,7 @@ func disposeClient(handle: UnsafeMutablePointer<ClientState>) { handle.deinitial
 /// | 10 input | byte count | typed | |
 /// | 11 fit | columns | rows | |
 /// | 12 close | can reattach | | |
+/// | 13 prompt | attachment | | |
 @_expose(wasm, "client_handle")
 func handle(client: UnsafeMutablePointer<ClientState>, event: Int, x: Int, y: Int, z: Int) {
     let event: ClientState.Event = switch event {
@@ -45,7 +47,8 @@ func handle(client: UnsafeMutablePointer<ClientState>, event: Int, x: Int, y: In
     case 9: .retry(attachment: x)
     case 10: .input(count: x, typed: y != 0)
     case 11: .fit(.clamped(columns: x, rows: y))
-    default: .close(canReattach: x != 0)
+    case 12: .close(canReattach: x != 0)
+    default: .prompt(attachment: x)
     }
     client.pointee.handle(event) { action in
         switch action {
@@ -66,8 +69,8 @@ func handle(client: UnsafeMutablePointer<ClientState>, event: Int, x: Int, y: In
         case .report: perform(13)
         case .wait(let milliseconds, let attachment): perform(14, milliseconds, attachment)
         case .status(let status, let full): perform(15, status.rawValue, full ? 1 : 0)
-        // The browser's client has no command to type yet.
-        case .awaitPrompt, .typeCommand: break
+        case .awaitPrompt(let milliseconds, let attachment): perform(16, milliseconds, attachment)
+        case .typeCommand: perform(17)
         }
     }
 }

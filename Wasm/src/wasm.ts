@@ -21,7 +21,7 @@ export interface CoreExports extends Exports {
 
 /** The exports of thrush.wasm, the module `thrush` loads for a browser's views. */
 export interface ViewExports extends Exports {
-    client_new(): number;
+    client_new(command: number): number;
     client_dispose(handle: number): void;
     client_handle(handle: number, event: number, x: number, y: number, z: number): void;
     thrush_layout(
@@ -61,6 +61,7 @@ export interface ViewExports extends Exports {
     thrush_reset(handle: number, columns: number, rows: number, newShell: number, historyLimit: number): void;
     thrush_report(handle: number): number;
     thrush_changes(handle: number): number;
+    thrush_prompted(handle: number): number;
     thrush_bells(handle: number): number;
     thrush_notifications(handle: number): number;
     thrush_commands(handle: number): number;

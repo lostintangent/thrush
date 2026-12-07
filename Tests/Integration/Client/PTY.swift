@@ -67,7 +67,7 @@ extension Integration {
     /// Runs one numbered log through a real shell and writes the wire capture beside the producer's report.
     static func runPTY(at endpoint: URL, token: String, scenario: String, directory: URL) async throws {
         let scenarios = ["paced", "live", "suspended", "resize", "full", "no-id", "directory", "shell", "exit",
-                         "folder", "program", "command"]
+                         "folder", "program", "command", "command-wait"]
         guard UUID(uuidString: token) != nil, scenarios.contains(scenario)
         else { throw Failure("Run scripts/test-integration.sh pty") }
         if scenario == "resize" { return try await runResize(at: endpoint, token: token, directory: directory) }
@@ -78,7 +78,7 @@ extension Integration {
         if scenario == "exit" { return try await runExit(at: endpoint) }
         if scenario == "folder" { return try await runFolder(at: endpoint, directory: directory) }
         if scenario == "program" { return try await runProgram(at: endpoint, directory: directory) }
-        if scenario == "command" { return try await runCommand(at: endpoint) }
+        if scenario.hasPrefix("command") { return try await runCommand(at: endpoint, waits: scenario == "command-wait") }
         let capture = WireCapture(), id = UUID().uuidString
         let size = Terminal.Size(columns: 80, rows: 24)
         let socket = terminalSocket(at: endpoint, id: id)
@@ -275,27 +275,36 @@ extension Integration {
         await second.close()
     }
 
-    /// A client types its command at the first prompt of the shell it starts, once the line editor has drawn it, so the
-    /// shell echoes it once after the prompt rather than on a stray line above it, runs it and stays.
-    private static func runCommand(at endpoint: URL) async throws {
-        let command = "echo ran-$((6*7))"
-        let client = await TerminalClient(url: endpoint, id: UUID().uuidString, command: command)
-        guard await client.actor.show() else { throw Failure("The client did not open its shell") }
-        try await expectEqual(client.actor.nextEvent(), .ready(resumed: false), "The first event")
+    /// A client types its command at the first prompt of the shell it starts, once the line editor reads its line, so
+    /// the shell echoes it once after the prompt rather than on a stray line above it, runs it and stays. A shell whose
+    /// line editor turns on bracketed paste or draws a marked prompt gets it then, and the client `waits` out one
+    /// that does neither.
+    private static func runCommand(at endpoint: URL, waits: Bool) async throws {
+        let command = "echo ran-$((6*7))", waited = Mutex(false)
+        // Where the shell should show its line editor, the client's wait outlasts any shell's start.
+        let client = await ClientActor(size: Terminal.Size(columns: 80, rows: 24), command: command, sleepForRetry: {
+            try await Task.sleep(for: waits ? $0 : .seconds(30))
+            waited.withLock { $0 = true }
+        }, makeSocket: terminalSocket(at: endpoint, id: UUID().uuidString))
+        try await expectEqual(client.nextEvent(), .ready(resumed: false), "The first event")
         // The shell echoes the command as typed, so only its output reads 42.
-        while !(await client.actor.snapshot().rows.contains { $0.text == "ran-42" }) {
-            try await expectEqual(client.actor.nextEvent(), .output, "An event before the shell ran its command")
+        while !(await client.snapshot().rows.contains { $0.text == "ran-42" }) {
+            try await expectEqual(client.nextEvent(), .output, "An event before the shell ran its command")
         }
-        let rows = await client.actor.snapshot().rows.map(\.text)
+        let rows = await client.snapshot().rows.map(\.text)
         let echoes = rows.filter { $0.hasSuffix(command) }
         guard echoes.count == 1, echoes[0].count > command.count else {
             throw Failure("The shell didn't echo its command once, after its prompt: \(rows)")
         }
-        try await client.actor.send(.text("echo stayed-$((6*7))\r"))
-        while !(await client.actor.snapshot().rows.contains { $0.text == "stayed-42" }) {
-            try await expectEqual(client.actor.nextEvent(), .output, "An event before the shell ran the next command")
+        guard waited.withLock({ $0 }) == waits else {
+            throw Failure(waits ? "The client typed its command before the wait for a shell that shows nothing ended"
+                : "The client waited out a shell whose line editor turned on bracketed paste or marked its prompt")
         }
-        await client.close()
+        try await client.send(.text("echo stayed-$((6*7))\r"))
+        while !(await client.snapshot().rows.contains { $0.text == "stayed-42" }) {
+            try await expectEqual(client.nextEvent(), .output, "An event before the shell ran the next command")
+        }
+        await client.closeShell()
     }
 
     /// A shell closes its client however it ends, whether it exits with a failure or a signal ends it.

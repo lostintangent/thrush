@@ -97,7 +97,7 @@ package actor ClientActor {
     /// What the client types at the first prompt of the shell it starts.
     private let command: String?
     /// The attachment whose shell the client waits on to draw its first prompt, and the end of the wait for a shell
-    /// that marks none.
+    /// that shows none.
     private var promptWait: (attachment: Int, timer: Task<Void, Never>)?
 
     /// Events go only to a view that shows the client. Showing or hiding it starts a new lifetime, which ends the
@@ -354,11 +354,12 @@ package actor ClientActor {
         }
     }
 
-    /// Tells the state once the shell has drawn a prompt after its mark, while it waits for one. A prompt the line
-    /// editor draws takes what's typed into its line, where a mark a hook prints may come before the line editor
-    /// does, while the terminal would still echo typing above the prompt.
+    /// Tells the state once the shell's line editor reads its line, while it waits for one. The line editor turns on
+    /// bracketed paste as it starts, as zsh and bash 5.1 do at every prompt, or draws a prompt after its mark. A mark
+    /// a hook prints may come before the line editor does, while the terminal would still echo typing above the prompt.
     private func checkForPrompt() {
-        guard let attachment = promptWait?.attachment, terminal.promptMarked, terminal.cursorColumn > 0 else { return }
+        guard let attachment = promptWait?.attachment,
+              terminal.modes.bracketedPaste || terminal.promptMarked && terminal.cursorColumn > 0 else { return }
         endPromptWait(attachment: attachment)
     }
 

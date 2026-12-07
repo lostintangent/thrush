@@ -105,28 +105,32 @@ import ThrushCore
     #expect(heard == ["bell", ": Tests passed", "Codex: Done; 3 files changed", "bell"])
 }
 
-/// A client types its command once the shell draws its first prompt after the prompt's mark. A mark a hook prints
-/// before the line editor starts isn't enough, since the terminal would still echo the command above the prompt.
-@MainActor @Test func aClientTypesItsCommandOnceItsShellDrawsTheFirstPrompt() async throws {
+/// A client types its command once the shell's line editor reads its first line: once it draws the prompt after the
+/// prompt's mark, or once it turns on bracketed paste. A mark a hook prints before the line editor starts isn't
+/// enough, since the terminal would still echo the command above the prompt.
+@MainActor @Test(arguments: [["\u{1b}]133;A\u{7}", "% "], ["\u{1b}[?2004h"]])
+func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async throws {
     let peer = try ShellTestPeer()
     defer { peer.stop() }
     let url = try await endpoint(of: peer)
     let sockets = URLSession(configuration: .ephemeral)
     defer { sockets.invalidateAndCancel() }
-    let client = TerminalClient(command: "make test") { _ in sockets.webSocketTask(with: url) }
+    // The wait for a shell that shows neither outlasts the test, so only the shell's output types the command.
+    let client = ClientActor(connection: WebSocketConnection { _ in sockets.webSocketTask(with: url) },
+                             command: "make test", sleepForRetry: { _ in try await Task.sleep(for: hang * 2) })
     let wire = Mutex<[String]>([])
-    await client.actor.trace(applied: { bytes in wire.withLock { $0.append(String(decoding: bytes, as: UTF8.self)) } },
-                              inputWrites: { bytes in wire.withLock { $0.append("typed " + String(decoding: bytes, as: UTF8.self)) } })
+    await client.trace(applied: { bytes in wire.withLock { $0.append(String(decoding: bytes, as: UTF8.self)) } },
+                       inputWrites: { bytes in wire.withLock { $0.append("typed " + String(decoding: bytes, as: UTF8.self)) } })
     func output(_ text: String) async throws {
         try peer.send(text, opcode: .binary)
-        #expect(try await client.actor.nextEvent() == .output)
+        #expect(try await client.nextEvent() == .output)
     }
 
-    try #require(await client.actor.show())
-    try #require(try await client.actor.nextEvent() == .ready(resumed: false))
-    for text in ["Last login: today\r\n", "\u{1b}]133;A\u{7}", "% "] { try await output(text) }
+    try #require(await client.show())
+    try #require(try await client.nextEvent() == .ready(resumed: false))
+    for text in ["Last login: today\r\n"] + prompt { try await output(text) }
     try await waitFor("The shell must hear its command") { !peer.receivedBinary.isEmpty }
-    #expect(wire.withLock { $0 } == ["Last login: today\r\n", "\u{1b}]133;A\u{7}", "% ", "typed make test\r"])
+    #expect(wire.withLock { $0 } == ["Last login: today\r\n"] + prompt + ["typed make test\r"])
 }
 
 @MainActor @Test func theAppHearsEachCommandStartAndEndButNoneAReplayRestores() async throws {

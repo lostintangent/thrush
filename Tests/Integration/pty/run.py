@@ -31,6 +31,32 @@ def wait_for(description, check, process, seconds=45):
     raise TimeoutError(description)
 
 
+def bash_51(path):
+    """Whether `path` is bash 5.1 or later, whose readline turns on bracketed paste."""
+    if not os.access(path, os.X_OK):
+        return False
+    version = subprocess.run([path, "-c", "echo $((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1]))"],
+                             capture_output=True, text=True, timeout=10).stdout.strip()
+    return version.isdigit() and int(version) >= 501
+
+
+def run_commands(binary, address, token, root, shell, home):
+    """Runs a client's command in `shell` while it marks no prompt, then once it marks it from zsh's hook before the
+    line editor draws it, or in bash's prompt. zsh and bash 5.1 turn on bracketed paste as their line editor starts
+    either way, where bash 3.2 unmarked shows nothing, so the client waits it out."""
+    zsh = Path(shell).name == "zsh"
+    first = "command" if zsh or bash_51(shell) else "command-wait"
+    subprocess.run([binary, "--pty", f"{address}/", token, first, root], check=True, timeout=60)
+    name, text = (
+        (".zshrc", "__mark() { printf '\\e]133;A\\a' }\nprecmd_functions+=(__mark)\n")
+        if zsh
+        else (".bashrc", "PS1='\\[\\e]133;A\\a\\]\\$ '\n")
+    )
+    with (home / name).open("a") as rc:
+        rc.write(text)
+    subprocess.run([binary, "--pty", f"{address}/", token, "command", root], check=True, timeout=60)
+
+
 @contextmanager
 def server(executable, data, shell, log, *options):
     with log.open("w") as output, subprocess.Popen(
@@ -300,19 +326,20 @@ def main():
                     (folder / "a b%é#?").mkdir(parents=True)
                     subprocess.run([binary, "--pty", f"{address}/", token, "folder", folder], check=True, timeout=60)
                     subprocess.run([binary, "--pty", f"{address}/", token, "program", root], check=True, timeout=60)
-                    # A client's command waits out a shell that marks no prompt, then one that marks it from zsh's hook
-                    # before the line editor draws it, or in bash's prompt.
-                    subprocess.run([binary, "--pty", f"{address}/", token, "command", root], check=True, timeout=60)
-                    name, text = {
-                        "zsh": (".zshrc", "__mark() { printf '\\e]133;A\\a' }\nprecmd_functions+=(__mark)\n"),
-                        "bash": (".bashrc", "PS1='\\[\\e]133;A\\a\\]\\$ '\n"),
-                    }[Path(shell).name]
-                    with (root / Path(shell).name / "home" / name).open("a") as rc:
-                        rc.write(text)
-                    subprocess.run([binary, "--pty", f"{address}/", token, "command", root], check=True, timeout=60)
+                    run_commands(binary, address, token, root, shell, root / Path(shell).name / "home")
+            # bash 5.1's readline turns on bracketed paste at every prompt, as zsh's line editor does.
+            newer = next((bash for bash in ("/opt/homebrew/bin/bash", "/usr/local/bin/bash") if bash_51(bash)), None)
+            if newer:
+                log = root / "bash5.log"
+                with server(binary.with_name("thrush-server"), root / "bash5", newer, log, "--limit", "1") as address:
+                    run_commands(binary, address, token, root, newer, root / "bash5" / "home")
             print("zsh and bash reported each folder they were in", flush=True)
             print("zsh and bash reported their running program or script, which kept a detached shell", flush=True)
-            print("zsh and bash ran a client's command once at their first prompt, marked or not", flush=True)
+            print(f"zsh, bash 3.2{f' and {newer}' if newer else ''} ran a client's command once at their first prompt, "
+                  "marked or not, as soon as they showed their line editor, or after the wait in bash 3.2 unmarked",
+                  flush=True)
+            if not newer:
+                print("No bash 5.1 or later was here to check its bracketed paste", flush=True)
         except BaseException:
             if log.exists():
                 print(log.read_text()[-4000:], file=sys.stderr)

@@ -443,6 +443,14 @@ func changes(handle: Int) -> Int {
     return output.store(report)
 }
 
+/// Returns whether the shell's line editor reads its line, so a client can type its command: it turned on bracketed
+/// paste, or drew its prompt past the start of its line after marking it with OSC 133 A.
+@_expose(wasm, "thrush_prompted")
+func prompted(handle: Int) -> Bool {
+    let terminal = terminals[handle]!
+    return terminal.modes.bracketedPaste || terminal.promptMarked && terminal.cursorColumn > 0
+}
+
 /// Returns how many times the terminal's last write rang the bell.
 @_expose(wasm, "thrush_bells")
 func bells(handle: Int) -> Int { terminals[handle]!.bells }

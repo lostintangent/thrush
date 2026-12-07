@@ -12,7 +12,8 @@ const clients = new FinalizationRegistry(({ state, terminal }: Handles) => {
     core.client_dispose(state);
     if (terminal >= 0) core.thrush_dispose(terminal);
 });
-const decoder = new TextDecoder();
+const decoder = new TextDecoder(),
+    encoder = new TextEncoder();
 /** The states of OSC 9;4 from 1, as the core numbers them. */
 const progressStates = ["normal", "error", "indeterminate", "paused"] as const;
 
@@ -71,6 +72,12 @@ export interface TerminalClientOptions {
         resize(columns: number, rows: number): void;
         close(): void;
     }): PTY | Promise<PTY>;
+    /**
+     * A command to run in the shell the client starts, such as `npm test`. The client types it and Return at the
+     * shell's first prompt, as a person would, so it lands in the shell's history and the shell stays when it ends.
+     * Keys a person types before then follow it. It never types it into a shell it comes back to, as after a reload.
+     */
+    command?: string;
     /**
      * With a `pty`, the rows of history the terminal keeps, from 0 to 10,000, and 1,000 by default. Over a socket, it
      * keeps as many as the server says it keeps.
@@ -183,6 +190,7 @@ const enum Event {
     input,
     fit,
     close,
+    prompt,
 }
 
 /** ClientState's statuses, in its order. */
@@ -224,6 +232,8 @@ export class Driver {
     #asking = false;
     #wanted: [number, number] | undefined;
     #retry: { attachment: number; timer: ReturnType<typeof setTimeout> } | undefined;
+    /** The attachment whose shell the client waits on to draw its first prompt, or 0 while it waits on none. */
+    #promptWait = 0;
     /** The title, working directory and progress the app last heard, with the progress as its state × 256 + percent. */
     #heard: [string, string, number] = ["", "", 0];
 
@@ -250,7 +260,7 @@ export class Driver {
         if (historyLimit !== undefined) checkHistoryLimit(historyLimit);
         this.#historyLimit = pty ? historyLimit : undefined;
         this.#options = options;
-        this.#handles = { state: core.client_new(), terminal: -1 };
+        this.#handles = { state: core.client_new(options.command === undefined ? 0 : 1), terminal: -1 };
         clients.register(this, this.#handles);
     }
 
@@ -347,6 +357,7 @@ export class Driver {
             case 9: // write, a replay at x columns by y rows unless x is zero
                 if (x) this.#reset(x, y, false);
                 this.#send(this.#write(bytes!, x > 0));
+                this.#checkForPrompt();
                 break;
             case 10: // resizeTerminal
                 if (this.#handles.terminal < 0) break;
@@ -372,7 +383,35 @@ export class Driver {
                 break;
             case 15: // status
                 this.#enter(x, y === 1);
+                break;
+            case 16: // awaitPrompt, for x milliseconds on attachment y
+                this.#promptWait = y;
+                setTimeout(() => this.#prompted(y), x);
+                this.#checkForPrompt();
+                break;
+            case 17: {
+                // typeCommand, encoded as typing it and pressing Return are under the program's modes
+                const terminal = this.#handles.terminal;
+                if (terminal < 0) break;
+                const command = encoder.encode(this.#options.command);
+                input(core, command);
+                this.#send(answer(core.thrush_text(terminal, command.length, 0)));
+                this.#send(answer(core.thrush_key(terminal, 9, 0)));
+            }
         }
+    }
+
+    /** Ends the wait for the first prompt once the shell has drawn it. */
+    #checkForPrompt() {
+        const terminal = this.#handles.terminal;
+        if (this.#promptWait && terminal >= 0 && core.thrush_prompted(terminal)) this.#prompted(this.#promptWait);
+    }
+
+    /** Ends the wait for attachment's first prompt, as its shell draws it or for one that shows none. */
+    #prompted(attachment: number) {
+        if (this.#promptWait !== attachment) return;
+        this.#promptWait = 0;
+        this.#handle(Event.prompt, attachment);
     }
 
     /**
