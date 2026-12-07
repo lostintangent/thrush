@@ -471,7 +471,7 @@ private struct LocationField: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
-            Field(text: address, open: open, close: close) { motion.isLocating = false }
+            Field(text: address, open: open, close: close, begin: controller.cancelFocus) { motion.isLocating = false }
         }
         .padding(.horizontal, 12)
         .frame(width: width, height: StripMotion.capsuleHeight, alignment: .leading)
@@ -481,12 +481,14 @@ private struct LocationField: View {
         .onAppear { withAnimation(Motion.animation(Motion.glide)) { width = StripMotion.fieldWidth } }
     }
 
-    /// The field's text. It takes the keyboard as it lands in the window, with its text selected. It opens what it holds
-    /// on Return, or in a split on ⌥Return, and closes on Esc, or once the keyboard goes elsewhere and stays there.
+    /// The field's text. It takes the keyboard as it lands in the window, with its text selected, ahead of a split the
+    /// keyboard was on its way to. It opens what it holds on Return, or in a split on ⌥Return, and closes on Esc, or
+    /// once the keyboard goes elsewhere and stays there.
     private struct Field: NSViewRepresentable {
         let text: String
         let open: (String, Bool) -> Void
         let close: () -> Void
+        let begin: () -> Void
         let end: () -> Void
 
         func makeNSView(context: Context) -> Editor {
@@ -498,6 +500,7 @@ private struct LocationField: View {
             field.focusRingType = .none
             field.cell?.isScrollable = true
             field.delegate = context.coordinator
+            field.begin = begin
             return field
         }
 
@@ -506,8 +509,12 @@ private struct LocationField: View {
         func makeCoordinator() -> Coordinator { Coordinator(field: self) }
 
         final class Editor: NSTextField {
+            var begin: () -> Void = {}
+
             override func viewDidMoveToWindow() {
                 super.viewDidMoveToWindow()
+                guard window != nil else { return }
+                begin()
                 window?.makeFirstResponder(self)
             }
         }

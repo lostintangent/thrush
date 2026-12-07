@@ -138,29 +138,45 @@ import SwiftUI
     /// Gives the keyboard to a split once it's in place. SwiftUI places a new split's views after this update, and
     /// the splits around it may still be moving aside over it, so the keyboard waits up to a second for the split's
     /// own view to come out on top. A split that holds the keyboard already keeps it where it is, in its find field
-    /// say.
+    /// say. The keys typed on the way reach the split once it takes the keyboard, or nowhere.
     func focus(_ split: UUID) {
+        if pendingFocus != split { heldKeys = [] }
         pendingFocus = split
         focusing?.cancel()
         focusing = Task { @MainActor in
             await Task.yield()
             let deadline = ContinuousClock.now + .seconds(1)
             while pendingFocus == split, !Task.isCancelled {
-                if let current = window?.firstResponder as? NSView, self.split(holding: current) == split {
-                    pendingFocus = nil
-                } else if let marker = markers[split]?.view, marker.window === window,
-                          let view = responder(at: middle(belowStrip: marker.convert(marker.bounds, to: nil))),
-                          self.split(holding: view) == split {
-                    pendingFocus = nil
+                if !hasKeyboard(split), let marker = markers[split]?.view, marker.window === window,
+                   let view = responder(at: middle(belowStrip: marker.convert(marker.bounds, to: nil))),
+                   self.split(holding: view) == split {
                     window?.makeFirstResponder(view)
+                }
+                if hasKeyboard(split) {
+                    pendingFocus = nil
+                    releaseKeys()
                 } else if ContinuousClock.now < deadline {
                     try? await Task.sleep(for: .milliseconds(16))
                 } else {
                     pendingFocus = nil
+                    heldKeys = []
                 }
             }
-            if pendingFocus == nil { releaseKeys() }
         }
+    }
+
+    /// Whether the keyboard is in a split, which a new terminal can take for itself as it lands.
+    private func hasKeyboard(_ split: UUID) -> Bool {
+        guard let view = window?.firstResponder as? NSView else { return false }
+        return self.split(holding: view) == split
+    }
+
+    /// Stops moving the keyboard to a split and drops the keys typed for it, as the location field opens to take the
+    /// keyboard itself.
+    func cancelFocus() {
+        pendingFocus = nil
+        focusing?.cancel()
+        heldKeys = []
     }
 
     /// Holds a key typed while the keyboard is on its way to a split, so what someone types right after ⌘T, ⌘D or
@@ -168,9 +184,7 @@ import SwiftUI
     /// the split they left. Shortcuts go on to the menus.
     private func holds(_ key: NSEvent) -> Bool {
         guard let split = pendingFocus, !key.modifierFlags.contains(.command) else { return false }
-        if heldKeys.isEmpty, let view = window?.firstResponder as? NSView, self.split(holding: view) == split {
-            return false
-        }
+        if heldKeys.isEmpty, hasKeyboard(split) { return false }
         heldKeys.append(key)
         return true
     }

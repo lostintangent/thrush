@@ -85,6 +85,16 @@ import XCTest
         let lines = { (self.terminal(fourth)?.value as? String ?? "").split(separator: "\n") }
         XCTAssertTrue(wait { lines().contains { $0.trimmingCharacters(in: .whitespaces).hasSuffix("/tmp") } },
                       "The field should open its folder in a new tab.")
+        // An address typed right after ⌘T and ⌘L stays in the field, though the new tab's terminal was about to take
+        // the keyboard.
+        app.typeKey("t", modifierFlags: .command)
+        app.typeKey("l", modifierFlags: .command)
+        app.typeText("example.com")
+        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertEqual(field.value as? String, "example.com", "The address should stay in the location field.")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Esc should close the location field.")
         app.typeKey("3", modifierFlags: .command)
         XCTAssertTrue(ended.waitForExistence(timeout: 10), "New Shell shouldn't have been pressed.")
         save("ended")
