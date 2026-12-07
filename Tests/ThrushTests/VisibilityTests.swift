@@ -249,6 +249,87 @@ import ThrushCore
     #expect(targets.count == unreported + 1 && targets.last?.texture != nil)
 }
 
+/// A panel that takes the keyboard without bringing its app forward, as the quick terminal's sheet does. AppKit reports
+/// it uncovered only while it's `reported`.
+@MainActor private final class Sheet: NSPanel {
+    var reported = false {
+        didSet { NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: self) }
+    }
+    override var canBecomeKey: Bool { true }
+    override var occlusionState: OcclusionState { reported && isVisible ? .visible : [] }
+}
+
+/// A window ordered out, as the quick terminal's sheet is once it slides away, gives up the surfaces its terminal drew
+/// into, as a hidden tab does, while a covered one keeps them. Ordered in with the keyboard again, it draws the newest
+/// screen, with the output that came while it was away, in the transaction that orders it in, and keeps that frame
+/// until AppKit reports it uncovered.
+@MainActor @Test func anOrderedOutWindowGivesUpItsSurfacesAndDrawsAsItOrdersIn() async throws {
+    let pty = ControlledPTY()
+    let client = TerminalClient(pty: { _ in pty })
+    defer { await client.close() }
+    let view = TerminalMetalView(frame: .zero)
+    let sheet = Sheet(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240), styleMask: .nonactivatingPanel,
+                      backing: .buffered, defer: false)
+    sheet.isReleasedWhenClosed = false
+    sheet.contentView = NSHostingView(rootView: VisibilityHost(client: client, metalView: view, visible: nil))
+    sheet.makeKeyAndOrderFront(nil)
+    sheet.reported = true
+    defer { sheet.close() }
+    try #require(sheet.isKeyWindow)
+    final class Target {
+        weak var texture: (any MTLTexture)?
+        var text = ""
+        var presentsWithTransaction = false
+    }
+    var targets: [Target] = []
+    view.onFrameSubmitted = { [unowned view] _, _, _ in
+        let target = Target()
+        target.texture = view.currentDrawable?.texture
+        target.text = view.viewport.shownRows.map(\.text).joined(separator: "\n")
+        target.presentsWithTransaction = view.presentsWithTransaction
+        targets.append(target)
+    }
+    // Three frames, so the layer has made each surface it keeps for drawing.
+    for line in 1...3 {
+        await pty.emit(line == 1 ? "line 1" : "\r\nline \(line)")
+        try await waitFor("line \(line)'s frame") {
+            targets.last?.text.contains("line \(line)") == true && view.inFlight == 0
+        }
+    }
+    let surfaces = targets.compactMap(\.texture).reduce(into: [ObjectIdentifier]()) {
+        if !$0.contains(ObjectIdentifier($1)) { $0.append(ObjectIdentifier($1)) }
+    }
+    try #require(surfaces.count > 1)
+
+    sheet.reported = false
+    #expect(!view.active)
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(targets.compactMap(\.texture).count == targets.count)
+    sheet.reported = true
+    #expect(view.active)
+
+    // The window server keeps the frame it showed last until the window orders in again, so that surface stays.
+    let lastFrame = try #require(targets.last?.texture)
+    sheet.orderOut(nil)
+    #expect(!view.active)
+    try await waitFor("the ordered out window's surfaces to go") {
+        targets.allSatisfy { $0.texture == nil || $0.texture === lastFrame }
+    }
+
+    await pty.emit("\r\nwritten while away")
+    try await waitFor("the output while away") { await client.actor.text(inRow: 3).hasPrefix("written while away") }
+    let drawn = targets.count
+    sheet.reported = false
+    sheet.makeKeyAndOrderFront(nil)
+    let shown = try #require(targets.last)
+    #expect(targets.count == drawn + 1 && shown.presentsWithTransaction && !view.active)
+    #expect(shown.text.contains("written while away"))
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(targets.count == drawn + 1 && shown.texture != nil)
+    sheet.reported = true
+    #expect(view.active)
+}
+
 /// The key window, as a window an active app orders front is. AppKit reports it uncovered only once it's `reported`,
 /// as it does a few frames after a window opens, and never for one that opens under another.
 @MainActor private final class KeyWindow: NSWindow {

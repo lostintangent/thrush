@@ -300,8 +300,12 @@ import ThrushCore
             if starting || shown && !wasShown, let measured = metalView?.gridSize { resize(measured) }
             #if os(macOS)
             // A window shows a few frames before AppKit reports it uncovered, and the view draws as it shows rather
-            // than leave the window blank until then. It draws nothing more until AppKit reports it.
-            if shown, !visible, probe.isVisible == nil, canvas.isInUnreportedKeyWindow { metalView?.drawFirstFrame() }
+            // than leave the window blank until then. That frame shows the newest screen, with any output the view held
+            // while its window was ordered out, and it draws nothing more until AppKit reports it.
+            if shown, !visible, probe.isVisible == nil, canvas.isInUnreportedKeyWindow {
+                presentOutput()
+                metalView?.drawFirstFrame()
+            }
             #endif
         }
 

@@ -190,9 +190,14 @@ typealias PlatformView = UIView
         #endif
     }
 
+    /// Whether a person sees the terminal or can bring it back as it was. On the Mac a window ordered out is unseen, as
+    /// a hidden tab is, while a minimized window, a hidden app's window and a covered one are only out of sight.
     var isShellPresented: Bool {
         #if os(macOS)
-        return metalView.isInOpenWindow && !isHiddenOrHasHiddenAncestor
+        guard metalView.isInOpenWindow, !isHiddenOrHasHiddenAncestor, let window else { return false }
+        // AppKit makes a window key as it orders it in and reports it ordered out for a moment in between, so the key
+        // window counts as ordered in.
+        return window.isVisible || window.isKeyWindow || window.isMiniaturized || NSApp.isHidden && window.canHide
         #else
         guard window != nil, isInForeground else { return false }
         var ancestor: UIView? = self
@@ -429,7 +434,9 @@ typealias PlatformView = UIView
 
     #if os(macOS)
     private func updateTitlebar(dark: Bool) {
-        let window = isShellPresented && safeAreaInsets.top > 0 ? self.window : nil
+        // A window ordered out keeps the title bar its canvas set, which orders in with it.
+        let claims = metalView.isInOpenWindow && !isHiddenOrHasHiddenAncestor && safeAreaInsets.top > 0
+        let window = claims ? self.window : nil
         let next = window.flatMap(Self.titlebar(of:))
         if titlebar !== next {
             if let titlebar { release(titlebar) }

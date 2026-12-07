@@ -907,7 +907,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             windowOpenChanged(closed: nil)
         } else if isInOpenWindow {
             // An open window that hides and shows again, as SwiftUI's does while it reopens one, may report no
-            // change of occlusion, so whether the view draws is checked again here.
+            // change of occlusion, so whether the view shows and draws is checked again here.
             onWindowOpenChange?()
         }
     }
@@ -983,7 +983,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     /// A hidden view gives up the surfaces its layer keeps for drawing, the one with its last frame included, and
     /// draws its first frame again in the transaction that shows it. Its host calls this as a person stops seeing the
-    /// view, such as when its tab hides, but not as its window is covered, which shows its last frame as it uncovers.
+    /// view, such as when its tab hides or its window orders out, but not as its window is covered or minimized, which
+    /// shows its last frame as it comes back. The window server keeps the last frame of a window ordered out until it
+    /// orders in again.
     /// It starts in the frame that hides the view.
     func releaseSurfaces() {
         guard !active else { return }
@@ -1071,9 +1073,14 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     /// Draws the frame that shows an inactive view whose layer shows none, and nothing after it until the view is
     /// active. Its host calls this for a view in the key window that AppKit hasn't reported uncovered yet, which it
-    /// reports a few frames after the window shows.
+    /// reports a few frames after the window shows. The frame shows the newest output, which an inactive view keeps
+    /// aside, as it does what comes after it.
     func drawFirstFrame() {
         guard !active, !showsFrame else { return }
+        let now = CACurrentMediaTime()
+        show(synchronizedOutput.setActive(true, at: now))
+        if viewport.source == nil { show(synchronizedOutput.release(at: .infinity)) }
+        show(synchronizedOutput.setActive(false, at: now))
         drawsFirstFrame = true
         releasesSurfaces = false
         drawAsItShows()
