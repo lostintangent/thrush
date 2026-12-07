@@ -1077,10 +1077,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// aside, as it does what comes after it.
     func drawFirstFrame() {
         guard !active, !showsFrame else { return }
-        let now = CACurrentMediaTime()
-        show(synchronizedOutput.setActive(true, at: now))
-        if viewport.source == nil { show(synchronizedOutput.release(at: .infinity)) }
-        show(synchronizedOutput.setActive(false, at: now))
+        show(synchronizedOutput.handOver(at: CACurrentMediaTime(), endingHold: viewport.source == nil))
         drawsFirstFrame = true
         releasesSurfaces = false
         drawAsItShows()

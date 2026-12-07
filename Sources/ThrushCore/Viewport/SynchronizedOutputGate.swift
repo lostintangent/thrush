@@ -62,6 +62,17 @@ package struct SynchronizedOutputGate {
         return publish(ready)
     }
 
+    /// Hands over the latest output an inactive gate kept aside, for a frame a view draws before it's active, and
+    /// stays inactive. With `endingHold`, output a synchronized update still holds is handed over too, as a view with
+    /// nothing to show needs.
+    package mutating func handOver(at time: Double, endingHold: Bool) -> Terminal? {
+        defer { ready = nil }
+        guard let expiry, let held, endingHold || time >= expiry else { return ready }
+        self.expiry = nil
+        self.held = nil
+        return held
+    }
+
     package mutating func reset() {
         group = nil
         expiry = nil

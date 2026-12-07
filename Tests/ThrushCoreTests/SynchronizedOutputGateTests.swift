@@ -17,6 +17,10 @@ private struct Gate {
 
     mutating func setActive(_ active: Bool, at time: Double) { record(gate.setActive(active, at: time)) }
 
+    mutating func handOver(at time: Double, endingHold: Bool) {
+        record(gate.handOver(at: time, endingHold: endingHold))
+    }
+
     private mutating func record(_ output: Terminal?) {
         guard let output else { return }
         outputs.append(output.rows[0].text)
@@ -87,6 +91,24 @@ private let begin = escape + "?2026h", end = escape + "?2026l"
     g.setActive(true, at: 1.2)
     #expect(g.outputs.last == "latest")
     #expect(g.gate.deadline == nil)
+}
+
+@Test func anInactiveGateHandsOverWhatItKeptAndStaysInactive() {
+    var g = Gate()
+    g.setActive(false, at: 0)
+    g.send("complete", at: 0)
+    g.send("partial", begin, at: 0)
+    g.handOver(at: 0.3, endingHold: false)
+    #expect(g.outputs == ["complete"])
+    g.handOver(at: 0.3, endingHold: false)
+    #expect(g.outputs.count == 1)
+    // A view with nothing to show takes the held update too, which ends its hold.
+    g.handOver(at: 0.3, endingHold: true)
+    #expect(g.outputs.last == "partial")
+    g.send("later", at: 0.4)
+    #expect(g.outputs.count == 2 && g.gate.deadline == nil)
+    g.setActive(true, at: 0.5)
+    #expect(g.outputs.last == "later")
 }
 
 @Test func anUpdatePastTheDeadlineShowsBeforeItsWake() {
