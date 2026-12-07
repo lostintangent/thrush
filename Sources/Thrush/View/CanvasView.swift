@@ -72,6 +72,7 @@ typealias PlatformView = UIView
     /// once, so the frame that shows it draws there.
     var holdsTerminalSize = false {
         didSet {
+            metalView.macInput.holdsHistoryLayout = holdsTerminalSize
             guard !holdsTerminalSize, heldSize != nil else { return }
             heldSize = nil
             metalView.frame = safeAreaRect
