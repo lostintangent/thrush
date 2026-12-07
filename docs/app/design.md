@@ -174,6 +174,8 @@ The tab keeps `globe` and shows the address's host as its title. In a split too 
 
 ![A page that hasn't loaded. In Dark the canvas shows a spinner over "Waiting for localhost:5173". In Light it shows a failure: a triangle, "Can't open staging.acme.dev", the reason and Try Again.](waiting.png)
 
+A terminal waits on the same canvas as a page when the server already runs as many terminals as it allows, each with a window or a running program. Under the spinner it says "Waiting for a free terminal" and, 4 pt below, wrapped at 360 pt, "Thrush is running as many terminals as it can. Close one, and this one starts." It starts the moment another terminal closes.
+
 ⌘F shows the system's find bar along the page's top, below the strip, since WebKit's public find reports no count and highlights only one match, so it can't drive the terminal's find bar. Safari's Develop menu inspects the page, since an app can't open the Web Inspector itself.
 
 ## The location field

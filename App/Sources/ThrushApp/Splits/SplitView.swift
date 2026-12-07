@@ -47,6 +47,28 @@ struct SplitView: View {
                     let inBrowser = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
                     return Workspace.shared.open(url, from: window, inBrowser: inBrowser) ? .handled : .systemAction
                 })
+                .overlay {
+                    // The client keeps trying, so the terminal starts as soon as another one closes.
+                    if client.status == .full {
+                        ZStack {
+                            EmptyCanvas()
+                            VStack(spacing: 0) {
+                                ProgressView().controlSize(.small)
+                                Text("Waiting for a free terminal")
+                                    .padding(.top, 12)
+                                Text("Thrush is running as many terminals as it can. Close one, and this one starts.")
+                                    .frame(maxWidth: 360)
+                                    .padding(.top, 4)
+                            }
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 16)
+                        }
+                        .font(.system(size: 13))
+                        .transition(.opacity)
+                    }
+                }
+                .animation(.easeOut(duration: 0.15), value: client.status == .full)
         case .page(let page):
             PageView(page: page)
         }
