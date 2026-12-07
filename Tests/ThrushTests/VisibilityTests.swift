@@ -133,7 +133,8 @@ import ThrushCore
 }
 
 /// A tab that hides gives up every surface its layer drew into, the one with its last frame included, so hidden tabs
-/// keep no frames. As it shows, it draws its newest screen at its full size at once, in the transaction that shows
+/// keep no frames. It keeps them through the frames that hide it, which have the most to do, and gives them up a
+/// moment later. As it shows, it draws its newest screen at its full size at once, in the transaction that shows
 /// it, rather than showing nothing until the next frame.
 @MainActor @Test func aHiddenTabGivesUpItsSurfacesAndDrawsAsItShows() async throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 370))
@@ -166,6 +167,8 @@ import ThrushCore
 
     view.setDrawingVisible(false)
     view.releaseSurfaces()
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(targets.contains { $0.texture != nil })
     try await waitFor("the hidden tab's surfaces to go") { targets.allSatisfy { $0.texture == nil } }
 
     _ = terminal.write("Written while hidden\r\n".utf8)
@@ -177,15 +180,15 @@ import ThrushCore
     #expect(shown.width == Int(view.bounds.width * window.backingScaleFactor))
     #expect(view.viewport.shownRows.contains { $0.text == "Written while hidden" })
 
-    // Shown again at once, as ⌘1 ⌘2 ⌘1 does, before its clear pixel presents, it draws the same way. Hidden once
-    // more, it still gives up every surface, whenever the earlier pixel reports it presented.
+    // Shown again at once, as ⌘1 ⌘2 ⌘1 does, it keeps its surfaces and draws into them. Hidden once more, it
+    // gives them up again.
     try await waitFor("the shown frame to finish") { view.inFlight == 0 }
     view.setDrawingVisible(false)
     view.releaseSurfaces()
-    let hidden = targets.count
     view.setDrawingVisible(true)
-    let reshown = try #require(targets.last)
-    #expect(targets.count == hidden + 1 && reshown.presentsWithTransaction && reshown.width == shown.width)
+    try await Task.sleep(for: .milliseconds(1500))
+    #expect(targets.contains { $0.texture != nil })
+    #expect((view.layer as? CAMetalLayer)?.drawableSize == view.drawableSize)
     view.setDrawingVisible(false)
     view.releaseSurfaces()
     try await waitFor("the surfaces to go again") { targets.allSatisfy { $0.texture == nil } }

@@ -14,7 +14,10 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// When a displaced terminal's primary button came down, which may reclaim its client as a click.
     private var displacedClick: TimeInterval?
     private var singleClick: Task<Void, Never>?
-    private let history = MacHistoryScrollView()
+    /// The scroll view that scrolls history, built after the terminal's first frame, or sooner when a scroll needs
+    /// it. A scroll view lays out macOS's scroll edge effects as it joins a window, which a new terminal's first
+    /// frame then doesn't wait for.
+    private var history: MacHistoryScrollView?
     /// Latest and find's bar, each built the first time it shows, so a new terminal costs neither.
     private var latest: MacLatestControl?
     private var findBar: MacFindBar?
@@ -48,16 +51,6 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         setAccessibilityElement(true)
         setAccessibilityRole(.textArea)
         setAccessibilityLabel("Terminal")
-        history.frame = bounds
-        history.autoresizingMask = [.width, .height]
-        history.contentView.postsBoundsChangedNotifications = true
-        NotificationCenter.default.addObserver(self, selector: #selector(historyDidScroll),
-                                               name: NSView.boundsDidChangeNotification, object: history.contentView)
-        NotificationCenter.default.addObserver(self, selector: #selector(liveScrollBegan),
-                                               name: NSScrollView.willStartLiveScrollNotification, object: history)
-        NotificationCenter.default.addObserver(self, selector: #selector(liveScrollEnded),
-                                               name: NSScrollView.didEndLiveScrollNotification, object: history)
-        addSubview(history)
         registerForDraggedTypes([.fileURL])
     }
     required init?(coder: NSCoder) { nil }
@@ -844,12 +837,12 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             gesturePassed = metalView.viewport.passes && !wholeScroll
             if !metalView.viewport.passes {
                 endScroll()
-                if let began, began !== event { history.scrollWheel(with: began) }
+                if let began, began !== event { (history ?? addHistory()).scrollWheel(with: began) }
             }
         } else if event.momentumPhase.contains(.began), gesturePassed {
             metalView.updateViewport { $0.beginPass() }
         }
-        guard metalView.viewport.passes else { return history.scrollWheel(with: event) }
+        guard metalView.viewport.passes else { return (history ?? addHistory()).scrollWheel(with: event) }
         let rows = metalView.updateViewport { $0.pass(distance) }
         metalView.wheel(rows, modifiers: Self.modifiers(event.modifierFlags), at: convert(event.locationInWindow, from: nil))
         if ends { endScroll() }
@@ -898,9 +891,10 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// belongs to the scroll in progress, and stops when that scroll ends.
     private func rest(at target: Int) {
         stopResting()
+        let history = history ?? addHistory()
         let origin = NSPoint(x: 0, y: CGFloat(target) / (metalView.metrics?.scale ?? 1))
         let duration = 0.2
-        NSAnimationContext.runAnimationGroup { [history] context in
+        NSAnimationContext.runAnimationGroup { context in
             context.duration = duration
             history.contentView.animator().setBoundsOrigin(origin)
         }
@@ -910,8 +904,8 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             MainActor.assumeIsolated {
                 guard let self, self.isInOpenWindow, self.metalView.viewport.isScrolling else { return }
                 self.restingTimer = nil
-                self.history.contentView.setBoundsOrigin(origin)
-                self.history.reflectScrolledClipView(self.history.contentView)
+                history.contentView.setBoundsOrigin(origin)
+                history.reflectScrolledClipView(history.contentView)
                 self.metalView.updateViewport { $0.scrollToLatest() }
             }
         }
@@ -923,8 +917,9 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         guard let restingTimer else { return }
         restingTimer.invalidate()
         self.restingTimer = nil
+        guard let history else { return }
         // An animation to where the clip view already is replaces the one in flight.
-        NSAnimationContext.runAnimationGroup { [history] context in
+        NSAnimationContext.runAnimationGroup { context in
             context.duration = 0
             history.contentView.animator().setBoundsOrigin(history.contentView.bounds.origin)
         }
@@ -934,22 +929,46 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// origin is the position. The clip view follows the position, as when output drops the oldest history under
     /// a scroll, except while an animation carries it to where a scroll rests. No animation outlives its scroll.
     private func syncHistory() {
-        guard let document = history.documentView else { return }
-        let scale = metalView.metrics?.scale ?? 1
         let viewport = metalView.viewport
-        let visible = history.contentView.bounds.size
-        let extent = CGSize(width: visible.width, height: visible.height + CGFloat(viewport.latest) / scale)
-        syncingHistory = true
-        defer { syncingHistory = false }
-        if document.frame.size != extent { document.setFrameSize(extent) }
-        history.verticalLineScroll = CGFloat(viewport.rowHeight) / scale
-        if !viewport.isScrolling { stopResting() }
-        if restingTimer == nil, Int((history.contentView.bounds.minY * scale).rounded()) != viewport.position {
-            history.contentView.scroll(to: NSPoint(x: 0, y: CGFloat(viewport.position) / scale))
-            history.reflectScrolledClipView(history.contentView)
+        if let history, let document = history.documentView {
+            let scale = metalView.metrics?.scale ?? 1
+            let visible = history.contentView.bounds.size
+            let extent = CGSize(width: visible.width, height: visible.height + CGFloat(viewport.latest) / scale)
+            syncingHistory = true
+            defer { syncingHistory = false }
+            if document.frame.size != extent { document.setFrameSize(extent) }
+            history.verticalLineScroll = CGFloat(viewport.rowHeight) / scale
+            if !viewport.isScrolling { stopResting() }
+            if restingTimer == nil, Int((history.contentView.bounds.minY * scale).rounded()) != viewport.position {
+                history.contentView.scroll(to: NSPoint(x: 0, y: CGFloat(viewport.position) / scale))
+                history.reflectScrolledClipView(history.contentView)
+            }
         }
         if !viewport.isAtLatest, latest?.isHidden != false { (latest ?? addLatest()).apply(metalView.resolvedTheme) }
         latest?.isHidden = viewport.isAtLatest
+    }
+
+    /// The terminal drew a frame. After its first, the history scroll view joins it.
+    func frameDrawn() {
+        if history == nil { addHistory() }
+    }
+
+    /// Adds the history scroll view beneath the terminal's other controls and brings it to the position.
+    @discardableResult private func addHistory() -> MacHistoryScrollView {
+        let history = MacHistoryScrollView()
+        history.frame = bounds
+        history.autoresizingMask = [.width, .height]
+        history.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(historyDidScroll),
+                                               name: NSView.boundsDidChangeNotification, object: history.contentView)
+        NotificationCenter.default.addObserver(self, selector: #selector(liveScrollBegan),
+                                               name: NSScrollView.willStartLiveScrollNotification, object: history)
+        NotificationCenter.default.addObserver(self, selector: #selector(liveScrollEnded),
+                                               name: NSScrollView.didEndLiveScrollNotification, object: history)
+        addSubview(history, positioned: .below, relativeTo: nil)
+        self.history = history
+        syncHistory()
+        return history
     }
 
     private func addLatest() -> MacLatestControl {
@@ -980,7 +999,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
 
     @objc private func historyDidScroll() {
-        guard !syncingHistory, isInOpenWindow else { return }
+        guard !syncingHistory, isInOpenWindow, let history else { return }
         let y = Int((history.contentView.bounds.minY * (metalView.metrics?.scale ?? 1)).rounded())
         if metalView.viewport.isScrolling {
             metalView.updateViewport { $0.scroll(to: y) }
