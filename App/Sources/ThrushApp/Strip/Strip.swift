@@ -169,7 +169,6 @@ private struct LiftedTab: View {
         if let id = motion.lifted, let row = motion.rows.first(where: { $0.id == id }) {
             let lift = motion.lift.value
             let x = motion.held == id ? motion.heldX : row.x.value
-            let reduces = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             TabLabel(tab: row.tab, isPinned: row.isPinned, isSelected: true, showsClose: false)
                 .frame(width: row.width.value, height: StripMotion.tabHeight,
                        alignment: row.isPinned ? .center : .leading)
@@ -180,7 +179,7 @@ private struct LiftedTab: View {
                     }
                 }
                 .shadow(color: .black.opacity(0.28 * lift), radius: 10, y: 5)
-                .scaleEffect(reduces ? 1 : 1 + 0.04 * lift)
+                .scaleEffect(Motion.reducesMotion ? 1 : 1 + 0.04 * lift)
                 .offset(x: StripMotion.tabsX + x - motion.scroll.value, y: StripMotion.tabsY)
                 .allowsHitTesting(false)
         }

@@ -15,10 +15,13 @@ package enum Motion {
     /// A change that eases in place over `duration`, which is what every motion becomes with Reduce Motion.
     static func fade(_ duration: Double) -> Spring { Spring(duration: duration, bounce: 0) }
 
+    /// Whether a person turned on Reduce Motion, which leaves only fades.
+    package static var reducesMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
     /// The SwiftUI animation that rides a spring, for motions SwiftUI lays out itself. With Reduce Motion there's none,
     /// so edges change at once and only the fades a transition carries play.
     package static func animation(_ spring: Spring) -> Animation? {
-        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .spring(spring)
+        reducesMotion ? nil : .spring(spring)
     }
 }
 

@@ -292,7 +292,7 @@ import Thrush
     static let closedTerminalLifetime = Duration.seconds(30)
 
     /// Where the windows, tabs and splits are saved for the next launch.
-    static let file = appFolder.appending(path: "Workspace.json")
+    static let file = ThrushApp.folder.appending(path: "Workspace.json")
 
     /// Where terminals attach, with the server's secret.
     let server: URL

@@ -128,9 +128,6 @@ import XCTest
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 10), "A ⌘-click should open a web tab.")
         XCTAssertTrue(app.staticTexts["Thrush page"].waitForExistence(timeout: 10), app.debugDescription)
         save("page")
-        logMenu("File")
-        logMenu("View")
-
         // Quitting and opening again restores the windows, tabs and splits, attached to the same terminals.
         app.terminate()
         app.launch()
@@ -226,14 +223,6 @@ import XCTest
             Thread.sleep(forTimeInterval: 0.2)
         }
         return condition()
-    }
-
-    private func logMenu(_ menu: String) {
-        let item = app.menuBars.menuBarItems[menu]
-        item.click()
-        print("Menu \(menu): " + item.menuItems.allElementsBoundByIndex.map(\.title).joined(separator: " | "))
-        save("menu-\(menu.lowercased())", screen: true)
-        app.typeKey(.escape, modifierFlags: [])
     }
 
     private func save(_ name: String, screen: Bool = false) {

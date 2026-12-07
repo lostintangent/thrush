@@ -3,17 +3,6 @@ import Foundation
 import ServiceManagement
 import ThrushServer
 
-/// The folder in Application Support where the app saves its windows and the server its address. Only the user can
-/// open it, since the address holds the server's secret.
-let appFolder: URL = {
-    let folder = URL.applicationSupportDirectory
-        .appending(path: Bundle.main.bundleIdentifier ?? "Thrush", directoryHint: .isDirectory)
-    let files = FileManager.default
-    try? files.createDirectory(at: folder, withIntermediateDirectories: true)
-    try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path(percentEncoded: false))
-    return folder
-}()
-
 /// The app's own server: the app's executable run as its login item, which keeps every terminal running when the app
 /// quits.
 ///
@@ -31,7 +20,7 @@ package enum Server {
         package var process: Int32
     }
 
-    package static let file = appFolder.appending(path: "Server.json")
+    package static let file = ThrushApp.folder.appending(path: "Server.json")
 
     /// A server to use in place of the app's own, as the `server` default, for tests and working on the app.
     private static let override = UserDefaults.standard.string(forKey: "server").flatMap(URL.init(string:))

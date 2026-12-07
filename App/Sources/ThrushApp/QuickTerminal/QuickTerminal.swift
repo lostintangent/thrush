@@ -60,7 +60,7 @@ import Thrush
         let sheet = self.sheet ?? makeSheet()
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
         rest = Self.frame(on: screen.frame, visible: screen.visibleFrame, share: share(on: screen))
-        let reducesMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reducesMotion = Motion.reducesMotion
         if !sheet.isVisible {
             offset.jump(to: reducesMotion ? 0 : rest.height)
             opacity.jump(to: 0)
@@ -84,7 +84,7 @@ import Thrush
         isShown = false
         resizing = nil
         workspace.quickTerminal?.isInFront = false
-        let reducesMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reducesMotion = Motion.reducesMotion
         // Both take 0.2 s, without a bounce.
         let spring = Motion.fade(reducesMotion ? 0.15 : 0.2)
         offset.move(to: reducesMotion ? offset.value : rest.height, on: spring)

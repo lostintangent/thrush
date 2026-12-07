@@ -12,6 +12,17 @@ package struct ThrushApp: App {
         Settings { SettingsView() }
             .commands { WorkspaceCommands() }
     }
+
+    /// The folder in Application Support where the app saves its windows and the server its address. Only the user
+    /// can open it, since the address holds the server's secret.
+    nonisolated static let folder: URL = {
+        let folder = URL.applicationSupportDirectory
+            .appending(path: Bundle.main.bundleIdentifier ?? "Thrush", directoryHint: .isDirectory)
+        let files = FileManager.default
+        try? files.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path(percentEncoded: false))
+        return folder
+    }()
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {

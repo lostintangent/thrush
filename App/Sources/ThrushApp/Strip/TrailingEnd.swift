@@ -210,8 +210,7 @@ private struct LocationField: View {
         self.controller = controller
         // It grows from the trailing end's controls, or from a circle where there are none. With Reduce Motion it
         // only fades in, at its own width.
-        let reduces = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        _width = State(initialValue: reduces ? StripMotion.fieldWidth
+        _width = State(initialValue: Motion.reducesMotion ? StripMotion.fieldWidth
                                              : max(StripMotion.capsuleHeight, motion.trailingFrame.width))
     }
 

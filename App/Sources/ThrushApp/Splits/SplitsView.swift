@@ -25,9 +25,8 @@ package struct SplitsView: View {
         }
     }
 
-    private static let columnWidth = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular).advancement(forGlyph: 0)
-        .width.nonzero ?? ("M" as NSString).size(withAttributes: [.font: NSFont.monospacedSystemFont(ofSize: 13,
-                                                                                                    weight: .regular)]).width
+    private static let columnWidth = ("M" as NSString)
+        .size(withAttributes: [.font: NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)]).width
 
     /// The split a person is moving by its handle, where the pointer holds it in the tab's points, and whether it's
     /// flying back to the handle.
@@ -240,7 +239,7 @@ package struct SplitsView: View {
 
     // MARK: Moving a split
 
-    private var reducesMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    private var reducesMotion: Bool { Motion.reducesMotion }
 
     private func moving(_ id: UUID, in bounds: CGRect) -> some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.space))
@@ -554,8 +553,4 @@ struct CornerHandle: View {
             return true
         }
     }()
-}
-
-private extension CGFloat {
-    var nonzero: CGFloat? { self > 0 ? self : nil }
 }

@@ -108,8 +108,6 @@ import SwiftUI
         if isMoving { clock.start() }
     }
 
-    private static var reducesMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-
     // MARK: Geometry
 
     /// The most width the tabs take before they scroll: the row less the window buttons, New Tab and the trailing end.
@@ -171,7 +169,7 @@ import SwiftUI
     /// Lays the strip out again for the window's tabs and selection. New tabs grow from the tab before them, closed
     /// ones close up, and a new selection glides over.
     func sync(_ window: Window, width: Double) {
-        let reduces = Self.reducesMotion
+        let reduces = Motion.reducesMotion
         guard !rows.isEmpty else {
             rows = window.tabs.map { Row($0) }
             selection = window.selection
@@ -256,7 +254,7 @@ import SwiftUI
 
     /// Sends every tab, the selection and the capsule to their places on `spring`, or puts them there for nil.
     private func relayout(_ spring: Spring?) {
-        let spring = Self.reducesMotion ? nil : spring
+        let spring = Motion.reducesMotion ? nil : spring
         func go(_ value: inout SpringValue, _ target: Double) {
             if let spring { value.move(to: target, on: spring) } else { value.jump(to: target) }
         }
@@ -389,7 +387,7 @@ import SwiftUI
             guard abs(point.x - press.x) >= Self.liftDistance else { return }
             held = row.id
             lifted = row.id
-            lift.move(to: 1, on: Self.reducesMotion ? Motion.fade(0.15) : Motion.lift)
+            lift.move(to: 1, on: Motion.reducesMotion ? Motion.fade(0.15) : Motion.lift)
             updateHover()
             clock.start()
         }
@@ -426,7 +424,7 @@ import SwiftUI
         held = nil
         if let row = rows.first(where: { $0.id == id }) { row.x.start(at: heldX) }
         if selection == id { selectionX.start(at: heldX) }
-        lift.move(to: 0, on: Self.reducesMotion ? Motion.fade(0.15) : Motion.lift)
+        lift.move(to: 0, on: Motion.reducesMotion ? Motion.fade(0.15) : Motion.lift)
         relayout(Motion.slide)
         return true
     }

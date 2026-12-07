@@ -45,8 +45,6 @@ import SwiftUI
         clock.attach(to: view)
     }
 
-    private static var reducesMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-
     /// Sends every split and divider to where the tab's tree puts them in `bounds` when that has changed, on Settle
     /// when `animated`. A view calls it as it draws, so a change moves in the frame that made it, where a change
     /// made from `onChange` would draw a frame later.
@@ -61,7 +59,7 @@ import SwiftUI
         guard layout != self.layout else { return }
         var targets = tab.tree.frames(in: bounds, spacing: SplitsView.spacing)
         if let zoomed = layout.zoomed { targets.splits[zoomed] = bounds }
-        let settles = animated && bounds == self.layout?.bounds && clock.isAttached && !Self.reducesMotion
+        let settles = animated && bounds == self.layout?.bounds && clock.isAttached && !Motion.reducesMotion
         let spring = settles ? Motion.settle : nil
         // The same splits arranged anew means one moved, and a move focuses the split it moves.
         var moved: UUID?

@@ -233,7 +233,6 @@ import WebKit
     private static var worst: [(moment: String, rule: Rule, value: Double)] = []
     /// How many plays a stall kept from timing their spring.
     private static var untimed = 0
-    private static var reducesMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     /// Starts noting frames as a moment begins, from the frame it begins in.
     static func begin(_ moment: String, in window: NSWindow, strip: StripMotion) {
@@ -272,7 +271,7 @@ import WebKit
     /// Measures the moment that played, once the run has rested and everything has settled.
     static func end() {
         guard let moment = moment?.name else { return }
-        for (rule, value) in measure(moment, samples, inputs: inputs, reducesMotion: reducesMotion) {
+        for (rule, value) in measure(moment, samples, inputs: inputs, reducesMotion: Motion.reducesMotion) {
             guard let value else { untimed += 1; continue }
             if let index = worst.firstIndex(where: { $0.moment == moment && $0.rule == rule }) {
                 worst[index].value = max(worst[index].value, value)
