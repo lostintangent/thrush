@@ -419,6 +419,25 @@ import WebKit
         save()
     }
 
+    /// Opens a terminal in each folder at the end of the window used last, as Finder's New Thrush Tab Here and folders
+    /// dropped on the Dock icon do, and brings the window forward with the last one selected. With no window, one
+    /// opens. Each folder becomes the latest recent.
+    func openTabs(in folders: [URL]) {
+        var opened: Set<String> = []
+        // Several files from one folder open it once.
+        for folder in folders where opened.insert(Location(folder).url.path(percentEncoded: false)).inserted {
+            recents = Location.remembering(Location(folder), in: recents)
+            let tab = Tab(terminal(in: folder))
+            if let window = mainWindow ?? windows.last {
+                window.insert(tab, at: window.tabs.count)
+            } else {
+                windows.append(Window(tabs: [tab]))
+            }
+        }
+        save()
+        if let window = mainWindow ?? windows.last { show(window) }
+    }
+
     /// Opens a terminal right after a tab, in its folder, as its menu's New Tab After does.
     func newTab(after tab: Tab, in window: Window) {
         guard let index = window.tabs.firstIndex(where: { $0.id == tab.id }) else { return }

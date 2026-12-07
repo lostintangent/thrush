@@ -25,6 +25,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Workspace.shared.launch()
         Server.start()
+        NSApp.servicesProvider = self
+    }
+
+    /// Folders dropped on the Dock icon, or opened with Thrush, each open a tab. A file opens nothing, so nothing
+    /// dropped is ever run.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let folders = urls.filter(Self.isFolder)
+        guard !folders.isEmpty else { return }
+        Workspace.shared.openTabs(in: folders)
+        NSApp.activate()
+    }
+
+    /// Finder's New Thrush Tab Here opens a tab in each folder, or in a file's folder.
+    @MainActor @objc func newTabHere(_ pasteboard: NSPasteboard, userData: String?,
+                                     error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        let folders = (urls ?? []).map { Self.isFolder($0) ? $0 : $0.deletingLastPathComponent() }
+        guard !folders.isEmpty else { return }
+        Workspace.shared.openTabs(in: folders)
+        NSApp.activate()
+    }
+
+    /// Whether a URL is a folder a person opens, following a link to one, so a tab opens at the path as it was
+    /// given. A package such as an app or an Xcode project is a file to a person, so it isn't one.
+    static func isFolder(_ url: URL) -> Bool {
+        let values = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+        return values?.isDirectory == true && values?.isPackage != true
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
