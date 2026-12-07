@@ -1,8 +1,8 @@
 import AppKit
 import XCTest
 
-/// Takes a web tab through what browsing asks of it: a link that opens a window opens a tab beside its page, and a
-/// sign-in window opens over its page, answers its opener and closes itself.
+/// Takes a web tab through what browsing asks of it: a link that opens a window opens a tab beside its page, a sign-in
+/// window opens over its page, answers its opener and closes itself, and a download lands quarantined in Downloads.
 @MainActor final class BrowseTests: XCTestCase {
     private var app: XCUIApplication!
 
@@ -11,10 +11,12 @@ import XCTest
         "index.html": """
             <title>Opener</title><a href="other.html" target="_blank">Open a tab</a>
             <button onclick="window.open('signin.html', 'signin', 'width=480,height=360')">Sign in</button>
+            <a href="notes.txt" download>Download notes</a>
             <p id="status">Signed out</p>
             <script>addEventListener('message', event => document.getElementById('status').textContent = event.data)</script>
             """,
         "other.html": "<title>Other</title><h1>Other page</h1>",
+        "notes.txt": "Notes to download",
         "signin.html": """
             <title>Sign in</title>
             <button onclick="window.opener.postMessage('Signed in by the popup', '*'); window.close()">Done</button>
@@ -71,6 +73,20 @@ import XCTest
         XCTAssertTrue(app.webViews.staticTexts["Signed in by the popup"].firstMatch.waitForExistence(timeout: 20),
                       "The sign-in should reach the page that opened it. \(app.debugDescription)")
         save("signed-in")
+
+        // A download lands in the Downloads folder, quarantined as Safari's downloads are.
+        app.webViews.links["Download notes"].firstMatch.click()
+        app.typeKey("1", modifierFlags: .command)
+        // The output is spelled through a variable, so the typed command itself never matches.
+        app.typeText("f=/Users/$(id -un)/Downloads/notes.txt; q=quarantine; for i in $(seq 20); do [ -f \"$f\" ] && break; " +
+                     "sleep 0.5; done; xattr -p com.apple.$q \"$f\" > /dev/null 2>&1 && echo \"$q=yes.\" || echo \"$q=no.\"\n")
+        var quarantined = ""
+        XCTAssertTrue(wait(timeout: 20) {
+            let text = self.app.textViews.firstMatch.value as? String ?? ""
+            quarantined = text.firstMatch(of: /quarantine=(yes|no)\./).map { String($0.1) } ?? ""
+            return !quarantined.isEmpty
+        }, app.debugDescription)
+        XCTAssertEqual(quarantined, "yes", "A download should land in Downloads with Gatekeeper's quarantine.")
     }
 
     /// Opens an address with ⌘L.

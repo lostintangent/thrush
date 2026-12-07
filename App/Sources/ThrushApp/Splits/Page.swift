@@ -30,6 +30,10 @@ import WebKit
     @ObservationIgnored private let findClient = FindClient()
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var iconLoad: Task<Void, Never>?
+    /// The page's downloads under way, which WebKit holds only weakly.
+    @ObservationIgnored private var downloads: Set<WKDownload> = []
+    /// Where downloads go, which tests move.
+    static var downloadsFolder = URL.downloadsDirectory
 
     /// A page that loads an address.
     convenience init(_ address: URL) {
@@ -193,7 +197,68 @@ import WebKit
     }
 }
 
-extension Page: WKNavigationDelegate, WKUIDelegate {
+extension Page: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+    /// Downloads what a link asks to, such as one with the download attribute.
+    package func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async
+        -> WKNavigationActionPolicy {
+        navigationAction.shouldPerformDownload ? .download : .allow
+    }
+
+    /// Downloads what a page can't show, or what its server sends as an attachment.
+    package func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async
+        -> WKNavigationResponsePolicy {
+        let disposition = (navigationResponse.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")
+        let isAttachment = disposition?.lowercased().hasPrefix("attachment") == true
+        return isAttachment || !navigationResponse.canShowMIMEType ? .download : .allow
+    }
+
+    package func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        follow(download)
+    }
+
+    package func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        follow(download)
+    }
+
+    private func follow(_ download: WKDownload) {
+        download.delegate = self
+        downloads.insert(download)
+    }
+
+    /// Saves a download in the Downloads folder under the name its server suggests, kept to that folder, with a number
+    /// added when the name is taken, as Finder does.
+    package func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
+                          suggestedFilename: String) async -> URL? {
+        Self.destination(for: suggestedFilename, in: Self.downloadsFolder)
+    }
+
+    /// Bounces the Dock's Downloads stack, as Safari does when a download finishes.
+    package func downloadDidFinish(_ download: WKDownload) {
+        downloads.remove(download)
+        guard let file = download.progress.fileURL else { return }
+        DistributedNotificationCenter.default().post(name: .init("com.apple.DownloadFileFinished"),
+                                                     object: file.resolvingSymlinksInPath().path(percentEncoded: false))
+    }
+
+    package func download(_ download: WKDownload, didFailWithError error: any Error, resumeData: Data?) {
+        downloads.remove(download)
+    }
+
+    /// Where a download named `suggested` goes in `folder`: its last path part alone, so it can't leave the folder, and
+    /// a free name.
+    static func destination(for suggested: String, in folder: URL) -> URL {
+        var name = (suggested as NSString).lastPathComponent
+        if name.isEmpty || name == "." || name == ".." || name == "/" { name = "Download" }
+        let stem = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
+        var url = folder.appending(path: name)
+        var number = 2
+        while FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
+            url = folder.appending(path: ext.isEmpty ? "\(stem) \(number)" : "\(stem) \(number).\(ext)")
+            number += 1
+        }
+        return url
+    }
+
     package func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         if let url = webView.url {
             if !Self.isSameSite(url, address) { icon = nil }

@@ -57,6 +57,29 @@ import Testing
         #expect(page.title.hasSuffix(" Safari/605.1.15"))
     }
 
+    @Test func aDownloadLandsInTheDownloadsFolderUnderAFreeName() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        Page.downloadsFolder = folder
+        defer { Page.downloadsFolder = .downloadsDirectory }
+        let site = try await Site(["/notes": Data("first".utf8)], attachments: ["/notes"])
+        let page = Page(site.address.appending(path: "notes"))
+        let first = folder.appending(path: "notes.txt"), second = folder.appending(path: "notes 2.txt")
+        try await settle(page) { FileManager.default.fileExists(atPath: first.path(percentEncoded: false)) }
+        page.load(site.address.appending(path: "notes"))
+        try await settle(page) { FileManager.default.fileExists(atPath: second.path(percentEncoded: false)) }
+        #expect(try String(contentsOf: first, encoding: .utf8) == "first")
+        #expect(page.problem == nil, "A download isn't a page that failed.")
+    }
+
+    @Test func aDownloadsNameStaysInItsFolder() {
+        let folder = URL(filePath: "/tmp/thrush-downloads-\(UUID().uuidString)/", directoryHint: .isDirectory)
+        #expect(Page.destination(for: "../../.ssh/config", in: folder).lastPathComponent == "config")
+        #expect(Page.destination(for: "..", in: folder).lastPathComponent == "Download")
+        #expect(Page.destination(for: "", in: folder).lastPathComponent == "Download")
+    }
+
     @Test func waitingTriesAgainSoonThenEveryTwoSeconds() {
         #expect((0..<6).map(Page.delay(afterTries:)) ==
                     [.milliseconds(250), .milliseconds(500), .seconds(1), .seconds(2), .seconds(2), .seconds(2)])
@@ -78,7 +101,8 @@ private final class Site {
     private let listener: NWListener
     let address: URL
 
-    init(_ files: [String: Data]) async throws {
+    /// Serves `files`, and those in `attachments` as attachments to download.
+    init(_ files: [String: Data], attachments: Set<String> = []) async throws {
         let listener = try NWListener(using: .tcp, on: .any)
         listener.newConnectionHandler = { connection in
             connection.start(queue: .main)
@@ -87,6 +111,9 @@ private final class Site {
                 let path = request.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
                 let body = files[path]
                 var response = Data("HTTP/1.1 \(body == nil ? "404 Not Found" : "200 OK")\r\n".utf8)
+                if attachments.contains(path) {
+                    response.append(Data("Content-Disposition: attachment; filename=\"notes.txt\"\r\n".utf8))
+                }
                 response.append(Data("Content-Length: \(body?.count ?? 0)\r\nConnection: close\r\n\r\n".utf8))
                 response.append(body ?? Data())
                 connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
