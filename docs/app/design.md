@@ -4,7 +4,7 @@
 
 ![A terminal tab in Dark and Light. One strip of glass holds the window buttons, four tabs and New Tab over a canvas that takes a soft wash of color from the desktop behind it.](window.png)
 
-Every image here is a capture of a native prototype on macOS 27.2, drawing the system's own materials, glass and window, with a mock grid in the library's metrics. The desktop behind each window is a stand-in wallpaper. The same prototype plays every motion below, and its numbers were settled by stepping recordings of it frame by frame. [The strip's states](#the-strip), [a moving split](#moving), [a command's bar](#commands), [the close sheet](#closing-a-running-program), [the quick terminal](#the-quick-terminal), [the command palette](#the-command-palette), [the list of themes](#themes) and [the paste sheet](#pasting) are the exceptions. The prototype draws their boards offscreen, where the system gives it no material and no glass, so both are imitated there with a blur of what's beneath, a rim and a shadow, and their timings haven't been stepped in a recording.
+Every image here is a capture of a native prototype on macOS 27.2, drawing the system's own materials, glass and window, with a mock grid in the library's metrics. The desktop behind each window is a stand-in wallpaper. The same prototype plays every motion below, and its numbers were settled by stepping recordings of it frame by frame. [The strip's states](#the-strip), [the location field](#the-location-field), [a moving split](#moving), [a command's bar](#commands), [the close sheet](#closing-a-running-program), [the quick terminal](#the-quick-terminal), [the command palette](#the-command-palette), [the list of themes](#themes) and [the paste sheet](#pasting) are the exceptions. The prototype draws their boards offscreen, where the system gives it no material and no glass, so both are imitated there with a blur of what's beneath, a rim and a shadow, and their timings haven't been stepped in a recording.
 
 Four rules shape the rest.
 
@@ -146,13 +146,13 @@ A local address that doesn't answer yet is common, since the page often opens be
 
 ## The location field
 
-![The location field at the strip's trailing end in Dark and Light, with "loc" typed and completed to localhost:5173, and a glass list under it with two local addresses and a folder.](field.png)
+![The location field at the strip's trailing end. In Dark "loc" is typed and completed to localhost:5173, over a glass list of a favorite page behind a quiet fill, another local address and a folder. In Light nothing is typed, and the list shows two favorites with filled stars and five recent pages and folders, with an outlined star on the row under the pointer.](field.png)
 
 ⌘T opens a terminal at once, since that's what a new tab is nine times in ten, so nothing stands between the key and the prompt. The field is how a tab becomes anything else. ⌘L, or a click on a page's address, opens the field at the strip's trailing end, where a toolbar's search field opens on the Mac. It's a glass capsule 300 pt wide with the system's focus ring and `magnifyingglass` at its leading edge, and it takes an address, a folder or a command. Empty, it says so with the placeholder "Address, folder or command".
 
 - For a page the field holds the page's full address, selected. Return loads there.
 - For a terminal the field starts empty and the terminal's cursor goes hollow. Return opens a tab beside it: a page for an address, a terminal in that folder for a folder, and a terminal running it for a command. ⌥Return opens the same in a split.
-- A glass list hangs under the field and filters as you type: your favorites, then addresses this window's terminals printed, then recent pages and folders, the latest first. Folders complete as paths do in Go to Folder. With nothing typed it lists your favorites and the five pages and folders opened last. Up and Down move through it and the field completes inline.
+- A glass list hangs under the field and filters as you type: your favorites, then addresses this window's terminals printed, then recent pages and folders, the latest first. Folders complete as paths do in Go to Folder. With nothing typed it lists your favorites and the five pages and folders opened last. Up and Down move through it and the field completes inline. A row is 30 pt tall with its icon, its address or path at medium weight and a page's title in the secondary label color, and the selected row has [the palette's fill](#the-command-palette) in a 10 pt rounded rectangle.
 - A favorite is a page or a folder you keep. Each row has a star at its trailing end, filled for a favorite and shown for the rest on the selected row or under the pointer. A click on the star keeps the row as a favorite or lets it go. A tab's menu does the same for its page or folder, with Add to Favorites or Remove from Favorites.
 - Recents are the last 50 pages and folders opened in any window, kept across launches. Clear Recents, in the File menu and the palette, forgets them and keeps your favorites.
 - Esc closes the field and gives the keyboard back.
@@ -330,15 +330,17 @@ The quick terminal is one terminal that's a keystroke away from any app. It's a 
 | --- | --- |
 | The panel | 600 pt wide, or the window's width less 48 pt, centered, its top 96 pt below the window's. 14 pt corners and a soft shadow. |
 | The field | 48 pt tall, with `magnifyingglass` and 17 pt text. The placeholder reads "Actions, tabs and folders". |
-| A row | 32 pt tall, with a 16 pt icon, a 13 pt title and a trailing detail in the secondary label color: an action's shortcut, a tab's window when there are several, a folder's path |
+| A row | 32 pt tall, with a 16 pt icon, a 13 pt title and a trailing detail in the secondary label color: an action's shortcut, a tab's window when there are several, a folder's path. A tab's icon is the one its tab shows, in its tint with its mark. |
 | The list | Up to 9 rows under a hairline, then it scrolls. Tabs, Actions and Folders each sit under a small header. |
-| The selected row | The system's selection, as a menu's is. It starts on the first row. |
+| The selected row | A fill of the label color at 14% in Dark and 10% in Light, in a 7 pt rounded rectangle inset 6 pt from the panel's edges. The row's text and icon keep their colors, so a tab's tint and mark still read on it. It starts on the first row. |
 
-![The palette over a tab of three splits. In Dark nothing is typed, so it lists the other tabs and then actions with their shortcuts, with the first row selected. In Light "sp" is typed, and it lists three actions and two folders with their paths. The first tab shows the Finished mark.](palette.png)
+![The palette over a tab of three splits. In Dark nothing is typed, so it lists the other tabs, each with its tab's icon, and then actions with their shortcuts, with a quiet fill behind the first row. In Light "sp" is typed, and it lists three actions and two folders with their paths, with the matched letters in bold. The first tab shows the Finished mark in the strip and in its row.](palette.png)
 
-With nothing typed it lists the other open tabs, most recently used first, then the actions used last, so ⇧⌘P and Return go back to the tab you were last in, the way ⌘Tab goes back to an app. Typing matches letters in order, and a match at the start of a word ranks above one inside it. ↑ and ↓ move the selection, Return acts and Esc, ⇧⌘P or a click outside closes. A click on a row acts on it, and the pointer alone never moves the selection. Return on a tab selects it, in any window. On a folder it opens a tab there, and with ⌥ a split. On an action it runs it on the focused split.
+With nothing typed it lists the other open tabs, most recently used first, then the actions used last, so ⇧⌘P and Return go back to the tab you were last in, the way ⌘Tab goes back to an app. Typing matches letters in order, and a match at the start of a word ranks above one inside it. The letters a row matched draw bold. When nothing matches, the list is one centered row that reads "No matches" in the secondary label color, and Return does nothing. ↑ and ↓ move the selection, Return acts and Esc, ⇧⌘P or a click outside closes. A click on a row acts on it, and the pointer alone never moves the selection. Return on a tab selects it, in any window. On a folder it opens a tab there, and with ⌥ a split. On an action it runs it on the focused split.
 
-The panel grows from 96% as it fades in over 0.12 s and fades out in 0.1 s, and only fades with Reduce Motion. The list changes at once as you type, with no motion. With Reduce Transparency or Increase Contrast the panel is the theme's opaque backing with its outline, as the strip is.
+The panel grows from 96% as it fades in over 0.12 s and fades out in 0.1 s, and only fades with Reduce Motion. The list changes at once as you type, with no motion. With Reduce Transparency or Increase Contrast the panel is the theme's opaque backing with its outline, as the strip is. With Increase Contrast the selected row's fill is deeper and has a 1 pt outline, so the selection never rests on a faint fill alone.
+
+**Every list selects the same way.** The list of themes and the location field's list use this fill too. The system's accent would be the loudest thing in the window and would say only "selected", and it would turn a tab's tint, a mark and a theme's hues white on the one row you're about to choose.
 
 ## Themes
 
@@ -352,7 +354,7 @@ Thrush's own light and dark themes follow the system, and they're what a new ins
 | A theme with one appearance | Gives its windows that appearance while it's in use, whatever the system's is, so the strip's glass, a sheet and a page all match the canvas |
 | The list | Thrush first, then the themes with both appearances, then the rest, each group by name. The selection starts on the theme in use, so opening the list changes nothing. |
 
-![The palette as the list of themes over a tab of three splits, in Dark and Light. Each row has a swatch cut corner to corner, the theme's name and six dots of its hues, and Dracula's swatch is one dark square. Gruvbox is selected, and the terminals behind are already drawn in it.](themes.png)
+![The palette as the list of themes over a tab of three splits, in Dark and Light. Each row has a swatch cut corner to corner, the theme's name and six dots of its hues, and Dracula's swatch is one dark square. Gruvbox is selected behind a quiet fill that leaves its hues their colors, and the terminals behind are already drawn in it.](themes.png)
 
 **The preview is your own terminals.** As ↑ and ↓ move the selection, or typing narrows the list to its first match, every terminal in every window redraws in the selected theme in the same frame, and each tab takes its tint from that theme's hues. No thumbnail shows a theme as well as the build you were just reading. Return keeps the theme. Esc, ⇧⌘P or a click outside puts back the one you had.
 
