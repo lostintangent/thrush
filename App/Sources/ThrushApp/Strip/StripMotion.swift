@@ -101,10 +101,13 @@ import SwiftUI
     @ObservationIgnored private var pointer: CGPoint?
     /// Set when a tab arrives until the pointer moves, so a second click on New Tab can't close the new tab.
     @ObservationIgnored private var quiet = false
-    /// Set by a click on a close button, which keeps every tab and the capsule their size until the pointer leaves the
-    /// strip, so the next tab's close button slides under it.
+    /// Set by a click on a close button until the pointer leaves the tabs, so the next tab's close button slides under
+    /// it. Tabs the row narrowed keep their width and the capsule its end, and tabs at their full width close up at
+    /// once, unless the pointer is past where they end, where New Tab would slide under it.
     @ObservationIgnored private var holds = false
     @ObservationIgnored private var heldWidth: Double?
+    /// Where the capsule ends around the tabs, without a hold.
+    @ObservationIgnored private var tabsEnd = 0.0
     @ObservationIgnored private var release: Task<Void, Never>?
     @ObservationIgnored private var leaving: Task<Void, Never>?
     /// The pressed tab, where the press was, how far into the tab, and the tab the window showed before it.
@@ -383,7 +386,8 @@ import SwiftUI
         if let gap, gap.index >= index { self.gap?.place = next(isPinned: gap.isPinned) }
         if hasOneTab != (count < 2) { hasOneTab = count < 2 }
         let total = max(0, x - Self.tabSpacing)
-        go(self, \.content, holds ? max(content.target, total) : total)
+        tabsEnd = Self.capsuleX + Self.capsule(around: min(total, room))
+        go(self, \.content, holdsEnd ? max(content.target, total) : total)
 
         // The selected tab stays in view when the tabs scroll.
         let visible = min(content.target, room)
@@ -405,12 +409,27 @@ import SwiftUI
         return pointer.y >= 0 && pointer.y <= Self.height
     }
 
-    /// Keeps every tab and the capsule their size until the pointer leaves the strip, for a click on a close button.
-    /// A close by any other means, such as ⌘W, lets the rest close up at once.
+    /// Whether the pointer is over the capsule, at any height in the strip.
+    private var isPointerOverTabs: Bool {
+        guard isPointerOnStrip, let pointer else { return false }
+        return capsuleFrame.minX <= pointer.x && pointer.x < capsuleFrame.maxX
+    }
+
+    /// Whether the capsule keeps its end while it holds for a close: while the tabs keep a narrowed width, or while
+    /// the pointer is past where the tabs end.
+    private var holdsEnd: Bool {
+        guard holds else { return false }
+        return heldWidth != nil || pointer.map { $0.x >= tabsEnd } == true
+    }
+
+    /// Holds the tabs for the next click, after a click on a close button, until the pointer leaves them. A close by
+    /// any other means, such as ⌘W, lets the rest close up at once.
     func holdForClose() {
         guard !holds else { return }
         holds = true
-        heldWidth = slots.first { !$0.isPinned && !$0.isClosing }?.width.target
+        if let width = slots.first(where: { !$0.isPinned && !$0.isClosing })?.width.target, width < Self.tabWidth {
+            heldWidth = width
+        }
     }
 
     /// Follows the pointer over the strip, or nil once it leaves.
@@ -430,9 +449,11 @@ import SwiftUI
                 self.leaving = nil
             }
         }
-        if isPointerOnStrip {
+        if isPointerOverTabs {
             release?.cancel()
             release = nil
+            // The pointer came back over the tabs from past their end, so the capsule closes up around them.
+            if holds, capsuleFrame.maxX > tabsEnd, !holdsEnd { relayout(Motion.slide) }
         } else if holds, release == nil {
             release = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(0.1))

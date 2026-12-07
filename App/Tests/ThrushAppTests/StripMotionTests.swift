@@ -84,6 +84,35 @@ import Thrush
         #expect(try width(tabs[5]) == grown)
     }
 
+    /// Tabs at their full width close up at once after a click on a close button, since the next slides under the
+    /// pointer anyway, but the capsule keeps its end while the pointer is past them, so New Tab can't slide under it.
+    @Test func tabsAtTheirFullWidthCloseUpUnlessThePointerIsPastThem() throws {
+        let (window, tabs) = Self.window(tabs: 3)
+        let strip = StripMotion(window: window)
+        strip.sync(width: 1200)
+        let first = strip.closeFrame(of: strip.slots[0])
+        strip.pointerMoved(to: CGPoint(x: first.midX, y: first.midY))
+        let end = strip.capsuleFrame.maxX
+        strip.holdForClose()
+        _ = window.remove(tabs[0])
+        strip.sync(width: 1200)
+        #expect(strip.capsuleFrame.maxX < end)
+        #expect(strip.hover == tabs[1].id)
+
+        let last = strip.closeFrame(of: try #require(strip.slots.first { $0.id == tabs[2].id }))
+        let pointer = CGPoint(x: last.midX, y: last.midY)
+        strip.pointerMoved(to: pointer)
+        let held = strip.capsuleFrame.maxX
+        _ = window.remove(tabs[2])
+        strip.sync(width: 1200)
+        #expect(strip.capsuleFrame.maxX == held)
+        #expect(!strip.newTabFrame.contains(pointer))
+
+        let back = strip.frame(of: try #require(strip.slots.first { $0.id == tabs[1].id }))
+        strip.pointerMoved(to: CGPoint(x: back.midX, y: back.midY))
+        #expect(strip.capsuleFrame.maxX < held)
+    }
+
     /// ⌘1 through ⌘8 show those tabs and ⌘9 the last, so a tab shows the one that reaches it, while it's wide enough.
     @Test func eachTabShowsTheShortcutThatSelectsIt() {
         let (window, tabs) = Self.window(tabs: 11)

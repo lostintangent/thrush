@@ -69,7 +69,7 @@ extension SplitView {
             items.append(item)
             let close = StripControl.Item("Close Split", Symbol.close) { [controller] in controller.close(split) }
             (close.keyEquivalent, close.keyEquivalentModifierMask) = ("w", .command)
-            items.append(close)
+            items += [.separator(), close]
         }
         return items
     }
