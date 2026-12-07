@@ -160,6 +160,28 @@ func aBlankFrameAtOtherMetricsStartsTheRowsOver() async throws {
 
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func aFontFamilyDrawsInItsOwnFacesAndOneItCantUseDrawsTheSystemFont() async throws {
+    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    _ = terminal.write((escape + "?25lAb0l" + escape + "1mAb").utf8)
+    let snapshot = terminal.snapshot()
+    // A size no other test draws at, so no other renderer has filled these atlases.
+    let system = GridMetrics(scale: 2, pointSize: 19), menlo = GridMetrics(scale: 2, fontFamily: "Menlo", pointSize: 19)
+    #expect(CTFontCopyPostScriptName(menlo.font(bold: true, italic: false)) as String == "Menlo-Bold")
+    let host = try await OffscreenTerminal()
+    let systemDrawing = try host.draw(snapshot, theme: .dark, metrics: system)
+    // Each family keeps its own atlas, so drawing Menlo next rasterizes every glyph in it.
+    let menloDrawing = try host.draw(snapshot, theme: .dark, metrics: menlo)
+    #expect(systemDrawing.uploads == 6 && menloDrawing.uploads == 6)
+    #expect(menloDrawing.bytes != systemDrawing.bytes)
+    // One family isn't installed, and the other can't draw the digit and letter the grid is measured by.
+    for family in ["No Such Mono", "Geeza Pro"] {
+        let fallback = GridMetrics(scale: 2, fontFamily: family, pointSize: 19)
+        #expect(try host.draw(snapshot, theme: .dark, metrics: fallback).bytes == systemDrawing.bytes)
+    }
+}
+
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
 func rowsDrawPartWayUpAndClipAtThePadding() async throws {
     let host = try await OffscreenTerminal()
     // Five rows of different backgrounds, for a canvas where three whole rows fit.

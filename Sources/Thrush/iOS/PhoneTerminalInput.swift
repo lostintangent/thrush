@@ -10,6 +10,7 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
     private var cursorRect = CGRect.zero
     private var viewportWidth: CGFloat = 0
     private var theme: TerminalTheme?
+    private var fontFamily: String?
     private var ink: Terminal.RGB?
     private var paper: Terminal.RGB?
     private var isResigning = false
@@ -80,7 +81,8 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
     }
 
     /// Composition draws in the terminal's ink on its paper. The key row stays on the theme.
-    func synchronize(cursorRect: CGRect, pointSize: CGFloat, theme: TerminalTheme, ink: Terminal.RGB, paper: Terminal.RGB) {
+    func synchronize(cursorRect: CGRect, fontFamily: String?, pointSize: CGFloat, theme: TerminalTheme,
+                     ink: Terminal.RGB, paper: Terminal.RGB) {
         if keyRow.isUserInteractionEnabled != acceptsInput {
             keyRow.isUserInteractionEnabled = acceptsInput
             keyRow.accessibilityElementsHidden = !acceptsInput
@@ -89,14 +91,17 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
         let width = metalView?.bounds.width ?? 0
         let themeChanged = self.theme != theme
         let inkChanged = self.ink != ink || self.paper != paper
-        let fontChanged = font?.pointSize != pointSize
+        let fontChanged = font?.pointSize != pointSize || self.fontFamily != fontFamily
         guard themeChanged || inkChanged || fontChanged || self.cursorRect != cursorRect || viewportWidth != width else { return }
         self.cursorRect = cursorRect
         viewportWidth = width
         self.theme = theme
         self.ink = ink
         self.paper = paper
-        if fontChanged { font = .monospacedSystemFont(ofSize: pointSize, weight: .regular) }
+        if fontChanged {
+            self.fontFamily = fontFamily
+            font = GridMetrics.font(family: fontFamily, size: pointSize) as UIFont
+        }
         if inkChanged {
             textColor = UIColor(terminal: ink)
             markedTextStyle = [

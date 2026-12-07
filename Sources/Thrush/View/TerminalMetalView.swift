@@ -40,6 +40,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     }
     /// A nil override follows the native appearance.
     var theme: TerminalTheme? { didSet { resolveTheme() } }
+    /// The terminal font's family. A nil value, or a family that isn't installed, uses the system's monospaced font.
+    package var fontFamily: String? {
+        didSet { if oldValue != fontFamily { updateGeometry() } }
+    }
     /// The terminal font size in points, from 6 through 96. A nil value uses 13, which follows Dynamic Type on iPhone.
     package var fontSize: CGFloat? {
         didSet {
@@ -291,8 +295,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         let nextSize = fontSize ?? GridMetrics.defaultPointSize(for: traitCollection.preferredContentSizeCategory)
         #endif
         var needsGeometry = false
-        if metrics?.scale != scale || metrics?.pointSize != nextSize {
-            metrics = GridMetrics(scale: scale, pointSize: nextSize)
+        if metrics?.scale != scale || metrics?.pointSize != nextSize || metrics?.fontFamily != fontFamily {
+            metrics = GridMetrics(scale: scale, fontFamily: fontFamily, pointSize: nextSize)
             renderer?.discardResources()
             needsGeometry = true
         }

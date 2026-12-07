@@ -13,6 +13,7 @@ import ThrushCore
     private let session: TerminalSession
     private let isActive: Bool
     private let theme: TerminalTheme?
+    private let fontFamily: String?
     private let fontSize: CGFloat?
     private let blinksCursor: Bool
     #if os(iOS)
@@ -27,16 +28,19 @@ import ThrushCore
     ///   - isActive: Pass `false` while hiding a tab that remains in the view hierarchy. The view keeps its session
     ///     attached and draws nothing until it shows.
     ///   - theme: A theme override. The default follows the system appearance.
+    ///   - fontFamily: The family of an installed monospaced font, such as `"Menlo"`. The default is the system's
+    ///     monospaced font, which a family that isn't installed falls back to as well.
     ///   - fontSize: A size in points, from 6 through 96. The default is 13, and on iPhone it follows Dynamic Type
     ///     up to the largest standard size.
     ///   - blinksCursor: Pass `false` to keep the cursor solid while the terminal takes typing. Either way, a block
     ///     cursor draws hollow while it doesn't, and the cursor holds steady when the program asks for a steady one
     ///     or the system's Prefer Non-Blinking Cursor setting is on.
     public init(_ session: TerminalSession, isActive: Bool = true, theme: TerminalTheme? = nil,
-                fontSize: CGFloat? = nil, blinksCursor: Bool = true) {
+                fontFamily: String? = nil, fontSize: CGFloat? = nil, blinksCursor: Bool = true) {
         self.session = session
         self.isActive = isActive
         self.theme = theme
+        self.fontFamily = fontFamily
         self.fontSize = fontSize
         self.blinksCursor = blinksCursor
     }
@@ -45,8 +49,9 @@ import ThrushCore
     /// Creates a terminal view that shows or hides the key row of Esc, Ctrl, Tab and arrow keys
     /// above the iPhone software keyboard. The row is shown by default.
     public init(_ session: TerminalSession, isActive: Bool = true, theme: TerminalTheme? = nil,
-                fontSize: CGFloat? = nil, blinksCursor: Bool = true, showsKeyRow: Bool) {
-        self.init(session, isActive: isActive, theme: theme, fontSize: fontSize, blinksCursor: blinksCursor)
+                fontFamily: String? = nil, fontSize: CGFloat? = nil, blinksCursor: Bool = true, showsKeyRow: Bool) {
+        self.init(session, isActive: isActive, theme: theme, fontFamily: fontFamily, fontSize: fontSize,
+                  blinksCursor: blinksCursor)
         self.showsKeyRow = showsKeyRow
     }
     #endif
@@ -199,6 +204,7 @@ import ThrushCore
             view = next
             guard let metalView else { return }
             if metalView.theme != next.theme { metalView.theme = next.theme }
+            if metalView.fontFamily != next.fontFamily { metalView.fontFamily = next.fontFamily }
             if metalView.fontSize != next.fontSize { metalView.fontSize = next.fontSize }
             metalView.blinksCursor = next.blinksCursor
             #if os(iOS)

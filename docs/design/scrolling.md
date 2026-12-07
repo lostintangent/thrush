@@ -55,7 +55,7 @@ What the person sees, grouped by who causes the scroll.
 | Rotation | The grid takes the new canvas above the keyboard, in one resize, with at most one more for the rows before it, when UIKit changes the keyboard's height just before the turn, and one after it, when UIKit hides the keyboard for the turn and shows it again. The turn shows the old grid turning, then the new grid in one change. At the latest the cursor stays in view, above the keyboard if it's up. Away from it, the person's line stays put. |
 | A window or app layout resize | The same as rotation, without the turn. |
 | The safe area changing | The canvas changes size, so it's a resize. |
-| The text size changing | Dynamic Type or `fontSize` changes the row height and the grid, so it's a resize. |
+| The text size changing | Dynamic Type, `fontFamily` or `fontSize` changes the row height and the grid, so it's a resize. |
 | The server answering a resize | The program's frame at the new size replaces the old one in place. Until it arrives, the view shows the old grid where the new one will put its rows. |
 
 ## 2. Nouns, verbs and the rule

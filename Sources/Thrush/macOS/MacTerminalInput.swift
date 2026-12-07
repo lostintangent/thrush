@@ -318,7 +318,8 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         field.backgroundColor = NSColor(terminal: metalView.color(.background))
         let text = NSMutableAttributedString(attributedString: marked)
         let full = NSRange(location: 0, length: text.length)
-        let font = NSFont.monospacedSystemFont(ofSize: metalView.fontSize ?? GridMetrics.defaultPointSize, weight: .regular)
+        let font = GridMetrics.font(family: metalView.fontFamily,
+                                    size: metalView.fontSize ?? GridMetrics.defaultPointSize) as NSFont
         text.addAttributes([.font: font, .foregroundColor: NSColor(terminal: metalView.color(.foreground))], range: full)
         text.enumerateAttribute(.underlineStyle, in: full) { value, range, _ in
             if value == nil { text.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range) }

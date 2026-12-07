@@ -70,7 +70,8 @@ extension TerminalMetalView {
         #if os(macOS)
         macInput.refresh()
         #else
-        phoneInput.synchronize(cursorRect: cursorRect, pointSize: metrics?.pointSize ?? GridMetrics.defaultPointSize, theme: resolvedTheme,
+        phoneInput.synchronize(cursorRect: cursorRect, fontFamily: metrics?.fontFamily,
+                               pointSize: metrics?.pointSize ?? GridMetrics.defaultPointSize, theme: resolvedTheme,
                                ink: color(.foreground), paper: color(.background))
         historyScrollView.synchronize()
         #endif

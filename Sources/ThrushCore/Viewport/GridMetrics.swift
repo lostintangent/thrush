@@ -3,6 +3,9 @@
 /// lays the grid out the same way.
 package struct GridMetrics: Equatable {
     package let scale: Double
+    /// The family of the font a native renderer measured, or `nil` for the system's monospaced font. Views whose
+    /// metrics are equal share an atlas, so each family keeps its own.
+    package let fontFamily: String?
     package let pointSize: Double
     package let advancePixels: Double
     package let baselinePixels: Int
@@ -20,13 +23,14 @@ package struct GridMetrics: Equatable {
     /// The underline's position below the baseline and its thickness are optional, because a browser can't
     /// measure them. So is the width of the font's own `│`, which box-drawing lines take, and without it they
     /// take the underline's thickness. Each row is `lineHeight` times the point size tall.
-    package init(scale: Double, pointSize size: Double, lineHeight: Double,
+    package init(scale: Double, fontFamily: String? = nil, pointSize size: Double, lineHeight: Double,
                  padding: (top: Double, right: Double, bottom: Double, left: Double), advance: Double, ascent: Double,
                  xHeight: Double, ascender: Double,
                  underline: (position: Double, thickness: Double)? = nil, boxStroke: Double? = nil) {
         precondition(scale.isFinite && scale > 0)
         precondition(size.isFinite && size > 0)
         self.scale = scale
+        self.fontFamily = fontFamily
         pointSize = size
         advancePixels = advance * scale
         rowHeightPixels = max(1, Int((size * lineHeight * scale).rounded()))
