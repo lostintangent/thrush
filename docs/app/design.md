@@ -72,6 +72,7 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 | A terminal's grid | Starts right under the row, in a window and in full screen |
 | The tabs' capsule | 36 pt tall, regular glass, 92 pt from the window's leading edge, 8 pt from New Tab |
 | The first tab | 96 pt from the window's leading edge, where the system puts a toolbar's first item |
+| In full screen | The window buttons leave the row, so the tabs' capsule starts 8 pt from the window's leading edge and the first tab 12 pt. It travels there with Glide as the window enters and leaves full screen, and the row never keeps room for buttons that aren't there. |
 | A tab | 28 pt tall, 4 pt inside the capsule, 2 pt apart, a 16 pt icon and a 13 pt title |
 | A tab's width | 160 pt, selected or not, and 34 pt when pinned |
 | A tab's shortcut | 12 pt in the tertiary label color at the tab's trailing end, 9 pt in |
