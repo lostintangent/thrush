@@ -315,6 +315,8 @@ def export_attachments(result, out, work):
     """Saves the runner's screenshots, and returns every attachment's file and time."""
     # XCTest retains completed frames and motion intervals when a later gesture fails.
     exported = work / "attachments"
+    # A file whose tests run one at a time exports each one's results here in turn.
+    shutil.rmtree(exported, ignore_errors=True)
     run_logged(["xcrun", "xcresulttool", "export", "attachments", "--path", result,
                 "--output-path", exported], out / "attachments.log", 90)
     attachments = {}

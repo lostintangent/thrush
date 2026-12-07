@@ -17,10 +17,7 @@ struct TrailingEnd: View {
         let check = Check(window: window, isKey: windowState == .key, showsAddress: !window.isLocating && split.page == nil)
         ZStack(alignment: .trailing) {
             if case .page(let page) = split.content, !window.isLocating {
-                // A page's controls stay out of sight until the pointer comes to the strip, or while it loads.
-                PageControls(page: page, room: room) { window.isLocating = true }
-                    .opacity(motion.isPointerNear || page.isLoading ? 1 : 0)
-                    .animation(.easeInOut(duration: 0.15), value: motion.isPointerNear || page.isLoading)
+                PageControls(page: page, room: room, isPointerNear: motion.isPointerNear) { window.isLocating = true }
                     .transition(.opacity)
                     .id(split.id)
             } else if let offered, !window.isLocating {
@@ -118,12 +115,15 @@ private struct LocalAddressButton: View {
 }
 
 /// Back, forward, the page's icon and address and reload, in one glass capsule, with the page's loading along its
-/// bottom.
+/// bottom. It stays out of sight until the pointer comes to the strip, while the page loads, or while VoiceOver reads
+/// one of its controls. A click on it leaves the keys with the focused split.
 private struct PageControls: View {
     let page: Page
     /// How wide the strip's row leaves the capsule.
     let room: CGFloat
+    let isPointerNear: Bool
     let showsField: () -> Void
+    @AccessibilityFocusState private var reading: String?
 
     /// The widest the capsule gets, and the narrowest it gets with the address.
     static let width: CGFloat = 268
@@ -131,6 +131,7 @@ private struct PageControls: View {
 
     var body: some View {
         let isCompact = room < Self.narrowest
+        let isShown = isPointerNear || page.isLoading || reading != nil
         HStack(spacing: 0) {
             control("Back", "chevron.left", enabled: page.canGoBack, action: page.goBack)
             control("Forward", "chevron.right", enabled: page.canGoForward, action: page.goForward)
@@ -147,6 +148,9 @@ private struct PageControls: View {
                 }
                 .buttonStyle(.plain)
                 .help(page.address.absoluteString)
+                .accessibilityLabel("Address")
+                .accessibilityValue(page.site)
+                .accessibilityFocused($reading, equals: "Address")
             }
             if page.isLoading {
                 control("Stop", "xmark", enabled: true, action: page.stop)
@@ -160,6 +164,10 @@ private struct PageControls: View {
         .clipShape(Capsule())
         .surface(Capsule())
         .focusable(false)
+        .opacity(isShown ? 1 : 0)
+        // Out of sight, the controls stay where VoiceOver and Full Keyboard Access find them.
+        .accessibilityHidden(false)
+        .animation(.easeInOut(duration: 0.15), value: isShown)
     }
 
     /// The page's load along the capsule's bottom edge, in a view of its own so only it redraws as the load goes.
@@ -189,6 +197,8 @@ private struct PageControls: View {
         .foregroundStyle(enabled ? AnyShapeStyle(.primary.opacity(0.85)) : AnyShapeStyle(.tertiary))
         .disabled(!enabled)
         .help(name)
+        .accessibilityLabel(name)
+        .accessibilityFocused($reading, equals: name)
     }
 }
 

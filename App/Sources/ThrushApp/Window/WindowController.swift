@@ -30,6 +30,8 @@ import SwiftUI
     /// Keys typed while the keyboard is on its way to a split, which reach it once it takes the keyboard.
     private var heldKeys: [NSEvent] = []
     private var firstResponder: NSKeyValueObservation?
+    /// Ends a run of keyboard steps of a divider once its key stops repeating.
+    private var stepping: Task<Void, Never>?
 
     private struct Weak { weak var view: NSView? }
 
@@ -45,6 +47,26 @@ import SwiftUI
     /// starts from where its splits are then.
     func release(motionOf tab: Tab) {
         if !model.tabs.contains(where: { $0 === tab }) { motions[tab.id] = nil }
+    }
+
+    /// Moves a tab's divider by one column or row of `split` toward `direction`, as ⌃⌘ and an arrow and VoiceOver do,
+    /// and no further than a drag could. The splits follow at once as they follow a drag, until the key stops repeating.
+    func step(_ divider: SplitTree.Divider, of tab: Tab, resizing split: UUID, toward direction: SplitTree.Direction) {
+        guard let size = motion(of: tab).size, let resized = tab.splits[split] else { return }
+        let bounds = CGRect(origin: .zero, size: size)
+        let cell = TerminalSettings.cell(zoom: resized.zoom, scale: window?.backingScaleFactor ?? 2)
+        guard let distance = SplitsView.step(divider, toward: direction, resizing: split, cell: cell, in: tab.tree,
+                                             bounds: bounds) else { return }
+        tab.isResizing = true
+        tab.resize([divider], from: tab.tree, by: CGSize(width: distance, height: distance), in: bounds,
+                   spacing: SplitsView.spacing, minimum: SplitsView.minimum, covered: StripMotion.height, snap: 0)
+        stepping?.cancel()
+        stepping = Task { [weak tab] in
+            try? await Task.sleep(for: .seconds(0.5))
+            guard !Task.isCancelled, let tab else { return }
+            tab.isResizing = false
+            Workspace.shared.save()
+        }
     }
 
     /// The name the window's frame is saved under.

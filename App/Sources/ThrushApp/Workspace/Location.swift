@@ -219,8 +219,9 @@ struct LocationList: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .layoutPriority(1)
+                    // The secondary label color reads under 3:1 on the glass, so the detail takes more of the label's.
                     Text(row.isFolder ? "New terminal here" : row.title ?? "")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color(nsColor: .labelColor).opacity(0.72))
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     Button { toggle(row) } label: {

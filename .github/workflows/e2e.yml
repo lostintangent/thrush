@@ -44,7 +44,7 @@ jobs:
             {"iphone interactions": 35, "iphone links": 30, "live simulator": 35,
             "mac window-lifecycle": 15, "mac links": 10, "live mac": 10, "app workspace": 10,
             "app settings": 12, "app page": 10, "app pageunderstrip": 10, "app location": 10, "app browse": 12, "app palette": 15, "app closing": 10,
-            "app themes": 10, "app update": 10, "app securekeyboardentry": 10}
+            "app themes": 10, "app update": 10, "app securekeyboardentry": 10, "app accessibility": 20}
         run: |
           if [[ "$TEST" == release ]]; then TEST=$RELEASE; fi
           tests=$(jq -cR --argjson minutes "$MINUTES" 'select(. != "") |

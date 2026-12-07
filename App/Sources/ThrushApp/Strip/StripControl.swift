@@ -277,7 +277,11 @@ struct StripControl: NSViewRepresentable {
 
         func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint,
                   userData: UnsafeMutableRawPointer?) -> String {
-            guard let tab = motion.slot(at: point)?.tab else { return "" }
+            motion.slot(at: point).map { tip(for: $0.tab) } ?? ""
+        }
+
+        /// A tab's title, and under it the folder or address its focused split shows.
+        private func tip(for tab: Tab) -> String {
             switch tab.focused.content {
             case .terminal:
                 guard let folder = tab.focused.folder?.path(percentEncoded: false) else { return tab.shownTitle }
@@ -286,6 +290,150 @@ struct StripControl: NSViewRepresentable {
                 return tab.shownTitle + "\n" + (path.hasSuffix("/") && path.count > 2 ? String(path.dropLast()) : path)
             case .page(let page):
                 return tab.shownTitle + "\n" + page.address.absoluteString
+            }
+        }
+
+        // MARK: Accessibility
+
+        /// Each tab's element, kept by tab, so VoiceOver stays on a tab as the strip changes around it.
+        private var elements: [UUID: TabElement] = [:]
+
+        override func isAccessibilityElement() -> Bool { true }
+        override func accessibilityRole() -> NSAccessibility.Role? { .tabGroup }
+        override func accessibilityLabel() -> String? { "Tabs" }
+        override func accessibilityFrame() -> NSRect { screenFrame(motion.capsuleFrame) }
+        override func accessibilityChildren() -> [Any]? { tabElements() }
+        override func accessibilityTabs() -> [Any]? { tabElements() }
+
+        override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+            // AppKit hit-tests on the main thread and keeps the element there.
+            nonisolated(unsafe) var element: Any?
+            MainActor.assumeIsolated { element = self.element(at: point) }
+            return element
+        }
+
+        /// The close button or tab at a point on the screen, the strip between tabs, or nil outside the capsule.
+        private func element(at point: NSPoint) -> Any? {
+            guard let window else { return nil }
+            let local = convert(window.convertPoint(fromScreen: point), from: nil)
+            guard motion.capsuleFrame.contains(local) else { return nil }
+            guard let slot = motion.slot(at: local), let element = tabElements().first(where: { $0.id == slot.id }) else {
+                return self
+            }
+            return motion.canClose(slot) && motion.closeFrame(of: slot).contains(local) ? element.closeButton : element
+        }
+
+        private func tabElements() -> [TabElement] {
+            let slots = motion.slots.filter { !$0.isClosing }
+            elements = Dictionary(uniqueKeysWithValues: slots.map { ($0.id, elements[$0.id] ?? TabElement(self, $0.id)) })
+            return slots.compactMap { elements[$0.id] }
+        }
+
+        private func screenFrame(_ rect: CGRect) -> NSRect {
+            window?.convertToScreen(convert(rect, to: nil)) ?? .zero
+        }
+
+        /// A tab's title, then what its icon shows and whether a split fills it, as VoiceOver reads them.
+        private static func label(of tab: Tab) -> String {
+            var words = [tab.shownTitle]
+            if case .terminal(let client) = tab.focused.content, let progress = client.progress {
+                switch progress.state {
+                case .normal: words.append("\(progress.percent)%")
+                case .error: words += ["\(progress.percent)%", "Failed"]
+                case .paused: words += ["\(progress.percent)%", "Paused"]
+                case .indeterminate: words.append("In progress")
+                }
+            } else if let mark = tab.mark {
+                words.append(mark.name)
+            } else if tab.hasUnseenOutput {
+                words.append("Activity")
+            }
+            if tab.isMaximized { words.append("Maximized") }
+            return words.joined(separator: ", ")
+        }
+
+        /// Reads a tab on the main actor, where AppKit asks its elements, or gives nil once it's closing or gone.
+        nonisolated fileprivate func read<T: Sendable>(_ id: UUID, _ body: @MainActor (Control, StripMotion.Slot) -> T?) -> T? {
+            MainActor.assumeIsolated {
+                motion.slots.first { $0.id == id && !$0.isClosing }.flatMap { body(self, $0) }
+            }
+        }
+
+        /// A tab as VoiceOver and Full Keyboard Access find it: a tab button named by its title, selected or not, that a
+        /// press selects, with the menu a right-click shows and, unless it's pinned or the window's last, a button that
+        /// closes it.
+        final class TabElement: NSAccessibilityElement {
+            private unowned let control: Control
+            fileprivate let id: UUID
+            fileprivate let closeButton: CloseButton
+
+            init(_ control: Control, _ id: UUID) {
+                self.control = control
+                self.id = id
+                closeButton = CloseButton(control, id)
+                super.init()
+                closeButton.setAccessibilityParent(self)
+            }
+
+            override func isAccessibilityElement() -> Bool { true }
+            override func isAccessibilityEnabled() -> Bool { true }
+            override func accessibilityRole() -> NSAccessibility.Role? { .radioButton }
+            override func accessibilitySubrole() -> NSAccessibility.Subrole? { .tabButtonSubrole }
+            override func accessibilityLabel() -> String? { control.read(id) { Control.label(of: $1.tab) } }
+            override func accessibilityHelp() -> String? {
+                control.read(id) { $0.tip(for: $1.tab).split(separator: "\n").dropFirst().joined() }
+            }
+            override func accessibilityValue() -> Any? { NSNumber(value: isAccessibilitySelected()) }
+            override func isAccessibilitySelected() -> Bool { control.read(id) { $0.model.selection == $1.id } ?? false }
+            override func accessibilityParent() -> Any? { control }
+            override func accessibilityFrame() -> NSRect {
+                control.read(id) { $0.screenFrame($0.motion.frame(of: $1)) } ?? .zero
+            }
+            override func accessibilityChildren() -> [Any]? {
+                control.read(id) { $0.motion.canClose($1) } == true ? [closeButton] : []
+            }
+
+            override func accessibilityPerformPress() -> Bool {
+                control.read(id) { control, slot in
+                    control.model.selection = slot.id
+                    return true
+                } ?? false
+            }
+
+            override func accessibilityPerformShowMenu() -> Bool {
+                control.read(id) { control, slot in
+                    let frame = control.motion.frame(of: slot)
+                    control.menu(for: slot.tab).popUp(positioning: nil, at: CGPoint(x: frame.minX, y: frame.maxY), in: control)
+                    return true
+                } ?? false
+            }
+        }
+
+        final class CloseButton: NSAccessibilityElement {
+            private unowned let control: Control
+            private let id: UUID
+
+            init(_ control: Control, _ id: UUID) {
+                self.control = control
+                self.id = id
+                super.init()
+            }
+
+            override func isAccessibilityElement() -> Bool { true }
+            override func isAccessibilityEnabled() -> Bool { true }
+            override func accessibilityRole() -> NSAccessibility.Role? { .button }
+            override func accessibilitySubrole() -> NSAccessibility.Subrole? { .closeButton }
+            override func accessibilityLabel() -> String? { "Close Tab" }
+            override func accessibilityFrame() -> NSRect {
+                control.read(id) { $0.screenFrame($0.motion.closeFrame(of: $1)) } ?? .zero
+            }
+
+            override func accessibilityPerformPress() -> Bool {
+                control.read(id) { control, slot in
+                    guard control.motion.canClose(slot) else { return false }
+                    control.close(slot.tab)
+                    return true
+                } ?? false
             }
         }
     }

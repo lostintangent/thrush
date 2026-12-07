@@ -58,6 +58,11 @@ import XCTest
         XCTAssertTrue(field.waitForNonExistence(timeout: 10), app.debugDescription)
     }
 
+    /// A window's tabs with a title, whatever marks follow it.
+    func tabs(_ title: String, in window: XCUIElement) -> XCUIElementQuery {
+        window.tabs.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", title, title + ", "))
+    }
+
     /// A menu item on screen, rather than its namesake in the menu bar.
     func shown(_ title: String, timeout: TimeInterval = 10) -> XCUIElement? {
         let items = app.menuItems.matching(NSPredicate(format: "title == %@", title))

@@ -174,6 +174,18 @@ struct WorkspaceCommands: Commands {
             Button("Focus Split Down", systemImage: Symbol.focusDown) { focus(.down) }
                 .keyboardShortcut(.downArrow, modifiers: [.command, .option])
                 .disabled(neighbor(.down) == nil)
+            Button("Move Divider Left", systemImage: Symbol.moveDividerLeft) { moveDivider(.left) }
+                .keyboardShortcut(.leftArrow, modifiers: [.command, .control])
+                .disabled(divider(.left) == nil)
+            Button("Move Divider Right", systemImage: Symbol.moveDividerRight) { moveDivider(.right) }
+                .keyboardShortcut(.rightArrow, modifiers: [.command, .control])
+                .disabled(divider(.right) == nil)
+            Button("Move Divider Up", systemImage: Symbol.moveDividerUp) { moveDivider(.up) }
+                .keyboardShortcut(.upArrow, modifiers: [.command, .control])
+                .disabled(divider(.up) == nil)
+            Button("Move Divider Down", systemImage: Symbol.moveDividerDown) { moveDivider(.down) }
+                .keyboardShortcut(.downArrow, modifiers: [.command, .control])
+                .disabled(divider(.down) == nil)
             let maximized = window?.selectedTab.isMaximized == true
             Button(maximized ? "Restore Split" : "Maximize Split",
                    systemImage: maximized ? Symbol.restore : Symbol.maximize) {
@@ -239,5 +251,18 @@ struct WorkspaceCommands: Commands {
 
     private func focus(_ direction: SplitTree.Direction) {
         if let tab = window?.selectedTab, let next = neighbor(direction) { tab.focus = next }
+    }
+
+    /// The divider of the focused split that ⌃⌘ and an arrow move, which a zoomed split covers.
+    private func divider(_ direction: SplitTree.Direction) -> SplitTree.Divider? {
+        guard let tab = window?.selectedTab, !tab.isMaximized else { return nil }
+        return tab.tree.divider(of: tab.focus, toward: direction)
+    }
+
+    /// Moves a divider of the focused split one of its columns or rows toward `direction`.
+    private func moveDivider(_ direction: SplitTree.Direction) {
+        guard let window, let divider = divider(direction) else { return }
+        let tab = window.selectedTab
+        workspace.controller(of: window)?.step(divider, of: tab, resizing: tab.focus, toward: direction)
     }
 }

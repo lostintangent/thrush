@@ -388,4 +388,64 @@ struct SplitTreeTests {
             """)
         #expect(try JSONDecoder().decode(SplitTree.self, from: json) == tree)
     }
+
+    @Test func anArrowMovesTheDividerOnTheSideItFacesOrElseTheFarOne() {
+        // a | (b / (c | d))
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        tree.insert(c, beside: b, on: .vertical)
+        tree.insert(d, beside: c, on: .horizontal)
+        let column = SplitTree.Divider(axis: .horizontal, next: b), row = SplitTree.Divider(axis: .vertical, next: c)
+        #expect(tree.divider(of: a, toward: .right) == column)
+        #expect(tree.divider(of: a, toward: .left) == column)
+        #expect(tree.divider(of: a, toward: .up) == nil)
+        #expect(tree.divider(of: c, toward: .left) == column)
+        #expect(tree.divider(of: c, toward: .right) == SplitTree.Divider(axis: .horizontal, next: d))
+        #expect(tree.divider(of: d, toward: .right) == SplitTree.Divider(axis: .horizontal, next: d))
+        #expect(tree.divider(of: d, toward: .up) == row)
+        #expect(tree.divider(of: b, toward: .up) == row)
+    }
+
+    @MainActor @Test func aDividerReadsTheFirstSplitOnEachSide() {
+        // a | (b / (c | d)), where the column's middle falls on the gap between b and c | d.
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        tree.insert(c, beside: b, on: .vertical)
+        tree.insert(d, beside: c, on: .horizontal)
+        let frames = tree.frames(in: bounds, spacing: SplitsView.spacing)
+        let column = SplitTree.Divider(axis: .horizontal, next: b), row = SplitTree.Divider(axis: .vertical, next: c)
+        #expect(frames.split(beside: column, toward: .left) == a)
+        #expect(frames.split(beside: column, toward: .right) == b)
+        #expect(frames.split(beside: row, toward: .up) == b)
+        #expect(frames.split(beside: row, toward: .down) == c)
+    }
+
+    @MainActor @Test func aKeyboardStepMovesADividerOneColumnOfTheSplitUntilItsLeastSize() {
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        let divider = SplitTree.Divider(axis: .horizontal, next: b), cell = CGSize(width: 8, height: 17)
+        func columns() -> Int? {
+            tree.frames(in: bounds, spacing: SplitsView.spacing).splits[a]
+                .map { SplitsView.cells(in: $0, on: .horizontal, cell: cell) }
+        }
+        func step(_ direction: SplitTree.Direction) -> CGFloat? {
+            guard let distance = SplitsView.step(divider, toward: direction, resizing: a, cell: cell, in: tree,
+                                                 bounds: bounds) else { return nil }
+            tree.move(divider, by: distance, in: bounds, spacing: SplitsView.spacing,
+                      minimum: SplitsView.minimum(on: .horizontal), covered: StripMotion.height)
+            return distance
+        }
+        // a is 400 points wide, so its 47 columns fill it to the edge of a 48th.
+        #expect(columns() == 47)
+        #expect(step(.right) == 8)
+        #expect(columns() == 48)
+        #expect(step(.left) == -1)
+        #expect(columns() == 47)
+        #expect(step(.left) == -8)
+        #expect(columns() == 46)
+        tree.move(divider, by: -1000, in: bounds, spacing: SplitsView.spacing,
+                  minimum: SplitsView.minimum(on: .horizontal), covered: StripMotion.height)
+        #expect(step(.left) == nil)
+        #expect(step(.right) != nil)
+    }
 }

@@ -19,7 +19,7 @@ final class LocationTests: AppTestCase {
             folder = String(match.1).replacing(/^\/private\/var\//, with: "/var/")
             return true
         }, app.debugDescription)
-        let folderTabs = window.staticTexts.matching(NSPredicate(format: "value == %@", "project"))
+        let folderTabs = tabs("project", in: window)
 
         // Opening a folder and a page from the field makes them recents, the latest first.
         open(folder)
@@ -63,7 +63,7 @@ final class LocationTests: AppTestCase {
         XCTAssertTrue(window.staticTexts[folder + "/alpha"].exists, "The list should show the folder it completes to.")
         save("completed")
         app.typeText("\n")
-        let alpha = window.staticTexts.matching(NSPredicate(format: "value == %@", "alpha"))
+        let alpha = tabs("alpha", in: window)
         XCTAssertTrue(alpha.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
         // A recent page completes too.
         open("localhost:8999")

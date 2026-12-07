@@ -67,7 +67,7 @@ Adding, arranging and closing tabs is where people feel a terminal most, so it g
 A tab divides into splits, each a terminal or a web page. Creating and resizing them should feel like the best Mac apps, which no terminal does today. [The design](design.md) specifies every motion.
 
 - **Creating.** ⌘D splits side by side and ⇧⌘D top and bottom, or drag a tab or a split to an edge. The new split opens from the divider's place as the old one gives way, and the old terminal's text reflows as it narrows, without stretching, flickering or jumping.
-- **Resizing.** Dragging a divider moves it with the pointer at the display's rate, and both sides reflow on every frame. A program hears its new size as the drag goes, at a pace it can follow, so Vim and Codex redraw smoothly and settle once at the end. Dividers snap gently to even splits, and double-clicking one evens them.
+- **Resizing.** Dragging a divider moves it with the pointer at the display's rate, and both sides reflow on every frame. A program hears its new size as the drag goes, at a pace it can follow, so Vim and Codex redraw smoothly and settle once at the end. Dividers snap gently to even splits, and double-clicking one evens them. ⌃⌘ and an arrow moves the focused split's divider a column or row at a time, and VoiceOver moves any divider the same way.
 - **Moving and maximizing.** Splits move by a handle, as tabs do. Maximize Split (⇧⌘↩) fills the tab with one split and Restore Split puts it back, and the others wait where they were.
 - **Focus.** The split that takes keys is clear at a glance, with its handle in the tab's tint and lighter glass, and the others step back without dimming their text. ⌥⌘ and an arrow moves focus between them, and so does a click.
 - **Closing.** A closing split gives its space back to its neighbors in one motion.
@@ -109,7 +109,7 @@ Every motion is interruptible, keeps up with the pointer, and becomes a cross-fa
 - A command palette (⇧⌘P) for every action, open tab, and favorite or recent folder.
 - Settings in a native settings window, saved like any Mac app's.
 - New Thrush Tab Here in Finder's Services menu, and folders dropped on the Dock icon open in a new tab.
-- Full VoiceOver, keyboard navigation and Dynamic Type for the chrome.
+- Full VoiceOver and Full Keyboard Access for the chrome. macOS gives apps no system text size, so ⌘+ and ⌘− size a terminal's text and the system's Zoom magnifies the chrome.
 
 ## Later
 

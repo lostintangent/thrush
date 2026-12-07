@@ -16,12 +16,15 @@ package struct SplitsView: View {
     /// How near an even division a divider holds there.
     package static let snap: CGFloat = 8
 
+    /// The grid's padding across and down a terminal's canvas, where it draws no cells.
+    static let padding = CGSize(width: 24, height: 20)
+
     /// The least width or height a divider leaves a split, which is 20 columns or 4 rows of the default font with the
     /// grid's padding. A split along the top keeps its rows below the strip.
     package static func minimum(on axis: SplitTree.Axis) -> CGFloat {
         switch axis {
-        case .horizontal: ceil(20 * columnWidth) + 24
-        case .vertical: ceil(4 * 13 * 18 / 14) + 20
+        case .horizontal: ceil(20 * columnWidth) + padding.width
+        case .vertical: ceil(4 * 13 * 18 / 14) + padding.height
         }
     }
 
@@ -86,16 +89,24 @@ package struct SplitsView: View {
                     // keeps the pointer.
                     let frame = rect.value
                     let joins = frames.joins(divider)
-                    DividerHandle(divider: divider, length: divider.axis == .horizontal ? frame.height : frame.width,
-                                  covered: divider.axis == .horizontal ? Self.belowStrip(frame).minY - frame.minY : 0,
+                    let isColumn = divider.axis == .horizontal
+                    let sides = (before: frames.split(beside: divider, toward: isColumn ? .left : .up),
+                                 after: frames.split(beside: divider, toward: isColumn ? .right : .down))
+                    DividerHandle(divider: divider, length: isColumn ? frame.height : frame.width,
+                                  covered: isColumn ? Self.belowStrip(frame).minY - frame.minY : 0,
                                   joins: joins,
                                   isLit: motion.lit.contains(divider) || resize?.dividers.contains(divider) == true,
-                                  isSnapped: resize?.snapped.contains(divider) == true)
+                                  isSnapped: resize?.snapped.contains(divider) == true,
+                                  sides: isActive ? (sides.before.flatMap { tab.splits[$0] },
+                                                     sides.after.flatMap { tab.splits[$0] }) : (nil, nil),
+                                  tab: tab, controller: controller)
                         .onTapGesture(count: 2) { even([divider]) }
                         .gesture(resizing([divider], in: bounds))
                         .position(x: frame.midX, y: frame.midY)
                         .zIndex(1)
                         .allowsHitTesting(!tab.isMaximized)
+                        // A maximized split covers its tab's dividers.
+                        .accessibilityHidden(tab.isMaximized)
                     // Past an end that stops short, where the line doesn't run, the terminals beside it meet as a single
                     // canvas would, so the point between them takes the background of the one before. It comes in as
                     // the line fades, so the glass and the line fade out together.
@@ -118,6 +129,8 @@ package struct SplitsView: View {
                         .position(point)
                         .zIndex(1.2)
                         .allowsHitTesting(!tab.isMaximized)
+                        // VoiceOver steps the dividers that meet here one at a time.
+                        .accessibilityHidden(true)
                 }
                 if many {
                     ForEach(motion.canvases.filter { !$0.isClosing }) { canvas in
@@ -272,6 +285,38 @@ package struct SplitsView: View {
     private func even(_ dividers: [SplitTree.Divider]) {
         for divider in dividers { tab.even(divider) }
         Workspace.shared.save()
+    }
+
+    /// How far to move a divider toward `direction`, in the fewest whole points, for `split` to show one column or row
+    /// more or less with cells `cell` points in size, as ⌃⌘ and an arrow and VoiceOver move it. It's nil where a split's
+    /// least size stops the divider first.
+    static func step(_ divider: SplitTree.Divider, toward direction: SplitTree.Direction, resizing split: UUID,
+                     cell: CGSize, in tree: SplitTree, bounds: CGRect) -> CGFloat? {
+        let sign: CGFloat = direction == .right || direction == .down ? 1 : -1
+        func count(_ tree: SplitTree) -> Int? {
+            tree.frames(in: bounds, spacing: spacing).splits[split].map { cells(in: $0, on: divider.axis, cell: cell) }
+        }
+        guard let start = count(tree) else { return nil }
+        var last = tree
+        for distance in 1...Int(bounds.width + bounds.height) {
+            var moved = tree
+            moved.move(divider, by: sign * CGFloat(distance), in: bounds, spacing: spacing,
+                       minimum: minimum(on: divider.axis), covered: StripMotion.height)
+            // A divider that held still has reached a split's least size.
+            if moved == last { return nil }
+            if count(moved) != start { return sign * CGFloat(distance) }
+            last = moved
+        }
+        return nil
+    }
+
+    /// How many columns or rows a terminal shows across a canvas `frame` with cells `cell` points in size, counting
+    /// below the strip.
+    static func cells(in frame: CGRect, on axis: SplitTree.Axis, cell: CGSize) -> Int {
+        switch axis {
+        case .horizontal: Int((frame.width - padding.width) / cell.width)
+        case .vertical: Int((belowStrip(frame).height - padding.height) / cell.height)
+        }
     }
 
     // MARK: Moving a split
@@ -488,7 +533,8 @@ private struct Slab: View {
 
 /// The line between two splits, which a drag moves and a double-click evens. Under the pointer and through a drag a
 /// 2 pt line lights over the hairline in the label color, and while a drag holds it at an even division it takes the
-/// accent color.
+/// accent color. VoiceOver reads it as a stepper with the size of the terminals beside it, and steps it a column or row
+/// of the split before it at a time.
 struct DividerHandle: View {
     let divider: SplitTree.Divider
     let length: CGFloat
@@ -499,6 +545,11 @@ struct DividerHandle: View {
     let joins: (start: Bool, end: Bool)
     let isLit: Bool
     let isSnapped: Bool
+    /// The first split on each side of the divider, which a hidden tab leaves out, so its terminals' sizes don't run
+    /// this view.
+    let sides: (before: Split?, after: Split?)
+    let tab: Tab
+    let controller: WindowController
 
     /// How wide the handle takes the pointer, centered on the line.
     static let reach: CGFloat = 9
@@ -519,6 +570,28 @@ struct DividerHandle: View {
             .contentShape(Path(CGRect(x: 0, y: covered, width: isColumn ? Self.reach : length,
                                       height: max(0, (isColumn ? length : Self.reach) - covered))))
             .pointerStyle(isColumn ? .columnResize : .rowResize)
+            // SwiftUI gives an adjustable action no role on the Mac, so a stepper stands in for VoiceOver.
+            .accessibilityRepresentation {
+                Stepper("Divider", onIncrement: { step(isColumn ? .right : .down) },
+                        onDecrement: { step(isColumn ? .left : .up) })
+            }
+            .accessibilityValue(reading)
+    }
+
+    private func step(_ direction: SplitTree.Direction) {
+        guard let split = sides.before?.id else { return }
+        controller.step(divider, of: tab, resizing: split, toward: direction)
+    }
+
+    /// The size of each terminal beside the divider, such as “54 columns left, 32 columns right”.
+    private var reading: String {
+        let isColumn = divider.axis == .horizontal
+        func size(_ split: Split?, _ side: String) -> String? {
+            guard case .terminal(let client) = split?.content, let size = client.size else { return nil }
+            return isColumn ? "\(size.columns) columns \(side)" : "\(size.rows) rows \(side)"
+        }
+        return [size(sides.before, isColumn ? "left" : "above"), size(sides.after, isColumn ? "right" : "below")]
+            .compactMap { $0 }.joined(separator: ", ")
     }
 
     /// The line along the divider's length, which the hairline, the light and the snap all draw, so its ends are the

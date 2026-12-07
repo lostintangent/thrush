@@ -72,8 +72,7 @@ final class BrowseTests: AppTestCase {
         link.click()
         XCTAssertTrue(app.webViews.staticTexts["Other page"].firstMatch.waitForExistence(timeout: 20),
                       "A link that opens a window should open it in a tab. \(app.debugDescription)")
-        let tabs = window.staticTexts.matching(NSPredicate(format: "value == %@", "Other"))
-        XCTAssertEqual(tabs.count, 1, "The window should open as one tab.")
+        XCTAssertEqual(tabs("Other", in: window).count, 1, "The window should open as one tab.")
         save("tab")
 
         // A sign-in window opens over its page, answers its opener and closes itself.

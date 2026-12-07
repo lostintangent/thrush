@@ -30,6 +30,17 @@ struct TerminalSettings: DynamicProperty {
     /// The size a split shows, zoomed `zoom` points from the chosen one.
     func size(zoom: Double) -> Double { (size + zoom).clamped(to: Self.sizes) }
 
+    /// The size of a terminal's cell zoomed `zoom` points from the Settings size on a screen of `scale`, as the
+    /// terminal measures it: as wide as a digit, and as tall as its row on whole pixels.
+    static func cell(zoom: Double, scale: CGFloat) -> CGSize {
+        let settings = TerminalSettings()
+        let size = settings.size(zoom: zoom)
+        let font = settings.family.flatMap { NSFontManager.shared.font(withFamily: $0, traits: [], weight: 5, size: size) }
+            ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+        let width = ("0" as NSString).size(withAttributes: [.font: font]).width
+        return CGSize(width: width, height: (size * 18 / 14 * scale).rounded() / scale)
+    }
+
     /// The choices of Option keys that are Meta, each with the name the defaults hold and the one Settings shows.
     static let metaChoices: [(keys: TerminalView.OptionKeys, name: String, title: String)] = [
         ([], "off", "Off"), (.left, "left", "Left Option Key"), (.right, "right", "Right Option Key"),

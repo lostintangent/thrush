@@ -11,7 +11,18 @@ package struct SplitTree: Equatable, Codable, Sendable {
     package enum Axis: Sendable { case horizontal, vertical }
 
     /// Which way focus moves between splits, and which edge of a split another lands on.
-    package enum Direction: Sendable { case left, right, up, down }
+    package enum Direction: Sendable {
+        case left, right, up, down
+
+        var opposite: Direction {
+            switch self {
+            case .left: .right
+            case .right: .left
+            case .up: .down
+            case .down: .up
+            }
+        }
+    }
 
     enum Node: Equatable, Sendable {
         case split(UUID)
@@ -93,6 +104,37 @@ package struct SplitTree: Equatable, Codable, Sendable {
             let isColumn = divider.axis == .horizontal
             return (ends.contains { isColumn ? $0.y < frame.midY : $0.x < frame.midX },
                     ends.contains { isColumn ? $0.y > frame.midY : $0.x > frame.midX })
+        }
+
+        /// The divider along the edge of split `id` that faces `direction`, or nil where that edge is the tab's.
+        func divider(along id: UUID, facing direction: Direction) -> Divider? {
+            guard let frame = splits[id] else { return nil }
+            return dividers.first { divider, line in
+                switch direction {
+                case .left, .right:
+                    divider.axis == .horizontal && line.minY < frame.maxY && frame.minY < line.maxY
+                        && abs(direction == .left ? line.maxX - frame.minX : line.minX - frame.maxX) < 0.5
+                case .up, .down:
+                    divider.axis == .vertical && line.minX < frame.maxX && frame.minX < line.maxX
+                        && abs(direction == .up ? line.maxY - frame.minY : line.minY - frame.maxY) < 0.5
+                }
+            }?.key
+        }
+
+        /// The first split in reading order along a divider's side toward `direction`.
+        func split(beside divider: Divider, toward direction: Direction) -> UUID? {
+            guard let line = dividers[divider] else { return nil }
+            return splits.filter { _, frame in
+                switch direction {
+                case .left, .right:
+                    line.minY < frame.maxY && frame.minY < line.maxY
+                        && abs(direction == .left ? frame.maxX - line.minX : frame.minX - line.maxX) < 0.5
+                case .up, .down:
+                    line.minX < frame.maxX && frame.minX < line.maxX
+                        && abs(direction == .up ? frame.maxY - line.minY : frame.minY - line.maxY) < 0.5
+                }
+            }
+            .min { ($0.value.minY, $0.value.minX) < ($1.value.minY, $1.value.minX) }?.key
         }
 
         /// The split under a point, and the edge whose third of the split holds it, the nearest edge in a corner. The
@@ -214,6 +256,15 @@ package struct SplitTree: Equatable, Codable, Sendable {
         var frames = Frames()
         root.place(in: bounds, spacing: spacing, into: &frames)
         return frames
+    }
+
+    /// The divider of split `id` that ⌃⌘ and an arrow move toward `direction`: the one along its edge that faces that
+    /// way, or else the one along the opposite edge, so the divider always goes where the arrow points. It's nil where
+    /// both edges are the tab's.
+    func divider(of id: UUID, toward direction: Direction) -> Divider? {
+        let side = CGFloat(1 << 20)
+        let frames = frames(in: CGRect(x: 0, y: 0, width: side, height: side), spacing: 1)
+        return frames.divider(along: id, facing: direction) ?? frames.divider(along: id, facing: direction.opposite)
     }
 
     /// The split across the nearest edge from `id` in `direction`, choosing the one it overlaps most, and the first in

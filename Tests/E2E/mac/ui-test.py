@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import signal
 import subprocess
@@ -51,6 +52,16 @@ def forget_e2e_app():
     for folder in (f"Application Support/{E2E_APP}", f"Saved Application State/{E2E_APP}.savedState",
                    f"WebKit/{E2E_APP}", f"HTTPStorages/{E2E_APP}", f"Caches/{E2E_APP}"):
         shutil.rmtree(library / folder, ignore_errors=True)
+
+
+def quit_app(bundle):
+    """Ends the copy at `bundle` if a test left it open, as one that fails before it quits does, since the next test's
+    launch would find it and never start its own."""
+    executables = {str(path / "Contents/MacOS/Thrush") for path in (bundle, bundle.resolve())}
+    for line in subprocess.run(["ps", "-axo", "pid=,args="], capture_output=True, text=True).stdout.splitlines():
+        process, _, arguments = line.strip().partition(" ")
+        if any(arguments.startswith(executable) for executable in executables):
+            os.kill(int(process), signal.SIGKILL)
 
 
 @contextmanager
@@ -220,14 +231,16 @@ def main():
         plan = harness.build_test_runner(work, out, source, mac=True)
         if args.build_only:
             return
-        result = work / "result.xcresult"
 
-        def run():
+        def run(method=None):
+            """Runs the file's tests, or only `method`, with a log and results of its own."""
+            name = f"{args.test}-{method}" if method else args.test
+            result = work / f"{name}.xcresult"
+            only = [f"-only-testing:{source.stem}/{source.stem}/{method}"] if method else []
             try:
-                with persons_mac(args.appearance, args.reduce_transparency):
-                    harness.run_logged(["xcodebuild", "test-without-building", "-xctestrun", plan,
-                                        "-destination", "platform=macOS", "-parallel-testing-enabled", "NO",
-                                        "-resultBundlePath", result], out / (args.test + ".log"), 900)
+                harness.run_logged(["xcodebuild", "test-without-building", "-xctestrun", plan,
+                                    "-destination", "platform=macOS", "-parallel-testing-enabled", "NO",
+                                    "-resultBundlePath", result, *only], out / (name + ".log"), 900)
             finally:
                 if result.exists():
                     harness.export_attachments(result, out, work)
@@ -242,6 +255,8 @@ def main():
                             bundle / "Contents/Info.plist"], check=True)
             forget_e2e_app()
             updates = args.test == "update"
+            # A file of several tests runs each on its own, so each starts as a first launch does.
+            methods = re.findall(r"^\s*func (test\w+)\(", source.read_text(), re.M)
             with ExitStack() as stack:
                 signing = stack.enter_context(throwaway_identity(work)) if updates else ["--sign", "-"]
                 subprocess.run(["codesign", "--force", *signing, "--options", "runtime", "--entitlements",
@@ -253,10 +268,21 @@ def main():
                 harness.configure(plan, THRUSH_APP=str(bundle), THRUSH_SERVER=server, THRUSH_PAGE=address, **update)
                 # The recording is how the app's motion is judged without a Mac to drive.
                 harness.keep_recording(plan)
-                run()
+                failures = {}
+                with persons_mac(args.appearance, args.reduce_transparency):
+                    for index, method in enumerate(methods if len(methods) > 1 else [None]):
+                        if index:
+                            quit_app(bundle)
+                            forget_e2e_app()
+                        try:
+                            run(method)
+                        except RuntimeError as error:
+                            failures[method or args.test] = error
+                if failures:
+                    raise harness.failed(failures)
         else:
             bundle = harness.mac_app(out)
-            with harness.mock_server(out) as endpoint:
+            with harness.mock_server(out) as endpoint, persons_mac(args.appearance, args.reduce_transparency):
                 harness.configure(plan, THRUSH_E2E_APP=str(bundle), THRUSH_CAPTURE_ENDPOINT=endpoint)
                 run()
     print(f"{source.stem} passed.")

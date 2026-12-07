@@ -23,12 +23,13 @@ final class NotificationsTests: AppTestCase {
         }
         app.typeKey("t", modifierFlags: .command)
 
-        let bells = app.images.matching(NSPredicate(format: "label == 'Bell'"))
-        XCTAssertTrue(wait(timeout: 10) { bells.count == 2 && self.app.images["Failed"].exists },
+        let marked = { (mark: String) in window.tabs.matching(NSPredicate(format: "label ENDSWITH %@", ", " + mark)) }
+        let bells = marked("Bell")
+        XCTAssertTrue(wait(timeout: 10) { bells.count == 2 && marked("Failed").count == 1 },
                       "The bell, a program's notification and a failed command should mark their tabs. \(app.debugDescription)")
-        XCTAssertTrue(app.images["Activity"].waitForExistence(timeout: 5),
+        XCTAssertTrue(marked("Activity").firstMatch.waitForExistence(timeout: 5),
                       "Output should mark its tab. \(app.debugDescription)")
-        XCTAssertTrue(app.images["Finished"].waitForExistence(timeout: 15),
+        XCTAssertTrue(marked("Finished").firstMatch.waitForExistence(timeout: 15),
                       "A command that ran for 10 s should mark its tab as it finishes. \(app.debugDescription)")
         save("marks")
         save("marks-screen", of: XCUIScreen.main)
