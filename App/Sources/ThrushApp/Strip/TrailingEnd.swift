@@ -16,22 +16,25 @@ struct TrailingEnd: View {
         let room = motion.width - StripMotion.spacing - (motion.newTabFrame.maxX + StripMotion.spacing)
         let check = Check(window: window, isKey: windowState == .key, showsAddress: !window.isLocating && split.page == nil)
         ZStack(alignment: .trailing) {
-            if window.isLocating {
-                LocationField(window: window, motion: motion, controller: controller)
-                    .transition(.opacity)
-            } else if case .page(let page) = split.content {
+            if case .page(let page) = split.content, !window.isLocating {
                 // A page's controls stay out of sight until the pointer comes to the strip, or while it loads.
                 PageControls(page: page, room: room) { window.isLocating = true }
                     .opacity(motion.isPointerNear || page.isLoading ? 1 : 0)
                     .animation(.easeInOut(duration: 0.15), value: motion.isPointerNear || page.isLoading)
                     .transition(.opacity)
                     .id(split.id)
-            } else if let offered {
+            } else if let offered, !window.isLocating {
                 LocalAddressButton(address: offered) { inSplit in
                     Workspace.shared.open(Location(offered), in: window, inSplit: inSplit)
                 }
                 .frame(maxWidth: max(room, StripMotion.capsuleHeight), alignment: .trailing)
                 .transition(.opacity)
+            }
+            // The field stays while it closes, and goes once it's back in the trailing end and faded.
+            if window.isLocating || motion.field.isMoving {
+                LocationField(window: window, motion: motion, controller: controller)
+                    .id(motion.fieldOpenings)
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
         }
         .animation(.easeInOut(duration: 0.15), value: window.isLocating)
@@ -197,22 +200,11 @@ private struct LocationField: View {
     let window: Window
     let motion: StripMotion
     let controller: WindowController
-    @State private var width: CGFloat
     /// What's been typed, which the list filters by. A page's address the field starts with isn't typed.
     @State private var typed = ""
     @State private var rows: [Location] = []
     /// The row Up and Down moved to, or the one the field completed to.
     @State private var selection: Int?
-
-    init(window: Window, motion: StripMotion, controller: WindowController) {
-        self.window = window
-        self.motion = motion
-        self.controller = controller
-        // It grows from the trailing end's controls, or from a circle where there are none. With Reduce Motion it
-        // only fades in, at its own width.
-        _width = State(initialValue: Motion.reducesMotion ? StripMotion.fieldWidth
-                                             : max(StripMotion.capsuleHeight, motion.trailingFrame.width))
-    }
 
     var body: some View {
         HStack(spacing: 6) {
@@ -224,7 +216,7 @@ private struct LocationField: View {
             }
         }
         .padding(.horizontal, 12)
-        .frame(width: width, height: StripMotion.capsuleHeight, alignment: .leading)
+        .frame(width: max(0, motion.field.value), height: StripMotion.capsuleHeight, alignment: .leading)
         .clipShape(Capsule())
         .surface(Capsule())
         .overlay(Capsule().stroke(Color.accentColor.opacity(0.75), lineWidth: 3).padding(-1.5))
@@ -242,10 +234,9 @@ private struct LocationField: View {
             }
         }
         .animation(.easeOut(duration: 0.12), value: rows.isEmpty)
-        .onAppear {
-            refresh()
-            withAnimation(Motion.animation(Motion.glide)) { width = StripMotion.fieldWidth }
-        }
+        .opacity(window.isLocating ? 1 : 0)
+        .allowsHitTesting(window.isLocating)
+        .onAppear(perform: refresh)
     }
 
     private func refresh() {

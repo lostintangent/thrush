@@ -77,8 +77,8 @@ final class StripTests: AppTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
         app.typeText("/tmp")
         XCTAssertEqual(field.value as? String, "/tmp", "⌘L's field should take the keyboard.")
-        // The field covers the last tab and New Tab, which fade out while it's open.
-        save("field-over-tabs")
+        // The tabs narrow to make room for the field, which covers none of them.
+        save("field-beside-tabs")
         // What's typed right after Return reaches the tab it opens, before the tab has even drawn.
         step += 1
         let fourth = "four-\(step)"

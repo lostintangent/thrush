@@ -69,17 +69,59 @@ import Thrush
         #expect(try width(tabs[5]) == grown)
     }
 
-    @Test func theLocationFieldHidesTheTabsItCovers() throws {
+    @Test func theTabsMakeRoomForTheLocationFieldInEveryFrame() throws {
         let (window, tabs) = Self.window(tabs: 4)
+        window.selection = tabs[3].id
         let strip = StripMotion(window: window)
         strip.sync(width: 900)
-        let last = strip.frame(of: strip.slots[3]), before = strip.frame(of: strip.slots[2])
+        let widths = strip.slots.map(\.width.target)
+
+        func walk(_ step: String) {
+            var frame = 0
+            repeat {
+                // The field sits at the trailing end, inside the row's spacing.
+                let field = 900 - StripMotion.spacing - strip.field.value
+                let capsule = StripMotion.capsuleX + strip.capsuleWidth
+                #expect(strip.newTabX + StripMotion.newTabSize < field, "\(step) frame \(frame)")
+                for slot in strip.slots {
+                    let maxX = StripMotion.tabsX + slot.x.value - strip.scroll.value + slot.width.value
+                    #expect(min(maxX, capsule) < field, "\(step) frame \(frame)")
+                    if slot.id == window.selection {
+                        #expect(maxX <= capsule - StripMotion.inset + 0.5, "\(step) frame \(frame)")
+                    }
+                }
+                frame += 1
+            } while strip.step(1.0 / 120)
+        }
+
         window.isLocating = true
-        #expect(strip.slot(at: CGPoint(x: last.minX + 1, y: last.midY)) == nil)
-        #expect(strip.slot(at: CGPoint(x: before.midX, y: before.midY))?.id == tabs[2].id)
-        #expect(strip.isUnderField(strip.newTabFrame))
+        strip.sync(width: 900)
+        walk("open")
+        #expect(strip.slots.map(\.width.value).allSatisfy { $0 < widths[0] })
         window.isLocating = false
-        #expect(strip.slot(at: CGPoint(x: last.minX + 1, y: last.midY))?.id == tabs[3].id)
+        strip.sync(width: 900)
+        walk("close")
+        #expect(strip.slots.map(\.width.value) == widths)
+        #expect(strip.field.value == 0)
+    }
+
+    /// The view mounts the field before the strip follows the window, so a field that opens from closed keeps the
+    /// identity it mounted with and the keyboard it took. Only one reopened while the last is closing is a new field.
+    @Test func onlyAFieldReopenedWhileClosingIsANewField() {
+        let (window, _) = Self.window(tabs: 2)
+        let strip = StripMotion(window: window)
+        strip.sync(width: 900)
+        let openings = strip.fieldOpenings
+        window.isLocating = true
+        strip.sync(width: 900)
+        #expect(strip.fieldOpenings == openings)
+        window.isLocating = false
+        strip.sync(width: 900)
+        _ = strip.step(1.0 / 120)
+        window.isLocating = true
+        strip.sync(width: 900)
+        // With Reduce Motion the field is gone the moment it closes, so the next one opens from closed.
+        #expect(strip.fieldOpenings == openings + (Motion.reducesMotion ? 0 : 1))
     }
 
     @Test func aNewTabShowsOneSelectedTabInEveryFrame() {

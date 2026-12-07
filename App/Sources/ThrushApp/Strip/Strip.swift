@@ -36,12 +36,14 @@ struct Strip: View {
         let tabs: [UUID]
         let pinned: [Bool]
         let selection: UUID
+        let isLocating: Bool
         let width: Double
 
         @MainActor init(window: Window, width: Double) {
             tabs = window.tabs.map(\.id)
             pinned = window.tabs.map(\.isPinned)
             selection = window.selection
+            isLocating = window.isLocating
             self.width = width
         }
     }
@@ -140,7 +142,6 @@ private struct TabSlot: View {
             .background { if isHovered && !isSelected { Capsule().fill(.primary.opacity(0.07)) } }
             .clipShape(Capsule())
             .opacity(slot.ink.value * (motion.lifted == slot.id ? 0 : 1))
-            .animation(.easeInOut(duration: 0.15)) { $0.opacity(motion.isUnderField(motion.frame(of: slot)) ? 0 : 1) }
             .offset(x: slot.x.value)
     }
 }
@@ -392,7 +393,6 @@ private struct NewTabButton: View {
     let motion: StripMotion
 
     var body: some View {
-        let isCovered = motion.isUnderField(motion.newTabFrame)
         Menu {
             items
         } label: {
@@ -412,8 +412,6 @@ private struct NewTabButton: View {
         .accessibilityLabel("New Tab")
         .help("New Tab. Hold for more")
         .contextMenu { items }
-        .animation(.easeInOut(duration: 0.15)) { $0.opacity(isCovered ? 0 : 1) }
-        .allowsHitTesting(!isCovered)
         .offset(x: motion.newTabX, y: StripMotion.capsuleY)
     }
 

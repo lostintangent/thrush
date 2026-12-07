@@ -81,6 +81,12 @@ import SwiftUI
     private(set) var lift = SpringValue(0)
     /// Whether the pointer is over the strip, or left it under half a second ago, which shows a page's controls.
     private(set) var isPointerNear = false
+    /// How wide the location field draws, which is 0 while it's closed. It grows out of the trailing end on Glide as
+    /// it opens and goes back into it as it closes, and the tabs make room for it on the same spring.
+    private(set) var field = SpringValue(0)
+    /// Counts the fields opened while the last was still closing, each a new field that takes the keyboard. The view
+    /// mounts a field that opens from closed before the strip follows the window, so that one keeps its identity.
+    private(set) var fieldOpenings = 0
     /// Where SwiftUI put the trailing end's controls, which take their own clicks.
     @ObservationIgnored var trailingFrame = CGRect.zero
 
@@ -111,15 +117,19 @@ import SwiftUI
 
     // MARK: Geometry
 
-    /// The most width the tabs take before they scroll: the row less the window buttons, New Tab and the trailing end.
-    var room: Double {
-        max(0, width - Self.capsuleX - 2 * Self.inset - Self.spacing - Self.newTabSize - Self.trailing)
+    /// The most width the tabs take before they scroll: the row less the window buttons, New Tab and the trailing end,
+    /// which is as wide as the location field while it's open.
+    var room: Double { room(field: field.target) }
+
+    private func room(field: Double) -> Double {
+        let trailing = max(Self.trailing, field + 2 * Self.spacing)
+        return max(0, width - Self.capsuleX - 2 * Self.inset - Self.spacing - Self.newTabSize - trailing)
     }
 
-    /// How wide the capsule draws now.
-    package var capsuleWidth: Double { min(content.value, room) + 2 * Self.inset }
+    /// How wide the capsule draws now, which leaves room for the field as wide as it draws.
+    package var capsuleWidth: Double { min(content.value, room(field: field.value)) + 2 * Self.inset }
     /// How far the tabs can scroll now.
-    var scrollLimit: Double { max(0, content.value - room) }
+    var scrollLimit: Double { max(0, content.value - room(field: field.value)) }
     var newTabX: Double { Self.capsuleX + capsuleWidth + Self.spacing }
 
     /// Where a tab is going, in the strip's coordinates, which is where it takes clicks.
@@ -143,14 +153,8 @@ import SwiftUI
         guard visible.contains(point) else { return nil }
         return slots.first {
             let frame = frame(of: $0)
-            return !$0.isClosing && frame.minX <= point.x && point.x < frame.maxX && !isUnderField(frame)
+            return !$0.isClosing && frame.minX <= point.x && point.x < frame.maxX
         }
-    }
-
-    /// Whether the open location field covers part of a frame in the strip. What it covers fades out while it's open
-    /// and takes no clicks.
-    func isUnderField(_ frame: CGRect) -> Bool {
-        window.isLocating && frame.maxX > width - Self.spacing - Self.fieldWidth
     }
 
     /// Where a tab's close button takes clicks, around the icon it replaces.
@@ -173,10 +177,24 @@ import SwiftUI
 
     // MARK: Following the window
 
-    /// Lays the strip out again for the window's tabs and selection. New tabs grow from the tab before them, closed
-    /// ones close up, and a new selection glides over.
+    /// Lays the strip out again for the window's tabs, selection and location field. New tabs grow from the tab before
+    /// them, closed ones close up, and a new selection and the field glide.
     func sync(width: Double) {
         let reduces = Motion.reducesMotion
+        let fieldWidth = window.isLocating ? Self.fieldWidth : 0
+        let located = field.target != fieldWidth
+        if located {
+            // The field grows out of the trailing end's controls, or out of a circle where there are none. With Reduce
+            // Motion it comes and goes at its own width.
+            if window.isLocating {
+                if field.isMoving {
+                    fieldOpenings += 1
+                } else {
+                    field.jump(to: max(Self.capsuleHeight, trailingFrame.width))
+                }
+            }
+            if reduces { field.jump(to: fieldWidth) } else { field.move(to: fieldWidth, on: Motion.glide) }
+        }
         guard !slots.isEmpty else {
             slots = window.tabs.map { Slot($0) }
             selection = window.selection
@@ -255,7 +273,7 @@ import SwiftUI
         if resized { self.width = width }
         if changed {
             relayout(Motion.slide)
-        } else if selected {
+        } else if selected || located {
             relayout(Motion.glide)
         } else if resized {
             relayout(nil)
@@ -443,7 +461,8 @@ import SwiftUI
 
     private var isMoving: Bool {
         selectionX.isMoving || selectionWidth.isMoving || wash.isMoving || content.isMoving || scroll.isMoving
-            || lift.isMoving || slots.contains { $0.x.isMoving || $0.width.isMoving || $0.ink.isMoving }
+            || field.isMoving || lift.isMoving
+            || slots.contains { $0.x.isMoving || $0.width.isMoving || $0.ink.isMoving }
     }
 
     /// Moves everything one frame on, and returns whether anything still moves.
@@ -460,6 +479,7 @@ import SwiftUI
         if wash.isMoving { wash.step(seconds) }
         if content.isMoving { content.step(seconds) }
         if scroll.isMoving { scroll.step(seconds) }
+        if field.isMoving { field.step(seconds) }
         if lift.isMoving {
             lift.step(seconds)
             if !lift.isMoving, held == nil { lifted = nil }
