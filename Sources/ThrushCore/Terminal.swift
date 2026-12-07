@@ -138,7 +138,7 @@ public struct Terminal: Sendable {
     package private(set) var bells = 0
     /// The notifications the last write posted with OSC 9 or OSC 777, in order, as each one's title and then its body
     /// in UTF-8, each ended by a NUL, which a string's text never holds. The browser's view hands it to JavaScript as
-    /// it is, and ``notifications`` reads it natively. Each write starts over.
+    /// it is, which spares its build a second encoder, and ``notifications`` reads it natively. Each write starts over.
     package internal(set) var notificationText: [UInt8] = []
     private(set) var screen: Screen
     private(set) var pen = Style()

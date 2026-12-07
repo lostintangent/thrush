@@ -242,6 +242,8 @@ export class TerminalView {
     #handle: number;
     /** The title, working directory and progress the app last heard, with the progress as its state × 256 + percent. */
     #heard: [string, string, number] = ["", "", 0];
+    /** What the app has yet to hear, in the order the writes made it. */
+    #untold: (() => void)[] = [];
     readonly #options: TerminalViewOptions;
     readonly #driver: Driver | undefined;
     readonly #font: Font;
@@ -772,12 +774,12 @@ export class TerminalView {
         this.#requestFrame();
         this.#tell();
         const { onBell, onNotification } = this.#options;
-        if (onBell && core.thrush_bells(this.#handle)) onBell();
+        if (core.thrush_bells(this.#handle)) this.#tellLater(onBell);
         const count = onNotification ? core.thrush_notifications(this.#handle) : 0;
         if (count) {
             const fields = decoder.decode(output(core, count)).split("\0");
             for (let index = 0; index + 1 < fields.length; index += 2) {
-                onNotification!({ title: fields[index]!, body: fields[index + 1]! });
+                this.#tellLater(onNotification, { title: fields[index]!, body: fields[index + 1]! });
             }
         }
         return replies;
@@ -798,12 +800,28 @@ export class TerminalView {
                 progress = state * 256 + percent,
                 [lastTitle, lastURL, lastProgress] = this.#heard;
             this.#heard = [title, url, progress];
-            if (title !== lastTitle) onTitle?.(title);
-            if (url !== lastURL) onWorkingDirectory?.(url);
+            if (title !== lastTitle) this.#tellLater(onTitle, title);
+            if (url !== lastURL) this.#tellLater(onWorkingDirectory, url);
             if (progress !== lastProgress) {
-                onProgress?.(state ? { state: progressStates[state - 1]!, percent } : undefined);
+                this.#tellLater(onProgress, state ? { state: progressStates[state - 1]!, percent } : undefined);
             }
         }
+    }
+
+    /**
+     * Calls back once the task ends, after what the app has yet to hear, as a session tells its app. So a write's
+     * replies go first, and what a callback writes is heard after the rest of the write that called it.
+     */
+    #tellLater<T extends unknown[]>(callback: ((...args: T) => void) | undefined, ...args: T) {
+        if (!callback || this.#untold.push(() => callback(...args)) > 1) return;
+        queueMicrotask(() => {
+            const untold = this.#untold;
+            try {
+                for (const call of untold) call();
+            } finally {
+                this.#untold = [];
+            }
+        });
     }
 
     #observe() {
