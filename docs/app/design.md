@@ -272,18 +272,18 @@ A tab of several splits moves as one. Its arrangement lands in the half the slab
 
 A shell that marks its prompts gives the app each command as one thing: its prompt, what was typed and what it printed. The app uses that to jump between commands, to select one's output and to show which failed. All of it is quiet. A terminal where nothing failed and the pointer is elsewhere looks exactly as it does without the marks.
 
-**The command bar** is the only thing drawn. It sits in the grid's leading padding, 3 pt wide with round ends and 4 pt from the canvas's edge, and runs beside a command from 2 pt inside the top of its prompt's first row to 2 pt inside the bottom of its last row of output. It takes no cell and moves no text.
+**The command bar** and a failed command's dot are the only things drawn, both in the middle of the grid's leading padding. The bar is 3 pt wide with round ends, and runs beside a command from 2 pt inside the top of its prompt's first row to 2 pt inside the bottom of its last row of output. The dot is 5 pt across in the theme's red, at the middle of the prompt's first row. A dot reads as a status, as a tab's Failed mark does, where a line beside a prompt would read as a caret. Neither takes a cell or moves text.
 
-| When | The bar |
+| When | What shows |
 | --- | --- |
-| At rest | Nothing shows |
-| The command failed | The part beside the prompt's first row shows in the theme's red for as long as the row lasts, in history and after a resume too |
-| The pointer is in the padding beside a finished command | The whole bar shows in the label color at 22%, as an unfocused split's handle does, and the pointer is the arrow. It fades in over 0.1 s and out over 0.15 s. |
-| ⌘↑ or ⌘↓ landed on the command | The whole bar shows in the accent color for 1 s, then fades over 0.25 s |
+| At rest | Nothing |
+| The command failed | Its dot, for as long as the row lasts, in history and after a resume too |
+| The pointer is in the padding beside a finished command | The whole bar in the label color at 22%, as an unfocused split's handle is, and the pointer is the arrow. It fades in over 0.1 s and out over 0.15 s. |
+| ⌘↑ or ⌘↓ landed on the command | The whole bar in the accent color for 1 s, which then fades over 0.25 s |
 
-Beside a failed command, the first row's part stays red while the rest of the bar shows.
+A failed command's dot is the head of its bar. The dot stays red, and the bar starts at the dot's middle, so nothing shows above it.
 
-![Four small windows. In Dark, a failed test run with a short red bar beside its prompt, and then the pointer in the padding beside the next command, whose whole bar shows in gray. In Light, the command's three rows of output selected after a click, and then a command scrolled to the top row with its bar in the accent color and Latest at the bottom.](commands.png)
+![Four small windows. In Dark, a failed test run with a red dot beside its prompt, and then the pointer in the padding beside it, with the command's bar showing in gray from the dot down. In Light, the next command's three rows of output selected after a click, and then a command scrolled to the top row with its bar in the accent color and Latest at the bottom.](commands.png)
 
 **Failed** means the command ended with a status other than 0. A command you stopped with ⌃C, which ends with 130, isn't marked, and neither is a prompt you abandoned, which has no status. The same rule sets a tab's [Failed mark](#the-strip).
 
