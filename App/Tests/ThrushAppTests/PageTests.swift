@@ -16,13 +16,13 @@ import Testing
     @Test func reloadAfterAFailureTriesTheFailedAddressRatherThanThePageBeforeIt() async throws {
         let before = URL(string: "data:text/html,<title>Before</title>")!
         let page = Page(before)
-        try await settle(page) { page.web.title == "Before" }
+        try await settle(page) { page.title == "Before" }
         let failing = URL(string: "https://thrush-reload.invalid/")!
         page.load(failing)
         try await settle(page) { page.problem != nil }
         page.reload()
         try await Task.sleep(for: .seconds(1))
-        try await settle(page) { !page.web.isLoading }
+        try await settle(page) { !page.isLoading }
         #expect(page.address == failing, "Reload should try the address that failed, not reload the page before it.")
         #expect(page.problem != nil)
     }
@@ -36,9 +36,16 @@ import Testing
         try await settle(page) { page.icon != nil }
         page.load(second.address)
         #expect(page.icon == nil, "Another site shouldn't show the last one's icon while it loads.")
-        try await settle(page) { page.web.title == "Second" && !page.web.isLoading }
+        try await settle(page) { page.title == "Second" && !page.isLoading }
         try await Task.sleep(for: .seconds(1))
         #expect(page.icon == nil, "A site whose icon is missing should show none.")
+    }
+
+    @Test func aPageThatMovesItsOwnAddressKeepsItsAddress() async throws {
+        let site = try await Site(["/": Data("<title>App</title><script>history.pushState({}, '', '/inbox')</script>".utf8)])
+        let page = Page(site.address)
+        try await settle(page) { page.address.path() == "/inbox" }
+        #expect(page.address.path() == "/inbox", "A single-page app's own move should be the address the field and save show.")
     }
 
     @Test func waitingTriesAgainSoonThenEveryTwoSeconds() {

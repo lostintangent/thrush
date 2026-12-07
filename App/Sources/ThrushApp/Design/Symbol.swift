@@ -19,6 +19,8 @@ enum Symbol {
     static let forward = "chevron.right"
     static let reload = "arrow.clockwise"
     static let find = "magnifyingglass"
+    static let findNext = "chevron.down"
+    static let findPrevious = "chevron.up"
     static let palette = "command"
     static let quickTerminal = "menubar.dock.rectangle"
     static let theme = "swatchpalette"

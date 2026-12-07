@@ -23,7 +23,10 @@ import XCTest
         app.typeText("port=$(python3 -c 'import socket; s = socket.socket(); s.bind((\"127.0.0.1\", 0)); " +
                      "print(s.getsockname()[1])'); site=$(mktemp -d); " +
                      "echo '<title>Late page</title><link rel=icon href=icon.png><h1>Late page</h1>" +
-                     "<p>A word to find: findable.</p>' > $site/index.html; echo \(Self.icon) | base64 -d > $site/icon.png; " +
+                     "<p>A word to find: findable.</p><script>const kept = document.cookie.includes(\"thrush=kept\"); " +
+                     "document.cookie = \"thrush=kept; max-age=86400\"; " +
+                     "document.write(kept ? \"Signed in\" : \"New visitor\")</script>' > $site/index.html; " +
+                     "echo \(Self.icon) | base64 -d > $site/icon.png; " +
                      "echo \"port=$port.\"\n")
         var port = ""
         XCTAssertTrue(wait(timeout: 20) {
@@ -43,14 +46,20 @@ import XCTest
         let heading = app.webViews.staticTexts["Late page"].firstMatch
         XCTAssertGreaterThanOrEqual(heading.frame.minY, window.frame.minY + 52, "A page should start below the strip.")
         save("loaded")
+        // The page's controls come in as the pointer reaches the strip.
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0)).withOffset(CGVector(dx: 0, dy: 26)).hover()
+        save("controls")
 
         // ⌘F finds in the page with the system's find bar.
         app.typeKey("f", modifierFlags: .command)
         let find = window.searchFields.firstMatch
         XCTAssertTrue(find.waitForExistence(timeout: 10), "⌘F should show a find bar over the page. \(app.debugDescription)")
         app.typeText("findable")
+        XCTAssertFalse(window.checkBoxes["Replace"].exists, "A page's find bar has nothing to replace.")
         save("find")
         app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(find.waitForNonExistence(timeout: 10), "Esc should close the find bar.")
+        XCTAssertTrue(app.staticTexts["New visitor"].exists, "The page should set its cookie on the first visit.")
 
 
         // Any other failure says why, with Try Again.
@@ -58,6 +67,15 @@ import XCTest
         let tryAgain = window.buttons["Try Again"]
         XCTAssertTrue(tryAgain.waitForExistence(timeout: 30), app.debugDescription)
         save("failed")
+
+        // Sign-ins last: after a quit, the page's cookie is still there.
+        Thread.sleep(forTimeInterval: 2)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+        open("http://127.0.0.1:\(port)/")
+        XCTAssertTrue(app.staticTexts["Signed in"].waitForExistence(timeout: 30),
+                      "A page's cookie should last across a quit. \(app.debugDescription)")
     }
 
     /// Opens an address with ⌘L, in the selected tab when it holds a page or in a new tab beside it.

@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import WebKit
 
 /// The menu commands for windows, tabs, splits and pages, acting on the window in front.
 struct WorkspaceCommands: Commands {
@@ -76,17 +75,21 @@ struct WorkspaceCommands: Commands {
             // A page's commands act on the window's page, which the quick terminal's sheet covers while it shows.
             if !quickTerminal.isShown, case .page(let page)? = window?.selectedTab.focused.content {
                 Divider()
-                Button("Back", systemImage: Symbol.back) { page.web.goBack() }
-                    .disabled(page.web.backForwardList.backList.isEmpty)
+                Button("Back", systemImage: Symbol.back, action: page.goBack)
+                    .disabled(!page.canGoBack)
                     .keyboardShortcut("[")
-                Button("Forward", systemImage: Symbol.forward) { page.web.goForward() }
-                    .disabled(page.web.backForwardList.forwardList.isEmpty)
+                Button("Forward", systemImage: Symbol.forward, action: page.goForward)
+                    .disabled(!page.canGoForward)
                     .keyboardShortcut("]")
                 Button("Reload Page", systemImage: Symbol.reload, action: page.reload)
                     .keyboardShortcut("r")
                 // A terminal finds with its own bar, which takes ⌘F when no menu item does.
-                Button("Find in Page", systemImage: Symbol.find) { page.isFinding = true }
+                Button("Find in Page", systemImage: Symbol.find) { page.find(.showFindInterface) }
                     .keyboardShortcut("f")
+                Button("Find Next", systemImage: Symbol.findNext) { page.find(.nextMatch) }
+                    .keyboardShortcut("g")
+                Button("Find Previous", systemImage: Symbol.findPrevious) { page.find(.previousMatch) }
+                    .keyboardShortcut("g", modifiers: [.command, .shift])
             }
             Divider()
             Button(Palette.command, systemImage: Symbol.palette) {

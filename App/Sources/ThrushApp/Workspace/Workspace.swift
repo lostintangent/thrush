@@ -1,7 +1,6 @@
 import AppKit
 import Observation
 import Thrush
-import WebKit
 
 /// One of a tab's splits: a terminal or a web page.
 @MainActor @Observable package final class Split: Identifiable {
@@ -77,7 +76,7 @@ import WebKit
             return Self.title(client.title, program: client.program, folder: folder)
         case .page(let page):
             // A page that didn't load keeps the title of the one before it, which isn't what it shows.
-            if page.problem == nil, !page.web.title.isEmpty { return page.web.title }
+            if page.problem == nil, !page.title.isEmpty { return page.title }
             return page.address.host() ?? "Page"
         }
     }

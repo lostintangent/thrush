@@ -1,6 +1,5 @@
 import SwiftUI
 import Thrush
-import WebKit
 
 /// A window's strip over its tabs' splits, on the system's material. Every tab stays in the hierarchy, so a hidden
 /// tab's terminals stay current, and only the selected one shows and takes clicks.
@@ -41,16 +40,6 @@ struct WindowContent: View {
     private struct FocusTarget: Equatable {
         let tab: UUID
         let split: UUID
-    }
-}
-
-extension WebPage {
-    func goBack() {
-        if let item = backForwardList.backList.last { load(item) }
-    }
-
-    func goForward() {
-        if let item = backForwardList.forwardList.first { load(item) }
     }
 }
 

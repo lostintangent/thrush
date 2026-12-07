@@ -110,7 +110,7 @@ extension Split {
     /// Where a split is: a terminal's folder, or a page's address with the title it shows there.
     var location: Location? {
         switch content {
-        case .page(let page): Location(page.address, title: page.problem == nil ? page.web.title : nil)
+        case .page(let page): Location(page.address, title: page.problem == nil ? page.title : nil)
         case .terminal: folder.map { Location($0) }
         }
     }

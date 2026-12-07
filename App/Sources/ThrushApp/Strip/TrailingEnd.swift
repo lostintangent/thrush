@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import WebKit
 
 /// What the selected tab offers at the strip's trailing end: the location field while it's open, and a page's
 /// controls.
@@ -19,8 +18,8 @@ struct TrailingEnd: View {
             } else if case .page(let page) = split.content {
                 // A page's controls stay out of sight until the pointer comes to the strip, or while it loads.
                 PageControls(page: page, isCompact: room < PageControls.width) { motion.isLocating = true }
-                    .opacity(motion.isPointerNear || page.web.isLoading ? 1 : 0)
-                    .animation(.easeInOut(duration: 0.15), value: motion.isPointerNear || page.web.isLoading)
+                    .opacity(motion.isPointerNear || page.isLoading ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.15), value: motion.isPointerNear || page.isLoading)
                     .transition(.opacity)
                     .id(split.id)
             }
@@ -44,9 +43,8 @@ private struct PageControls: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            let web = page.web
-            control("Back", "chevron.left", enabled: !web.backForwardList.backList.isEmpty) { web.goBack() }
-            control("Forward", "chevron.right", enabled: !web.backForwardList.forwardList.isEmpty) { web.goForward() }
+            control("Back", "chevron.left", enabled: page.canGoBack, action: page.goBack)
+            control("Forward", "chevron.right", enabled: page.canGoForward, action: page.goForward)
             if !isCompact {
                 Button(action: showsField) {
                     HStack(spacing: 6) {
@@ -61,27 +59,34 @@ private struct PageControls: View {
                 .buttonStyle(.plain)
                 .help(page.address.absoluteString)
             }
-            if web.isLoading {
-                control("Stop", "xmark", enabled: true) { web.stopLoading() }
+            if page.isLoading {
+                control("Stop", "xmark", enabled: true, action: page.stop)
             } else {
                 control("Reload", "arrow.clockwise", enabled: true, action: page.reload)
             }
         }
         .padding(.horizontal, 6)
         .frame(width: isCompact ? nil : Self.width, height: StripMotion.capsuleHeight)
-        .overlay(alignment: .bottomLeading) {
-            GeometryReader { proxy in
-                Rectangle()
-                    .fill(Color.accentColor)
-                    .frame(width: proxy.size.width * page.web.estimatedProgress, height: 2)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .opacity(page.web.isLoading ? 1 : 0)
-                    .animation(.easeOut(duration: 0.2), value: page.web.isLoading)
-            }
-        }
+        .overlay(alignment: .bottomLeading) { Progress(page: page) }
         .clipShape(Capsule())
         .surface(Capsule())
         .focusable(false)
+    }
+
+    /// The page's load along the capsule's bottom edge, in a view of its own so only it redraws as the load goes.
+    private struct Progress: View {
+        let page: Page
+
+        var body: some View {
+            GeometryReader { proxy in
+                Rectangle()
+                    .fill(Color.accentColor)
+                    .frame(width: proxy.size.width * page.progress, height: 2)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .opacity(page.isLoading ? 1 : 0)
+                    .animation(.easeOut(duration: 0.2), value: page.isLoading)
+            }
+        }
     }
 
     private func control(_ name: String, _ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {

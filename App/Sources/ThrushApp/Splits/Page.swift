@@ -3,9 +3,9 @@ import Observation
 import SwiftUI
 import WebKit
 
-/// A web split's page: WebKit's page, the address it was last asked for, and what it shows when that address doesn't
-/// load. WebKit forgets an address that never loaded, so the page keeps it to retry, show and save.
-@MainActor @Observable package final class Page {
+/// A web split's page: WebKit's view of it, the address it was last asked for, and what it shows when that address
+/// doesn't load. WebKit forgets an address that never loaded, so the page keeps it to retry, show and save.
+@MainActor @Observable package final class Page: NSObject {
     enum Problem: Equatable {
         /// A local address whose server isn't up yet, which loads the moment it answers.
         case waiting
@@ -13,25 +13,61 @@ import WebKit
         case failed(String)
     }
 
-    let web = WebPage()
+    /// The web view, which every page's tab shares sign-ins and storage with.
+    let view: WKWebView
     private(set) var address: URL
     private(set) var problem: Problem?
     /// The page's icon, once it has loaded one.
     private(set) var icon: NSImage?
-    /// Whether the system's find bar shows over the page.
-    var isFinding = false
-    @ObservationIgnored private var watcher: Task<Void, Never>?
+    private(set) var title = ""
+    private(set) var isLoading = false
+    /// How far along the page's load is, from 0 to 1.
+    private(set) var progress = 0.0
+    private(set) var canGoBack = false
+    private(set) var canGoForward = false
+    /// Finds in the page with the system's find bar, which the page's view holds.
+    @ObservationIgnored fileprivate let finder = NSTextFinder()
+    @ObservationIgnored private let findClient = FindClient()
+    @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var iconLoad: Task<Void, Never>?
 
     init(_ address: URL) {
         self.address = address
-        web.isInspectable = true
-        watcher = watch()
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .default()
+        view = WKWebView(frame: .zero, configuration: configuration)
+        super.init()
+        view.isInspectable = true
+        view.allowsBackForwardNavigationGestures = true
+        view.navigationDelegate = self
+        view.uiDelegate = self
+        findClient.view = view
+        finder.client = findClient
+        finder.isIncrementalSearchingEnabled = true
+        finder.incrementalSearchingShouldDimContentView = true
+        observations = [
+            view.observe(\.title) { [weak self] view, _ in MainActor.assumeIsolated { self?.title = view.title ?? "" } },
+            view.observe(\.isLoading) { [weak self] view, _ in MainActor.assumeIsolated { self?.isLoading = view.isLoading } },
+            view.observe(\.estimatedProgress) { [weak self] view, _ in
+                MainActor.assumeIsolated { self?.progress = view.estimatedProgress }
+            },
+            view.observe(\.canGoBack) { [weak self] view, _ in MainActor.assumeIsolated { self?.canGoBack = view.canGoBack } },
+            view.observe(\.canGoForward) { [weak self] view, _ in
+                MainActor.assumeIsolated { self?.canGoForward = view.canGoForward }
+            },
+            // A page's own scripts move its address without a navigation, as a single-page app's links do.
+            view.observe(\.url) { [weak self] view, _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.problem == nil, let url = view.url else { return }
+                    if !Self.isSameSite(url, self.address) { self.icon = nil }
+                    self.address = url
+                }
+            },
+        ]
         load(address)
     }
 
     isolated deinit {
-        watcher?.cancel()
         iconLoad?.cancel()
     }
 
@@ -42,12 +78,12 @@ import WebKit
         }
         address = url
         problem = nil
-        _ = web.load(url)
+        view.load(URLRequest(url: url))
     }
 
     /// Loads the address again, as waiting does until its server answers.
     func retry() {
-        _ = web.load(address)
+        view.load(URLRequest(url: address))
     }
 
     /// Reloads what the page shows, or tries its address again when it didn't load, rather than the page before it.
@@ -55,43 +91,34 @@ import WebKit
         switch problem {
         case .waiting: retry()
         case .failed: load(address)
-        case nil: if web.url == nil { retry() } else { _ = web.reload() }
+        case nil: if view.url == nil { retry() } else { view.reload() }
         }
     }
 
-    /// Follows every navigation, including a link's in the page. WebKit ends the sequence at each failure, so this
-    /// follows it again.
-    private func watch() -> Task<Void, Never> {
-        Task { [weak self] in
-            while !Task.isCancelled, let web = self?.web {
-                do {
-                    for try await event in web.navigations {
-                        guard let self else { return }
-                        switch event {
-                        case .committed:
-                            if let url = web.url {
-                                if !Self.isSameSite(url, address) { icon = nil }
-                                address = url
-                            }
-                            problem = nil
-                        case .finished:
-                            Workspace.shared.retitle(address, web.title)
-                            loadIcon()
-                        default: break
-                        }
-                    }
-                    return
-                } catch WebPage.NavigationError.failedProvisionalNavigation(let error) {
-                    self?.failed(error as NSError)
-                } catch {
-                    continue
-                }
-            }
+    func goBack() { view.goBack() }
+    func goForward() { view.goForward() }
+    func stop() { view.stopLoading() }
+
+    /// Shows the find bar, or finds the next or previous match.
+    func find(_ action: NSTextFinder.Action) { finder.performAction(action) }
+
+    /// The web view as the find bar's client, reading the page as something to find in rather than edit, so the bar
+    /// offers no Replace.
+    private final class FindClient: NSObject, NSTextFinderClient {
+        weak var view: WKWebView?
+
+        var isEditable: Bool { false }
+
+        override func responds(to selector: Selector!) -> Bool {
+            super.responds(to: selector) || view?.responds(to: selector) == true
         }
+
+        override func forwardingTarget(for selector: Selector!) -> Any? { view }
     }
 
     private func failed(_ error: NSError) {
-        guard error.code != NSURLErrorCancelled else { return }
+        // A navigation that another replaced, or that became a download, didn't fail.
+        guard error.code != NSURLErrorCancelled, !(error.domain == "WebKitErrorDomain" && error.code == 102) else { return }
         if let url = error.userInfo[NSURLErrorFailingURLErrorKey] as? URL { address = url }
         icon = nil
         problem = Self.waits(on: error, at: address) ? .waiting : .failed(error.localizedDescription)
@@ -118,10 +145,10 @@ import WebKit
     private func loadIcon() {
         iconLoad?.cancel()
         let site = address
-        iconLoad = Task { [weak self, web] in
-            let links = try? await web.callJavaScript("""
+        iconLoad = Task { [weak self, view] in
+            let links = try? await view.callAsyncJavaScript("""
                 return [...document.querySelectorAll('link[rel~="icon"]')].map(link => link.href)
-                """) as? [Any]
+                """, contentWorld: .defaultClient) as? [Any]
             guard let address = self?.address else { return }
             let urls = (links ?? []).compactMap { ($0 as? String).flatMap(URL.init(string:)) }
                 + [URL(string: "/favicon.ico", relativeTo: address)].compactMap { $0 }
@@ -138,21 +165,45 @@ import WebKit
     }
 }
 
-/// A page with the swipe back and forward and the system's find bar, and over it the glass canvas while its local
-/// server isn't up yet, which tries again until it answers, or after another failure, with its reason and Try Again.
+extension Page: WKNavigationDelegate, WKUIDelegate {
+    package func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if let url = webView.url {
+            if !Self.isSameSite(url, address) { icon = nil }
+            address = url
+        }
+        problem = nil
+    }
+
+    package func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        Workspace.shared.retitle(address, webView.title ?? "")
+        loadIcon()
+    }
+
+    package func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                         withError error: any Error) {
+        failed(error as NSError)
+    }
+
+    /// A page that stopped partway, such as when its server went away, says so as a page that never loaded does.
+    package func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
+        failed(error as NSError)
+    }
+
+    /// Draws the page again when the process that drew it ended, rather than leaving it blank.
+    package func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        webView.reload()
+    }
+}
+
+/// A page with the swipe back and forward and the find bar, and over it the glass canvas while its local server isn't
+/// up yet, which tries again until it answers, or after another failure, with its reason and Try Again.
 struct PageView: View {
     @Bindable var page: Page
     /// How far the strip reaches down over the page, which is nothing unless the page's split is at the window's top.
     @State private var strip: CGFloat = 0
 
     var body: some View {
-        WebView(page.web)
-            .webViewBackForwardNavigationGestures(.enabled)
-            .findNavigator(isPresented: $page.isFinding)
-            // The page scrolls under the strip and starts below it. The find bar sits at the page's very top, so the
-            // page moves below the strip while it shows.
-            .safeAreaPadding(.top, page.isFinding ? 0 : strip)
-            .padding(.top, page.isFinding ? strip : 0)
+        Canvas(page: page, strip: strip)
             .onGeometryChange(for: CGFloat.self) { [height = StripMotion.height] in
                 max(0, height - $0.frame(in: .global).minY)
             } action: {
@@ -187,9 +238,82 @@ struct PageView: View {
                 var tries = 0
                 while page.problem == .waiting {
                     do { try await Task.sleep(for: Page.delay(afterTries: tries)) } catch { return }
-                    if page.problem == .waiting, !page.web.isLoading { page.retry() }
+                    if page.problem == .waiting, !page.isLoading { page.retry() }
                     tries += 1
                 }
             }
+    }
+
+    /// The web view in a view that holds the find bar below the strip. At rest the page runs up under the strip and
+    /// starts below it. While the bar shows, the page starts below the bar, where the bar's highlights line up with it.
+    private struct Canvas: NSViewRepresentable {
+        let page: Page
+        let strip: CGFloat
+
+        func makeNSView(context: Context) -> Container { Container(page: page) }
+
+        static func dismantleNSView(_ container: Container, coordinator: ()) { container.leave() }
+
+        func updateNSView(_ container: Container, context: Context) {
+            container.strip = strip
+        }
+    }
+
+    final class Container: NSView, @preconcurrency NSTextFinderBarContainer {
+        private let page: Page
+        var strip: CGFloat = 0 { didSet { if strip != oldValue { needsLayout = true } } }
+        var findBarView: NSView? {
+            didSet {
+                oldValue?.removeFromSuperview()
+                if isFindBarVisible, let findBarView { addSubview(findBarView) }
+                needsLayout = true
+            }
+        }
+        var isFindBarVisible = false {
+            didSet {
+                guard isFindBarVisible != oldValue else { return }
+                if let findBarView { if isFindBarVisible { addSubview(findBarView) } else { findBarView.removeFromSuperview() } }
+                needsLayout = true
+            }
+        }
+
+        init(page: Page) {
+            self.page = page
+            super.init(frame: .zero)
+            addSubview(page.view)
+            page.finder.findBarContainer = self
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override var isFlipped: Bool { true }
+
+        func findBarViewDidChangeHeight() { needsLayout = true }
+
+        /// Lets go of the page's find bar as the view goes, since the finder holds its container without retaining it.
+        func leave() {
+            guard page.finder.findBarContainer === self else { return }
+            page.finder.performAction(.hideFindInterface)
+            page.finder.findBarContainer = nil
+        }
+
+        isolated deinit { leave() }
+
+        func contentView() -> NSView? { page.view }
+
+        override func layout() {
+            super.layout()
+            var inset = strip
+            if isFindBarVisible, let findBarView {
+                findBarView.frame = CGRect(x: 0, y: strip, width: bounds.width, height: findBarView.frame.height)
+                page.view.frame = bounds.divided(atDistance: findBarView.frame.maxY, from: .minYEdge).remainder
+                inset = 0
+            } else {
+                page.view.frame = bounds
+            }
+            if page.view.obscuredContentInsets.top != inset {
+                page.view.obscuredContentInsets = NSEdgeInsets(top: inset, left: 0, bottom: 0, right: 0)
+            }
+        }
     }
 }
