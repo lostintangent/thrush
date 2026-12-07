@@ -75,4 +75,13 @@ import Testing
         #expect(measured.first { $0.rule == .overshoot }?.value == 0)
         #expect(MotionCheck.measure("Close split", samples, reducesMotion: true).first { $0.rule == .between }?.value == 2)
     }
+
+    @Test func aChangeCountsFramesFromTheInputBeforeIt() {
+        let track: MotionCheck.Track = [(0, ["x": 0]), (0.02, ["x": 0]), (0.04, ["x": 0]), (0.06, ["x": 40])]
+        // A press that changes nothing, then the release the change follows two frames later.
+        #expect(MotionCheck.response(track, inputs: [0.01, 0.03]) == 2)
+        #expect(MotionCheck.response(track, inputs: [0.05]) == 1)
+        #expect(MotionCheck.response([(0, ["x": 0]), (0.02, ["x": 0, "y": 0])], inputs: [0.01]) == 1)
+        #expect(MotionCheck.response([(0, ["x": 0]), (0.02, ["x": 0])], inputs: [0.01]) == nil)
+    }
 }

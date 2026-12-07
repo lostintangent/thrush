@@ -223,6 +223,9 @@ import os
                 }
             }
             await round {
+                await self.play("Type", for: 5) { await self.typeLine() }
+            }
+            await round {
                 for (source, destination) in [(3, 0), (0, 3)] {
                     await self.play("Reorder", for: 1.2) {
                         let tab = window.tabs[source]
@@ -327,6 +330,7 @@ import os
             let interval = signposter.beginInterval("Moment", id: signposter.makeSignpostID(), "\(name)")
             let start = CACurrentMediaTime()
             MotionCheck.begin(name, in: nsWindow, strip: strip)
+            MotionCheck.input()
             if !(await action()) { failures.append("\(clockTime) \(name)") }
             let elapsed = CACurrentMediaTime() - start
             if elapsed < duration { await rest(duration - elapsed) }
@@ -455,6 +459,27 @@ import os
             return true
         }
 
+        /// Types a line at the selected terminal's prompt a key at a time, at a quick typist's pace, then clears it
+        /// with Control-U. It plays only if the terminal shows the line.
+        private func typeLine() async -> Bool {
+            let line = "the quick brown fox jumps over the lazy dog"
+            guard let input = await keyboard(of: window.selectedTab) else { return false }
+            for character in line {
+                press(input, String(character), code: Self.keyCodes[character] ?? 0)
+                await rest(.random(in: 0.06...0.14))
+            }
+            let shown = (input as? NSView)?.accessibilityValue() as? String
+            press(input, "\u{15}", ignoringModifiers: "u", code: 32, flags: .control)
+            return shown?.contains(line) == true
+        }
+
+        /// The keys on a U.S. keyboard that type the line.
+        private static let keyCodes: [Character: UInt16] = [
+            "a": 0, "b": 11, "c": 8, "d": 2, "e": 14, "f": 3, "g": 5, "h": 4, "i": 34, "j": 38, "k": 40, "l": 37,
+            "m": 46, "n": 45, "o": 31, "p": 35, "q": 12, "r": 15, "s": 1, "t": 17, "u": 32, "v": 9, "w": 13, "x": 7,
+            "y": 16, "z": 6, " ": 49,
+        ]
+
         /// Shows a tab, and returns its terminal once that has the keyboard and is attached.
         private func keyboard(of tab: Tab) async -> (NSResponder & NSTextInputClient)? {
             guard case .terminal(let session) = tab.focused.content else { return nil }
@@ -479,6 +504,7 @@ import os
                                                characters: characters,
                                                charactersIgnoringModifiers: ignoringModifiers ?? characters,
                                                isARepeat: false, keyCode: code) else { return }
+            MotionCheck.input()
             input.keyDown(with: event)
         }
 
@@ -552,6 +578,7 @@ import os
                                                  windowNumber: nsWindow.windowNumber, context: nil,
                                                  eventNumber: eventNumber, clickCount: 1,
                                                  pressure: type == .leftMouseUp ? 0 : 1) else { return }
+            MotionCheck.input()
             switch type {
             case .leftMouseDown:
                 pressed = nsWindow.contentView?.superview?.hitTest(location)
@@ -614,6 +641,7 @@ import os
             let start = CACurrentMediaTime()
             while true {
                 let progress = min(1, (CACurrentMediaTime() - start) / duration)
+                MotionCheck.input()
                 step(progress)
                 if progress >= 1 { return }
                 await stopwatch.nextFrame()

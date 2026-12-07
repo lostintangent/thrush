@@ -1,6 +1,6 @@
 # Measuring Thrush for Mac
 
-`scripts/bench-app.sh` measures Thrush for Mac against [the bars its spec sets](../docs/app/README.md#how-we-know-its-right). It measures the frame bar, that every tab and split motion, divider drag and window resize finishes each frame's main-thread work in under 8.3 ms and the display never shows a frame twice, and the launch, idle and memory bars. The response bar, a key's echo in the next frame, isn't measured yet.
+`scripts/bench-app.sh` measures Thrush for Mac against [the bars its spec sets](../docs/app/README.md#how-we-know-its-right). It measures the frame bar, that every tab and split motion, divider drag and window resize finishes each frame's main-thread work in under 8.3 ms and the display never shows a frame twice, and the launch, idle and memory bars. Of the response bar, it measures that a key, click or shortcut changes the screen in the next frame, and the library's [Mac echo check](../docs/testing.md#mac) measures that a keystroke's echo draws within the library's budget.
 
 ```sh
 scripts/bench-app.sh
@@ -10,7 +10,7 @@ scripts/bench-app.sh -- --each 60
 
 **The run.** The script builds the app and copies it under a bundle ID of its own, with its own server, folder and defaults, so it never touches the workspace or login item of a Thrush someone is using. The copy opens one window and plays every motion in [the design](../docs/app/design.md) at real speed, with a half-second rest after each:
 - From five tabs, New Tab, Close, and the tabs growing back once the pointer leaves the strip.
-- Select, and Reorder by dragging a tab three places and back.
+- Select, Type a line into the selected shell a key at a time and clear it, and Reorder by dragging a tab three places and back.
 - Close several by clicking three times on one spot as each tab's close button slides under it, the tabs growing back, and Reopen three times.
 - Pin and Unpin.
 - Split, a divider drag, Even, a second Split, Zoom in and out, and Close split twice.
@@ -42,6 +42,7 @@ A motion meets the bar when its worst frame's work is under 8.3 ms and it misses
 - A divider's edge overshoots by no more than half a point.
 - The grids start right under the strip, and below it the canvases never overlap and never part by more than a divider's point.
 - Selecting a tab moves no tab, and closing several keeps the capsule's width.
+- The press, key or command that starts a motion moves something in the next display frame, counted from the input to the first frame where a tab, the selection or a canvas has moved.
 - With Reduce Motion no frame falls between where a thing began and where it ended.
 
 It reads only where things are, so how they look still takes a recording. The run moves no split yet, so nothing checks that a hover moves no canvas.
@@ -74,6 +75,14 @@ Eleven of the fifteen motions meet the bar in this run. Four miss it:
 - **Unpin** missed a frame whose work was 3.4 ms. Its awake time shows another process held the main thread's core, and the other run at this commit missed none.
 
 The closes spend 5 to 6 ms in AppKit tearing down the closed terminal's views, under the bar but its largest share.
+
+### Response
+
+One run at e462b44f with the response rule and the Type round, on the same Mac with one-minute load averages between 99 and 188. Every strip motion, both drags and the resize moved something in the frame after the input that started it. Split, Even, Zoom and Close split first moved their canvases in the 3rd or 4th frame, so they miss the bar.
+
+Each of the four animates with SwiftUI's `withAnimation`, and a small SwiftUI app on macOS 27.2.1 shows the same: an animated change first moves its view in the 4th display frame, about 50 ms after the change, both an AppKit view it hosts and a SwiftUI shape, while the same change without animation shows in the next frame. The strip's motions ride the app's own springs on the display link, so they start in the next frame.
+
+Typing the line spent 0.8 ms of work at p95 and missed no frame.
 
 ### The build and the launch
 

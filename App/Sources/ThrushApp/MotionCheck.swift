@@ -48,6 +48,8 @@ import WebKit
         static let overlap = Rule(name: "canvases overlap", unit: "pt", allowed: 0...0.5, words: "Two canvases never overlap")
         static let between = Rule(name: "frames in between", unit: "frames", allowed: 0...0,
                                   words: "With Reduce Motion nothing travels")
+        static let responds = Rule(name: "changed in frame", unit: "frames", allowed: 0...1,
+                                   words: "A key, click or shortcut changes the screen in the next frame")
 
         // The design's springs, by its own numbers and not the app's.
         static let slide = spring("Slide", 0.35, words: "Slide | 0.35 s | 0.15")
@@ -66,8 +68,10 @@ import WebKit
 
     // MARK: What each moment must keep
 
-    /// What the design's rules measure over one play of a moment. A value is nil when the play couldn't measure it.
-    static func measure(_ moment: String, _ samples: [Sample], reducesMotion: Bool) -> [(rule: Rule, value: Double?)] {
+    /// What the design's rules measure over one play of a moment, with the times the run sent its inputs. A value is
+    /// nil when the play couldn't measure it.
+    static func measure(_ moment: String, _ samples: [Sample], inputs: [Double] = [],
+                        reducesMotion: Bool) -> [(rule: Rule, value: Double?)] {
         let tabs: Track = samples.map { sample in
             (sample.time, sample.tabs.reduce(into: [:]) { $0["\($1.key) x"] = $1.value.x; $0["\($1.key) width"] = $1.value.width })
         }
@@ -82,6 +86,15 @@ import WebKit
             })
         }
         var found: [(Rule, Double?)] = []
+        // Tabs grow back once the pointer has been gone a moment, so only the others answer at once.
+        let everything: Track = samples.indices.map { index in
+            let sample = samples[index]
+            let shared = ["selection x": sample.selection.x, "selection width": sample.selection.width, "capsule": sample.capsule]
+            return (sample.time, tabs[index].values.merging(edges[index].values) { $1 }.merging(shared) { $1 })
+        }
+        if moment != "Tabs grow back", let frame = response(everything, inputs: inputs) {
+            found.append((.responds, frame))
+        }
         /// A motion that rides a spring settles on it, and with Reduce Motion it has no frame on the way.
         func rides(_ spring: Rule, _ track: Track) {
             found.append(reducesMotion ? (.between, between(track)) : (spring, settling(track)))
@@ -114,6 +127,19 @@ import WebKit
             found.append((.overlap, covers.map(\.overlap).max() ?? 0))
         }
         return found
+    }
+
+    /// The display frame the first change showed in, counted from the run's last input before it, or nil when
+    /// nothing changed. A value that comes or goes is a change too.
+    static func response(_ track: Track, inputs: [Double]) -> Double? {
+        guard let start = track.first?.values,
+              let changed = track.firstIndex(where: { frame in
+                  frame.values.count != start.count || frame.values.contains { key, value in
+                      start[key].map { abs(value - $0) > 0.01 } ?? true
+                  }
+              }),
+              let input = inputs.last(where: { $0 < track[changed].time }) else { return nil }
+        return Double(track[...changed].count { $0.time > input })
     }
 
     /// The farthest any value went from where it began.
@@ -191,6 +217,8 @@ import WebKit
     // MARK: The run
 
     private static var samples: [Sample] = []
+    /// When the run sent each input of the moment that plays, a press, a key or a command.
+    private static var inputs: [Double] = []
     private static var moment: (name: String, content: NSView, strip: StripMotion)?
     /// Each moment's rules in the order they first played, with the worst each measured.
     private static var worst: [(moment: String, rule: Rule, value: Double)] = []
@@ -203,6 +231,12 @@ import WebKit
         guard let content = window.contentView else { return }
         self.moment = (moment, content, strip)
         sample()
+    }
+
+    /// Notes that the run sent an input, so the frame its change shows in can be counted.
+    static func input() {
+        guard moment != nil else { return }
+        inputs.append(CACurrentMediaTime())
     }
 
     /// Notes where every tab and canvas is in this display frame, while a moment plays.
@@ -222,7 +256,7 @@ import WebKit
     /// Measures the moment that played, once the run has rested and everything has settled.
     static func end() {
         guard let moment = moment?.name else { return }
-        for (rule, value) in measure(moment, samples, reducesMotion: reducesMotion) {
+        for (rule, value) in measure(moment, samples, inputs: inputs, reducesMotion: reducesMotion) {
             guard let value else { untimed += 1; continue }
             if let index = worst.firstIndex(where: { $0.moment == moment && $0.rule == rule }) {
                 worst[index].value = max(worst[index].value, value)
@@ -231,6 +265,7 @@ import WebKit
             }
         }
         samples.removeAll(keepingCapacity: true)
+        inputs.removeAll(keepingCapacity: true)
         self.moment = nil
     }
 
