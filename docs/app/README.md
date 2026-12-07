@@ -77,7 +77,7 @@ Every motion is interruptible, keeps up with the pointer, and becomes a cross-fa
 
 - Glass behind the grid in both appearances, falling back to the opaque theme with Reduce Transparency.
 - Font family and size, with SF Mono by default and the symbols prompts use, such as Powerline and Nerd Font icons, drawn without installing anything. ⌘+, ⌘− and ⌘0 step the focused split's font size a point from the Settings size or back to it, so a change in Settings still moves it. A split made from it starts at its size, and the workspace keeps it.
-- Themes: Thrush's light and dark, which follow the system, and a gallery of others with a live preview.
+- Themes: Thrush's light and dark, which follow the system, and a gallery of others with a live preview. Solarized, Gruvbox, Catppuccin, Rosé Pine, Tokyo Night, GitHub and One follow the system too, and Dracula and Nord are dark. Each ships with its license, and its colors are the originals. One rule deepens any ink that falls short over the glass as the theme loads, Thrush's own included, so no theme is a hand-edited copy.
 - Option as Meta, for either Option key or both.
 - History of 10,000 rows, the most a resize reflows within one frame in every engine the core runs in, with instant find. A larger limit waits until reflow is cheaper.
 - Shell integration for zsh, bash and fish, set up automatically:
