@@ -173,6 +173,7 @@ export class LiveRun {
                 link.grid = { columns: control.cols, rows: control.rows };
                 this.reference.resize(control.cols, control.rows);
             } else if (control.type === "exit") this.exits++;
+            else if (control.type === "program") assert(control.name === undefined || typeof control.name === "string");
             else throw Error("Unknown upstream control " + control.type);
             const sent = link.app.sendText(data);
             assert(sent !== 0, "Native control socket closed");
