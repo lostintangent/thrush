@@ -32,7 +32,7 @@ import SwiftUI
     static let fieldWidth: CGFloat = 300
     /// How far a pressed tab travels before it lifts.
     static let liftDistance: CGFloat = 4
-    /// How far past the strip, above or below it, a dragged tab leaves the capsule.
+    /// How far past the strip, above or below it or past the window's side, a dragged tab leaves the capsule.
     static let tearDistance: CGFloat = 24
 
     /// A tab's place on the strip.
@@ -453,7 +453,8 @@ import SwiftUI
     }
 
     /// Lifts the pressed tab once it has traveled, then keeps it under the pointer, moving it in the window past each
-    /// neighbor it covers half of, until it's pulled far enough above or below the strip to leave it.
+    /// neighbor it covers half of, until it's pulled far enough above or below the strip, or past the window's side, to
+    /// leave it.
     func drag(to point: CGPoint) {
         guard let press, torn == nil, let slot = slots.first(where: { $0.id == press.id }), !slot.isClosing else {
             return
@@ -472,7 +473,9 @@ import SwiftUI
         let width = slot.width.target
         heldX = min(max(first.x.target, point.x - Self.tabsX + scroll.value - press.grab),
                     last.x.target + last.width.target - width)
-        if point.y < -Self.tearDistance || point.y > Self.height + Self.tearDistance {
+        // Past the window's side too, so a tab dragged straight across into a window beside it leaves its strip.
+        if point.y < -Self.tearDistance || point.y > Self.height + Self.tearDistance || point.x < -Self.tearDistance
+            || point.x > self.width + Self.tearDistance {
             return tear(slot, shown: press.shown)
         }
         for _ in 0..<window.tabs.count {

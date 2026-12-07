@@ -169,6 +169,20 @@ import Thrush
         #expect(frame == strip.frame(of: strip.slots[2]) && frame.width > 0)
     }
 
+    /// A tab dragged along its strip past the window's side leaves the strip, so it can go straight across into the
+    /// strip of a window beside it.
+    @Test func aTabDraggedPastTheWindowsSideLeavesTheStrip() {
+        let (window, tabs) = Self.window(tabs: 2)
+        let strip = StripMotion(window: window)
+        strip.sync(width: 900)
+        let start = strip.frame(of: strip.slots[1])
+        strip.press(strip.slots[1], at: CGPoint(x: start.midX, y: start.midY))
+        strip.drag(to: CGPoint(x: 900 + StripMotion.tearDistance - 1, y: start.midY))
+        #expect(strip.torn == nil && strip.held == tabs[1].id)
+        strip.drag(to: CGPoint(x: 900 + StripMotion.tearDistance + 1, y: start.midY))
+        #expect(strip.torn == tabs[1].id)
+    }
+
     /// A strip opens a gap for a tab in hand where its middle is, and a tab dropped there lands in that gap at once.
     @Test func aTabDroppedInAStripLandsInTheGapOpenedForIt() throws {
         let (window, tabs) = Self.window(tabs: 2)
