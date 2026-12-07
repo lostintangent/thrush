@@ -1,4 +1,4 @@
-import CoreGraphics
+import AppKit
 import Foundation
 import Testing
 import Thrush
@@ -214,6 +214,44 @@ struct SplitTreeTests {
         #expect(split(456, 150) == b)
         #expect(split(700, 304) == nil)
         #expect(split(700, 306) == c)
+    }
+
+    @MainActor @Test func theFocusFollowsTheKeyboardIntoTheSelectedTabsSplits() async throws {
+        func terminal(_ id: UUID) -> Split {
+            Split(id: id, content: .terminal(TerminalSession(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)))
+        }
+        // The hidden tab's splits sit right where the selected tab's do.
+        let tab = Tab(terminal(a)), hidden = Tab(terminal(c))
+        tab.insert(terminal(b), beside: a, on: .horizontal)
+        hidden.insert(terminal(d), beside: c, on: .horizontal)
+        let window = Window(tabs: [tab, hidden])
+        window.selection = tab.id
+        let controller = WindowController(window: window)
+        let nsWindow = try #require(controller.window)
+        let content = try #require(nsWindow.contentView)
+        func settles(_ condition: () -> Bool) async -> Bool {
+            for _ in 0..<300 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+            return condition()
+        }
+        let left = CGPoint(x: content.frame.width / 4, y: content.frame.height / 3)
+        #expect(await settles { (nsWindow.firstResponder as? NSView).map { $0.convert($0.bounds, to: nil).minX } ?? 0 > left.x * 2 })
+        var shown = content.hitTest(left)
+        while let view = shown, !view.acceptsFirstResponder { shown = view.superview }
+        let visible = try #require(shown)
+        func keyboards(_ view: NSView) -> [NSView] {
+            (view.acceptsFirstResponder && view.convert(view.bounds, to: nil).contains(left) ? [view] : [])
+                + view.subviews.flatMap(keyboards)
+        }
+        let behind = try #require(keyboards(content).first {
+            $0 !== visible && !$0.isDescendant(of: visible) && !visible.isDescendant(of: $0)
+        })
+
+        nsWindow.makeFirstResponder(behind)
+        #expect(tab.focus == b)
+        nsWindow.makeFirstResponder(visible)
+        #expect(tab.focus == a)
+        #expect(hidden.focus == d)
+        nsWindow.close()
     }
 
     @Test func focusMovesToTheNearestSplitItOverlapsMost() {
