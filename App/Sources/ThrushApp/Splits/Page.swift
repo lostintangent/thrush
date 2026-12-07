@@ -31,12 +31,19 @@ import WebKit
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var iconLoad: Task<Void, Never>?
 
-    init(_ address: URL) {
-        self.address = address
+    /// A page that loads an address.
+    convenience init(_ address: URL) {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
         configuration.applicationNameForUserAgent = Self.safari
-        view = WKWebView(frame: .zero, configuration: configuration)
+        self.init(view: WKWebView(frame: .zero, configuration: configuration), address: address)
+        load(address)
+    }
+
+    /// A page in a web view WebKit made for a window another page opened, which loads what that page asked for.
+    private init(view: WKWebView, address: URL) {
+        self.address = address
+        self.view = view
         super.init()
         view.isInspectable = true
         view.allowsBackForwardNavigationGestures = true
@@ -65,7 +72,6 @@ import WebKit
                 }
             },
         ]
-        load(address)
     }
 
     isolated deinit {
@@ -212,9 +218,60 @@ extension Page: WKNavigationDelegate, WKUIDelegate {
         failed(error as NSError)
     }
 
+    /// Opens a window a page asks for, which keeps its opener, as Safari does: a tab beside the page, or for a window of
+    /// a given size, such as another site's sign-in, a sheet over the page that closes once the window closes itself.
+    package func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                         for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        let page = Page(view: WKWebView(frame: .zero, configuration: configuration),
+                        address: navigationAction.request.url ?? URL(string: "about:blank")!)
+        if let width = windowFeatures.width?.doubleValue, let height = windowFeatures.height?.doubleValue,
+           let window = webView.window {
+            window.beginSheet(Sheet(page: page, size: CGSize(width: width, height: height), over: window))
+        } else {
+            Workspace.shared.open(page, besideTabOf: self)
+        }
+        return page.view
+    }
+
+    /// Closes the page's sheet, or its split, once its own script closes its window.
+    package func webViewDidClose(_ webView: WKWebView) {
+        if let sheet = webView.window as? Sheet {
+            sheet.sheetParent?.endSheet(sheet)
+        } else {
+            Workspace.shared.close(self)
+        }
+    }
+
     /// Draws the page again when the process that drew it ended, rather than leaving it blank.
     package func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         webView.reload()
+    }
+}
+
+extension Page {
+    /// A window another page opened at a size, such as a sign-in, which shows over its opener until it closes itself or
+    /// Esc closes it.
+    final class Sheet: NSWindow {
+        private let page: Page
+
+        init(page: Page, size: CGSize, over window: NSWindow) {
+            self.page = page
+            let bounds = window.contentLayoutRect.insetBy(dx: 24, dy: 24)
+            let frame = CGRect(origin: .zero, size: CGSize(width: min(size.width, bounds.width),
+                                                           height: min(size.height, bounds.height)))
+            super.init(contentRect: frame, styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            isReleasedWhenClosed = false
+            contentView = page.view
+        }
+
+        override func cancelOperation(_ sender: Any?) { sheetParent?.endSheet(self) }
+    }
+}
+
+extension Split {
+    /// The page a web split shows.
+    var page: Page? {
+        if case .page(let page) = content { page } else { nil }
     }
 }
 

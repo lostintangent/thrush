@@ -706,6 +706,26 @@ import Thrush
         save()
     }
 
+    /// Opens a page another page opened as a window, in a tab right after the opener's, as Safari does.
+    func open(_ page: Page, besideTabOf opener: Page) {
+        for window in windows {
+            guard let index = window.tabs.firstIndex(where: { $0.splits.values.contains { $0.page === opener } }) else { continue }
+            let tab = Tab(Split(id: UUID(), content: .page(page)))
+            tab.inherited = window.tabs[index].tint
+            window.insert(tab, at: index + 1)
+            return save()
+        }
+    }
+
+    /// Closes the split a page is in, as its own script closing its window does.
+    func close(_ page: Page) {
+        for window in windows {
+            if let split = window.tabs.lazy.flatMap({ $0.splits.values }).first(where: { $0.page === page }) {
+                return close(ended: split, in: window)
+            }
+        }
+    }
+
     // MARK: Links
 
     /// Opens a web link a terminal printed in a web tab beside the current one, unless it goes to the default browser.

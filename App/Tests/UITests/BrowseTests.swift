@@ -1,0 +1,102 @@
+import AppKit
+import XCTest
+
+/// Takes a web tab through what browsing asks of it: a link that opens a window opens a tab beside its page, and a
+/// sign-in window opens over its page, answers its opener and closes itself.
+@MainActor final class BrowseTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    /// The site a terminal serves for the test, file by file.
+    private static let site = [
+        "index.html": """
+            <title>Opener</title><a href="other.html" target="_blank">Open a tab</a>
+            <button onclick="window.open('signin.html', 'signin', 'width=480,height=360')">Sign in</button>
+            <p id="status">Signed out</p>
+            <script>addEventListener('message', event => document.getElementById('status').textContent = event.data)</script>
+            """,
+        "other.html": "<title>Other</title><h1>Other page</h1>",
+        "signin.html": """
+            <title>Sign in</title>
+            <button onclick="window.opener.postMessage('Signed in by the popup', '*'); window.close()">Done</button>
+            """,
+    ]
+
+    func testWindowsOpenAsTabsAndSignInsOverTheirPage() throws {
+        let env = ProcessInfo.processInfo.environment
+        app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_APP"])))
+        app.launchArguments = ["-server", try XCTUnwrap(env["THRUSH_SERVER"])]
+        app.launch()
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+
+        // The terminal serves the site on a free port.
+        let files = Self.site.map { name, html in "echo \(Data(html.utf8).base64EncodedString()) | base64 -d > $site/\(name); " }
+        app.typeText("site=$(mktemp -d); " + files.joined() +
+                     "port=$(python3 -c 'import socket; s = socket.socket(); s.bind((\"127.0.0.1\", 0)); " +
+                     "print(s.getsockname()[1])'); " +
+                     "python3 -m http.server $port --bind 127.0.0.1 --directory $site 2> /dev/null & " +
+                     "echo \"port=$port.\"\n")
+        var port = ""
+        XCTAssertTrue(wait(timeout: 20) {
+            let text = self.app.textViews.firstMatch.value as? String ?? ""
+            port = text.firstMatch(of: /port=(\d+)\./).map { String($0.1) } ?? ""
+            return !port.isEmpty
+        }, "The shell should serve the site. \(app.debugDescription)")
+        open("http://127.0.0.1:\(port)/")
+        let link = app.webViews.links["Open a tab"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 30), app.debugDescription)
+
+        // A link that opens a window opens a tab right after its page's.
+        link.click()
+        XCTAssertTrue(app.webViews.staticTexts["Other page"].firstMatch.waitForExistence(timeout: 20),
+                      "A link that opens a window should open it in a tab. \(app.debugDescription)")
+        let tabs = window.staticTexts.matching(NSPredicate(format: "value == %@", "Other"))
+        XCTAssertEqual(tabs.count, 1, "The window should open as one tab.")
+        save("tab")
+
+        // A sign-in window opens over its page, answers its opener and closes itself.
+        app.typeKey("2", modifierFlags: .command)
+        let signIn = app.webViews.buttons["Sign in"].firstMatch
+        XCTAssertTrue(signIn.waitForExistence(timeout: 20), app.debugDescription)
+        signIn.click()
+        let sheet = window.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 20), "A sized window should open over its page. \(app.debugDescription)")
+        let done = sheet.webViews.buttons["Done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 20), app.debugDescription)
+        save("sign-in")
+        done.click()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 20), "The sign-in should close once it closes itself.")
+        XCTAssertTrue(app.webViews.staticTexts["Signed in by the popup"].firstMatch.waitForExistence(timeout: 20),
+                      "The sign-in should reach the page that opened it. \(app.debugDescription)")
+        save("signed-in")
+    }
+
+    /// Opens an address with ⌘L.
+    private func open(_ address: String) {
+        app.typeKey("l", modifierFlags: .command)
+        let field = app.windows.firstMatch.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText(address + "\n")
+    }
+
+    private func wait(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return condition()
+    }
+
+    private func save(_ name: String) {
+        Thread.sleep(forTimeInterval: 0.4)
+        let attachment = XCTAttachment(data: app.windows.firstMatch.screenshot().pngRepresentation,
+                                       uniformTypeIdentifier: "public.png")
+        attachment.name = "thrush-e2e__app-browse-\(name)__"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
