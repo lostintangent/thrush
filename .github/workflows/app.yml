@@ -1,9 +1,11 @@
 name: Thrush for Mac
 
-# Builds Thrush for Mac, signs it with the Developer ID in the repository's secrets, notarizes and staples it in
-# Thrush.dmg, and keeps the image with the run for the team to install. It publishes nothing. With no Developer ID it
-# signs ad hoc as a dry run.
+# Builds Thrush for Mac, signs it with the Developer ID in the repository's secrets, and notarizes and staples it. It
+# keeps the app with the run as Thrush.zip, which the app updates itself from, and Thrush.dmg, which people install
+# from, and a published release gets both. With no Developer ID it signs ad hoc as a dry run, and a release gets no app.
 on:
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -17,10 +19,14 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       APP: .build/app/mac/Thrush.app
+      # A release's app is its version. Any other run's takes the version build-app.sh finds.
+      THRUSH_VERSION: ${{ github.event.release.tag_name }}
     steps:
+      # The whole history, so a build that isn't a release takes the version of the latest release it holds.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       # codesign reads the identity from a keychain, and one of the job's own asks for no password.
       - name: Add the Developer ID to a keychain
         id: identity
@@ -29,7 +35,7 @@ jobs:
           CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
         run: |
           if [[ -z "$CERTIFICATE" ]]; then
-            echo "::notice title=Dry run::With no Developer ID, the app is signed ad hoc and isn't notarized."
+            echo "::notice title=Dry run::With no Developer ID, the app is signed ad hoc, isn't notarized and isn't released."
             echo "identity=-" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -52,21 +58,11 @@ jobs:
         run: |
           scripts/build-app.sh app mac
           codesign --display --verbose --entitlements - "$APP"
-      - name: Put it in a disk image beside a link to Applications
+      # The app is notarized and stapled first, so the zip and the disk image both hold its ticket and open on a Mac
+      # without a connection. The disk image is notarized too, for the person who opens it.
+      - name: Notarize the app, then zip it and put it in a disk image beside a link to Applications
         env:
           IDENTITY: ${{ steps.identity.outputs.identity }}
-        run: |
-          stage="$RUNNER_TEMP/image"
-          mkdir "$stage"
-          ditto "$APP" "$stage/Thrush.app"
-          ln -s /Applications "$stage/Applications"
-          hdiutil create -volname Thrush -srcfolder "$stage" -format ULFO Thrush.dmg
-          codesign --sign "$IDENTITY" --timestamp Thrush.dmg
-      # Notarizing the disk image notarizes the app inside it too, and stapling the ticket lets a Mac without a
-      # connection open it.
-      - name: Notarize and staple it
-        if: steps.identity.outputs.identity != '-'
-        env:
           KEY: ${{ secrets.NOTARY_API_KEY }}
           KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
           ISSUER: ${{ secrets.NOTARY_API_ISSUER }}
@@ -74,17 +70,54 @@ jobs:
           key="$RUNNER_TEMP/notary.p8"
           (umask 077 && printf '%s\n' "$KEY" > "$key")
           credentials=(--key "$key" --key-id "$KEY_ID" --issuer "$ISSUER")
-          result=$(xcrun notarytool submit Thrush.dmg "${credentials[@]}" --wait --timeout 30m --output-format json) || true
-          echo "$result"
-          if [[ "$(jq -r .status <<< "$result")" != Accepted ]]; then
-            xcrun notarytool log "$(jq -r .id <<< "$result")" "${credentials[@]}" || true
-            exit 1
+          # Notarizes the first file and staples its ticket to the second, unless this is a dry run.
+          notarize() {
+            [[ "$IDENTITY" != - ]] || return 0
+            result=$(xcrun notarytool submit "$1" "${credentials[@]}" --wait --timeout 30m --output-format json) || true
+            echo "$result"
+            if [[ "$(jq -r .status <<< "$result")" != Accepted ]]; then
+              xcrun notarytool log "$(jq -r .id <<< "$result")" "${credentials[@]}" || true
+              exit 1
+            fi
+            xcrun stapler staple "$2"
+          }
+          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/app.zip"
+          notarize "$RUNNER_TEMP/app.zip" "$APP"
+          ditto -c -k --keepParent "$APP" Thrush.zip
+          stage="$RUNNER_TEMP/image"
+          mkdir "$stage"
+          ditto "$APP" "$stage/Thrush.app"
+          ln -s /Applications "$stage/Applications"
+          hdiutil create -volname Thrush -srcfolder "$stage" -format ULFO Thrush.dmg
+          codesign --sign "$IDENTITY" --timestamp Thrush.dmg
+          notarize Thrush.dmg Thrush.dmg
+          if [[ "$IDENTITY" != - ]]; then
+            spctl --assess --type execute --verbose "$APP"
+            spctl --assess --type open --context context:primary-signature --verbose Thrush.dmg
           fi
-          xcrun stapler staple Thrush.dmg
-          spctl --assess --type open --context context:primary-signature --verbose Thrush.dmg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: thrush-mac-${{ github.run_id }}
-          path: Thrush.dmg
+          path: |
+            Thrush.zip
+            Thrush.dmg
           if-no-files-found: error
           overwrite: true
+    outputs:
+      signed: ${{ steps.identity.outputs.identity != '-' }}
+
+  release:
+    if: github.event_name == 'release' && needs.app.outputs.signed == 'true'
+    needs: app
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: thrush-mac-${{ github.run_id }}
+      - name: Attach the app to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" Thrush.zip Thrush.dmg --repo "$GITHUB_REPOSITORY"
