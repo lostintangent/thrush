@@ -5,10 +5,23 @@ import SwiftUI
 struct WorkspaceCommands: Commands {
     private let workspace = Workspace.shared
     private let quickTerminal = QuickTerminal.shared
+    private let updater = Updater.shared
     private var settings = TerminalSettings()
     private var window: Window? { workspace.mainWindow }
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            if updater.ready != nil {
+                Button("Restart to Update", systemImage: Symbol.restartToUpdate) { updater.restart() }
+            } else {
+                Button("Check for Updates…", systemImage: Symbol.checkForUpdates) { updater.checkNow() }
+            }
+        }
+        CommandGroup(replacing: .help) {
+            Button("What's New", systemImage: Symbol.whatsNew) {
+                workspace.open(Location(Updater.notes), in: window)
+            }
+        }
         CommandGroup(after: .appTermination) {
             Button("Quit and Close All Terminals", systemImage: Symbol.quitAndClose) {
                 WindowController.closeAll(in: NSApp.mainWindow) {

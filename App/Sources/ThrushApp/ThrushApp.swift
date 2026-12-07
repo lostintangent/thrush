@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Workspace.shared.launch()
         QuickTerminal.shared.start()
         Server.start()
+        Updater.shared.start()
         NSApp.servicesProvider = self
     }
 
@@ -69,6 +70,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        Updater.shared.install()
     }
 
     func applicationWillResignActive(_ notification: Notification) {

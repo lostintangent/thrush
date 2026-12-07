@@ -2,7 +2,8 @@
 # Build the sample app, Thrush for Mac, its benchmark build, or the end-to-end test app that mounts the sample's window,
 # and wrap it in a launchable application. A package's Info.plist adds to the bundle's, its Resources folder joins the
 # bundle's, and its Thrush.entitlements signs it under the hardened runtime, as notarization requires, in every build. A
-# release names its Developer ID in CODESIGN_IDENTITY.
+# release names its Developer ID in CODESIGN_IDENTITY and its version in THRUSH_VERSION, and any other build takes the
+# version of the latest release it holds.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 usage="Usage: scripts/build-app.sh sample|e2e mac|simulator, or scripts/build-app.sh app|benchmark mac"
@@ -83,14 +84,16 @@ commit=$(git rev-parse HEAD 2>/dev/null || echo unknown)
 dirty=false
 if [[ -n "$(git status --porcelain 2>/dev/null)" ]]; then dirty=true; fi
 toolchain=$(xcrun swift --version | head -1)
-python3 - "$bundle/Info.plist" "$package" "$kind" "$name" "$platform" "$commit" "$dirty" "$toolchain" "$sdk_version" "$minimum" <<'PY'
+version=${THRUSH_VERSION:-$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo v0.1)}
+python3 - "$bundle/Info.plist" "$package" "$kind" "$name" "$platform" "$commit" "$dirty" "$toolchain" "$sdk_version" "$minimum" \
+    "${version#v}" <<'PY'
 import plistlib
 import sys
 from pathlib import Path
-path, package, kind, name, platform, commit, dirty, toolchain, sdk, minimum = sys.argv[1:]
+path, package, kind, name, platform, commit, dirty, toolchain, sdk, minimum, version = sys.argv[1:]
 info = dict(CFBundleDevelopmentRegion="en", CFBundleExecutable=name,
             CFBundleIdentifier="app.thrush." + kind, CFBundleName="Thrush", CFBundleDisplayName="Thrush",
-            CFBundlePackageType="APPL", CFBundleShortVersionString="0.1", CFBundleVersion="1",
+            CFBundlePackageType="APPL", CFBundleShortVersionString=version, CFBundleVersion=version,
             CFBundleInfoDictionaryVersion="6.0", ThrushGitCommit=commit, ThrushWorktreeDirty=dirty == "true",
             ThrushToolchain=toolchain)
 if platform == "mac":

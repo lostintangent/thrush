@@ -26,6 +26,9 @@ import UserNotifications
     /// Takes the clicks on notifications and keeps the Dock icon's badge, from launch.
     func start() {
         center?.delegate = self
+        let restart = UNNotificationAction(identifier: Self.restart, title: "Restart")
+        center?.setNotificationCategories([UNNotificationCategory(identifier: Self.update, actions: [restart],
+                                                                  intentIdentifiers: [])])
         Task {
             let counts = Observations { Workspace.shared.windows.reduce(0) { $0 + $1.tabs.count { $0.mark != nil } } }
             for await count in counts { NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil }
@@ -69,6 +72,20 @@ import UserNotifications
         split.mark = max(split.mark ?? mark, mark)
         guard let command, let duration, duration >= Self.longCommand else { return }
         send(.command, from: split, title: command.title, body: Self.summary(afterRunning: duration, status: status))
+    }
+
+    /// Says an update is ready, once for each version, with a Restart button.
+    func announce(update version: String) {
+        guard UserDefaults.standard.string(forKey: Self.announced) != version else { return }
+        UserDefaults.standard.set(version, forKey: Self.announced)
+        perform { center in
+            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Thrush \(version) is ready"
+            content.body = "It installs when you quit. Restart now and every terminal keeps running."
+            content.categoryIdentifier = Self.update
+            try? await center.add(UNNotificationRequest(identifier: Self.update, content: content, trigger: nil))
+        }
     }
 
     /// Takes a split's notifications out of Notification Center as it comes in front or closes.
@@ -120,6 +137,11 @@ import UserNotifications
 
     private static func identifier(of split: UUID, _ kind: Kind) -> String { "\(split) \(kind.rawValue)" }
 
+    /// An update's notification and its Restart button, and the default that keeps the last version announced.
+    private static let update = "update"
+    private static let restart = "restart"
+    private static let announced = "announcedUpdate"
+
     /// Sends a notification in the split's thread. The first one asks for permission, and the rest hear the answer at
     /// once.
     private func send(_ kind: Kind, from split: Split, title: String, subtitle: String = "", body: String) {
@@ -155,11 +177,13 @@ import UserNotifications
         [.banner, .list, .sound]
     }
 
-    /// A click brings the split in front.
+    /// A click brings the split in front, and an update's Restart restarts to update.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
         let thread = response.notification.request.content.threadIdentifier
+        let action = response.actionIdentifier
         await MainActor.run {
+            if action == Self.restart { return Updater.shared.restart() }
             let workspace = Workspace.shared
             if let id = UUID(uuidString: thread), let split = workspace.split(id) {
                 workspace.show(split)

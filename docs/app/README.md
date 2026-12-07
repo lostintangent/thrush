@@ -131,6 +131,8 @@ The app is a separate Swift package in `App`, beside the sample. It imports only
 
 The app picks the server's port and secret the first time it runs and keeps them in `Server.json`, so its windows attach at once and their clients retry until the server answers. launchd starts the login item at login and after a crash, but not after Quit and Close All Terminals, so the next launch starts it again. When the system won't run the login item, as in a development build, the app runs the server as a process of its own that outlives it. Programs run under Thrush's name, so a program that opens a folder macOS protects, such as Desktop, waits on the system's prompt to allow it.
 
+**Updates.** The app looks at Thrush's latest release on GitHub when it opens and once a day, downloads its `Thrush.zip` in the background, and takes it only when it satisfies the running app's designated requirement, so only an app signed as this one is can replace it. It swaps its bundle as it quits, and Restart to Update opens the new version once the old one has ended. The server keeps running from the old version's executable, and the new app knows it by its arguments, since the swap takes its executable's path, so every terminal stays where it was. A build signed ad hoc requires its own hash, so it never updates itself. Handing the terminals to the new version's server waits for [later](#later).
+
 **The server.** The server is `TerminalServer`, a library product with a small public API, so the app and any other Mac app can embed it. It starts each terminal with the user's login shell or a shell the app names, and their environment, in their home folder or a folder the app names. It keeps detached terminals until their programs end, and accepts only the user who owns it, through a secret the app keeps in a file only they can read. The app still needs it to:
 
 - report each terminal's running program, so a tab can show it and closing can name it
@@ -177,6 +179,10 @@ Links need nothing new. `TerminalView` opens them through SwiftUI's `openURL`, s
 ## Decisions for the user
 
 - **The name.** The app is called Thrush, as the download and the Dock show it, and the library keeps its name too.
-- **Signing.** Publishing a notarized app needs an Apple Developer ID and its notarization credentials as GitHub secrets.
+- **Signing.** Publishing a notarized app needs an Apple Developer ID and its notarization credentials as GitHub secrets. Builds signed for a test prove the updater, and the first signed release must show what they can't:
+  - The app the update puts in place passes notarization and Gatekeeper, and opens without asking.
+  - The app replaces itself in /Applications, which macOS allows without asking only when both versions share a Developer ID.
+  - The server's login item keeps its approval across versions.
+  - The app finds the release on GitHub and downloads its `Thrush.zip`.
 - **Quitting.** Quit leaves terminals running, and Quit and Close All Terminals (⌥⌘Q) closes them.
 - **Glass.** [Glass in Thrush](../design/glass.md) keeps the library's grid opaque, because a window showing through made text hard to read. The app puts glass behind the grid, and [the design](design.md#glass) measures every ink at 4.5:1 or better over the worst backdrop.
