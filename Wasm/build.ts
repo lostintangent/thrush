@@ -33,17 +33,19 @@ for (const product of Object.keys(products)) {
 }
 rmSync("out", { recursive: true, force: true });
 mkdirSync("out/package", { recursive: true });
-// A browser skips the debug, producers and target features sections, so the modules leave them out. The linker
-// starts the data at 4096 and puts the stack above it, so nothing lives below 1024, and wasm-opt may fold the constant
-// in each address, such as a field's offset, into its load or store. The page's module also orders its functions by
-// name. A type's functions then sit side by side, since their mangled names share its prefix, so gzip finds the bytes
-// they repeat close together and the page loads about 2.7 KB less. The page doesn't load the other two, so they keep
-// wasm-opt's order.
+// A browser skips the debug, producers and target features sections, so the modules leave them out. The linker starts
+// the data at 4096 and puts the stack above it, so nothing lives below 1024, and wasm-opt may fold the constant in each
+// address, such as a field's offset, into its load or store. After the first -Oz, --gufa follows what each value can be
+// across the whole module, and a second -Oz drops the code that proves dead, so the page loads about 0.7 KB less at the
+// same speed. The page's module also orders its functions by name. A type's functions then sit side by side, since
+// their mangled names share its prefix, so gzip finds the bytes they repeat close together and the page loads about
+// 2.7 KB less. The page doesn't load the other two, so they keep wasm-opt's order.
 const features = ["bulk-memory", "sign-ext", "mutable-globals", "nontrapping-float-to-int", "simd"];
 for (const [product, output] of Object.entries(products)) {
     const order = product === "ThrushWasmView" ? ["--reorder-functions-by-name"] : [];
-    await $`wasm-opt -Oz ${order} --low-memory-unused --strip-debug --strip-producers --strip-target-features \
-        ${features.map((feature) => `--enable-${feature}`)} .build/wasm/release/${product}.wasm -o ${output}`;
+    await $`wasm-opt -Oz --gufa -Oz ${order} --low-memory-unused --strip-debug --strip-producers \
+        --strip-target-features ${features.map((feature) => `--enable-${feature}`)} \
+        .build/wasm/release/${product}.wasm -o ${output}`;
 }
 
 // thrush's views compile thrush.wasm while it downloads. thrush/core carries its two modules as base64, so each
