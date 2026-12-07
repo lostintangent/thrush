@@ -23,6 +23,9 @@ import SwiftUI
     private let source: WindowController
     private var drop: Drop?
     private let chip = ChipPanel.shared
+    /// The app's windows, front to back, as the move began. No drag reorders them, and asking on every move waits on
+    /// the window server, which stalls the pointer and every motion while it answers.
+    private let windows = NSApp.orderedWindows
 
     private init(_ tab: Tab, split: Split?, from source: WindowController) {
         self.tab = tab
@@ -50,8 +53,7 @@ import SwiftUI
     /// slab over the edge of a split, or the small window off every window.
     func drag(to pointer: CGPoint) {
         guard !isDone else { return }
-        // The app's windows, front to back.
-        let window = NSApp.orderedWindows.first { $0.isVisible && $0.frame.contains(pointer) }
+        let window = windows.first { $0.isVisible && $0.frame.contains(pointer) }
         chip.move(to: pointer, offWindows: window == nil)
         var next: Drop?
         if let window {
