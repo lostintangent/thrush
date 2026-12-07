@@ -4,8 +4,9 @@ import Thrush
 import WebKit
 
 /// The window's one row of controls, on glass over the canvas: the window buttons, a capsule holding every tab, New
-/// Tab, and at the trailing end what the selected tab offers. ``StripMotion`` says where everything is, and an AppKit
-/// view over the row takes the pointer, so a press lands where tabs are going rather than where they're drawn.
+/// Tab, and at the trailing end what the selected tab offers and the palette's button. ``StripMotion`` says where
+/// everything is, and an AppKit view over the row takes the pointer, so a press lands where tabs are going rather than
+/// where they're drawn.
 struct Strip: View {
     let window: Window
     let motion: StripMotion
@@ -17,10 +18,20 @@ struct Strip: View {
             TabsLayer(motion: motion)
             LiftedTab(motion: motion)
             NewTabButton(window: window, motion: motion)
-            // Over New Tab, to take the secondary clicks it lets through.
+            PaletteButton(motion: motion, palette: controller.palette)
             StripControl(window: window, motion: motion)
             TrailingEnd(window: window, motion: motion, controller: controller)
         }
+        // New Tab's list hangs below the row, so it's an overlay, which leaves the row's height as it is.
+        .overlay(alignment: .topLeading) {
+            if motion.showsNewTabList {
+                NewTabList(window: window, motion: motion, controller: controller)
+                    .padding(.leading, NewTabList.x(in: motion))
+                    .padding(.top, NewTabList.y)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: motion.showsNewTabList)
         .coordinateSpace(.named(Strip.space))
         // The window's view gives the strip a new width before SwiftUI lays the window out for it, so this follows
         // only the window's tabs.
@@ -406,34 +417,82 @@ private struct ProgressRing: View {
     }
 }
 
-/// New Tab, a glass circle that follows the capsule's trailing edge. A click opens a terminal, and holding it or a
-/// secondary click shows what else a tab can be, as a toolbar button with a menu does. It's no control and takes no
-/// focus, because any control in the strip has the window rebuild its key view loop on every frame of a resize. Its
-/// gestures and actions do what a button's would, and the strip's control shows its menu.
+/// New Tab, two buttons in one glass capsule that follows the tabs' trailing edge, as a toolbar button with an action
+/// and a menu is: `plus` opens a terminal, and the chevron opens New Tab's list. Neither is a control or takes focus,
+/// because any control in the strip has the window rebuild its key view loop on every frame of a resize. The strip's
+/// control takes their clicks, and their actions do what a button's would.
 private struct NewTabButton: View {
     let window: Window
     let motion: StripMotion
 
     var body: some View {
-        Image(systemName: "plus")
-            .font(.system(size: 14, weight: .medium))
-            .frame(width: StripMotion.newTabSize, height: StripMotion.newTabSize)
-            .contentShape(Circle())
-            .foregroundStyle(.primary.opacity(0.85))
-            .surface(Circle(), interactive: true)
-            .gesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in motion.showNewTabMenu?() }
-                .exclusively(before: TapGesture().onEnded { Workspace.shared.newTab(in: window) }))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("New Tab")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { Workspace.shared.newTab(in: window) }
-            .accessibilityAction(.showMenu) { motion.showNewTabMenu?() }
-            .help("New Tab. Hold for more")
-            .offset(x: motion.newTabX, y: StripMotion.capsuleY)
+        let hovered = motion.hoveredButton
+        HStack(spacing: 0) {
+            Image(systemName: "plus")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.primary.opacity(0.85))
+                .frame(width: StripMotion.capsuleHeight)
+                .background { if hovered == .newTab { HoverFill() } }
+            Image(systemName: "chevron.down")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .background { if hovered == .newTabList || motion.showsNewTabList { HoverFill() } }
+        }
+        .frame(width: StripMotion.newTabWidth, height: StripMotion.capsuleHeight)
+        // The line after the pinned tabs, which says the halves do different things.
+        .overlay(alignment: .leading) {
+            Capsule()
+                .fill(.primary.opacity(0.14))
+                .frame(width: 1, height: 16)
+                .offset(x: StripMotion.capsuleHeight - 0.5)
+        }
+        .surface(Capsule())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("New Tab")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { Workspace.shared.newTab(in: window) }
+        .accessibilityAction(.showMenu) { motion.showsNewTabList = true }
+        .offset(x: motion.newTabX, y: StripMotion.capsuleY)
     }
 }
 
-/// A page's icon, or a globe until it has one.
+/// The palette's button, a glass circle that holds the row's trailing corner on every tab, so the hand learns where it
+/// is. It opens the palette and closes it, and holds a selected tab's fill while the palette is open. The strip's
+/// control takes its clicks, as New Tab's.
+private struct PaletteButton: View {
+    let motion: StripMotion
+    let palette: Palette
+
+    var body: some View {
+        Image(systemName: Symbol.palette)
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(.primary.opacity(0.85))
+            .frame(width: StripMotion.capsuleHeight, height: StripMotion.capsuleHeight)
+            .background {
+                if palette.isOpen {
+                    TabFill().padding(4)
+                } else if motion.hoveredButton == .palette {
+                    HoverFill()
+                }
+            }
+            .surface(Circle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Command Palette")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { palette.toggle() }
+            .padding(.trailing, StripMotion.spacing)
+            .padding(.top, StripMotion.capsuleY)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
+/// A hovered tab's faint fill, 4 pt inside one of the strip's buttons as a tab is inside the capsule.
+private struct HoverFill: View {
+    var body: some View { Capsule().fill(.primary.opacity(0.07)).padding(4) }
+}
+
+/// A page's icon with rounded corners, or a globe until it has one.
 struct PageIcon: View {
     let page: Page
     var size: CGFloat = 16
@@ -441,7 +500,9 @@ struct PageIcon: View {
     var body: some View {
         Group {
             if let icon = page.icon {
+                // A square favicon with a background of its own would read as a block on the glass.
                 Image(nsImage: icon).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 3.5 * size / 16, style: .continuous))
             } else {
                 Image(systemName: "globe").font(.system(size: 12.5 * size / 16, weight: .medium))
                     .foregroundStyle(.secondary)

@@ -92,7 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Workspace.shared.save()
     }
 
-    /// New Window and New Tab, then the favorites and the pages and folders opened last, as New Tab's menu lists them.
+    /// New Window and New Tab, then the favorites and the pages and folders opened last, as New Tab's list shows them.
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let workspace = Workspace.shared
         let menu = NSMenu()

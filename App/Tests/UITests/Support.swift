@@ -65,6 +65,15 @@ import XCTest
         return items.allElementsBoundByIndex.first { $0.isHittable }
     }
 
+    /// A row's text in one of the strip's glass lists, which hang below the strip, rather than a tab of that name.
+    func listed(_ text: String, timeout: TimeInterval = 10) -> XCUIElement? {
+        let window = app.windows.firstMatch
+        let texts = window.staticTexts.matching(NSPredicate(format: "value == %@", text))
+        let row = { texts.allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY > window.frame.minY + 52 } }
+        _ = wait(timeout: timeout) { row() != nil }
+        return row()
+    }
+
     func wait(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {

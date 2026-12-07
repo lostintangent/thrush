@@ -1,7 +1,7 @@
 import AppKit
 import XCTest
 
-/// Takes Thrush for Mac's strip through a progress ring, New Tab's click, hold and secondary click, a tab that closes
+/// Takes Thrush for Mac's strip through a progress ring, New Tab's click, chevron and secondary click, a tab that closes
 /// as its terminal's program ends, the location field over other tabs, opening a folder and running commands, a tab
 /// torn off into a window of its own and dropped back, tabs and splits dropped on edges and off every window, and a tab
 /// renamed in place.
@@ -32,17 +32,15 @@ final class StripTests: AppTestCase {
         save("ring")
         app.typeText("printf '\\e]9;4;0\\e\\\\'\n")
 
-        // New Tab's tooltip, whose words only its screenshot shows, says it holds more, and holding it shows the menu.
+        // New Tab's tooltip, whose words only its screenshot shows, names its plus, and its chevron opens the list.
         newTab.hover()
         let tip = app.helpTags.firstMatch
         XCTAssertTrue(tip.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(tip.frame.minY, newTab.frame.maxY, accuracy: 8, "The tooltip should be New Tab's.")
         save("tooltip", of: XCUIScreen.main)
-        // A person holds it until the menu shows, slides down to New Web Tab, its second item, and lets go. The field
-        // opens on a blank page in a tab of its own.
-        let center = newTab.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        center.click(forDuration: 1, thenDragTo: center.withOffset(CGVector(dx: 30, dy: 62)), withVelocity: 150,
-                     thenHoldForDuration: 0.5)
+        // New Web Tab opens the field on a blank page in a tab of its own.
+        newTab.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).click()
+        try XCTUnwrap(listed("New Web Tab"), app.debugDescription).click()
         let field = window.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
         app.typeText("work")
@@ -55,10 +53,10 @@ final class StripTests: AppTestCase {
         let second = run("echo two", notIn: [first])
         save("new-tab")
 
-        // A secondary click shows the same menu.
+        // A secondary click opens the same list.
         newTab.rightClick()
-        let item = try XCTUnwrap(shown("New Terminal Tab"), app.debugDescription)
-        save("menu", of: XCUIScreen.main)
+        let item = try XCTUnwrap(listed("New Terminal Tab"), app.debugDescription)
+        save("list")
         item.click()
         let third = run("echo three", notIn: [first, second])
 
@@ -130,12 +128,12 @@ final class StripTests: AppTestCase {
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Esc should close the location field.")
 
-        // New Tab's menu, here from a Control-click, lists the folder the field opened under the system's Recents
-        // header.
+        // New Tab's list, here from a Control-click, lists the folder the field opened, and Esc closes it.
         XCUIElement.perform(withKeyModifiers: .control) { newTab.click() }
-        XCTAssertNotNil(shown("Recents"), app.debugDescription)
-        save("menu-recents", of: XCUIScreen.main)
+        XCTAssertNotNil(listed("/tmp"), app.debugDescription)
+        save("list-recents")
         app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(wait { self.listed("/tmp", timeout: 0) == nil }, "Esc should close New Tab's list.")
 
         // The first tab pulled down out of the strip and dropped off every window opens in a window of its own there.
         // The drags go by the screen's points, since a window's own coordinates follow whichever window is in front.

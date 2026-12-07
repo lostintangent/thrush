@@ -738,7 +738,7 @@ import Thrush
 
     // MARK: Favorites and recents
 
-    /// The five pages and folders opened last that aren't favorites, which New Tab's menu and the Dock's menu list.
+    /// The five pages and folders opened last that aren't favorites, which New Tab's list and the Dock's menu list.
     var lastOpened: [Location] { Array(Location.list(for: "", favorites: favorites, recents: recents).dropFirst(favorites.count)) }
 
     func isFavorite(_ url: URL) -> Bool { favorites.contains { $0.url == Location(url).url } }
@@ -767,6 +767,12 @@ import Thrush
 
     func clearRecents() {
         recents = []
+        save()
+    }
+
+    /// Forgets a recent page or folder, so the next one takes its place in the lists.
+    func forget(_ location: Location) {
+        recents.removeAll { $0.url == location.url }
         save()
     }
 

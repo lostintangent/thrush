@@ -2,9 +2,8 @@ import AppKit
 import SwiftUI
 
 /// The AppKit view over the strip that takes the pointer: hover, a press on a tab or its close button, dragging a tab,
-/// its menu and tooltip, scrolling the tabs, and dragging or zooming the window from the empty row. New Tab takes its
-/// own clicks and holds, and this view shows its menu for them and for a secondary click on it. The trailing end takes
-/// its own clicks.
+/// its menu and tooltip, scrolling the tabs, New Tab and the palette's button, and dragging or zooming the window from
+/// the empty row. What the selected tab offers at the trailing end takes its own clicks.
 struct StripControl: NSViewRepresentable {
     let window: Window
     let motion: StripMotion
@@ -17,19 +16,21 @@ struct StripControl: NSViewRepresentable {
         let motion: StripMotion
         /// The tab whose close button is pressed, which closes if the press ends on it.
         private var closing: UUID?
+        /// The button pressed, which acts if the press ends on it.
+        private var pressed: StripMotion.Button?
         /// Where the pointer and the window were at a press on the empty row, which moves the window once the pointer
         /// moves, and whether the window server has been offered the drag. On some Macs it takes a drag it's handed
         /// from a drag event, and on others it declines at once, so the strip moves the window itself.
         private var windowMove: (mouse: CGPoint, origin: CGPoint, isOffered: Bool)?
-        /// Where the tabs' tooltips are.
+        /// Where the tabs' and New Tab's tooltips are, and the palette's button's, which follows the trailing edge.
         private var tips: [CGRect] = []
+        private var paletteTip: (frame: CGRect, tag: NSView.ToolTipTag)?
 
         init(window: Window, motion: StripMotion) {
             model = window
             self.motion = motion
             super.init(frame: .zero)
             motion.onLayout = { [weak self] in self?.updateToolTips() }
-            motion.showNewTabMenu = { [weak self] in self?.showNewTabMenu() }
         }
 
         required init?(coder: NSCoder) { nil }
@@ -59,12 +60,7 @@ struct StripControl: NSViewRepresentable {
                motion.frame(of: slot).contains(local) {
                 return nil
             }
-            guard motion.newTabFrame.contains(local) else { return self }
-            // New Tab, under this view, takes its own clicks, and this view only a secondary one, to show its menu.
-            guard let event = NSApp.currentEvent else { return nil }
-            let secondary = event.type == .rightMouseDown
-                || event.type == .leftMouseDown && event.modifierFlags.contains(.control)
-            return secondary ? self : nil
+            return self
         }
 
         private func location(_ event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
@@ -75,8 +71,19 @@ struct StripControl: NSViewRepresentable {
 
         override func mouseDown(with event: NSEvent) {
             windowMove = nil
+            pressed = nil
             let point = location(event)
             motion.pointerMoved(to: point)
+            if let button = motion.button(at: point) {
+                // The chevron opens New Tab's list as it's pressed, as a menu's button does, and so does a
+                // Control-click on New Tab, as a secondary click does.
+                if button == .newTabList || button == .newTab && event.modifierFlags.contains(.control) {
+                    motion.showsNewTabList = true
+                } else {
+                    pressed = button
+                }
+                return
+            }
             // A click away from a tab being renamed keeps its title, and gives the keyboard back to the split.
             if model.renaming != nil, let controller = Workspace.shared.controller(of: model) {
                 controller.focus(model.selectedTab.focus)
@@ -148,6 +155,16 @@ struct StripControl: NSViewRepresentable {
         override func mouseUp(with event: NSEvent) {
             windowMove = nil
             let point = location(event)
+            if let button = pressed {
+                pressed = nil
+                guard motion.button(at: point) == button else { return }
+                if button == .palette {
+                    Workspace.shared.controller(of: model)?.palette.toggle()
+                } else {
+                    Workspace.shared.newTab(in: model)
+                }
+                return
+            }
             if let id = closing {
                 closing = nil
                 if let slot = motion.slots.first(where: { $0.id == id && !$0.isClosing }),
@@ -165,35 +182,18 @@ struct StripControl: NSViewRepresentable {
 
         // MARK: Menu and tooltips
 
+        /// A secondary click on New Tab opens its list, as its chevron does.
+        override func rightMouseDown(with event: NSEvent) {
+            guard let button = motion.button(at: location(event)), button != .palette else {
+                return super.rightMouseDown(with: event)
+            }
+            motion.showsNewTabList = true
+        }
+
         override func menu(for event: NSEvent) -> NSMenu? {
             let point = location(event)
-            if motion.newTabFrame.contains(point) { return newTabMenu() }
             guard let slot = motion.slot(at: point) else { return nil }
             return menu(for: slot.tab)
-        }
-
-        /// Shows New Tab's menu below it, as a toolbar button's menu opens.
-        private func showNewTabMenu() {
-            let frame = motion.newTabFrame
-            newTabMenu().popUp(positioning: nil, at: CGPoint(x: frame.minX, y: frame.maxY + 4), in: self)
-        }
-
-        /// What else a new tab can be: a page, or a favorite or recent location.
-        private func newTabMenu() -> NSMenu {
-            let workspace = Workspace.shared
-            let model = model
-            let menu = NSMenu()
-            menu.addItem(Item("New Terminal Tab", Symbol.newTab) { workspace.newTab(in: model) })
-            menu.addItem(Item("New Web Tab", Symbol.page) { workspace.newPage(in: model) })
-            for (title, locations) in [("Favorites", workspace.favorites), ("Recents", workspace.lastOpened)]
-            where !locations.isEmpty {
-                menu.addItem(.separator())
-                menu.addItem(.sectionHeader(title: title))
-                for location in locations {
-                    menu.addItem(Item(location.text, Symbol.of(location)) { workspace.open(location, in: model) })
-                }
-            }
-            return menu
         }
 
         private func menu(for tab: Tab) -> NSMenu {
@@ -285,17 +285,30 @@ struct StripControl: NSViewRepresentable {
 
         private func updateToolTips() {
             let visible = motion.capsuleFrame
+            let (plus, chevron) = motion.newTabFrame.divided(atDistance: StripMotion.capsuleHeight, from: .minXEdge)
             let tips = motion.slots.filter { !$0.isClosing }.map { motion.frame(of: $0).intersection(visible) }
-                .filter { !$0.isEmpty }
-            // A resize that leaves every tab in place leaves their tooltips alone.
-            guard tips != self.tips else { return }
-            self.tips = tips
-            removeAllToolTips()
-            for frame in tips { addToolTip(frame, owner: self, userData: nil) }
+                .filter { !$0.isEmpty } + [plus, chevron]
+            // A resize that leaves every tab in place leaves their tooltips alone, and moves only the palette's.
+            if tips != self.tips {
+                self.tips = tips
+                removeAllToolTips()
+                paletteTip = nil
+                for frame in tips { addToolTip(frame, owner: self, userData: nil) }
+            }
+            let palette = motion.paletteFrame
+            guard palette != paletteTip?.frame else { return }
+            if let paletteTip { removeToolTip(paletteTip.tag) }
+            paletteTip = (palette, addToolTip(palette, owner: self, userData: nil))
         }
 
         func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint,
                   userData: UnsafeMutableRawPointer?) -> String {
+            switch motion.button(at: point) {
+            case .newTab: return "New Tab"
+            case .newTabList: return "More ways to open a tab"
+            case .palette: return "Command Palette"
+            case nil: break
+            }
             guard let tab = motion.slot(at: point)?.tab else { return "" }
             switch tab.focused.content {
             case .terminal:

@@ -1,6 +1,6 @@
 import AppKit
 
-/// The SF Symbol each action shows wherever it's offered: the menu bar, a tab's menu, New Tab's menu and the palette,
+/// The SF Symbol each action shows wherever it's offered: the menu bar, a tab's menu, New Tab's list and the palette,
 /// which reads the menu bar. One action never looks like two.
 enum Symbol {
     static let newTab = "plus"

@@ -91,10 +91,10 @@ import Thrush
         func walk(_ step: String) {
             var frame = 0
             repeat {
-                // The field sits at the trailing end, inside the row's spacing.
-                let field = 900 - StripMotion.spacing - strip.field.value
+                // The field sits at the trailing end, beside the palette's button.
+                let field = 900 - StripMotion.offeredInset - strip.field.value
                 let capsule = StripMotion.capsuleX + strip.capsuleWidth
-                #expect(strip.newTabX + StripMotion.newTabSize < field, "\(step) frame \(frame)")
+                #expect(strip.newTabX + StripMotion.newTabWidth < field, "\(step) frame \(frame)")
                 for slot in strip.slots {
                     let maxX = StripMotion.tabsX + slot.x.value - strip.scroll.value + slot.width.value
                     #expect(min(maxX, capsule) < field, "\(step) frame \(frame)")

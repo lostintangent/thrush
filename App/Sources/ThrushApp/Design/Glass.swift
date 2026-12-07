@@ -28,6 +28,22 @@ private struct Surface<S: Shape>: ViewModifier {
     }
 }
 
+extension View {
+    /// A glass list under the strip, as the location field's and New Tab's are, as wide as the field.
+    func glassList() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return font(.system(size: 13))
+            .padding(6)
+            .frame(width: StripMotion.fieldWidth)
+            .surface(shape)
+            // Glass this small barely blurs, so a terminal's text would read through it. A material under the glass
+            // frosts it as the palette's larger panel is frosted.
+            .background(.regularMaterial, in: shape)
+            // A soft shadow, as the palette's, lifts the list off the terminal beneath it.
+            .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+    }
+}
+
 /// The system's material behind the window, which lights the canvas with whatever is behind it.
 struct WindowMaterial: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {

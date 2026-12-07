@@ -25,11 +25,13 @@ import SwiftUI
     static let tabSpacing: CGFloat = 2
     /// What the line after the pinned tabs adds to the gap there.
     static let hairline: CGFloat = 9
-    /// The space between the capsule, New Tab and the trailing end.
+    /// The space between the capsule, New Tab, what the selected tab offers and the palette's button.
     static let spacing: CGFloat = 8
-    static let newTabSize: CGFloat = 36
-    /// The row's end the tabs never enter, which holds what the selected tab offers.
-    static let trailing: CGFloat = 128
+    static let newTabWidth: CGFloat = 60
+    /// The row's end the tabs and New Tab never enter: the palette's button, then what the selected tab offers.
+    static let trailing: CGFloat = 172
+    /// How far what the selected tab offers ends from the window's trailing edge, past the palette's button.
+    static let offeredInset = spacing + capsuleHeight + spacing
     /// The location field's width at the trailing end.
     static let fieldWidth: CGFloat = 300
     /// How far a pressed tab travels before it lifts.
@@ -77,6 +79,10 @@ import SwiftUI
     private(set) var width: Double = 0
     /// The tab under the pointer, which shows its close button.
     private(set) var hover: UUID?
+    /// The button under the pointer, which shows a hovered tab's fill.
+    private(set) var hoveredButton: Button?
+    /// Whether New Tab's list is open under it.
+    var showsNewTabList = false
     /// The tab a person is dragging, and where.
     private(set) var held: UUID?
     private(set) var heldX: Double = 0
@@ -107,8 +113,10 @@ import SwiftUI
     @ObservationIgnored private var clock: FrameClock!
     /// Called whenever the tabs' places change, for what follows them, such as tooltips.
     @ObservationIgnored var onLayout: (() -> Void)?
-    /// Shows New Tab's menu, as holding it does.
-    @ObservationIgnored var showNewTabMenu: (() -> Void)?
+
+    /// What the strip's buttons do: New Tab's `plus` opens a terminal, its chevron opens New Tab's list, and the
+    /// palette's button opens and closes the palette.
+    enum Button { case newTab, newTabList, palette }
 
     /// A gap for a tab in hand, before the tab at `index` among the ones the strip shows, and where it's going.
     struct Gap {
@@ -131,12 +139,12 @@ import SwiftUI
     // MARK: Geometry
 
     /// The most width the tabs take before they scroll: the row less the window buttons, New Tab and the trailing end,
-    /// which is as wide as the location field while it's open.
+    /// which makes room for the location field while it's open.
     var room: Double { room(field: field.target) }
 
     private func room(field: Double) -> Double {
-        let trailing = max(Self.trailing, field + 2 * Self.spacing)
-        return max(0, width - Self.capsuleX - 2 * Self.inset - Self.spacing - Self.newTabSize - trailing)
+        let trailing = max(Self.trailing, Self.spacing + field + Self.offeredInset)
+        return max(0, width - Self.capsuleX - 2 * Self.inset - Self.spacing - Self.newTabWidth - trailing)
     }
 
     /// How wide the capsule draws now, which leaves room for the field as wide as it draws.
@@ -168,7 +176,21 @@ import SwiftUI
     }
 
     var newTabFrame: CGRect {
-        CGRect(x: capsuleFrame.maxX + Self.spacing, y: Self.capsuleY, width: Self.newTabSize, height: Self.newTabSize)
+        CGRect(x: capsuleFrame.maxX + Self.spacing, y: Self.capsuleY, width: Self.newTabWidth, height: Self.capsuleHeight)
+    }
+
+    /// The palette's button, which holds the row's trailing corner.
+    var paletteFrame: CGRect {
+        CGRect(x: width - Self.spacing - Self.capsuleHeight, y: Self.capsuleY, width: Self.capsuleHeight,
+               height: Self.capsuleHeight)
+    }
+
+    /// The button under a point: New Tab's `plus` in its leading 36 pt and its chevron in the rest, or the palette's.
+    func button(at point: CGPoint) -> Button? {
+        if paletteFrame.contains(point) { return .palette }
+        let frame = newTabFrame
+        guard frame.contains(point) else { return nil }
+        return point.x < frame.minX + Self.capsuleHeight ? .newTab : .newTabList
     }
 
     /// The tab under a point, by where tabs are going.
@@ -426,6 +448,8 @@ import SwiftUI
             next = slot(at: pointer)?.id
         }
         if next != hover { hover = next }
+        let button = held == nil ? pointer.flatMap(button(at:)) : nil
+        if button != hoveredButton { hoveredButton = button }
     }
 
     /// Moves the tabs under a scroll of the wheel or trackpad, as far as they go.

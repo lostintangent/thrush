@@ -164,4 +164,17 @@ import Testing
         #expect(page.address == Page.blank)
         #expect(window.isLocating && window.isEditingAddress)
     }
+
+    /// A recent's xmark forgets it, and the next recent comes in at the foot of the five opened last.
+    @Test func forgettingARecentBringsTheNextOneInAndKeepsTheFavorites() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let pages = (0..<7).map { Location(URL(string: "https://site\($0).example/")!) }
+        try JSONEncoder().encode(Workspace.Saved(windows: [], favorites: [pages[0]], recents: pages)).write(to: file)
+        let workspace = Workspace(server: URL(string: "ws://127.0.0.1:9/")!, file: file)
+        #expect(workspace.lastOpened.map(\.url) == pages[1...5].map(\.url))
+        workspace.forget(pages[2])
+        #expect(workspace.lastOpened.map(\.url) == [1, 3, 4, 5, 6].map { pages[$0].url })
+        #expect(workspace.favorites.map(\.url) == [pages[0].url])
+    }
 }

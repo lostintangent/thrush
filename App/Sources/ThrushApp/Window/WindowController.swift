@@ -153,9 +153,10 @@ import SwiftUI
     }
 
     /// A click in another window, Settings included, closes the palette as a click outside it does, so a theme it
-    /// previews doesn't outlast it.
+    /// previews doesn't outlast it, and closes New Tab's list.
     package func windowDidResignKey(_ notification: Notification) {
         palette.cancel()
+        closeNewTabList(refocus: true)
     }
 
     package func windowWillClose(_ notification: Notification) {
@@ -243,6 +244,16 @@ import SwiftUI
         heldKeys = []
     }
 
+    /// Closes New Tab's list, and gives the keyboard back to the focused split unless something else is taking it.
+    func closeNewTabList(refocus: Bool) {
+        guard strip.showsNewTabList else { return }
+        strip.showsNewTabList = false
+        guard refocus else { return }
+        // The list's view lets the keyboard go now, while it fades out, rather than when it leaves the window.
+        window?.makeFirstResponder(nil)
+        focus(model.selectedTab.focus)
+    }
+
     /// Holds a key typed while the keyboard is on its way to a split, so what someone types right after ⌘T, ⌘D or
     /// Return in the location field reaches the new split, which SwiftUI hasn't placed yet, rather than the window or
     /// the split they left. The palette's field takes the keys typed right after ⇧⌘P the same way. Shortcuts go on to
@@ -265,11 +276,11 @@ import SwiftUI
         for key in keys { NSApp.sendEvent(key) }
     }
 
-    /// Focuses the split that took the keyboard, unless the keyboard is in the palette, which floats over the splits.
-    /// While the keyboard is on its way to another split, only a click takes it elsewhere, since AppKit hands it on by
-    /// itself as views come and go.
+    /// Focuses the split that took the keyboard, unless the keyboard is in the palette or New Tab's list, which float
+    /// over the splits. While the keyboard is on its way to another split, only a click takes it elsewhere, since AppKit
+    /// hands it on by itself as views come and go.
     func followKeyboard(onClick: Bool) {
-        guard !palette.isOpen, let view = window?.firstResponder as? NSView, let split = split(holding: view)
+        guard !palette.isOpen, !strip.showsNewTabList, let view = window?.firstResponder as? NSView, let split = split(holding: view)
         else { return }
         if let pending = pendingFocus, pending != split {
             guard onClick else { return }

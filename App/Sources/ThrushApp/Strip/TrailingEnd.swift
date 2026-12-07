@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// What the selected tab offers at the strip's trailing end: the location field while it's open, a page's controls,
-/// or a local address a terminal in the tab printed.
+/// What the selected tab offers at the strip's trailing end, beside the palette's button: the location field while
+/// it's open, a page's controls, or a local address a terminal in the tab printed.
 struct TrailingEnd: View {
     let window: Window
     let motion: StripMotion
@@ -13,7 +13,7 @@ struct TrailingEnd: View {
 
     var body: some View {
         let split = window.selectedTab.focused
-        let room = motion.width - StripMotion.spacing - (motion.newTabFrame.maxX + StripMotion.spacing)
+        let room = motion.width - StripMotion.offeredInset - (motion.newTabFrame.maxX + StripMotion.spacing)
         let check = Check(window: window, isKey: windowState == .key, showsAddress: !window.isLocating && split.page == nil)
         ZStack(alignment: .trailing) {
             if case .page(let page) = split.content, !window.isLocating {
@@ -48,7 +48,7 @@ struct TrailingEnd: View {
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Strip.space)) } action: { motion.trailingFrame = $0 }
         .frame(maxWidth: max(room, StripMotion.capsuleHeight), alignment: .trailing)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-        .padding(.trailing, StripMotion.spacing)
+        .padding(.trailing, StripMotion.offeredInset)
     }
 }
 
@@ -235,6 +235,9 @@ private struct LocationField: View {
                     close()
                 } toggle: { row in
                     Workspace.shared.toggleFavorite(row)
+                    refresh()
+                } forget: { row in
+                    Workspace.shared.forget(row)
                     refresh()
                 }
                 .offset(y: StripMotion.capsuleHeight + 6)

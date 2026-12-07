@@ -1,7 +1,7 @@
 import AppKit
 import XCTest
 
-/// Takes Thrush for Mac's favorites and recents through the location field, a tab's menu, New Tab's menu and Clear
+/// Takes Thrush for Mac's favorites and recents through the location field, a tab's menu, New Tab's list and Clear
 /// Recents, and a local address a terminal prints through the strip's button and the field.
 final class LocationTests: AppTestCase {
 
@@ -28,12 +28,17 @@ final class LocationTests: AppTestCase {
         XCTAssertTrue(window.staticTexts["Waiting for localhost:8999"].waitForExistence(timeout: 20), app.debugDescription)
         let newTab = window.buttons["New Tab"]
         newTab.rightClick()
-        XCTAssertNotNil(shown("localhost:8999"), "New Tab's menu should list a page opened last. \(app.debugDescription)")
-        XCTAssertNotNil(shown(folder), "New Tab's menu should list a folder opened last.")
-        save("new-tab-menu", of: XCUIScreen.main)
+        XCTAssertNotNil(listed("localhost:8999"), "New Tab's list should show a page opened last. \(app.debugDescription)")
+        let recent = try XCTUnwrap(listed(folder), "New Tab's list should show a folder opened last.")
+        save("new-tab-list")
+        // A recent's xmark, under the pointer, forgets it.
+        recent.hover()
+        window.buttons["Remove from Recents"].firstMatch.click()
+        XCTAssertTrue(wait { self.listed(folder, timeout: 0) == nil }, "The xmark should forget its recent.")
+        XCTAssertNotNil(listed("localhost:8999"), "Forgetting a recent should keep the others.")
         app.typeKey(.escape, modifierFlags: [])
 
-        // A tab's menu keeps its folder as a favorite, and New Tab's menu opens it.
+        // A tab's menu keeps its folder as a favorite, and New Tab's list opens it.
         let folderTab = folderTabs.firstMatch
         folderTab.rightClick()
         try XCTUnwrap(shown("Add to Favorites"), app.debugDescription).click()
@@ -45,12 +50,12 @@ final class LocationTests: AppTestCase {
         app.menuBars.menuBarItems["File"].click()
         try XCTUnwrap(shown("Clear Recents"), app.debugDescription).click()
         newTab.rightClick()
-        XCTAssertNotNil(shown(folder), "Clearing recents should keep the favorites.")
-        XCTAssertNil(shown("localhost:8999", timeout: 2), "Clearing recents should forget the page.")
-        save("cleared", of: XCUIScreen.main)
-        try XCTUnwrap(shown(folder)).click()
+        XCTAssertNotNil(listed(folder), "Clearing recents should keep the favorites.")
+        XCTAssertNil(listed("localhost:8999", timeout: 2), "Clearing recents should forget the page.")
+        save("cleared")
+        try XCTUnwrap(listed(folder)).click()
         XCTAssertTrue(wait { folderTabs.count == 2 },
-                      "A favorite in New Tab's menu should open a terminal there. \(app.debugDescription)")
+                      "A favorite in New Tab's list should open a terminal there. \(app.debugDescription)")
 
         // With nothing typed the field lists the favorites and the recents.
         app.typeKey("l", modifierFlags: .command)
