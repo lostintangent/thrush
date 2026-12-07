@@ -340,6 +340,8 @@ def export_attachments(result, out, work):
             attachments[name] = path, attachment["timestamp"]
             if path.suffix == ".png":
                 shutil.copyfile(path, out / (name + ".png"))
+            else:
+                shutil.copyfile(path, out / (name + path.suffix))
     return attachments
 
 

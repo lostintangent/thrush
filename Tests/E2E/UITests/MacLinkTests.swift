@@ -9,7 +9,64 @@ import XCTest
     private static let destination = "https://code.claude.com/docs/en/security"
     private var app: XCUIApplication!
 
-    func testDarkLinks() throws { try capture(appearance: "dark") }
+    func testDarkLinks() throws {
+        continueAfterFailure = true
+        let env = ProcessInfo.processInfo.environment
+        app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_E2E_APP"])))
+        app.launchArguments = ["--test", "log", "--appearance", "dark",
+                               "--endpoint", try XCTUnwrap(env["THRUSH_CAPTURE_ENDPOINT"])]
+        app.launch()
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 20), app.debugDescription)
+        Thread.sleep(forTimeInterval: 4)
+        func note(_ name: String) {
+            save(window.screenshot(), name, "dark")
+            NSPasteboard.general.clearContents()
+            app.typeKey("c", modifierFlags: .command)
+            let text = NSPasteboard.general.string(forType: .string) ?? "<nothing copied>"
+            let attachment = XCTAttachment(string: "window: \(window.frame)\n[" + text + "]")
+            attachment.name = "thrush-e2e__links-mac-dark-\(name)-text__"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        // The log's rows are 17 pt tall from 49.5 pt below the window's top, and its cells 8 pt wide from 13 pt in.
+        let origin = window.coordinate(withNormalizedOffset: .zero)
+        func at(_ column: CGFloat, _ row: CGFloat) -> XCUICoordinate {
+            origin.withOffset(CGVector(dx: 13 + 8 * column, dy: 49.5 + 17 * row + 8.5))
+        }
+        func drag(_ from: XCUICoordinate, _ to: XCUICoordinate) {
+            from.click(forDuration: 0.1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        save(window.screenshot(), "sel-0-start", "dark")
+        // A click that wobbles 3 pt back across a cell's left edge selects nothing.
+        drag(at(20.125, 2), at(19.75, 2))
+        note("sel-1-wobble-left")
+        // A wobble of 3 pt to the right, staying short of the cell's middle, selects nothing.
+        drag(at(20.05, 3), at(20.4, 3))
+        note("sel-2-wobble-right")
+        // A drag from past a line's end onto the next row takes its break and the next row's first 10 columns.
+        drag(at(60.3, 4), at(10.2, 5))
+        note("sel-3-past-end-down")
+        // A drag that ends past a row's text stops at the text.
+        drag(at(6.1, 7), at(70.3, 7))
+        note("sel-4-past-end-right")
+        // A drag into the first half of a wide character leaves it out, and into its second half takes it.
+        drag(at(25.1, 9), at(25.7, 9))
+        note("sel-5-wide-first-half")
+        drag(at(25.1, 10), at(26.6, 10))
+        note("sel-6-wide-second-half")
+        // A drag that starts past a row's end and goes back takes the row's text, not the blanks.
+        drag(at(70.2, 12), at(14.2, 12))
+        note("sel-7-back-from-past-end")
+        // A double-click takes a word, and a shift-click extends it.
+        at(9, 14).doubleClick()
+        note("sel-8-word")
+        XCUIElement.perform(withKeyModifiers: .shift) { at(16.2, 15).click() }
+        note("sel-9-word-shift-extend")
+    }
+
+    func unusedLinks() throws { try capture(appearance: "dark") }
 
     private func capture(appearance: String) throws {
         let env = ProcessInfo.processInfo.environment

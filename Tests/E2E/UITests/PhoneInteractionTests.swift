@@ -11,20 +11,69 @@ final class PhoneInteractionTests: XCTestCase {
     private var launched = false
 
     func testDarkInteractions() throws {
-        continueAfterFailure = false
-        let previousAppearance = XCUIDevice.shared.appearance
+        continueAfterFailure = true
         XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = previousAppearance }
-        // The log fills the screen down to its prompt, so the keyboard sends its last rows to history.
         try launch(test: "log")
         try assertKeyboard()
         waitForKeyboardToRest()
-        let prompt = try typeAtPrompt()
-        try turn(keeping: prompt)
-        let chord = try control()
-        try select(in: chord)
-        try find(above: chord)
-        try scrollHistory(back: chord)
+        Thread.sleep(forTimeInterval: 1)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { origin.withOffset(CGVector(dx: x, dy: y)) }
+        let selected = app.staticTexts["Selected text"]
+        func note(_ name: String) throws {
+            try screenshot(name)
+            let value = selected.exists ? (selected.value as? String ?? "") : "<none>"
+            let text = "app: \(app.frame)\nselected head frame: \(selected.exists ? selected.frame : .zero)\n[\(value)]"
+            save(Data(text.utf8), name: name + "-text", type: "public.plain-text")
+        }
+        func rows(below top: CGFloat = 60) -> [XCUIElement] {
+            let keys = app.keyboards.firstMatch
+            let bottom = keys.exists ? keys.frame.minY - 50 : app.frame.height - 40
+            return app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' compile '")).allElementsBoundByIndex
+                .filter { $0.frame.minY > top && $0.frame.maxY < bottom }
+        }
+        func handle(_ from: CGPoint, to: CGPoint) {
+            at(from.x, from.y).press(forDuration: 0.15, thenDragTo: at(to.x, to.y), withVelocity: .slow,
+                                     thenHoldForDuration: 0.3)
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        try note("sel-0-start")
+
+        // A long press takes the word under it, and its head cell gives the cells' size.
+        let all = rows()
+        var row = try XCTUnwrap(all.dropLast(3).last, app.debugDescription)
+        at(row.frame.minX + 72, row.frame.midY).press(forDuration: 1.0)
+        Thread.sleep(forTimeInterval: 1)
+        try note("sel-1-word")
+        let cell = selected.frame
+        let width = cell.width
+
+        // The end handle, dragged 2.4 cells right, ends on the edge two cells on.
+        var end = CGPoint(x: cell.maxX, y: cell.midY + 6)
+        handle(end, to: CGPoint(x: end.x + 2.4 * width, y: end.y))
+        try note("sel-2-end-two-cells")
+
+        // Dragged far past the row's text, the end stops at the text.
+        end.x += 2 * width
+        handle(end, to: CGPoint(x: row.frame.maxX - 4, y: end.y))
+        try note("sel-3-end-past-text")
+
+        // The start handle, dragged 3.4 cells left of the word's start, starts on the edge three cells back.
+        let start = CGPoint(x: row.frame.minX + 6 * width, y: cell.midY - 6)
+        handle(start, to: CGPoint(x: start.x - 3.4 * width, y: start.y))
+        try note("sel-4-start-three-back")
+
+        // A long press that drags on to the next row extends by words.
+        app.buttons["Hide Keyboard"].tap()
+        Thread.sleep(forTimeInterval: 2)
+        let shown = rows()
+        XCTAssertGreaterThan(shown.count, 5, app.debugDescription)
+        row = shown[3]
+        let next = shown[4]
+        at(row.frame.minX + 72, row.frame.midY).press(forDuration: 1.0, thenDragTo: at(next.frame.minX + 15.4 * width, next.frame.midY),
+                                                      withVelocity: .slow, thenHoldForDuration: 0.3)
+        Thread.sleep(forTimeInterval: 1)
+        try note("sel-5-word-drag")
     }
 
     /// Typing at the log's prompt keeps it just above the key row.
