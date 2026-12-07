@@ -17,9 +17,9 @@ import XCTest
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
 
         // Four tabs start something that ends a moment later, and a fifth after them is the one in front by then. The
-        // shell here sends no command marks, so the commands print their own.
-        for command in ["printf '\\e]133;C\\a'; sleep 14; printf '\\e]133;D;0\\a'",
-                        "printf '\\e]133;C\\a'; sleep 6; printf '\\e]133;D;1\\a'",
+        // server's zsh marks each command's start and end itself.
+        for command in ["sleep 14",
+                        "sleep 6; false",
                         "sleep 6; printf '\\a'",
                         "sleep 6; printf '\\e]9;Build finished\\a'"] {
             app.typeKey("t", modifierFlags: .command)
