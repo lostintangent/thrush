@@ -6,12 +6,12 @@ import SwiftUI
 /// The tab's tree says where everything goes, and ``follow(_:in:animated:)`` sends it there whenever that changes.
 /// Every edge rides a spring on the display link, as the strip's tabs do. The view draws where things are, while
 /// clicks land where they're going.
-@MainActor @Observable final class SplitsMotion {
+@MainActor @Observable package final class SplitsMotion {
     /// The part of the tab that shows a split.
-    struct Canvas: Identifiable {
-        let id: UUID
+    package struct Canvas: Identifiable {
+        package let id: UUID
         /// The split it shows, or nil for the empty canvas a moved split leaves where it was.
-        let split: Split?
+        package let split: Split?
         var frame: SpringRect
         /// Where a new split's grid sits at its final size while its canvas grows to uncover it, until they meet.
         var grid: CGRect?
@@ -27,7 +27,7 @@ import SwiftUI
         let bounds: CGRect
     }
 
-    @ObservationIgnored private(set) var canvases: [Canvas] = []
+    @ObservationIgnored package private(set) var canvases: [Canvas] = []
     @ObservationIgnored private(set) var dividers: [SplitTree.Divider: SpringRect] = [:]
     /// The split drawn over the others: the zoomed one, and the one that was until it's back in its place.
     @ObservationIgnored private(set) var covering: UUID?
@@ -164,7 +164,7 @@ import SwiftUI
     /// that grows across from beside it trims nothing above or below it. Each trims from where the others have
     /// reached, so one that follows another through the canvas, as a moved split's old neighbor follows it, trims past
     /// it, and one that grows in from a side another has trimmed, as when a split moves across the axis, trims too.
-    func uncovered(_ canvas: Canvas) -> CGRect {
+    package func uncovered(_ canvas: Canvas) -> CGRect {
         let frame = canvas.frame.value
         let neighbors = canvases.filter { !$0.isClosing }.map(\.frame.value)
         var minX = frame.minX, maxX = frame.maxX, minY = frame.minY, maxY = frame.maxY

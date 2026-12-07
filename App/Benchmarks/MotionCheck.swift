@@ -18,8 +18,9 @@ import WebKit
         var tabs: [UUID: Span] = [:]
         var selection = Span(x: 0, width: 0)
         var capsule = 0.0
-        /// Each canvas that shows, from the window's top leading corner, by its view.
-        var canvases: [ObjectIdentifier: CGRect] = [:]
+        /// Each canvas that shows, from the window's top leading corner, by its view, or by its place in the splits'
+        /// motion for the empty canvas a moved split leaves, which no view of its own draws.
+        var canvases: [AnyHashable: CGRect] = [:]
         /// The window below the strip, which the canvases share.
         var bounds = CGRect.zero
         /// The quick terminal's sheet while it's on the screen, at any opacity: where it is on the screen and how
@@ -82,7 +83,7 @@ import WebKit
         }
         let selection: Track = samples.map { ($0.time, ["x": $0.selection.x, "width": $0.selection.width]) }
         // A canvas that shows nowhere it showed the frame before, as a moved split's does where it lands, starts again.
-        var comings: [ObjectIdentifier: Int] = [:], shown: [ObjectIdentifier: CGRect] = [:]
+        var comings: [AnyHashable: Int] = [:], shown: [AnyHashable: CGRect] = [:]
         let edges: Track = samples.map { sample in
             for (view, frame) in sample.canvases where shown[view]?.intersects(frame) != true {
                 comings[view, default: -1] += 1
@@ -243,16 +244,16 @@ import WebKit
     private static var samples: [Sample] = []
     /// When the run sent each input of the moment that plays, a press, a key or a command.
     private static var inputs: [Double] = []
-    private static var moment: (name: String, content: NSView, strip: StripMotion)?
+    private static var moment: (name: String, content: NSView, strip: StripMotion, splits: () -> SplitsMotion?)?
     /// Each moment's rules in the order they first played, with the worst each measured.
     private static var worst: [(moment: String, rule: Rule, value: Double)] = []
     /// How many plays a stall kept from timing their spring.
     private static var untimed = 0
 
-    /// Starts noting frames as a moment begins, from the frame it begins in.
-    static func begin(_ moment: String, in window: NSWindow, strip: StripMotion) {
+    /// Starts noting frames as a moment begins, from the frame it begins in. `splits` finds the shown tab's splits.
+    static func begin(_ moment: String, in window: NSWindow, strip: StripMotion, splits: @escaping () -> SplitsMotion?) {
         guard let content = window.contentView else { return }
-        self.moment = (moment, content, strip)
+        self.moment = (moment, content, strip, splits)
         sample()
     }
 
@@ -265,7 +266,7 @@ import WebKit
     /// Notes where every tab, canvas and the sheet are in the display frame that began at `time`, while a moment
     /// plays.
     static func sample(at time: Double = CACurrentMediaTime()) {
-        guard let (_, content, strip) = moment else { return }
+        guard let (_, content, strip, splits) = moment else { return }
         var sample = Sample(time: time)
         sample.bounds = content.bounds.divided(atDistance: StripMotion.height, from: .minYEdge).remainder
         for slot in strip.slots {
@@ -275,6 +276,14 @@ import WebKit
         sample.capsule = strip.capsuleWidth
         var glass: [ObjectIdentifier: CGRect] = [:]
         note(content, in: content, into: &sample.canvases, glass: &glass)
+        // The place a moved split leaves is the theme's background over the window's glass, drawn in its tab's view
+        // rather than a view of its own, so it counts where the splits' motion keeps it.
+        if let motion = splits() {
+            for canvas in motion.canvases where canvas.split == nil {
+                let shown = motion.uncovered(canvas).intersection(sample.bounds)
+                if !shown.isEmpty { sample.canvases[canvas.id] = shown }
+            }
+        }
         // Glass under a terminal or page is that canvas's own, where the strip doesn't cover it.
         let canvases = sample.canvases.values.map { $0.insetBy(dx: -0.5, dy: -0.5) }
         for (view, shown) in glass {
@@ -322,7 +331,7 @@ import WebKit
     /// everything and nothing clips it, so it isn't one. A hidden tab's canvases are in the window too, and clear. A
     /// terminal draws its grid below the strip, so the strip's row is left out of what the canvases must cover.
     private static func note(_ view: NSView, in content: NSView, clip: CGRect = .infinite,
-                             into canvases: inout [ObjectIdentifier: CGRect], glass: inout [ObjectIdentifier: CGRect]) {
+                             into canvases: inout [AnyHashable: CGRect], glass: inout [ObjectIdentifier: CGRect]) {
         guard !view.isHidden, view.alphaValue >= 0.99 else { return }
         var frame = view.convert(view.bounds, to: content)
         if !content.isFlipped { frame.origin.y = content.bounds.height - frame.maxY }

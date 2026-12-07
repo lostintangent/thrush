@@ -34,7 +34,7 @@ import SwiftUI
     private struct Weak { weak var view: NSView? }
 
     /// Where a tab's splits are and where they're going, made when its view first asks.
-    func motion(of tab: Tab) -> SplitsMotion {
+    package func motion(of tab: Tab) -> SplitsMotion {
         if let motion = motions[tab.id] { return motion }
         let motion = SplitsMotion()
         motions[tab.id] = motion

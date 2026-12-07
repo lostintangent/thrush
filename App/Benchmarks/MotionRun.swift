@@ -390,7 +390,9 @@ import os
             FileHandle.standardOutput.write(Data("\(clockTime) \(name)\n".utf8))
             let interval = signposter.beginInterval("Moment", id: signposter.makeSignpostID(), "\(name)")
             let start = CACurrentMediaTime()
-            MotionCheck.begin(name, in: nsWindow, strip: strip)
+            MotionCheck.begin(name, in: nsWindow, strip: strip) {
+                self.workspace.controller(of: self.window)?.motion(of: self.window.selectedTab)
+            }
             MotionCheck.input()
             if !(await action()) { failures.append("\(clockTime) \(name)") }
             let elapsed = CACurrentMediaTime() - start
