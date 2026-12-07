@@ -1205,7 +1205,9 @@ export class TerminalView {
             type,
             secondary ? 2 : button,
             event.detail,
-            (modifiers(event) & (secondary ? ~4 : ~0)) | (event.getModifierState(linkKey) ? 8 : 0),
+            (modifiers(event) & (secondary ? ~4 : ~0)) |
+                (event.getModifierState(linkKey) ? 8 : 0) |
+                (hovers.matches ? 0 : 16),
             x,
             y,
         );

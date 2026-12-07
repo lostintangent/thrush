@@ -159,10 +159,11 @@ extension Viewport {
 
     /// A button comes up, or the platform cancels its press. A held link opens if the button comes up over it,
     /// unless it ends a double click, and stays engaged while the link modifier is held. A captured button's release
-    /// always reaches a program that still tracks the pointer, so no button stays down.
+    /// always reaches a program that still tracks the pointer, so no button stays down. A click on a finished
+    /// command's bar selects its output, unless a `finger` tapped there, since no bar showed under it first.
     package mutating func release(_ button: Terminal.Input.Pointer.Button, modifiers: Terminal.Input.Modifiers,
                                   linkModifier: Bool, at point: (x: Double, y: Double),
-                                  cancelled: Bool = false) -> PointerOutcome {
+                                  cancelled: Bool = false, finger: Bool = false) -> PointerOutcome {
         if button == .left, let press {
             self.press = nil
             if let number = press.link {
@@ -172,8 +173,7 @@ extension Viewport {
                 return .open(number: number, link: hit.link)
             }
             guard !cancelled, press.plain, !press.moved, modifiers.isEmpty, !linkModifier else { return .none }
-            // A click on a finished command's bar selects its output.
-            if let prompt = command(at: point), let output = box?.terminal.output(around: prompt) {
+            if !finger, let prompt = command(at: point), let output = box?.terminal.output(around: prompt) {
                 selection = output
                 return .select
             }

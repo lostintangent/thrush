@@ -141,7 +141,8 @@ private func type(_ handle: Int, _ action: Terminal.Input) -> Int {
 
 // A person's mouse at a point on the canvas, in device pixels from its top-left corner. The viewport decides
 // whether the program hears it or the reader selects, as docs/design/README.md describes. Modifiers are those
-// `thrush_key` takes, with 8 for the link modifier, ⌘ on Apple's platforms and Control elsewhere.
+// `thrush_key` takes, with 8 for the link modifier, ⌘ on Apple's platforms and Control elsewhere, and 16 for a finger,
+// whose tap on a command's bar only focuses.
 
 /// Hands the viewport what the mouse does: 0 presses `button` the `clicks` time in quick succession, 1 drags it and
 /// 2 releases it, where 0 is the left button, 1 the middle and 2 the right. 3 moves the pointer with no button down,
@@ -165,7 +166,9 @@ func pointer(handle: Int, event: Int, button: Int, clicks: Int, modifiers: Int, 
             outcome = viewport.press(button, clicks: clicks, modifiers: modifiers, linkModifier: linkModifier,
                                      at: (x, y))
         case 1: outcome = viewport.drag(button, modifiers: modifiers, at: (x, y))
-        case 2: outcome = viewport.release(button, modifiers: modifiers, linkModifier: linkModifier, at: (x, y))
+        case 2:
+            outcome = viewport.release(button, modifiers: modifiers, linkModifier: linkModifier, at: (x, y),
+                                       finger: flags & 16 != 0)
         default:
             viewport.engageLink(at: (x, y), linkModifier: linkModifier)
             if event == 3 { outcome = viewport.hover(modifiers: modifiers, at: (x, y)) }

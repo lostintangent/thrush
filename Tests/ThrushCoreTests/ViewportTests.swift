@@ -1357,10 +1357,14 @@ private func barred(_ terminal: Terminal) -> Viewport {
 @Test func aClickOnACommandsBarSelectsItsOutputAndADragSelectsText() {
     var viewport = barred(commandSession())
     viewport.scroll(by: -70)
-    func click(_ point: (x: Double, y: Double), modifiers: Terminal.Input.Modifiers = []) -> Viewport.PointerOutcome {
+    func click(_ point: (x: Double, y: Double), modifiers: Terminal.Input.Modifiers = [],
+               finger: Bool = false) -> Viewport.PointerOutcome {
         _ = viewport.press(.left, clicks: 1, modifiers: modifiers, linkModifier: false, at: point)
-        return viewport.release(.left, modifiers: modifiers, linkModifier: false, at: point)
+        return viewport.release(.left, modifiers: modifiers, linkModifier: false, at: point, finger: finger)
     }
+    // No bar shows under a finger, so its tap there only focuses.
+    guard case .click = click((6, 25), finger: true) else { Issue.record("A tap on the bar is a click"); return }
+    #expect(viewport.selection == nil)
     // Beside `hi`, which `printf hi` printed.
     guard case .select = click((6, 25)) else { Issue.record("A click on the bar selects"); return }
     #expect(selectedText(viewport) == "hi")

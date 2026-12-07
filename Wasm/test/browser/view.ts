@@ -910,6 +910,26 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             ["", ["https://example.com/a"], true],
         );
 
+        // No bar shows under a finger, so a tap beside a finished command only focuses, and selects nothing.
+        const beside = await touch.evaluate(async () => {
+            const output = "\r\n\x1b]133;A\x07$ echo one\r\n\x1b]133;C\x07one\r\n\x1b]133;D;0\x07\x1b]133;A\x07$ ";
+            window.views.main!.terminal!.write(new TextEncoder().encode(output));
+            await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+            const view = document.getElementById("first")!.getBoundingClientRect(),
+                { top, height } = document.querySelector("#first textarea")!.getBoundingClientRect();
+            // The cursor waits at the next prompt, two rows below the finished command's.
+            return { x: 5, y: top - view.top - 1.5 * height };
+        });
+        await touch.locator("#first").tap({ position: beside });
+        expect(
+            "tapping beside a finished command",
+            await touch.evaluate(() => [
+                window.views.main!.view.selection,
+                document.activeElement === document.querySelector("#first textarea"),
+            ]),
+            ["", true],
+        );
+
         // As the keyboard rises, the grid fits above the row on it, and output and typing that reach the bottom row
         // stay above the row, also once the browser pans the page to keep the cursor in view. A visual viewport
         // shorter than the page stands in for the keyboard, and one moved down the page for the pan.
