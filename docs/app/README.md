@@ -167,8 +167,8 @@ Links need nothing new. `TerminalView` opens them through SwiftUI's `openURL`, s
 
 ## Milestones
 
-1. **Live in it.** The bundled server with terminals that outlive the app, windows, tabs and splits for terminals and web pages with their full motion, glass, fonts, Thrush's light and dark themes, larger history, folders for new tabs, Option as Meta, and a signed build the team installs.
-2. **Love it.** Commands to jump between and select, notifications, the quick terminal, the command palette, the theme gallery, Finder and Dock, paste protection and self-update. The first public release follows two weeks of use.
+1. **Live in it.** The bundled server with terminals that outlive the app, windows, tabs and splits for terminals and web pages with their full motion, glass, fonts, Thrush's light and dark themes, larger history, folders for new tabs, Option as Meta, and a local build the team installs.
+2. **Love it.** Commands to jump between and select, notifications, the quick terminal, the command palette, the theme gallery, Finder and Dock, and paste protection. After it the app is signed and notarized and updates itself, and the first public release follows two weeks of use.
 3. **Everywhere.** Update without losing a terminal, your terminals in any browser, and then on iPhone.
 
 ## Decisions for the user
