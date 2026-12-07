@@ -77,6 +77,8 @@ import SwiftUI
     /// Whether the location field is open at the trailing end, which belongs to the selected tab, so a new selection
     /// closes it.
     var isLocating = false
+    /// Whether the pointer is over the strip, or left it under half a second ago, which shows a page's controls.
+    private(set) var isPointerNear = false
     /// Where SwiftUI put the trailing end's controls, which take their own clicks.
     @ObservationIgnored var trailingFrame = CGRect.zero
 
@@ -88,6 +90,7 @@ import SwiftUI
     @ObservationIgnored private var holds = false
     @ObservationIgnored private var heldWidth: Double?
     @ObservationIgnored private var release: Task<Void, Never>?
+    @ObservationIgnored private var leaving: Task<Void, Never>?
     @ObservationIgnored private var press: (id: UUID, x: Double, grab: Double)?
     @ObservationIgnored private var clock: FrameClock!
     /// Called whenever the tabs' places change, for what follows them, such as tooltips.
@@ -317,6 +320,19 @@ import SwiftUI
     func pointerMoved(to point: CGPoint?) {
         if let point, point != pointer { quiet = false }
         pointer = point
+        if isPointerOnStrip {
+            leaving?.cancel()
+            leaving = nil
+            if !isPointerNear { isPointerNear = true }
+        } else if isPointerNear, leaving == nil {
+            // Passing through the strip on the way to a tab doesn't flicker a page's controls.
+            leaving = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(0.5))
+                guard !Task.isCancelled, let self else { return }
+                self.isPointerNear = false
+                self.leaving = nil
+            }
+        }
         if isPointerOnStrip {
             release?.cancel()
             release = nil

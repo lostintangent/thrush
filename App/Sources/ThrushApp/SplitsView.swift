@@ -342,12 +342,12 @@ struct SplitView: View {
                          fontSize: settings.size(offset: split.fontSizeOffset),
                          optionAsMeta: settings.optionAsMeta.keys)
                 .environment(\.openURL, OpenURLAction { [window] url in
-                    // A Thrush view opens a link on ⌘-click, and ⇧⌘-click opens it in a web tab.
-                    let webTab = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
-                    return Workspace.shared.open(url, from: window, inWebTab: webTab) ? .handled : .systemAction
+                    // A Thrush view opens a link on ⌘-click, and ⇧⌘-click sends it to the default browser.
+                    let inBrowser = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
+                    return Workspace.shared.open(url, from: window, inBrowser: inBrowser) ? .handled : .systemAction
                 })
         case .page(let page):
-            WebView(page)
+            PageView(page: page)
         }
     }
 }

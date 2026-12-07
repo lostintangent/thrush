@@ -71,12 +71,15 @@ struct WorkspaceCommands: Commands {
                 .disabled((terminal?.fontSizeOffset ?? 0) == 0)
             if case .page(let page)? = window?.selectedTab.focused.content {
                 Divider()
-                Button("Back") { page.goBack() }
+                Button("Back") { page.web.goBack() }
                     .keyboardShortcut("[")
-                Button("Forward") { page.goForward() }
+                Button("Forward") { page.web.goForward() }
                     .keyboardShortcut("]")
-                Button("Reload Page") { page.reload() }
+                Button("Reload Page", action: page.reload)
                     .keyboardShortcut("r")
+                // A terminal finds with its own bar, which takes ⌘F when no menu item does.
+                Button("Find in Page") { page.isFinding = true }
+                    .keyboardShortcut("f")
             }
             Divider()
             Button("Open Location") { window.map { workspace.controller(of: $0)?.strip.isLocating = true } }

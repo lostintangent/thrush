@@ -248,11 +248,8 @@ struct SplitIcon: View {
                 .font(.system(size: 10.5, weight: .heavy))
                 .foregroundStyle(tint.map { AnyShapeStyle($0.color(scheme)) } ?? AnyShapeStyle(.secondary))
                 .frame(width: 16, height: 16)
-        case .page:
-            Image(systemName: "globe")
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(.secondary)
-                .frame(width: 16, height: 16)
+        case .page(let page):
+            PageIcon(page: page)
         }
     }
 }
@@ -370,7 +367,10 @@ private struct TrailingEnd: View {
                 LocationField(window: window, motion: motion, controller: controller)
                     .transition(.opacity)
             } else if case .page(let page) = split.content {
+                // A page's controls stay out of sight until the pointer comes to the strip, or while it loads.
                 PageControls(page: page, isCompact: room < PageControls.width) { motion.isLocating = true }
+                    .opacity(motion.isPointerNear || page.web.isLoading ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.15), value: motion.isPointerNear || page.web.isLoading)
                     .transition(.opacity)
                     .id(split.id)
             }
@@ -383,9 +383,26 @@ private struct TrailingEnd: View {
     }
 }
 
-/// Back, forward, the page's address and reload, in one glass capsule, with the page's loading along its bottom.
+/// A page's icon, or a globe until it has one.
+private struct PageIcon: View {
+    let page: Page
+
+    var body: some View {
+        Group {
+            if let icon = page.icon {
+                Image(nsImage: icon).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+            } else {
+                Image(systemName: "globe").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: 16, height: 16)
+    }
+}
+
+/// Back, forward, the page's icon and address and reload, in one glass capsule, with the page's loading along its
+/// bottom.
 private struct PageControls: View {
-    let page: WebPage
+    let page: Page
     let isCompact: Bool
     let showsField: () -> Void
 
@@ -393,13 +410,14 @@ private struct PageControls: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            control("Back", "chevron.left", enabled: !page.backForwardList.backList.isEmpty) { page.goBack() }
-            control("Forward", "chevron.right", enabled: !page.backForwardList.forwardList.isEmpty) { page.goForward() }
+            let web = page.web
+            control("Back", "chevron.left", enabled: !web.backForwardList.backList.isEmpty) { web.goBack() }
+            control("Forward", "chevron.right", enabled: !web.backForwardList.forwardList.isEmpty) { web.goForward() }
             if !isCompact {
                 Button(action: showsField) {
                     HStack(spacing: 6) {
-                        Image(systemName: "globe").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.secondary)
-                        Text(page.url?.host(percentEncoded: false) ?? "")
+                        PageIcon(page: page)
+                        Text(page.address.host(percentEncoded: false) ?? "")
                             .font(.system(size: 13, weight: .medium))
                             .lineLimit(1)
                     }
@@ -407,12 +425,12 @@ private struct PageControls: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(page.url?.absoluteString ?? "")
+                .help(page.address.absoluteString)
             }
-            if page.isLoading {
-                control("Stop", "xmark", enabled: true) { page.stopLoading() }
+            if web.isLoading {
+                control("Stop", "xmark", enabled: true) { web.stopLoading() }
             } else {
-                control("Reload", "arrow.clockwise", enabled: true) { page.reload() }
+                control("Reload", "arrow.clockwise", enabled: true, action: page.reload)
             }
         }
         .padding(.horizontal, 6)
@@ -421,10 +439,10 @@ private struct PageControls: View {
             GeometryReader { proxy in
                 Rectangle()
                     .fill(Color.accentColor)
-                    .frame(width: proxy.size.width * page.estimatedProgress, height: 2)
+                    .frame(width: proxy.size.width * page.web.estimatedProgress, height: 2)
                     .frame(maxHeight: .infinity, alignment: .bottom)
-                    .opacity(page.isLoading ? 1 : 0)
-                    .animation(.easeOut(duration: 0.2), value: page.isLoading)
+                    .opacity(page.web.isLoading ? 1 : 0)
+                    .animation(.easeOut(duration: 0.2), value: page.web.isLoading)
             }
         }
         .clipShape(Capsule())
@@ -540,7 +558,7 @@ private struct LocationField: View {
     /// What the field starts with, a page's address or nothing.
     private var address: String {
         guard case .page(let page) = window.selectedTab.focused.content else { return "" }
-        return page.url?.absoluteString ?? ""
+        return page.address.absoluteString
     }
 
     private func open(_ text: String, inSplit: Bool) {
@@ -792,7 +810,7 @@ private struct StripControl: NSViewRepresentable {
                 let path = folder.hasPrefix(home) ? "~/" + folder.dropFirst(home.count) : folder
                 return tab.title + "\n" + (path.hasSuffix("/") && path.count > 2 ? String(path.dropLast()) : path)
             case .page(let page):
-                return tab.title + "\n" + (page.url?.absoluteString ?? "")
+                return tab.title + "\n" + page.address.absoluteString
             }
         }
     }

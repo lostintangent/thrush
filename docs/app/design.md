@@ -140,7 +140,7 @@ The page fills the window and scrolls under the strip, with the system's scroll 
 
 A local address that doesn't answer yet is common, since the page often opens before its server is up. The tab then shows the glass canvas with "Waiting for localhost:5173" and a spinner in its middle, and loads the moment the server answers. Any other failure shows the reason and Try Again.
 
-⌘F shows the terminal's find bar over the page, in the same place and glass. ⌥⌘I opens the Web Inspector.
+⌘F shows the system's find bar along the page's top, below the strip, since WebKit offers no way to drive the terminal's find bar over a page. Safari's Develop menu inspects the page, since an app can't open the Web Inspector itself.
 
 ## The location field
 

@@ -8,7 +8,7 @@ import WebKit
     enum Content {
         /// A terminal on the app's server, whose ID there is the split's.
         case terminal(TerminalSession)
-        case page(WebPage)
+        case page(Page)
     }
 
     let id: UUID
@@ -30,8 +30,9 @@ import WebKit
             if let folder = session.workingDirectory?.lastPathComponent, !folder.isEmpty { return folder }
             return "Terminal"
         case .page(let page):
-            if !page.title.isEmpty { return page.title }
-            return page.url?.host() ?? "Page"
+            // A page that didn't load keeps the title of the one before it, which isn't what it shows.
+            if page.problem == nil, !page.web.title.isEmpty { return page.web.title }
+            return page.address.host() ?? "Page"
         }
     }
 
@@ -255,10 +256,7 @@ import WebKit
     }
 
     func page(id: UUID = UUID(), _ url: URL) -> Split {
-        let page = WebPage()
-        page.isInspectable = true
-        page.load(url)
-        return Split(id: id, content: .page(page))
+        Split(id: id, content: .page(Page(url)))
     }
 
     // MARK: Windows and tabs
@@ -490,10 +488,10 @@ import WebKit
 
     // MARK: Links
 
-    /// Opens a link a terminal printed: a local address, or any link with ⇧⌘, in a web tab beside the current one,
-    /// and anything else in the default browser. Returns false for the system to open it.
-    func open(_ url: URL, from window: Window, inWebTab forced: Bool) -> Bool {
-        guard ["http", "https"].contains(url.scheme?.lowercased()), forced || Self.isLocal(url) else { return false }
+    /// Opens a web link a terminal printed in a web tab beside the current one, unless it goes to the default browser.
+    /// Returns false for the system to open it, as it does every other kind of link.
+    func open(_ url: URL, from window: Window, inBrowser: Bool) -> Bool {
+        guard !inBrowser, ["http", "https"].contains(url.scheme?.lowercased()) else { return false }
         openPage(url, in: window)
         return true
     }
@@ -551,7 +549,7 @@ import WebKit
                 var pages: [UUID: URL] = [:], folders: [UUID: URL] = [:], offsets: [UUID: Double] = [:]
                 for split in tab.splits.values {
                     switch split.content {
-                    case .page(let page): pages[split.id] = page.url
+                    case .page(let page): pages[split.id] = page.address
                     case .terminal: folders[split.id] = split.folder
                     }
                     if split.fontSizeOffset != 0 { offsets[split.id] = split.fontSizeOffset }
