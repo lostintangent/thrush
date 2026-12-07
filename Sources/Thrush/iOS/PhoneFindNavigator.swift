@@ -46,6 +46,8 @@ final class PhoneFindNavigator: NSObject, UIFindInteractionDelegate {
     private var fieldHasKeyboard = false
     /// The keyboard's frame on the screen from its last change while find is on.
     private var keyboard: CGRect?
+    /// A shorter frame the keyboard reported without an animation, which counts once it's still there a moment later.
+    private var shortening: Task<Void, Never>?
 
     init(metalView: TerminalMetalView) { self.metalView = metalView }
 
@@ -61,9 +63,25 @@ final class PhoneFindNavigator: NSObject, UIFindInteractionDelegate {
         return view.bounds.maxY - view.convert(frame, from: window).minY
     }
 
+    /// As the navigator's field takes the keyboard, the keyboard can drop the bar above its keys for about 100 ms
+    /// without an animation, which would move the grid down two rows and back and resize the program twice. So a
+    /// keyboard that gets shorter without an animation counts only once it has stayed that way for 300 ms. A taller
+    /// one, or one that moves with an animation, counts at once.
     @objc private func keyboardWillChange(_ notification: Notification) {
-        guard isFinding else { return }
-        keyboard = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
+        guard isFinding, let frame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
+        else { return }
+        shortening?.cancel()
+        let duration = notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0
+        guard duration == 0, let keyboard, frame.width == keyboard.width, frame.maxY == keyboard.maxY,
+              frame.minY > keyboard.minY else { return useKeyboard(frame) }
+        shortening = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            self?.useKeyboard(frame)
+        }
+    }
+
+    private func useKeyboard(_ frame: CGRect) {
+        keyboard = frame
         metalView.canvas?.setNeedsLayout()
     }
 
@@ -151,6 +169,7 @@ final class PhoneFindNavigator: NSObject, UIFindInteractionDelegate {
             metalView.historyScrollView.selectionDidChangeQuietly()
         }
         (found, entered, shown, keyboard) = (nil, false, nil, nil)
+        shortening?.cancel()
         metalView.canvas?.setNeedsLayout()
         if fieldHasKeyboard, !metalView.focusInput() { _ = metalView.becomeFirstResponder() }
         fieldHasKeyboard = false

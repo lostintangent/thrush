@@ -111,6 +111,45 @@ private extension CanvasView {
     #expect(drawn.allSatisfy { $0.ty == -CGFloat($0.lift) / scale }, "\(drawn)")
 }
 
+/// As find's field takes the keyboard, the keyboard can drop the band above its keys for about 100 ms without an
+/// animation. The grid keeps its rows through that, so the program isn't resized twice. A keyboard that stays shorter
+/// gives the rows back a moment later, and one that moves with an animation gives them back at once.
+@MainActor @Test func findKeepsTheGridWhileTheKeyboardBrieflyShortens() async throws {
+    let host = RotationHost()
+    let metalView = host.metalView
+    _ = try host.showShell()
+    metalView.findNavigator.present()
+    // UIKit moves the guide, then reports the keyboard's frame on the screen.
+    func moveKeyboard(height: CGFloat, duration: Double) {
+        host.showKeyboard(height: height)
+        let bottom = host.canvas.convert(host.canvas.bounds, to: host.window).maxY
+        let frame = CGRect(x: 0, y: bottom - height, width: host.window.bounds.width, height: height)
+        NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil, userInfo: [
+            UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: host.window.convert(frame, to: host.window.screen.coordinateSpace)),
+            UIResponder.keyboardAnimationDurationUserInfoKey: duration,
+        ])
+        host.canvas.layoutIfNeeded()
+    }
+    moveKeyboard(height: 260, duration: 0.25)
+    let docked = try #require(metalView.gridSize)
+    var resized: [Terminal.Size] = []
+    metalView.onGridSizeChange = { resized.append($0) }
+
+    moveKeyboard(height: 221, duration: 0)
+    moveKeyboard(height: 260, duration: 0)
+    #expect(resized.isEmpty)
+
+    moveKeyboard(height: 221, duration: 0)
+    #expect(resized.isEmpty)
+    try await waitFor("the shorter keyboard to count") {
+        host.canvas.layoutIfNeeded()
+        return !resized.isEmpty
+    }
+    #expect(resized.count == 1 && resized[0].rows > docked.rows)
+    moveKeyboard(height: 100, duration: 0.25)
+    #expect(resized.count == 2 && resized[1].rows > resized[0].rows)
+}
+
 /// With the keyboard down, rows run on into the home indicator's strip, while Latest stays inside the safe area.
 @MainActor @Test func keyboardDownRowsRunUnderTheHomeIndicator() throws {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 600))
