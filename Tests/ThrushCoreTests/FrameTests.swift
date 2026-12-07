@@ -640,8 +640,9 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
 
 // MARK: The command bar
 
-/// The metrics above with room in the leading padding for the command bar: 8 px from the canvas's left edge, 6 px
-/// wide, and 4 px inside each row it runs beside.
+/// The metrics above with room in the leading padding for the command bar and a failed command's dot. The dot is
+/// 10 px across, 7 px from the canvas's left edge and 12 px down its 34 px row. The bar is 6 px wide, 9 px from the
+/// edge, and 4 px inside each row it runs beside.
 private let barred = GridMetrics(scale: 2, pointSize: 13, lineHeight: 1.3, padding: (5, 6, 4, 12), advance: 7.8,
                                  ascent: 12, xHeight: 6, ascender: 9.5)
 
@@ -655,17 +656,18 @@ private func commands() -> Terminal {
 
 private func capsule(_ rows: ClosedRange<Int>, paint: UInt32) -> Quad {
     let top = barred.y(rows.lowerBound) + 4
-    return Quad(x: 8, y: top, width: 6, height: barred.y(rows.upperBound + 1) - 4 - top, paint: paint,
+    return Quad(x: 9, y: top, width: 6, height: barred.y(rows.upperBound + 1) - 4 - top, paint: paint,
                 material: Material.capsule)
 }
 
-@Test func aFailedCommandsPromptDrawsItsPartOfTheBarInTheThemesRedAndMarksDrawNothingElse() {
+/// A failed command's dot, from the top of its prompt's row.
+private let failedDot = Quad(x: 7, y: 12, width: 10, height: 10, paint: Paint.failed, material: Material.capsule)
+
+@Test func aFailedCommandsPromptDrawsARedDotAndMarksDrawNothingElse() {
     let terminal = commands()
     var builder = RowBuilder()
     let frame = draw(&builder, terminal, metrics: barred)
-    let failed = Quad(x: 8, y: 4, width: 6, height: Float(barred.rowHeightPixels) - 8, paint: Paint.failed,
-                      material: Material.capsule)
-    #expect(frame.rows.map { $0.quads!.filter { $0.material == Material.capsule } } == [[failed], [], [], []])
+    #expect(frame.rows.map { $0.quads!.filter { $0.material == Material.capsule } } == [[failedDot], [], [], []])
     #expect(frame.colors?[Int(Paint.failed)] == TerminalTheme.dark.palette.ansi[1])
     // Otherwise a session that marks its commands draws as one that doesn't.
     var unmarked = Terminal(size: .init(columns: 12, rows: 4))
@@ -719,8 +721,8 @@ private func capsule(_ rows: ClosedRange<Int>, paint: UInt32) -> Quad {
     #expect(opacities.first == crossing.overlays[0].opacity && opacities.count == 10)
     #expect(zip(opacities, opacities.dropFirst()).allSatisfy { $0 > $1 })
 
-    // A failed command's part of the bar stays red, and a bar past the clip stops a row beyond it, so the clip cuts
-    // it square. This command printed 40 lines.
+    // A failed command's bar hangs from the middle of its dot, which stays red, and a bar past the clip stops a row
+    // beyond it, so the clip cuts it square. This command printed 40 lines.
     var make = Terminal(size: terminal.size)
     _ = make.write("\u{1b}]133;A\u{7}$ make\r\n\u{1b}]133;C\u{7}\(String(repeating: "x\r\n", count: 40))\u{1b}]133;D;2\u{7}\u{1b}]133;A\u{7}$ ".utf8)
     builder.fadeHover(in: true)
@@ -729,9 +731,9 @@ private func capsule(_ rows: ClosedRange<Int>, paint: UInt32) -> Quad {
     let failed = frame(0, of: make, at: 7)
     let clip = Float(failed.clip.upperBound), rowHeight = Float(barred.rowHeightPixels)
     var long = capsule(0...0, paint: 0x80FF_FFFF)
+    long.y = barred.y(0) + 17
     long.height = clip + rowHeight - long.y
-    #expect(failed.overlays.map(\.quads) == [[long], [Quad(x: 8, y: 4, width: 6, height: rowHeight - 8,
-                                                         paint: Paint.failed, material: Material.capsule)]])
+    #expect(failed.overlays.map(\.quads) == [[long], [failedDot]])
     #expect(failed.overlays.map(\.top) == [0, barred.y(0)] && failed.overlays.map(\.opacity) == [0.22, 1])
 }
 

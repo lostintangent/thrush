@@ -372,25 +372,27 @@ package struct RowBuilder {
                                                              center: middle))
             }
         }
-        // The command bar beside `lines` in `paint` at `opacity`, with a failed command's red over it at `red`, so its
-        // part stays red. An end past the clip stops a row beyond it, so the clip cuts it square, and a round end
-        // always means the command ends there. Out of line, so the hovered and landed bars share one copy.
+        // The command bar beside `lines` in `paint` at `opacity`. A failed command's bar hangs from the middle of its
+        // dot, which draws over it at `red`, so the dot stays red. An end past the clip stops a row beyond it, so the
+        // clip cuts it square, and a round end always means the command ends there. Out of line, so the hovered and
+        // landed bars share one copy.
         @inline(never) func commandBar(_ lines: ClosedRange<Int>, paint: UInt32, opacity: Float, red: Float) {
             guard let bar = metrics.commandBar, opacity > 0 else { return }
-            let rowHeight = Float(metrics.rowHeightPixels)
-            let top = max(metrics.y(lines.lowerBound - firstRow) - Float(part) + bar.inset,
-                          Float(frame.clip.lowerBound) - rowHeight)
+            let rowHeight = Float(metrics.rowHeightPixels), prompt = lines.lowerBound - firstRow
+            var failed = false
+            if drawn.contains(prompt), case .prompt(failed: true)? = rows[prompt].mark { failed = true }
+            let start = failed ? bar.dot.y + (bar.dot.size / 2).rounded(.down) : bar.inset
+            let top = max(metrics.y(prompt) - Float(part) + start, Float(frame.clip.lowerBound) - rowHeight)
             let bottom = min(metrics.y(lines.upperBound + 1 - firstRow) - Float(part) - bar.inset,
                              Float(frame.clip.upperBound) + rowHeight)
             guard top < bottom else { return }
             let whole = Quad(x: bar.x, y: top, width: bar.width, height: bottom - top, paint: paint,
                              material: Material.capsule)
             frame.overlays.append(Viewport.Frame.Overlay(top: 0, quads: [whole], clip: frame.clip, opacity: opacity))
-            let prompt = lines.lowerBound - firstRow
-            guard drawn.contains(prompt), case .prompt(failed: true)? = rows[prompt].mark else { return }
-            var failed = Quads(metrics: metrics)
-            failed.failedCommand()
-            frame.overlays.append(Viewport.Frame.Overlay(top: metrics.y(prompt) - Float(part), quads: failed.list,
+            guard failed else { return }
+            var dot = Quads(metrics: metrics)
+            dot.failedCommand()
+            frame.overlays.append(Viewport.Frame.Overlay(top: metrics.y(prompt) - Float(part), quads: dot.list,
                                                          clip: frame.clip, opacity: red))
         }
         // The animations playing at `time`, out of line so this function stays small enough for the row loop's
@@ -643,11 +645,10 @@ package struct RowBuilder {
             append(Quad(x: x, y: y, width: width, height: height, paint: paint, material: Material.solid, effects: effects))
         }
 
-        /// The part of the command bar beside a failed command's prompt row, in the theme's red.
+        /// A failed command's dot beside its prompt row, in the theme's red. A square capsule is a circle.
         mutating func failedCommand() {
-            guard let bar = metrics.commandBar else { return }
-            append(Quad(x: bar.x, y: bar.inset, width: bar.width,
-                        height: Float(metrics.rowHeightPixels) - 2 * bar.inset, paint: Paint.failed,
+            guard let dot = metrics.commandBar?.dot else { return }
+            append(Quad(x: dot.x, y: dot.y, width: dot.size, height: dot.size, paint: Paint.failed,
                         material: Material.capsule))
         }
 

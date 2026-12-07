@@ -1202,39 +1202,50 @@ private func commandSession(marked: Bool = true) -> Terminal {
 
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func aSessionThatMarksItsCommandsDrawsAsOneThatDoesntUntilOneFailsWhichDrawsARoundedCapsule() async throws {
-    for scale in [1.0, 2.0, 3.0] {
+func aSessionThatMarksItsCommandsDrawsAsOneThatDoesntUntilOneFailsWhichDrawsARedDot() async throws {
+    // In the Mac's 12 points of padding, the dot's left edge falls 3, 7 and 10 pixels in, and in the iPhone's 10
+    // points, 2, 5 and 7.
+    #if os(macOS)
+    let lefts = [(1.0, 3), (2.0, 7), (3.0, 10)]
+    #else
+    let lefts = [(1.0, 2), (2.0, 5), (3.0, 7)]
+    #endif
+    for (scale, left) in lefts {
         let metrics = GridMetrics(scale: scale)
         let bar = try #require(metrics.commandBar)
+        let size = Int(5 * scale)
+        #expect(Int(bar.dot.x) == left && Int(bar.dot.size) == size && Int(bar.x) == left + Int(scale))
+        // The dot and the bar share a middle, with no half pixel between them.
+        #expect(2 * bar.x + bar.width == 2 * bar.dot.x + bar.dot.size)
         let canvas = metrics.canvas(for: .init(columns: 20, rows: 4))
         func draw(marked: Bool) async throws -> Pixels {
             try await OffscreenTerminal().draw(commandSession(marked: marked), theme: .dark, metrics: metrics,
                                                width: canvas.width, height: canvas.height)
         }
         let marked = try await draw(marked: true), plain = try await draw(marked: false)
-        // Only `false`'s prompt row differs, where its part of the bar is.
-        let left = Int(bar.x), right = Int(bar.x + bar.width)
-        let top = Int(metrics.y(2) + bar.inset), bottom = Int(metrics.y(3) - bar.inset)
+        // Only the dot differs, square in the middle of `false`'s prompt row.
+        let top = Int(metrics.y(2)) + (metrics.rowHeightPixels - size) / 2
         let differing = (0..<canvas.height).flatMap { y in
             (0..<canvas.width).compactMap { x in marked[x, y] != plain[x, y] ? (x, y) : nil }
         }
-        #expect(!differing.isEmpty && differing.allSatisfy { (left..<right).contains($0.0) && (top..<bottom).contains($0.1) })
-        let red = pack(TerminalTheme.dark.palette.ansi[1]), middle = left + (right - left) / 2
-        #expect(marked[middle, (top + bottom) / 2] == red)
-        // Its ends are round, so a corner takes less of the red than the middle of its top edge.
+        #expect(differing.map(\.0).min() == left && differing.map(\.0).max() == left + size - 1)
+        #expect(differing.map(\.1).min() == top && differing.map(\.1).max() == top + size - 1)
+        let red = pack(TerminalTheme.dark.palette.ansi[1]), middle = left + size / 2
+        #expect(marked[middle, top + size / 2] == red)
+        // It's round, so a corner of its square takes less of the red than the middle of the edge beside it.
         func redness(_ x: Int, _ y: Int) -> Int { Int(marked[x, y] >> 16) - Int(plain[x, y] >> 16) }
-        #expect(redness(left, top) < redness(middle, top) && redness(left, bottom - 1) < redness(middle, bottom - 1))
+        #expect(redness(left, top) < redness(middle, top) && redness(left, top + size - 1) < redness(left, top + size / 2))
     }
 }
 
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func anAppearanceSwitchRecolorsAFailedCommandsBarWithoutBuildingItsRow() async throws {
+func anAppearanceSwitchRecolorsAFailedCommandsDotWithoutBuildingItsRow() async throws {
     let host = try await OffscreenTerminal()
     let terminal = commandSession()
     let metrics = GridMetrics(scale: 2)
-    let bar = try #require(metrics.commandBar)
-    let x = Int(bar.x + bar.width / 2), y = Int(metrics.y(2)) + metrics.rowHeightPixels / 2
+    let dot = try #require(metrics.commandBar?.dot)
+    let x = Int(dot.x + dot.size / 2), y = Int(metrics.y(2) + dot.y + dot.size / 2)
     #expect(try host.draw(terminal, theme: .dark)[x, y] == pack(TerminalTheme.dark.palette.ansi[1]))
     let light = try host.draw(terminal, theme: .light)
     #expect(light.rowsPrepared == 0 && light[x, y] == pack(TerminalTheme.light.palette.ansi[1]))
@@ -1242,7 +1253,7 @@ func anAppearanceSwitchRecolorsAFailedCommandsBarWithoutBuildingItsRow() async t
 
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func theHoveredBarShowsFaintlyAndTheLandedOneInTheAccentWhileAFailedPartStaysRed() async throws {
+func theHoveredBarShowsFaintlyAndTheLandedOneInTheAccentWhileAFailedCommandsHangsFromItsRedDot() async throws {
     let terminal = commandSession()
     let metrics = GridMetrics(scale: 2)
     let bar = try #require(metrics.commandBar)
@@ -1252,18 +1263,22 @@ func theHoveredBarShowsFaintlyAndTheLandedOneInTheAccentWhileAFailedPartStaysRed
     let plain = try await OffscreenTerminal().draw(terminal, theme: .dark)
     // White at 22% over the background, as the label color shows on a dark canvas.
     let hovered = try await OffscreenTerminal().draw(terminal, theme: .dark, hovered: (terminal.commandRows(from: 0)!, false))
-    for row in 0...1 {
-        for shift: UInt32 in [0, 8, 16] {
-            let blended = (Double(plain[x, middle(row)] >> shift & 0xff) * 0.78 + 255 * 0.22).rounded()
-            #expect(abs(Int(hovered[x, middle(row)] >> shift & 0xff) - Int(blended)) <= 1)
+    func faint(_ drawn: Pixels, _ y: Int) -> Bool {
+        [0, 8, 16].allSatisfy { (shift: UInt32) in
+            let blended = (Double(plain[x, y] >> shift & 0xff) * 0.78 + 255 * 0.22).rounded()
+            return abs(Int(drawn[x, y] >> shift & 0xff) - Int(blended)) <= 1
         }
     }
+    #expect(faint(hovered, middle(0)) && faint(hovered, middle(1)))
     let landing = try await OffscreenTerminal()
     landing.rows.land()
     let landed = try landing.draw(terminal, theme: .dark, landed: 0, accent: pink)
     #expect(landed[x, middle(0)] == pack(pink) && landed[x, middle(1)] == pack(pink))
+    // `false` failed, so its bar starts under its dot rather than at the top of its row, and the dot stays red.
     let failed = try await OffscreenTerminal().draw(terminal, theme: .dark, hovered: (terminal.commandRows(from: 2)!, false))
-    #expect(failed[x, middle(2)] == red)
+    let dot = try #require(metrics.commandBar?.dot), top = Int(metrics.y(2))
+    #expect(failed[x, top + Int(bar.inset)] == plain[x, top + Int(bar.inset)])
+    #expect(failed[x, top + Int(dot.y + dot.size / 2)] == red && faint(failed, top + Int(dot.y + dot.size) + 1))
 }
 
 #if os(macOS)

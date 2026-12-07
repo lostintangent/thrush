@@ -84,13 +84,16 @@ package struct GridMetrics: Equatable {
         Float(paddingTop) + Float(row * rowHeightPixels)
     }
 
-    /// Where the command bar runs in the leading padding, in whole pixels: its left edge 4 points from the canvas's,
-    /// its width of 3 points, and how far inside a row's top and bottom it stops, 2 points. It's nil where the
-    /// padding is too narrow for it.
-    package var commandBar: (x: Float, width: Float, inset: Float)? {
-        let x = (4 * scale).rounded(), width = max(1, (3 * scale).rounded())
-        guard x + width <= paddingLeft else { return nil }
-        return (Float(x), Float(width), Float((2 * scale).rounded()))
+    /// Where the command bar and a failed command's dot sit in the leading padding, in whole pixels. The dot is 5
+    /// points across, halfway across the padding rounded down, and halfway down a row the same way. The bar is 3 points
+    /// wide, a point right of the dot's left edge, so the two share a middle at 1x, 2x and 3x, and it stops 2 points
+    /// inside a row's top and bottom. It's nil where the padding is narrower than the dot and a point on each side.
+    package var commandBar: (x: Float, width: Float, inset: Float, dot: (x: Float, y: Float, size: Float))? {
+        let size = max(1, (5 * scale).rounded()), point = max(1, scale.rounded())
+        guard size + 2 * point <= paddingLeft else { return nil }
+        let x = ((paddingLeft - size) / 2).rounded(.down), y = ((Double(rowHeightPixels) - size) / 2).rounded(.down)
+        return (Float(x + point), Float(max(1, (3 * scale).rounded())), Float((2 * scale).rounded()),
+                (Float(x), Float(y), Float(size)))
     }
 
     /// The pixel rows between the top and bottom padding of a canvas `height` pixels tall. Rows clip
