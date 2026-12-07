@@ -142,6 +142,23 @@ struct SplitTreeTests {
         #expect(tab.splits[a] == nil)
     }
 
+    /// A pointer within a divider's reach lights it, one just past it lights nothing, and one on the square where
+    /// dividers meet lights them all.
+    @MainActor @Test func aPointerLightsTheDividersItCouldDrag() throws {
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        tree.insert(c, beside: b, on: .vertical)
+        let frames = tree.frames(in: bounds, spacing: 1)
+        let column = try #require(frames.dividers.first { $0.key.axis == .horizontal })
+        let row = try #require(frames.dividers.first { $0.key.axis == .vertical })
+        let y = (row.value.maxY + bounds.maxY) / 2
+        #expect(SplitsView.dividers(at: CGPoint(x: column.value.midX + 4, y: y), in: frames) == [column.key])
+        #expect(SplitsView.dividers(at: CGPoint(x: column.value.midX + 6, y: y), in: frames).isEmpty)
+        #expect(SplitsView.dividers(at: CGPoint(x: row.value.midX, y: row.value.midY - 4), in: frames) == [row.key])
+        #expect(SplitsView.dividers(at: CGPoint(x: column.value.midX + 5, y: row.value.midY), in: frames)
+            == [column.key, row.key])
+    }
+
     @Test func eveningAStackGivesEachPartTheSameShare() {
         var tree = SplitTree(a)
         tree.insert(b, beside: a, on: .horizontal)

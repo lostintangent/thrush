@@ -84,6 +84,7 @@ package struct SplitsView: View {
                     < $1.value.target.minX + $1.value.target.minY }, id: \.key) { divider, rect in
                     let frame = Self.belowStrip(rect.value)
                     DividerHandle(divider: divider, length: divider.axis == .horizontal ? frame.height : frame.width,
+                                  isLit: motion.lit.contains(divider) || resize?.dividers.contains(divider) == true,
                                   isSnapped: resize?.snapped.contains(divider) == true)
                         .onTapGesture(count: 2) { even([divider]) }
                         .gesture(resizing([divider], in: bounds))
@@ -147,11 +148,17 @@ package struct SplitsView: View {
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
-            // A split's handle shows while the pointer is near its top, and never mid-drag.
+            // A divider lights under the pointer, and a split's handle shows near its top. A divider being dragged
+            // keeps its light, and nothing else lights mid-drag.
             .onContinuousHover(coordinateSpace: .local) { phase in
-                guard case .active(let point) = phase, many, !tab.isZoomed, !isResizing, controller.move == nil
-                else { return hover(nil) }
-                hover(handle(near: point))
+                guard !isResizing else { return }
+                guard case .active(let point) = phase, many, !tab.isZoomed, controller.move == nil
+                else { return hover(nil, lighting: []) }
+                if let split = motion.canvases.first(where: { Self.handle(on: $0.frame.value).contains(point) }) {
+                    return hover(split.id, lighting: [])
+                }
+                let lit = Self.dividers(at: point, in: frames)
+                hover(lit.isEmpty ? handle(near: point) : nil, lighting: lit)
             }
             .onChange(of: tab.focus) { _, focus in motion.flash(focus) }
             .onAppear { motion.attach(to: controller.window?.contentView) }
@@ -185,27 +192,39 @@ package struct SplitsView: View {
     /// and about a row and a half, so the handle is there before the pointer reaches it.
     private static let handleReach: CGFloat = 32
 
-    /// The split whose handle a pointer shows: the one whose handle it's on, or whose top it's near unless it's within a
-    /// divider's reach, since reaching for the line shows only the line.
+    /// The split whose top a pointer is near, whose handle it shows.
     private func handle(near point: CGPoint) -> UUID? {
-        let canvases = motion.canvases.filter { !$0.isClosing && $0.split != nil }
-        if let canvas = canvases.first(where: { Self.handle(on: $0.frame.value).contains(point) }) { return canvas.id }
-        let onDivider = motion.dividers.values.contains { rect in
-            let line = Self.belowStrip(rect.value)
-            return line.insetBy(dx: min(0, (line.width - DividerHandle.reach) / 2),
-                                dy: min(0, (line.height - DividerHandle.reach) / 2)).contains(point)
-        }
-        guard !onDivider else { return nil }
-        return canvases.first { canvas in
+        motion.canvases.first { canvas in
             let frame = Self.belowStrip(canvas.frame.value)
-            return CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: Self.handleReach).contains(point)
+            return !canvas.isClosing && canvas.split != nil
+                && CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: Self.handleReach).contains(point)
         }?.id
     }
 
-    /// Fades the handle under the pointer in over 0.1 s, and the one it left out over 0.15 s.
-    private func hover(_ id: UUID?) {
-        guard motion.hovered != id else { return }
-        withAnimation(id == nil ? .easeOut(duration: 0.15) : .easeIn(duration: 0.1)) { motion.hovered = id }
+    /// The dividers a pointer lights: every divider that meets at the square it's on, since a drag there moves them
+    /// all, or the one whose reach it's in.
+    static func dividers(at point: CGPoint, in frames: SplitTree.Frames) -> Set<SplitTree.Divider> {
+        let square = CornerHandle.size / 2, reach = DividerHandle.reach / 2
+        if let corner = frames.corners.first(where: { abs($0.value.x - point.x) <= square
+            && abs($0.value.y - point.y) <= square }) {
+            return Set(corner.key.dividers)
+        }
+        return Set(frames.dividers.filter { divider, frame in
+            let line = belowStrip(frame)
+            return divider.axis == .horizontal
+                ? abs(line.midX - point.x) <= reach && (line.minY...line.maxY).contains(point.y)
+                : abs(line.midY - point.y) <= reach && (line.minX...line.maxX).contains(point.x)
+        }.keys)
+    }
+
+    /// Fades in what the pointer reaches over 0.1 s, and what it left out over 0.15 s.
+    private func hover(_ handle: UUID?, lighting dividers: Set<SplitTree.Divider>) {
+        if motion.hovered != handle {
+            withAnimation(handle == nil ? .easeOut(duration: 0.15) : .easeIn(duration: 0.1)) { motion.hovered = handle }
+        }
+        if motion.lit != dividers {
+            withAnimation(dividers.isEmpty ? .easeOut(duration: 0.15) : .easeIn(duration: 0.1)) { motion.lit = dividers }
+        }
     }
 
     // MARK: Resizing splits
@@ -448,11 +467,13 @@ private struct Slab: View {
     }
 }
 
-/// The line between two splits, which a drag moves and a double-click evens. While a drag holds it at an even division
-/// it takes the accent color.
+/// The line between two splits, which a drag moves and a double-click evens. Under the pointer and through a drag a
+/// 2 pt line lights over the hairline in the label color, and while a drag holds it at an even division it takes the
+/// accent color.
 struct DividerHandle: View {
     let divider: SplitTree.Divider
     let length: CGFloat
+    let isLit: Bool
     let isSnapped: Bool
 
     /// How wide the handle takes the pointer, centered on the line.
@@ -460,13 +481,22 @@ struct DividerHandle: View {
 
     var body: some View {
         let isColumn = divider.axis == .horizontal
-        let line: CGFloat = isSnapped ? 2 : 1
-        Rectangle()
-            .fill(isSnapped ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.separator))
-            .frame(width: isColumn ? line : length, height: isColumn ? length : line)
+        ZStack {
+            line(.separator, width: 1)
+            // The light fades in over the hairline rather than growing it, so no frame lands on half a pixel.
+            line(isSnapped ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.primary.opacity(0.4)), width: 2)
+                .opacity(isLit || isSnapped ? 1 : 0)
+        }
             .frame(width: isColumn ? Self.reach : length, height: isColumn ? length : Self.reach)
             .contentShape(Rectangle())
             .pointerStyle(isColumn ? .columnResize : .rowResize)
+    }
+
+    /// The line along the divider's length, which the hairline, the light and the snap all draw, so its ends are the
+    /// same in every look.
+    private func line(_ style: some ShapeStyle, width: CGFloat) -> some View {
+        let isColumn = divider.axis == .horizontal
+        return Rectangle().fill(style).frame(width: isColumn ? width : length, height: isColumn ? length : width)
     }
 }
 

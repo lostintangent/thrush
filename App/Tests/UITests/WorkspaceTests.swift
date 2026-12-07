@@ -62,6 +62,10 @@ final class WorkspaceTests: AppTestCase {
         // of the way down, clear of where the right column's divider meets it.
         let left = frame(of: first)
         let edge = divider(after: left)
+        // Within its reach a divider lights, and where dividers meet they all do.
+        edge.hover()
+        Thread.sleep(forTimeInterval: 0.4)
+        save("divider-hover")
         edge.click(forDuration: 0.2, thenDragTo: edge.withOffset(CGVector(dx: 120, dy: 0)), withVelocity: .slow,
                    thenHoldForDuration: 0.1)
         XCTAssertEqual(frame(of: first).width, left.width + 120, accuracy: 2, "The divider should follow the pointer.")
@@ -73,6 +77,9 @@ final class WorkspaceTests: AppTestCase {
         // Where the right column's divider meets the middle one, a drag moves both and a double-click evens both.
         let width = frame(of: first).width, row = rowY(between: second, and: third)
         let corner = point(x: frame(of: first).maxX + 0.5, y: row)
+        corner.hover()
+        Thread.sleep(forTimeInterval: 0.4)
+        save("divider-junction")
         corner.click(forDuration: 0.2, thenDragTo: corner.withOffset(CGVector(dx: -80, dy: 60)), withVelocity: .slow,
                      thenHoldForDuration: 0.1)
         XCTAssertEqual(frame(of: first).width, width - 80, accuracy: 2, "The corner should move the column.")

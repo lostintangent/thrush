@@ -40,6 +40,8 @@ import SwiftUI
     var held: UUID?
     /// The split whose handle shows because the pointer is near the top of its canvas.
     var hovered: UUID?
+    /// The dividers lit because the pointer is within their reach.
+    var lit: Set<SplitTree.Divider> = []
     /// The split whose handle shows for a moment, as focus moves to it or its chip flies back into it.
     private(set) var flashed: UUID?
     @ObservationIgnored private var flashing: Task<Void, Never>?
