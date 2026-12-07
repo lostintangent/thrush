@@ -4,9 +4,9 @@
 // before the program's echo unless it lets go of a selection or returns to the latest. A wheel scrolls its history
 // until typing returns to the latest, a drag selects and ⌘C copies, the app reads the selection and the latest lines,
 // ⌘-click and a middle click hand a link to the app, the app finds text in history, it's gone once the app disposes it,
-// and its text carries the page's own ink. On a touch screen, a tap focuses it and raises the key row with the grid
-// above it, a Ctrl chord comes from the row, a tap opens a link, and output that reaches the bottom stays above the row
-// as the keyboard rises and the browser pans the page.
+// its text carries the page's own ink, and a translucent theme shows the page through its background. On a touch
+// screen, a tap focuses it and raises the key row with the grid above it, a Ctrl chord comes from the row, a tap opens
+// a link, and output that reaches the bottom stays above the row as the keyboard rises and the browser pans the page.
 // The page serves a strict Content Security Policy, so every check runs under it. The core's tests prove what the
 // terminal answers, such as each key's encoding under a program's modes. The bytes each check expects come from the
 // xterm protocol.
@@ -492,6 +492,83 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
                 });
             }
         }
+
+        // Below 1, a theme's background opacity leaves the canvas clear but for the grid's cells, which stay opaque,
+        // and the element draws the background at that opacity. Over the theme's background, the page shows what the
+        // opaque theme does, within a level. A background the program sets draws opaque.
+        const glass = await tab.evaluate(async () => {
+            const theme = window.TerminalTheme.dark;
+            const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+            for (const [index, backgroundOpacity] of [1, 0.7].entries()) {
+                const element = document.createElement("div");
+                Object.assign(element.style, { width: "240px", height: "64px", background: theme.background });
+                element.id = `glass${index}`;
+                document.body.append(element);
+                await new Promise<void>((done) => {
+                    const view = new window.TerminalView({
+                        element,
+                        theme: { ...theme, backgroundOpacity },
+                        onInput: () => {},
+                        onFit: (columns, rows) => {
+                            view.resize(columns, rows);
+                            view.write(new TextEncoder().encode("\x1b[?25lHi \x1b[41m x \x1b[m \x1b[1mB\x1b[m"));
+                            done();
+                        },
+                    });
+                    window.views[`glass${index}`] = { view, sent: [], fits: [], told: [] };
+                });
+            }
+            await frames();
+            return getComputedStyle(document.getElementById("glass1")!.firstElementChild!).backgroundColor;
+        });
+        /** The translucent view's first alpha and its highest. */
+        const alphas = () =>
+            tab.evaluate(() => {
+                const canvas = document.querySelector<HTMLCanvasElement>("#glass1 canvas")!;
+                const probe = new OffscreenCanvas(canvas.width, canvas.height).getContext("2d")!;
+                probe.drawImage(canvas, 0, 0);
+                const { data } = probe.getImageData(0, 0, canvas.width, canvas.height);
+                return [data[3], Math.max(...data.filter((_, at) => at % 4 === 3))];
+            });
+        expect("a translucent background's canvas, cleared and with opaque cells", await alphas(), [0, 255]);
+        expect(
+            "a translucent background's element",
+            /^rgba\(\d+, \d+, \d+, 0\.70?\d*\)$/.test(glass) ? "at 0.7" : glass,
+            "at 0.7",
+        );
+        const [opaqueShot, glassShot] = [
+            await tab.locator("#glass0").screenshot(),
+            await tab.locator("#glass1").screenshot(),
+        ].map((png) => png.toString("base64"));
+        const differs = await tab.evaluate(
+            async (pngs) => {
+                const pixels = await Promise.all(
+                    pngs.map(async (png) => {
+                        const bitmap = await createImageBitmap(
+                            new Blob([Uint8Array.from(atob(png), (character) => character.charCodeAt(0))]),
+                        );
+                        const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")!;
+                        context.drawImage(bitmap, 0, 0);
+                        return context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+                    }),
+                );
+                return pixels[0]!.length !== pixels[1]!.length
+                    ? -1
+                    : pixels[0]!.filter((value, at) => Math.abs(value - pixels[1]![at]!) > 1).length;
+            },
+            [opaqueShot!, glassShot!],
+        );
+        expect("a translucent background over the theme's, against the opaque theme", differs, 0);
+        await tab.evaluate(async () => {
+            const background = window.TerminalTheme.dark.background;
+            window.views.glass1!.view.write(new TextEncoder().encode(`\x1b]11;${background}\x07`));
+            await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        });
+        expect("a translucent background the program sets", await alphas(), [255, 255]);
+        await tab.evaluate(() => {
+            for (const name of ["glass0", "glass1"]) window.views[name]!.view.dispose();
+            for (const region of document.querySelectorAll("[id^=glass]")) region.remove();
+        });
 
         // On a touch screen, a tap focuses the view and floats the key row at the bottom of the page, and the grid
         // fits above it. With no keyboard rising, as here, the row shows a moment after focus.

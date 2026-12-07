@@ -167,6 +167,8 @@ export class Renderer {
     private line = [0, 0, 0, 0];
     /** The theme's background, `0xrrggbb`. */
     private background = 0;
+    /** How opaque the background draws, which is 1 unless the theme's is translucent and the program left it. */
+    private backgroundOpacity = 1;
     private style = { font: (_bold: boolean, _italic: boolean) => "", rowHeight: 0, baseline: 0, boxStroke: 0 };
     private readonly output: CanvasRenderingContext2D;
 
@@ -182,7 +184,7 @@ export class Renderer {
         private readonly redraw: () => void,
     ) {
         this.fontNumbers = measure(font);
-        this.output = canvas.getContext("2d", { alpha: false })!;
+        this.output = canvas.getContext("2d")!;
         renderers.add(this);
     }
 
@@ -299,7 +301,8 @@ export class Renderer {
             this.background = frame[at + 257]!;
             gl.bindTexture(gl.TEXTURE_2D, gpu.palette);
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, colors, 1, gl.RGBA, gl.UNSIGNED_BYTE, table);
-            at += colors;
+            this.backgroundOpacity = floats[at + colors]!;
+            at += colors + 1;
         }
         const next = new Map<number, Row>();
         const visible: [Row, number][] = [];
@@ -355,8 +358,10 @@ export class Renderer {
         if (gl.canvas.height < height) gl.canvas.height = height;
         gl.viewport(0, 0, width, height);
         gl.disable(gl.SCISSOR_TEST);
-        const background = this.background;
-        gl.clearColor((background >>> 16) / 255, ((background >>> 8) & 255) / 255, (background & 255) / 255, 1);
+        // A translucent background leaves the canvas clear but for the grid's cells, over the element's background.
+        const background = this.backgroundOpacity < 1 ? 0 : this.background,
+            alpha = this.backgroundOpacity < 1 ? 0 : 1;
+        gl.clearColor((background >>> 16) / 255, ((background >>> 8) & 255) / 255, (background & 255) / 255, alpha);
         gl.clear(gl.COLOR_BUFFER_BIT);
         const clip = (top: number, bottom: number) => {
             // GL counts the scissor's rows up from the bottom.
@@ -392,6 +397,8 @@ export class Renderer {
             clip(clipTop!, clipBottom!);
         }
         if (cursorCount) drawRow(gpu.cursor, cursorTop);
+        // The frame replaces the last one rather than drawing over it, and resizing the canvas resets how it draws.
+        this.output.globalCompositeOperation = "copy";
         this.output.drawImage(gl.canvas, 0, gl.canvas.height - height, width, height, 0, 0, width, height);
         return place;
     }
@@ -448,7 +455,7 @@ export class Renderer {
  * when every view draws again. A context that's already lost links no program, and draws nothing until then.
  */
 function setUp(canvas = new OffscreenCanvas(1, 1)) {
-    const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
+    const gl = canvas.getContext("webgl2", { antialias: false, depth: false });
     if (!gl) throw new Error("WebGL2 is unavailable");
     if (!context) {
         canvas.addEventListener("webglcontextlost", (event) => {

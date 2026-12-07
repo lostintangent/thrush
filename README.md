@@ -145,7 +145,7 @@ const view = new TerminalView({
 
 The view tells the app what the program reports about itself whenever it changes, with or without a session. `onTitle` receives the title, `onWorkingDirectory` the file URL of the directory the shell is in, such as `file://host/Users/me`, and `onProgress` how far a long task such as a build has come, as `{ state, percent }` where the state is `"normal"`, `"error"`, `"indeterminate"` or `"paused"`, or `undefined` once it ends.
 
-For your own colors, edit a copy of `TerminalTheme.dark` or `.light`, such as `{ ...TerminalTheme.dark, background: "#1e1e1e" }`. The view draws outside the page's styles, so give it resolved colors, as `getComputedStyle` returns them, rather than a `var()`.
+For your own colors, edit a copy of `TerminalTheme.dark` or `.light`, such as `{ ...TerminalTheme.dark, background: "#1e1e1e" }`. The view draws outside the page's styles, so give it resolved colors, as `getComputedStyle` returns them, rather than a `var()`. Below 1, `backgroundOpacity` lets the page show through the theme's background while text and every other color stay opaque, as on the Mac. A background the program sets stays opaque, and so does any while the system asks for reduced transparency or more contrast.
 
 The view takes a new `theme`, `fontFamily`, `fontSize` or `lineHeight` while it shows, such as `view.fontSize += 1` for ⌘+. A new font fits the grid again, as a resize does.
 

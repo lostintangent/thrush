@@ -15,6 +15,7 @@ const decoder = new TextDecoder();
 const progressStates = ["normal", "error", "indeterminate", "paused"] as const;
 const dark = matchMedia("(prefers-color-scheme: dark)");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const opaque = matchMedia("(prefers-reduced-transparency: reduce), (prefers-contrast: more)");
 const hovers = matchMedia("(hover: hover)");
 // Option types characters on Apple's platforms, where Alt sends Escape elsewhere.
 const apple = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -116,6 +117,13 @@ export interface TerminalTheme {
     match?: string;
     /** The background of find's current match. Without one, it draws on `ansi[3]`. */
     currentMatch?: string;
+    /**
+     * How opaque the background draws, from 0 to 1, with 1 when it's left out. Below 1, what's behind the view shows
+     * through the background, while text, cell backgrounds, the selection, find's matches and the cursor stay opaque.
+     * A background the program sets draws opaque, and so does any while the system asks for reduced transparency or
+     * more contrast.
+     */
+    backgroundOpacity?: number;
 }
 
 /**
@@ -553,6 +561,7 @@ export class TerminalView {
         visualViewport!.addEventListener("resize", () => this.#showKeys(), { signal });
         visualViewport!.addEventListener("scroll", () => this.#placeKeys(), { signal });
         dark.addEventListener("change", () => this.#theme ?? this.#applyTheme(undefined), { signal });
+        opaque.addEventListener("change", () => this.#theme && this.#applyTheme(this.#theme), { signal });
         reducedMotion.addEventListener("change", () => this.#placeSpinner(), { signal });
         hovers.addEventListener("change", () => this.#requestFrame(), { signal });
         this.#observe();
@@ -1150,15 +1159,21 @@ export class TerminalView {
                 derived(theme.cursorForeground),
                 rgb(theme.selection),
                 ...[theme.selectionForeground, theme.match, theme.currentMatch].map(derived),
+                0,
             ]);
         } else {
             colors = words(core, core.thrush_default_theme(dark.matches ? 1 : 0)).slice();
         }
         this.#theme = theme;
+        const opacity = opaque.matches ? 1 : Math.min(Math.max(theme?.backgroundOpacity ?? 1, 0), 1);
+        // The colors are followed by the background's opacity, as a float.
+        new Float32Array(colors.buffer)[24] = opacity;
         input(core, new Uint8Array(colors.buffer));
         const result = core.thrush_theme(this.#handle);
-        // The background fills the room a scroll bar keeps beside the canvas too.
-        this.#element.style.background = this.#textarea.style.background = hex(colors[1]!);
+        // The background fills the room a scroll bar keeps beside the canvas too, and below the grid's cells when
+        // it's translucent.
+        this.#element.style.background = translucent(colors[1]!, opacity);
+        this.#textarea.style.background = hex(colors[1]!);
         this.#textarea.style.color = hex(colors[0]!);
         for (const [name, color] of [
             ["color", colors[0]!],
@@ -1497,6 +1512,11 @@ function modifiers(event: { shiftKey?: boolean; altKey?: boolean; ctrlKey?: bool
 /** A color, `0xrrggbb`, in CSS. */
 function hex(color: number): string {
     return `#${color.toString(16).padStart(6, "0")}`;
+}
+
+/** A color, `0xrrggbb`, in CSS at `opacity`. */
+function translucent(color: number, opacity: number): string {
+    return `rgb(${color >>> 16} ${(color >>> 8) & 255} ${color & 255} / ${opacity})`;
 }
 
 /** Thrush's own dark or light theme, as the core keeps it. */

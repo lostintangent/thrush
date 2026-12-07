@@ -325,11 +325,12 @@ func layout(handle: Int, width: Int, height: Int, inset: Int, scale: Double, pad
     ])
 }
 
-/// Sets the app's theme from the first 24 words of the input buffer, each `0xrrggbb`: the foreground, the
-/// background, the 16 ANSI colors, the cursor, the cursor foreground, the selection, the selection foreground, the
-/// match and the current match. A foreground or match color past `0xffffff` is left for the core to derive. The
-/// background decides whether the theme is dark or light. Leaves the report a program asked for with mode 2031 in
-/// the output buffer when that changes, and returns its length shifted left 1, plus 1 when the theme is dark.
+/// Sets the app's theme from the first 25 words of the input buffer. The first 24 are each `0xrrggbb`: the foreground,
+/// the background, the 16 ANSI colors, the cursor, the cursor foreground, the selection, the selection foreground, the
+/// match and the current match. A foreground or match color past `0xffffff` is left for the core to derive. The last is
+/// the background's opacity as a float. The background decides whether the theme is dark or light. Leaves the report a
+/// program asked for with mode 2031 in the output buffer when that changes, and returns its length shifted left 1, plus
+/// 1 when the theme is dark.
 @_expose(wasm, "thrush_theme")
 func theme(handle: Int) -> Int {
     func color(_ index: Int) -> Terminal.RGB {
@@ -344,7 +345,8 @@ func theme(handle: Int) -> Int {
     let theme = TerminalTheme(
         palette: .init(foreground: color(0), background: color(1), ansi: (2..<18).map(color)),
         cursor: color(18), cursorForeground: derived(19), selection: color(20), selectionForeground: derived(21),
-        match: derived(22), currentMatch: derived(23)
+        match: derived(22), currentMatch: derived(23),
+        backgroundOpacity: Double(UnsafeRawPointer(input.base).loadUnaligned(fromByteOffset: 24 * 4, as: Float.self))
     )
     if views[handle] == nil { views[handle] = View() }
     views[handle]!.theme = theme
@@ -352,7 +354,7 @@ func theme(handle: Int) -> Int {
     return report << 1 | (terminals[handle]!.appearance == .dark ? 1 : 0)
 }
 
-/// Leaves the built-in dark or light theme in the output buffer as the 24 words `thrush_theme` takes, and
+/// Leaves the built-in dark or light theme in the output buffer as the 25 words `thrush_theme` takes, and
 /// returns their count.
 @_expose(wasm, "thrush_default_theme")
 func defaultTheme(dark: Bool) -> Int {
@@ -360,7 +362,8 @@ func defaultTheme(dark: Bool) -> Int {
     let palette = ([theme.palette.foreground, theme.palette.background] + theme.palette.ansi).map(word)
     return output.store(words: palette + [word(theme.cursor), theme.cursorForeground.map(word) ?? .max,
                                           word(theme.selection), theme.selectionForeground.map(word) ?? .max,
-                                          theme.match.map(word) ?? .max, theme.currentMatch.map(word) ?? .max])
+                                          theme.match.map(word) ?? .max, theme.currentMatch.map(word) ?? .max,
+                                          Float(theme.backgroundOpacity).bitPattern])
 }
 
 /// Returns the color of the view's selected text, `0xrrggbb`, which the key row's chosen modifier takes too.
@@ -533,15 +536,16 @@ private final class View {
     /// not the cursor draws. Then come the left and top of the cell the spinner covers while the session waits, as
     /// floats, and its ink as `0xrrggbb`, as `Viewport.spinner` gives them, and last how many matches find has and
     /// the current match's number, counting from the newest at 1, or 0 when none is current.
-    /// Then come the color table's 266 `0xrrggbb` words, each row's id, top as a float, quad count and quads,
-    /// the cursor's quads, the overlays' count and each overlay's top as a float, quad count, scale, center's x and y
-    /// and opacity as floats, its clip's top and bottom, and quads, then each new glyph's key. A quad is `Quad`'s 8 fields in order. A kept
-    /// row's quad count is `0xffffffff`, and it draws the quads it last had. A key starts with its kind, 0 for text
-    /// and 1 for a box-drawing character, with 256 for bold and 512 for italic, then its tile's width. Text follows
-    /// with the width its columns take, which its tile's width passes when it may draw across the next cell, then
-    /// its byte count and its bytes. A box-drawing character follows with its steps' word count, then each step as
-    /// 0 to fill at an alpha, x, y, width and height, 1 to move or 2 to draw a line to x and y, 3 for an arc's x1,
-    /// y1, x2, y2 and radius, 5 for a curve's x1, y1, x2, y2, x and y, all floats, 4 to stroke or 6 to fill the path.
+    /// Then come the color table's 266 `0xrrggbb` words and the opacity the background draws at as a float, each row's
+    /// id, top as a float, quad count and quads, the cursor's quads, the overlays' count and each overlay's top as a
+    /// float, quad count, scale, center's x and y and opacity as floats, its clip's top and bottom, and quads, then
+    /// each new glyph's key. A quad is `Quad`'s 8 fields in order. A kept row's quad count is `0xffffffff`, and it
+    /// draws the quads it last had. A key starts with its kind, 0 for text and 1 for a box-drawing character, with 256
+    /// for bold and 512 for italic, then its tile's width. Text follows with the width its columns take, which its
+    /// tile's width passes when it may draw across the next cell, then its byte count and its bytes. A box-drawing
+    /// character follows with its steps' word count, then each step as 0 to fill at an alpha, x, y, width and height, 1
+    /// to move or 2 to draw a line to x and y, 3 for an arc's x1, y1, x2, y2 and radius, 5 for a curve's x1, y1, x2,
+    /// y2, x and y, all floats, 4 to stroke or 6 to fill the path.
     func frame(metrics: GridMetrics, marksLinks: Bool, showsCursor: Bool, focused: Bool, at time: Double,
                blinksCursor: Bool, reducesMotion: Bool) -> [UInt32] {
         guard let frame = viewport.frame(width: width, height: viewport.height, theme: theme, marksLinks: marksLinks,
@@ -563,8 +567,11 @@ private final class View {
         words += [metrics.x(spinner.column).bitPattern, (metrics.y(spinner.row) - Float(viewport.part)).bitPattern,
                   UInt32(spinner.ink.red) << 16 | UInt32(spinner.ink.green) << 8 | UInt32(spinner.ink.blue)]
         words += [UInt32(viewport.matches.count), UInt32(viewport.currentMatchNumber)]
-        for color in frame.colors ?? [] {
-            words.append(UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue))
+        if let colors = frame.colors {
+            for color in colors {
+                words.append(UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue))
+            }
+            words.append(theme.backgroundOpacity(under: viewport.source?.programColors ?? .init()).bitPattern)
         }
         func append(_ quads: [Quad]) {
             for quad in quads {
