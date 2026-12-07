@@ -36,14 +36,17 @@ THRUSH = {
     "Mac and iPhone views": ["Sources/Thrush/*.swift", "Sources/Thrush/View/*.swift", "Sources/Thrush/macOS/*.swift",
                              "Sources/Thrush/iOS/*.swift"],
     "Client": ["Sources/Thrush/Client/*.swift", "Wasm/src/client.ts", "Wasm/Sources/ThrushWasmView/Client.swift"],
-    "Protocol": ["Sources/ThrushProtocol/*.swift"],
-    "Server": ["Sources/thrush-server/*.swift", "Wasm/src/core.ts", "Wasm/src/server.ts", "Wasm/src/module.d.ts",
+    "Protocol": ["Sources/ThrushProtocol/*.swift", "Wasm/src/protocol.ts"],
+    "Server": ["Sources/ThrushServer/*.swift", "Sources/ThrushServer/Shells/*", "Sources/thrush-server/*.swift",
+               "Wasm/src/core.ts", "Wasm/src/server.ts", "Wasm/src/module.d.ts",
                "Wasm/Sources/ThrushWasmServer/*.swift"],
 }
 
 NUMBERS = re.compile(r"[\s,;.:+\-\[\](){}]*(?:(?:0x[\da-fA-F_]+|0[ob][01_]+|\d[\d_]*)[\s,;.:+\-\[\](){}]*)+")
 # Zig's strings, characters and comments, whose braces don't open or close a test block.
 ZIG_LITERALS = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|\\\\.*|//.*')
+# The shell scripts the server runs, whose comments start with #.
+SCRIPTS = {".bash", ".zsh"}
 IMPORT = re.compile(r"""(?:\bfrom|\bimport|\brequire\()\s*\(?\s*['"]([^'"]+)['"]""")
 
 
@@ -57,7 +60,7 @@ def code(path):
         if comment:
             comment = "*/" not in line
             line = line.partition("*/")[2].strip()
-        if not line or line.startswith("//"):
+        if not line or line.startswith("//") or path.suffix in SCRIPTS and line.startswith("#"):
             continue
         if path.suffix == ".zig" and (test or re.match(r"test\b", line)):
             braces = ZIG_LITERALS.sub("", line)
