@@ -290,7 +290,7 @@ A tab, split or window whose shells are all at their prompts closes at once. One
 | Title | What would close, as `Close "vim — thrush"?` for a tab or split, "Close this window?" or "Close 4 tabs?" |
 | Text | What would end, by name up to three: "vim is still running.", or "vim, npm and 2 other programs are still running." Then: "They keep running for 30 seconds, and ⇧⌘T brings them back until then." |
 | Buttons | Close, which Return presses, and Cancel, which Esc presses |
-| Checkbox | "Don't ask again", which Settings turns back on |
+| Checkbox | The alert's own, "Don't ask again". Settings turns it back on with "Ask before closing a running program". |
 
 Close is the default and isn't drawn as destructive, because for 30 s it can be undone. Quit never asks, since every shell outlives the app. Quit and End All Shells does, in an alert that counts the programs it would end, with End All drawn as destructive and Cancel as the default, because nothing brings those back.
 
@@ -302,13 +302,13 @@ The quick terminal is one shell that's a keystroke away from any app. It's a she
 | --- | --- |
 | The sheet | 8 pt inside the screen's sides and 6 pt under the menu bar, with the window's 16 pt corners, its shadow and its canvas. It floats over every app and every full-screen space. |
 | Its height | 45% of the screen's at first. Its bottom edge drags to resize it, and it keeps the height per screen. |
-| The hotkey | ⌃\` until Settings records another. It works from any app. The app in front stays in front, and has the keyboard back when the sheet leaves. |
-| The menu bar item | Thrush's mark as a template image. A click does what the hotkey does, and a Control-click offers Settings and Quit. Settings can hide it. |
+| The hotkey | None until Settings records one, since any default would take a key from another app. Its row in Settings says ⌃\` is the usual choice. It works from any app. The app in front stays in front, and has the keyboard back when the sheet leaves. |
+| The menu bar item | Thrush's mark as a template image. A click summons the sheet, as Quick Terminal in the palette does, and a Control-click or right-click offers Settings and Quit. Settings can hide it. |
 | The shell | Starts in the home folder the first time and keeps running while the sheet is away, as any Thrush shell does. When it exits, the sheet leaves, and the next summon starts a new one. |
 
 | Moment | What moves | Reduce Motion |
 | --- | --- | --- |
-| **Summon** with the hotkey or the item | The sheet slides down from under the menu bar by its own height as it fades in. Settle. Its text is already there, and it takes the keyboard in the first frame, so typing never waits for the motion. | It fades in over 0.15 s |
+| **Summon** with the hotkey, the item or the palette | The sheet slides down from under the menu bar by its own height as it fades in. Settle. Its text is already there, and it takes the keyboard in the first frame, so typing never waits for the motion. | It fades in over 0.15 s |
 | **Dismiss** with the hotkey, the item, ⌘W or a click in another window | It slides back up and fades in 0.2 s, and the app that had the keyboard has it again | It fades out |
 
 ## The command palette
