@@ -43,6 +43,7 @@ enum Symbol {
     static let favorite = "star"
     static let unfavorite = "star.slash"
     static let moveToNewWindow = "macwindow.on.rectangle"
+    static let mergeAllWindows = "arrow.triangle.merge"
     static let folder = "folder"
     static let page = "globe"
 

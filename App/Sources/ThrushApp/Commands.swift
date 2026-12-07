@@ -140,6 +140,14 @@ struct WorkspaceCommands: Commands {
             }
                 .keyboardShortcut("]", modifiers: [.command, .shift])
                 .disabled((window?.tabs.count ?? 0) < 2)
+            Button("Move Tab to New Window", systemImage: Symbol.moveToNewWindow) {
+                if let window { workspace.moveToNewWindow(window.selectedTab, from: window) }
+            }
+                .disabled((window?.tabs.count ?? 0) < 2)
+            Button("Merge All Windows", systemImage: Symbol.mergeAllWindows) {
+                if let window { workspace.mergeAllWindows(into: window) }
+            }
+                .disabled(window == nil || workspace.windows.count < 2)
             ForEach(1...9, id: \.self) { number in
                 Button("Show Tab \(number)") { selectTab(number) }
                     .keyboardShortcut(KeyEquivalent(Character(String(number))))

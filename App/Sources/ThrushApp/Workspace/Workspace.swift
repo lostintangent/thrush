@@ -479,6 +479,21 @@ import Thrush
         show(new)
     }
 
+    /// Moves every other window's tabs to the end of this one and closes those windows, as Merge All Windows does.
+    /// The window keeps showing the tab it showed.
+    func mergeAllWindows(into window: Window) {
+        let selection = window.selection
+        for other in windows where other !== window {
+            for tab in other.tabs {
+                _ = other.remove(tab)
+                window.insert(tab, at: window.tabs.count)
+            }
+            closeWindow(other, keepsTerminals: false)
+        }
+        window.selection = selection
+        save()
+    }
+
     /// Moves a split out of its tab into a tab of its own at `index`, as dropping it in the strip does, and selects
     /// it.
     func moveToNewTab(_ id: UUID, from tab: Tab, in window: Window, at index: Int) {

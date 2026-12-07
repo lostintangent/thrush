@@ -60,6 +60,31 @@ import Testing
 }
 
 @MainActor struct WindowTests {
+    /// Merge All Windows brings every window's tabs to the end of the front one, in order, and closes the rest, and
+    /// the front window keeps showing its tab.
+    @Test func mergingAllWindowsBringsEveryTabIntoTheFrontOne() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let ids = (0..<5).map { _ in UUID() }
+        func tab(_ id: UUID) -> Workspace.Saved.Tab {
+            let split = UUID()
+            return Workspace.Saved.Tab(id: id, tree: SplitTree(split), focus: split, locations: [:])
+        }
+        let windows = [
+            Workspace.Saved.Window(id: UUID(), tabs: [tab(ids[0]), tab(ids[1])], selection: ids[0]),
+            Workspace.Saved.Window(id: UUID(), tabs: [tab(ids[2])], selection: ids[2]),
+            Workspace.Saved.Window(id: UUID(), tabs: [tab(ids[3]), tab(ids[4])], selection: ids[4]),
+        ]
+        try JSONEncoder().encode(Workspace.Saved(windows: windows, front: windows[0].id)).write(to: file)
+        let workspace = Workspace(server: URL(string: "ws://127.0.0.1:9/")!, file: file)
+        let front = try #require(workspace.windows.first)
+
+        workspace.mergeAllWindows(into: front)
+        #expect(workspace.windows.map(\.id) == [front.id])
+        #expect(front.tabs.map(\.id) == ids && front.selection == ids[0])
+        await workspace.saved()
+    }
+
     @Test func choosingAnotherTabClosesTheLocationField() {
         let workspace = Workspace(server: URL(string: "ws://127.0.0.1:9/")!,
                                   file: FileManager.default.temporaryDirectory.appending(path: "\(UUID()).json"))
