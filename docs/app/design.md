@@ -67,6 +67,7 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 | Part | Size |
 | --- | --- |
 | The row | 52 pt tall, the unified toolbar's height |
+| A terminal's grid | Starts right under the row, in a window and in full screen |
 | The tabs' capsule | 36 pt tall, regular glass, 92 pt from the window's leading edge, 8 pt from New Tab |
 | The first tab | 96 pt from the window's leading edge, where the system puts a toolbar's first item |
 | A tab | 28 pt tall, 4 pt inside the capsule, 2 pt apart, a 16 pt icon and a 13 pt title |

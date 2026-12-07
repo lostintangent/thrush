@@ -37,6 +37,15 @@ The app plays the run in process. It presses, drags and clicks the strip with ev
 
 A motion meets the bar when its worst frame's work is under 8.3 ms and it misses no frame. The reference Mac's display runs at 60 Hz, so 120 Hz itself is confirmed on a ProMotion display before each release. Each motion is a signpost interval in Instruments' Points of Interest, and the app prints each motion's wall-clock start, so a profile or a screen recording finds its frames. The report lands in `.build/benchmarks/app.json`, with the commit, the machine and the load average before and after.
 
+**What it holds to the design.** On the same display link, the run notes where every tab and every terminal's or page's canvas is in each frame. After the motions it prints what each rule of [the design](../docs/app/design.md) measured at its worst, with the design's words beside one that broke:
+- A spring brings everything within half a point of its place in more than half its duration and less than twice it, by the design's numbers. A play with a frame more than 50 ms late isn't timed, since that time is the Mac's.
+- A divider's edge overshoots by no more than half a point.
+- The grids start right under the strip, and below it the canvases never overlap and never part by more than a divider's point.
+- Selecting a tab moves no tab, and closing several keeps the capsule's width.
+- With Reduce Motion no frame falls between where a thing began and where it ended.
+
+It reads only where things are, so how they look still takes a recording. The run moves no split yet, so nothing checks that a hover moves no canvas.
+
 ## Recorded measurements
 
 One run at d84dccec on a 10-core Apple M1 Max with macOS 27.2.1 and a 60 Hz display. The Mac was shared with heavy work, with one-minute load averages between 55 and 185, so awake times are noisy and a motion's worst frame moves by about a millisecond from run to run. Times are in milliseconds per frame.

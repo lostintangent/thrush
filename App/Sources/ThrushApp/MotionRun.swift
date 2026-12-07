@@ -294,6 +294,7 @@ import os
             }
 
             stopwatch.stop()
+            MotionCheck.finish()
             var names: [String] = []
             for moment in moments where !names.contains(moment.name) { names.append(moment.name) }
             let merged = names.map { name in
@@ -321,12 +322,14 @@ import os
             FileHandle.standardOutput.write(Data("\(clockTime) \(name)\n".utf8))
             let interval = signposter.beginInterval("Moment", id: signposter.makeSignpostID(), "\(name)")
             let start = CACurrentMediaTime()
+            MotionCheck.begin(name, in: nsWindow, strip: strip)
             if !(await action()) { failures.append("\(clockTime) \(name)") }
             let elapsed = CACurrentMediaTime() - start
             if elapsed < duration { await rest(duration - elapsed) }
             moments.append((name, clockTime, stopwatch.frames(from: start, to: CACurrentMediaTime())))
             signposter.endInterval("Moment", interval)
             await rest(0.5)
+            MotionCheck.end()
         }
 
         private func rest(_ seconds: Double) async {
@@ -664,6 +667,7 @@ import os
         @objc private func tick(_ link: CADisplayLink) {
             ticks.append((link.timestamp, Self.processUsed()))
             interval = link.duration
+            MotionCheck.sample()
             let waiting = waiters
             waiters = []
             for waiter in waiting { waiter.resume() }
