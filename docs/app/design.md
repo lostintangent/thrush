@@ -4,7 +4,7 @@
 
 ![A terminal tab in Dark and Light. One strip of glass holds the window buttons, four tabs and New Tab over a canvas that takes a soft wash of color from the desktop behind it.](window.png)
 
-Every image here is a capture of a native prototype on macOS 27.2, drawing the system's own materials, glass and window, with a mock grid in the library's metrics. The desktop behind each window is a stand-in wallpaper. The same prototype plays every motion below, and its numbers were settled by stepping recordings of it frame by frame. [A moving split](#moving) is the exception. The prototype draws its boards offscreen, where the system gives it no material and no glass, so both are imitated there with a blur of what's beneath, a rim and a shadow, and its timings haven't been stepped in a recording.
+Every image here is a capture of a native prototype on macOS 27.2, drawing the system's own materials, glass and window, with a mock grid in the library's metrics. The desktop behind each window is a stand-in wallpaper. The same prototype plays every motion below, and its numbers were settled by stepping recordings of it frame by frame. [A moving split](#moving), [a command's bar](#commands), [the quick terminal](#the-quick-terminal) and [the command palette](#the-command-palette) are the exceptions. The prototype draws their boards offscreen, where the system gives it no material and no glass, so both are imitated there with a blur of what's beneath, a rim and a shadow, and their timings haven't been stepped in a recording.
 
 Four rules shape the rest.
 
@@ -250,6 +250,10 @@ A shell that marks its prompts gives the app each command as one thing: its prom
 | The pointer is in the padding beside a finished command | The whole bar shows in the label color at 22%, as an unfocused split's handle does, and the pointer is the arrow. It fades in over 0.1 s and out over 0.15 s. |
 | ⌘↑ or ⌘↓ landed on the command | The whole bar shows in the tab's tint for 1 s, then fades over 0.25 s |
 
+Beside a failed command, the first row's part stays red while the rest of the bar shows.
+
+![Four small windows. In Dark, a failed test run with a short red bar beside its prompt, and then the pointer in the padding beside the next command, whose whole bar shows in gray. In Light, the command's three rows of output selected after a click, and then a command scrolled to the top row with its bar in the tab's blue and Latest at the bottom.](commands.png)
+
 **Failed** means the command ended with a status other than 0. A command you stopped with ⌃C, which ends with 130, isn't marked, and neither is a prompt you abandoned, which has no status. The same rule sets a tab's [Failed mark](#the-strip).
 
 **Jumping.** ⌘↑ scrolls to the nearest prompt above the top row and ⌘↓ to the nearest below it, and the prompt lands on the top row, below the strip. It's the animated scroll Latest makes, and a jump with Reduce Motion. Past the last prompt, ⌘↓ goes to the latest. The tinted bar shows the whole command the press landed on, and a press during the scroll goes on from where the scroll was headed.
@@ -312,6 +316,8 @@ The quick terminal is one shell that's a keystroke away from any app. It's a she
 | **Summon** with the hotkey, the item or the palette | The sheet slides down from under the menu bar by its own height as it fades in. Settle. Its text is already there, and it takes the keyboard in the first frame, so typing never waits for the motion. | It fades in over 0.15 s |
 | **Dismiss** with the hotkey, the item, ⌘W or a click in another window | It slides back up and fades in 0.2 s, and the app that had the keyboard has it again | It fades out |
 
+![The top of a screen in Dark and Light with a browser in front. The quick terminal hangs under the menu bar across the screen's width, a sheet of the window's glass with one shell and no strip, and Thrush's item sits among the menu bar's own.](quick-terminal.png)
+
 ## The command palette
 
 ⇧⌘P opens a panel of regular glass over the window that runs every action, goes to any open tab and opens a recent folder.
@@ -324,7 +330,9 @@ The quick terminal is one shell that's a keystroke away from any app. It's a she
 | The list | Up to 9 rows under a hairline, then it scrolls. Tabs, Actions and Folders each sit under a small header. |
 | The selected row | The system's selection, as a menu's is. It starts on the first row. |
 
-With nothing typed it lists the open tabs, most recent first, then the actions used last. Typing matches letters in order, and a match at the start of a word ranks above one inside it. ↑ and ↓ move the selection, Return acts and Esc, ⇧⌘P or a click outside closes. Return on a tab selects it, in any window. On a folder it opens a tab there, and with ⌥ a split. On an action it runs it on the focused split.
+![The palette over a tab of three splits. In Dark nothing is typed, so it lists the other tabs and then actions with their shortcuts, with the first row selected. In Light "sp" is typed, and it lists three actions and two folders with their paths. The first tab shows the Finished mark.](palette.png)
+
+With nothing typed it lists the other open tabs, most recent first, then the actions used last, so ⇧⌘P and Return goes back to the tab you were last in. Typing matches letters in order, and a match at the start of a word ranks above one inside it. ↑ and ↓ move the selection, Return acts and Esc, ⇧⌘P or a click outside closes. Return on a tab selects it, in any window. On a folder it opens a tab there, and with ⌥ a split. On an action it runs it on the focused split.
 
 The panel grows from 96% as it fades in over 0.12 s and fades out in 0.1 s, and only fades with Reduce Motion. The list changes at once as you type, with no motion. With Reduce Transparency or Increase Contrast the panel is the theme's opaque backing with its outline, as the strip is.
 
