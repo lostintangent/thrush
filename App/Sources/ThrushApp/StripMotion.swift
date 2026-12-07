@@ -172,6 +172,14 @@ import SwiftUI
             row.isClosing = true
             row.ink.move(to: 0, on: Motion.fade(reduces ? 0.15 : 0.1))
             if reduces { row.fadeWidth = row.width.value }
+            if row.id == press?.id { press = nil }
+            if row.id == held {
+                // A tab that closes mid-drag fades where it was dragged, and the press is over.
+                row.x.start(at: heldX)
+                held = nil
+                lifted = nil
+                lift.jump(to: 0)
+            }
             changed = true
         }
 
@@ -375,10 +383,10 @@ import SwiftUI
     /// Ends a press, and returns whether it was a drag, whose tab settles into its place.
     @discardableResult func endPress() -> Bool {
         press = nil
-        guard let id = held, let row = rows.first(where: { $0.id == id }) else { return false }
-        row.x.start(at: heldX)
-        if selection == id { selectionX.start(at: heldX) }
+        guard let id = held else { return false }
         held = nil
+        if let row = rows.first(where: { $0.id == id }) { row.x.start(at: heldX) }
+        if selection == id { selectionX.start(at: heldX) }
         lift.move(to: 0, on: Self.reducesMotion ? Motion.fade(0.15) : Motion.lift)
         relayout(Motion.slide)
         return true

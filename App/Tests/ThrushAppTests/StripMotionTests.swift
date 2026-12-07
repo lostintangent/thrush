@@ -17,6 +17,25 @@ import Thrush
         #expect(strip.capsuleFrame == capsule)
     }
 
+    @Test func aTabThatClosesMidDragLetsGoOfTheStrip() throws {
+        let (window, tabs) = Self.window(tabs: 3)
+        let strip = StripMotion()
+        strip.sync(window, width: 900)
+        let start = strip.frame(of: strip.rows[0])
+        strip.press(strip.rows[0], at: CGPoint(x: start.midX, y: start.midY))
+        strip.drag(to: CGPoint(x: start.midX + start.width / 3, y: start.midY), in: window)
+        #expect(strip.held == tabs[0].id)
+
+        _ = window.remove(tabs[0])
+        strip.sync(window, width: 900)
+        #expect(strip.held == nil)
+        #expect(strip.lifted == nil)
+        let last = strip.frame(of: try #require(strip.rows.first { $0.id == tabs[2].id }))
+        strip.pointerMoved(to: CGPoint(x: last.midX, y: last.midY))
+        #expect(strip.hover == tabs[2].id)
+        #expect(!strip.endPress())
+    }
+
     @Test func aScrollMovesTheTabsAsFarAsTheyGo() {
         let (window, tabs) = Self.window(tabs: 12)
         let strip = StripMotion()
