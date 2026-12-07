@@ -274,18 +274,18 @@ extension Integration {
         await second.close()
     }
 
-    /// A shell that exits says the status it exited with, and one a signal ends says the signal.
+    /// A shell closes its session however it ends, whether it exits with a failure or a signal ends it.
     private static func runExit(at endpoint: URL) async throws {
-        for (command, ending) in [("exit 3", TerminalSession.Exit.status(3)), ("kill -9 $$", .signal(9))] {
+        for command in ["exit 3", "kill -9 $$"] {
             let session = await TerminalSession(url: endpoint, id: UUID().uuidString)
             guard await session.actor.show() else { throw Failure("The session for \(command) did not open its shell") }
             try await expectEqual(session.actor.nextEvent(), .ready(resumed: false), "The first event for \(command)")
             try await session.actor.send(.text("\(command)\r"))
             while try await session.actor.nextEvent() != .closed {}
-            // The app hears how the shell ended as it hears the session closed, from the main actor.
+            // The app hears the session closed from the main actor.
             let deadline = ContinuousClock.now + .seconds(5)
             while await session.status != .closed, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-            try await expectEqual(session.exit, ending, "How the shell ended after \(command)")
+            try await expectEqual(session.status, .closed, "The session after \(command)")
         }
     }
 

@@ -106,8 +106,6 @@ public final class TerminalHost: @unchecked Sendable {
     private var input = (attachment: 0, bytes: Data())
     /// The output the host is deciding about.
     private var output = Data()
-    /// The exit control for the shell the host is deciding about, which says how it ended.
-    private var ending = Data()
     private var signals: [DispatchSourceSignal] = []
 
     /// Supervises a shell when the host launched this process to, and otherwise returns.
@@ -332,15 +330,6 @@ public final class TerminalHost: @unchecked Sendable {
         return URL(filePath: path, directoryHint: .isDirectory)
     }
 
-    /// The exit control for a shell that ended with a wait status, which says the status it exited with or the
-    /// signal that ended it.
-    private static func ending(_ status: Int32?) -> Data {
-        guard let status else { return Data(#"{"type":"exit"}"#.utf8) }
-        let signal = status & 0x7f
-        if signal == 0 { return Data(#"{"type":"exit","status":\#((status >> 8) & 0xff)}"#.utf8) }
-        return Data(#"{"type":"exit","signal":\#(signal)}"#.utf8)
-    }
-
     private func perform(_ action: Host.Action) {
         switch action {
         case .spawn(let id, let size):
@@ -358,9 +347,8 @@ public final class TerminalHost: @unchecked Sendable {
                     handle(.output(id, queued: state.attachment(of: id).flatMap { connections[$0]?.queuedLiveBytes } ?? 0))
                     checkProgram(id)
                 }
-                pty.onExit = { [weak self, weak shell] status in
+                pty.onExit = { [weak self, weak shell] in
                     guard let self, let shell, shells[id] === shell else { return }
-                    ending = Self.ending(status)
                     handle(.finished(id))
                     shells.removeValue(forKey: id)
                     shell.pty.stop()
@@ -398,7 +386,7 @@ public final class TerminalHost: @unchecked Sendable {
         case .answer(let a, let size):
             connections[a]?.send(.text, Data(#"{"type":"resize","cols":\#(size.columns),"rows":\#(size.rows)}"#.utf8))
         case .sendExit(let a):
-            connections[a]?.send(.text, ending)
+            connections[a]?.send(.text, Data(#"{"type":"exit"}"#.utf8))
         case .close(let a, let code):
             switch code {
             case 4000: close(a, .privateCode(4000), reason: "Another client took the shell")

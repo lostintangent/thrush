@@ -9,8 +9,6 @@ final class PseudoTerminal: @unchecked Sendable {
     private let fd: Int32
     /// The shell's supervisor, whose child is the shell.
     private let supervisor: pid_t
-    /// Where the shell's supervisor writes the shell's wait status as it ends.
-    private let ending: Int32
     private let queue: DispatchQueue
     private let fdSources = DispatchGroup()
     private let reader: DispatchSourceRead
@@ -23,20 +21,18 @@ final class PseudoTerminal: @unchecked Sendable {
     /// The foreground process last named, by its ID, start and executable, and the name it goes by.
     private var named: (process: pid_t, started: UInt64, executable: String, program: String)?
     var onOutput: (Data) -> Void = { _ in }
-    /// Runs once the shell ends, with its wait status, or nil when its supervisor couldn't say.
-    var onExit: (Int32?) -> Void = { _ in }
+    var onExit: () -> Void = {}
     /// The argument that tells this executable to supervise a shell.
     static let flag = "--pty-child"
 
     /// Starts `shell` under `name`, its first argument, in `directory` with exactly `environment`.
     init(shell: String, name: String, directory: URL, environment: [String: String], size: Terminal.Size,
          queue: DispatchQueue, cleanup: DispatchGroup) throws {
-        let (child, master, device, ending) = try Self.spawn(shell: shell, name: name, directory: directory,
-                                                             environment: environment,
-                                                             size: Self.size(columns: size.columns, rows: size.rows))
+        let (child, master, device) = try Self.spawn(shell: shell, name: name, directory: directory,
+                                                     environment: environment,
+                                                     size: Self.size(columns: size.columns, rows: size.rows))
         fd = master
         supervisor = child
-        self.ending = ending
         self.queue = queue
         reader = DispatchSource.makeReadSource(fileDescriptor: master, queue: queue)
         process = DispatchSource.makeProcessSource(identifier: child, eventMask: .exit, queue: queue)
@@ -47,7 +43,6 @@ final class PseudoTerminal: @unchecked Sendable {
         fdSources.notify(queue: .global()) {
             Self.endJobs(on: device, of: child)
             close(master) // An exiting child may itself be waiting for the PTY to close.
-            close(ending)
             kill(-child, SIGKILL)
             kill(child, SIGKILL)
             while waitpid(child, nil, 0) == -1 && errno == EINTR {}
@@ -57,8 +52,7 @@ final class PseudoTerminal: @unchecked Sendable {
             guard let self, !closed else { return }
             // Child exit can be delivered before the final PTY readability notification.
             while read() > 0 {}
-            var status: Int32 = 0
-            onExit(Darwin.read(ending, &status, MemoryLayout<Int32>.size) == MemoryLayout<Int32>.size ? status : nil)
+            onExit()
         }
         reader.activate()
         process.activate()
@@ -188,23 +182,14 @@ final class PseudoTerminal: @unchecked Sendable {
 
     /// Starts this executable as the shell's supervisor, leading a new session with the PTY as its standard streams.
     private static func spawn(shell: String, name: String, directory: URL, environment: [String: String],
-                              size: winsize) throws -> (child: pid_t, master: Int32, device: dev_t, ending: Int32) {
+                              size: winsize) throws -> (child: pid_t, master: Int32, device: dev_t) {
         guard let executable = Bundle.main.executablePath else { throw POSIXError(.ENOENT) }
-        var master: Int32 = -1, slave: Int32 = -1, size = size, tty = stat(), ends: [Int32] = [-1, -1]
+        var master: Int32 = -1, slave: Int32 = -1, size = size, tty = stat()
         var path = [CChar](repeating: 0, count: 128)
         try check(openpty(&master, &slave, &path, nil, &size) == 0 ? 0 : errno)
         defer { close(slave) }
         do {
-            try check(pipe(&ends) == 0 ? 0 : errno)
-        } catch {
-            close(master)
-            throw error
-        }
-        defer { close(ends[1]) }
-        do {
-            try check(fstat(slave, &tty) == 0 && fcntl(master, F_SETFL, O_NONBLOCK) == 0
-                      && fcntl(ends[0], F_SETFL, O_NONBLOCK) == 0 && fcntl(ends[0], F_SETFD, FD_CLOEXEC) == 0
-                      && fcntl(ends[1], F_SETFD, FD_CLOEXEC) == 0 ? 0 : errno)
+            try check(fstat(slave, &tty) == 0 && fcntl(master, F_SETFL, O_NONBLOCK) == 0 ? 0 : errno)
             var files: posix_spawn_file_actions_t?, attributes: posix_spawnattr_t?
             try check(posix_spawn_file_actions_init(&files))
             defer { posix_spawn_file_actions_destroy(&files) }
@@ -222,37 +207,33 @@ final class PseudoTerminal: @unchecked Sendable {
             try check(posix_spawn_file_actions_addopen(&files, 0, path, O_RDWR, 0))
             try check(posix_spawn_file_actions_adddup2(&files, 0, 1))
             try check(posix_spawn_file_actions_adddup2(&files, 0, 2))
-            try check(posix_spawn_file_actions_adddup2(&files, ends[1], 3))
             let arguments = [executable, flag, shell, name].map { strdup($0) } + [nil]
             let entries = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
             defer { (arguments + entries).forEach { free($0) } }
             var child: pid_t = 0
             try check(posix_spawn(&child, executable, &files, &attributes, arguments, entries))
-            return (child, master, tty.st_rdev, ends[0])
+            return (child, master, tty.st_rdev)
         } catch {
             close(master)
-            close(ends[0])
             throw error
         }
     }
 
     /// Runs as the PTY's session leader until the shell exits, then ends the shell's background jobs.
     ///
-    /// It writes the shell's wait status to descriptor 3 for the host. Ending by the shell's own signal instead would
-    /// make macOS report the app as crashed whenever a shell crashed.
+    /// It exits normally however the shell ended. Ending by the shell's own signal would make macOS report the app as
+    /// crashed whenever a shell crashed.
     static func supervise(shell: String, name: String) -> Int32 {
         let leader = getpid()
-        var tty = stat(), child: pid_t = 0, status: Int32 = 0
-        _ = fcntl(3, F_SETFD, FD_CLOEXEC)
-        defer { _ = Darwin.write(3, &status, MemoryLayout<Int32>.size) }
+        var tty = stat(), child: pid_t = 0
         guard shell.hasPrefix("/"), getsid(0) == leader, isatty(0) == 1, fstat(0, &tty) == 0,
-              tcgetsid(0) == leader || ioctl(0, TIOCSCTTY, 0) == 0 else { status = 126 << 8; return 126 }
+              tcgetsid(0) == leader || ioctl(0, TIOCSCTTY, 0) == 0 else { return 126 }
         let arguments = [strdup(name), nil]
         defer { free(arguments[0]) }
-        guard posix_spawn(&child, shell, nil, nil, arguments, environ) == 0 else { status = 127 << 8; return 127 }
+        guard posix_spawn(&child, shell, nil, nil, arguments, environ) == 0 else { return 127 }
         // The child inherits normal dispositions. Only it should react to interactive signals.
         for interactive in [SIGINT, SIGQUIT, SIGTSTP, SIGHUP] { signal(interactive, SIG_IGN) }
-        while waitpid(child, &status, 0) == -1 && errno == EINTR {}
+        while waitpid(child, nil, 0) == -1 && errno == EINTR {}
         endJobs(on: tty.st_rdev, of: leader)
         return 0
     }

@@ -36,9 +36,8 @@ export interface TerminalHostOptions {
      * terminal's `columns` by `rows`, and returns the PTY, or a promise of it. The host keeps the terminal's screen
      * for replays and shows it to the attached client. Its `id` is the ID the shell's socket asked for, or undefined
      * for a socket with no ID, and its `columns` and `rows` follow each resize of the PTY. Write each chunk the PTY
-     * reads to the terminal, and close it when the program ends by itself, with the status it exited with or the
-     * signal that ended it, such as `close({ status: 0 })`, so the client can say how it ended. A program that fails
-     * to start has ended, and the host holds what it writes to one until the promise settles.
+     * reads to the terminal, and close it when the program ends by itself. A program that fails to start has ended,
+     * and the host holds what it writes to one until the promise settles.
      */
     spawn(terminal: {
         readonly id?: string;
@@ -52,7 +51,7 @@ export interface TerminalHostOptions {
         readonly columns: number;
         readonly rows: number;
         write(bytes: Uint8Array): void;
-        close(ending?: { status: number } | { signal: number }): void;
+        close(): void;
     }): PTY | Promise<PTY>;
     /**
      * How long a shell no client shows lives on once it writes nothing, in whole minutes, 5 by default. A shell with a
@@ -99,8 +98,6 @@ interface Shell {
     readonly size: Size;
     pty: Promise<PTY | undefined>;
     readonly timers: Set<ReturnType<typeof setTimeout>>;
-    /** The exit control that says how the program ended, once it has. */
-    exit?: string;
 }
 
 /** A socket attached to a shell, and the bytes it was sent since its last replay. */
@@ -213,9 +210,8 @@ export class TerminalHost {
             // a shell by its ID at its turn, since an event before it can start or end that shell.
             if (id !== undefined) y = this.#numbers.get(id) ?? y;
             if (event === Event.output) y = this.#queued(x);
-            const exit = event === Event.finished ? this.#shells.get(x)?.exit : undefined;
             this.#state.handle(event, x, y, z, w);
-            for (const action of this.#actions.splice(0)) this.#perform(action, bytes, id, exit);
+            for (const action of this.#actions.splice(0)) this.#perform(action, bytes, id);
             // A shell whose program ended is forgotten once the state has caught its socket up.
             if (event === Event.finished) this.#forget(x);
         });
@@ -223,9 +219,9 @@ export class TerminalHost {
 
     /**
      * Performs an action, numbered as Wasm/Sources/ThrushWasmHost/Exports.swift numbers them, with what the event
-     * carried: a binary message or output, the ID of a shell to start, or how a shell's program ended.
+     * carried: a binary message or output, or the ID of a shell to start.
      */
-    #perform([action, x, y, z]: [number, number, number, number], bytes?: Uint8Array, id?: string, exit?: string) {
+    #perform([action, x, y, z]: [number, number, number, number], bytes?: Uint8Array, id?: string) {
         // The first five actions and the last two name a shell first, and the rest a socket.
         const shell = action <= 4 || action >= 11 ? this.#shells.get(x) : undefined;
         switch (action) {
@@ -280,7 +276,7 @@ export class TerminalHost {
                 this.#send(x, `{"type":"resize","cols":${y},"rows":${z}}`);
                 break;
             case 9: // sendExit
-                this.#send(x, exit ?? `{"type":"exit"}`);
+                this.#send(x, `{"type":"exit"}`);
                 break;
             case 10: // close
                 this.#detach(x, y);
@@ -313,13 +309,8 @@ export class TerminalHost {
             write: (bytes: Uint8Array) => {
                 if (current()) this.#handle(Event.output, number, 0, 0, 0, bytes);
             },
-            close: (ending?: { status: number } | { signal: number }) => {
-                if (!current()) return;
-                const status = ending && "status" in ending ? ending.status : undefined;
-                const signal = ending && "signal" in ending ? ending.signal : undefined;
-                if (Number.isInteger(status)) shell.exit = `{"type":"exit","status":${status}}`;
-                else if (Number.isInteger(signal)) shell.exit = `{"type":"exit","signal":${signal}}`;
-                this.#handle(Event.finished, number);
+            close: () => {
+                if (current()) this.#handle(Event.finished, number);
             },
         };
         const shell: Shell = {

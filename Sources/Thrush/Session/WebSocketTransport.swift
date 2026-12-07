@@ -14,8 +14,6 @@ final class WebSocketTransport: SessionActor.Transport {
         let history: Int?
         let cols: Int?
         let rows: Int?
-        let status: Int32?
-        let signal: Int32?
         let name: String?
     }
 
@@ -149,7 +147,6 @@ final class WebSocketTransport: SessionActor.Transport {
                 session.program = control.name
                 return nil
             case "exit":
-                session.exit = control.status.map(TerminalSession.Exit.status) ?? control.signal.map(TerminalSession.Exit.signal)
                 return .exit(attachment: attachment)
             default:
                 return nil

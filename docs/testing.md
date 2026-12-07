@@ -58,6 +58,7 @@ The `pty` part starts `ThrushServer`, which runs `TerminalHost`, on loopback wit
 - **A session with no ID.** Its shell writes its process ID, and the view hides. The process must be gone within 5 seconds.
 - **A full server.** A second server keeps one shell with `--limit 1` and has a secret. While one client holds it, a second client's session must report `.full` and keep trying, then connect once the first closes its shell.
 - **Start folders and shells.** A shell whose URL names a folder with a space in its name must write a file there, and one whose folder is missing must write it in the server's work folder instead. A URL that names `/bin/bash` must start bash, and one that names a folder or a missing file must start the server's shell.
+- **Endings.** A shell that exits with a failure and one a signal ends must each close their session. A shell's supervisor, started on its own PTY, must exit normally once a signal ends its shell, since ending by the same signal would make macOS report the app as crashed.
 - **The secret.** A WebSocket request with no secret or a wrong one must get no upgrade, and the same request with the secret must get one.
 
 To use the server with the sample app or your own client, give it an empty data directory and a loopback port. Port zero picks a free one and prints the origin. Control-C stops the server and leaves its data for inspection.

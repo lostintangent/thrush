@@ -74,8 +74,6 @@ package actor SessionActor {
     var serverHistoryLimit: Int?
     /// The program running in the shell, as its server last said.
     var program: String?
-    /// How the shell ended, as its server said.
-    var exit: TerminalSession.Exit?
     /// Input for the program, until the state says whether to send, hold or drop it.
     private var offered: Terminal.Input?
     private var dropped = false
@@ -385,13 +383,12 @@ package actor SessionActor {
         inputTrace = inputWrites
     }
 
-    /// Tells the app the terminal's title, working directory, progress and grid, the running program, how the shell
-    /// ended, the session's status, any text the program copied, and whether it rang the bell or posted
-    /// notifications. Once this returns for a closed session, the app has heard that it closed.
+    /// Tells the app the terminal's title, working directory, progress and grid, the running program, the session's
+    /// status, any text the program copied, and whether it rang the bell or posted notifications. Once this returns for a closed session, the app has heard that it closed.
     func publishMetadata() async {
         guard let observer else { return }
         let metadata = TerminalSession.Metadata(title: terminal.title, workingDirectory: terminal.workingDirectory,
-                                                progress: terminal.progress, program: program, exit: exit,
+                                                progress: terminal.progress, program: program,
                                                 size: hasScreen ? terminal.size : nil)
         let status = TerminalSession.Status(status, full: state.full)
         let copiedText = copiedText.take()
@@ -412,10 +409,9 @@ package actor SessionActor {
         guard let observer, status != publishedStatus else { return }
         publishedStatus = status
         metadataRevision &+= 1
-        // The app hears how the shell ended, and that no program runs, as it hears the session closed.
+        // The app hears that no program runs as it hears the session closed.
         var metadata = reported
         metadata.program = program
-        metadata.exit = exit
         let revision = metadataRevision
         Task { @MainActor in
             observer.apply(metadata, status: status, copiedText: nil, rang: false, notifications: [], revision: revision)

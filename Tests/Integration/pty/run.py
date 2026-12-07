@@ -5,7 +5,9 @@ import json
 import os
 from pathlib import Path
 import platform
+import pty
 import re
+import select
 import shlex
 import shutil
 import signal
@@ -154,6 +156,32 @@ def dead(pid):
     return False
 
 
+def supervisor_status(server):
+    """The wait status of a shell's supervisor once a signal ends its shell, which macOS reports as a crash when the
+    supervisor ends by a signal too."""
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execv(server, [server, "--pty-child", "/bin/sh", "sh"])
+    try:
+        os.write(fd, b"kill -9 $$\n")
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            done, status = os.waitpid(pid, os.WNOHANG)
+            if done:
+                return status
+            # A session leader can't exit while its terminal holds output no one has read, so read it as a host does.
+            if select.select([fd], [], [], 0.05)[0]:
+                try:
+                    os.read(fd, 4096)
+                except OSError:
+                    time.sleep(0.05)
+        os.kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+        raise RuntimeError("A shell's supervisor outlived its shell")
+    finally:
+        os.close(fd)
+
+
 def exercise(binary, endpoint, token, work, scenario):
     run = work / scenario
     run.mkdir()
@@ -248,7 +276,10 @@ def main():
                 subprocess.run([binary, "--pty", endpoint, token, "shell", folder.resolve()], check=True, timeout=60)
                 print("A shell started the program its URL named, or the server's when that wasn't one", flush=True)
                 subprocess.run([binary, "--pty", endpoint, token, "exit", root], check=True, timeout=60)
-                print("A shell that ended said its exit status or the signal that ended it", flush=True)
+                status = supervisor_status(binary.with_name("ThrushServer"))
+                if not os.WIFEXITED(status) or os.WEXITSTATUS(status) != 0:
+                    raise RuntimeError(f"A shell's supervisor ended with wait status {status} rather than exiting")
+                print("A shell closed its session however it ended, and its supervisor exited normally", flush=True)
                 if upgrades(address, None) or upgrades(address, "wrong") or not upgrades(address, secret):
                     raise RuntimeError("The server didn't open only a socket that carried its secret")
                 print("The server opened only a socket that carried its secret", flush=True)

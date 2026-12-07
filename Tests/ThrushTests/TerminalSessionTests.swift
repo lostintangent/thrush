@@ -74,10 +74,10 @@ import ThrushCore
     #expect(try await session.actor.nextEvent() == .replaced && session.program == nil)
     try peer.send(#"{"type":"program","name":"sleep"}"#, opcode: .text)
     try await output("\u{1b}]2;Finished\u{7}")
-    #expect(session.exit == nil && session.program == "sleep")
-    try peer.send(#"{"type":"exit","status":3}"#, opcode: .text)
+    #expect(session.program == "sleep")
+    try peer.send(#"{"type":"exit"}"#, opcode: .text)
     #expect(try await session.actor.nextEvent() == .closed)
-    #expect(session.title == "Finished" && session.status == .closed && session.exit == .status(3))
+    #expect(session.title == "Finished" && session.status == .closed)
     #expect(session.program == nil)
 }
 

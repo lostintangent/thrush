@@ -31,9 +31,6 @@ import UIKit
     public private(set) var size: Terminal.Size?
     /// Whether the session can reach its shell, or has closed. A new session starts disconnected.
     public private(set) var status = Status.disconnected
-    /// How the shell ended, set as the session closes because it did. It stays nil after ``close()``, for an
-    /// app-supplied transport and from a server that doesn't say.
-    public private(set) var exit: Exit?
     /// Whether the program wrote while the ``TerminalView`` was hidden or its window covered, since the view last
     /// showed, so an app can mark the tab. A replay that restores the screen as a view reattaches doesn't count.
     public internal(set) var hasUnseenOutput = false
@@ -61,14 +58,6 @@ import UIKit
         /// never reconnects, and its final screen stays available. Create a new session to open a shell again.
         /// An expired WebSocket shell is replaced in place instead, so the session stays open.
         case closed
-    }
-
-    /// How a shell ended.
-    public enum Exit: Hashable, Sendable {
-        /// The shell exited with a status, which is 0 when it succeeded.
-        case status(Int32)
-        /// A signal ended the shell, such as 9 for SIGKILL.
-        case signal(Int32)
     }
 
     package let actor: SessionActor
@@ -162,15 +151,13 @@ import UIKit
     /// or after 3 seconds when the server or transport doesn't answer, and the request keeps trying after that.
     public func close() async { await actor.closeShell() }
 
-    /// What the program set for the app to show beside the terminal, which program runs, how its shell ended and
-    /// the grid.
+    /// What the program set for the app to show beside the terminal, which program runs and the grid.
     struct Metadata: Equatable, Sendable {
         var title = ""
         /// The URL as the shell sent it, which is empty until it sends one.
         var workingDirectory = ""
         var progress: TerminalProgress?
         var program: String?
-        var exit: Exit?
         var size: Terminal.Size?
     }
 
@@ -190,7 +177,6 @@ import UIKit
                 if session.workingDirectory != workingDirectory { session.workingDirectory = workingDirectory }
                 if session.progress != metadata.progress { session.progress = metadata.progress }
                 if session.program != metadata.program { session.program = metadata.program }
-                if session.exit != metadata.exit { session.exit = metadata.exit }
                 if session.size != metadata.size { session.size = metadata.size }
                 if session.status != status { session.status = status }
             }
