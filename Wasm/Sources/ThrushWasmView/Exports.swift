@@ -151,7 +151,7 @@ private func type(_ handle: Int, _ action: Terminal.Input) -> Int {
 /// under it unless the program tracks taps, and otherwise presses as 0 does. Leaves a report for the program in the
 /// output buffer, and returns its length shifted left 6, then 32 beside a finished command, where the pointer is the
 /// arrow, 16 while a link is engaged, 8 when the selection, the engaged link or the command bar under the pointer
-/// changed, and what follows: 1 a report, 2 a selection, 3 the menu, 4 opening a link and 5 a plain click that did
+/// changed or a drag past the rows' top or bottom scrolls history, and what follows: 1 a report, 2 a selection, 3 the menu, 4 opening a link and 5 a plain click that did
 /// none of those. A click on the shell's command line is a plain click that leaves the arrows that walk the shell's
 /// cursor there in the output buffer.
 @_expose(wasm, "thrush_pointer")
@@ -183,7 +183,8 @@ func pointer(handle: Int, event: Int, button: Int, clicks: Int, modifiers: Int, 
         if event != 0, event != 5 { viewport.hoverCommand(at: flags & 16 != 0 ? nil : (x, y)) }
         let after = hovered()
         var result: Int = (after.1 == false ? 32 : 0) | (viewport.engagedLink == nil ? 0 : 16)
-            | (before.0 == viewport.selection && before.1 == viewport.engagedLink && before.2 == after ? 0 : 8)
+            | (before.0 == viewport.selection && before.1 == viewport.engagedLink && before.2 == after
+                && !viewport.scrollsSelection ? 0 : 8)
         switch outcome {
         case .report(let pointer): result |= encode(handle, .pointer(pointer)) << 6 | 1
         case .select: result |= 2
@@ -399,8 +400,8 @@ private func appendUTF8(_ bytes: [UInt8], to words: inout [UInt32]) {
     for (index, byte) in bytes.enumerated() { words[start + index / 4] |= UInt32(byte) << (index % 4 * 8) }
 }
 
-/// Takes the terminal's latest output into the view and makes its frame at `time`, in seconds on the clock the browser
-/// draws by. Leaves the frame in the output buffer as words, as `View.frame` lays them out, and returns their count,
+/// Takes the terminal's latest output into the view, scrolls history under a selection dragged past the rows' top or
+/// bottom, and makes its frame at `time`, in seconds on the clock the browser draws by. Leaves the frame in the output buffer as words, as `View.frame` lays them out, and returns their count,
 /// which is 0 until the view has something to show. Unless `marksLinks`, as where a pointer finds them, a link shows
 /// nothing until it's engaged. Unless `showsCursor`, as while a spinner covers it, the cursor doesn't draw. Unless
 /// `focused`, a block cursor outlines its cell. With `blinksCursor`, a focused cursor blinks unless the program chose a
@@ -411,6 +412,7 @@ func frame(handle: Int, marksLinks: Bool, showsCursor: Bool, focused: Bool, time
            reducesMotion: Bool, accent: Int) -> Int {
     guard let view = views[handle], let metrics = view.viewport.metrics else { return 0 }
     view.display(terminals[handle]!.snapshot(), at: time)
+    _ = view.viewport.scrollSelection(at: time)
     let accent = accent < 0 ? nil : Terminal.RGB(red: UInt8(truncatingIfNeeded: accent >> 16),
                                                  green: UInt8(truncatingIfNeeded: accent >> 8),
                                                  blue: UInt8(truncatingIfNeeded: accent))
@@ -419,11 +421,12 @@ func frame(handle: Int, marksLinks: Bool, showsCursor: Bool, focused: Bool, time
                                           reducesMotion: reducesMotion, accent: accent))
 }
 
-/// How many seconds after `time` the view next changes on its own, as an animation, blinking or held synchronized
-/// output makes it, or NaN when nothing waits.
+/// How many seconds after `time` the view next changes on its own, as an animation, blinking, held synchronized
+/// output or a selection dragged past the rows' top or bottom makes it, or NaN when nothing waits.
 @_expose(wasm, "thrush_next_frame")
 func nextFrame(handle: Int, time: Double) -> Double {
     guard let view = views[handle] else { return .nan }
+    if view.viewport.scrollsSelection { return 0 }
     let next = min(view.viewport.rows.nextFrame(after: time) ?? .infinity, view.gate.deadline ?? .infinity)
     return next.isFinite ? max(0, next - time) : .nan
 }

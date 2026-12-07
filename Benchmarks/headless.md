@@ -125,17 +125,19 @@ Text on the theme's colors [keeps its contrast](../docs/design/README.md#colors-
 
 ## Dragging a selection
 
-A drag moves the selection's head to what's under the pointer or finger at every move and draws whenever the selection changes. Both gestures cross the 200 × 60 build log above through every eighth column of every row, 1,501 moves each way, and the table gives p50 and p95 for one move with its drawing, over every move of 10 passes after two warmups.
+A drag moves the selection's head to what's under the pointer or finger at every move and draws whenever the selection changes. The first two gestures cross the 200 × 60 build log above through every eighth column of every row, 1,501 moves each way, and the table gives p50 and p95 for one move or step with its drawing, over every move of 10 passes after two warmups.
 
 - **Double click** selects the log's first word and drags by word to its last cell, asking the viewport for the word under the pointer at every move. Each pass must select the first word, then the whole log, and a move's drawing must rebuild no more than the row the selection's head left and the one it reached.
 - **Long press** holds the first word with history full and drags by cell to the last cell, while the program prints a line each time the finger reaches another row. Each line drops history's oldest row, so the press moves up with its word. Then the selection's end handle drags back to the first cell. The press must keep its word through all 59 lines, and a move must rebuild no more than the three rows a head crosses when output moves it up before the finger reaches the next row.
+- **Past the edge** presses mid-log with history full and holds the drag 30 rows' height above the top, stepping at 120 Hz until the oldest line shows, then 30 rows' height below the bottom until the latest shows again. Each step scrolls history and draws. The selection must reach the oldest line and then the screen's last row, and a step must rebuild no more than the rows it scrolls in and the row the head left.
 
-These ran on the Mac above with a one-minute load near 29, so the times are rough.
+These ran on the Mac above with a one-minute load near 29, so the times are rough. Past the edge ran with a load near 400, so its times are rougher still.
 
 | Gesture | Grid | Moves | Drawn | Most rows built | Move p50 (µs) | Move p95 (µs) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | Double click | 200 × 60 | 1,501 | 757 | 2 | 36.375 | 41.791 |
 | Long press | 200 × 60 | 3,002 | 3,000 | 3 | 17.959 | 29.875 |
+| Past the edge | 200 × 60 | 770 | 770 | 4 | 46.000 | 64.167 |
 
 ## Finding
 
@@ -198,7 +200,7 @@ A client lists the pages on the shell's computer that programs print, such as a 
 
 ## Run the benchmark
 
-From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if zsh's redrawn prompt doesn't show once after a resize, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection didn't change, or find misses a match a copy holds or its matches after output differ from a new viewport's, or a jump between prompts misses a prompt or a stop selects no output, or a move beside the build's output doesn't find the build, or the log's accessible text doesn't read as a copy of it does, or the OSC 52 copy doesn't reach the app whole, or a bell or notification in the build log doesn't reach it in order.
+From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if zsh's redrawn prompt doesn't show once after a resize, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection or scroll didn't change, or find misses a match a copy holds or its matches after output differ from a new viewport's, or a jump between prompts misses a prompt or a stop selects no output, or a move beside the build's output doesn't find the build, or the log's accessible text doesn't read as a copy of it does, or the OSC 52 copy doesn't reach the app whole, or a bell or notification in the build log doesn't reach it in order.
 
 To record a result, build the Release executable once and collect five consecutive runs.
 

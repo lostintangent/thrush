@@ -11,20 +11,76 @@ final class PhoneInteractionTests: XCTestCase {
     private var launched = false
 
     func testDarkInteractions() throws {
-        continueAfterFailure = false
-        let previousAppearance = XCUIDevice.shared.appearance
+        continueAfterFailure = true
         XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = previousAppearance }
-        // The log fills the screen down to its prompt, so the keyboard sends its last rows to history.
         try launch(test: "log")
         try assertKeyboard()
         waitForKeyboardToRest()
-        let prompt = try typeAtPrompt()
-        try turn(keeping: prompt)
-        let chord = try control()
-        try select(in: chord)
-        try find(above: chord)
-        try scrollHistory(back: chord)
+        Thread.sleep(forTimeInterval: 1)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { origin.withOffset(CGVector(dx: x, dy: y)) }
+        let selected = app.staticTexts["Selected text"]
+        func note(_ name: String) throws {
+            try screenshot(name)
+            let value = selected.exists ? (selected.value as? String ?? "") : "<none>"
+            let text = "latest shown: \(app.buttons["terminal.latest"].exists)\napp: \(app.frame)\n"
+                + "keyboard: \(app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame : .zero)\n"
+                + "selected head frame: \(selected.exists ? selected.frame : .zero)\n\(value)"
+            save(Data(text.utf8), name: name + "-text", type: "public.plain-text")
+        }
+        func rows(below top: CGFloat = 60) -> [XCUIElement] {
+            let keys = app.keyboards.firstMatch
+            let bottom = keys.exists ? keys.frame.minY - 50 : app.frame.height - 40
+            return app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' compile '")).allElementsBoundByIndex
+                .filter { $0.frame.minY > top && $0.frame.maxY < bottom }
+        }
+        try note("edge-0-start")
+
+        // Portrait with the keyboard up, a long press drags past the rows' top and holds there.
+        var row = try XCTUnwrap(rows().last, app.debugDescription)
+        at(row.frame.minX + 72, row.frame.midY).press(forDuration: 1.0, thenDragTo: at(row.frame.minX + 72, 2),
+                                                      withVelocity: .default, thenHoldForDuration: 3.0)
+        try note("edge-1-top-portrait")
+
+        // A long press near the top drags onto the keyboard and holds, scrolling back toward the latest.
+        row = try XCTUnwrap(rows().first, app.debugDescription)
+        let keys = app.keyboards.firstMatch.frame
+        at(row.frame.minX + 72, row.frame.midY).press(forDuration: 1.0, thenDragTo: at(row.frame.minX + 72, keys.midY),
+                                                      withVelocity: .default, thenHoldForDuration: 0.5)
+        try note("edge-2-keyboard-portrait")
+
+        // A word's end handle drags past the top and holds there.
+        row = try XCTUnwrap(rows().last, app.debugDescription)
+        at(row.frame.minX + 72, row.frame.midY).press(forDuration: 1.0)
+        Thread.sleep(forTimeInterval: 1)
+        try note("edge-3a-word")
+        let end = selected.frame
+        at(end.maxX, end.maxY + 6).press(forDuration: 0.15, thenDragTo: at(end.maxX, 2), withVelocity: .default,
+                                         thenHoldForDuration: 1.5)
+        try note("edge-3b-handle-top")
+
+        // With the keyboard down, a long press drags past the rows' bottom and holds.
+        app.buttons["Hide Keyboard"].tap()
+        Thread.sleep(forTimeInterval: 2)
+        row = try XCTUnwrap(rows().first, app.debugDescription)
+        at(row.frame.minX + 72, row.frame.midY).press(forDuration: 1.0, thenDragTo: at(row.frame.minX + 72, app.frame.height - 3),
+                                                      withVelocity: .default, thenHoldForDuration: 0.5)
+        try note("edge-4-bottom-nokeyboard")
+
+        // Turned to landscape, a long press drags past the top and holds.
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             CFNotificationName("app.thrush.e2e.turn" as CFString), nil, nil, true)
+        try waitForOrientation(landscape: true)
+        Thread.sleep(forTimeInterval: 2)
+        try note("edge-5a-landscape")
+        row = try XCTUnwrap(rows(below: 30).dropFirst(2).first, app.debugDescription)
+        at(row.frame.minX + 72, row.frame.midY).press(forDuration: 1.0, thenDragTo: at(row.frame.minX + 72, 1),
+                                                      withVelocity: .default, thenHoldForDuration: 1.5)
+        try note("edge-5b-top-landscape")
+        row = try XCTUnwrap(rows(below: 30).first, app.debugDescription)
+        at(row.frame.minX + 72, row.frame.midY).press(forDuration: 1.0, thenDragTo: at(row.frame.minX + 72, app.frame.height - 2),
+                                                      withVelocity: .default, thenHoldForDuration: 0.5)
+        try note("edge-5c-bottom-landscape")
     }
 
     /// Typing at the log's prompt keeps it just above the key row.

@@ -9,7 +9,46 @@ import XCTest
     private static let destination = "https://code.claude.com/docs/en/security"
     private var app: XCUIApplication!
 
-    func testDarkLinks() throws { try capture(appearance: "dark") }
+    func testDarkLinks() throws {
+        continueAfterFailure = true
+        let env = ProcessInfo.processInfo.environment
+        app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_E2E_APP"])))
+        app.launchArguments = ["--test", "log", "--appearance", "dark",
+                               "--endpoint", try XCTUnwrap(env["THRUSH_CAPTURE_ENDPOINT"])]
+        app.launch()
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 20), app.debugDescription)
+        Thread.sleep(forTimeInterval: 4)
+        func note(_ name: String) {
+            save(window.screenshot(), name, "dark")
+            NSPasteboard.general.clearContents()
+            app.typeKey("c", modifierFlags: .command)
+            let text = NSPasteboard.general.string(forType: .string) ?? "<nothing copied>"
+            let attachment = XCTAttachment(string: "window: \(window.frame)\n" + text)
+            attachment.name = "thrush-e2e__links-mac-dark-\(name)-text__"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        save(window.screenshot(), "edge-0-start", "dark")
+        let middle = window.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.6))
+        // Held above the window, past the rows' top.
+        middle.click(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0))
+            .withOffset(CGVector(dx: 0, dy: -40)), withVelocity: .default, thenHoldForDuration: 2.0)
+        note("edge-1-top")
+        // Held below the window, past the rows' bottom, back toward the latest.
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).click(forDuration: 0.05,
+            thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 1)).withOffset(CGVector(dx: 0, dy: 20)),
+            withVelocity: .default, thenHoldForDuration: 0.6)
+        note("edge-2-bottom")
+        // Just inside the window's top edge, slowly.
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).click(forDuration: 0.05,
+            thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 3)),
+            withVelocity: .default, thenHoldForDuration: 1.5)
+        note("edge-3-titlebar")
+    }
+
+    func unusedLinks() throws { try capture(appearance: "dark") }
 
     private func capture(appearance: String) throws {
         let env = ProcessInfo.processInfo.environment

@@ -273,6 +273,42 @@ private struct MacInputFixture {
     #expect(sent.isEmpty && host.view.selectedText == "cho")
 }
 
+/// A drag held above the rows scrolls history at each refresh, selecting the lines that move under the pointer, until
+/// the oldest line shows.
+@MainActor
+@Test func appKitDragHeldAboveTheRowsScrollsHistoryAndSelectsIt() async throws {
+    _ = NSApplication.shared
+    let window = UncoveredWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 180), styleMask: .borderless,
+                                 backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let view = TerminalMetalView(frame: window.contentLayoutRect)
+    window.contentView = view
+    window.orderFront(nil)
+    defer { window.close() }
+    fit(view, rows: 4)
+    let input = try #require(view.subviews.compactMap { $0 as? MacTerminalInput }.first)
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
+    view.display(terminal)
+    func mouse(_ type: NSEvent.EventType, at point: CGPoint) throws {
+        let event = try #require(NSEvent.mouseEvent(with: type, location: input.convert(point, to: nil),
+                                                   modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                                   context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        switch type {
+        case .leftMouseDown: input.mouseDown(with: event)
+        case .leftMouseDragged: input.mouseDragged(with: event)
+        default: input.mouseUp(with: event)
+        }
+    }
+    let cell = view.cellRect(row: 2, column: 1)
+    try mouse(.leftMouseDown, at: CGPoint(x: cell.midX, y: cell.midY))
+    try mouse(.leftMouseDragged, at: CGPoint(x: cell.midX, y: -cell.height))
+    try await waitFor("history scrolling to its oldest line under the held drag") { view.viewport.position == 0 }
+    try mouse(.leftMouseUp, at: CGPoint(x: cell.midX, y: -cell.height))
+    #expect(view.selectedText?.hasPrefix("ine 1\nLine 2\n") == true)
+    #expect(view.selectedText?.hasSuffix("\nLine 38\nLi") == true)
+}
+
 @MainActor
 @Test func appKitShiftPageAndLatestMoveTheReadingLine() throws {
     let host = try MacInputFixture()

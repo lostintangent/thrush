@@ -21,7 +21,7 @@ What the person sees, grouped by who causes the scroll.
 | Shift with a wheel or swipe while a program reports the mouse | History moves instead of the program. Each swipe or trackpad gesture picks history or the program when it begins and keeps it to its end. |
 | VoiceOver's three-finger scroll | A page through history, and VoiceOver reads its first line. A full-screen program gets the page and VoiceOver reads its first line once it redraws. |
 | A touch during a glide or an animated scroll | It stops without clicking, and the finger takes over. |
-| Dragging a selection | The selection extends to the cell under the finger or pointer, by whole words or lines after a double or triple click, by cell either side of a long-pressed word, and stays on its text as output moves it. The view doesn't scroll at its edges on either platform. |
+| Dragging a selection | The selection extends to the cell under the finger or pointer, by whole words or lines after a double or triple click, by cell either side of a long-pressed word, and stays on its text as output moves it. Held past the rows' top or bottom, on Mac, iPhone and the browser, it scrolls history that way at each refresh, ten rows a second at the edge and ten more for each row's height past it, and the selection takes the rows that move under it. On iPhone the bottom edge is the keyboard's top, or the home indicator's while the keyboard is down, so a finger over the keyboard selects the last row above it and scrolls. A handle dragged past an edge scrolls the same way, and the other end holds until it lifts. The scroll stops at the oldest line and the latest, and the program never hears it. |
 
 ### The program
 

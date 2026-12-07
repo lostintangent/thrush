@@ -416,6 +416,26 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         });
         expect("typing after a selection", await typeWatching("x"), ["x", true]);
 
+        // A drag held above the rows, in the page's top edge, scrolls history a frame at a time without the program,
+        // selecting the lines that scroll in. It stops when the button comes up, and so do its frames.
+        await tab.mouse.move(...at(0.5, 4.8));
+        await tab.mouse.down();
+        await tab.mouse.move(at(0.5, 4.8)[0], 1, { steps: 2 });
+        for (let waits = 0; (await above()) < 3 && waits < 500; waits++) {
+            await new Promise((done) => setTimeout(done, 10));
+        }
+        await tab.mouse.up();
+        const held = await tab.evaluate(async () => {
+            for (let waits = 0; waits < 20; waits++) {
+                window.drew = false;
+                await new Promise((done) => setTimeout(done, 100));
+                if (!window.drew) break;
+            }
+            return [/\n.*\nhello?$/.test(window.views.main!.view.selection), window.drew];
+        });
+        expect("holding a drag above the rows", [...held, (await above()) >= 3, await sent()], [true, false, true, ""]);
+        expect("typing after the held drag", [...(await typeWatching("x")), await atLatest()], ["x", true, true]);
+
         // ⌘-click and a middle click hand the link under the pointer to the app in the browser's place, with how each
         // was clicked, and the program hears nothing of them.
         await tab.evaluate(() => {
