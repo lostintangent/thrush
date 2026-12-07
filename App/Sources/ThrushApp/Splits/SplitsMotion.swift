@@ -147,9 +147,10 @@ import SwiftUI
     }
 
     /// The part of a closing split's canvas its neighbors haven't grown over yet, from whichever sides they come. A
-    /// neighbor trims it only where it spans the canvas along that side, give or take a point, so one that grows
-    /// across from beside it trims nothing above or below it. Each trims from where the others have reached, so one
-    /// that follows another through the canvas, as a moved split's old neighbor follows it, trims past it.
+    /// neighbor trims it only where it spans what's left of the canvas along that side, give or take a point, so one
+    /// that grows across from beside it trims nothing above or below it. Each trims from where the others have
+    /// reached, so one that follows another through the canvas, as a moved split's old neighbor follows it, trims past
+    /// it, and one that grows in from a side another has trimmed, as when a split moves across the axis, trims too.
     func uncovered(_ canvas: Canvas) -> CGRect {
         let frame = canvas.frame.value
         let neighbors = canvases.filter { !$0.isClosing }.map(\.frame.value)
@@ -157,12 +158,12 @@ import SwiftUI
         var before: (CGFloat, CGFloat, CGFloat, CGFloat)
         repeat {
             before = (minX, maxX, minY, maxY)
-            for edge in neighbors {
-                if edge.minY <= frame.minY + 1 && edge.maxY >= frame.maxY - 1 {
+            for edge in neighbors where minX < maxX && minY < maxY {
+                if edge.minY <= minY + 1 && edge.maxY >= maxY - 1 {
                     if edge.minX <= minX + 1 { minX = max(minX, edge.maxX) }
                     else if edge.maxX >= maxX - 1 { maxX = min(maxX, edge.minX) }
                 }
-                if edge.minX <= frame.minX + 1 && edge.maxX >= frame.maxX - 1 {
+                if edge.minX <= minX + 1 && edge.maxX >= maxX - 1 {
                     if edge.minY <= minY + 1 { minY = max(minY, edge.maxY) }
                     else if edge.maxY >= maxY - 1 { maxY = min(maxY, edge.minY) }
                 }

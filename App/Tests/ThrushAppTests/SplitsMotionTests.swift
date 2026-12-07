@@ -116,6 +116,21 @@ struct SplitsMotionTests {
         #expect(motion.canvases.allSatisfy { $0.frame.value == final[$0.id] && $0.grid == nil })
     }
 
+    @Test(arguments: [SplitTree.Direction.left, .right, .up, .down])
+    func aSplitMovedAcrossTheAxisLeavesNoOverlap(edge: SplitTree.Direction) {
+        let first = Self.split(), second = Self.split()
+        let tab = Tab(first)
+        tab.insert(second, beside: first.id, on: edge == .left || edge == .right ? .vertical : .horizontal)
+        let motion = SplitsMotion()
+        motion.attach(to: window.contentView)
+        motion.follow(tab, in: bounds, animated: true)
+        tab.move(second.id, onto: first.id, at: edge)
+        motion.follow(tab, in: bounds, animated: true)
+
+        expectTiled(motion)
+        #expect(Set(motion.canvases.map(\.id)) == [first.id, second.id])
+    }
+
     /// Plays the motion out, checking that on every frame the canvases, each where it shows, cover the tab with no gap
     /// wider than a divider and no overlap, and that every divider lies along a canvas's edge.
     private func expectTiled(_ motion: SplitsMotion) {
