@@ -203,7 +203,7 @@ Splits are panes of the same sheet. A hairline in the separator color divides th
 
 The split that takes keys is marked three ways, none of which dims its neighbors' text.
 
-- **The handle.** Every split has a handle at the top of its canvas, a pill 36 pt wide and 4 pt tall inside the grid's own padding, so it covers no cell. Dragging it moves the split. On the focused split it draws in the tab's tint, and on the others at 22% of the label color.
+- **The handle.** Every split has a handle at the top of its canvas, a pill 36 pt wide and 4 pt tall inside the grid's own padding, so it covers no cell. Dragging it moves the split. On the focused split it draws in the tab's tint, and on the others at 22% of the label color. It rides its canvas, so a new split's handle comes in with its divider from the first frame.
 - **The glass.** The focused split is glass at 70%, and the others step back to 86%, nearer the opaque theme. Text keeps its inks, so in the worst case an unfocused split's default text still reads at 12.9:1 in Dark and 11.6:1 in Light, and a build stays easy to watch there.
 - **The cursor.** The library already draws it solid and blinking where keys go and hollow elsewhere.
 

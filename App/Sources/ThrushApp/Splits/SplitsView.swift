@@ -142,11 +142,16 @@ package struct SplitsView: View {
                                     if tab.focus != split.id { tab.focus = split.id }
                                 })
                                 .position(x: frame.midX, y: frame.minY + SplitHandle.height / 2)
+                                // The handle rides its canvas, so a new split's divider uncovers it with the split.
+                                .mask(alignment: .topLeading) {
+                                    Rectangle().frame(width: frame.width, height: frame.height)
+                                        .offset(x: frame.minX, y: frame.minY)
+                                }
                                 // A zoomed split has nowhere to move, and one in hand is the chip.
                                 .opacity(tab.isZoomed || isHeld ? 0 : 1)
                                 .animation(.easeInOut(duration: 0.15), value: tab.isZoomed)
                                 .zIndex(1.5)
-                                .transition(Self.afterReveal)
+                                .transition(.opacity.animation(.easeOut(duration: 0.1)))
                         }
                     }
                 }
@@ -244,11 +249,6 @@ package struct SplitsView: View {
         for divider in dividers { tab.even(divider) }
         Workspace.shared.save()
     }
-
-    /// A new handle shows once the split it belongs to has slid out to it.
-    private static let afterReveal = AnyTransition.asymmetric(
-        insertion: .opacity.animation(.linear(duration: 0.05).delay(0.25)),
-        removal: .opacity.animation(.easeOut(duration: 0.1)))
 
     // MARK: Moving a split
 
