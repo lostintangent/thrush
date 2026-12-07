@@ -114,9 +114,9 @@ import XCTest
         XCTAssertEqual(terminal(tab).frame.minY, 52, accuracy: 1, "The menu bar shouldn't move the grid.")
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).hover()
         Thread.sleep(forTimeInterval: 1.5)
-        let add = app.buttons["Add"]
-        XCTAssertTrue(add.isHittable, "The strip's + should take clicks in full screen. \(app.debugDescription)")
-        add.click()
+        let newTab = app.windows.firstMatch.menuButtons["New Tab"]
+        XCTAssertTrue(newTab.isHittable, "New Tab should take clicks in full screen. \(app.debugDescription)")
+        newTab.click()
         run("echo full", notIn: [first, second, third, tab])
         save("full-screen", screen: true)
     }
