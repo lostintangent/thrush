@@ -373,15 +373,17 @@ package struct SplitsView: View {
 /// What a canvas with nothing in it shows: the theme's background over the window's material, as an empty terminal
 /// draws it.
 private struct EmptyCanvas: View {
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceTransparency) private var reducesTransparency
+    private var settings = TerminalSettings()
 
     var body: some View {
-        let theme = scheme == .dark ? TerminalTheme.dark : TerminalTheme.light
+        // A closing split no longer takes keys, so its terminal has stepped back.
+        let theme = settings.theme(focused: false)
         ZStack {
             WindowMaterial()
-            Color(theme.palette.background).opacity(reducesTransparency ? 1 : theme.backgroundOpacity)
+            Color(theme.palette.background).opacity(theme.backgroundOpacity)
         }
+        // The canvas fades as one, so the material doesn't show through the background partway.
+        .compositingGroup()
     }
 }
 

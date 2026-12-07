@@ -41,3 +41,71 @@ struct WindowMaterial: NSViewRepresentable {
 
     func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
+
+extension TerminalTheme {
+    /// How opaque a terminal's background draws over the window's material in the split that takes keys, and in the
+    /// others, which step back nearer the opaque theme.
+    static let focusedOpacity = 0.7, unfocusedOpacity = 0.86
+
+    /// Thrush's own themes as they draw over the material.
+    static let darkOnGlass = TerminalTheme.dark.deepenedForGlass()
+    static let lightOnGlass = TerminalTheme.light.deepenedForGlass()
+
+    /// The theme with every ink glass would cost contrast moved just far enough to keep it. Over the worst canvas, the
+    /// background at 70% over the far end of the material's band, an ink keeps 4.5:1, or all the contrast it has on
+    /// the opaque background where that's less. One that falls short moves toward white on a dark background and
+    /// toward black on a light one.
+    func deepenedForGlass() -> TerminalTheme {
+        let background = palette.background, dark = background.isDark
+        let far: [Double] = dark ? [0x4E, 0x4E, 0x4E] : [0xC6, 0xC4, 0xC4]
+        let canvas = relativeLuminance(zip(background.levels, far).map { 0.7 * $0 + 0.3 * $1 })
+        func deepened(_ ink: Terminal.RGB) -> Terminal.RGB {
+            let target = min(4.5, contrast(ink.luminance, background.luminance))
+            guard contrast(ink.luminance, canvas) < target else { return ink }
+            // In linear light, mixing toward white or black moves the luminance by the same factor as each
+            // component, so the luminance that meets the target gives the mix directly.
+            let channels = ink.levels.map { linear($0 / 255) }
+            let moved: [Double]
+            if dark {
+                let keep = (1 - (target * (canvas + 0.05) - 0.05)) / (1 - ink.luminance)
+                moved = channels.map { 1 - keep * (1 - $0) }
+            } else {
+                let keep = ((canvas + 0.05) / target - 0.05) / ink.luminance
+                moved = channels.map { keep * $0 }
+            }
+            // The nearest color, or where rounding leaves it short, the next one along the move.
+            let levels = moved.map { encoded(min(max($0, 0), 1)) * 255 }
+            let nearest = Terminal.RGB(levels.map { $0.rounded() })
+            if contrast(nearest.luminance, canvas) >= target { return nearest }
+            return Terminal.RGB(levels.map { dark ? $0.rounded(.up) : $0.rounded(.down) })
+        }
+        var theme = self
+        theme.palette = .init(foreground: deepened(palette.foreground), background: background,
+                              ansi: palette.ansi.map(deepened))
+        return theme
+    }
+}
+
+private extension Terminal.RGB {
+    init(_ levels: [Double]) { self.init(red: UInt8(levels[0]), green: UInt8(levels[1]), blue: UInt8(levels[2])) }
+
+    /// The components, from 0 to 255.
+    var levels: [Double] { [Double(red), Double(green), Double(blue)] }
+
+    var luminance: Double { relativeLuminance(levels) }
+
+    /// Whether white text contrasts more than black on this color.
+    var isDark: Bool { contrast(1, luminance) > contrast(0, luminance) }
+}
+
+/// WCAG's relative luminance of an sRGB color with components from 0 to 255.
+private func relativeLuminance(_ levels: [Double]) -> Double {
+    zip([0.2126, 0.7152, 0.0722], levels).reduce(0) { $0 + $1.0 * linear($1.1 / 255) }
+}
+
+/// WCAG's contrast ratio between two luminances.
+private func contrast(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
+
+private func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+
+private func encoded(_ v: Double) -> Double { v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1 / 2.4) - 0.055 }

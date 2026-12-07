@@ -2,6 +2,7 @@ import AppKit
 import CoreText
 import SwiftUI
 import Testing
+import Thrush
 @testable import ThrushApp
 
 @MainActor struct TerminalSettingsTests {
@@ -15,6 +16,28 @@ import Testing
         #expect(families.contains("Menlo") && families.contains("Monaco"))
         #expect(!families.contains("Helvetica"), "A proportional font draws a ragged grid.")
         #expect(!families.contains("Symbols Nerd Font Mono"), "The app's icon font has no letters to type in.")
+    }
+
+    /// Glass costs no ink its contrast, and moves only the inks that need it, as design.md's Glass gives them.
+    @Test func glassDeepensJustTheInksItWouldCostContrast() {
+        func rgb(_ hex: UInt32) -> Terminal.RGB {
+            .init(red: UInt8(hex >> 16), green: UInt8(truncatingIfNeeded: hex >> 8), blue: UInt8(truncatingIfNeeded: hex))
+        }
+        #expect(TerminalTheme.darkOnGlass == .dark)
+        var whites = TerminalTheme.light.palette.ansi
+        (whites[7], whites[15]) = (rgb(0x646C72), rgb(0x6B6B6B))
+        #expect(TerminalTheme.lightOnGlass.palette.ansi == whites)
+        #expect(TerminalTheme.lightOnGlass.palette.foreground == TerminalTheme.light.palette.foreground)
+
+        // Solarized Light's yellow keeps the 2.98:1 it has on its own background. Its orange rounds to `#BC4413`,
+        // just short of its 4.27:1, so it takes the next color along the move.
+        let solarized = [0x073642, 0xDC322F, 0x859900, 0xB58900, 0x268BD2, 0xD33682, 0x2AA198, 0xEEE8D5,
+                         0x002B36, 0xCB4B16, 0x586E75, 0x657B83, 0x839496, 0x6C71C4, 0x93A1A1, 0xFDF6E3]
+        let light = TerminalTheme(palette: .init(foreground: rgb(0x657B83), background: rgb(0xFDF6E3),
+                                                 ansi: solarized.map { rgb(UInt32($0)) }),
+                                  cursor: rgb(0x586E75), selection: rgb(0xEEE8D5)).deepenedForGlass()
+        #expect(light.palette.ansi[3] == rgb(0xA87F00))
+        #expect(light.palette.ansi[9] == rgb(0xBB4413))
     }
 
     @Test func settingsOpenWithNothingFocused() async throws {

@@ -32,7 +32,11 @@ struct SplitView: View {
     @ViewBuilder private var content: some View {
         switch split.content {
         case .terminal(let client):
-            TerminalView(client, isActive: isActive, settings: settings, fontSizeOffset: split.fontSizeOffset)
+            let isFocused = tab.focus == split.id
+            TerminalView(client, isActive: isActive, isFocused: isFocused, settings: settings,
+                         fontSizeOffset: split.fontSizeOffset)
+                // The glass cross-fades with the handle as focus moves.
+                .animation(.easeInOut(duration: 0.15), value: isFocused)
                 .environment(\.openURL, OpenURLAction { [window] url in
                     // A Thrush view opens a link on ⌘-click, and ⇧⌘-click sends it to the default browser.
                     let inBrowser = NSApp.currentEvent?.modifierFlags.contains(.shift) == true

@@ -10,6 +10,9 @@ struct TerminalSettings: DynamicProperty {
     @AppStorage("optionAsMeta") var optionAsMeta = OptionAsMeta.off
     /// The path of the shell new terminals start, or empty for the login shell.
     @AppStorage("shell") var shell = ""
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reducesTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     /// The sizes a terminal view draws, in points.
     static let sizes = 6.0...96.0
@@ -54,6 +57,15 @@ struct TerminalSettings: DynamicProperty {
             && !isFolder.boolValue && FileManager.default.isExecutableFile(atPath: path)
     }
 
+    /// The theme a terminal draws over the window's material, focused or stepped back, or with Reduce Transparency
+    /// or Increase Contrast, the opaque theme with its own inks.
+    func theme(focused: Bool) -> TerminalTheme {
+        guard !reducesTransparency, contrast != .increased else { return scheme == .dark ? .dark : .light }
+        var theme = scheme == .dark ? TerminalTheme.darkOnGlass : .lightOnGlass
+        theme.backgroundOpacity = focused ? TerminalTheme.focusedOpacity : TerminalTheme.unfocusedOpacity
+        return theme
+    }
+
     /// The installed families whose fonts are monospaced and have Latin letters, which leaves out symbol fonts such as
     /// the app's own Nerd Font icons. SF Mono comes first in the picker as the system's font, so it isn't listed again.
     @MainActor static func monospacedFamilies() -> [String] {
@@ -69,10 +81,12 @@ struct TerminalSettings: DynamicProperty {
 }
 
 extension TerminalView {
-    /// A terminal drawn and typed as Settings say, `fontSizeOffset` points from the Settings size. Every terminal the
-    /// app shows, in a split or the quick terminal, is made here, so they all look and type alike.
-    init(_ client: TerminalClient, isActive: Bool = true, settings: TerminalSettings, fontSizeOffset: Double = 0) {
-        self.init(client, isActive: isActive, fontFamily: settings.family,
+    /// A terminal drawn and typed as Settings say, `fontSizeOffset` points from the Settings size, over the window's
+    /// material as the split that takes keys or one stepped back. Every terminal the app shows, in a split or the
+    /// quick terminal, is made here, so they all look and type alike.
+    init(_ client: TerminalClient, isActive: Bool = true, isFocused: Bool = true, settings: TerminalSettings,
+         fontSizeOffset: Double = 0) {
+        self.init(client, isActive: isActive, theme: settings.theme(focused: isFocused), fontFamily: settings.family,
                   fontSize: settings.size(offset: fontSizeOffset), optionAsMeta: settings.optionAsMeta.keys)
     }
 }
