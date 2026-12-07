@@ -281,8 +281,9 @@ extension Integration {
     /// that does neither.
     private static func runCommand(at endpoint: URL, waits: Bool) async throws {
         let command = "echo ran-$((6*7))", waited = Mutex(false)
-        // Where the shell should show its line editor, the client's wait outlasts any shell's start.
-        let client = await ClientActor(size: Terminal.Size(columns: 80, rows: 24), command: command, sleepForRetry: {
+        // Where the shell should show its line editor, the client's wait outlasts any shell's start. The grid is wide
+        // enough that a prompt naming a hosted runner's long hostname leaves room for the echo on its row.
+        let client = await ClientActor(size: Terminal.Size(columns: 200, rows: 24), command: command, sleepForRetry: {
             try await Task.sleep(for: waits ? $0 : .seconds(30))
             waited.withLock { $0 = true }
         }, makeSocket: terminalSocket(at: endpoint, id: UUID().uuidString))
