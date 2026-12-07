@@ -1,6 +1,6 @@
 # Measuring Thrush for Mac
 
-`scripts/bench-app.sh` measures Thrush for Mac against [the bars its spec sets](../docs/app/README.md#how-we-know-its-right). It measures the frame bar, that every tab and split motion, divider drag and window resize finishes each frame's main-thread work in under 8.3 ms and the display never shows a frame twice, and the launch, idle and memory bars. Of the response bar, it measures that a key, click or shortcut changes the screen in the next frame, and the library's [Mac echo check](../docs/testing.md#mac) measures that a keystroke's echo draws within the library's budget.
+`scripts/bench-app.sh` measures Thrush for Mac against [the bars its spec sets](../docs/app/README.md#how-we-know-its-right). It measures the frame bar, that every tab and split motion, divider drag, window resize and the quick terminal's summon and dismiss finishes each frame's main-thread work in under 8.3 ms and the display never shows a frame twice, and the launch, idle and memory bars. Of the response bar, it measures that a key, click or shortcut changes the screen in the next frame, and the library's [Mac echo check](../docs/testing.md#mac) measures that a keystroke's echo draws within the library's budget.
 
 ```sh
 scripts/bench-app.sh
@@ -16,6 +16,7 @@ scripts/bench-app.sh -- --each 60
 - Pin and Unpin.
 - Split, a divider drag, Even, a second Split and a corner drag, moving a split within its column and across columns and back, Zoom in and out, and Close split twice.
 - Resize the window 320 pt narrower and back over 1.6 s, inside a live resize as dragging its edge makes one.
+- Summon the quick terminal with its hotkey and dismiss it, first cold, which starts its terminal and makes its sheet, then into the sheet already made.
 
 Each round of motions ends where it began, and `--each` with a number of seconds repeats each round for that long, for the spec's scripted minute of each. Arguments after `--` reach the app, such as `-reduceMotion YES`.
 
@@ -34,7 +35,7 @@ Runs on one Mac take turns. Every checkout's copy shares the bundle ID's folder,
 gh workflow run app-benchmark.yml --ref BRANCH -f base=main
 ```
 
-The app plays the run in process. It presses, drags and clicks the strip with events sent to its window, and calls what the menus and keys call for the rest, so it needs no permission, never moves the pointer and never takes focus. A motion that doesn't do what it plays fails the run, so the run never measures a motion that didn't happen.
+The app plays the run in process. It presses, drags and clicks the strip with events sent to its window, presses the quick terminal's hotkey with the event the system sends the app for it, and calls what the menus and keys call for the rest, so it needs no permission and never moves the pointer. For the run alone the hotkey is ⌃⌥⇧⌘F20. The run never brings the app forward, but the quick terminal's sheet has the keyboard for the second or so it shows, as it would for anyone who summons it. A motion that doesn't do what it plays fails the run, so the run never measures a motion that didn't happen.
 
 **What it measures.** The window's display link marks each frame, and a run loop observer times each stretch the main thread is awake. For each frame, the app records:
 - **Work:** the main thread's processor time. Time other processes take its core doesn't count, so a busy Mac still measures the app.
@@ -44,12 +45,12 @@ The app plays the run in process. It presses, drags and clicks the strip with ev
 
 A motion meets the bar when its worst frame's work is under 8.3 ms and it misses no frame. The reference Mac's display runs at 60 Hz, so 120 Hz itself is confirmed on a ProMotion display before each release. Each motion is a signpost interval in Instruments' Points of Interest, and the app prints each motion's wall-clock start, so a profile or a screen recording finds its frames. The report lands in `.build/benchmarks/app.json`, with the commit, the machine and the load average before and after.
 
-**What it holds to the design.** On the same display link, the run notes where every tab and every terminal's or page's canvas is in each frame, once the main thread has laid the frame out and committed it, since SwiftUI lays out a change made between frames only in the next one. After the motions it prints what each rule of [the design](../docs/app/design.md) measured at its worst, with the design's words beside one that broke:
+**What it holds to the design.** On the same display link, the run notes where every tab and every terminal's or page's canvas is in each frame, and where the quick terminal's sheet is on the screen, once the main thread has laid the frame out and committed it, since SwiftUI lays out a change made between frames only in the next one. After the motions it prints what each rule of [the design](../docs/app/design.md) measured at its worst, with the design's words beside one that broke:
 - A spring brings everything within half a point of its place in more than half its duration and less than twice it, by the design's numbers. A play with a frame more than 50 ms late isn't timed, since that time is the Mac's.
 - A divider's edge overshoots by no more than half a point. A canvas that shows nowhere it showed the frame before, as a moved split's does where it lands, starts again there.
 - The grids start right under the strip, and below it the canvases never part by more than a divider's point and never overlap, but for a zoomed split over the ones it covers. Each canvas counts only where it shows, inside the views that clip it, such as a new split's grid its divider is still uncovering, and the empty canvas a moved split leaves counts as one.
 - Selecting a tab moves no tab, and closing several keeps the capsule's width.
-- The press, key or command that starts a motion moves something in the next display frame, counted from the input to the first frame where a tab, the selection or a canvas has moved.
+- The press, key or command that starts a motion moves something in the next display frame, counted from the input to the first frame where a tab, the selection or a canvas has moved, or the quick terminal's sheet has moved or shows. A sheet the window server holds at no opacity doesn't show yet.
 - With Reduce Motion no frame falls between where a thing began and where it ended.
 
 It reads only where things are, so how they look still takes a recording. The run moves a split the way a drop lands it, past the lift and the slab, so it can't check that a hover moves no canvas. A recording judges that: while a split is held over an edge, nothing changes outside the slab and its chip.
@@ -107,6 +108,28 @@ Two rounds at ecff74af that play only Resize window, six times at 4 tabs and six
 | 20 | Frame only | 1,156 | 11.0 | 12.3 | 98% |
 
 A live resize saves 1.2 to 1.8 ms a frame. At 4 tabs most frames meet the bar. At 20 each frame takes about 1.7 ms more and almost none do. That share grows with the tabs the window holds but doesn't show, in laying out the window, where rebuilding the key view loop visits two views for every tab, and in setting its frame.
+
+### The quick terminal
+
+Five runs at 569eb274 and d6d64ec4 that end with the quick terminal's round, four of them with timing logs added, on the same Mac with one-minute load averages between 25 and 102. Times are work in milliseconds per frame, the range of each motion's worst frame across the runs.
+
+| Motion | Work max | Missed |
+| --- | ---: | ---: |
+| First summon | **17.4 to 20.8** | **1 to 2** |
+| Summon | 3.7 to 4.4 | 0 |
+| Dismiss | 4.7 to 5.5 | 0 |
+
+Each moved the sheet in the frame after the hotkey. Summons settled in 0.40 to 0.41 s. Dismisses settled in 0.36 s, but one took 0.41 s in a run with a sampler attached, past the 0.4 s a 0.2 s spring allows. Summon and dismiss meet the bar. The first summon misses it in the frame that takes the hotkey, which spends 15 to 20 ms making the sheet and ordering it in:
+- **Making the sheet** and its terminal's views takes 8 to 11 ms. Starting the terminal takes under half a millisecond.
+- **Ordering the sheet in** for the first time takes 6 to 9 ms, where a summon into a sheet already shown takes about 3 ms in all.
+
+A quick terminal kept from before makes its sheet at launch, so a summon after a launch makes none, but it still orders the sheet in for the first time, which the run doesn't play.
+
+**Text rides the glass.** Two runs were recorded at the display's 60 Hz with ScreenCaptureKit, one with the sheet's terminal full of numbered lines. In every frame of a summon and a dismiss, the lines sit where they sit at rest against the sheet's bottom edge, so no frame shows text behind or ahead of the glass, and the sheet's place and opacity change in the same frame. Every frame shows a place the app set.
+
+**The screen shows the slide 2 or 3 frames after the app sets it.** A dismiss shows each step 2 frames later, every time. A summon starts at 2 frames and moves to 3 a few frames in, and the frame where it moves shows the same place twice. Every summon recorded showed a place twice at least once, and the first summon more often, where the main thread was late. Missed frames count only the main thread's, so the run doesn't see these. Why a summon moves to 3 frames isn't known yet.
+
+**The sheet keeps its drawables while it's away,** as a covered window keeps its own, which is why the next summon's text is there in its first frame. `vmmap` at the build's measure showed its three surfaces of 32.7 MB each, 5728 by 1458 pixels on this display, 98 MB in all, beside the shown tab's three of 5.9 MB. The build's memory now counts them, so runs with the quick terminal's round measured 257 to 321 MiB in the app, against 211 MiB before.
 
 ### The build and the launch
 

@@ -77,6 +77,19 @@ import Testing
         #expect(MotionCheck.measure("Close split", samples, reducesMotion: true).first { $0.rule == .between }?.value == 2)
     }
 
+    @Test func theQuickTerminalsSheetShowsOnceItHasOpacityAndSettlesWhereItRests() {
+        let rest = CGRect(x: 8, y: 885, width: 2864, height: 729)
+        func sheet(_ time: Double, _ offset: Double, _ opacity: Double) -> MotionCheck.Sample {
+            MotionCheck.Sample(time: time, bounds: bounds, sheet: (rest.offsetBy(dx: 0, dy: offset), opacity))
+        }
+        // The hotkey orders the sheet in clear, a height above where it rests, and its first step shows it.
+        let samples = [MotionCheck.Sample(time: 0, bounds: bounds), sheet(0.25, 729, 0)]
+            + [600.0, 300, 80, 6, 0.3, 0].enumerated().map { sheet(0.25 + Double($0.offset + 1) / 64, $0.element, 1) }
+        let measured = MotionCheck.measure("Summon", samples, inputs: [0.2], reducesMotion: false)
+        #expect(measured.first { $0.rule == .responds }?.value == 2)
+        #expect(measured.first { $0.rule == .settle }?.value == 5.0 / 64)
+    }
+
     @Test func aChangeCountsFramesFromTheInputBeforeIt() {
         let track: MotionCheck.Track = [(0, ["x": 0]), (0.02, ["x": 0]), (0.04, ["x": 0]), (0.06, ["x": 40])]
         // A press that changes nothing, then the release the change follows two frames later.

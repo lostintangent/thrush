@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import QuartzCore
 import Thrush
 import ThrushApp
@@ -14,8 +15,9 @@ import os
 /// those tabs.
 ///
 /// The run plays in process. It presses, drags and clicks the strip with events sent to the window, types into the
-/// terminal that has the keyboard, and calls the actions the menus and keys call for the rest, so it needs no
-/// permission and never moves the pointer. `scripts/bench-app.sh` plays it on a copy of the app.
+/// terminal that has the keyboard, presses the quick terminal's hotkey with the event the system sends for it, and
+/// calls the actions the menus and keys call for the rest, so it needs no permission and never moves the pointer.
+/// `scripts/bench-app.sh` plays it on a copy of the app.
 @MainActor enum MotionRun {
     /// Starts the run once the app has opened its windows, when the app was launched for one.
     static func installIfRequested() {
@@ -27,6 +29,8 @@ import os
             return measure(writingTo: URL(filePath: output)) { await Launch.measure() }
         }
         guard let output = value(after: "--motion-run") else { return }
+        // A hotkey for the quick terminal, for this launch alone, of a key few keyboards have.
+        UserDefaults.standard.register(defaults: [QuickTerminal.hotkeyKey: Player.hotkey])
         let each = value(after: "--each").flatMap(Double.init) ?? 0
         let build = value(after: "--build").map { URL(filePath: $0, directoryHint: .isDirectory) }
         measure(writingTo: URL(filePath: output)) { await Player(each: each, build: build).play() }
@@ -348,6 +352,14 @@ import os
             await round {
                 await self.play("Resize window", for: 1.6) { await self.resize(by: -320, over: 1.6) }
             }
+            // The quick terminal comes last, since its sheet has the keyboard while it shows. The first summon starts
+            // its terminal and makes the sheet, and the others find both there.
+            await play("First summon", for: 0.8) { await self.pressHotkey(summoning: true) }
+            await play("Dismiss") { await self.pressHotkey(summoning: false) }
+            await round {
+                await self.play("Summon", for: 0.8) { await self.pressHotkey(summoning: true) }
+                await self.play("Dismiss") { await self.pressHotkey(summoning: false) }
+            }
 
             stopwatch.stop()
             MotionCheck.finish()
@@ -407,6 +419,33 @@ import os
             let count = window.selectedTab.splits.count
             workspace.split(window, on: axis)
             return window.selectedTab.splits.count == count + 1
+        }
+
+        /// The quick terminal's hotkey for the run, as Settings saves one: F20 with every modifier.
+        static let hotkey = "90 ⌃⌥⇧⌘F20"
+
+        /// Presses the quick terminal's hotkey, with the event the system puts on the app's queue when someone presses
+        /// it in any app, and returns whether the sheet came and took the keyboard in the next frame, or was gone once
+        /// it had its time.
+        private func pressHotkey(summoning: Bool) async -> Bool {
+            var event: EventRef?
+            CreateEvent(nil, OSType(kEventClassKeyboard), UInt32(kEventHotKeyPressed), GetCurrentEventTime(),
+                        EventAttributes(kEventAttributeNone), &event)
+            guard let event else { return false }
+            // The app's one hotkey, which it registers as "Thsh" 1.
+            var id = EventHotKeyID(signature: 0x5468_7368, id: 1)
+            SetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                              MemoryLayout<EventHotKeyID>.size, &id)
+            MotionCheck.input()
+            PostEventToQueue(GetMainEventQueue(), event, EventPriority(kEventPriorityStandard))
+            ReleaseEvent(event)
+            guard summoning else {
+                await rest(0.55)
+                return QuickTerminal.shared.window?.isVisible == false
+            }
+            await stopwatch.nextFrame()
+            await stopwatch.nextFrame()
+            return QuickTerminal.shared.window.map { $0.isVisible && $0.isKeyWindow } ?? false
         }
 
         // MARK: A build's output

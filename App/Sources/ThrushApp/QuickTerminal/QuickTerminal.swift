@@ -6,11 +6,11 @@ import Thrush
 /// the menu bar of the screen you're typing on. Its hotkey, its menu bar item and the palette bring it and send it
 /// away, and so do ⌘W and a click in another window. It takes the keyboard without bringing Thrush forward, so the app
 /// in front stays in front and has the keyboard back when the sheet leaves.
-@MainActor @Observable final class QuickTerminal: NSObject, NSWindowDelegate {
-    static let shared = QuickTerminal()
+@MainActor @Observable package final class QuickTerminal: NSObject, NSWindowDelegate {
+    package static let shared = QuickTerminal()
 
     /// The defaults Settings keeps the hotkey and the menu bar item in.
-    static let hotkeyKey = "quickTerminalHotkey"
+    package static let hotkeyKey = "quickTerminalHotkey"
     static let menuBarItemKey = "showsMenuBarItem"
     /// The share of each screen's height the sheet takes there, by the screen's name.
     private static let sharesKey = "quickTerminalHeights"
@@ -24,6 +24,8 @@ import Thrush
 
     @ObservationIgnored private let workspace = Workspace.shared
     @ObservationIgnored fileprivate private(set) var sheet: Sheet?
+    /// The sheet's window, once a summon or a terminal kept from before has made it.
+    package var window: NSWindow? { sheet }
     @ObservationIgnored private var item: NSStatusItem?
     @ObservationIgnored private var hotkey: Hotkey?
     /// Whether the sheet shows, or is on its way in, which the menus watch so their commands act on its terminal.
@@ -108,12 +110,12 @@ import Thrush
 
     /// The sheet's terminal is in front of a person while the sheet has the keyboard, so its bells ring rather than
     /// notify.
-    func windowDidBecomeKey(_ notification: Notification) {
+    package func windowDidBecomeKey(_ notification: Notification) {
         workspace.quickTerminal?.isInFront = isShown
     }
 
     /// A click in another window, or another app coming forward, sends the sheet away.
-    func windowDidResignKey(_ notification: Notification) {
+    package func windowDidResignKey(_ notification: Notification) {
         // The paste sheet takes the keyboard from the sheet it asks on, which stays.
         guard sheet?.attachedSheet == nil else { return }
         workspace.quickTerminal?.isInFront = false

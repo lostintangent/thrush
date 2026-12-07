@@ -4,9 +4,9 @@ import ThrushApp
 import WebKit
 
 /// Holds the motions the benchmark plays to what [the design](../../docs/app/design.md) says of them. While a
-/// moment plays it notes where every tab and every canvas is in each display frame, on the run's own display link,
-/// and when the run ends it prints what each rule measured at its worst, with the design's own words beside one
-/// that broke.
+/// moment plays it notes where every tab, every canvas and the quick terminal's sheet are in each display frame, on
+/// the run's own display link, and when the run ends it prints what each rule measured at its worst, with the
+/// design's own words beside one that broke.
 ///
 /// It reads only where things are, so it proves how they move and not how they look. Glass, shadows and text need
 /// a recording.
@@ -22,6 +22,9 @@ import WebKit
         var canvases: [ObjectIdentifier: CGRect] = [:]
         /// The window below the strip, which the canvases share.
         var bounds = CGRect.zero
+        /// The quick terminal's sheet while it's on the screen, at any opacity: where it is on the screen and how
+        /// opaque.
+        var sheet: (frame: CGRect, opacity: Double)?
     }
 
     struct Span: Equatable {
@@ -56,6 +59,7 @@ import WebKit
         static let slide = spring("Slide", 0.35, words: "Slide | 0.35 s | 0.15")
         static let glide = spring("Glide", 0.25, words: "Glide | 0.25 s | 0.10")
         static let settle = spring("Settle", 0.30, words: "Settle, at 0.30 s with no bounce")
+        static let away = spring("0.2 s slide", 0.2, words: "It slides back up and fades in 0.2 s")
 
         /// A spring with no more bounce than the design's brings everything within half a point of its place in
         /// more than half its duration and less than twice it. Less is a jump, and more is another spring.
@@ -93,10 +97,17 @@ import WebKit
             })
         }
         var found: [(Rule, Double?)] = []
-        // Tabs grow back once the pointer has been gone a moment, so only the others answer at once.
+        // How far up the screen the sheet is, which everything in it slides with.
+        let sheet: Track = samples.map { ($0.time, $0.sheet.map { ["sheet y": $0.frame.minY] } ?? [:]) }
+        // Tabs grow back once the pointer has been gone a moment, so only the others answer at once. A sheet with no
+        // opacity shows nothing yet.
         let everything: Track = samples.indices.map { index in
             let sample = samples[index]
-            let shared = ["selection x": sample.selection.x, "selection width": sample.selection.width, "capsule": sample.capsule]
+            var shared = ["selection x": sample.selection.x, "selection width": sample.selection.width, "capsule": sample.capsule]
+            if let sheet = sample.sheet, sheet.opacity > 0 {
+                shared["sheet y"] = sheet.frame.minY
+                shared["sheet opacity"] = sheet.opacity
+            }
             return (sample.time, tabs[index].values.merging(edges[index].values) { $1 }.merging(shared) { $1 })
         }
         if moment != "Tabs grow back", let frame = response(everything, inputs: inputs) {
@@ -117,6 +128,10 @@ import WebKit
         case "Split", "Even", "Zoom", "Close split", "Move within column", "Move across columns":
             found.append((.overshoot, overshoot(edges)))
             rides(.settle, edges)
+        case "First summon", "Summon":
+            rides(.settle, sheet)
+        case "Dismiss":
+            rides(.away, sheet)
         default:
             break
         }
@@ -247,7 +262,8 @@ import WebKit
         inputs.append(CACurrentMediaTime())
     }
 
-    /// Notes where every tab and canvas is in the display frame that began at `time`, while a moment plays.
+    /// Notes where every tab, canvas and the sheet are in the display frame that began at `time`, while a moment
+    /// plays.
     static func sample(at time: Double = CACurrentMediaTime()) {
         guard let (_, content, strip) = moment else { return }
         var sample = Sample(time: time)
@@ -265,6 +281,7 @@ import WebKit
             let shown = shown.intersection(sample.bounds)
             if !shown.isEmpty, !canvases.contains(where: { $0.contains(shown) }) { sample.canvases[view] = shown }
         }
+        if let sheet = QuickTerminal.shared.window, sheet.isVisible { sample.sheet = (sheet.frame, sheet.alphaValue) }
         samples.append(sample)
     }
 
