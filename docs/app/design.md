@@ -334,13 +334,61 @@ The quick terminal is one shell that's a keystroke away from any app. It's a she
 
 ![The palette over a tab of three splits. In Dark nothing is typed, so it lists the other tabs and then actions with their shortcuts, with the first row selected. In Light "sp" is typed, and it lists three actions and two folders with their paths. The first tab shows the Finished mark.](palette.png)
 
-With nothing typed it lists the other open tabs, most recent first, then the actions used last, so ⇧⌘P and Return goes back to the tab you were last in. Typing matches letters in order, and a match at the start of a word ranks above one inside it. ↑ and ↓ move the selection, Return acts and Esc, ⇧⌘P or a click outside closes. Return on a tab selects it, in any window. On a folder it opens a tab there, and with ⌥ a split. On an action it runs it on the focused split.
+With nothing typed it lists the other open tabs, most recently used first, then the actions used last, so ⇧⌘P and Return go back to the tab you were last in, the way ⌘Tab goes back to an app. Typing matches letters in order, and a match at the start of a word ranks above one inside it. ↑ and ↓ move the selection, Return acts and Esc, ⇧⌘P or a click outside closes. A click on a row acts on it, and the pointer alone never moves the selection. Return on a tab selects it, in any window. On a folder it opens a tab there, and with ⌥ a split. On an action it runs it on the focused split.
 
 The panel grows from 96% as it fades in over 0.12 s and fades out in 0.1 s, and only fades with Reduce Motion. The list changes at once as you type, with no motion. With Reduce Transparency or Increase Contrast the panel is the theme's opaque backing with its outline, as the strip is.
 
+## Themes
+
+Thrush's own light and dark themes follow the system, and they're what a new install shows. The gallery holds the others, and it's the palette: Theme in the View menu, or the same action in the palette, turns the palette into the list of themes.
+
+| Part | Is |
+| --- | --- |
+| A row | The palette's 32 pt row, with a 16 pt swatch of the theme's background, its name, and six 8 pt dots in its red, yellow, green, cyan, blue and magenta |
+| A theme with a light and a dark | Follows the system as Thrush's does. Its swatch is cut corner to corner, light above and dark below. |
+| A theme with one appearance | Gives its windows that appearance while it's in use, so the strip's glass, a sheet and a page all match the canvas |
+| The list | Thrush first, then the themes with both appearances, then the rest, each group by name. The selection starts on the theme in use, so opening the list changes nothing. |
+
+**The preview is your own terminals.** As ↑ and ↓ move the selection, or typing narrows the list to its first match, every terminal in every window redraws in the selected theme in the same frame, and each tab takes its tint from that theme's hues. No thumbnail shows a theme as well as the build you were just reading. Return keeps the theme. Esc, ⇧⌘P or a click outside puts back the one you had.
+
+Every theme draws over the glass as Thrush's do, with its background at the same 70%, and keeps [the glass's rule](#glass): every ink at 4.5:1 over anything a desktop can put behind the window. Where a theme's own ink falls short there, the gallery's copy deepens it just enough, as Thrush's Light does its two whites. With Reduce Transparency or Increase Contrast the theme is opaque and its inks are its own.
+
+## Pasting
+
+A paste goes straight to a program that has turned bracketed paste on, since it then knows the text was pasted and holds it for you, as zsh and fish do at their prompts. Without that, every line of a paste arrives as if you'd typed it and pressed Return. So a paste of several lines, or of text that ends with a new line, asks first, in the system's alert as a sheet on its window. Dropped text asks the same way.
+
+| Part | Says |
+| --- | --- |
+| Title | "Paste 12 lines into bash?", with the program's name as its tab shows it. For one line that ends with a new line, "Paste into bash and press Return?" |
+| Text | "bash takes each line as if you'd typed it and pressed Return." |
+| The paste | Under the text, in the terminal's font at 12 pt, in a box 8 lines tall that scrolls. Lines don't wrap. A character that wouldn't show, such as an escape, is drawn as its control picture, such as ␛, so nothing in a paste is hidden. |
+| Buttons | Paste and Cancel. Cancel is the default, which Return and Esc press, because a Return typed out of habit after ⌘V mustn't run anything. ⌘V again presses Paste. |
+| Checkbox | The alert's own, "Don't ask again". Settings turns it back on with "Ask before pasting several lines". |
+
+## Updates
+
+An update never interrupts. The app looks at Thrush's releases when it opens and once a day, downloads a newer one in the background and installs it when the app quits, so the next launch is the new version. Nothing asks, and no window opens.
+
+| When | What shows |
+| --- | --- |
+| An update is ready | Check for Updates in the Thrush menu becomes Restart to Update, and the palette lists it. One notification, the system's, says "Thrush 0.14 is ready" and "It installs when you quit. Restart now and every shell keeps running.", with a Restart button. It's sent once for a version. |
+| Restart to Update | The app quits and opens again as the new version, with every window, tab and split where it was and every shell still running. It never asks about running programs, as Quit doesn't. |
+| Check for Updates | The system's alert says what it found: "Thrush is up to date", with the version, or that a newer one is downloading and installs when you quit |
+| What's New, in the Help menu | Opens the release's notes in a web tab |
+
+## Finder and the Dock
+
+| From | What happens |
+| --- | --- |
+| New Thrush Tab Here, in Finder's Services menu for a folder or a file | A tab opens in the folder, or in the file's folder, in the window used last, and Thrush comes forward. With no window open, one opens. |
+| Folders dropped on the Dock icon | The same, with a tab for each and the last one selected. Nothing dropped is ever run. |
+| The Dock icon's menu | New Window and New Tab, then the recent folders New Tab's menu lists |
+
+The tab arrives as any new tab does, at the end of the capsule. The Dock icon's badge is [the count of marked tabs](#notifications).
+
 ## Settings
 
-Settings is the system's settings window with one pane, a grouped form. Its sections are Font, with the family and size, Keyboard, with Option as Meta and the quick terminal's hotkey, and General, with the menu bar item and asking before closing a running program. Every open terminal follows a change as it's made, so the terminals behind the window are the preview. It opens with nothing focused, so a stray key can't change the size of every terminal.
+Settings is the system's settings window with one pane, a grouped form. Its sections are Theme, with a pop-up button of the gallery's themes and their swatches, Font, with the family and size, Keyboard, with Option as Meta and the quick terminal's hotkey, and General, with the menu bar item, updating automatically, and asking before closing a running program and before pasting several lines. Every open terminal follows a change as it's made, so the terminals behind the window are the preview. It opens with nothing focused, so a stray key can't change the size of every terminal.
 
 ## What this needs from Thrush
 
@@ -358,5 +406,4 @@ The app uses only Thrush's public API, so each of these is a library feature tha
 | Command marks drawn and acted on by the view: the bar in the padding, the jump between prompts and the selection of a command's output | [Commands](#commands) |
 | A command's start, and its end with its status, as each happens | The Failed and Finished marks, and a long command's notification |
 | The bell and a program's notifications, as each happens | The Bell mark and [notifications](#notifications) |
-
-The theme gallery isn't designed here yet.
+| A paste of several lines, or one that ends with a new line, held for the app's answer while the program hasn't turned bracketed paste on | [Pasting](#pasting) |
