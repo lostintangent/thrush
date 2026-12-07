@@ -29,7 +29,7 @@ Thrush is a single emulator core, written in Swift with zero dependencies, that 
 Thrush needs macOS 27 or iOS 27.2 and Swift 6.4, and a Mac app can build it with only Command Line Tools. Add the package and link the `Thrush` product to your app target.
 
 ```swift
-.package(url: "https://github.com/lostintangent/thrush", from: "0.13.1")
+.package(url: "https://github.com/lostintangent/thrush", from: "0.13.2")
 ```
 
 Create a `TerminalClient` and show it in a `TerminalView`. Keep the client in a main-actor model that outlives the view, since it owns the terminal and its history.
@@ -127,7 +127,7 @@ Return `nil` from `read()` after the last output, and make `close()` release the
 The same terminal runs in a web page, drawn with WebGL2, and needs Safari 26.2 or Chrome 143 or later. Each release attaches it as `thrush-wasm.tgz`, a package named `thrush` with types and no dependencies. Install it from a release's own URL, since your lockfile records the tarball's hash.
 
 ```sh
-bun add https://github.com/lostintangent/thrush/releases/download/v0.13.1/thrush-wasm.tgz
+bun add https://github.com/lostintangent/thrush/releases/download/v0.13.2/thrush-wasm.tgz
 ```
 
 Create a `TerminalClient` and show it in a `TerminalView`. The view fills the element you give it, padding included, and lays its grid inside the element's padding, which shows the terminal's background. An element with no padding gets the Mac's, 12 px at the sides and 10 px at the top and bottom.
