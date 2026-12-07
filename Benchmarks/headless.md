@@ -111,7 +111,7 @@ The table gives p50 and p95 over 25 passes after three warmups, and the fewest i
 | Shell output | 200 × 60 | 2,331 | 31 | 0 | 0.132 | 0.139 | 1,830,518 | 11.875 | 13.250 |
 | Linked log | 200 × 60 | 23,784 | 49 | 150 | 0.757 | 0.888 | 13,215,691 | 23.542 | 30.500 |
 
-Text on the theme's colors [keeps its contrast](../docs/design/README.md#colors-a-program-sets), so a cold frame checks every cell on one of the palette's colors. The commit that added the check measured Styled screen's cold frame at 6,665,919 instructions, 1.3% more than the 6,581,392 of its parent, 73e84822. Shell output and Linked log stayed within noise, at 1,847,214 and 13,319,543.
+Text on the theme's colors [keeps its contrast](../docs/design/README.md#colors-a-program-sets), so a cold frame checks every cell on one of the palette's colors. Measured on 73e84822, the check took Styled screen's cold frame from 6,581,392 instructions to 6,665,919, 1.3% more, and landed as 84801e01. Shell output and Linked log stayed within noise, at 1,847,214 and 13,319,543.
 
 ## Dragging a selection
 
