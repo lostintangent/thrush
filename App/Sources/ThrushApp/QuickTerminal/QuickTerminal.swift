@@ -50,7 +50,7 @@ import Thrush
                                                queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.applySettings() }
         }
-        if workspace.quickTerminal != nil { _ = makeSheet() }
+        if workspace.quick != nil { _ = makeSheet() }
     }
 
     func toggle() {
@@ -60,7 +60,7 @@ import Thrush
     /// Slides the sheet down under the menu bar of the screen you're typing on, with its terminal's text already there
     /// and the keyboard in it from the first frame. Its terminal starts in the home folder the first time.
     func summon() {
-        if workspace.quickTerminal?.hasEnded ?? true { startTerminal() }
+        if workspace.quick?.hasEnded ?? true { startTerminal() }
         let sheet = self.sheet ?? makeSheet()
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
         rest = Self.frame(on: screen.frame, visible: screen.visibleFrame, share: share(on: screen))
@@ -78,7 +78,7 @@ import Thrush
         sheet.alphaValue = opacity.value
         sheet.makeKeyAndOrderFront(nil)
         // A sheet summoned again on its way out is key already.
-        workspace.quickTerminal?.isInFront = sheet.isKeyWindow
+        workspace.quick?.isInFront = sheet.isKeyWindow
         clock.attach(to: sheet.contentView)
         clock.start()
     }
@@ -88,7 +88,7 @@ import Thrush
         guard isShown else { return }
         isShown = false
         resizing = nil
-        workspace.quickTerminal?.isInFront = false
+        workspace.quick?.isInFront = false
         let reducesMotion = Motion.reducesMotion
         // Both take 0.2 s, without a bounce.
         let spring = Motion.fade(reducesMotion ? 0.15 : 0.2)
@@ -112,7 +112,7 @@ import Thrush
                 return true
             }
             sheet.orderOut(nil)
-            if workspace.quickTerminal?.hasEnded == true { startTerminal() }
+            if workspace.quick?.hasEnded == true { startTerminal() }
         }
         return isMoving
     }
@@ -120,20 +120,20 @@ import Thrush
     /// The sheet's terminal is in front of a person while the sheet has the keyboard, so its bells ring rather than
     /// notify.
     package func windowDidBecomeKey(_ notification: Notification) {
-        workspace.quickTerminal?.isInFront = isShown
+        workspace.quick?.isInFront = isShown
     }
 
     /// A click in another window, or another app coming forward, sends the sheet away.
     package func windowDidResignKey(_ notification: Notification) {
         // The paste sheet takes the keyboard from the sheet it asks on, which stays.
         guard sheet?.attachedSheet == nil else { return }
-        workspace.quickTerminal?.isInFront = false
+        workspace.quick?.isInFront = false
         dismiss()
     }
 
     /// The sheet leaves when its terminal's program ends, and a new terminal starts once it's away.
     fileprivate func ended(_ split: Split) {
-        guard workspace.quickTerminal === split else { return }
+        guard workspace.quick === split else { return }
         if isShown {
             dismiss()
         } else if sheet?.isVisible != true {
@@ -144,8 +144,8 @@ import Thrush
     /// Starts a terminal in the home folder in place of one whose program ended. The sheet's view attaches it while
     /// the sheet is away, so the next summon finds its prompt already there.
     private func startTerminal() {
-        workspace.quickTerminal?.isClosed = true
-        workspace.quickTerminal = workspace.terminal()
+        workspace.quick?.isClosed = true
+        workspace.quick = workspace.terminal()
         workspace.save()
     }
 
@@ -221,7 +221,7 @@ import Thrush
 
     /// Steps the terminal's font size by `step` points, or back to the Settings size without one.
     private func stepFontSize(_ step: Double?) {
-        guard let split = workspace.quickTerminal else { return }
+        guard let split = workspace.quick else { return }
         let settings = TerminalSettings()
         split.zoom = step.map { settings.zoom(split.zoom, steppedBy: $0) } ?? 0
         workspace.save()
@@ -370,7 +370,7 @@ private struct SheetContent: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             WindowMaterial()
-            if let split = workspace.quickTerminal, case .terminal(let client) = split.content {
+            if let split = workspace.quick, case .terminal(let client) = split.content {
                 TerminalView(client, isActive: !QuickTerminal.shared.isAway, settings: settings, zoom: split.zoom) {
                     QuickTerminal.shared.sheet
                 }

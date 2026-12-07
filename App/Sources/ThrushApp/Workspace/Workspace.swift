@@ -325,8 +325,8 @@ import Thrush
     package var mainWindow: Window? {
         didSet { mainWindow?.selectedTab.lastShown = .now }
     }
-    /// The quick terminal's terminal, from its first summon until its program ends.
-    var quickTerminal: Split?
+    /// The quick terminal's split, from its first summon until its program ends.
+    var quick: Split?
     @ObservationIgnored private var controllers: [UUID: WindowController] = [:]
     private var closed: [Closed] = []
     /// Set as the app quits, when windows close without closing their terminals.
@@ -381,7 +381,7 @@ import Thrush
 
     /// The split with an ID, in any window.
     func split(_ id: UUID) -> Split? {
-        if quickTerminal?.id == id { return quickTerminal }
+        if quick?.id == id { return quick }
         for window in windows {
             for tab in window.tabs { if let split = tab.splits[id] { return split } }
         }
@@ -392,7 +392,7 @@ import Thrush
     /// active, its tab is selected, a zoom that covers it ends and it takes the keyboard. The quick terminal's sheet
     /// comes down instead.
     func show(_ split: Split) {
-        if split === quickTerminal { return QuickTerminal.shared.summon() }
+        if split === quick { return QuickTerminal.shared.summon() }
         for window in windows {
             guard let tab = window.tabs.first(where: { $0.splits[split.id] === split }) else { continue }
             window.selection = tab.id
@@ -873,7 +873,7 @@ import Thrush
         var front: UUID?
         var favorites: [Location]?
         var recents: [Location]?
-        var quickTerminal: Split?
+        var quick: Split?
     }
 
     /// Saves the workspace for the next launch. It's encoded here, where it can't change underneath, and written on
@@ -888,7 +888,7 @@ import Thrush
                 Saved.Tab(id: tab.id, color: tab.color, pinned: tab.isPinned ? true : nil, focus: tab.focus,
                           tree: tab.tree, splits: tab.orderedSplits.map(saved))
             }, selection: window.selection)
-        }, front: mainWindow?.id, favorites: favorites, recents: recents, quickTerminal: quickTerminal.map(saved))
+        }, front: mainWindow?.id, favorites: favorites, recents: recents, quick: quick.map(saved))
         let file = file
         // The file reads as it's laid out and in the same order every time, for a person who opens it.
         let encoder = JSONEncoder()
@@ -928,7 +928,7 @@ import Thrush
         mainWindow = windows.first { $0.id == saved.front }
         favorites = saved.favorites ?? []
         recents = saved.recents ?? []
-        quickTerminal = saved.quickTerminal.map { saved in
+        quick = saved.quick.map { saved in
             let split = terminal(id: saved.id, in: saved.location)
             split.zoom = saved.zoom ?? 0
             return split

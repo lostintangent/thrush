@@ -33,7 +33,7 @@ extension WindowController {
         let workspace = Workspace.shared
         // The quick terminal's program ends with the rest.
         var splits = workspace.windows.flatMap { $0.tabs.flatMap(\.orderedSplits) }
-        if let quick = workspace.quickTerminal { splits.append(quick) }
+        if let quick = workspace.quick { splits.append(quick) }
         let programs = splits.compactMap(\.program)
         guard !programs.isEmpty else { return close() }
         // A sheet that's up already answers for the window, this one included when ⌥⌘Q is pressed again.

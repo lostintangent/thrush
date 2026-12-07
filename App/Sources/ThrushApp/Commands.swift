@@ -186,7 +186,7 @@ struct WorkspaceCommands: Commands {
     /// The terminal the keyboard is in: the quick terminal's while its sheet shows, or the focused split when it's a
     /// terminal.
     private var terminal: Split? {
-        if quickTerminal.isShown { return workspace.quickTerminal }
+        if quickTerminal.isShown { return workspace.quick }
         guard let split = window?.selectedTab.focused, case .terminal = split.content else { return nil }
         return split
     }
