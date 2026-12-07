@@ -1,7 +1,9 @@
 import Foundation
 import XCTest
 
-/// Dogfoods ⌘↑ and ⌘↓ from a hardware keyboard on the iPhone over a real zsh with marks, upright and turned.
+/// Dogfoods ⌘↑ and ⌘↓ from a hardware keyboard on the iPhone over a real zsh with marks, upright and turned. Every key
+/// is a hardware key, since the terminal's input view is hidden from accessibility, so XCUITest's typeText finds
+/// nothing focused to type into.
 @MainActor final class PhoneBarTests: XCTestCase {
     private let app = XCUIApplication(bundleIdentifier: "app.thrush.e2e")
 
@@ -14,9 +16,9 @@ import XCTest
         defer { app.terminate() }
         Thread.sleep(forTimeInterval: 4)
         save("launched")
-        for command in ["clear", "seq -f 'line %g' 1 6", "ls /nonexistent", "seq -f 'a %g' 1 40",
-                        "seq -f 'b %g' 1 40", "seq -f 'c %g' 1 40"] {
-            app.typeText(command + "\n")
+        // Commands that need no Shift, since each character is one key.
+        for command in ["clear", "seq 1 6", "ls /nonexistent", "seq 101 140", "seq 201 240", "seq 301 340"] {
+            type(command)
             Thread.sleep(forTimeInterval: 0.8)
         }
         Thread.sleep(forTimeInterval: 1)
@@ -40,6 +42,14 @@ import XCTest
             Thread.sleep(forTimeInterval: 1.4)
             if index == 0 { save("\(orientation)-\(index)-\(key.0)-faded") }
         }
+    }
+
+    /// Types a command and Return on the hardware keyboard, one key at a time.
+    private func type(_ command: String) {
+        for character in command {
+            app.typeKey(character == " " ? XCUIKeyboardKey.space.rawValue : String(character), modifierFlags: [])
+        }
+        app.typeKey(XCUIKeyboardKey.return.rawValue, modifierFlags: [])
     }
 
     private func save(_ name: String) {
