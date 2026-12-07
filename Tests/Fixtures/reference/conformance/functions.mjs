@@ -714,6 +714,15 @@ for (const [variant, [setup, steps]] of Object.entries(resizes)) {
 }
 // Narrowing with the cursor above rows that make room for the added ones.
 addSized([5, 3], 'resize', 'narrower above text', `\r\nabc\r\n12345${CSI}H`, { resize: [2, 3] }, { checkpoint: 'resize 1' }, '*');
+// Narrowing keeps the cursor on its line when a line below it wraps, with no history, and with history and a
+// wrapped line above it too. At the history limit, the saved cursor stays on its line.
+addSized([10, 5], 'resize', 'narrower above a wrapped line', `x\r\nabcdefghijklmnopqrst${CSI}1;2H`,
+  { resize: [5, 5] }, { checkpoint: 'resize 1' }, '*');
+addSized([10, 5], 'resize', 'narrower between wrapped lines, with history',
+  `1\r\n2\r\nabcdefghijklmnopqrst\r\nx\r\nabcdefghijklmnopqrst${CSI}3;2H`, { resize: [5, 5] }, { checkpoint: 'resize 1' }, '*');
+addSized([10, 4], 'resize', 'narrower at the history limit, then DECRC',
+  `${'h\r\n'.repeat(1000)}abcdefghijklmnopqrst\r\nsaved\r\nlast${CSI}3;1H${ESC}7${CSI}4;5H`,
+  { resize: [5, 4] }, { checkpoint: 'resize 1' }, `${ESC}8*`);
 addSized([1, 2], 'resize', 'from one column', 'ABC', { checkpoint: 'subject' }, { resize: [6, 3] }, { checkpoint: 'resize 1' }, '*');
 // Narrowing that leaves the cursor on a wide character's right half, before a combining mark for it.
 // Without the canvas no line below the cursor reflows, so the cursor stays on its own line.

@@ -887,11 +887,46 @@
       }
     ]
   },
-  "resize · narrower above text": {
-    "reason": "Narrowing makes room for added rows by removing rows from the bottom while the cursor is above it. The reference's bottom-up pass keeps its starting index and goes on to reflow rows it has already removed, so the c of abc returns without the row that held ab. Thrush reflows only the rows that remain.",
+  "resize · narrower above a wrapped line": {
+    "reason": "Narrowing wraps the line below the cursor into the blank rows under it. The reference moves the cursor down by those rows as if they were above it, so the cursor leaves x for the middle of the line below, and the next character overwrites its g. Thrush keeps the cursor on x, where the program left it.",
     "differences": [
       {
         "checkpoint": "resize 1",
+        "path": "cursor.row",
+        "reference": "2",
+        "thrush": "0"
+      },
+      {
+        "checkpoint": "end",
+        "path": "cursor.row",
+        "reference": "2",
+        "thrush": "0"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[0][1]",
+        "reference": "blank",
+        "thrush": "\"*\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][1]",
+        "reference": "\"*\"",
+        "thrush": "\"g\""
+      }
+    ]
+  },
+  "resize · narrower above text": {
+    "reason": "Narrowing wraps both lines below the cursor into more rows. The reference moves the cursor down by those rows as if they were above it, which scrolls its empty line into history. Its bottom-up pass makes room by removing rows from the bottom and then goes on to reflow rows it has already removed, so the c of abc returns without the row that held ab, and the next character overwrites the 5. Thrush keeps the cursor on its line and pushes the rows the lines below it add off the bottom, as a shorter screen discards rows below the cursor.",
+    "differences": [
+      {
+        "checkpoint": "resize 1",
+        "path": "cursor.row",
+        "reference": "2",
+        "thrush": "0"
+      },
+      {
+        "checkpoint": "resize 1",
         "path": "active.history.count",
         "reference": "1",
         "thrush": "0"
@@ -909,6 +944,30 @@
         "thrush": "blank"
       },
       {
+        "checkpoint": "resize 1",
+        "path": "active.visible[1].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[1][0]",
+        "reference": "\"3\"",
+        "thrush": "\"a\""
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[2][0]",
+        "reference": "\"5\"",
+        "thrush": "\"c\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "cursor.row",
+        "reference": "2",
+        "thrush": "0"
+      },
+      {
         "checkpoint": "end",
         "path": "active.history.count",
         "reference": "1",
@@ -924,7 +983,25 @@
         "checkpoint": "end",
         "path": "active.visible[0][0]",
         "reference": "\"c\"",
-        "thrush": "blank"
+        "thrush": "\"*\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][0]",
+        "reference": "\"3\"",
+        "thrush": "\"a\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][0]",
+        "reference": "\"*\"",
+        "thrush": "\"c\""
       }
     ]
   },
@@ -1068,6 +1145,154 @@
       }
     ]
   },
+  "resize · narrower at the history limit, then DECRC": {
+    "reason": "With history full, narrowing wraps a line above the saved cursor into more rows, and as many rows fall off the top of history. The reference moves the saved cursor down by the added rows, past its line to the bottom row, so DECRC returns to last. Thrush moves the saved cursor with its line, so DECRC returns to saved.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "cursor.row",
+        "reference": "3",
+        "thrush": "2"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][0]",
+        "reference": "\"s\"",
+        "thrush": "\"*\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3][0]",
+        "reference": "\"*\"",
+        "thrush": "\"l\""
+      }
+    ]
+  },
+  "resize · narrower between wrapped lines, with history": {
+    "reason": "Narrowing wraps a line above the cursor and one below it into more rows. The reference scrolls every added row into history and leaves the cursor's row alone, so the cursor ends two rows under x, in the middle of the line below, and the next character overwrites its g. Thrush scrolls only the rows the line above adds into history and pushes the rows the line below adds off the bottom, as a shorter screen discards rows below the cursor, so the cursor stays on x.",
+    "differences": [
+      {
+        "checkpoint": "resize 1",
+        "path": "active.history.count",
+        "reference": "6",
+        "thrush": "4"
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[0].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[0][0]",
+        "reference": "\"x\"",
+        "thrush": "\"k\""
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[1][0]",
+        "reference": "\"a\"",
+        "thrush": "\"p\""
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[2].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[2][0]",
+        "reference": "\"f\"",
+        "thrush": "\"x\""
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[3].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[3][0]",
+        "reference": "\"k\"",
+        "thrush": "\"a\""
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[4][0]",
+        "reference": "\"p\"",
+        "thrush": "\"f\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.history.count",
+        "reference": "6",
+        "thrush": "4"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[0].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[0][0]",
+        "reference": "\"x\"",
+        "thrush": "\"k\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][0]",
+        "reference": "\"a\"",
+        "thrush": "\"p\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][0]",
+        "reference": "\"f\"",
+        "thrush": "\"x\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3][0]",
+        "reference": "\"k\"",
+        "thrush": "\"a\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[4][0]",
+        "reference": "\"p\"",
+        "thrush": "\"f\""
+      }
+    ]
+  },
   "resize · narrower onto a wide right half, then a combining mark": {
     "reason": "Narrowing moves the cursor from past the new margin onto the second half of the 界 printed just before. Printing couldn't leave the cursor there, so Thrush ends the run of text at the resize, as docs/protocol.md describes, and the mark erases the 界 and stands alone, as both do when a function comes between. The reference keeps the run, so it erases the 界 and joins the mark to the blank cell left behind, two columns wide, which is beyond a replay.",
     "differences": [
@@ -1115,6 +1340,245 @@
       }
     ]
   },
+  "resize · narrower with a soft wrap": {
+    "reason": "Narrowing wraps the line above the cursor and two lines below it into more rows. The reference moves the cursor down by every added row as if all were above it, so the cursor leaves its line for bold red plain blue, and its rewrap of the lines below loses in blue and klmnopqrstuv. Thrush keeps the cursor on its line, which it cuts at the new width rather than rewrapping, for the program to redraw. The rows lines above the cursor add move it down, and the rows lines below it add push rows off the bottom, as a shorter screen discards rows below the cursor. Widening keeps it there too. The rows lines below the cursor give up become blank rows at the bottom rather than pulling the cursor up.",
+    "differences": [
+      {
+        "checkpoint": "resize 1",
+        "path": "cursor.row",
+        "reference": "6",
+        "thrush": "3"
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[3][10]",
+        "reference": "\"x\"",
+        "thrush": "\"c\""
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[4].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[4][0]",
+        "reference": "\"x\"",
+        "thrush": "\"b\" {fg=1 bold}"
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[5][0]",
+        "reference": "\"f\"",
+        "thrush": "\"i\""
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[6][0]",
+        "reference": "\"b\" {fg=1 bold}",
+        "thrush": "\"k\""
+      },
+      {
+        "checkpoint": "resize 2",
+        "path": "cursor.row",
+        "reference": "3",
+        "thrush": "2"
+      },
+      {
+        "checkpoint": "resize 2",
+        "path": "active.visible[1][12]",
+        "reference": "\"x\"",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "resize 2",
+        "path": "active.visible[2][12]",
+        "reference": "\" \"",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "resize 2",
+        "path": "active.visible[3][12]",
+        "reference": "blank",
+        "thrush": "\"i\""
+      },
+      {
+        "checkpoint": "resize 2",
+        "path": "active.visible[4].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "resize 2",
+        "path": "active.visible[4][0]",
+        "reference": "\"w\"",
+        "thrush": "\"k\""
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "cursor.row",
+        "reference": "7",
+        "thrush": "4"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.history.count",
+        "reference": "2",
+        "thrush": "0"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[0].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[0][0]",
+        "reference": "\"O\"",
+        "thrush": "\"A\""
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[1][0]",
+        "reference": "\"x\"",
+        "thrush": "\"H\""
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[2][0]",
+        "reference": "\"x\"",
+        "thrush": "\"O\""
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[3].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[5].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[5][0]",
+        "reference": "\"x\"",
+        "thrush": "\"b\" {fg=1 bold}"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[6][0]",
+        "reference": "\"e\"",
+        "thrush": "\"d\" {fg=1 bold}"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[7].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[7][0]",
+        "reference": "\"b\" {fg=1 bold}",
+        "thrush": "\" \""
+      },
+      {
+        "checkpoint": "end",
+        "path": "cursor.row",
+        "reference": "7",
+        "thrush": "4"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.history.count",
+        "reference": "2",
+        "thrush": "0"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[0].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[0][0]",
+        "reference": "\"O\"",
+        "thrush": "\"A\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][0]",
+        "reference": "\"x\"",
+        "thrush": "\"H\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][0]",
+        "reference": "\"x\"",
+        "thrush": "\"O\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[4][6]",
+        "reference": "\"x\"",
+        "thrush": "\"*\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[5].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[5][0]",
+        "reference": "\"x\"",
+        "thrush": "\"b\" {fg=1 bold}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[6][0]",
+        "reference": "\"e\"",
+        "thrush": "\"d\" {fg=1 bold}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7][0]",
+        "reference": "\"b\" {fg=1 bold}",
+        "thrush": "\" \""
+      }
+    ]
+  },
   "resize · narrower with combining marks": {
     "reason": "Narrowing shifts the cells of a continued row right within that row. The reference moves combining marks in column order, so a mark that lands on a later mark's column overwrites it before that mark moves, and the é becomes a second ñ. Thrush keeps each mark on its own character.",
     "differences": [
@@ -1129,6 +1593,239 @@
         "path": "active.visible[6][6]",
         "reference": "\"ñ\"",
         "thrush": "\"é\""
+      }
+    ]
+  },
+  "resize · narrower with wide text": {
+    "reason": "Narrowing wraps the line above the cursor and the lines below it into more rows. The reference moves the cursor down by every added row as if all were above it, so the cursor leaves its line for bold red plain blue, and its rewrap of the lines below loses ain blue and the line after it. Thrush keeps the cursor on its line, which it cuts at the new width rather than rewrapping, for the program to redraw. The rows lines above the cursor add move it down, and the rows lines below it add push rows off the bottom, as a shorter screen discards rows below the cursor. Widening keeps it there too. The rows lines below the cursor give up become blank rows at the bottom rather than pulling the cursor up.",
+    "differences": [
+      {
+        "checkpoint": "resize 1",
+        "path": "cursor.row",
+        "reference": "6",
+        "thrush": "3"
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[3][8]",
+        "reference": "\"界\" width 2",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[4].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[4][0]",
+        "reference": "\"界\" width 2",
+        "thrush": "\"b\" {fg=1 bold}"
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[5][0]",
+        "reference": "\"d\"",
+        "thrush": "\"a\""
+      },
+      {
+        "checkpoint": "resize 1",
+        "path": "active.visible[6][0]",
+        "reference": "\"b\" {fg=1 bold}",
+        "thrush": "\"k\""
+      },
+      {
+        "checkpoint": "resize 2",
+        "path": "cursor.row",
+        "reference": "3",
+        "thrush": "2"
+      },
+      {
+        "checkpoint": "resize 2",
+        "path": "active.visible[1][10]",
+        "reference": "\"界\" width 2",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "resize 2",
+        "path": "active.visible[2][11]",
+        "reference": "\"d\"",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "resize 2",
+        "path": "active.visible[3][11]",
+        "reference": "blank",
+        "thrush": "\"a\""
+      },
+      {
+        "checkpoint": "resize 2",
+        "path": "active.visible[4].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "resize 2",
+        "path": "active.visible[4][0]",
+        "reference": "\"v\"",
+        "thrush": "\"k\""
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "cursor.row",
+        "reference": "7",
+        "thrush": "5"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.history.count",
+        "reference": "6",
+        "thrush": "0"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[0].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[0][0]",
+        "reference": "\"界\" width 2",
+        "thrush": "\"A\""
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[1][0]",
+        "reference": "\"界\" width 2",
+        "thrush": "\"F\""
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[2][0]",
+        "reference": "\"界\" width 2",
+        "thrush": "\"K\""
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[3][0]",
+        "reference": "\"界\" width 2",
+        "thrush": "\"P\""
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[4].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[5][0]",
+        "reference": "\" \"",
+        "thrush": "\"界\" width 2"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[6].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[6][0]",
+        "reference": "\"翼\" width 2",
+        "thrush": "\"b\" {fg=1 bold}"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[7].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[7][0]",
+        "reference": "\"b\" {fg=1 bold}",
+        "thrush": "\"r\" {fg=1 bold}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "cursor.row",
+        "reference": "7",
+        "thrush": "5"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.history.count",
+        "reference": "6",
+        "thrush": "0"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[0].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[0][0]",
+        "reference": "\"界\" width 2",
+        "thrush": "\"A\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][0]",
+        "reference": "\"界\" width 2",
+        "thrush": "\"F\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][0]",
+        "reference": "\"界\" width 2",
+        "thrush": "\"K\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3][0]",
+        "reference": "\"界\" width 2",
+        "thrush": "\"P\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[4].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[5][0]",
+        "reference": "\" \"",
+        "thrush": "\"界\" width 2"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[6].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[6][0]",
+        "reference": "\"翼\" width 2",
+        "thrush": "\"b\" {fg=1 bold}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7][0]",
+        "reference": "\"b\" {fg=1 bold}",
+        "thrush": "\"r\" {fg=1 bold}"
       }
     ]
   },
@@ -1181,6 +1878,131 @@
         "path": "active.visible[1][6]",
         "reference": "\"a\"",
         "thrush": "blank"
+      }
+    ]
+  },
+  "resize · wider and narrower at a pending wrap": {
+    "reason": "Narrowing wraps the line above the cursor and the lines below it into more rows. The reference moves the cursor down by every added row as if all were above it, so from the pending wrap after t the cursor leaves its line for the end of lain blue, and the next character lands there. Thrush keeps the cursor on its line, which it cuts at the new width rather than rewrapping, for the program to redraw. The rows lines above the cursor add move it down, and the rows lines below it add push rows off the bottom, as a shorter screen discards rows below the cursor. The cursor goes to the last column, so the next character replaces the j.",
+    "differences": [
+      {
+        "checkpoint": "resize 3",
+        "path": "cursor.row",
+        "reference": "6",
+        "thrush": "2"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[3].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[3][0]",
+        "reference": "\"k\"",
+        "thrush": "\"w\""
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[4].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[4][0]",
+        "reference": "\"w\"",
+        "thrush": "\"c\""
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[5].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[5][0]",
+        "reference": "\"c\"",
+        "thrush": "\"b\" {fg=1 bold}"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[7].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "resize 3",
+        "path": "active.visible[7][0]",
+        "reference": "\"u\"",
+        "thrush": "\"k\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "cursor.row",
+        "reference": "6",
+        "thrush": "2"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][9]",
+        "reference": "\"j\"",
+        "thrush": "\"*\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3][0]",
+        "reference": "\"k\"",
+        "thrush": "\"w\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[4].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[4][0]",
+        "reference": "\"w\"",
+        "thrush": "\"c\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[5].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[5][0]",
+        "reference": "\"c\"",
+        "thrush": "\"b\" {fg=1 bold}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[6][9]",
+        "reference": "\"*\"",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7][0]",
+        "reference": "\"u\"",
+        "thrush": "\"k\""
       }
     ]
   },
@@ -1253,6 +2075,41 @@
       }
     ]
   },
+  "stream 1": {
+    "reason": "Widening joins a line below the cursor into fewer rows on the normal screen, behind the alternate one. The reference pulls history down by the row the line gives up and leaves the cursor's row alone, so the cursor slips off warning onto the blank row that came down. Thrush keeps the cursor on warning and adds a blank row at the bottom.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "normal.history.count",
+        "reference": "0",
+        "thrush": "1"
+      },
+      {
+        "checkpoint": "end",
+        "path": "normal.visible[0][5]",
+        "reference": "blank",
+        "thrush": "\"w\" {inverse}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "normal.visible[1][5]",
+        "reference": "\"w\" {inverse}",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "normal.visible[3][12]",
+        "reference": "blank",
+        "thrush": "\"𝐉\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "normal.visible[4][12]",
+        "reference": "\"𝐉\"",
+        "thrush": "blank"
+      }
+    ]
+  },
   "stream 10": {
     "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
     "differences": [
@@ -1269,9 +2126,111 @@
     "differences": [
       {
         "checkpoint": "end",
+        "path": "active.history.count",
+        "reference": "1",
+        "thrush": "0"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[0].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][5]",
+        "reference": "\"4\" {fg=11}",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][0]",
+        "reference": "\"x\" {fg=11 bg=12 inverse}",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[4][16]",
+        "reference": "\"x\" {fg=11 bg=12 inverse}",
+        "thrush": "\"…\" {fg=11 bg=12 inverse}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[5][0]",
+        "reference": "\"x\" {fg=11 bg=12 inverse}",
+        "thrush": "\"𝐉\" {fg=11 bg=12 inverse}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[6][0]",
+        "reference": "\"👩‌\" width 2 {fg=11 bg=12 inverse}",
+        "thrush": "\"A\" {bg=12 inverse}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7][0]",
+        "reference": "blank",
+        "thrush": "\"r\" {bg=12 inverse}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[8][16]",
+        "reference": "\"…\" {fg=11 bg=12 inverse}",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[9].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[9][0]",
+        "reference": "\"𝐉\" {fg=11 bg=12 inverse}",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[10].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[10][0]",
+        "reference": "\"A\" {bg=12 inverse}",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
         "path": "active.visible[11].wrapped",
         "reference": "true",
         "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[11][0]",
+        "reference": "\"r\" {bg=12 inverse}",
+        "thrush": "blank"
       }
     ]
   },
@@ -1405,6 +2364,12 @@
         "path": "active.visible[6][12]",
         "reference": "empty {fg=11}",
         "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.history.count",
+        "reference": "0",
+        "thrush": "1"
       }
     ]
   },
@@ -1964,6 +2929,29 @@
       }
     ]
   },
+  "stream 217": {
+    "reason": "Widening joins a line below the cursor into fewer rows. The reference pulls history down by the row the line gives up and leaves the cursor's row alone, so the cursor moves from the second row of its line to the first, and the stream's next output overwrites the line. Thrush keeps the cursor where the program left it and adds a blank row at the bottom.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.history.count",
+        "reference": "0",
+        "thrush": "1"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][11]",
+        "reference": "blank",
+        "thrush": "\"x\" {bg=#c86400 blink invisible strikethrough overline}"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      }
+    ]
+  },
   "stream 22": {
     "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
     "differences": [
@@ -2132,6 +3120,66 @@
         "path": "active.visible[6].wrapped",
         "reference": "true",
         "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "normal.history.count",
+        "reference": "4",
+        "thrush": "1"
+      },
+      {
+        "checkpoint": "end",
+        "path": "normal.visible[0][0]",
+        "reference": "blank",
+        "thrush": "\"c\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "normal.visible[4].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "normal.visible[5].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "normal.visible[5][0]",
+        "reference": "\"👩‌\" width 2",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "normal.visible[6][0]",
+        "reference": "\"ï\" {dim}",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "normal.visible[7].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "normal.visible[7][0]",
+        "reference": "blank",
+        "thrush": "\"👩‌\" width 2"
+      },
+      {
+        "checkpoint": "end",
+        "path": "normal.visible[8].wrapped",
+        "reference": "false",
+        "thrush": "true"
+      },
+      {
+        "checkpoint": "end",
+        "path": "normal.visible[8][0]",
+        "reference": "blank",
+        "thrush": "\"ï\" {dim}"
       }
     ]
   },
@@ -2449,6 +3497,12 @@
         "path": "replies",
         "reference": "ESCP1$r0m ESC\\",
         "thrush": "ESCP1$r0;2;104m ESC\\"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][28]",
+        "reference": "blank",
+        "thrush": "\"└\""
       }
     ]
   },
@@ -2732,6 +3786,65 @@
         "path": "active.visible[4][12]",
         "reference": "empty {bg=2 underline=2 underlineColor=9}",
         "thrush": "empty {bg=2}"
+      }
+    ]
+  },
+  "stream 344": {
+    "reason": "Narrowing wraps a line below the cursor into more rows. The reference moves the cursor down by those rows as if they were above it, so the cursor leaves its line for the one below, where the stream's next output lands. Thrush keeps the cursor on its line and pushes the added rows off the bottom, as a shorter screen discards rows below the cursor.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.history.count",
+        "reference": "2",
+        "thrush": "0"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][0]",
+        "reference": "\"x\"",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[2][12]",
+        "reference": "\"x\" {fg=196}",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[3][0]",
+        "reference": "\"x\" {fg=196}",
+        "thrush": "\"x\""
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[6][5]",
+        "reference": "\"x\" {fg=196}",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7].wrapped",
+        "reference": "true",
+        "thrush": "false"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[7][0]",
+        "reference": "\"a\" {fg=196}",
+        "thrush": "blank"
+      },
+      {
+        "checkpoint": "end",
+        "path": "active.visible[8].wrapped",
+        "reference": "true",
+        "thrush": "false"
       }
     ]
   },
@@ -3481,6 +4594,17 @@
         "path": "active.visible[8][39]",
         "reference": "empty {inverse}",
         "thrush": "blank"
+      }
+    ]
+  },
+  "stream 51": {
+    "reason": "Widening joins a line below the cursor into one row. The reference pulls the cursor up by the row the line gives up, off its line onto the blank row above, where the stream's next output lands. Thrush keeps the cursor on its line and adds a blank row at the bottom.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "active.visible[1][0]",
+        "reference": "\"x\"",
+        "thrush": "\"→\""
       }
     ]
   },

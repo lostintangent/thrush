@@ -8,7 +8,8 @@
 // - A terminal resumed in the reference is held to the live ThrushCore terminal too, since that's the screen
 //   the replay carries, place by place. It can differ only where the live reference already differs from
 //   ThrushCore, where it still shows what the replay carried from ThrushCore in place of the live reference's,
-//   in a known gap's case, in a case where it gives a character another width, or by a link on an empty cell.
+//   in a known gap's case, in a case where it gives a character another width or rewraps around another cursor,
+//   or by a link on an empty cell.
 //   The README gives each rule's reason.
 //
 //   bun Tests/Fixtures/reference/conformance/replays.mjs --thrush .build/release/ConformanceRunner
@@ -67,6 +68,11 @@ const knownGaps = new Set(Object.values(JSON.parse(readFileSync(
 // that gives a character another width lays out the rest of the row elsewhere. The ThrushCore side still
 // resumes these cases exactly.
 const otherWidths = new Set(['print · emoji newer than Unicode 11']);
+// The reference moves the cursor off its line when lines below it rewrap, and rewraps the cursor's line, which
+// Thrush cuts at the new width for the program to redraw. So a reference resumed with ThrushCore's screen rewraps
+// a later resize around another cursor than the live one, and corrupts other rows. The ThrushCore side still
+// resumes these cases exactly.
+const otherCursors = new Set(['resize · narrower with a soft wrap', 'resize · narrower with wide text']);
 
 if (isMainThread) await check(); else work(workerData.thrush);
 
@@ -144,7 +150,7 @@ async function resumeCase(thrush, testCase) {
   const sides = {
     thrush: grouped(Object.fromEntries(result.replays.filter(replay => replay.divergence)
       .map(replay => [replay.step, replay.divergence]))),
-    reference: knownGaps.has(testCase.name) || otherWidths.has(testCase.name) ? [] : grouped(referenceDivergences(testCase, result)),
+    reference: [knownGaps, otherWidths, otherCursors].some(cases => cases.has(testCase.name)) ? [] : grouped(referenceDivergences(testCase, result)),
   };
   const divergent = Object.fromEntries(Object.entries(sides).filter(([, groups]) => groups.length));
   return { points: result.replays.length, ...(Object.keys(divergent).length && { divergent }) };

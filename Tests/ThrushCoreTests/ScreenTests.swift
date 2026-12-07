@@ -313,6 +313,44 @@ func historyKeepsItsTerminalsLimit(limit: Int) {
     #expect(snapshot.history.allSatisfy { $0.isWrapped && $0[0].width == 2 && $0[1].width == 0 })
 }
 
+@Test func aResizeKeepsTheCursorOnItsLineWhenALineBelowItRewraps() {
+    // The line below takes the blank rows under it, and the cursor and the one it saved stay on x.
+    var fresh = Terminal(size: .init(columns: 10, rows: 5))
+    _ = fresh.write("x\r\nabcdefghijklmnopqrst\u{1b}[1;2H\u{1b}7".utf8)
+    fresh.resize(to: .init(columns: 5, rows: 5))
+    _ = fresh.write("Y".utf8)
+    #expect(fresh.snapshot().rows.map(\.text) == ["xY", "abcde", "fghij", "klmno", "pqrst"])
+    _ = fresh.write("\u{1b}[5;1H\u{1b}8Z".utf8)
+    #expect(fresh.snapshot().rows[0].text == "xZ")
+
+    // With history, the line above grows into it and the line below pushes rows off the bottom, so the cursor
+    // keeps its row. Widening pulls history back down for the line above, and leaves a blank row at the bottom
+    // for the line below.
+    var scrolled = Terminal(size: .init(columns: 10, rows: 5))
+    _ = scrolled.write("1\r\n2\r\nabcdefghijklmnopqrst\r\nx\r\nabcdefghijklmnopqrst\u{1b}[3;2H".utf8)
+    scrolled.resize(to: .init(columns: 5, rows: 5))
+    _ = scrolled.write("Y".utf8)
+    var snapshot = scrolled.snapshot()
+    #expect(snapshot.history.map(\.text) == ["1", "2", "abcde", "fghij"])
+    #expect(snapshot.rows.map(\.text) == ["klmno", "pqrst", "xY", "abcde", "fghij"])
+    scrolled.resize(to: .init(columns: 10, rows: 5))
+    _ = scrolled.write("Z".utf8)
+    snapshot = scrolled.snapshot()
+    #expect(snapshot.history.map(\.text) == ["1", "2"])
+    #expect(snapshot.rows.map(\.text) == ["abcdefghij", "klmnopqrst", "xYZ", "abcdefghij", ""])
+}
+
+@Test func narrowingAtTheHistoryLimitKeepsTheSavedCursorOnItsLine() {
+    // The wrapped line's new rows push as many off the top of a full history, so the saved line stays put.
+    var terminal = Terminal(size: .init(columns: 10, rows: 4), historyLimit: 2)
+    _ = terminal.write("1\r\n2\r\nabcdefghijklmnopqrst\r\nsaved\r\nlast\u{1b}[3;1H\u{1b}7\u{1b}[4;5H".utf8)
+    terminal.resize(to: .init(columns: 5, rows: 4))
+    _ = terminal.write("\u{1b}8Z".utf8)
+    let snapshot = terminal.snapshot()
+    #expect(snapshot.history.map(\.text) == ["abcde", "fghij"])
+    #expect(snapshot.rows.map(\.text) == ["klmno", "pqrst", "Zaved", "last"])
+}
+
 @Test(arguments: ["", "\u{1b}[?1049h"])
 func narrowingThroughAWideGlyphBlanksIt(screen: String) {
     var terminal = Terminal(size: .init(columns: 4, rows: 2))

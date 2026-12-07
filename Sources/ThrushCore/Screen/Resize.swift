@@ -99,16 +99,11 @@ extension Terminal.Buffer {
                 // and a wider one shows blanks there until the program redraws.
                 for index in lines.indices { lines[index].truncate(to: newSize.columns) }
             } else if newSize.columns < oldSize.columns {
-                reflowNarrower(&lines, base: &base, oldWidth: oldSize.columns, newSize: newSize,
+                reflowNarrower(&lines, base: base, oldWidth: oldSize.columns, newSize: newSize,
                                maxCount: maxCount, generation: generation)
             } else {
-                let oldCount = lines.count
-                lines = reflowWider(lines, oldWidth: oldSize.columns, newWidth: newSize.columns,
-                                    cursor: base + row, generation: generation)
-                // Joined rows leave history first, and then pull the cursor up.
-                let removed = oldCount - lines.count
-                row = max(0, row - max(0, removed - base))
-                saved.row = max(0, saved.row - removed)
+                reflowWider(&lines, base: base, oldWidth: oldSize.columns, newWidth: newSize.columns,
+                            generation: generation)
             }
         }
 
@@ -135,88 +130,103 @@ extension Terminal.Buffer {
     /// A logical line comprises its first physical row and all immediately following soft wraps.
     /// Widening joins each logical line's rows and drops the rows it empties. Neither widening nor
     /// narrowing rewraps the cursor's line, which the program writing it redraws at the new width.
-    private func reflowWider(
-        _ lines: [Terminal.Row], oldWidth: Int, newWidth: Int, cursor: Int, generation: UInt64
-    ) -> [Terminal.Row] {
+    /// The cursor stays on its line. The rows lines above it give up pull history down, and then the cursor
+    /// up, and blank rows at the bottom take the place of the ones lines below it give up.
+    private mutating func reflowWider(
+        _ lines: inout [Terminal.Row], base: Int, oldWidth: Int, newWidth: Int, generation: UInt64
+    ) {
+        let cursor = base + row
         var result: [Terminal.Row] = []
         result.reserveCapacity(lines.count)
+        var removedAbove = 0
+        var removedBelow = 0
+        var removedAboveSaved = 0
         var start = 0
         while start < lines.count {
             var end = start + 1
             while end < lines.count, lines[end].isWrapped { end += 1 }
             let group = start..<end
+            start = end
             if group.count == 1 || group.contains(cursor) {
                 for var line in lines[group] {
                     line.truncate(to: newWidth)
                     result.append(line)
                 }
-            } else {
-                let first = result.count
-                appendReflowed(lines[group], oldWidth: oldWidth, newWidth: newWidth, generation: generation, to: &result)
-                while result.count > first + 1, result.last!.trimmedLength == 0 { result.removeLast() }
+                continue
             }
-            start = end
+            let first = result.count
+            appendReflowed(lines[group], oldWidth: oldWidth, newWidth: newWidth, generation: generation, to: &result)
+            while result.count > first + 1, result.last!.trimmedLength == 0 { result.removeLast() }
+            let removed = group.count - (result.count - first)
+            if group.lowerBound > cursor { removedBelow += removed } else { removedAbove += removed }
+            // A saved cursor in a joined line moves up at most to the line's last row.
+            if group.upperBound <= saved.row { removedAboveSaved += removed }
+            else if group.contains(saved.row) { removedAboveSaved += max(0, saved.row - (group.lowerBound + result.count - first - 1)) }
         }
-        return result
+        if removedBelow > 0 {
+            result.append(contentsOf: repeatElement(Terminal.Row(columns: newWidth, generation: generation), count: removedBelow))
+        }
+        row = max(0, row - max(0, removedAbove - base))
+        saved.row = max(0, saved.row - removedAboveSaved)
+        lines = result
     }
 
-    /// Work up from the bottom so each expansion can move the cursor before we visit the
-    /// next line. Keep new rows at their original insertion points until the viewport settles.
+    /// Rewraps each line but the cursor's, working up from the bottom, and sets the rows a line adds aside until
+    /// every line is done. The cursor stays on its line. The rows lines above it add go into history, so the cursor
+    /// keeps its row, except on a screen that hasn't scrolled, where the cursor first moves down with its line as
+    /// far as the bottom row. The rows lines below it add push rows off the bottom, as a shorter screen discards
+    /// rows below the cursor, and the program redraws them.
     private mutating func reflowNarrower(
-        _ lines: inout [Terminal.Row], base: inout Int, oldWidth: Int, newSize: Terminal.Size,
+        _ lines: inout [Terminal.Row], base: Int, oldWidth: Int, newSize: Terminal.Size,
         maxCount: Int, generation: UInt64
     ) {
-        // A line's rows past its old ones wait in `added` until the viewport settles.
+        let cursor = base + row
+        // A line's rows past its old ones wait in `added` until every line is done.
         var insertions: [(boundary: Int, rows: Range<Int>)] = []
         var added: [Terminal.Row] = []
         var wrapped: [Terminal.Row] = []
-        var inserted = 0
+        var addedAbove = 0
+        var addedBelow = 0
+        var addedAboveSaved = 0
         var end = lines.count
-        // Lines above the last `maxCount` rows fall out of history, so they aren't rewrapped.
-        while end > 0, lines.count - end + inserted < maxCount {
+        // Lines above the last `maxCount` rows that stay fall out of history, so they aren't rewrapped.
+        while end > 0, lines.count - end + addedAbove < maxCount {
             let last = end - 1
             var start = last
             while start > 0, lines[start].isWrapped { start -= 1 }
             let group = start..<end
             end = start
             guard lines[last].isWrapped || lines[last].trimmedLength > newSize.columns,
-                  !group.contains(base + row) else { continue }
+                  !group.contains(cursor) else { continue }
 
             // A narrower line never needs fewer rows, so its first rows take the place of the old ones.
             wrapped.removeAll(keepingCapacity: true)
             appendReflowed(lines[group], oldWidth: oldWidth, newWidth: newSize.columns, generation: generation, to: &wrapped)
             lines.replaceSubrange(group, with: wrapped[..<group.count])
             let growth = wrapped.count - group.count
-            if growth > 0 {
-                insertions.append((group.upperBound, added.count..<(added.count + growth)))
-                added.append(contentsOf: wrapped[group.count...])
-                inserted += growth
-            }
-
-            // With no scrollback, move the cursor down and discard that many original
-            // viewport rows from the bottom. Any remaining expansion enters scrollback.
-            let cursorShift = base == 0 ? min(growth, newSize.rows - 1 - row) : 0
-            row += cursorShift
-            lines.removeLast(cursorShift)
-            let historyRoom = history.limit - base
-            base += min(growth - cursorShift, historyRoom)
-            saved.row = min(saved.row + growth, base + newSize.rows - 1)
-            end = min(end, lines.count)
+            guard growth > 0 else { continue }
+            insertions.append((group.upperBound, added.count..<(added.count + growth)))
+            added.append(contentsOf: wrapped[group.count...])
+            if group.lowerBound > cursor { addedBelow += growth } else { addedAbove += growth }
+            if group.upperBound <= saved.row { addedAboveSaved += growth }
         }
 
         if !insertions.isEmpty {
+            let shift = base == 0 ? min(addedAbove, newSize.rows - 1 - row) : 0
+            row += shift
             var expanded: [Terminal.Row] = []
-            expanded.reserveCapacity(lines.count + inserted)
+            expanded.reserveCapacity(lines.count + added.count)
             var next = 0
             for insertion in insertions.reversed() {
-                // A removed original row can still have additional wrapped rows after it.
-                let boundary = min(insertion.boundary, lines.count)
-                expanded.append(contentsOf: lines[next..<boundary])
+                expanded.append(contentsOf: lines[next..<insertion.boundary])
                 expanded.append(contentsOf: added[insertion.rows])
-                next = boundary
+                next = insertion.boundary
             }
             expanded.append(contentsOf: lines[next...])
-            expanded.removeFirst(max(0, expanded.count - maxCount))
+            expanded.removeLast(addedBelow + shift)
+            let trim = max(0, expanded.count - maxCount)
+            expanded.removeFirst(trim)
+            saved.row = max(0, saved.row + addedAboveSaved - trim)
             lines = expanded
         }
         for index in lines.indices { lines[index].truncate(to: newSize.columns) }
