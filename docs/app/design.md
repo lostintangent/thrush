@@ -261,13 +261,16 @@ A command that's still running has no bar to click, and one that printed nothing
 
 ## Notifications
 
-A terminal asks for attention three ways: its program rings the bell, its program posts a notification with OSC 9 or OSC 777, or a command that ran for 10 s or more ends. What the app does depends only on whether the split is in front of you, which means its tab is selected, no zoomed split covers it, its window is key and Thrush is the active app.
+A terminal asks for attention three ways: its program rings the bell, its program posts a notification with OSC 9 or OSC 777, or a command that ran for 10 s or more ends. A command that fails sooner asks more quietly, with its tab's mark alone. What the app does depends only on whether the split is in front of you, which means its tab is selected, no zoomed split covers it, its window is key and Thrush is the active app.
 
 | What happened | In front of you | Anywhere else |
 | --- | --- | --- |
 | **The bell** | The system's alert sound, at most once a second | The tab's Bell mark. With Thrush active, the alert sound as well. With another app active, a notification. |
 | **A program's notification** | Nothing | The tab's Bell mark and a notification |
 | **A long command ended** | Nothing | The tab's Finished or Failed mark and a notification |
+| **A shorter command failed** | Nothing | The tab's Failed mark, with no notification |
+
+A command fails as [Commands](#commands) says: it ends with a status other than 0, and the 130 of a command stopped with ⌃C isn't a failure.
 
 The alert sound is `NSSound.beep()`, so it's the sound and volume the Mac is set to, and it flashes the screen for people who've asked for that. A notification is the system's too, so its banner, its sound and Focus are set where every app's are.
 
