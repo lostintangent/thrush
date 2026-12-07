@@ -286,11 +286,11 @@ import WebKit
         FileHandle.standardOutput.write(Data((lines.joined(separator: "\n") + "\n").utf8))
     }
 
-    /// Notes each terminal and page under a view that shows in full. A hidden tab's are in the window too, and clear.
-    /// With Reduce Motion a canvas fades in place, so one that's fading counts too. A terminal draws its grid below
-    /// the strip, so the strip's row is left out of what the canvases must cover.
+    /// Notes each terminal and page under a view that shows in full. A hidden tab's are in the window too, and clear,
+    /// and one that's fading doesn't cover the material yet. A terminal draws its grid below the strip, so the strip's
+    /// row is left out of what the canvases must cover.
     private static func note(_ view: NSView, in content: NSView, into sample: inout Sample) {
-        guard !view.isHidden, view.alphaValue >= (reducesMotion ? 0.01 : 0.99) else { return }
+        guard !view.isHidden, view.alphaValue >= 0.99 else { return }
         guard view is MTKView || view is WKWebView else {
             for subview in view.subviews { note(subview, in: content, into: &sample) }
             return
