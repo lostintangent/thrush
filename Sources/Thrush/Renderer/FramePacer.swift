@@ -105,8 +105,9 @@ final class FramePacer {
 
     func record(cost: Double) { schedule.drew(cost: cost) }
 
-    /// Draws a frame that couldn't draw, such as without a drawable, at the next tick.
-    func retry() {
+    /// Draws at the next tick, as a frame that couldn't draw does, such as one without a drawable, or a hidden view's
+    /// clear pixel.
+    func drawAtNextTick() {
         tickDraws = true
         updateLink()
     }
@@ -251,7 +252,10 @@ final class FramePacer {
                 self.tick(link)
             }
             #if os(macOS)
-            link = view.displayLink(target: tick, selector: #selector(Tick.fire(_:)))
+            // A hidden view's link never ticks, so its clear pixel waits on its window's.
+            link = view.isHiddenOrHasHiddenAncestor
+                ? view.window?.displayLink(target: tick, selector: #selector(Tick.fire(_:)))
+                : view.displayLink(target: tick, selector: #selector(Tick.fire(_:)))
             #else
             link = view.window?.windowScene?.displayLink(target: tick, selector: #selector(Tick.fire(_:)))
             #endif

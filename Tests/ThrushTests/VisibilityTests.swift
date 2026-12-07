@@ -176,8 +176,9 @@ import ThrushCore
 }
 
 /// A tab that hides gives up every surface its layer drew into, the one with its last frame included, so hidden tabs
-/// keep no frames. A tab hides as SwiftUI hides it, with a hidden view around it. As it shows, it draws its newest
-/// screen at its full size at once, in the transaction that shows it, rather than showing nothing until the next frame.
+/// keep no frames. It does so at the next refresh, so the frame that switches tabs does no more. A tab hides as SwiftUI
+/// hides it, with a hidden view around it. As it shows, it draws its newest screen at its full size at once, in the
+/// transaction that shows it, rather than showing nothing until the next frame.
 @MainActor @Test func aHiddenTabGivesUpItsSurfacesAndDrawsAsItShows() async throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 370))
     let window = UncoveredWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -209,9 +210,11 @@ import ThrushCore
     }
     #expect(targets.contains { $0.texture != nil })
 
+    let layer = try #require(view.layer as? CAMetalLayer)
     tab.isHidden = true
     view.setDrawingVisible(false)
     view.releaseSurfaces()
+    #expect(layer.drawableSize == view.drawableSize)
     try await waitFor("the hidden tab's surfaces to go") { targets.allSatisfy { $0.texture == nil } }
 
     _ = terminal.write("Written while hidden\r\n".utf8)
@@ -235,6 +238,9 @@ import ThrushCore
     view.setDrawingVisible(true)
     let reshown = try #require(targets.last)
     #expect(targets.count == hidden + 1 && reshown.presentsWithTransaction && reshown.width == shown.width)
+    // Its clear pixel no longer comes.
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(reshown.texture != nil)
     tab.isHidden = true
     view.setDrawingVisible(false)
     view.releaseSurfaces()
@@ -247,6 +253,14 @@ import ThrushCore
     #expect(targets.count == unreported + 1 && targets.last?.presentsWithTransaction == true && !view.active)
     try await Task.sleep(for: .milliseconds(500))
     #expect(targets.count == unreported + 1 && targets.last?.texture != nil)
+
+    // In a window that shows nothing, at alpha 0 as the quick terminal's sheet is before it orders out, the clear
+    // pixel presents in the frame that hides the view, while the window is still on screen.
+    window.alphaValue = 0
+    tab.isHidden = true
+    view.releaseSurfaces()
+    #expect(layer.drawableSize == CGSize(width: 1, height: 1))
+    try await waitFor("the surfaces to go at alpha 0") { targets.allSatisfy { $0.texture == nil } }
 }
 
 /// A panel that takes the keyboard without bringing its app forward, as the quick terminal's sheet does. AppKit reports

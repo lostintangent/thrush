@@ -903,6 +903,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     }
 
     private func windowVisibilityChanged(_ window: NSWindow) {
+        // A clear pixel waiting for a refresh presents at once, since a window ordered out has none.
+        if !window.isVisible { releaseSurfacesOnceDrawn() }
         if window.isVisible, closedWindow != nil {
             windowOpenChanged(closed: nil)
         } else if isInOpenWindow {
@@ -960,8 +962,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             // A view that let go of its copy shows the newest output at once, as a new view does, rather than nothing
             // while a synchronized update finishes.
             if viewport.source == nil { show(synchronizedOutput.release(at: .infinity)) }
+            // One that hid draws it as it shows, whether or not its clear pixel came, and the pixel no longer comes.
+            let hid = releasesSurfaces
             releasesSurfaces = false
-            if showsFrame { invalidateFrame() } else { drawAsItShows() }
+            if showsFrame, !hid { invalidateFrame() } else { drawAsItShows() }
         } else {
             #if os(iOS)
             releaseLiftHold(force: true)
@@ -985,18 +989,31 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// draws its first frame again in the transaction that shows it. Its host calls this as a person stops seeing the
     /// view, such as when its tab hides or its window orders out, but not as its window is covered or minimized, which
     /// shows its last frame as it comes back. The window server keeps the last frame of a window ordered out until it
-    /// orders in again.
-    /// It starts in the frame that hides the view.
+    /// orders in again. In a window that shows, it starts at the refresh after the one that hides the view, so the
+    /// frame that hides it, such as a switch of tabs, does no more.
     func releaseSurfaces() {
         guard !active else { return }
         drawsFirstFrame = false
         releasesSurfaces = true
-        releaseSurfacesOnceDrawn()
+        if windowShows { framePacer.drawAtNextTick() } else { releaseSurfacesOnceDrawn() }
+    }
+
+    /// Whether the view's window shows on a screen. The clear pixel waits a refresh only to keep a switch a person
+    /// sees fast. A window that shows nothing, such as one closed, ordered out, covered or at alpha 0, has no frame to
+    /// keep fast and may have no refresh to wait for, so its pixel presents at once.
+    private var windowShows: Bool {
+        #if os(macOS)
+        guard isInOpenWindow, let window else { return false }
+        return window.isVisible && window.alphaValue > 0 && window.occlusionState.contains(.visible)
+        #else
+        guard let scene = window?.windowScene else { return false }
+        return scene.activationState == .foregroundActive || scene.activationState == .foregroundInactive
+        #endif
     }
 
     /// Once no frame is on its way to replace it, a clear pixel takes the place of the last frame. It presents in the
-    /// Core Animation transaction, since a pixel presented on its own never shows in a view that transaction hides,
-    /// and the layer would keep its surfaces. Once the pixel has presented nothing uses the other surfaces, and the
+    /// Core Animation transaction, since a pixel presented on its own never shows in a hidden view, and the layer
+    /// would keep its surfaces. Once the pixel has presented nothing uses the other surfaces, and the
     /// layer lets them go as its size changes back. Its commands complete before the screen gives back the last
     /// frame's surface, and a layer back at its size by then would keep that surface. MetalKit gives the layer its
     /// own size only as it draws, so these change the layer's.
@@ -1076,7 +1093,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// reports a few frames after the window shows. The frame shows the newest output, which an inactive view keeps
     /// aside, as it does what comes after it.
     func drawFirstFrame() {
-        guard !active, !showsFrame else { return }
+        // A layer whose clear pixel still waits for its refresh shows an older frame, and the pixel no longer comes.
+        guard !active, !showsFrame || releasesSurfaces else { return }
         let now = CACurrentMediaTime()
         show(synchronizedOutput.setActive(true, at: now))
         if viewport.source == nil { show(synchronizedOutput.release(at: .infinity)) }
@@ -1147,8 +1165,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     /// Draws the refresh the display link ticked for, as a fade's next step, a frame that couldn't draw or a frame
     /// that wakes the compositor. On the Mac the tick draws it, which keeps the link at the fade's rate. On iPhone
-    /// MetalKit's display pass does.
+    /// MetalKit's display pass does. A hidden view's frame is the clear pixel that gives up its surfaces.
     func redraw() {
+        guard active || drawsFirstFrame else { return releaseSurfacesOnceDrawn() }
         #if os(macOS)
         dirty = true
         draw()
@@ -1211,7 +1230,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         guard let pass = currentRenderPassDescriptor, pass.colorAttachments[0].texture != nil,
               let drawable = currentDrawable else {
             // Core Animation had no drawable to give. Nothing else may follow, so the pacer tries again.
-            return framePacer.retry()
+            return framePacer.drawAtNextTick()
         }
         // The viewport lists rows and glyphs by what the renderer kept, so it starts over when the renderer did.
         if renderer.startedOver { viewport.rows.reset() }
