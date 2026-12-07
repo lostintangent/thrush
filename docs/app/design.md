@@ -60,7 +60,7 @@ Native window tabs are free, and they're wrong for this app in three ways the ca
 
 What native tabs give for free the app builds: dragging a tab out into a window and into another window's strip, Merge All Windows and Move Tab to New Window in the Window menu, and ⌃Tab, ⌃⇧Tab, ⇧⌘[ and ⇧⌘]. The system's tab overview has no equivalent in version one. The window's title, for Mission Control and the Window menu, is its selected tab's.
 
-![The strip in Dark and Light with every state: two pinned tabs, the selected tab, a tab with a progress ring, a hovered tab with its close button, a tab with an activity dot, a bell, a failed command and a shell that ended, then New Tab and a local address button.](strip.png)
+![The strip in Dark and Light with every state: two pinned tabs, the selected tab, a tab with a progress ring, a hovered tab with its close button, a tab with an activity dot, a bell and a failed command, then New Tab and a local address button.](strip.png)
 
 From the leading edge, the strip holds the window buttons, one glass capsule with every tab, and New Tab. Its trailing end belongs to the selected tab, and holds a page's controls, a local address a terminal offers, or the location field. The row between is empty and drags the window, and a double click there zooms it, as on any title bar. The app draws the strip itself, in the window's content under an empty unified toolbar that seats the window buttons in the row, so it owns every frame of the strip's motion. Each capsule is the system's regular glass.
 
@@ -93,7 +93,6 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 | Bell | The program rang the bell or posted a notification in a tab you weren't looking at | `bell.fill` in the theme's yellow, which swings twice as it arrives |
 | Finished | A command that ran for 10 s or more ended without failing in a tab you weren't looking at | `checkmark.circle.fill` in the theme's green |
 | Activity | Output arrived in a tab you weren't looking at | A 6 pt dot in the tint at the icon's corner |
-| Ended | The tab's shell ended | The icon and title drop to the tertiary label color |
 
 **Pinned tabs** sit first, as icons 34 pt wide, with a hairline between them and the rest. They keep their marks and have no close button.
 
@@ -115,7 +114,7 @@ Springs keep their velocity when a new motion interrupts them, so closing three 
 
 | Moment | What moves | Reduce Motion |
 | --- | --- | --- |
-| **New Tab** with ⌘T or the button | The tab grows from no width at the end of the capsule, so it comes out of New Tab, which slides along ahead of it, and the selection travels to it. Slide. Its icon and title fade in over 0.2 s as it grows. When the row is full, every tab narrows to make room in the same motion. The canvas changes at once, with no fade, because a new shell must feel instant. The new tab shows no close button until the pointer moves, so a double click on New Tab can't close it. | The tab fades in at full width |
+| **New Tab** with ⌘T or the button | The tab grows from no width at the end of the capsule, so it comes out of New Tab, which slides along ahead of it, and the selection travels to it. Slide. Its icon and title fade in over 0.2 s as it grows. When the row is full, every tab narrows to make room in the same motion. The canvas changes at once, with no fade, because a new terminal must feel instant. The new tab shows no close button until the pointer moves, so a double click on New Tab can't close it. | The tab fades in at full width |
 | **A tab from a link** or a local address | The same, growing from the trailing edge of the tab that opened it | The tab fades in beside it |
 | **Select** | The selection glides to the tab and its wash turns to that tab's tint on the way. Glide. Nothing else in the strip moves. The canvas changes in the same frame as the click. | The selection cross-fades |
 | **Close** | The tab's icon and title fade in 0.1 s as its width closes to nothing and its neighbors close the gap. Slide. If it was selected, the tab that takes its place is. A click on a close button doesn't select its tab first. | The tab fades out and the rest move at once |
@@ -147,7 +146,7 @@ A local address that doesn't answer yet is common, since the page often opens be
 
 ![The location field at the strip's trailing end in Dark and Light, with "loc" typed and completed to localhost:5173, and a glass list under it with two local addresses and a folder.](field.png)
 
-⌘T opens a shell at once, since that's what a new tab is nine times in ten, so nothing stands between the key and the prompt. The field is how a tab becomes anything else. ⌘L, or a click on a page's address, opens the field at the strip's trailing end, where a toolbar's search field opens on the Mac. It's a glass capsule 300 pt wide with the system's focus ring and `magnifyingglass` at its leading edge, and it takes an address, a folder or a command. Empty, it says so with the placeholder "Address, folder or command".
+⌘T opens a terminal at once, since that's what a new tab is nine times in ten, so nothing stands between the key and the prompt. The field is how a tab becomes anything else. ⌘L, or a click on a page's address, opens the field at the strip's trailing end, where a toolbar's search field opens on the Mac. It's a glass capsule 300 pt wide with the system's focus ring and `magnifyingglass` at its leading edge, and it takes an address, a folder or a command. Empty, it says so with the placeholder "Address, folder or command".
 
 - For a page the field holds the page's full address, selected. Return loads there.
 - For a terminal the field starts empty and the terminal's cursor goes hollow. Return opens a tab beside it: a page for an address, a terminal in that folder for a folder, and a terminal running it for a command. ⌥Return opens the same in a split.
@@ -184,7 +183,7 @@ Split motions use one more spring, Settle, at 0.30 s with no bounce. A divider m
 
 | Moment | What moves | Reduce Motion |
 | --- | --- | --- |
-| **Split** with ⌘D or ⇧⌘D | The divider enters at the focused split's trailing or bottom edge and travels to the middle. Settle. The new split's shell starts at its final size, so the divider uncovers a grid that never resizes. The old terminal reflows on every frame as it narrows, anchored at its top leading corner, and never scales. Focus moves to the new split. | The split appears at its size and fades in |
+| **Split** with ⌘D or ⇧⌘D | The divider enters at the focused split's trailing or bottom edge and travels to the middle. Settle. The new split's terminal starts at its final size, so the divider uncovers a grid that never resizes. The old terminal reflows on every frame as it narrows, anchored at its top leading corner, and never scales. Focus moves to the new split. | The split appears at its size and fades in |
 | **Drag a divider** | The divider stays under the pointer on every frame, with no easing. Its hit area is 9 pt wide and shows the resize pointer. Both sides reflow each frame, as the spec's live resize provides. | The same |
 | **Snap** | Within 8 pt of giving the splits on its two sides equal room, the divider holds there, a trackpad gives the alignment tick, and the line turns the accent color at 2 pt until the pointer pulls away. Holding ⌘ turns snapping off. | The same |
 | **Where dividers meet** | The 15 pt square where a row's divider ends at a column's takes both. The pointer becomes four arrows, and a drag moves every divider that meets there along its own axis, each snapping on its own. A double click evens them all. | The same |
@@ -198,7 +197,7 @@ A split is never narrower than 20 columns or shorter than 4 rows, counted below 
 
 ### Moving
 
-A split moves by its handle and a tab by itself, and they move the same way. What's in hand is always the chip: the tab it would be in a strip, lifted onto its own glass as a dragged tab is. What shows beside the chip says what a drop there will do. Until the drop nothing else changes, so a hover moves no canvas and no shell hears a new size.
+A split moves by its handle and a tab by itself, and they move the same way. What's in hand is always the chip: the tab it would be in a strip, lifted onto its own glass as a dragged tab is. What shows beside the chip says what a drop there will do. Until the drop nothing else changes, so a hover moves no canvas and no terminal takes a new size.
 
 ![A tab of three splits in Dark and Light with the dev server's split in hand over Vim's trailing edge. A slab of glass in the tab's blue covers the trailing half of Vim's canvas, inset from its edges, with the split's icon and title at its center. The chip sits under the pointer, and the server's split is still in its place without its handle.](moving.png)
 
@@ -225,21 +224,13 @@ An edge shows no slab when a drop there would leave the splits arranged as they 
 
 **The small window** is a sheet of the same glass, 240 by 150 pt with 12 pt corners, with the chip at its top leading corner where its first tab will be. It shows only off every window, the one place a drop makes a window, and says so before the drop does. Inside a window a drop that misses an edge and a strip changes nothing, so a near miss never opens a window.
 
-**What each shell sees.** A hover resizes nothing. On the drop the moved split's shell takes its final size once, and its grid holds still while the dividers uncover it. A split whose size changes reflows on every frame of its divider's travel, anchored at its top leading corner. A split that only changes place keeps its grid and travels with its dividers. No terminal is ever scaled, and the split's old place keeps an empty canvas until its neighbors have crossed it.
+**What each terminal sees.** A hover resizes nothing. On the drop the moved split's terminal takes its final size once, and its grid holds still while the dividers uncover it. A split whose size changes reflows on every frame of its divider's travel, anchored at its top leading corner. A split that only changes place keeps its grid and travels with its dividers. No terminal is ever scaled, and the split's old place keeps an empty canvas until its neighbors have crossed it.
 
-A tab of several splits moves as one. Its arrangement lands in the half the slab showed, and each of its shells takes its final size once.
+A tab of several splits moves as one. Its arrangement lands in the half the slab showed, and each of its terminals takes its final size once.
 
 ### Zooming
 
 ⇧⌘↩ zooms the focused split to fill its tab. Its dividers travel to the tab's edges with Settle and cover the other splits, which keep their size underneath and so never reflow. What a divider has covered isn't drawn, so nothing shows through the zoomed split's glass. Nothing cross-fades, because two sheets of glass passing through each other show as a darker band. The handles fade out in 0.15 s, since a zoomed split has nowhere to move, and the tab shows `arrow.up.left.and.arrow.down.right` beside its title until the same key brings the dividers back. With Reduce Motion it changes at once.
-
-## A shell that ends
-
-![A terminal in Dark and Light whose shell has ended. Its last output stays, the cursor is gone, the tab's icon and title are dimmed, and a glass bar at the bottom says the shell ended with exit status 1 and offers New Shell.](ended.png)
-
-A shell you end closes its tab or split, as it does in any terminal: when a shell exits with status 0, the tab closes with the Close motion. Anything else is something to read, so the tab stays. Its last output remains to scroll, select, copy and find in, the cursor goes, and the tab's icon and title dim.
-
-A glass bar 40 pt tall sits 18 pt above the canvas's bottom edge, centered. It says how the shell ended, as "The shell ended with exit status 1" or "The shell was ended by signal 9", and holds one accent button, New Shell. Return presses it, and the new shell starts in the same folder in the same tab. ⌘W closes the tab instead. The bar rises 8 pt as it fades in over 0.2 s, once the last output has drawn, and only fades with Reduce Motion.
 
 ## Commands
 
@@ -292,7 +283,7 @@ The app asks to send notifications the first time it has one to send, never at l
 
 ## Closing a running program
 
-A tab, split or window whose shells are all at their prompts closes at once. One that's running something else asks first, in the system's alert as a sheet on its window.
+A tab, split or window whose terminals are all at their prompts closes at once. One that's running something else asks first, in the system's alert as a sheet on its window.
 
 | Part | Says |
 | --- | --- |
@@ -303,11 +294,13 @@ A tab, split or window whose shells are all at their prompts closes at once. One
 
 ![A tab of three splits in Dark and Light under the system's alert. The window is dimmed, and the alert shows Thrush's icon, the title Close "vite — site"?, the two programs still running and how long they keep running, a "Don't ask again" checkbox, Cancel, and Close in the accent color.](closing.png)
 
-Close is the default and isn't drawn as destructive, because for 30 s it can be undone. Quit never asks, since every shell outlives the app. Quit and End All Shells does, in an alert that counts the programs it would end, with End All drawn as destructive and Cancel as the default, because nothing brings those back.
+Close is the default and isn't drawn as destructive, because for 30 s it can be undone. Quit never asks, since every terminal outlives the app. Quit and Close All Terminals does, in an alert that counts the programs it would end, with Close All drawn as destructive and Cancel as the default, because nothing brings those back.
+
+A terminal closes on its own when its program ends, however it ends, as ⌘W would close it: its split with the Close motion, its tab with its last split and its window with its last tab. Nothing is left for ⇧⌘T to bring back. A terminal that has only lost its connection stays open.
 
 ## The quick terminal
 
-The quick terminal is one shell that's a keystroke away from any app. It's a sheet of the same glass as a window, with no strip and no window buttons, that hangs under the menu bar of the screen you're typing on.
+The quick terminal is one terminal that's a keystroke away from any app. It's a sheet of the same glass as a window, with no strip and no window buttons, that hangs under the menu bar of the screen you're typing on.
 
 | Part | Is |
 | --- | --- |
@@ -315,14 +308,14 @@ The quick terminal is one shell that's a keystroke away from any app. It's a she
 | Its height | 45% of the screen's at first. Its bottom edge drags to resize it, and it keeps the height per screen. |
 | The hotkey | None until Settings records one, since any default would take a key from another app. Its row in Settings says ⌃\` is the usual choice. It works from any app. The app in front stays in front, and has the keyboard back when the sheet leaves. |
 | The menu bar item | Thrush's mark as a template image. A click summons the sheet, as Quick Terminal in the palette does, and a Control-click or right-click offers Settings and Quit. Settings can hide it. |
-| The shell | Starts in the home folder the first time and keeps running while the sheet is away, as any Thrush shell does. When it exits, the sheet leaves, and the next summon starts a new one. |
+| The terminal | Starts in the home folder the first time and keeps running while the sheet is away, as any Thrush terminal does. When its program ends, the sheet leaves, and the next summon starts a new one. |
 
 | Moment | What moves | Reduce Motion |
 | --- | --- | --- |
 | **Summon** with the hotkey, the item or the palette | The sheet slides down from under the menu bar by its own height as it fades in. Settle. Its text is already there, and it takes the keyboard in the first frame, so typing never waits for the motion. | It fades in over 0.15 s |
 | **Dismiss** with the hotkey, the item, ⌘W or a click in another window | It slides back up and fades in 0.2 s, and the app that had the keyboard has it again | It fades out |
 
-![The top of a screen in Dark and Light with a browser in front. The quick terminal hangs under the menu bar across the screen's width, a sheet of the window's glass with one shell and no strip, and Thrush's item sits among the menu bar's own.](quick-terminal.png)
+![The top of a screen in Dark and Light with a browser in front. The quick terminal hangs under the menu bar across the screen's width, a sheet of the window's glass with one terminal and no strip, and Thrush's item sits among the menu bar's own.](quick-terminal.png)
 
 ## The command palette
 
@@ -375,8 +368,8 @@ An update never interrupts. The app looks at Thrush's releases when it opens and
 
 | When | What shows |
 | --- | --- |
-| An update is ready | Check for Updates in the Thrush menu becomes Restart to Update, and the palette lists it. One notification, the system's, says "Thrush 0.14 is ready" and "It installs when you quit. Restart now and every shell keeps running.", with a Restart button. It's sent once for a version. |
-| Restart to Update | The app quits and opens again as the new version, with every window, tab and split where it was and every shell still running. It never asks about running programs, as Quit doesn't. |
+| An update is ready | Check for Updates in the Thrush menu becomes Restart to Update, and the palette lists it. One notification, the system's, says "Thrush 0.14 is ready" and "It installs when you quit. Restart now and every terminal keeps running.", with a Restart button. It's sent once for a version. |
+| Restart to Update | The app quits and opens again as the new version, with every window, tab and split where it was and every terminal still running. It never asks about running programs, as Quit doesn't. |
 | Check for Updates | The system's alert says what it found: "Thrush is up to date", with the version, or that a newer one is downloading and installs when you quit |
 | What's New, in the Help menu | Opens the release's notes in a web tab |
 
@@ -404,7 +397,7 @@ The app uses only Thrush's public API, so each of these is a library feature tha
 | A grid that reflows on every frame of a divider's travel | Creating, resizing and closing splits |
 | Output arriving, for a tab that isn't showing | The Activity mark |
 | The running program | Titles, a long command's notification among them |
-| How a shell ended, as an exit status or a signal | Closing a tab on a clean exit, and the bar |
+| A terminal's program ending | Closing its split |
 | The local addresses a terminal shows | The address button and the field's list |
 | The grid's size as it changes | The size badge |
 | Command marks drawn and acted on by the view: the bar in the padding, the jump between prompts and the selection of a command's output | [Commands](#commands) |

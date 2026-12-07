@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 
 /// Takes Thrush for Mac through its tabs, splits and web tabs with real keys and clicks, then quits and opens it
-/// again to see the same shells come back.
+/// again to see the same terminals come back.
 @MainActor final class WorkspaceTests: XCTestCase {
     private var app: XCUIApplication!
     private var step = 0
@@ -19,7 +19,7 @@ import XCTest
         let first = run("echo one")
         save("launch")
 
-        // ⌘D splits right and ⇧⌘D splits down, each giving its new shell the keyboard.
+        // ⌘D splits right and ⇧⌘D splits down, each giving its new terminal the keyboard.
         app.typeKey("d", modifierFlags: .command)
         let second = run("echo two", notIn: [first])
         app.typeKey("d", modifierFlags: [.command, .shift])
@@ -57,7 +57,7 @@ import XCTest
                 && abs(self.rowY(between: second, and: third) - row) <= 2
         }, "A double-click where dividers meet should even both.")
 
-        // ⌘T opens a tab with its own shell, and ⌘1 comes back to the first with its keyboard where it was.
+        // ⌘T opens a tab with its own terminal, and ⌘1 comes back to the first with its keyboard where it was.
         app.typeKey("t", modifierFlags: .command)
         let tab = run("echo tab", notIn: [first, second, third])
         XCTAssertEqual(visibleTerminals().count, 1, "Only the selected tab's splits should show.")
@@ -65,7 +65,7 @@ import XCTest
         app.typeKey("1", modifierFlags: .command)
         run("echo back", in: first)
 
-        // ⌘W closes the focused split, and ⇧⌘T brings back the same shell.
+        // ⌘W closes the focused split, and ⇧⌘T brings back the same terminal.
         app.typeKey("w", modifierFlags: .command)
         XCTAssertTrue(wait { self.visibleTerminals().count == 2 }, "⌘W should close the focused split.")
         save("closed")
@@ -88,18 +88,18 @@ import XCTest
         logMenu("File")
         logMenu("View")
 
-        // Quitting and opening again restores the windows, tabs and splits, attached to the same shells.
+        // Quitting and opening again restores the windows, tabs and splits, attached to the same terminals.
         app.terminate()
         app.launch()
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 20), "The web tab should come back selected.")
         app.typeKey("1", modifierFlags: .command)
         XCTAssertTrue(wait(timeout: 20) { self.visibleTerminals().count == 3 }, app.debugDescription)
         for marker in [first, second, third] {
-            XCTAssertTrue(wait(timeout: 20) { self.terminal(marker).exists }, "The shell that printed \(marker) should come back.")
+            XCTAssertTrue(wait(timeout: 20) { self.terminal(marker).exists }, "The terminal that printed \(marker) should come back.")
         }
         save("restored")
         app.typeKey("3", modifierFlags: .command)
-        XCTAssertTrue(wait(timeout: 20) { self.terminal(tab).exists }, "The other tab's shell should come back.")
+        XCTAssertTrue(wait(timeout: 20) { self.terminal(tab).exists }, "The other tab's terminal should come back.")
         save("restored-tab")
 
         // In full screen the strip keeps the top of the screen with nothing over it, and the grid stays under it, even

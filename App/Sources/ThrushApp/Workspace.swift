@@ -6,7 +6,7 @@ import WebKit
 /// One of a tab's splits: a terminal or a web page.
 @MainActor @Observable final class Split: Identifiable {
     enum Content {
-        /// A shell on the app's server, whose ID there is the split's.
+        /// A terminal on the app's server, whose ID there is the split's.
         case terminal(TerminalSession)
         case page(WebPage)
     }
@@ -35,16 +35,16 @@ import WebKit
         }
     }
 
-    /// The folder a terminal's shell is in, so a tab opened from it starts there too.
+    /// The folder a terminal is in, so a tab opened from it starts there too.
     var folder: URL? {
         guard case .terminal(let session) = content, let url = session.workingDirectory, url.isFileURL else { return nil }
         return URL(filePath: url.path(percentEncoded: false), directoryHint: .isDirectory)
     }
 
-    /// How a terminal's shell ended, once it has.
-    var exit: TerminalSession.Exit? {
-        guard case .terminal(let session) = content else { return nil }
-        return session.exit
+    /// Whether a terminal's program has ended, however it ended.
+    var hasEnded: Bool {
+        guard case .terminal(let session) = content else { return false }
+        return session.status == .closed
     }
 }
 
@@ -103,15 +103,6 @@ import WebKit
         tree.insert(split.id, beside: target, on: axis, after: after)
         focus = split.id
         isZoomed = false
-    }
-
-    /// Puts a new split in an old one's place, as New Shell does for a shell that ended.
-    func replace(_ old: UUID, with split: Split) {
-        guard splits[old] != nil else { return }
-        tree.replace(old, with: split.id)
-        splits[old] = nil
-        splits[split.id] = split
-        if focus == old { focus = split.id }
     }
 
     /// Takes a split out of the tab and focuses the one that takes its space. The last split stays.
@@ -212,12 +203,12 @@ import WebKit
     }
 }
 
-/// Every window, the tabs and splits closed a moment ago, and the server their shells run on.
+/// Every window, the tabs and splits closed a moment ago, and the server their terminals run on.
 @MainActor @Observable final class Workspace {
     static let shared = Workspace(server: Server.url())
 
-    /// How long a closed terminal's shell keeps running, so ⇧⌘T brings it back live.
-    static let closedShellLifetime = Duration.seconds(30)
+    /// How long a closed terminal keeps running, so ⇧⌘T brings it back live.
+    static let closedTerminalLifetime = Duration.seconds(30)
 
     /// Where the windows, tabs and splits are saved for the next launch.
     static let file = appFolder.appending(path: "Workspace.json")
@@ -229,10 +220,10 @@ import WebKit
     var mainWindow: Window?
     @ObservationIgnored private var controllers: [UUID: WindowController] = [:]
     private var closed: [Closed] = []
-    /// Set as the app quits, when windows close without closing their shells.
+    /// Set as the app quits, when windows close without closing their terminals.
     private(set) var isQuitting = false
-    /// Whether quitting ends every shell too, as Quit and End All Shells does.
-    var endsShells = false
+    /// Whether quitting closes every terminal too, as Quit and Close All Terminals does.
+    var closesTerminals = false
 
     private struct Closed {
         enum Item {
@@ -254,7 +245,7 @@ import WebKit
 
     // MARK: Splits
 
-    /// A terminal on a new shell, started in `folder` when there is one.
+    /// A new terminal, started in `folder` when there is one.
     func terminal(id: UUID = UUID(), in folder: URL? = nil) -> Split {
         var url = URLComponents(url: server, resolvingAgainstBaseURL: false)!
         if let folder {
@@ -364,19 +355,12 @@ import WebKit
         save()
     }
 
-    /// Starts a new shell where one ended, in the same folder.
-    func newShell(replacing split: Split, in tab: Tab) {
-        let new = terminal(in: split.folder)
-        new.fontSizeOffset = split.fontSizeOffset
-        tab.replace(split.id, with: new)
-        save()
-    }
-
-    /// Closes the split, tab or window of a shell that exited cleanly. Nothing is left to bring back.
-    func shellExited(_ split: Split, in window: Window) {
-        guard let tab = window.tabs.first(where: { $0.splits[split.id] != nil }) else { return }
+    /// Closes a terminal whose program ended, with its tab when it's the tab's last split, and its window with the
+    /// window's last tab. Nothing is left for ⇧⌘T to bring back. Terminals that end as the app quits stay saved.
+    func close(ended split: Split, in window: Window) {
+        guard !isQuitting, let tab = window.tabs.first(where: { $0.splits[split.id] != nil }) else { return }
         if tab.remove(split.id) == nil {
-            guard window.tabs.count > 1 else { return closeWindow(window, keepsShells: false) }
+            guard window.tabs.count > 1 else { return closeWindow(window, keepsTerminals: false) }
             _ = window.remove(tab)
         }
         save()
@@ -411,13 +395,13 @@ import WebKit
         save()
     }
 
-    /// Forgets a window a person closed, keeping its shells for a moment so ⇧⌘T can bring it back. Quitting closes
+    /// Forgets a window a person closed, keeping its terminals for a moment so ⇧⌘T can bring it back. Quitting closes
     /// windows too, and leaves them as they are for the next launch.
-    func closeWindow(_ window: Window, keepsShells: Bool = true) {
+    func closeWindow(_ window: Window, keepsTerminals: Bool = true) {
         guard !isQuitting, let index = windows.firstIndex(where: { $0.id == window.id }) else { return }
         windows.remove(at: index)
         if mainWindow === window { mainWindow = nil }
-        if keepsShells { bury(.window(window)) }
+        if keepsTerminals { bury(.window(window)) }
         save()
         controllers.removeValue(forKey: window.id)?.close()
     }
@@ -468,7 +452,7 @@ import WebKit
         let entry = Closed(item: item)
         closed.append(entry)
         Task { [weak self] in
-            try? await Task.sleep(for: Self.closedShellLifetime)
+            try? await Task.sleep(for: Self.closedTerminalLifetime)
             await self?.expire(entry.id)
         }
     }
@@ -477,10 +461,10 @@ import WebKit
         guard let index = closed.firstIndex(where: { $0.id == id }) else { return }
         let entry = closed.remove(at: index)
         if case .window(let window) = entry.item { NSWindow.removeFrame(usingName: WindowController.frameName(window.id)) }
-        await Self.closeShells(of: entry)
+        await Self.closeTerminals(of: entry)
     }
 
-    private static func closeShells(of entry: Closed) async {
+    private static func closeTerminals(of entry: Closed) async {
         let splits: [Split] = switch entry.item {
         case .split(let split, _, _): [split]
         case .tab(let tab, _, _): Array(tab.splits.values)
@@ -491,16 +475,16 @@ import WebKit
         }
     }
 
-    /// Saves where everything is and ends the shells closed a moment ago, since nothing can bring them back, or
-    /// every shell when the person asked.
+    /// Saves where everything is and closes the terminals closed a moment ago, since nothing can bring them back, or
+    /// every terminal when the person asked.
     func quit() async {
         isQuitting = true
         save()
-        if endsShells { return Server.end() }
+        if closesTerminals { return Server.end() }
         let entries = closed
         closed = []
         await withTaskGroup { group in
-            for entry in entries { group.addTask { await Self.closeShells(of: entry) } }
+            for entry in entries { group.addTask { await Self.closeTerminals(of: entry) } }
         }
     }
 
@@ -548,7 +532,7 @@ import WebKit
             var focus: UUID
             /// The page each web split shows. Every other split is a terminal.
             var pages: [UUID: URL]
-            /// The folder each terminal was in, for a shell started again after the Mac restarts.
+            /// The folder each terminal was in, for a terminal started again after the Mac restarts.
             var folders: [UUID: URL]
             /// Each terminal's step from the Settings size, for those that have one.
             var fontSizeOffsets: [UUID: Double]?

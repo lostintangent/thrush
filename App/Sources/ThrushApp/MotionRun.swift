@@ -57,9 +57,9 @@ import os
         var tabs: Int
         /// Until the display showed the window in front.
         var window: Step?
-        /// Until its selected tab's shell was attached, so it takes keys.
+        /// Until its selected tab's terminal was attached, so it takes keys.
         var keys: Step?
-        /// Until every tab's shell was attached with its history replayed.
+        /// Until every tab's terminal was attached with its history replayed.
         var restored: Step?
 
         /// A wall time, which counts time other processes held the app's cores, and the processor time every thread
@@ -363,7 +363,7 @@ import os
 
         // MARK: A build's output
 
-        /// Opens tabs until there are 20, sizes the window to 80 columns and has each tab's shell print the build's
+        /// Opens tabs until there are 20, sizes the window to 80 columns and has each tab's terminal print the build's
         /// log, which fills its history. Once the app is quiet it measures their memory, five seconds of nothing
         /// changing, and the build streaming in a tab while it's shown and then hidden.
         private func play(build folder: URL) async -> Build? {
@@ -455,7 +455,7 @@ import os
             return true
         }
 
-        /// Shows a tab, and returns its terminal once that has the keyboard and its shell is attached.
+        /// Shows a tab, and returns its terminal once that has the keyboard and is attached.
         private func keyboard(of tab: Tab) async -> (NSResponder & NSTextInputClient)? {
             guard case .terminal(let session) = tab.focused.content else { return nil }
             let previous = window.selection == tab.id ? nil : nsWindow.firstResponder
@@ -541,8 +541,9 @@ import os
         private var pressed: NSView?
 
         /// Hands a pointer event to the view under it, at a point in the strip's coordinates, which run down from the
-        /// window's top-left. The run starts from a shell and never takes focus from the person at the Mac, so its window
-        /// isn't key, and a window that isn't key keeps some presses for itself. The view gets them directly instead.
+        /// window's top-left. The run starts from a terminal and never takes focus from the person at the Mac, so its
+        /// window isn't key, and a window that isn't key keeps some presses for itself. The view gets them directly
+        /// instead.
         private func send(_ type: NSEvent.EventType, at point: CGPoint) {
             eventNumber += 1
             let location = CGPoint(x: point.x, y: nsWindow.frame.height - point.y)

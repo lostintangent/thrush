@@ -10,8 +10,8 @@ struct WorkspaceCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .appTermination) {
-            Button("Quit and End All Shells") {
-                workspace.endsShells = true
+            Button("Quit and Close All Terminals") {
+                workspace.closesTerminals = true
                 NSApp.terminate(nil)
             }
             .keyboardShortcut("q", modifiers: [.command, .option])

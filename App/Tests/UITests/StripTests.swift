@@ -1,8 +1,8 @@
 import AppKit
 import XCTest
 
-/// Takes Thrush for Mac's strip through a progress ring, New Tab's click, hold and secondary click, and the location
-/// field over another tab and over a shell that ended.
+/// Takes Thrush for Mac's strip through a progress ring, New Tab's click, hold and secondary click, a tab that closes
+/// as its terminal's program ends, and the location field over other tabs.
 @MainActor final class StripTests: XCTestCase {
     private var app: XCUIApplication!
     private var step = 0
@@ -53,7 +53,7 @@ import XCTest
         XCTAssertEqual(field.value as? String, "work", "The location field should take the keyboard.")
         save("field")
 
-        // A click on New Tab opens a shell in a tab of its own, which closes the first tab's field.
+        // A click on New Tab opens a terminal in a tab of its own, which closes the first tab's field.
         newTab.click()
         XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Choosing another tab should close the location field.")
         let second = run("echo two", notIn: [first])
@@ -66,10 +66,13 @@ import XCTest
         item.click()
         let third = run("echo three", notIn: [first, second])
 
-        // Over a shell that ended, Return opens what the field holds rather than pressing New Shell.
+        // A program that ends, however it ends, closes its terminal, and here its tab, and the keyboard goes on to the
+        // tab that takes its place.
         app.typeText("exit 3\n")
-        let ended = app.staticTexts["The shell ended with exit status 3"]
-        XCTAssertTrue(ended.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(wait(timeout: 20) { self.terminal(third) == nil },
+                      "A terminal should close once its program ends. \(app.debugDescription)")
+        run("echo after", notIn: [third])
+
         app.typeKey("l", modifierFlags: .command)
         XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
         app.typeText("/tmp")
@@ -95,9 +98,6 @@ import XCTest
         XCTAssertEqual(field.value as? String, "example.com", "The address should stay in the location field.")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Esc should close the location field.")
-        app.typeKey("3", modifierFlags: .command)
-        XCTAssertTrue(ended.waitForExistence(timeout: 10), "New Shell shouldn't have been pressed.")
-        save("ended")
     }
 
     /// Types a command and waits for its output in a terminal, returning the marker that finds that terminal again.

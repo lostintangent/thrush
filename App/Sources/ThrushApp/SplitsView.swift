@@ -314,7 +314,7 @@ private struct Reveal: ViewModifier, Animatable {
     }
 }
 
-/// A terminal or web page, with a bar once its shell has ended.
+/// A terminal or web page. A terminal closes once its program ends.
 struct SplitView: View {
     let window: Window
     let tab: Tab
@@ -324,23 +324,14 @@ struct SplitView: View {
     private var settings = TerminalSettings()
 
     var body: some View {
-        let isFocused = tab.focus == split.id
         content
-            .overlay(alignment: .bottom) {
-                if let exit = split.exit, exit != .status(0) {
-                    EndedBar(exit: exit, isDefault: isActive && isFocused && !controller.strip.isLocating) {
-                        Workspace.shared.newShell(replacing: split, in: tab)
-                    }
-                    .padding(.bottom, 18)
-                    .transition(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-                                ? .opacity : .opacity.combined(with: .offset(y: 8)))
-                }
-            }
-            .animation(.easeOut(duration: 0.2), value: split.exit)
             .background(WindowController.Marker(controller: controller, split: split.id))
-            .onChange(of: split.exit, initial: true) { _, exit in
-                guard exit == .status(0) else { return }
-                withAnimation(Motion.animation(Motion.settle)) { Workspace.shared.shellExited(split, in: window) }
+            .onChange(of: split.hasEnded, initial: true) { _, ended in
+                guard ended else { return }
+                // It closes as ⌘W would, with the splits around it settling into its room.
+                withAnimation(tab.splits.count > 1 ? Motion.animation(Motion.settle) : nil) {
+                    Workspace.shared.close(ended: split, in: window)
+                }
             }
     }
 
@@ -415,36 +406,6 @@ private struct SplitChip: View {
         .surface(Capsule())
         .shadow(color: .black.opacity(0.28), radius: 10, y: 5)
         .rotationEffect(.degrees(-2))
-    }
-}
-
-/// How a shell ended, and a button that starts a new one in its place.
-private struct EndedBar: View {
-    let exit: TerminalSession.Exit
-    let isDefault: Bool
-    let newShell: () -> Void
-
-    var body: some View {
-        HStack(spacing: 14) {
-            Text(message)
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-            Button("New Shell", action: newShell)
-                .buttonStyle(.glassProminent)
-                .controlSize(.regular)
-                .keyboardShortcut(isDefault ? .defaultAction : nil)
-        }
-        .padding(.leading, 18)
-        .padding(.trailing, 6)
-        .frame(height: 40)
-        .surface(Capsule())
-    }
-
-    private var message: String {
-        switch exit {
-        case .status(let status): "The shell ended with exit status \(status)"
-        case .signal(let signal): "The shell was ended by signal \(signal)"
-        }
     }
 }
 

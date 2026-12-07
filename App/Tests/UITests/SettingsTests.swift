@@ -101,7 +101,7 @@ import XCTest
                       "The shell should read \(output). \(app.debugDescription)")
     }
 
-    /// The columns the shell has, from its COLUMNS variable.
+    /// The columns the terminal has, from its shell's COLUMNS variable.
     private func columns() -> Int {
         step += 1
         app.typeText("echo cols\(step)-$COLUMNS\n")

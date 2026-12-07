@@ -34,7 +34,7 @@ struct SettingsView: View {
             } header: {
                 Text("Keyboard")
             } footer: {
-                Text("A Meta key sends Escape and the key, for shortcuts such as ⌥B and ⌥F in the shell and Emacs. "
+                Text("A Meta key sends Escape and the key, for shortcuts such as ⌥B and ⌥F at the prompt and in Emacs. "
                      + "An Option key that isn't Meta types characters such as é and ∂.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)

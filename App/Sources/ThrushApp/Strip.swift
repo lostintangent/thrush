@@ -194,11 +194,10 @@ struct TabLabel: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let ended = tab.focused.exit != nil
         HStack(spacing: 6) {
-            icon.opacity(ended && !showsClose ? 0.5 : 1)
+            icon
             if !isPinned {
-                title(ended).fadesOut()
+                title.fadesOut()
                 if tab.isZoomed {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: 9, weight: .semibold))
@@ -209,11 +208,11 @@ struct TabLabel: View {
         .padding(.horizontal, isPinned ? 0 : 9)
     }
 
-    private func title(_ ended: Bool) -> some View {
+    private var title: some View {
         Text(tab.title)
             .font(.system(size: 13, weight: isSelected ? .medium : .regular))
             .lineLimit(1)
-            .foregroundStyle(ended ? .tertiary : isSelected ? .primary : .secondary)
+            .foregroundStyle(isSelected ? .primary : .secondary)
     }
 
     @ViewBuilder private var icon: some View {
@@ -318,7 +317,7 @@ private struct ProgressRing: View {
     }
 }
 
-/// New Tab, a glass circle that follows the capsule's trailing edge. A click opens a shell, and holding it or a
+/// New Tab, a glass circle that follows the capsule's trailing edge. A click opens a terminal, and holding it or a
 /// secondary click shows what else a tab can be, as a toolbar button with a menu does.
 private struct NewTabButton: View {
     let window: Window

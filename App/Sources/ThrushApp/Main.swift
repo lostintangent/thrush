@@ -1,6 +1,6 @@
 import ThrushHost
 
-/// The app's executable runs as the app, as its server, or as the supervisor of one of the server's shells.
+/// The app's executable runs as the app, as its server, or as the supervisor of one of the server's terminals.
 @main
 enum Main {
     @MainActor static func main() {

@@ -176,12 +176,6 @@ struct SplitTree: Equatable, Codable, Sendable {
         root.axis(of: id)
     }
 
-    /// Puts `new` in `old`'s place, with its share of the space.
-    mutating func replace(_ old: UUID, with new: UUID) {
-        guard contains(old), !contains(new) else { return }
-        root = root.replacing(old, with: new)
-    }
-
     /// Gives every part of the divider's stack the same share.
     mutating func even(_ divider: Divider) {
         root = root.evening(divider)
@@ -322,14 +316,6 @@ extension SplitTree.Node {
             if let inner = part.node.axis(of: id) { return inner }
         }
         return nil
-    }
-
-    fileprivate func replacing(_ old: UUID, with new: UUID) -> Self {
-        switch self {
-        case .split(let id): id == old ? .split(new) : self
-        case .stack(let axis, let parts):
-            .stack(axis, parts.map { SplitTree.Part(node: $0.node.replacing(old, with: new), share: $0.share) })
-        }
     }
 
     fileprivate func evening(_ divider: SplitTree.Divider) -> Self {

@@ -112,17 +112,13 @@ struct SplitTreeTests {
         #expect(!tree.halves(divider))
     }
 
-    @Test func aNewShellTakesTheEndedOnesPlaceAndShare() {
+    @Test func aSplitTakesTheAxisOfTheStackThatHoldsIt() {
         var tree = SplitTree(a)
         tree.insert(b, beside: a, on: .horizontal)
         tree.insert(c, beside: b, on: .vertical)
-        tree.replace(b, with: d)
-        #expect(tree.splits == [a, d, c])
-        #expect(tree.axis(of: d) == .vertical)
+        #expect(tree.axis(of: b) == .vertical)
         #expect(tree.axis(of: a) == .horizontal)
         #expect(SplitTree(a).axis(of: a) == nil)
-        tree.replace(a, with: c)
-        #expect(tree.splits == [a, d, c])
     }
 
     @MainActor @Test func reopeningASplitBringsBackTheTreeItClosedFromUnlessTheTabChanged() {

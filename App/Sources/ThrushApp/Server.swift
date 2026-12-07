@@ -14,11 +14,11 @@ let appFolder: URL = {
     return folder
 }()
 
-/// The app's own server: the app's executable run as its login item, which keeps every shell running when the app
+/// The app's own server: the app's executable run as its login item, which keeps every terminal running when the app
 /// quits.
 ///
 /// The server always listens at the address in its file. The app picks that address the first time it runs, so it
-/// knows where its shells are before the server answers, and a server that restarts comes back where the app's
+/// knows where its terminals are before the server answers, and a server that restarts comes back where the app's
 /// terminals left it.
 enum Server {
     /// The argument that runs the app's executable as the server.
@@ -27,7 +27,7 @@ enum Server {
     struct Address: Codable {
         var port: UInt16
         var secret: String
-        /// The server's process while it runs, and 0 once it has ended its shells.
+        /// The server's process while it runs, and 0 once it has closed its terminals.
         var process: Int32
     }
 
@@ -36,9 +36,9 @@ enum Server {
     /// A server to use in place of the app's own, as the `server` default, for tests and working on the app.
     private static let override = UserDefaults.standard.string(forKey: "server").flatMap(URL.init(string:))
 
-    /// The most shells the server keeps. Hidden tabs keep theirs attached, so it's well past the tabs anyone opens.
+    /// The most terminals the server keeps. Hidden tabs keep theirs attached, so it's well past the tabs anyone opens.
     private static let limit = 128
-    /// The rows of history each shell keeps, which a client gets whole when it attaches.
+    /// The rows of history each terminal keeps, which a client gets whole when it attaches.
     private static let historyLimit = 10_000
 
     // MARK: The app
@@ -66,8 +66,8 @@ enum Server {
         guard override == nil, !isRunning else { return }
         let agent = SMAppService.agent(plistName: (Bundle.main.bundleIdentifier ?? "") + ".server.plist")
         Task.detached {
-            // launchd starts the login item as it's registered, at login and after a crash, but not after it has ended
-            // its shells. Then the app starts it until the next login.
+            // launchd starts the login item as it's registered, at login and after a crash, but not after it has closed
+            // its terminals. Then the app starts it until the next login.
             if agent.status != .enabled {
                 do { try agent.register() } catch {
                     FileHandle.standardError.write(Data("Thrush couldn't add its server as a login item: \(error)\n".utf8))
@@ -78,7 +78,7 @@ enum Server {
         }
     }
 
-    /// Ends every shell along with the server, which starts again when the app next opens.
+    /// Closes every terminal along with the server, which starts again when the app next opens.
     static func end() {
         guard override == nil, let address = read(), address.process > 0 else { return }
         kill(address.process, SIGTERM)
@@ -126,7 +126,7 @@ enum Server {
 
     // MARK: The server
 
-    /// Serves shells at the app's address until the system ends the server, then marks the address as stopped.
+    /// Serves terminals at the app's address until the system ends the server, then marks the address as stopped.
     static func serve() {
         // The server leaves the app's process group, so it outlives the app that started it.
         setsid()

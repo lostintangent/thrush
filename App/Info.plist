@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- scripts/build-app.sh adds these to the bundle's Info.plist. The fonts in Resources/Fonts are the app's own, so
-     terminals draw Nerd Font icons. macOS asks the user on Thrush's behalf when a program in one of its shells wants
+     terminals draw Nerd Font icons. macOS asks the user on Thrush's behalf when a program in one of its terminals wants
      something private, and shows the matching string. A web tab is a browser, so it loads any page. -->
 <plist version="1.0">
 <dict>
