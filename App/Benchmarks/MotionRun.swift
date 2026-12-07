@@ -240,12 +240,25 @@ import os
                     }
                     return field.string == "sp"
                 }
-                await self.play("Palette closes") {
-                    guard let field = self.paletteField else { return false }
-                    self.press(field, "\u{1B}", code: 53)
+                await self.play("Palette closes") { await self.closePalette() }
+                // Open again, warm, and time each letter on its own, since the first changes every row and the second
+                // only narrows them.
+                await self.play("Palette reopens") {
+                    self.palette.toggle()
                     await self.rest(0.2)
-                    return self.paletteField == nil
+                    return self.paletteField != nil
                 }
+                let letters = [("Palette first letter", "s", UInt16(1)), ("Palette second letter", "p", 35)]
+                for (name, character, code) in letters {
+                    await self.play(name) {
+                        guard let field = self.paletteField else { return false }
+                        let typed = field.string + character
+                        self.press(field, character, code: code)
+                        await self.rest(0.1)
+                        return field.string == typed
+                    }
+                }
+                await self.play("Palette closes") { await self.closePalette() }
             }
             await round {
                 for (source, destination) in [(3, 0), (0, 3)] {
@@ -528,6 +541,14 @@ import os
 
         /// Hands a key press to the terminal directly, as the pointer's events go to their view.
         private var palette: Palette { workspace.controller(of: window)!.palette }
+
+        /// Closes the palette with Esc, and returns whether it closed.
+        private func closePalette() async -> Bool {
+            guard let field = paletteField else { return false }
+            press(field, "\u{1B}", code: 53)
+            await rest(0.2)
+            return paletteField == nil
+        }
 
         /// The command palette's field, while it has the keyboard.
         private var paletteField: NSTextView? {
