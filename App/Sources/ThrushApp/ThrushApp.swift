@@ -5,9 +5,9 @@ struct ThrushApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     var body: some Scene {
-        // The workspace opens and restores its windows itself, with their shells, so the app's only scene is the
-        // one that carries its menus.
-        Settings { EmptyView() }
+        // The workspace opens and restores its windows itself, with their shells, so the app's only scene is its
+        // Settings window, which carries its menus.
+        Settings { SettingsView() }
             .commands { WorkspaceCommands() }
     }
 }

@@ -71,7 +71,7 @@ import ThrushCore
     }
 
     /// The Option keys on a Mac keyboard, left and right.
-    public struct OptionKeys: OptionSet, Sendable {
+    public struct OptionKeys: OptionSet, Hashable, Sendable {
         public let rawValue: UInt8
         public init(rawValue: UInt8) { self.rawValue = rawValue }
         /// The Option key left of the space bar.

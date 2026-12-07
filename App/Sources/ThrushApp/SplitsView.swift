@@ -256,6 +256,7 @@ struct SplitView: View {
     let split: Split
     let isActive: Bool
     let controller: WindowController
+    private var settings = TerminalSettings()
 
     var body: some View {
         let isFocused = tab.focus == split.id
@@ -281,7 +282,8 @@ struct SplitView: View {
     @ViewBuilder private var content: some View {
         switch split.content {
         case .terminal(let session):
-            TerminalView(session, isActive: isActive)
+            TerminalView(session, isActive: isActive, fontFamily: settings.family, fontSize: settings.size,
+                         optionAsMeta: settings.optionAsMeta.keys)
                 .environment(\.openURL, OpenURLAction { [window] url in
                     // A Thrush view opens a link on ⌘-click, and ⇧⌘-click opens it in a web tab.
                     let webTab = NSApp.currentEvent?.modifierFlags.contains(.shift) == true

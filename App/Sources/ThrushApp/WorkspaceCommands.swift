@@ -8,7 +8,6 @@ struct WorkspaceCommands: Commands {
     private var window: Window? { workspace.mainWindow }
 
     var body: some Commands {
-        CommandGroup(replacing: .appSettings) {}
         CommandGroup(after: .appTermination) {
             Button("Quit and End All Shells") {
                 workspace.endsShells = true
@@ -35,7 +34,11 @@ struct WorkspaceCommands: Commands {
         }
         CommandGroup(replacing: .saveItem) {
             Button("Close") {
-                guard let window else { return }
+                // Another window in front, such as Settings, closes as any Mac window does.
+                guard let window, NSApp.keyWindow?.windowController is WindowController else {
+                    NSApp.keyWindow?.performClose(nil)
+                    return
+                }
                 if window.selectedTab.splits.count > 1 {
                     withAnimation(Motion.animation(Motion.settle)) { workspace.close(in: window) }
                 } else {

@@ -40,7 +40,8 @@ jobs:
           # and its job still uploads the evidence and shuts the phone down. A test not listed here gets 40.
           MINUTES: >-
             {"iphone interactions": 35, "iphone links": 30, "live simulator": 35,
-            "mac window-lifecycle": 15, "mac links": 10, "live mac": 10, "app workspace": 10}
+            "mac window-lifecycle": 15, "mac links": 10, "live mac": 10, "app workspace": 10,
+            "app settings": 10}
         run: |
           if [[ "$TEST" == release ]]; then TEST=$RELEASE; fi
           tests=$(jq -cR --argjson minutes "$MINUTES" 'select(. != "") |

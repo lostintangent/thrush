@@ -414,8 +414,10 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         return true
     }
 
+    /// The files on a pasteboard, leaving out a Finder reference to a file that's gone, which reads as no path.
     private static func files(on pasteboard: NSPasteboard) -> [URL] {
-        pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        return urls?.filter(\.isFileURL) ?? []
     }
 
     /// Letters, digits and the characters no shell treats specially, which a path can hold bare, as `shlex.quote` says.

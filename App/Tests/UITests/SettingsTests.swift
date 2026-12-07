@@ -1,0 +1,109 @@
+import AppKit
+import XCTest
+
+/// Takes Thrush for Mac's Settings window through Option as Meta and the font size with a terminal open, which follows
+/// each change as it's made, then quits and opens the app again to find them kept.
+@MainActor final class SettingsTests: XCTestCase {
+    private var app: XCUIApplication!
+    private var step = 0
+
+    func testOpenTerminalsFollowSettings() throws {
+        let env = ProcessInfo.processInfo.environment
+        app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_APP"])))
+        app.launchArguments = ["-server", try XCTUnwrap(env["THRUSH_SERVER"])]
+        app.launch()
+        defer { app.terminate() }
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+
+        // With Option as Meta off, ⌥B types ∫ as in any Mac app. ⌘W closes Settings, not the terminal behind it.
+        change(optionAsMeta: "Off", size: 13)
+        XCTAssertTrue(wait { self.visibleTerminals().count == 1 }, "⌘W should close only Settings. \(app.debugDescription)")
+        typeBackWord("off", expecting: "two∫x")
+        let columns = self.columns()
+
+        // Both Option keys become Meta, so ⌥B moves back a word, and a larger font gives every open terminal fewer columns.
+        change(optionAsMeta: "Both Option Keys", size: 20)
+        typeBackWord("both", expecting: "xtwo")
+        let larger = self.columns()
+        XCTAssertLessThan(larger, columns * 3 / 4, "The open terminal should take the larger font.")
+        save("larger")
+
+        // Quitting and opening again keeps both settings.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+        typeBackWord("kept", expecting: "xtwo")
+        XCTAssertEqual(self.columns(), larger, "The font size should be kept.")
+        save("relaunched")
+    }
+
+    private func change(optionAsMeta: String, size: Int) {
+        app.typeKey(",", modifierFlags: .command)
+        // A grouped form labels a row beside its control, so the picker is the pop-up button offering these choices.
+        let choices = ["Off", "Left Option Key", "Right Option Key", "Both Option Keys"]
+        let picker = app.popUpButtons.matching(NSPredicate(format: "value IN %@", choices)).firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
+        picker.click()
+        picker.menuItems[optionAsMeta].click()
+        XCTAssertEqual(picker.value as? String, optionAsMeta)
+        let field = app.textFields["Size"]
+        field.click()
+        field.typeKey("a", modifierFlags: .command)
+        field.typeText("\(size)\n")
+        XCTAssertEqual(field.value as? String, "\(size)")
+        save("settings-\(size)", screen: true)
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(wait { !picker.exists }, "⌘W should close Settings.")
+    }
+
+    /// Types `echo WORD-STEP two`, then ⌥B and x, and waits for the shell to print what it read.
+    private func typeBackWord(_ word: String, expecting tail: String) {
+        step += 1
+        let output = "\(word)-\(step) \(tail)"
+        app.typeText("echo \(word)-\(step) two")
+        app.typeKey("b", modifierFlags: .option)
+        app.typeText("x\n")
+        XCTAssertTrue(wait(timeout: 20) { self.text().components(separatedBy: output).count > 2 },
+                      "The shell should read \(output). \(app.debugDescription)")
+    }
+
+    /// The columns the shell has, from its COLUMNS variable.
+    private func columns() -> Int {
+        step += 1
+        app.typeText("echo cols\(step)-$COLUMNS\n")
+        let pattern = try! Regex("cols\(step)-([0-9]+)")
+        var columns = 0
+        XCTAssertTrue(wait(timeout: 20) {
+            guard let match = self.text().firstMatch(of: pattern), let found = match.output[1].substring else { return false }
+            columns = Int(found) ?? 0
+            return true
+        }, app.debugDescription)
+        return columns
+    }
+
+    private func text() -> String {
+        visibleTerminals().map { $0.value as? String ?? "" }.joined(separator: "\n")
+    }
+
+    private func visibleTerminals() -> [XCUIElement] {
+        app.textViews.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
+    }
+
+    private func wait(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return condition()
+    }
+
+    private func save(_ name: String, screen: Bool = false) {
+        Thread.sleep(forTimeInterval: 0.4)
+        let shot = screen ? XCUIScreen.main.screenshot() : app.windows.firstMatch.screenshot()
+        let attachment = XCTAttachment(data: shot.pngRepresentation, uniformTypeIdentifier: "public.png")
+        attachment.name = "thrush-e2e__app-\(name)__"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

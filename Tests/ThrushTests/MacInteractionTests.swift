@@ -204,8 +204,18 @@ private struct MacInputFixture {
     board.setString("not a file", forType: .string)
     #expect(!host.input.dropFiles(from: board))
 
+    // A Finder reference to a file that's gone reads as a URL with no path.
+    func gone() -> NSPasteboardItem {
+        let item = NSPasteboardItem()
+        item.setString("file:///.file/id=1.99999999", forType: .fileURL)
+        return item
+    }
     board.clearContents()
-    board.writeObjects(["/tmp/notes-2.txt", "/tmp/It's here", "/tmp/Café $HOME"].map { NSURL(fileURLWithPath: $0) })
+    board.writeObjects([gone()])
+    #expect(!host.input.dropFiles(from: board))
+
+    board.clearContents()
+    board.writeObjects(["/tmp/notes-2.txt", "/tmp/It's here", "/tmp/Café $HOME"].map { NSURL(fileURLWithPath: $0) } + [gone()])
     _ = terminal.write("\u{1b}[?2004h".utf8)
     #expect(host.input.dropFiles(from: board))
     #expect(writes == ["\u{1b}[200~/tmp/notes-2.txt '/tmp/It'\\''s here' '/tmp/Café $HOME' \u{1b}[201~"])
