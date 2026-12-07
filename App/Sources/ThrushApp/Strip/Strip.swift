@@ -100,7 +100,7 @@ private struct SelectionFill: View {
     var body: some View {
         let selected = motion.slots.first { $0.id == motion.selection }
         let hidden = motion.lifted != nil && motion.lifted == motion.selection
-        TabFill(from: motion.washFrom, to: selected?.tab.tint, wash: motion.wash.value)
+        TabFill(from: motion.washFrom, to: selected?.tab.shownColor, wash: motion.wash.value)
             .animation(.easeInOut(duration: 0.15)) { $0.opacity(motion.hasOneTab ? 0 : 1) }
             .frame(width: max(0, motion.selectionWidth.value), height: StripMotion.tabHeight)
             .offset(x: motion.selectionX.value)
@@ -169,7 +169,7 @@ private struct LiftedTab: View {
         if let id = motion.lifted, let slot = motion.slots.first(where: { $0.id == id }) {
             let lift = motion.lift.value
             let x = motion.held == id ? motion.heldX : slot.x.value
-            Chip(tint: slot.tab.tint, width: slot.width.value, alignment: slot.isPinned ? .center : .leading, lift: lift) {
+            Chip(tint: slot.tab.shownColor, width: slot.width.value, alignment: slot.isPinned ? .center : .leading, lift: lift) {
                 TabLabel(tab: slot.tab, isPinned: slot.isPinned, isSelected: true, showsClose: false)
             }
             .scaleEffect(Motion.reducesMotion ? 1 : 1 + 0.04 * lift)
@@ -251,7 +251,7 @@ struct TabIcon: View {
 
     var body: some View {
         if case .terminal(let client) = tab.focused.content, let progress = client.progress {
-            ProgressRing(progress: progress, tint: tab.tint?.color(scheme) ?? .accentColor)
+            ProgressRing(progress: progress, tint: tab.shownColor?.color(scheme) ?? .accentColor)
         } else {
             let unseen = tab.hasUnseenOutput
             let mark = tab.mark
@@ -259,9 +259,9 @@ struct TabIcon: View {
                 if let mark {
                     MarkIcon(mark: mark).id(mark)
                 } else if unseen {
-                    ActivityDot(tint: tab.tint?.color(scheme) ?? .accentColor)
+                    ActivityDot(tint: tab.shownColor?.color(scheme) ?? .accentColor)
                 } else {
-                    SplitIcon(split: tab.focused, tint: tab.tint)
+                    SplitIcon(split: tab.focused, tint: tab.shownColor)
                 }
             }
             .animation(.easeOut(duration: 0.2), value: unseen)

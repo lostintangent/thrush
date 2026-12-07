@@ -146,7 +146,7 @@ package struct SplitsView: View {
                     }
                 }
                 if let slab = motion.slab {
-                    Slab(split: slab.split, tint: tab.tint)
+                    Slab(split: slab.split, tint: tab.shownColor)
                         .frame(width: slab.frame.width, height: slab.frame.height)
                         .opacity(slab.isLanding ? 0 : 1)
                         .offset(x: slab.frame.minX, y: slab.frame.minY)
@@ -449,7 +449,7 @@ private struct SplitHandle: View {
             // Only the tint fades, since an animation of the handle would glide it with a split that moves as it
             // takes focus.
             .overlay {
-                Capsule().fill(tab.tint?.color(scheme) ?? .accentColor)
+                Capsule().fill(tab.shownColor?.color(scheme) ?? .accentColor)
                     .animation(.easeInOut(duration: 0.15)) { $0.opacity(isFocused ? 1 : 0) }
             }
             .frame(width: 36, height: 4)

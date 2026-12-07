@@ -177,15 +177,15 @@ struct StripControl: NSViewRepresentable {
                 workspace.pin(tab, in: model)
             })
             let colors = NSMenu()
-            let project = Item("Project") { workspace.tint(tab, nil) }
-            project.state = tab.chosenTint == nil ? .on : .off
+            let project = Item("Project") { workspace.color(tab, nil) }
+            project.state = tab.color == nil ? .on : .off
             colors.addItem(project)
             colors.addItem(.separator())
             let scheme: ColorScheme = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
             for tint in Tint.allCases {
-                let item = Item(tint.name) { workspace.tint(tab, tint) }
+                let item = Item(tint.name) { workspace.color(tab, tint) }
                 item.image = Self.swatch(NSColor(tint.color(scheme)))
-                item.state = tab.chosenTint == tint ? .on : .off
+                item.state = tab.color == tint ? .on : .off
                 colors.addItem(item)
             }
             let color = NSMenuItem(title: "Tab Color", action: nil, keyEquivalent: "")
