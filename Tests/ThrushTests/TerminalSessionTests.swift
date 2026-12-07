@@ -81,6 +81,30 @@ import ThrushCore
     #expect(session.program == nil)
 }
 
+@MainActor @Test func theAppHearsEachReadsBellOnceAndEveryNotificationInOrder() async throws {
+    let peer = try ShellTestPeer()
+    defer { peer.stop() }
+    let urlSession = URLSession(configuration: .ephemeral)
+    defer { urlSession.invalidateAndCancel() }
+    let session = TerminalSession(url: try await endpoint(of: peer), id: UUID().uuidString, urlSession: urlSession)
+    var heard: [String] = []
+    session.onBell = { heard.append("bell") }
+    session.onNotification = { heard.append("\($0.title): \($0.body)") }
+    func output(_ text: String) async throws {
+        try peer.send(text, opcode: .binary)
+        #expect(try await session.actor.nextEvent() == .output)
+    }
+
+    try #require(await session.actor.show())
+    try #require(try await session.actor.nextEvent() == .ready(resumed: false))
+    // Nothing else the app sees changes, and the app still hears them.
+    try await output("\u{7}\u{7}\u{1b}]9;Tests passed\u{7}\u{1b}]777;notify;Codex;Done; 3 files changed\u{1b}\\")
+    #expect(heard == ["bell", ": Tests passed", "Codex: Done; 3 files changed"])
+    try await output("quiet output")
+    try await output("\u{7}")
+    #expect(heard == ["bell", ": Tests passed", "Codex: Done; 3 files changed", "bell"])
+}
+
 // A size badge reads the grid the screen shows, so it follows the server's answer, not the view's request.
 @MainActor @Test func sessionSizeChangesWhereTheAnswerLands() async throws {
     let peer = try ShellTestPeer()

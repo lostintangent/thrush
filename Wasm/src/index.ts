@@ -141,6 +141,13 @@ export interface TerminalProgress {
     percent: number;
 }
 
+/** A notification a program posts, such as an agent saying it's done, with OSC 9 or OSC 777. */
+export interface TerminalNotification {
+    /** Empty for OSC 9, which has none. */
+    title: string;
+    body: string;
+}
+
 export interface TerminalViewOptions {
     /**
      * The element the view fills, padding included, which it shows in as it's made. The grid lies inside the element's
@@ -184,6 +191,17 @@ export interface TerminalViewOptions {
      * once the program removes it or resets the terminal. A program that exits can leave it in place.
      */
     onProgress?(progress: TerminalProgress | undefined): void;
+    /**
+     * Called once for each write of output in which the program rang the bell, however many times it rang, so an app
+     * can play a sound, flash or badge the tab. Thrush never sounds or flashes on its own, so an app without it shows
+     * nothing. A replay never rings, so a bell rung while no client was attached isn't heard.
+     */
+    onBell?(): void;
+    /**
+     * Receives each notification a program posts, in order. A replay never posts one, so a notification posted while
+     * no client was attached is missed.
+     */
+    onNotification?(notification: TerminalNotification): void;
     /**
      * Opens a link a person clicks or taps, in place of the browser opening it in a new tab. Receives the link and the
      * click, whose button and modifiers say how it was clicked. A tap's click holds none. The browser's own menu over
@@ -745,14 +763,23 @@ export class TerminalView {
     }
 
     /**
-     * Writes output to the terminal, tells the app what it changed of the title, working directory and progress, and
-     * returns the replies to any queries in it.
+     * Writes output to the terminal, tells the app what it changed of the title, working directory and progress and
+     * whether it rang the bell or posted notifications, and returns the replies to any queries in it.
      */
     #write(bytes: Uint8Array): Uint8Array<ArrayBuffer> | undefined {
         input(core, bytes);
         const replies = this.#output(core.thrush_write(this.#handle, bytes.length));
         this.#requestFrame();
         this.#tell();
+        const { onBell, onNotification } = this.#options;
+        if (onBell && core.thrush_bells(this.#handle)) onBell();
+        const count = onNotification ? core.thrush_notifications(this.#handle) : 0;
+        if (count) {
+            const fields = decoder.decode(output(core, count)).split("\0");
+            for (let index = 0; index + 1 < fields.length; index += 2) {
+                onNotification!({ title: fields[index]!, body: fields[index + 1]! });
+            }
+        }
         return replies;
     }
 

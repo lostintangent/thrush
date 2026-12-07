@@ -37,6 +37,14 @@ import UIKit
     /// Whether the program wrote while the ``TerminalView`` was hidden or its window covered, since the view last
     /// showed, so an app can mark the tab. A replay that restores the screen as a view reattaches doesn't count.
     public internal(set) var hasUnseenOutput = false
+    /// Called once for each read of output in which the program rang the bell, however many times it rang, so an app
+    /// can play a sound, flash or badge the tab. Thrush never sounds or flashes on its own, so an app that leaves this
+    /// nil shows nothing. A replay never rings, so a bell rung while no client was attached isn't heard.
+    @ObservationIgnored public var onBell: (() -> Void)?
+    /// Called for each notification a program posts with OSC 9 or OSC 777, in the order it posts them, such as an
+    /// agent saying it's done. A replay never posts one, so a notification posted while no client was attached is
+    /// missed.
+    @ObservationIgnored public var onNotification: ((TerminalNotification) -> Void)?
 
     /// Whether the session can reach its shell.
     public enum Status: Sendable {
@@ -171,19 +179,24 @@ import UIKit
         fileprivate weak var session: TerminalSession?
         private var latestRevision: UInt64 = 0
 
-        func apply(_ metadata: Metadata, status: Status, copiedText: String?, revision: UInt64) {
+        func apply(_ metadata: Metadata, status: Status, copiedText: String?, rang: Bool,
+                   notifications: [TerminalNotification], revision: UInt64) {
             guard let session else { return }
             if let copiedText { Self.copyToPasteboard(copiedText) }
-            guard revision > latestRevision else { return }
-            latestRevision = revision
-            if session.title != metadata.title { session.title = metadata.title }
-            let workingDirectory = URL(string: metadata.workingDirectory)
-            if session.workingDirectory != workingDirectory { session.workingDirectory = workingDirectory }
-            if session.progress != metadata.progress { session.progress = metadata.progress }
-            if session.program != metadata.program { session.program = metadata.program }
-            if session.exit != metadata.exit { session.exit = metadata.exit }
-            if session.size != metadata.size { session.size = metadata.size }
-            if session.status != status { session.status = status }
+            if revision > latestRevision {
+                latestRevision = revision
+                if session.title != metadata.title { session.title = metadata.title }
+                let workingDirectory = URL(string: metadata.workingDirectory)
+                if session.workingDirectory != workingDirectory { session.workingDirectory = workingDirectory }
+                if session.progress != metadata.progress { session.progress = metadata.progress }
+                if session.program != metadata.program { session.program = metadata.program }
+                if session.exit != metadata.exit { session.exit = metadata.exit }
+                if session.size != metadata.size { session.size = metadata.size }
+                if session.status != status { session.status = status }
+            }
+            // Like a copy, a bell or a notification happened whether or not a later status overtook it.
+            if rang { session.onBell?() }
+            for notification in notifications { session.onNotification?(notification) }
         }
 
         /// A program copies with OSC 52, such as a yank in Neovim or tmux.

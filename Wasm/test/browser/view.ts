@@ -66,6 +66,8 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
                 onTitle: (title) => record.told.push(["title", title]),
                 onWorkingDirectory: (url) => record.told.push(["directory", url]),
                 onProgress: (progress) => record.told.push(["progress", progress ?? "none"]),
+                onBell: () => record.told.push(["bell"]),
+                onNotification: ({ title, body }) => record.told.push(["notification", title, body]),
                 onMatches: (count, current) => record.told.push(["matches", count, current]),
                 blinksCursor: false,
             });
@@ -199,6 +201,14 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             ["progress", { state: "error", percent: 40 }],
             ["title", ""],
             ["progress", "none"],
+        ]);
+        // The app hears a write's bell once however often it rang, and each notification in order.
+        await write("\x07build\x07\x1b]9;Tests passed\x07\x1b]777;notify;Codex;Done; 3 files changed\x1b\\");
+        await write("quiet output\r\n");
+        expect("bells and notifications", await told(), [
+            ["bell"],
+            ["notification", "", "Tests passed"],
+            ["notification", "Codex", "Done; 3 files changed"],
         ]);
         // A reset tells what it cleared once the task ends, so a replay in the same task tells only what changed.
         await tab.evaluate(() => {

@@ -443,6 +443,15 @@ func changes(handle: Int) -> Int {
     return output.store(report)
 }
 
+/// Returns how many times the terminal's last write rang the bell.
+@_expose(wasm, "thrush_bells")
+func bells(handle: Int) -> Int { terminals[handle]!.bells }
+
+/// Leaves the notifications the terminal's last write posted in the output buffer, each as its title and body in
+/// UTF-8, each ended by a NUL, which neither holds, and returns their length.
+@_expose(wasm, "thrush_notifications")
+func notifications(handle: Int) -> Int { output.store(terminals[handle]!.notificationText) }
+
 /// Leaves the theme's appearance in the output buffer for a program that asked to hear it with mode 2031, which a
 /// shell a session comes back to hears again, and returns its length.
 @_expose(wasm, "thrush_report")
