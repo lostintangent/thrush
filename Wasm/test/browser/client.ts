@@ -19,6 +19,8 @@ declare global {
         client: TerminalClient;
         /** The view that shows the page's client. */
         view: TerminalView;
+        /** Each command the page's client heard start, and each status it heard one end with. */
+        commands: (string | number)[];
     }
 }
 
@@ -136,7 +138,13 @@ export async function checkClient(browser: Browser, server: URL): Promise<Findin
         await tab.goto(new URL("/view", server).href);
         await tab.waitForFunction(() => window.TerminalClient);
         await tab.evaluate((id) => {
-            window.client = new window.TerminalClient({ url: "/terminal?token=checks", id });
+            window.commands = [];
+            window.client = new window.TerminalClient({
+                url: "/terminal?token=checks",
+                id,
+                onCommandStart: () => window.commands.push("start"),
+                onCommandEnd: (status) => window.commands.push(status ?? "none"),
+            });
             const element = document.getElementById("first")!;
             window.view = new window.TerminalView({ element, client: window.client, blinksCursor: false });
         }, id);
@@ -194,6 +202,11 @@ export async function checkClient(browser: Browser, server: URL): Promise<Findin
         sockets.get(id)!.send(JSON.stringify({ type: "program", name: "bash" }));
         await sum(first, 5, 7);
 
+        // The shell marks a command that ends with 3, then starts another that runs on.
+        await first.keyboard.type(String.raw`printf '\e]133;A\a\e]133;C\a\e]133;D;3\a\e]133;A\a\e]133;C\a'`);
+        await first.keyboard.press("Enter");
+        await first.waitForFunction(() => window.commands.length >= 3, null, { timeout: 10_000 });
+
         // The socket drops, and the client resumes the same shell, where typing reaches it. A spinner covers the
         // cursor while it waits, and goes once it connects.
         expect("the spinner while a dropped client resumes", await reconnect(first), ["Reconnecting", true]);
@@ -201,6 +214,16 @@ export async function checkClient(browser: Browser, server: URL): Promise<Findin
         await first.waitForSelector("svg[role=status]", { state: "detached", timeout: 10_000 });
         await sum(first, 6, 8);
         expect("the shell a dropped client resumes", shell() === started, true);
+        // The replay restores both commands' marks, which start and end neither again, and the running one ends live.
+        await first.keyboard.type(String.raw`printf '\e]133;D\a'`);
+        await first.keyboard.press("Enter");
+        await first.waitForFunction(() => window.commands.length >= 4, null, { timeout: 10_000 });
+        expect("the commands a resumed client hears", await first.evaluate(() => window.commands), [
+            "start",
+            3,
+            "start",
+            "none",
+        ]);
 
         // A server that keeps 5 rows of history says so as the client resumes, and the client keeps as many.
         history = 5;

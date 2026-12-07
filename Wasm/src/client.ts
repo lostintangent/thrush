@@ -4,7 +4,7 @@
 // hands it each event and performs the actions it returns with the socket or PTY, a timer and the terminal.
 
 import { control, EventQueue, type PTY } from "./protocol.ts";
-import { actions, checkHistoryLimit, defaultHistoryLimit, input, output, startView } from "./wasm.ts";
+import { actions, checkHistoryLimit, defaultHistoryLimit, input, output, startView, words } from "./wasm.ts";
 
 export const core = startView(await WebAssembly.compileStreaming(fetch(new URL("./thrush.wasm", import.meta.url))));
 /** Frees a client's state and its terminal, if it has one, once the page lets go of the client. */
@@ -105,6 +105,16 @@ export interface TerminalClientOptions {
      * no client was attached is missed.
      */
     onNotification?(notification: TerminalNotification): void;
+    /**
+     * Called as each command a shell marks with OSC 133 starts, so an app can say when a long build is done. A replay
+     * starts and ends none, so a client that comes back while a command runs hears it end without hearing it start.
+     */
+    onCommandStart?(): void;
+    /**
+     * Receives each command's exit status as it ends, or undefined when the shell gave none. A command that ends while
+     * no client is attached isn't heard to end.
+     */
+    onCommandEnd?(status: number | undefined): void;
 }
 
 /**
@@ -336,7 +346,7 @@ export class Driver {
                 break;
             case 9: // write, a replay at x columns by y rows unless x is zero
                 if (x) this.#reset(x, y, false);
-                this.#send(this.#write(bytes!));
+                this.#send(this.#write(bytes!, x > 0));
                 break;
             case 10: // resizeTerminal
                 if (this.#handles.terminal < 0) break;
@@ -379,22 +389,30 @@ export class Driver {
 
     /**
      * Writes the program's output to the terminal, tells the app what it changed of the title, working directory and
-     * progress and whether it rang the bell or posted notifications, and returns the replies to any queries in it.
+     * progress, whether it rang the bell or posted notifications and which commands it started and ended, and returns
+     * the replies to any queries in it. A replay writes the marks it restores, which start and end no command.
      */
-    #write(bytes: Uint8Array): Uint8Array<ArrayBuffer> | undefined {
+    #write(bytes: Uint8Array, replay: boolean): Uint8Array<ArrayBuffer> | undefined {
         const terminal = this.#handles.terminal;
         if (terminal < 0) return;
         input(core, bytes);
         const replies = answer(core.thrush_write(terminal, bytes.length));
         this.view?.requestFrame();
         this.#tell();
-        const { onBell, onNotification } = this.#options;
+        const { onBell, onNotification, onCommandStart, onCommandEnd } = this.#options;
         if (core.thrush_bells(terminal)) this.#tellLater(onBell);
         const count = onNotification ? core.thrush_notifications(terminal) : 0;
         if (count) {
             const fields = decoder.decode(output(core, count)).split("\0");
             for (let index = 0; index + 1 < fields.length; index += 2) {
                 this.#tellLater(onNotification, { title: fields[index]!, body: fields[index + 1]! });
+            }
+        }
+        const commands = replay ? 0 : core.thrush_commands(terminal);
+        if (commands) {
+            for (const word of words(core, commands)) {
+                if (word) this.#tellLater(onCommandEnd, word > 1 ? word - 2 : undefined);
+                else this.#tellLater(onCommandStart);
             }
         }
         return replies;

@@ -452,6 +452,21 @@ func bells(handle: Int) -> Int { terminals[handle]!.bells }
 @_expose(wasm, "thrush_notifications")
 func notifications(handle: Int) -> Int { output.store(terminals[handle]!.notificationText) }
 
+/// Leaves the commands the terminal's last write started and ended in the output buffer, in order, one word each,
+/// and returns the count. A start is 0, an end with no status is 1, and an end with a status is the status plus 2.
+@_expose(wasm, "thrush_commands")
+func commands(handle: Int) -> Int {
+    var words: [UInt32] = []
+    for event in terminals[handle]!.commandEvents {
+        let word: UInt32 = switch event {
+        case .start: 0
+        case .end(let status): status.map { UInt32(bitPattern: $0) &+ 2 } ?? 1
+        }
+        words.append(word)
+    }
+    return output.store(words: words)
+}
+
 /// Leaves the theme's appearance in the output buffer for a program that asked to hear it with mode 2031, which a
 /// shell a client comes back to hears again, and returns its length.
 @_expose(wasm, "thrush_report")

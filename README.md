@@ -186,7 +186,7 @@ view.dispose();
 
 A client shows in one view at a time, so keep one view per client and move it to another element with `view.mount(element)`.
 
-The client also tells the app what the program reports about itself whenever it changes. `onTitle` receives the title, `onWorkingDirectory` the file URL of the directory the shell is in, such as `file://host/Users/me`, and `onProgress` how far a long task such as a build has come, as `{ state, percent }` where the state is `"normal"`, `"error"`, `"indeterminate"` or `"paused"`, or `undefined` once it ends. `onBell` hears the bell once for each write that rang it, and `onNotification` receives each notification a program posts as `{ title, body }`. Thrush never sounds or flashes on its own.
+The client also tells the app what the program reports about itself whenever it changes. `onTitle` receives the title, `onWorkingDirectory` the file URL of the directory the shell is in, such as `file://host/Users/me`, and `onProgress` how far a long task such as a build has come, as `{ state, percent }` where the state is `"normal"`, `"error"`, `"indeterminate"` or `"paused"`, or `undefined` once it ends. `onBell` hears the bell once for each write that rang it, and `onNotification` receives each notification a program posts as `{ title, body }`. `onCommandStart` hears each command a shell marks start, and `onCommandEnd` hears it end with its exit status, or `undefined` when the shell gave none, and a replay starts and ends none. Thrush never sounds or flashes on its own.
 
 ### Connect any other program
 
