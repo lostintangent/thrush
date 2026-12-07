@@ -96,6 +96,46 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     #expect(!view.subviews.lazy.flatMap(\.subviews).contains { $0 is MacLatestControl && !$0.isHidden })
 }
 
+/// SwiftUI moves a split by moving the view that holds its canvas, so the canvas hears its safe area change as it
+/// moves under the toolbar, and keeps the terminal inside it. A terminal that holds its size keeps its top-leading
+/// corner there as its split grows.
+@MainActor @Test func macTerminalFollowsTheSafeAreaAsItsSplitMoves() throws {
+    _ = NSApplication.shared
+    let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: 480, height: 360),
+                          styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+                          backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.toolbar = NSToolbar(identifier: "Shell")
+    window.toolbarStyle = .unified
+    let host = NSView()
+    window.contentView = host
+    let split = NSView(frame: CGRect(x: 0, y: 0, width: 480, height: 120))
+    host.addSubview(split)
+    let metalView = TerminalMetalView(frame: .zero)
+    let canvas = CanvasView(metalView: metalView)
+    canvas.frame = split.bounds
+    canvas.autoresizingMask = [.width, .height]
+    split.addSubview(canvas)
+    window.orderFront(nil)
+    defer { window.close() }
+    host.layoutSubtreeIfNeeded()
+    let top = window.contentLayoutRect.maxY
+    func terminal() -> CGRect { metalView.convert(metalView.bounds, to: nil) }
+    try #require(top < host.bounds.maxY && terminal() == split.frame)
+
+    split.setFrameOrigin(CGPoint(x: 0, y: host.bounds.maxY - 120))
+    host.layoutSubtreeIfNeeded()
+    let safe = CGRect(x: 0, y: split.frame.minY, width: 480, height: top - split.frame.minY)
+    #expect(terminal() == safe)
+
+    canvas.holdsTerminalSize = true
+    split.frame = CGRect(x: 0, y: host.bounds.maxY - 200, width: 400, height: 200)
+    host.layoutSubtreeIfNeeded()
+    #expect(terminal() == safe)
+    canvas.holdsTerminalSize = false
+    #expect(terminal() == CGRect(x: 0, y: split.frame.minY, width: 400, height: top - split.frame.minY))
+}
+
 /// A narrow terminal keeps to its split with find showing, so it never spills over the split beside it. Find's bar
 /// takes width from the field first, then drops the arrows, then Done, then the count, and the field keeps what's
 /// left for the query. 160 pt is about the app's least split.

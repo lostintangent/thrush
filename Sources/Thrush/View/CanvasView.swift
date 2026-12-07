@@ -65,22 +65,24 @@ typealias PlatformView = UIView
     /// Keeps the title readable where the title bar can't follow the canvas, by stopping the canvas beneath it.
     private let toolbarCover = PlatformView()
     var toolbarCoverColor: CGColor? { toolbarCover.isHidden ? nil : toolbarCover.layer?.backgroundColor }
-    /// The terminal's trailing and bottom edges follow the safe area's, unless the terminal holds its size.
-    private var fills: [NSLayoutConstraint] = []
-    private var holds: [NSLayoutConstraint] = []
+    /// The size the terminal keeps while it holds it, from its top-leading corner.
+    private var heldSize: CGSize?
     /// Whether the terminal keeps its size, as a hidden view's does, so a window's resize lays out only the terminals
     /// a person sees. The hold starts once the terminal has a size. As it ends, the terminal takes the safe area at
     /// once, so the frame that shows it draws there.
     var holdsTerminalSize = false {
         didSet {
-            guard holdsTerminalSize != oldValue else { return }
-            if holdsTerminalSize { return holdIfSized() }
-            guard holds[0].isActive else { return }
-            NSLayoutConstraint.deactivate(holds)
-            NSLayoutConstraint.activate(fills)
-            metalView.frame = safeAreaLayoutGuide.frame
+            guard !holdsTerminalSize, heldSize != nil else { return }
+            heldSize = nil
+            metalView.frame = safeAreaRect
         }
     }
+    /// The safe area the last layout placed the terminal in.
+    private var laidOutSafeArea = CGRect.null
+    /// Hears the safe area change as the canvas moves under a toolbar. AppKit lays out a view whose constraints use
+    /// the safe area as it changes, but the canvas lays out by frames, which lets SwiftUI lay out its splits once a
+    /// frame rather than twice.
+    private var safeArea: NSKeyValueObservation?
     #endif
 
     init(metalView: TerminalMetalView) {
@@ -93,23 +95,12 @@ typealias PlatformView = UIView
         toolbarCover.isHidden = true
         addSubview(backing)
         addSubview(metalView)
-        metalView.translatesAutoresizingMaskIntoConstraints = false
-        fills = [metalView.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
-                 metalView.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor)]
-        holds = [metalView.widthAnchor.constraint(equalToConstant: 0),
-                 metalView.heightAnchor.constraint(equalToConstant: 0)]
-        NSLayoutConstraint.activate([
-            metalView.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
-            metalView.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
-        ] + fills)
         addSubview(toolbarCover)
-        toolbarCover.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            toolbarCover.topAnchor.constraint(equalTo: topAnchor),
-            toolbarCover.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
-            toolbarCover.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
-            toolbarCover.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
-        ])
+        safeArea = observe(\.safeAreaInsets) { canvas, _ in
+            MainActor.assumeIsolated {
+                if canvas.safeAreaRect != canvas.laidOutSafeArea { canvas.needsLayout = true }
+            }
+        }
         #else
         // The history scroll view, Latest and the selection handles belong to the canvas, so the lift never moves
         // what a finger drags. The terminal rises inside the clip.
@@ -140,7 +131,6 @@ typealias PlatformView = UIView
         // The guide ends at the canvas's bottom while the keyboard is down, so the inset is then zero.
         keyboardLayoutGuide.usesBottomSafeArea = false
         history.placeLatest(above: keyboardLayoutGuide)
-        #endif
         backing.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             backing.topAnchor.constraint(equalTo: topAnchor),
@@ -148,6 +138,7 @@ typealias PlatformView = UIView
             backing.leadingAnchor.constraint(equalTo: leadingAnchor),
             backing.trailingAnchor.constraint(equalTo: trailingAnchor),
         ])
+        #endif
         metalView.onBackgroundChange = { [weak self] in self?.updateBacking() }
         #if os(macOS)
         metalView.onWindowOpenChange = { [weak self] in
@@ -232,16 +223,19 @@ typealias PlatformView = UIView
     }
     override func viewDidHide() { super.viewDidHide(); onVisibility?(); updateBar() }
     override func viewDidUnhide() { super.viewDidUnhide(); onVisibility?(); updateBar() }
-    override func layout() { super.layout(); holdIfSized(); updateBar() }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); updateBar() }
 
-    private func holdIfSized() {
-        let size = metalView.frame.size
-        guard holdsTerminalSize, !holds[0].isActive, size.width > 0, size.height > 0 else { return }
-        holds[0].constant = size.width
-        holds[1].constant = size.height
-        NSLayoutConstraint.deactivate(fills)
-        NSLayoutConstraint.activate(holds)
+    /// Places the backing over the whole canvas, the terminal in the safe area, and the toolbar cover above it.
+    override func layout() {
+        super.layout()
+        let safe = safeAreaRect
+        laidOutSafeArea = safe
+        if holdsTerminalSize, heldSize == nil, !metalView.frame.isEmpty { heldSize = metalView.frame.size }
+        backing.frame = bounds
+        let held = heldSize.map { CGRect(origin: CGPoint(x: safe.minX, y: safe.maxY - $0.height), size: $0) }
+        metalView.frame = held ?? safe
+        toolbarCover.frame = CGRect(x: safe.minX, y: safe.maxY, width: safe.width, height: bounds.maxY - safe.maxY)
+        updateBar()
     }
     #else
     // During willDeactivate / willEnterForeground the scene can still report the old state.
