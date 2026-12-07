@@ -18,6 +18,8 @@ import UserNotifications
 
     /// The system's notification center, which only an app's bundle has, so tests never reach it.
     private let center: UNUserNotificationCenter? = Bundle.main.bundleURL.pathExtension == "app" ? .current() : nil
+    /// The workspace whose tabs name the splits, from launch.
+    private var workspace: Workspace?
     /// The center's work so far. Each piece waits for the one before, so a notification that's replaced or removed never
     /// lands after the change.
     private var work: Task<Void, Never>?
@@ -25,6 +27,7 @@ import UserNotifications
 
     /// Takes the clicks on notifications and keeps the Dock icon's badge, from launch.
     func start() {
+        workspace = Workspace.shared
         center?.delegate = self
         let restart = UNNotificationAction(identifier: Self.restart, title: "Restart")
         center?.setNotificationCategories([UNNotificationCategory(identifier: Self.update, actions: [restart],
@@ -51,15 +54,15 @@ import UserNotifications
         if isActive || split.isInFront { beep() }
         guard !split.isInFront else { return }
         split.mark = max(split.mark ?? .bell, .bell)
-        if !isActive { send(.bell, from: split, title: split.title, body: "Bell") }
+        if !isActive { send(.bell, from: split, title: tabTitle(of: split) ?? split.title, body: "Bell") }
     }
 
     func post(_ notification: TerminalNotification, from split: Split) {
         guard !split.isInFront, !split.isClosed else { return }
         split.mark = max(split.mark ?? .bell, .bell)
-        let title = notification.title
-        send(.notification, from: split, title: title.isEmpty ? split.title : title,
-             subtitle: title.isEmpty ? "" : split.title, body: notification.body)
+        let title = notification.title, name = tabTitle(of: split) ?? split.title
+        send(.notification, from: split, title: title.isEmpty ? name : title, subtitle: title.isEmpty ? "" : name,
+             body: notification.body)
     }
 
     /// A split's command ended. A client that attached while it ran never heard it start, so its length is unknown.
@@ -71,7 +74,13 @@ import UserNotifications
               let mark = Self.mark(afterRunning: duration, status: status) else { return }
         split.mark = max(split.mark ?? mark, mark)
         guard let command, let duration, duration >= Self.longCommand else { return }
-        send(.command, from: split, title: command.title, body: Self.summary(afterRunning: duration, status: status))
+        send(.command, from: split, title: tabTitle(of: split) ?? command.title,
+             body: Self.summary(afterRunning: duration, status: status))
+    }
+
+    /// The title a person gave a split's tab, which its notifications go by in place of the split's own.
+    private func tabTitle(of split: Split) -> String? {
+        workspace?.tab(of: split)?.title
     }
 
     /// Says an update is ready, once for each version, with a Restart button.

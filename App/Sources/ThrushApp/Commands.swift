@@ -144,6 +144,10 @@ struct WorkspaceCommands: Commands {
             }
                 .keyboardShortcut("]", modifiers: [.command, .shift])
                 .disabled((window?.tabs.count ?? 0) < 2)
+            Button("Rename Tab", systemImage: Symbol.renameTab) {
+                if let window { window.renaming = window.selectedTab.id }
+            }
+                .disabled(window?.selectedTab.isPinned != false)
             Button("Move Tab to New Window", systemImage: Symbol.moveToNewWindow) {
                 if let window { workspace.moveToNewWindow(window.selectedTab, from: window) }
             }

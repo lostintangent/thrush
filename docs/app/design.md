@@ -85,7 +85,9 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 
 ![A window with one tab in Dark and Light. The tab has no fill of its own, so the capsule is the tab.](one-tab.png)
 
-**Icons.** A terminal's icon is a chevron in its tint, and a page's is its favicon, or `globe` until it has one. A tab's title is the spec's: the program's title, or else the running program, or else the folder. Resting the pointer shows the full title and folder or address.
+**Icons.** A terminal's icon is a chevron in its tint, and a page's is its favicon, or `globe` until it has one. A tab's title is the spec's: the program's title, or else the running program, or else the folder, unless a person has given the tab one, which no program's title replaces. Resting the pointer shows the full title and folder or address.
+
+**Renaming.** A double-click on the selected tab's title, or Rename Tab in its menu, the Window menu or the palette, turns the title into a field right in the tab, with the title selected so typing replaces it, and an accent ring around the tab as around the location field. Its placeholder is the automatic title. Return or a click away keeps what's typed, and Escape puts the title back. Clearing the field gives the tab its automatic title again. Nothing opens a dialog. A pinned tab shows no title, so it offers no Rename.
 
 **Tint.** A tab's hue is one of the theme's own, so the chrome always belongs to the terminal's palette and follows a theme change. It comes from the tab's project, which is the nearest folder above it with a `.git`, hashed over the theme's blue, magenta, green and cyan, so a project keeps its color across tabs, windows and launches. A project is never red or yellow, because in the strip those mean Failed and Bell, and a red chevron would read as an alarm on a tab where nothing is wrong. Tabs in the home folder have no tint, and a page takes the tint of the tab that opened it. Tab Color in a tab's menu sets any of the six by hand, red and yellow included, or goes back to the project's. The tint colors only the icon, the selection's wash at 16% in Dark and 10% in Light, the handle of a focused split, and the slab that shows where a split will land.
 
@@ -110,6 +112,7 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 | --- | --- |
 | New Tab After | `plus` |
 | Split Right and Split Down | `rectangle.split.2x1` and `rectangle.split.1x2` |
+| Rename Tab | `pencil`, on a tab that isn't pinned |
 | Pin Tab, or Unpin Tab | `pin`, or `pin.slash` |
 | Tab Color | `paintpalette`, with a submenu of Project and the six hues, with a checkmark on the one in use |
 | Add to Favorites, or Remove from Favorites | `star`, or `star.slash` |
@@ -329,6 +332,8 @@ The alert sound is `NSSound.beep()`, so it's the sound and volume the Mac is set
 | The bell | The split's title, as its tab would show it | "Bell" |
 | A program's | The program's title, with the split's title as the subtitle. When the program gives none, the split's title. | The program's text |
 | A long command | The title the split had while the command ran, such as "swift" | "Finished in 2 min 14 s", or "Failed with exit status 1 after 2 min 14 s" |
+
+A tab a person has given a title lends it to every notification from its splits, in place of the split's title.
 
 **A click** on a notification brings its window forward, selects its tab and gives its split the keyboard, ending a zoom that covers it.
 

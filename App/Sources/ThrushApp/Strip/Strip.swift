@@ -88,7 +88,8 @@ private struct TabsLayer: View {
             }
         }
         .offset(x: StripMotion.capsuleX, y: StripMotion.capsuleY)
-        .allowsHitTesting(false)
+        // The title field of a tab being renamed takes its own clicks, which the strip's control lets through.
+        .allowsHitTesting(motion.window.renaming != nil)
     }
 }
 
@@ -127,7 +128,8 @@ struct TabFill: View {
     }
 }
 
-/// One tab where the strip has it, with a faint fill under the pointer.
+/// One tab where the strip has it, with a faint fill under the pointer. While a person renames it, its title is a field
+/// and an accent ring goes around it, as around the location field.
 private struct TabSlot: View {
     let slot: StripMotion.Slot
     let motion: StripMotion
@@ -135,12 +137,16 @@ private struct TabSlot: View {
     var body: some View {
         let isSelected = motion.looksSelected(slot)
         let isHovered = motion.hover == slot.id
+        let isRenaming = motion.window.renaming == slot.id && !slot.isPinned
         TabLabel(tab: slot.tab, isPinned: slot.isPinned, isSelected: isSelected,
-                 showsClose: isHovered && motion.canClose(slot))
+                 showsClose: isHovered && motion.canClose(slot) && !isRenaming, isRenaming: isRenaming)
             .frame(width: max(0, slot.fadeWidth ?? slot.width.value), height: StripMotion.tabHeight,
                    alignment: slot.isPinned ? .center : .leading)
             .background { if isHovered && !isSelected { Capsule().fill(.primary.opacity(0.07)) } }
             .clipShape(Capsule())
+            .overlay {
+                if isRenaming { Capsule().stroke(Color.accentColor.opacity(0.75), lineWidth: 3).padding(-1.5) }
+            }
             .opacity(slot.ink.value * (motion.lifted == slot.id ? 0 : 1))
             .offset(x: slot.x.value)
     }
@@ -201,17 +207,21 @@ struct Chip<Label: View>: View {
     }
 }
 
-/// What a tab shows: its icon or mark, and its title, which fades out at its end when it doesn't fit.
+/// What a tab shows: its icon or mark, and its title, which fades out at its end when it doesn't fit, or the field
+/// that renames it.
 struct TabLabel: View {
     let tab: Tab
     let isPinned: Bool
     let isSelected: Bool
     let showsClose: Bool
+    var isRenaming = false
 
     var body: some View {
         HStack(spacing: 6) {
             icon
-            if !isPinned {
+            if isRenaming {
+                TitleField(tab: tab)
+            } else if !isPinned {
                 title.fadesOut()
                 if tab.isZoomed {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -224,7 +234,7 @@ struct TabLabel: View {
     }
 
     private var title: some View {
-        Text(tab.title)
+        Text(tab.shownTitle)
             .font(.system(size: 13, weight: isSelected ? .medium : .regular))
             .lineLimit(1)
             .foregroundStyle(isSelected ? .primary : .secondary)

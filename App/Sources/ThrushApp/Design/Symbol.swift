@@ -41,6 +41,7 @@ enum Symbol {
     static let pin = "pin"
     static let unpin = "pin.slash"
     static let tabColor = "paintpalette"
+    static let renameTab = "pencil"
     static let favorite = "star"
     static let unfavorite = "star.slash"
     static let moveToNewWindow = "macwindow.on.rectangle"

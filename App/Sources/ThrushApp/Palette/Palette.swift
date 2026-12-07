@@ -382,8 +382,8 @@ extension Palette {
             .map { _, entry in
                 let (owner, tab) = entry
                 // A tab in another window names it as the Window menu does, by its title.
-                return Row(id: "tab \(tab.id)", icon: .tab(tab), title: tab.title,
-                           detail: several && owner !== window ? owner.selectedTab.title : nil) { _ in
+                return Row(id: "tab \(tab.id)", icon: .tab(tab), title: tab.shownTitle,
+                           detail: several && owner !== window ? owner.selectedTab.shownTitle : nil) { _ in
                     owner.selection = tab.id
                     if owner !== window { workspace.show(owner) }
                 }

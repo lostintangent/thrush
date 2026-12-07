@@ -23,7 +23,7 @@ import Testing
         let tabs = [
             Workspace.Saved.Tab(id: UUID(), color: .green, pinned: true, focus: pinned, tree: SplitTree(pinned),
                                 splits: [.init(id: pinned, location: folder)]),
-            Workspace.Saved.Tab(id: UUID(), focus: terminal, tree: tree,
+            Workspace.Saved.Tab(id: UUID(), title: "API", focus: terminal, tree: tree,
                                 splits: [.init(id: page, location: address), .init(id: terminal, zoom: 2)]),
         ]
         let window = Workspace.Saved.Window(id: UUID(), tabs: tabs, selection: tabs[1].id)
@@ -37,8 +37,9 @@ import Testing
         #expect(workspace.windows.count == 1 && workspace.front === saved && saved.id == window.id)
         #expect(saved.tabs.map(\.id) == tabs.map(\.id) && saved.selection == tabs[1].id)
         let (first, second) = (saved.tabs[0], saved.tabs[1])
-        #expect(first.isPinned && first.color == .green && first.focused.location == Location(folder))
-        #expect(!second.isPinned && second.color == nil)
+        #expect(first.isPinned && first.color == .green && first.title == nil)
+        #expect(first.focused.location == Location(folder))
+        #expect(!second.isPinned && second.color == nil && second.shownTitle == "API")
         #expect(second.tree == tree && second.focus == terminal)
         #expect(second.splits[page]?.location?.url == address && second.splits[terminal]?.zoom == 2)
     }
@@ -55,6 +56,18 @@ import Testing
         let thrush = URL(filePath: "/Users/someone/thrush/", directoryHint: .isDirectory)
         #expect(Split.title("", program: "btop", folder: .homeDirectory) == "btop")
         #expect(Split.title("notes.md - VIM", program: "vim", folder: thrush) == "notes.md - VIM")
+    }
+
+    /// A title a person gives a tab wins over its focused split's, whatever names that, until it's cleared.
+    @Test func aTabsGivenTitleWinsOverItsSplitsUntilItsCleared() {
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let workspace = Workspace(server: URL(string: "ws://127.0.0.1:9/")!, file: file)
+        let tab = Tab(workspace.terminal(in: URL(filePath: "/tmp/site/", directoryHint: .isDirectory)))
+        workspace.rename(tab, " API server ")
+        #expect(tab.title == "API server" && tab.shownTitle == "API server")
+        workspace.rename(tab, "  ")
+        #expect(tab.title == nil && tab.shownTitle == "site")
     }
 }
 

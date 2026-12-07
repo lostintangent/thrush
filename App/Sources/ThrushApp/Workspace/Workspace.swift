@@ -120,11 +120,13 @@ import Thrush
     package private(set) var splits: [UUID: Split]
     /// The split that takes keys.
     var focus: UUID
-    /// Whether the tab sits with the pinned tabs at the start of the strip, as an icon.
-    package var isPinned = false
+    /// The title a person gave the tab, or nil for the focused split's.
+    var title: String?
     /// The hue a person chose from the tab's menu, or nil for its project's. A page takes the one of the tab that
     /// opened it, since it has no project of its own.
     var color: Tint?
+    /// Whether the tab sits with the pinned tabs at the start of the strip, as an icon.
+    package var isPinned = false
     /// Whether the focused split fills the tab, covering the others.
     package var isZoomed = false
     /// Whether a person is dragging the tab's dividers, which the splits follow at once rather than settling.
@@ -144,7 +146,9 @@ import Thrush
     }
 
     package var focused: Split { splits[focus]! }
-    var title: String { focused.title }
+    /// What the strip, the window and the palette call the tab: the title a person gave it, which no program's title
+    /// overrides, or else its focused split's.
+    var shownTitle: String { title ?? focused.title }
 
     /// The tab's hue as the strip draws it: its own, or its project's.
     var shownColor: Tint? {
@@ -256,6 +260,8 @@ import Thrush
     /// Whether the location field is open at the strip's trailing end. It belongs to the selected tab, so choosing
     /// another closes it.
     var isLocating = false
+    /// The tab whose title is a field in the strip while a person renames it.
+    var renaming: UUID?
 
     init(id: UUID = UUID(), tabs: [Tab], selection: UUID? = nil) {
         self.id = id
@@ -379,6 +385,11 @@ import Thrush
         return split
     }
 
+    /// The tab a split is in, in any window.
+    func tab(of split: Split) -> Tab? {
+        windows.lazy.flatMap(\.tabs).first { $0.splits[split.id] === split }
+    }
+
     /// The split with an ID, in any window.
     func split(_ id: UUID) -> Split? {
         if quick?.id == id { return quick }
@@ -482,6 +493,13 @@ import Thrush
 
     func color(_ tab: Tab, _ color: Tint?) {
         tab.color = color
+        save()
+    }
+
+    /// Gives a tab a title, or with nothing but spaces gives it back its focused split's.
+    func rename(_ tab: Tab, _ title: String) {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        tab.title = title.isEmpty ? nil : title
         save()
     }
 
@@ -855,6 +873,7 @@ import Thrush
         }
         struct Tab: Codable {
             var id: UUID
+            var title: String?
             var color: Tint?
             var pinned: Bool?
             var focus: UUID
@@ -885,8 +904,8 @@ import Thrush
         }
         let saved = Saved(windows: windows.map { window in
             Saved.Window(id: window.id, tabs: window.tabs.map { tab in
-                Saved.Tab(id: tab.id, color: tab.color, pinned: tab.isPinned ? true : nil, focus: tab.focus,
-                          tree: tab.tree, splits: tab.orderedSplits.map(saved))
+                Saved.Tab(id: tab.id, title: tab.title, color: tab.color, pinned: tab.isPinned ? true : nil,
+                          focus: tab.focus, tree: tab.tree, splits: tab.orderedSplits.map(saved))
             }, selection: window.selection)
         }, front: front?.id, favorites: favorites, recents: recents, quick: quick.map(saved))
         let file = file
@@ -920,6 +939,7 @@ import Thrush
                     return split
                 }, focus: saved.focus)
                 tab.isPinned = saved.pinned ?? false
+                tab.title = saved.title
                 tab.color = saved.color
                 return tab
             }

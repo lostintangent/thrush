@@ -3,7 +3,8 @@ import XCTest
 
 /// Takes Thrush for Mac's strip through a progress ring, New Tab's click, hold and secondary click, a tab that closes
 /// as its terminal's program ends, the location field over other tabs, opening a folder and running commands, a tab
-/// torn off into a window of its own and dropped back, and tabs and splits dropped on edges and off every window.
+/// torn off into a window of its own and dropped back, tabs and splits dropped on edges and off every window, and a tab
+/// renamed in place.
 final class StripTests: AppTestCase {
 
     func testNewTabAndTheLocationField() throws {
@@ -191,6 +192,51 @@ final class StripTests: AppTestCase {
                 : frame(first).minX >= frame(split).maxX
         }, "The tab should join the first window's on its \(leading ? "leading" : "trailing") edge.")
         save("tab-on-other-window")
+    }
+
+    /// A double-click on the selected tab's title turns it into a field with the title selected, so typing replaces
+    /// it and Return keeps it. Rename Tab in the tab's menu opens the same field, where Escape puts the title back. The
+    /// title outlives a relaunch, and clearing it brings back the automatic one.
+    func testRenamingATab() throws {
+        try launch()
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        let automatic = window.title
+        XCTAssertFalse(automatic.isEmpty, app.debugDescription)
+        let tab = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 170, dy: 26))
+        let field = window.textFields["Tab Title"]
+        let keyboard = app.textViews.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+
+        tab.doubleClick()
+        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(field.value as? String, automatic, "The field should start with the tab's title.")
+        save("rename-selected")
+        app.typeText("API server")
+        save("rename-typed")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Return should keep the title. \(app.debugDescription)")
+        XCTAssertTrue(wait { window.title == "API server" }, "The window should take the tab's title: \(window.title)")
+        XCTAssertTrue(wait { keyboard.exists }, "The terminal should get the keyboard back. \(app.debugDescription)")
+        save("renamed")
+
+        tab.rightClick()
+        try XCTUnwrap(shown("Rename Tab"), app.debugDescription).click()
+        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+        app.typeText("other")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Escape should close the field.")
+        XCTAssertEqual(window.title, "API server", "Escape should put the title back.")
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(window.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(wait { window.title == "API server" }, "The title should outlive a relaunch: \(window.title)")
+
+        tab.doubleClick()
+        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+        app.typeKey(.delete, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(wait { window.title == automatic }, "Clearing the title should bring back \(automatic).")
     }
 
     /// The strip's pixels before New Tab, which change only when something in it moves.

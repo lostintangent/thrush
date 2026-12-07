@@ -50,6 +50,11 @@ struct StripControl: NSViewRepresentable {
         override func hitTest(_ point: NSPoint) -> NSView? {
             let local = convert(point, from: superview)
             guard bounds.contains(local), !motion.trailingFrame.contains(local) else { return nil }
+            // The title field of a tab being renamed takes its own clicks.
+            if let renaming = model.renaming, let slot = motion.slots.first(where: { $0.id == renaming }),
+               motion.frame(of: slot).contains(local) {
+                return nil
+            }
             guard motion.newTabFrame.contains(local) else { return self }
             // New Tab, under this view, takes its own clicks, and this view only a secondary one, to show its menu.
             guard let event = NSApp.currentEvent else { return nil }
@@ -67,10 +72,19 @@ struct StripControl: NSViewRepresentable {
         override func mouseDown(with event: NSEvent) {
             let point = location(event)
             motion.pointerMoved(to: point)
+            // A click away from a tab being renamed keeps its title, and gives the keyboard back to the split.
+            if model.renaming != nil, let controller = Workspace.shared.controller(of: model) {
+                controller.focus(model.selectedTab.focus)
+            }
             if let slot = motion.slot(at: point) {
                 // A click on a close button doesn't select its tab first.
                 if motion.hover == slot.id, motion.canClose(slot), motion.closeFrame(of: slot).contains(point) {
                     closing = slot.id
+                    return
+                }
+                // A double-click on the selected tab's title renames the tab.
+                if event.clickCount == 2, !slot.isPinned, model.selection == slot.id {
+                    model.renaming = slot.id
                     return
                 }
                 motion.press(slot, at: point)
@@ -173,6 +187,13 @@ struct StripControl: NSViewRepresentable {
                 workspace.split(model, on: .vertical)
             })
             menu.addItem(.separator())
+            // A pinned tab shows no title to rename.
+            if !tab.isPinned {
+                menu.addItem(Item("Rename Tab", Symbol.renameTab) {
+                    model.selection = tab.id
+                    model.renaming = tab.id
+                })
+            }
             menu.addItem(Item(tab.isPinned ? "Unpin Tab" : "Pin Tab", tab.isPinned ? Symbol.unpin : Symbol.pin) {
                 workspace.pin(tab, in: model)
             })
@@ -210,7 +231,7 @@ struct StripControl: NSViewRepresentable {
             let closing = model.tabs.filter { $0.id != tab.id && !$0.isPinned }
             // Close Tab's symbol stands for both.
             let others = Item("Close Other Tabs") {
-                let title = closing.count == 1 ? WindowController.closing(closing[0].title) : "Close \(closing.count) tabs?"
+                let title = closing.count == 1 ? WindowController.closing(closing[0].shownTitle) : "Close \(closing.count) tabs?"
                 workspace.controller(of: model)?.close(closing.flatMap(\.orderedSplits), titled: title) {
                     // The tab may have closed on its own while the sheet asked.
                     if model.tabs.contains(where: { $0 === tab }) { workspace.closeOthers(tab, in: model) }
@@ -227,7 +248,7 @@ struct StripControl: NSViewRepresentable {
         private func close(_ tab: Tab, holding: Bool = false) {
             let workspace = Workspace.shared
             var asked = false
-            workspace.controller(of: model)?.close(tab.orderedSplits, titled: WindowController.closing(tab.title)) {
+            workspace.controller(of: model)?.close(tab.orderedSplits, titled: WindowController.closing(tab.shownTitle)) {
                 if holding, !asked { self.motion.holdForClose() }
                 workspace.close(tab, in: self.model)
             }
@@ -259,12 +280,12 @@ struct StripControl: NSViewRepresentable {
             guard let tab = motion.slot(at: point)?.tab else { return "" }
             switch tab.focused.content {
             case .terminal:
-                guard let folder = tab.focused.folder?.path(percentEncoded: false) else { return tab.title }
+                guard let folder = tab.focused.folder?.path(percentEncoded: false) else { return tab.shownTitle }
                 let home = FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false)
                 let path = folder.hasPrefix(home) ? "~/" + folder.dropFirst(home.count) : folder
-                return tab.title + "\n" + (path.hasSuffix("/") && path.count > 2 ? String(path.dropLast()) : path)
+                return tab.shownTitle + "\n" + (path.hasSuffix("/") && path.count > 2 ? String(path.dropLast()) : path)
             case .page(let page):
-                return tab.title + "\n" + page.address.absoluteString
+                return tab.shownTitle + "\n" + page.address.absoluteString
             }
         }
     }
