@@ -214,8 +214,8 @@ export class TerminalServer {
      * carried: a binary message or output, or the ID of a shell to start.
      */
     #perform([action, x, y, z]: [number, number, number, number], bytes?: Uint8Array, id?: string) {
-        // The first five actions and the last two name a shell first, and the rest a socket.
-        const shell = action <= 4 || action >= 11 ? this.#shells.get(x) : undefined;
+        // The first five actions and the last name a shell first, and the rest a socket.
+        const shell = action <= 4 || action === 11 ? this.#shells.get(x) : undefined;
         switch (action) {
             case 0: // spawn
                 this.#start(x, id, y, z);
@@ -231,8 +231,11 @@ export class TerminalServer {
                 use(shell, (pty) => pty.write(input));
                 break;
             }
-            case 3: // resizeTerminal
-                shell?.terminal.resize(y, z);
+            case 3: // resize
+                if (!shell) break;
+                shell.terminal.resize(y, z);
+                Object.assign(shell.size, { columns: y, rows: z });
+                use(shell, (pty) => pty.resize(y, z));
                 break;
             case 4: {
                 // write
@@ -283,10 +286,6 @@ export class TerminalServer {
                 shell.timers.add(timer);
                 break;
             }
-            case 12: // resizePTY
-                if (!shell) break;
-                Object.assign(shell.size, { columns: y, rows: z });
-                use(shell, (pty) => pty.resize(y, z));
         }
     }
 

@@ -132,14 +132,14 @@ const resumed = server.attach(second, url("one"));
 // ws hands over a text message as bytes, here at an offset in a larger buffer, and says it isn't binary.
 const pooled = text('..{"type":"resize","cols":50,"rows":12}..');
 resumed.message(pooled.subarray(2, pooled.length - 2), false);
-// The PTY took the attach's grid, so it takes this one once it rests.
-await settle(60);
+// The shell already has the attach's grid, so it takes this one at once.
+await settle();
 const [readied, replay, answer] = second.sent;
 same(new Terminal(40, 10).write(replay as Uint8Array), undefined, "A replay gets no reply");
 check(
     "A resumed shell",
     [readied, decode(replay).includes("hi"), answer, shell!.sizes, shell!.terminal.columns, shell!.terminal.rows],
-    [ready(true), true, '{"type":"resize","cols":50,"rows":12}', ["40x10", "40x10", "50x12"], 50, 12],
+    [ready(true), true, '{"type":"resize","cols":50,"rows":12}', ["40x10", "50x12"], 50, 12],
 );
 const third = socket();
 server.attach(third, url("one")).message("{");
@@ -182,21 +182,20 @@ await settle(150);
 check("A socket that catches up", [slow.sent[2], decode(slow.sent[3]).includes("missed")], [ready(true), true]);
 programs[2]!.terminal.close();
 check("A shell that exits", [slow.sent[4], slow.closed], ['{"type":"exit"}', 1000]);
-// A socket that asks for no columns or rows gets the smallest grid, as the native server gives it.
+// A socket that asks for no columns or rows gets the smallest grid, as the native server gives it, which the shell
+// already has.
 const least = socket();
 server.attach(least, "/terminal?id=least&cols=0&rows=-5").message('{"type":"resize","cols":0,"rows":0}');
 await settle();
-check(
-    "The smallest grid",
-    [programs[3]!.sizes, least.sent[1]],
-    [["2x1", "2x1"], '{"type":"resize","cols":2,"rows":1}'],
-);
-// The PTY takes a drag's first grid at once and the newest once it rests, even when the socket closes meanwhile.
+check("The smallest grid", [programs[3]!.sizes, least.sent[1]], [["2x1"], '{"type":"resize","cols":2,"rows":1}']);
+// The PTY takes a drag's first grid at once, and the newest once it rests and its program draws, even when the
+// socket closes meanwhile.
 const drag = server.attach(socket(), url("drag"));
 for (const cols of [50, 60, 70]) drag.message(`{"type":"resize","cols":${cols},"rows":10}`);
 drag.close();
 await settle();
 check("A drag's first grid", programs[4]!.sizes, ["40x10", "50x10"]);
+programs[4]!.terminal.write(text("drawn"));
 await settle(60);
 check("A drag's last grid", programs[4]!.sizes, ["40x10", "50x10", "70x10"]);
 

@@ -67,11 +67,13 @@ extension Integration {
     /// Runs one numbered log through a real shell and writes the wire capture beside the producer's report.
     static func runPTY(at endpoint: URL, token: String, scenario: String, directory: URL) async throws {
         let scenarios = ["paced", "live", "suspended", "resize", "full", "no-id", "directory", "shell", "exit",
-                         "folder", "program", "command", "command-wait", "marks", "prompt-marks", "prompt-resize"]
+                         "folder", "program", "command", "command-wait", "marks", "prompt-marks", "prompt-resize",
+                         "prompt-burst"]
         guard UUID(uuidString: token) != nil, scenarios.contains(scenario)
         else { throw Failure("Run scripts/test-integration.sh pty") }
         if scenario == "resize" { return try await runResize(at: endpoint, token: token, directory: directory) }
         if scenario == "prompt-resize" { return try await runPromptResize(at: endpoint) }
+        if scenario == "prompt-burst" { return try await runPromptBurst(at: endpoint) }
         if scenario == "full" { return try await runFull(at: endpoint) }
         if scenario == "no-id" { return try await runWithNoID(at: endpoint, token: token, directory: directory) }
         if scenario == "directory" { return try await runInDirectory(at: endpoint, directory: directory) }
@@ -400,6 +402,61 @@ extension Integration {
         try await expectEqual(shows(narrowed, at: narrow), rows, "The replay of the narrowed rows")
         try await client.sendResize(to: .init(columns: 80, rows: 24))
         _ = try await shows([line, "%"], at: .init(columns: 80, rows: 24))
+        await client.closeShell()
+    }
+
+    /// A split motion or a window drag resizes the grid every frame, and zsh draws its prompt again for each grid it
+    /// hears, moving up by the rows the prompt took at the last. So the terminal must take each grid only with the
+    /// program, and bursts that narrow and widen across the prompt's width, with a prompt that takes a while to draw,
+    /// leave the output above it intact, with one prompt below it.
+    private static func runPromptBurst(at endpoint: URL) async throws {
+        let socket = terminalSocket(at: endpoint, id: UUID().uuidString)
+        let client = await ClientActor(size: .init(columns: 80, rows: 24), makeSocket: socket)
+        try await expectEqual(client.nextEvent(), .ready(resumed: false), "The first event")
+        // The prompt's first line is 53 columns, so it takes two rows below 53 and one from there.
+        let line = String(repeating: "=", count: 50) + "top"
+        // Drawing it takes 20 ms, as a prompt that reads a repository's status does, and zsh draws it again for each
+        // grid it hears.
+        try await client.send(.text("setopt prompt_subst; PROMPT='$(sleep 0.02)'\"$(printf '=%.0s' {1..50})top\"$'\\n%# '; print -l out-{1..3}\r"))
+        @Sendable func rows() async -> [String] {
+            await client.snapshot().rows.map { String($0.text.reversed().drop { $0 == " " }.reversed()) }
+        }
+        func prompt(at columns: Int) -> [String] {
+            columns >= line.count ? [line, "%"] : [String(line.prefix(columns)), String(line.dropFirst(columns)), "%"]
+        }
+        func intact(_ rows: [String], at columns: Int) -> Bool {
+            guard let out = rows.lastIndex(of: "out-3"), out >= 2 else { return false }
+            return rows[(out - 2)...out] == ["out-1", "out-2", "out-3"]
+                && Array(rows[(out + 1)...].prefix { !$0.isEmpty }) == prompt(at: columns)
+        }
+        try await waiting(for: "the prompt at 80 columns", seen: { "The rows are \(await rows().filter { !$0.isEmpty })" }) {
+            while true {
+                if await client.snapshot().promptMarked, intact(await rows(), at: 80) { break }
+                try await expectEqual(client.nextEvent(), .output, "An event before the prompt")
+            }
+        }
+        // The view reads output and answers as they come, while the motion resizes.
+        let reader = Task { while (try? await client.nextEvent()) != nil {} }
+        for (step, (from, to)) in [(80, 40), (40, 80), (80, 40), (40, 80)].enumerated() {
+            // 0.7 s at 120 Hz, eased in and out as a split motion is.
+            for frame in 1...84 {
+                let t = Double(frame) / 84, eased = t * t * (3 - 2 * t)
+                try await client.sendResize(to: .init(columns: from + Int((Double(to - from) * eased).rounded()), rows: 24))
+                try await Task.sleep(for: .milliseconds(8))
+            }
+            let settled = ContinuousClock.now + .seconds(5)
+            while ContinuousClock.now < settled {
+                try await Task.sleep(for: .milliseconds(100))
+                if await client.snapshot().size.columns == to, intact(await rows(), at: to) { break }
+            }
+            // zsh's redraw for the last grid follows its answer, and moves up from where the one before it landed.
+            try await Task.sleep(for: .milliseconds(300))
+            let shown = await rows()
+            guard await client.snapshot().size.columns == to, intact(shown, at: to) else {
+                throw Failure("After burst \(step + 1), from \(from) to \(to) columns, the rows are \(shown.filter { !$0.isEmpty })")
+            }
+        }
+        reader.cancel()
         await client.closeShell()
     }
 
