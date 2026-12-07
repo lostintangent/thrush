@@ -46,7 +46,8 @@ struct Strip: View {
     }
 }
 
-/// The glass the tabs sit in, which wraps them as they come and go.
+/// The glass the tabs sit in, which wraps them as they come and go. Narrower than its height, which only an emptied
+/// capsule gets, it fades with its width, so its last frames show no stray rims.
 private struct TabsCapsule: View {
     let motion: StripMotion
 
@@ -54,6 +55,7 @@ private struct TabsCapsule: View {
         Color.clear
             .frame(width: motion.capsuleWidth, height: StripMotion.capsuleHeight)
             .surface(Capsule())
+            .opacity(min(1, motion.capsuleWidth / StripMotion.capsuleHeight))
             .offset(x: StripMotion.capsuleX, y: StripMotion.capsuleY)
     }
 }
