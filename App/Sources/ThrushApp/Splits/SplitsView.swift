@@ -59,7 +59,9 @@ package struct SplitsView: View {
                         if let split = canvas.split {
                             SplitView(window: window, tab: tab, split: split, isActive: isActive, controller: controller)
                         } else {
-                            EmptyCanvas()
+                            // The place a moved split leaves lies over the window's material, so it draws only the
+                            // theme's background, as an empty terminal does.
+                            TerminalBackground(isFocused: false)
                         }
                     }
                         .frame(width: place.width, height: place.height)
