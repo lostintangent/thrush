@@ -20,16 +20,16 @@ struct SplitsMotionTests {
         motion.follow(tab, in: bounds, animated: true)
 
         let final = tab.tree.frames(in: bounds, spacing: SplitsView.spacing)
-        #expect(motion.slots[1].canvas.value == CGRect(x: bounds.maxX, y: 0, width: 0, height: bounds.height))
+        #expect(motion.canvases[1].frame.value == CGRect(x: bounds.maxX, y: 0, width: 0, height: bounds.height))
         repeat {
-            let old = motion.slots[0].canvas.value, new = motion.slots[1].canvas.value
+            let old = motion.canvases[0].frame.value, new = motion.canvases[1].frame.value
             let divider = try #require(motion.dividers.values.first).value
             #expect(new.minX >= old.maxX && new.minX <= old.maxX + SplitsView.spacing)
             #expect(abs(divider.maxX - new.minX) < 0.01)
-            if new != final.splits[second.id] { #expect(motion.slots[1].grid == final.splits[second.id]) }
+            if new != final.splits[second.id] { #expect(motion.canvases[1].grid == final.splits[second.id]) }
         } while motion.step(1.0 / 120)
-        #expect(motion.slots.map(\.canvas.value) == [final.splits[first.id], final.splits[second.id]])
-        #expect(motion.slots[1].grid == nil)
+        #expect(motion.canvases.map(\.frame.value) == [final.splits[first.id], final.splits[second.id]])
+        #expect(motion.canvases[1].grid == nil)
     }
 
     @Test func aClosingSplitsCanvasStaysUntilItsNeighborHasCrossedIt() {
@@ -42,11 +42,11 @@ struct SplitsMotionTests {
         _ = tab.remove(second.id)
         motion.follow(tab, in: bounds, animated: true)
 
-        #expect(motion.slots.map(\.id) == [first.id, second.id])
+        #expect(motion.canvases.map(\.id) == [first.id, second.id])
         #expect(motion.dividers.isEmpty)
         repeat {
-            let neighbor = motion.slots[0].canvas.value
-            if let closing = motion.slots.first(where: \.isClosing) {
+            let neighbor = motion.canvases[0].frame.value
+            if let closing = motion.canvases.first(where: \.isClosing) {
                 let empty = motion.uncovered(closing)
                 #expect(empty.minY >= neighbor.maxY && empty.minY <= neighbor.maxY + SplitsView.spacing)
                 #expect(empty.maxY == bounds.maxY)
@@ -54,7 +54,7 @@ struct SplitsMotionTests {
                 #expect(neighbor == bounds)
             }
         } while motion.step(1.0 / 120)
-        #expect(motion.slots.map(\.id) == [first.id])
+        #expect(motion.canvases.map(\.id) == [first.id])
     }
 
     private static func split() -> Split {

@@ -7,11 +7,10 @@ import SwiftUI
 /// Every edge rides a spring on the display link, as the strip's tabs do. The view draws where things are, while
 /// clicks land where they're going.
 @MainActor @Observable final class SplitsMotion {
-    /// Where a split shows in its tab.
-    struct Slot: Identifiable {
+    /// The part of the tab that shows a split.
+    struct Canvas: Identifiable {
         let split: Split
-        /// The part of the tab that shows the split.
-        var canvas: SpringRect
+        var frame: SpringRect
         /// Where a new split's grid sits at its final size while its canvas grows to uncover it, until they meet.
         var grid: CGRect?
         /// How much of the split's text shows, which fades as it closes while its canvas stays.
@@ -28,7 +27,7 @@ import SwiftUI
         let bounds: CGRect
     }
 
-    @ObservationIgnored private(set) var slots: [Slot] = []
+    @ObservationIgnored private(set) var canvases: [Canvas] = []
     @ObservationIgnored private(set) var dividers: [SplitTree.Divider: SpringRect] = [:]
     /// The split drawn over the others: the zoomed one, and the one that was until it's back in its place.
     @ObservationIgnored private(set) var covering: UUID?
@@ -67,37 +66,37 @@ import SwiftUI
         self.layout = layout
         covering = layout.zoomed ?? (spring == nil ? nil : covering)
 
-        var slots = slots
-        for index in slots.indices {
-            guard let frame = targets.splits[slots[index].id] else {
-                slots[index].isClosing = true
-                slots[index].ink.move(to: 0, on: Motion.fade(0.1))
+        var canvases = canvases
+        for index in canvases.indices {
+            guard let frame = targets.splits[canvases[index].id] else {
+                canvases[index].isClosing = true
+                canvases[index].ink.move(to: 0, on: Motion.fade(0.1))
                 continue
             }
-            if slots[index].isClosing {
+            if canvases[index].isClosing {
                 // ⇧⌘T brings back a split that's still fading.
-                slots[index].isClosing = false
-                if spring == nil { slots[index].ink = SpringValue(1) } else {
-                    slots[index].ink.move(to: 1, on: Motion.fade(0.15))
+                canvases[index].isClosing = false
+                if spring == nil { canvases[index].ink = SpringValue(1) } else {
+                    canvases[index].ink.move(to: 1, on: Motion.fade(0.15))
                 }
             }
-            if slots[index].grid != nil { slots[index].grid = spring == nil ? nil : frame }
-            slots[index].canvas.move(to: frame, on: spring)
+            if canvases[index].grid != nil { canvases[index].grid = spring == nil ? nil : frame }
+            canvases[index].frame.move(to: frame, on: spring)
         }
-        if spring == nil { slots.removeAll(where: \.isClosing) }
-        for split in tab.orderedSplits where !slots.contains(where: { $0.id == split.id }) {
+        if spring == nil { canvases.removeAll(where: \.isClosing) }
+        for split in tab.orderedSplits where !canvases.contains(where: { $0.id == split.id }) {
             let frame = targets.splits[split.id] ?? .zero
-            var slot = Slot(split: split, canvas: SpringRect(frame))
+            var canvas = Canvas(split: split, frame: SpringRect(frame))
             if let spring, let axis = tab.tree.axis(of: split.id) {
-                slot.canvas = SpringRect(axis == .horizontal
+                canvas.frame = SpringRect(axis == .horizontal
                     ? CGRect(x: frame.maxX, y: frame.minY, width: 0, height: frame.height)
                     : CGRect(x: frame.minX, y: frame.maxY, width: frame.width, height: 0))
-                slot.canvas.move(to: frame, on: spring)
-                slot.grid = frame
+                canvas.frame.move(to: frame, on: spring)
+                canvas.grid = frame
             }
-            slots.append(slot)
+            canvases.append(canvas)
         }
-        self.slots = slots
+        self.canvases = canvases
         dividers = targets.dividers.reduce(into: [:]) { dividers, divider in
             var rect = self.dividers[divider.key] ?? SpringRect(entrance(of: divider.key, at: divider.value))
             rect.move(to: divider.value, on: spring)
@@ -108,7 +107,7 @@ import SwiftUI
 
     /// Where a new divider starts: against the canvas after it, so the two travel together.
     private func entrance(of divider: SplitTree.Divider, at frame: CGRect) -> CGRect {
-        guard let canvas = slots.first(where: { $0.id == divider.next })?.canvas.value else { return frame }
+        guard let canvas = canvases.first(where: { $0.id == divider.next })?.frame.value else { return frame }
         var start = frame
         if divider.axis == .horizontal { start.origin.x = canvas.minX - frame.width } else {
             start.origin.y = canvas.minY - frame.height
@@ -117,37 +116,37 @@ import SwiftUI
     }
 
     /// The part of a closing split's canvas its neighbors haven't grown over yet, from whichever sides they come.
-    func uncovered(_ slot: Slot) -> CGRect {
-        let canvas = slot.canvas.value
-        var minX = canvas.minX, maxX = canvas.maxX, minY = canvas.minY, maxY = canvas.maxY
-        for neighbor in slots where !neighbor.isClosing && neighbor.canvas.value.intersects(canvas) {
-            let edge = neighbor.canvas.value
-            if edge.minX < canvas.minX { minX = max(minX, edge.maxX) }
-            if edge.maxX > canvas.maxX { maxX = min(maxX, edge.minX) }
-            if edge.minY < canvas.minY { minY = max(minY, edge.maxY) }
-            if edge.maxY > canvas.maxY { maxY = min(maxY, edge.minY) }
+    func uncovered(_ canvas: Canvas) -> CGRect {
+        let frame = canvas.frame.value
+        var minX = frame.minX, maxX = frame.maxX, minY = frame.minY, maxY = frame.maxY
+        for neighbor in canvases where !neighbor.isClosing && neighbor.frame.value.intersects(frame) {
+            let edge = neighbor.frame.value
+            if edge.minX < frame.minX { minX = max(minX, edge.maxX) }
+            if edge.maxX > frame.maxX { maxX = min(maxX, edge.minX) }
+            if edge.minY < frame.minY { minY = max(minY, edge.maxY) }
+            if edge.maxY > frame.maxY { maxY = min(maxY, edge.minY) }
         }
         return CGRect(x: minX, y: minY, width: max(0, maxX - minX), height: max(0, maxY - minY))
     }
 
     private var isMoving: Bool {
-        slots.contains { $0.canvas.isMoving || $0.ink.isMoving } || dividers.values.contains(where: \.isMoving)
+        canvases.contains { $0.frame.isMoving || $0.ink.isMoving } || dividers.values.contains(where: \.isMoving)
     }
 
     /// Moves everything on by a frame of `seconds`, and returns whether anything still moves.
     func step(_ seconds: Double) -> Bool {
         frames &+= 1
-        var slots = slots
-        for index in slots.indices {
-            slots[index].canvas.step(seconds)
-            slots[index].ink.step(seconds)
-            if !slots[index].canvas.isMoving { slots[index].grid = nil }
+        var canvases = canvases
+        for index in canvases.indices {
+            canvases[index].frame.step(seconds)
+            canvases[index].ink.step(seconds)
+            if !canvases[index].frame.isMoving { canvases[index].grid = nil }
         }
         // A closing split's canvas goes once its text has faded and its neighbors have settled over it.
-        let isSettling = slots.contains { !$0.isClosing && $0.canvas.isMoving }
-        slots.removeAll { $0.isClosing && !$0.ink.isMoving && !isSettling }
-        self.slots = slots
-        if covering != layout?.zoomed, slots.first(where: { $0.id == covering })?.canvas.isMoving != true {
+        let isSettling = canvases.contains { !$0.isClosing && $0.frame.isMoving }
+        canvases.removeAll { $0.isClosing && !$0.ink.isMoving && !isSettling }
+        self.canvases = canvases
+        if covering != layout?.zoomed, canvases.first(where: { $0.id == covering })?.frame.isMoving != true {
             covering = nil
         }
         dividers = dividers.mapValues { rect in

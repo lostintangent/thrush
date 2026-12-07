@@ -65,20 +65,20 @@ package struct SplitsView: View {
             let many = tab.splits.count > 1
             let _ = motion.follow(tab, in: bounds, animated: isActive && !tab.isResizing)
             ZStack(alignment: .topLeading) {
-                ForEach(motion.slots) { slot in
+                ForEach(motion.canvases) { canvas in
                     // A new split's grid holds its final size while its divider uncovers it, and a closing split keeps
                     // its place while its neighbors' dividers cross it, so each shows only part of where it lies.
-                    let place = slot.grid ?? slot.canvas.value
-                    let shown = slot.isClosing ? motion.uncovered(slot) : slot.canvas.value
+                    let place = canvas.grid ?? canvas.frame.value
+                    let shown = canvas.isClosing ? motion.uncovered(canvas) : canvas.frame.value
                     // A terminal's canvas reaches up under the strip and insets its grid by as much as the view that
                     // clips it lies under the strip, so the clip reaches the tab's top unless it hides the split's.
                     let top = place.minY < shown.minY ? shown.minY : bounds.minY
-                    let isZoomed = tab.isZoomed && slot.id == tab.focus && !slot.isClosing
-                    SplitView(window: window, tab: tab, split: slot.split, isActive: isActive, controller: controller)
+                    let isZoomed = tab.isZoomed && canvas.id == tab.focus && !canvas.isClosing
+                    SplitView(window: window, tab: tab, split: canvas.split, isActive: isActive, controller: controller)
                         .frame(width: place.width, height: place.height)
                         // What the zoomed split covers isn't drawn through its glass.
-                        .background { if motion.covering == slot.id { WindowMaterial() } }
-                        .overlay { if slot.isClosing { EmptyCanvas().opacity(1 - slot.ink.value) } }
+                        .background { if motion.covering == canvas.id { WindowMaterial() } }
+                        .overlay { if canvas.isClosing { EmptyCanvas().opacity(1 - canvas.ink.value) } }
                         .padding(.leading, place.minX - shown.minX)
                         .padding(.top, place.minY - top)
                         .frame(width: shown.width, height: shown.maxY - top, alignment: .topLeading)
@@ -86,8 +86,8 @@ package struct SplitsView: View {
                         .padding(.leading, shown.minX)
                         .padding(.top, top)
                         // A zoomed split's neighbors keep drawing under it, so they're current when it unzooms.
-                        .allowsHitTesting(!slot.isClosing && (!tab.isZoomed || isZoomed))
-                        .zIndex(motion.covering == slot.id ? 2 : slot.isClosing ? -1 : 0)
+                        .allowsHitTesting(!canvas.isClosing && (!tab.isZoomed || isZoomed))
+                        .zIndex(motion.covering == canvas.id ? 2 : canvas.isClosing ? -1 : 0)
                 }
                 ForEach(motion.dividers.sorted { $0.value.target.minX + $0.value.target.minY
                     < $1.value.target.minX + $1.value.target.minY }, id: \.key) { divider, rect in
@@ -110,12 +110,12 @@ package struct SplitsView: View {
                         .allowsHitTesting(!tab.isZoomed)
                 }
                 if many {
-                    ForEach(motion.slots.filter { !$0.isClosing }) { slot in
-                        let frame = Self.belowStrip(slot.canvas.value)
-                        let isHeld = drag?.split == slot.id && drag?.isReturning == false
-                        SplitHandle(tab: tab, split: slot.split, isHeld: isHeld)
+                    ForEach(motion.canvases.filter { !$0.isClosing }) { canvas in
+                        let frame = Self.belowStrip(canvas.frame.value)
+                        let isHeld = drag?.split == canvas.id && drag?.isReturning == false
+                        SplitHandle(tab: tab, split: canvas.split, isHeld: isHeld)
                             .allowsHitTesting(!tab.isZoomed)
-                            .gesture(moving(slot.id, in: bounds))
+                            .gesture(moving(canvas.id, in: bounds))
                             .position(x: frame.midX, y: frame.minY + SplitHandle.height / 2)
                             // A zoomed split has nowhere to move, and one in hand is the chip.
                             .opacity(tab.isZoomed || isHeld ? 0 : 1)
