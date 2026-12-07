@@ -26,7 +26,7 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
         case finished(ID)
         /// The shell started a program in its foreground, or is back at its prompt when not `running`.
         case program(ID, running: Bool)
-        /// The idle timeout `timer` ended.
+        /// The timer `timer` ended.
         case expire(ID, timer: Int)
     }
 
@@ -36,8 +36,10 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
         case kill(ID)
         /// Writes the binary message to the shell's PTY.
         case forward(ID)
-        /// Resizes the shell's PTY and its terminal.
-        case resize(ID, Terminal.Size)
+        /// Resizes the shell's terminal.
+        case resizeTerminal(ID, Terminal.Size)
+        /// Resizes the shell's PTY, which tells its program the grid.
+        case resizePTY(ID, Terminal.Size)
         /// Writes the output to the shell's terminal, and the terminal's reply to the PTY when `reply`.
         case write(ID, reply: Bool)
         /// Sends the output to the socket.
@@ -49,7 +51,8 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
         case answer(Int, Terminal.Size)
         case sendExit(Int)
         case close(Int, code: Int)
-        /// Hands back `expire(ID, timer:)` after `milliseconds`.
+        /// Hands back `expire(ID, timer:)` after `milliseconds`. A shell can have more than one timer running, so a new
+        /// one never cancels another.
         case schedule(ID, timer: Int, milliseconds: Int)
     }
 
@@ -66,6 +69,10 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
         var idleSince = 0
         /// Whether a program runs in its foreground, which a new shell never ends.
         var running = false
+        /// The timer that runs while its PTY rests after taking a grid, or nil when the PTY can take one at once.
+        var resting: Int?
+        /// The newest grid its PTY waits to take once it rests.
+        var pending: Terminal.Size?
     }
 
     /// How long a shell no socket shows lives on once it writes nothing, in milliseconds, or nil to keep it until it
@@ -76,10 +83,14 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
     package let limit: Int
     /// How many bytes a socket can have queued before it misses output.
     package static var backlog: Int { 1_048_576 }
+    /// How long a PTY rests after it takes a grid, in milliseconds. A drag's first grid reaches it at once, and then
+    /// only the newest each time it rests, so a program redraws at most 20 times a second rather than for every frame.
+    package static var resizeInterval: Int { 50 }
     /// A server keeps a handful of shells, so finding one is a walk along them.
     private var shells: [Shell] = []
-    /// Counts events, to tell when a shell went idle and which of its timeouts counts. It wraps rather than overflow, as
-    /// it can after 2^31 events where `Int` has 32 bits, so compare two times only by their difference.
+    /// Counts events, to tell when a shell went idle and which of its timers counts, since no two start in one event.
+    /// It wraps rather than overflow, as it can after 2^31 events where `Int` has 32 bits, so compare two times only by
+    /// their difference.
     private var clock = 0
 
     package init(idleTimeout: Int?, limit: Int) {
@@ -96,7 +107,7 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
                 // 4000 tells the socket another client took the shell.
                 if let old = shells[i].attachment { perform(.close(old, code: 4000)) }
                 shells[i].attachment = a
-                perform(.resize(id, size))
+                resize(i, to: size, perform)
                 restore(i, a, perform)
             } else {
                 if shells.count >= limit {
@@ -117,7 +128,7 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
         case .resize(let a, let size):
             guard let i = owner(a) else { return }
             let size = size.clamped
-            perform(.resize(shells[i].id, size))
+            resize(i, to: size, perform)
             // The answer keeps its place in the output, even while the socket misses live output.
             perform(.answer(a, size))
         case .exit(let a):
@@ -152,8 +163,13 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
         case .program(let id, let running):
             if let i = index(of: id) { shells[i].running = running }
         case .expire(let id, let timer):
-            guard let idleTimeout, let i = index(of: id), shells[i].timer == timer, shells[i].attachment == nil
-            else { return }
+            guard let i = index(of: id) else { return }
+            if shells[i].resting == timer {
+                shells[i].resting = nil
+                if let size = shells[i].pending { resizePTY(i, to: size, perform) }
+                return
+            }
+            guard let idleTimeout, shells[i].timer == timer, shells[i].attachment == nil else { return }
             // A shell that wrote output during the timeout gets another, until a whole idle timeout passes quietly.
             guard shells[i].idleSince &- timer > 0 else { return end(i, perform) }
             shells[i].timer = clock
@@ -169,6 +185,19 @@ package struct HostState<ID: Equatable & Sendable>: Sendable {
     private func index(of id: ID) -> Int? { shells.firstIndex { $0.id == id } }
 
     private func owner(_ a: Int) -> Int? { shells.firstIndex { $0.attachment == a } }
+
+    /// Resizes the shell's terminal at once, and its PTY when it isn't resting, or else once it has.
+    private mutating func resize(_ i: Int, to size: Terminal.Size, _ perform: (Action) -> Void) {
+        perform(.resizeTerminal(shells[i].id, size))
+        if shells[i].resting == nil { resizePTY(i, to: size, perform) } else { shells[i].pending = size }
+    }
+
+    private mutating func resizePTY(_ i: Int, to size: Terminal.Size, _ perform: (Action) -> Void) {
+        shells[i].pending = nil
+        shells[i].resting = clock
+        perform(.resizePTY(shells[i].id, size))
+        perform(.schedule(shells[i].id, timer: clock, milliseconds: Self.resizeInterval))
+    }
 
     /// Catches up `a`, the shell's socket, with a resumed ready and a replay.
     private mutating func restore(_ i: Int, _ a: Int, _ perform: (Action) -> Void) {

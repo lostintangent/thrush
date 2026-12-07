@@ -363,10 +363,10 @@ public final class TerminalHost: @unchecked Sendable {
             guard let shell = shells[id] else { return }
             if !shell.pty.write(input.bytes) { close(input.attachment, .protocolCode(.messageTooBig)) }
             checkProgram(id)
-        case .resize(let id, let size):
-            guard let shell = shells[id] else { return }
-            shell.terminal.resize(to: size)
-            shell.pty.resize(columns: size.columns, rows: size.rows)
+        case .resizeTerminal(let id, let size):
+            shells[id]?.terminal.resize(to: size)
+        case .resizePTY(let id, let size):
+            shells[id]?.pty.resize(columns: size.columns, rows: size.rows)
         case .write(let id, let reply):
             guard let shell = shells[id] else { return }
             let answer = shell.terminal.write(Span(viewing: output.bytes))

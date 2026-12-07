@@ -132,7 +132,8 @@ const resumed = host.attach(second, url("one"));
 // ws hands over a text message as bytes, here at an offset in a larger buffer, and says it isn't binary.
 const pooled = text('..{"type":"resize","cols":50,"rows":12}..');
 resumed.message(pooled.subarray(2, pooled.length - 2), false);
-await settle();
+// The PTY took the attach's grid, so it takes this one once it rests.
+await settle(60);
 const [readied, replay, answer] = second.sent;
 same(new Terminal(40, 10).write(replay as Uint8Array), undefined, "A replay gets no reply");
 check(
@@ -190,24 +191,32 @@ check(
     [programs[3]!.sizes, least.sent[1]],
     [["2x1", "2x1"], '{"type":"resize","cols":2,"rows":1}'],
 );
+// The PTY takes a drag's first grid at once and the newest once it rests, even when the socket closes meanwhile.
+const drag = host.attach(socket(), url("drag"));
+for (const cols of [50, 60, 70]) drag.message(`{"type":"resize","cols":${cols},"rows":10}`);
+drag.close();
+await settle();
+check("A drag's first grid", programs[4]!.sizes, ["40x10", "50x10"]);
+await settle(60);
+check("A drag's last grid", programs[4]!.sizes, ["40x10", "50x10", "70x10"]);
 
 const last = socket();
 host.attach(last, url("three"));
 await host.dispose();
-check("Disposing the host", [last.closed, programs[4]!.closed], [1001, true]);
+check("Disposing the host", [last.closed, programs[5]!.closed], [1001, true]);
 
 // A host with every shell it allows in use turns a new socket away, and the session that opened it keeps trying.
 const full = new TerminalHost({ ...options, limit: 1 });
 full.attach(socket(), url("one"));
 const turnedAway = socket();
 full.attach(turnedAway, url("two"));
-check("A full host", [turnedAway.closed, turnedAway.reason, programs.length], [4001, "The server is full", 6]);
+check("A full host", [turnedAway.closed, turnedAway.reason, programs.length], [4001, "The server is full", 7]);
 await full.dispose();
 // A detached shell that writes nothing for the idle timeout ends, here at once.
 const brief = new TerminalHost({ ...options, idleTimeout: 0 });
 brief.attach(socket(), url("one")).close();
 await settle(10);
-check("A detached shell's idle timeout", programs[6]!.closed, true);
+check("A detached shell's idle timeout", programs[7]!.closed, true);
 await brief.dispose();
 console.log(`thrush works in ${navigator.userAgent}`);
 

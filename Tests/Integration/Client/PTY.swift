@@ -277,7 +277,8 @@ extension Integration {
     }
 
     /// Rotates a program that paints only when asked, leaving its latest frame unread at each resize.
-    /// The live screen takes each grid where the server answers, so it always equals a fresh replay.
+    /// The live screen takes each grid where the server answers, so it always equals a fresh replay, and the program
+    /// paints at the last grid of each step once the PTY rests, even when it took an earlier one first.
     private static func runResize(at endpoint: URL, token: String, directory: URL) async throws {
         let socket = terminalSocket(at: endpoint, id: UUID().uuidString)
         var live = await SessionActor(size: .init(columns: 80, rows: 24), makeSocket: socket)
@@ -301,13 +302,15 @@ extension Integration {
                                         [.init(columns: 80, rows: 10)]]
         var rows: [String] = []
         for (index, grids) in steps.enumerated() {
+            // The PTY takes the last step's last grid once it rests.
+            try await Task.sleep(for: .milliseconds(100))
             try await live.send(.text("paint\r"))
             // Let the server parse the frame at the old grid while this client leaves it unread.
             try await Task.sleep(for: .milliseconds(300))
             let painted = await live.terminal.size
             for grid in grids { try await live.sendResize(to: grid) }
             try await expectEqual(live.terminal.size, painted, "The grid before the server answers")
-            try await pump { await shows(", frame \(index + 1)", at: grids.last!) }
+            try await pump { await shows("of \(painted.columns)x\(painted.rows), frame \(index + 1)", at: grids.last!) }
             rows = await live.snapshot().rows.map(\.text)
 
             await live.hide()

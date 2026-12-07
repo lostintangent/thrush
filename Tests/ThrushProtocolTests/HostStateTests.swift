@@ -8,7 +8,7 @@ private func size(_ columns: Int, _ rows: Int) -> Terminal.Size { .init(columns:
 /// it performed.
 private struct Host {
     var state: HostState<String>
-    /// The timer the last idle timeout it scheduled hands back.
+    /// The timer the last one it scheduled hands back.
     var timer = 0
 
     init(idleTimeout: Int? = 30_000, limit: Int = 16) { state = HostState(idleTimeout: idleTimeout, limit: limit) }
@@ -19,6 +19,11 @@ private struct Host {
         for case .schedule(_, let timer, _) in actions { self.timer = timer }
         return actions
     }
+
+    /// What a grid does when the PTY isn't resting: the terminal and PTY take it, and the PTY rests.
+    func resize(_ id: String, _ size: Terminal.Size) -> [HostState<String>.Action] {
+        [.resizeTerminal(id, size), .resizePTY(id, size), .schedule(id, timer: timer, milliseconds: 50)]
+    }
 }
 
 struct HostStateTests {
@@ -28,7 +33,7 @@ struct HostStateTests {
         #expect(host(.binary(1)) == [.forward("a")])
         #expect(host(.binary(2)) == [])
         #expect(host(.output("a", queued: 0)) == [.write("a", reply: false), .send(1)])
-        #expect(host(.resize(1, size(5000, 30))) == [.resize("a", size(2048, 30)), .answer(1, size(2048, 30))])
+        #expect(host(.resize(1, size(5000, 30))) == host.resize("a", size(2048, 30)) + [.answer(1, size(2048, 30))])
         #expect(host(.attach(2, "b", size(1, 1))) == [.spawn("b", size(2, 1)), .ready(2, resumed: false)])
     }
 
@@ -36,7 +41,7 @@ struct HostStateTests {
         var host = Host()
         _ = host(.attach(1, "a", size(80, 24)))
         #expect(host(.attach(2, "a", size(100, 30)))
-            == [.close(1, code: 4000), .resize("a", size(100, 30)), .ready(2, resumed: true), .replay(2, "a")])
+            == [.close(1, code: 4000)] + host.resize("a", size(100, 30)) + [.ready(2, resumed: true), .replay(2, "a")])
         #expect(host(.binary(1)) == [])
         #expect(host(.detach(1)) == [])
         #expect(host(.binary(2)) == [.forward("a")])
@@ -48,7 +53,7 @@ struct HostStateTests {
         _ = host(.attach(1, "a", size(80, 24)))
         #expect(host(.output("a", queued: HostState<String>.backlog)) == [.write("a", reply: true)])
         #expect(host(.output("a", queued: 0)) == [.write("a", reply: true)])
-        #expect(host(.resize(1, size(90, 30))) == [.resize("a", size(90, 30)), .answer(1, size(90, 30))])
+        #expect(host(.resize(1, size(90, 30))) == host.resize("a", size(90, 30)) + [.answer(1, size(90, 30))])
         #expect(host(.drained(1)) == [.ready(1, resumed: true), .replay(1, "a")])
         #expect(host(.drained(1)) == [])
         #expect(host(.output("a", queued: 0)) == [.write("a", reply: false), .send(1)])
@@ -73,8 +78,10 @@ struct HostStateTests {
         var host = Host()
         _ = host(.attach(1, "a", size(80, 24)))
         _ = host(.detach(1))
-        #expect(host(.attach(2, "a", size(80, 24))) == [.resize("a", size(80, 24)), .ready(2, resumed: true), .replay(2, "a")])
-        #expect(host(.expire("a", timer: host.timer)) == [])
+        let idle = host.timer
+        #expect(host(.attach(2, "a", size(80, 24)))
+            == host.resize("a", size(80, 24)) + [.ready(2, resumed: true), .replay(2, "a")])
+        #expect(host(.expire("a", timer: idle)) == [])
         // Output from an earlier absence doesn't stretch the next one.
         _ = host(.detach(2))
         _ = host(.output("a", queued: 0))
@@ -88,7 +95,33 @@ struct HostStateTests {
         _ = host(.attach(1, "a", size(80, 24)))
         #expect(host(.detach(1)) == [])
         #expect(host(.output("a", queued: 0)) == [.write("a", reply: true)])
-        #expect(host(.attach(2, "a", size(80, 24))) == [.resize("a", size(80, 24)), .ready(2, resumed: true), .replay(2, "a")])
+        #expect(host(.attach(2, "a", size(80, 24)))
+            == host.resize("a", size(80, 24)) + [.ready(2, resumed: true), .replay(2, "a")])
+    }
+
+    @Test func restsThePTYBetweenGridsAndGivesItTheLast() {
+        var host = Host()
+        _ = host(.attach(1, "a", size(80, 24)))
+        #expect(host(.resize(1, size(90, 24))) == host.resize("a", size(90, 24)) + [.answer(1, size(90, 24))])
+        let rest = host.timer
+        // While the PTY rests, the terminal takes every grid and the PTY waits for the newest.
+        #expect(host(.resize(1, size(100, 24))) == [.resizeTerminal("a", size(100, 24)), .answer(1, size(100, 24))])
+        #expect(host(.resize(1, size(110, 30))) == [.resizeTerminal("a", size(110, 30)), .answer(1, size(110, 30))])
+        #expect(host(.expire("a", timer: rest))
+            == [.resizePTY("a", size(110, 30)), .schedule("a", timer: host.timer, milliseconds: 50)])
+        // A rest with no newer grid ends quietly, so the next grid reaches the PTY at once.
+        #expect(host(.expire("a", timer: host.timer)) == [])
+        #expect(host(.resize(1, size(80, 24))) == host.resize("a", size(80, 24)) + [.answer(1, size(80, 24))])
+
+        // A socket that leaves while the PTY rests still gives it the last grid, and the idle timeout runs beside it.
+        let last = host.timer
+        _ = host(.resize(1, size(70, 20)))
+        _ = host(.detach(1))
+        let idle = host.timer
+        #expect(host(.expire("a", timer: last))
+            == [.resizePTY("a", size(70, 20)), .schedule("a", timer: host.timer, milliseconds: 50)])
+        #expect(host(.expire("a", timer: host.timer)) == [])
+        #expect(host(.expire("a", timer: idle)) == [.kill("a")])
     }
 
     @Test func makesRoomByEndingTheIdlestDetachedShell() {

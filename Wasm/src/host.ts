@@ -2,7 +2,7 @@
 // starts, each with a terminal for its replay, and attaches each socket the app accepts to the shell it asks for. The
 // protocol's HostState decides what happens, the same state the Mac's TerminalHost drives, in an instance of the module
 // thrush/core carries. The driver here hands it each event and performs the actions it returns with the app's sockets
-// and PTYs, a timer and each shell's terminal.
+// and PTYs, timers and each shell's terminal.
 
 import { Terminal } from "./core.ts";
 import { host as base64 } from "./module.js";
@@ -32,13 +32,13 @@ type Socket = {
 
 export interface TerminalHostOptions {
     /**
-     * Starts the program for a new shell's terminal in a PTY of the terminal's `columns` by `rows`, and returns the PTY,
-     * or a promise of it. The host keeps the terminal's screen for replays and shows it to the attached client. Its `id`
-     * is the ID the shell's socket asked for, or undefined for a socket with no ID, and its `columns` and `rows` follow
-     * each resize. Write each chunk the PTY reads to the terminal, and close it when the program ends by itself, with
-     * the status it exited with or the signal that ended it, such as `close({ status: 0 })`, so the client can say how
-     * it ended. A program that fails to start has ended, and the host holds what it writes to one until the promise
-     * settles.
+     * Starts the program for a new shell's terminal in a PTY of the terminal's `columns` by `rows`, and returns the
+     * PTY, or a promise of it. The host keeps the terminal's screen for replays and shows it to the attached client.
+     * Its `id` is the ID the shell's socket asked for, or undefined for a socket with no ID, and its `columns` and
+     * `rows` follow each resize of the PTY. Write each chunk the PTY reads to the terminal, and close it when the
+     * program ends by itself, with the status it exited with or the signal that ended it, such as
+     * `close({ status: 0 })`, so the client can say how it ended. A program that fails to start has ended, and the
+     * host holds what it writes to one until the promise settles.
      */
     spawn(terminal: {
         readonly id?: string;
@@ -86,10 +86,10 @@ const enum Event {
 interface Shell {
     readonly id?: string;
     readonly terminal: Terminal;
-    /** The terminal the app's spawn holds, whose size the host keeps current. */
+    /** The terminal the app's spawn holds, whose size follows the PTY's. */
     readonly size: Size;
     pty: Promise<PTY | undefined>;
-    timer?: ReturnType<typeof setTimeout>;
+    readonly timers: Set<ReturnType<typeof setTimeout>>;
     /** The exit control that says how the program ended, once it has. */
     exit?: string;
 }
@@ -211,8 +211,8 @@ export class TerminalHost {
      * carried: a binary message or output, the ID of a shell to start, or how a shell's program ended.
      */
     #perform([action, x, y, z]: [number, number, number, number], bytes?: Uint8Array, id?: string, exit?: string) {
-        // The first five actions and the last name a shell first, and the rest a socket.
-        const shell = action <= 4 || action === 11 ? this.#shells.get(x) : undefined;
+        // The first five actions and the last two name a shell first, and the rest a socket.
+        const shell = action <= 4 || action >= 11 ? this.#shells.get(x) : undefined;
         switch (action) {
             case 0: // spawn
                 this.#start(x, id, y, z);
@@ -228,11 +228,8 @@ export class TerminalHost {
                 use(shell, (pty) => pty.write(input));
                 break;
             }
-            case 3: // resize
-                if (!shell) break;
-                shell.terminal.resize(y, z);
-                Object.assign(shell.size, { columns: y, rows: z });
-                use(shell, (pty) => pty.resize(y, z));
+            case 3: // resizeTerminal
+                shell?.terminal.resize(y, z);
                 break;
             case 4: {
                 // write
@@ -273,10 +270,20 @@ export class TerminalHost {
             case 10: // close
                 this.#detach(x, y);
                 break;
-            case 11: // schedule
+            case 11: {
+                // schedule
                 if (!shell) break;
-                clearTimeout(shell.timer);
-                shell.timer = setTimeout(() => this.#handle(Event.expire, x, y), z);
+                const timer = setTimeout(() => {
+                    shell.timers.delete(timer);
+                    this.#handle(Event.expire, x, y);
+                }, z);
+                shell.timers.add(timer);
+                break;
+            }
+            case 12: // resizePTY
+                if (!shell) break;
+                Object.assign(shell.size, { columns: y, rows: z });
+                use(shell, (pty) => pty.resize(y, z));
         }
     }
 
@@ -303,6 +310,7 @@ export class TerminalHost {
             terminal: new Terminal(columns, rows),
             size: terminal,
             pty: Promise.resolve(undefined),
+            timers: new Set(),
         };
         this.#shells.set(number, shell);
         if (id !== undefined) this.#numbers.set(id, number);
@@ -328,7 +336,7 @@ export class TerminalHost {
         if (!shell) return;
         this.#shells.delete(number);
         if (shell.id !== undefined) this.#numbers.delete(shell.id);
-        clearTimeout(shell.timer);
+        shell.timers.forEach(clearTimeout);
         shell.terminal.dispose();
     }
 

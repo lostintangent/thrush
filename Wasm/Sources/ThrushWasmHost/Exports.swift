@@ -49,7 +49,7 @@ func handle(event: Int, x: Int, y: Int, z: Int, w: Int) {
         case .spawn(let shell, let size): perform(0, shell, size.columns, size.rows)
         case .kill(let shell): perform(1, shell)
         case .forward(let shell): perform(2, shell)
-        case .resize(let shell, let size): perform(3, shell, size.columns, size.rows)
+        case .resizeTerminal(let shell, let size): perform(3, shell, size.columns, size.rows)
         case .write(let shell, let reply): perform(4, shell, reply ? 1 : 0)
         case .send(let attachment): perform(5, attachment)
         case .ready(let attachment, let resumed): perform(6, attachment, resumed ? 1 : 0)
@@ -58,6 +58,7 @@ func handle(event: Int, x: Int, y: Int, z: Int, w: Int) {
         case .sendExit(let attachment): perform(9, attachment)
         case .close(let attachment, let code): perform(10, attachment, code)
         case .schedule(let shell, let timer, let milliseconds): perform(11, shell, timer, milliseconds)
+        case .resizePTY(let shell, let size): perform(12, shell, size.columns, size.rows)
         }
     }
 }
