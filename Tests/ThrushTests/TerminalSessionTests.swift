@@ -370,6 +370,38 @@ import ThrushCore
     #expect(await session.actor.text(inRow: 0).hasPrefix("after the second show"))
 }
 
+/// A view that shows the session begins its lifetime before telling the shell its appearance, so the hide of the view
+/// it replaces, landing meanwhile, leaves the shell attached.
+@MainActor @Test func aHideDuringTheNextShowsAppearanceReportLeavesTheSessionAttached() async throws {
+    let peer = try ShellTestPeer()
+    defer { peer.stop() }
+    let url = try await endpoint(of: peer)
+    let sockets = URLSession(configuration: .ephemeral)
+    defer { sockets.invalidateAndCancel() }
+    let session = TerminalSession { _ in sockets.webSocketTask(with: url) }
+    defer { await session.close() }
+    let actor = session.actor
+    let light = TerminalTheme.light, dark = TerminalTheme.dark
+    let removed = await actor.show(userInitiated: false, palette: light.palette, cursor: light.cursor)
+    #expect(try await actor.nextEvent() == .ready(resumed: false))
+    try peer.send("\u{1b}[?2031h", opcode: .binary)
+    #expect(try await actor.nextEvent() == .output)
+
+    // The removed view's hide reaches the session as the report's write begins.
+    let hidden = Mutex(false)
+    await actor.trace(inputWrites: { _ in
+        Task {
+            await actor.hide(lifetime: removed.lifetime)
+            hidden.withLock { $0 = true }
+        }
+    })
+    _ = await actor.show(userInitiated: false, palette: dark.palette, cursor: dark.cursor)
+    try await waitFor("The removed view's hide must land.") { hidden.withLock { $0 } }
+    try await waitFor("The shell must hear the new appearance.") { peer.receivedBinary == ["\u{1b}[?997;1n"] }
+    #expect(await actor.status == .connected)
+    #expect(peer.opens == 1 && peer.closes == 0)
+}
+
 @MainActor private func endpoint(of peer: ShellTestPeer) async throws -> URL {
     try await waitFor("The loopback peer must be listening.") { peer.port != nil }
     let port = try #require(peer.port)

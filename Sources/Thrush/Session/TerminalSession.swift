@@ -251,11 +251,15 @@ extension SessionActor {
     }
 
     func show(userInitiated: Bool, palette: Terminal.Palette, cursor: Terminal.RGB) async -> TerminalSession.Showing {
-        // An app transport kept its shell while the view was hidden, so that shell hears a new appearance now.
-        await setPalette(palette, cursor: cursor)
+        let report = terminal.setPalette(palette, cursor: cursor)
+        // The lifetime begins before anything suspends, so the hide of a view this one replaces can't land after it.
         show(userInitiated: userInitiated)
         let screen = hasScreen || status == .closing || status == .closed ? snapshot() : nil
-        return .init(status: status, screen: screen, shellRevision: shellRevision, lifetime: lifetime)
+        let showing = TerminalSession.Showing(status: status, screen: screen, shellRevision: shellRevision,
+                                              lifetime: lifetime)
+        // An app transport kept its shell while the view was hidden, so that shell hears a new appearance now.
+        if let report { try? await send(report) }
+        return showing
     }
 
     private func update(_ event: Event) -> TerminalSession.Update {
