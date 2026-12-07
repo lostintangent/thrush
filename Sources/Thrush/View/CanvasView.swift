@@ -65,6 +65,22 @@ typealias PlatformView = UIView
     /// Keeps the title readable where the title bar can't follow the canvas, by stopping the canvas beneath it.
     private let toolbarCover = PlatformView()
     var toolbarCoverColor: CGColor? { toolbarCover.isHidden ? nil : toolbarCover.layer?.backgroundColor }
+    /// The terminal's trailing and bottom edges follow the safe area's, unless the terminal holds its size.
+    private var fills: [NSLayoutConstraint] = []
+    private var holds: [NSLayoutConstraint] = []
+    /// Whether the terminal keeps its size, as a hidden view's does, so a window's resize lays out only the terminals
+    /// a person sees. The hold starts once the terminal has a size. As it ends, the terminal takes the safe area at
+    /// once, so the frame that shows it draws there.
+    var holdsTerminalSize = false {
+        didSet {
+            guard holdsTerminalSize != oldValue else { return }
+            if holdsTerminalSize { return holdIfSized() }
+            guard holds[0].isActive else { return }
+            NSLayoutConstraint.deactivate(holds)
+            NSLayoutConstraint.activate(fills)
+            metalView.frame = safeAreaLayoutGuide.frame
+        }
+    }
     #endif
 
     init(metalView: TerminalMetalView) {
@@ -78,12 +94,14 @@ typealias PlatformView = UIView
         addSubview(backing)
         addSubview(metalView)
         metalView.translatesAutoresizingMaskIntoConstraints = false
+        fills = [metalView.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
+                 metalView.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor)]
+        holds = [metalView.widthAnchor.constraint(equalToConstant: 0),
+                 metalView.heightAnchor.constraint(equalToConstant: 0)]
         NSLayoutConstraint.activate([
             metalView.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
-            metalView.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
             metalView.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
-            metalView.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor),
-        ])
+        ] + fills)
         addSubview(toolbarCover)
         toolbarCover.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -212,8 +230,17 @@ typealias PlatformView = UIView
     }
     override func viewDidHide() { super.viewDidHide(); onVisibility?(); updateBar() }
     override func viewDidUnhide() { super.viewDidUnhide(); onVisibility?(); updateBar() }
-    override func layout() { super.layout(); updateBar() }
+    override func layout() { super.layout(); holdIfSized(); updateBar() }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); updateBar() }
+
+    private func holdIfSized() {
+        let size = metalView.frame.size
+        guard holdsTerminalSize, !holds[0].isActive, size.width > 0, size.height > 0 else { return }
+        holds[0].constant = size.width
+        holds[1].constant = size.height
+        NSLayoutConstraint.deactivate(fills)
+        NSLayoutConstraint.activate(holds)
+    }
     #else
     // During willDeactivate / willEnterForeground the scene can still report the old state.
     private var sceneActivation: UIScene.ActivationState? { sceneState ?? scene?.activationState }

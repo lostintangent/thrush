@@ -259,6 +259,10 @@ import ThrushCore
             attached = true
             let wasShown = shown
             shown = isPresented && view.isActive && (probe.isVisible ?? canvas.isShellPresented)
+            #if os(macOS)
+            // Ends before the view draws as it shows, so it draws at the canvas's size.
+            canvas.holdsTerminalSize = !shown
+            #endif
             let visible = shown && (probe.isVisible ?? canvas.isDrawingVisible)
             if drawingVisible != visible { setDrawingVisible(visible) }
             if starting, hasScreen {

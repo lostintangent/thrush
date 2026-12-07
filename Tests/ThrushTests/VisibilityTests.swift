@@ -132,6 +132,46 @@ import ThrushCore
     #expect(peer.opens == 1 && peer.closes == 0)
 }
 
+/// A hidden tab keeps its terminal's size as its window resizes, so the resize lays out only the terminals a person
+/// sees. As it shows, its first frame draws at the window's new size.
+@MainActor @Test func aHiddenTabKeepsItsSizeUntilItShows() async throws {
+    let peer = try ShellTestPeer()
+    defer { peer.stop() }
+    let urlSession = URLSession(configuration: .ephemeral)
+    defer { urlSession.invalidateAndCancel() }
+    let client = try await peerClient(peer, urlSession)
+    defer { await client.close() }
+    let metalView = TerminalMetalView(frame: .zero)
+    let host = NSHostingView(rootView: VisibilityHost(client: client, metalView: metalView))
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
+                          styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.orderFront(nil)
+    defer { window.close() }
+    func update(selected: Bool) {
+        host.rootView = VisibilityHost(client: client, metalView: metalView, selected: selected)
+        host.layoutSubtreeIfNeeded()
+    }
+    var widths: [Int] = []
+    metalView.onFrameSubmitted = { [unowned metalView] _, _, _ in
+        widths.append(metalView.currentDrawable?.texture.width ?? 0)
+    }
+    try await waitFor("the tab's first frame") { await client.actor.status == .connected && !widths.isEmpty }
+    let grid = try #require(metalView.gridSize)
+
+    update(selected: false)
+    window.setContentSize(NSSize(width: 640, height: 240))
+    host.layoutSubtreeIfNeeded()
+    #expect(metalView.bounds.width == 440 && metalView.gridSize == grid)
+
+    let drawn = widths.count
+    update(selected: true)
+    try await waitFor("the shown tab's frame") { widths.count > drawn }
+    #expect(widths[drawn] == Int(640 * window.backingScaleFactor))
+    #expect(try #require(metalView.gridSize).columns > grid.columns)
+}
+
 /// A tab that hides gives up every surface its layer drew into, the one with its last frame included, so hidden tabs
 /// keep no frames. A tab hides as SwiftUI hides it, with a hidden view around it. As it shows, it draws its newest
 /// screen at its full size at once, in the transaction that shows it, rather than showing nothing until the next frame.
