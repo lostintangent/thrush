@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// The springs every motion in the app rides, from [the design](../../../docs/app/design.md).
-enum Motion {
+/// The springs every motion in the app rides, from [the design](../../../../docs/app/design.md).
+package enum Motion {
     /// Tabs making room, closing a gap and settling after a drop.
     static let slide = Spring(duration: 0.35, bounce: 0.15)
     /// The selection moving between tabs.
@@ -10,22 +10,22 @@ enum Motion {
     /// A tab leaving its place under the pointer.
     static let lift = Spring(duration: 0.20, bounce: 0.30)
     /// Dividers, which never overshoot, because the text beside them would reflow twice.
-    static let settle = Spring(duration: 0.30, bounce: 0)
+    package static let settle = Spring(duration: 0.30, bounce: 0)
 
     /// A change that eases in place over `duration`, which is what every motion becomes with Reduce Motion.
     static func fade(_ duration: Double) -> Spring { Spring(duration: duration, bounce: 0) }
 
     /// The SwiftUI animation that rides a spring, for motions SwiftUI lays out itself. With Reduce Motion there's none,
     /// so edges change at once and only the fades a transition carries play.
-    static func animation(_ spring: Spring) -> Animation? {
+    package static func animation(_ spring: Spring) -> Animation? {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .spring(spring)
     }
 }
 
 /// A number on a spring. A new target keeps the velocity it had, as SwiftUI's springs do, so a motion interrupted by
 /// the next never restarts or snaps.
-struct SpringValue {
-    private(set) var value: Double
+package struct SpringValue {
+    package private(set) var value: Double
     private(set) var velocity = 0.0
     private(set) var target: Double
     private var spring = Motion.slide

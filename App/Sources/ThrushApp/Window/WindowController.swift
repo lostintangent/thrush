@@ -8,10 +8,10 @@ import SwiftUI
 /// Each split marks its place with a ``Marker``. Focusing a split gives the keyboard to the view that takes it at the
 /// split's middle, below the strip, and the focus follows the keyboard back, so a click, a drop, a shortcut and a
 /// reopen all leave the keyboard in the split the tab focuses.
-@MainActor final class WindowController: NSWindowController, NSWindowDelegate {
+@MainActor package final class WindowController: NSWindowController, NSWindowDelegate {
     let model: Window
     /// Where the strip's tabs are and where they're going.
-    let strip = StripMotion()
+    package let strip = StripMotion()
     /// Puts back what a drag under way holds, which Esc does instead of reaching the terminal.
     var cancelDrag: (() -> Void)?
     private var markers: [UUID: Weak] = [:]
@@ -112,24 +112,24 @@ import SwiftUI
         return frame
     }
 
-    func windowDidBecomeMain(_ notification: Notification) {
+    package func windowDidBecomeMain(_ notification: Notification) {
         Workspace.shared.mainWindow = model
     }
 
     // In full screen the strip takes the top of the screen, where the empty toolbar would draw its band over it.
-    func windowWillEnterFullScreen(_ notification: Notification) {
+    package func windowWillEnterFullScreen(_ notification: Notification) {
         window?.toolbar?.isVisible = false
     }
 
-    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+    package func windowDidFailToEnterFullScreen(_ window: NSWindow) {
         window.toolbar?.isVisible = true
     }
 
-    func windowWillExitFullScreen(_ notification: Notification) {
+    package func windowWillExitFullScreen(_ notification: Notification) {
         window?.toolbar?.isVisible = true
     }
 
-    func windowWillClose(_ notification: Notification) {
+    package func windowWillClose(_ notification: Notification) {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         firstResponder = nil

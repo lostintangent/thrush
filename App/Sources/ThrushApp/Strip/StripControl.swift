@@ -1,0 +1,211 @@
+import AppKit
+import SwiftUI
+
+/// The AppKit view over the strip that takes the pointer: hover, a press on a tab or its close button, dragging a tab,
+/// its menu and tooltip, scrolling the tabs, and dragging or zooming the window from the empty row. New Tab and the
+/// trailing end take their own clicks.
+struct StripControl: NSViewRepresentable {
+    let window: Window
+    let motion: StripMotion
+
+    func makeNSView(context: Context) -> Control { Control(window: window, motion: motion) }
+    func updateNSView(_ view: Control, context: Context) {}
+
+    final class Control: NSView, NSViewToolTipOwner {
+        let model: Window
+        let motion: StripMotion
+        /// The tab whose close button is pressed, which closes if the press ends on it.
+        private var closing: UUID?
+
+        init(window: Window, motion: StripMotion) {
+            model = window
+            self.motion = motion
+            super.init(frame: .zero)
+            motion.onLayout = { [weak self] in self?.updateToolTips() }
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override var isFlipped: Bool { true }
+        override var acceptsFirstResponder: Bool { false }
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            motion.attach(to: self)
+        }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways,
+                                                                  .inVisibleRect], owner: self))
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            let local = convert(point, from: superview)
+            guard bounds.contains(local), !motion.newTabFrame.contains(local),
+                  !motion.trailingFrame.contains(local) else { return nil }
+            return self
+        }
+
+        private func location(_ event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
+
+        override func mouseEntered(with event: NSEvent) { motion.pointerMoved(to: location(event)) }
+        override func mouseMoved(with event: NSEvent) { motion.pointerMoved(to: location(event)) }
+        override func mouseExited(with event: NSEvent) { motion.pointerMoved(to: nil) }
+
+        override func mouseDown(with event: NSEvent) {
+            let point = location(event)
+            motion.pointerMoved(to: point)
+            if let row = motion.row(at: point) {
+                // A click on a close button doesn't select its tab first.
+                if motion.hover == row.id, motion.canClose(row), motion.closeFrame(of: row).contains(point) {
+                    closing = row.id
+                    return
+                }
+                model.selection = row.id
+                motion.press(row, at: point)
+                return
+            }
+            guard !motion.capsuleFrame.contains(point), let window else { return }
+            if event.clickCount == 2 {
+                switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+                case "Minimize": window.performMiniaturize(nil)
+                case "None": break
+                default: window.performZoom(nil)
+                }
+            } else {
+                window.performDrag(with: event)
+            }
+        }
+
+        override func scrollWheel(with event: NSEvent) {
+            guard motion.capsuleFrame.contains(location(event)) else { return super.scrollWheel(with: event) }
+            // Down and right both go toward the last tab, and a mouse's wheel turns by lines of 10 points, as a scroll
+            // view's do.
+            let across = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY)
+            let delta = -(across ? event.scrollingDeltaX : event.scrollingDeltaY)
+            motion.scroll(by: event.hasPreciseScrollingDeltas ? delta : delta * 10)
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard closing == nil else { return }
+            motion.drag(to: location(event), in: model)
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            let point = location(event)
+            if let id = closing {
+                closing = nil
+                if let row = motion.rows.first(where: { $0.id == id && !$0.isClosing }),
+                   motion.closeFrame(of: row).contains(point) {
+                    motion.holdForClose()
+                    Workspace.shared.close(row.tab, in: model)
+                }
+                return
+            }
+            if motion.endPress() { Workspace.shared.save() }
+        }
+
+        // MARK: Menu and tooltips
+
+        override func menu(for event: NSEvent) -> NSMenu? {
+            guard let row = motion.row(at: location(event)) else { return nil }
+            return menu(for: row.tab)
+        }
+
+        private func menu(for tab: Tab) -> NSMenu {
+            let workspace = Workspace.shared
+            let model = model
+            let menu = NSMenu()
+            menu.addItem(Item("New Tab After") { workspace.newTab(after: tab, in: model) })
+            menu.addItem(.separator())
+            menu.addItem(Item("Split Right") {
+                model.selection = tab.id
+                withAnimation(Motion.animation(Motion.settle)) { workspace.split(model, on: .horizontal) }
+            })
+            menu.addItem(Item("Split Down") {
+                model.selection = tab.id
+                withAnimation(Motion.animation(Motion.settle)) { workspace.split(model, on: .vertical) }
+            })
+            menu.addItem(.separator())
+            menu.addItem(Item(tab.isPinned ? "Unpin Tab" : "Pin Tab") { workspace.pin(tab, in: model) })
+            let colors = NSMenu()
+            let project = Item("Project") { workspace.color(tab, nil) }
+            project.state = tab.color == nil ? .on : .off
+            colors.addItem(project)
+            colors.addItem(.separator())
+            let scheme: ColorScheme = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
+            for tint in Tint.allCases {
+                let item = Item(tint.name) { workspace.color(tab, tint) }
+                item.image = Self.swatch(NSColor(tint.color(scheme)))
+                item.state = tab.color == tint ? .on : .off
+                colors.addItem(item)
+            }
+            let color = NSMenuItem(title: "Tab Color", action: nil, keyEquivalent: "")
+            color.submenu = colors
+            menu.addItem(color)
+            menu.addItem(.separator())
+            let move = Item("Move Tab to New Window") { workspace.moveToNewWindow(tab, from: model) }
+            move.isEnabled = model.tabs.count > 1
+            menu.addItem(move)
+            menu.addItem(.separator())
+            let close = Item("Close Tab") { workspace.close(tab, in: model) }
+            close.isEnabled = model.tabs.count > 1
+            menu.addItem(close)
+            let others = Item("Close Other Tabs") { workspace.closeOthers(tab, in: model) }
+            others.isEnabled = model.tabs.contains { $0.id != tab.id && !$0.isPinned }
+            menu.addItem(others)
+            menu.autoenablesItems = false
+            return menu
+        }
+
+        private static func swatch(_ color: NSColor) -> NSImage {
+            NSImage(size: CGSize(width: 12, height: 12), flipped: false) { rect in
+                color.setFill()
+                NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1)).fill()
+                return true
+            }
+        }
+
+        private func updateToolTips() {
+            removeAllToolTips()
+            let visible = motion.capsuleFrame
+            for row in motion.rows where !row.isClosing {
+                let frame = motion.frame(of: row).intersection(visible)
+                if !frame.isEmpty { addToolTip(frame, owner: self, userData: nil) }
+            }
+        }
+
+        func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint,
+                  userData: UnsafeMutableRawPointer?) -> String {
+            guard let tab = motion.row(at: point)?.tab else { return "" }
+            switch tab.focused.content {
+            case .terminal:
+                guard let folder = tab.focused.folder?.path(percentEncoded: false) else { return tab.title }
+                let home = FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false)
+                let path = folder.hasPrefix(home) ? "~/" + folder.dropFirst(home.count) : folder
+                return tab.title + "\n" + (path.hasSuffix("/") && path.count > 2 ? String(path.dropLast()) : path)
+            case .page(let page):
+                return tab.title + "\n" + page.address.absoluteString
+            }
+        }
+    }
+
+    /// A menu item that runs a closure.
+    private final class Item: NSMenuItem {
+        private let handler: () -> Void
+
+        init(_ title: String, _ handler: @escaping () -> Void) {
+            self.handler = handler
+            super.init(title: title, action: #selector(run), keyEquivalent: "")
+            target = self
+        }
+
+        required init(coder: NSCoder) { fatalError() }
+
+        @objc private func run() { handler() }
+    }
+}

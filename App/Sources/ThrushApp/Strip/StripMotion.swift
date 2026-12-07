@@ -7,8 +7,8 @@ import SwiftUI
 /// place rides a spring, so the strip draws where things are while clicks land where they're going, which is what
 /// lets a person close several tabs in a row without waiting for any of them. The model knows the strip's geometry,
 /// and the view only draws it.
-@MainActor @Observable final class StripMotion {
-    static let height: CGFloat = 52
+@MainActor @Observable package final class StripMotion {
+    package static let height: CGFloat = 52
     static let capsuleX: CGFloat = 92
     static let capsuleY: CGFloat = 8
     static let capsuleHeight: CGFloat = 36
@@ -34,17 +34,17 @@ import SwiftUI
     static let liftDistance: CGFloat = 4
 
     /// A tab's place on the strip.
-    @MainActor @Observable final class Row: Identifiable {
-        let id: UUID
+    @MainActor @Observable package final class Row: Identifiable {
+        package let id: UUID
         let tab: Tab
-        var x: SpringValue
-        var width = SpringValue(0)
+        package var x: SpringValue
+        package var width = SpringValue(0)
         /// How much of its icon and title show, which fade as it opens and closes.
         var ink: SpringValue
         var isPinned: Bool
         var isClosing = false
         /// The width a closing tab keeps while it fades in place, with Reduce Motion, as the rest move at once.
-        var fadeWidth: Double?
+        package var fadeWidth: Double?
 
         init(_ tab: Tab, x: Double = 0, ink: Double = 1) {
             id = tab.id
@@ -55,16 +55,16 @@ import SwiftUI
         }
     }
 
-    private(set) var rows: [Row] = []
+    package private(set) var rows: [Row] = []
     private(set) var selection: UUID?
-    private(set) var selectionX = SpringValue(0)
-    private(set) var selectionWidth = SpringValue(0)
+    package private(set) var selectionX = SpringValue(0)
+    package private(set) var selectionWidth = SpringValue(0)
     /// The tint the selection's wash is leaving, and how far it has turned to the selected tab's.
     private(set) var washFrom: Tint?
     private(set) var wash = SpringValue(1)
     /// How wide the tabs are together, which the capsule wraps up to the room it has.
     private(set) var content = SpringValue(0)
-    private(set) var scroll = SpringValue(0)
+    package private(set) var scroll = SpringValue(0)
     private(set) var width: Double = 0
     /// The tab under the pointer, which shows its close button.
     private(set) var hover: UUID?
@@ -116,13 +116,13 @@ import SwiftUI
     }
 
     /// How wide the capsule draws now.
-    var capsuleWidth: Double { min(content.value, room) + 2 * Self.inset }
+    package var capsuleWidth: Double { min(content.value, room) + 2 * Self.inset }
     /// How far the tabs can scroll now.
     var scrollLimit: Double { max(0, content.value - room) }
     var newTabX: Double { Self.capsuleX + capsuleWidth + Self.spacing }
 
     /// Where a tab is going, in the strip's coordinates, which is where it takes clicks.
-    func frame(of row: Row) -> CGRect {
+    package func frame(of row: Row) -> CGRect {
         CGRect(x: Self.tabsX + row.x.target - scroll.target, y: Self.tabsY, width: row.width.target, height: Self.tabHeight)
     }
 
@@ -153,7 +153,7 @@ import SwiftUI
     }
 
     /// Where a tab's close button takes clicks, around the icon it replaces.
-    func closeFrame(of row: Row) -> CGRect {
+    package func closeFrame(of row: Row) -> CGRect {
         let frame = frame(of: row)
         return CGRect(x: frame.minX + 3, y: frame.minY, width: 28, height: frame.height)
     }
@@ -317,7 +317,7 @@ import SwiftUI
     }
 
     /// Follows the pointer over the strip, or nil once it leaves.
-    func pointerMoved(to point: CGPoint?) {
+    package func pointerMoved(to point: CGPoint?) {
         if let point, point != pointer { quiet = false }
         pointer = point
         if isPointerOnStrip {

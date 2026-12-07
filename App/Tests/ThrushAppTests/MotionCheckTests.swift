@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ThrushApp
+@testable import ThrushAppBench
 
 @MainActor struct MotionCheckTests {
     let bounds = CGRect(x: 0, y: 0, width: 801, height: 600)

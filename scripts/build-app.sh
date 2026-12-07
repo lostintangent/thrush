@@ -1,17 +1,19 @@
 #!/bin/bash
-# Build the sample app, Thrush for Mac, or the end-to-end test app that mounts the sample's window, and wrap it in a
-# launchable application. A package's Info.plist adds to the bundle's, its Resources folder joins the bundle's, and its
-# Thrush.entitlements signs it under the hardened runtime, as notarization requires, in every build. A release names its
-# Developer ID in CODESIGN_IDENTITY.
+# Build the sample app, Thrush for Mac, its benchmark build, or the end-to-end test app that mounts the sample's window,
+# and wrap it in a launchable application. A package's Info.plist adds to the bundle's, its Resources folder joins the
+# bundle's, and its Thrush.entitlements signs it under the hardened runtime, as notarization requires, in every build. A
+# release names its Developer ID in CODESIGN_IDENTITY.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-usage="Usage: scripts/build-app.sh sample|e2e mac|simulator, or scripts/build-app.sh app mac"
+usage="Usage: scripts/build-app.sh sample|e2e mac|simulator, or scripts/build-app.sh app|benchmark mac"
 kind=${1:-}
 platform=${2:-}
 case "$kind" in
     sample) package=examples/swiftui; product=Sample; name=Sample ;;
     # Thrush for Mac's executable is also its server and each shell's supervisor, so Activity Monitor shows them as Thrush.
-    app) package=App; product=ThrushApp; name=Thrush; [[ "$platform" == mac ]] || { echo "$usage" >&2; exit 2; } ;;
+    app) package=App; product=ThrushDesktop; name=Thrush; [[ "$platform" == mac ]] || { echo "$usage" >&2; exit 2; } ;;
+    # The same app with the benchmark scripts/bench-app.sh plays, which Thrush.app ships none of.
+    benchmark) package=App; product=ThrushAppBench; name=Thrush; [[ "$platform" == mac ]] || { echo "$usage" >&2; exit 2; } ;;
     e2e) package=.; product=ThrushE2E; name=ThrushE2E ;;
     *) echo "$usage" >&2; exit 2 ;;
 esac
@@ -51,6 +53,8 @@ sdk_path=$(xcrun --sdk "$sdk" --show-sdk-path)
 sdk_version=$(xcrun --sdk "$sdk" --show-sdk-version)
 scratch="$out/swiftpm"
 if [[ "$kind" == sample ]]; then scratch="$PWD/.build/sample/swiftpm/$sdk"; fi
+# The benchmark builds beside the app, so the two share one build of the app's code.
+if [[ "$kind" == benchmark ]]; then scratch="$PWD/.build/app/mac/swiftpm"; fi
 build=(xcrun swift build -c release --package-path "$package" --scratch-path "$scratch" --sdk "$sdk_path" --triple "$triple"
        --product "$product")
 "${build[@]}"

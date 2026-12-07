@@ -1,7 +1,8 @@
 import AppKit
 import QuartzCore
-import SwiftUI
+import func SwiftUI.withAnimation
 import Thrush
+import ThrushApp
 import os
 
 /// The app's benchmark. Launched with `--motion-run` and a file, the app plays every motion in the design at real speed,

@@ -1,12 +1,12 @@
 #!/bin/bash
-# Measure Thrush for Mac against the bars in docs/app/README.md. The run builds the app, copies it under a bundle ID of
-# its own, with its own server, folder and defaults, so it never touches the workspace or login item of a Thrush
-# someone is using, and plays every motion in design.md at real speed while the app times its own frames. Then it fills
-# the window with 20 tabs of a build's output and measures their memory, the app at rest, and a build streaming in a
-# tab shown and then hidden. Last it opens the app again and times how soon it restores them.
+# Measure Thrush for Mac against the bars in docs/app/README.md. The run builds the app with its benchmark, copies it
+# under a bundle ID of its own, with its own server, folder and defaults, so it never touches the workspace or login
+# item of a Thrush someone is using, and plays every motion in design.md at real speed while the app times its own
+# frames. Then it fills the window with 20 tabs of a build's output and measures their memory, the app at rest, and a
+# build streaming in a tab shown and then hidden. Last it opens the app again and times how soon it restores them.
 #
 #   scripts/bench-app.sh               build, play the motion run and report each motion against the 8.3 ms bar
-#   scripts/bench-app.sh --no-build    use the app the last build left in .build/app/mac
+#   scripts/bench-app.sh --no-build    use the app the last build left in .build/benchmark/mac
 #
 # The app prints each motion's name and wall-clock start as it plays, so a recording of the window can find its frames.
 # The report lands in .build/benchmarks/app.json. Launch arguments after `--` reach the app, such as
@@ -20,7 +20,7 @@ if [[ "${1:-}" == --no-build ]]; then build=false; shift; fi
 if [[ "${1:-}" == -- ]]; then shift; fi
 forms=("$@")
 
-if $build; then scripts/build-app.sh app mac >/dev/null; fi
+if $build; then scripts/build-app.sh benchmark mac >/dev/null; fi
 id=dev.thrush.desktop.benchmark
 bench="$PWD/.build/app-benchmark"
 copy="$bench/Thrush.app"
@@ -42,7 +42,7 @@ echo $$ >"$lock/process"
 trap 'rm -rf "$lock"' EXIT
 
 rm -rf "$bench" && mkdir -p "$bench"
-cp -R .build/app/mac/Thrush.app "$copy"
+cp -R .build/benchmark/mac/Thrush.app "$copy"
 # Without its login item the copy can't register one, and it starts its server itself if the run's server ends.
 rm -rf "$copy/Contents/Library/LaunchAgents"
 plutil -replace CFBundleIdentifier -string "$id" "$copy/Contents/Info.plist"

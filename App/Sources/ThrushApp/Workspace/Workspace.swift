@@ -4,15 +4,15 @@ import Thrush
 import WebKit
 
 /// One of a tab's splits: a terminal or a web page.
-@MainActor @Observable final class Split: Identifiable {
-    enum Content {
+@MainActor @Observable package final class Split: Identifiable {
+    package enum Content {
         /// A terminal on the app's server, whose ID there is the split's.
         case terminal(TerminalClient)
         case page(Page)
     }
 
-    let id: UUID
-    let content: Content
+    package let id: UUID
+    package let content: Content
     /// The points a terminal's font size steps from the Settings size, from ⌘+ and ⌘−, so a change in Settings
     /// still moves it.
     var fontSizeOffset = 0.0
@@ -50,20 +50,20 @@ import WebKit
 }
 
 /// A window's tab: one split, or several arranged by a tree.
-@MainActor @Observable final class Tab: Identifiable {
-    let id: UUID
-    private(set) var tree: SplitTree
-    private(set) var splits: [UUID: Split]
+@MainActor @Observable package final class Tab: Identifiable {
+    package let id: UUID
+    package private(set) var tree: SplitTree
+    package private(set) var splits: [UUID: Split]
     /// The split that takes keys.
     var focus: UUID
     /// Whether the tab sits with the pinned tabs at the start of the strip, as an icon.
-    var isPinned = false
+    package var isPinned = false
     /// The tint a person chose from the tab's menu, over the one its project gives it.
     var color: Tint?
     /// The tint of the tab that opened this one, which a page keeps since it has no project of its own.
     var inherited: Tint?
     /// Whether the focused split fills the tab, covering the others.
-    var isZoomed = false
+    package var isZoomed = false
 
     init(id: UUID = UUID(), tree: SplitTree, splits: [Split], focus: UUID) {
         self.id = id
@@ -76,7 +76,7 @@ import WebKit
         self.init(tree: SplitTree(split.id), splits: [split], focus: split.id)
     }
 
-    var focused: Split { splits[focus]! }
+    package var focused: Split { splits[focus]! }
     var title: String { focused.title }
 
     /// The tab's hue: the one chosen for it, or its project's, or the one it took from the tab that opened it.
@@ -143,7 +143,7 @@ import WebKit
     }
 
     /// Moves dividers from where a drag found them, each by the drag along its own axis.
-    func resize(_ dividers: [SplitTree.Divider], from start: SplitTree, by translation: CGSize, in bounds: CGRect,
+    package func resize(_ dividers: [SplitTree.Divider], from start: SplitTree, by translation: CGSize, in bounds: CGRect,
                 spacing: CGFloat, minimum: (SplitTree.Axis) -> CGFloat, covered: CGFloat, snap: CGFloat) {
         var tree = start
         tree.move(dividers, by: translation, in: bounds, spacing: spacing, minimum: minimum, covered: covered,
@@ -151,16 +151,16 @@ import WebKit
         if tree != self.tree { self.tree = tree }
     }
 
-    func even(_ divider: SplitTree.Divider) {
+    package func even(_ divider: SplitTree.Divider) {
         tree.even(divider)
     }
 }
 
 /// A window of tabs.
-@MainActor @Observable final class Window: Identifiable {
-    let id: UUID
-    var tabs: [Tab]
-    var selection: UUID
+@MainActor @Observable package final class Window: Identifiable {
+    package let id: UUID
+    package var tabs: [Tab]
+    package var selection: UUID
 
     init(id: UUID = UUID(), tabs: [Tab], selection: UUID? = nil) {
         self.id = id
@@ -168,7 +168,7 @@ import WebKit
         self.selection = selection.flatMap { id in tabs.first { $0.id == id }?.id } ?? tabs[0].id
     }
 
-    var selectedTab: Tab { tabs.first { $0.id == selection } ?? tabs[0] }
+    package var selectedTab: Tab { tabs.first { $0.id == selection } ?? tabs[0] }
 
     /// How many tabs are pinned, which always come first.
     var pinnedCount: Int { tabs.prefix { $0.isPinned }.count }
@@ -205,8 +205,8 @@ import WebKit
 }
 
 /// Every window, the tabs and splits closed a moment ago, and the server their terminals run on.
-@MainActor @Observable final class Workspace {
-    static let shared = Workspace(server: Server.url())
+@MainActor @Observable package final class Workspace {
+    package static let shared = Workspace(server: Server.url())
 
     /// How long a closed terminal keeps running, so ⇧⌘T brings it back live.
     static let closedTerminalLifetime = Duration.seconds(30)
@@ -216,9 +216,9 @@ import WebKit
 
     /// Where terminals attach, with the server's secret.
     let server: URL
-    private(set) var windows: [Window] = []
+    package private(set) var windows: [Window] = []
     /// The window in front, which the menus act on.
-    var mainWindow: Window?
+    package var mainWindow: Window?
     @ObservationIgnored private var controllers: [UUID: WindowController] = [:]
     private var closed: [Closed] = []
     /// Set as the app quits, when windows close without closing their terminals.
@@ -285,7 +285,7 @@ import WebKit
     }
 
     /// Opens a terminal at the end of the strip, in the selected tab's folder.
-    func newTab(in window: Window) {
+    package func newTab(in window: Window) {
         window.insert(Tab(terminal(in: window.selectedTab.focused.folder)), at: window.tabs.count)
         save()
     }
@@ -298,7 +298,7 @@ import WebKit
     }
 
     /// Pins a tab after the pinned ones, or unpins it to the start of the rest.
-    func pin(_ tab: Tab, in window: Window) {
+    package func pin(_ tab: Tab, in window: Window) {
         let pinned = window.pinnedCount
         tab.isPinned.toggle()
         window.move(tab, to: tab.isPinned ? pinned : pinned - 1)
@@ -365,7 +365,7 @@ import WebKit
     }
 
     /// Splits the focused split with a terminal in its folder, at its font size.
-    func split(_ window: Window, on axis: SplitTree.Axis) {
+    package func split(_ window: Window, on axis: SplitTree.Axis) {
         let tab = window.selectedTab
         let new = terminal(in: tab.focused.folder)
         new.fontSizeOffset = tab.focused.fontSizeOffset
@@ -374,7 +374,7 @@ import WebKit
     }
 
     /// Closes the focused split, or its tab when it's the tab's only one, or the window with its last tab.
-    func close(in window: Window) {
+    package func close(in window: Window) {
         let tab = window.selectedTab
         let tree = tab.tree
         if let split = tab.remove(tab.focus) {
@@ -404,7 +404,7 @@ import WebKit
         controllers.removeValue(forKey: window.id)?.close()
     }
 
-    func controller(of window: Window) -> WindowController? { controllers[window.id] }
+    package func controller(of window: Window) -> WindowController? { controllers[window.id] }
 
     /// Forgets a window a person closed with its close button, which AppKit is closing already.
     func windowWillClose(_ window: Window) {
@@ -413,7 +413,7 @@ import WebKit
     }
 
     /// Brings back the last split, tab or window closed.
-    func reopen(in current: Window?) {
+    package func reopen(in current: Window?) {
         guard let last = closed.popLast() else { return }
         switch last.item {
         case .split(let split, let tabID, let tree):

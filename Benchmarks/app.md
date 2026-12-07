@@ -8,7 +8,7 @@ scripts/bench-app.sh --no-build -- -NSRequiresAquaSystemAppearance YES
 scripts/bench-app.sh -- --each 60
 ```
 
-**The run.** The script builds the app and copies it under a bundle ID of its own, with its own server, folder and defaults, so it never touches the workspace or login item of a Thrush someone is using. The copy opens one window and plays every motion in [the design](../docs/app/design.md) at real speed, with a half-second rest after each:
+**The run.** The script builds the app with its benchmark, `ThrushAppBench` in `App/Benchmarks`, which Thrush.app ships none of, and copies it under a bundle ID of its own, with its own server, folder and defaults, so it never touches the workspace or login item of a Thrush someone is using. The copy opens one window and plays every motion in [the design](../docs/app/design.md) at real speed, with a half-second rest after each:
 - From five tabs, New Tab, Close, and the tabs growing back once the pointer leaves the strip.
 - Select, Type a line into the selected shell a key at a time and clear it, and Reorder by dragging a tab three places and back.
 - Close several by clicking three times on one spot as each tab's close button slides under it, the tabs growing back, and Reopen three times.

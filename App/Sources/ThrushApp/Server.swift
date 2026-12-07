@@ -20,18 +20,18 @@ let appFolder: URL = {
 /// The server always listens at the address in its file. The app picks that address the first time it runs, so it
 /// knows where its terminals are before the server answers, and a server that restarts comes back where the app's
 /// terminals left it.
-enum Server {
+package enum Server {
     /// The argument that runs the app's executable as the server.
-    static let argument = "--server"
+    package static let argument = "--server"
 
-    struct Address: Codable {
+    package struct Address: Codable {
         var port: UInt16
         var secret: String
         /// The server's process while it runs, and 0 once it has closed its terminals.
-        var process: Int32
+        package var process: Int32
     }
 
-    static let file = appFolder.appending(path: "Server.json")
+    package static let file = appFolder.appending(path: "Server.json")
 
     /// A server to use in place of the app's own, as the `server` default, for tests and working on the app.
     private static let override = UserDefaults.standard.string(forKey: "server").flatMap(URL.init(string:))
@@ -127,7 +127,7 @@ enum Server {
     // MARK: The server
 
     /// Serves terminals at the app's address until the system ends the server, then marks the address as stopped.
-    static func serve() {
+    package static func serve() {
         // The server leaves the app's process group, so it outlives the app that started it.
         setsid()
         var address = read() ?? Address(port: 0, secret: UUID().uuidString, process: 0)

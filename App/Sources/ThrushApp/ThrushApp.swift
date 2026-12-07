@@ -1,10 +1,12 @@
 import AppKit
 import SwiftUI
 
-struct ThrushApp: App {
+package struct ThrushApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
-    var body: some Scene {
+    package init() {}
+
+    package var body: some Scene {
         // The workspace opens and restores its windows itself, with their terminals, so the app's only scene is its
         // Settings window, which carries its menus.
         Settings { SettingsView() }

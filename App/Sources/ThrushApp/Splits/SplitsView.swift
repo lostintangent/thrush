@@ -5,20 +5,20 @@ import WebKit
 
 /// A tab's splits in one flat stack keyed by split, each placed at the frame its tree gives it, so any change to the
 /// tree animates by moving splits and none of them leaves the hierarchy as it moves.
-struct SplitsView: View {
+package struct SplitsView: View {
     let window: Window
     let tab: Tab
     /// Whether the tab shows. A hidden tab's terminals stay attached and draw nothing.
     let isActive: Bool
     let controller: WindowController
 
-    static let spacing: CGFloat = 1
+    package static let spacing: CGFloat = 1
     /// How near an even division a divider holds there.
-    static let snap: CGFloat = 8
+    package static let snap: CGFloat = 8
 
     /// The least width or height a divider leaves a split, which is 20 columns or 4 rows of the default font with the
     /// grid's padding. A split along the top keeps its rows below the strip.
-    static func minimum(on axis: SplitTree.Axis) -> CGFloat {
+    package static func minimum(on axis: SplitTree.Axis) -> CGFloat {
         switch axis {
         case .horizontal: ceil(20 * columnWidth) + 24
         case .vertical: ceil(4 * 13 * 18 / 14) + 20
@@ -57,7 +57,7 @@ struct SplitsView: View {
         case window
     }
 
-    var body: some View {
+    package var body: some View {
         GeometryReader { proxy in
             let bounds = CGRect(origin: .zero, size: proxy.size)
             let frames = tab.tree.frames(in: bounds, spacing: Self.spacing)
@@ -380,44 +380,6 @@ private struct Reveal: ViewModifier, Animatable {
         content.mask(alignment: .bottomTrailing) {
             Rectangle().frame(width: axis == .horizontal ? size.width * fraction : nil,
                               height: axis == .vertical ? size.height * fraction : nil)
-        }
-    }
-}
-
-/// A terminal or web page. A terminal closes once its program ends.
-struct SplitView: View {
-    let window: Window
-    let tab: Tab
-    let split: Split
-    let isActive: Bool
-    let controller: WindowController
-    private var settings = TerminalSettings()
-
-    var body: some View {
-        content
-            .background(WindowController.Marker(controller: controller, split: split.id))
-            .onChange(of: split.hasEnded, initial: true) { _, ended in
-                guard ended else { return }
-                // It closes as ⌘W would, with the splits around it settling into its room.
-                withAnimation(tab.splits.count > 1 ? Motion.animation(Motion.settle) : nil) {
-                    Workspace.shared.close(ended: split, in: window)
-                }
-            }
-    }
-
-    @ViewBuilder private var content: some View {
-        switch split.content {
-        case .terminal(let client):
-            TerminalView(client, isActive: isActive, fontFamily: settings.family,
-                         fontSize: settings.size(offset: split.fontSizeOffset),
-                         optionAsMeta: settings.optionAsMeta.keys)
-                .environment(\.openURL, OpenURLAction { [window] url in
-                    // A Thrush view opens a link on ⌘-click, and ⇧⌘-click sends it to the default browser.
-                    let inBrowser = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
-                    return Workspace.shared.open(url, from: window, inBrowser: inBrowser) ? .handled : .systemAction
-                })
-        case .page(let page):
-            PageView(page: page)
         }
     }
 }

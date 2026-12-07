@@ -6,9 +6,9 @@ import Foundation
 /// The tree is one split, or a stack of trees side by side or top to bottom, each with its share of the stack. A stack
 /// never holds a stack on its own axis, so three splits side by side are one row with two dividers, and evening it
 /// gives three equal columns. The tree is a value, so a tab animates any change to it by placing each split again.
-struct SplitTree: Equatable, Codable, Sendable {
+package struct SplitTree: Equatable, Codable, Sendable {
     /// Which way a stack runs: side by side, or top to bottom.
-    enum Axis: String, Codable, Sendable { case horizontal, vertical }
+    package enum Axis: String, Codable, Sendable { case horizontal, vertical }
 
     /// Which way focus moves between splits, and which edge of a split another lands on.
     enum Direction: Sendable { case left, right, up, down }
@@ -26,31 +26,31 @@ struct SplitTree: Equatable, Codable, Sendable {
 
     /// A divider between two parts of a stack, named by its axis and the first split after it. Neither changes
     /// however the tree around it does, so a view follows the same divider through any change.
-    struct Divider: Hashable, Sendable {
+    package struct Divider: Hashable, Sendable {
         let axis: Axis
         let next: UUID
     }
 
     /// Where dividers meet: a divider, and each divider that ends on it at the same point. Dividers keep their names
     /// as they move, so a view follows the same corner through a drag.
-    struct Corner: Hashable, Sendable {
+    package struct Corner: Hashable, Sendable {
         let across: Divider
         let ending: [Divider]
 
         /// Every divider a drag at the corner moves.
-        var dividers: [Divider] { [across] + ending }
+        package var dividers: [Divider] { [across] + ending }
 
         /// The corner's name while a drag moves it, which holds even if the dividers that ended together part.
         var id: [Divider] { [across, ending[0]] }
     }
 
     /// Where each split and divider falls in a rect, on whole points.
-    struct Frames: Equatable {
+    package struct Frames: Equatable {
         var splits: [UUID: CGRect] = [:]
-        var dividers: [Divider: CGRect] = [:]
+        package var dividers: [Divider: CGRect] = [:]
 
         /// Each corner, at the point where its dividers' lines meet.
-        var corners: [Corner: CGPoint] {
+        package var corners: [Corner: CGPoint] {
             var ends: [Divider: [(point: CGPoint, divider: Divider)]] = [:]
             for (divider, frame) in dividers {
                 let isColumn = divider.axis == .horizontal
@@ -187,7 +187,7 @@ struct SplitTree: Equatable, Codable, Sendable {
     }
 
     /// Places every split and divider in `bounds`, with `spacing` points for each divider.
-    func frames(in bounds: CGRect, spacing: CGFloat) -> Frames {
+    package func frames(in bounds: CGRect, spacing: CGFloat) -> Frames {
         var frames = Frames()
         root.place(in: bounds, spacing: spacing, into: &frames)
         return frames

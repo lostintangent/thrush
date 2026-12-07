@@ -1,8 +1,9 @@
 import AppKit
 import MetalKit
+import ThrushApp
 import WebKit
 
-/// Holds the motions the benchmark plays to what [the design](../../../docs/app/design.md) says of them. While a
+/// Holds the motions the benchmark plays to what [the design](../../docs/app/design.md) says of them. While a
 /// moment plays it notes where every tab and every canvas is in each display frame, on the run's own display link,
 /// and when the run ends it prints what each rule measured at its worst, with the design's own words beside one
 /// that broke.

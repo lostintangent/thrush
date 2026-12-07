@@ -5,7 +5,7 @@ import WebKit
 
 /// A web split's page: WebKit's page, the address it was last asked for, and what it shows when that address doesn't
 /// load. WebKit forgets an address that never loaded, so the page keeps it to retry, show and save.
-@MainActor @Observable final class Page {
+@MainActor @Observable package final class Page {
     enum Problem: Equatable {
         /// A local address whose server isn't up yet, which loads the moment it answers.
         case waiting

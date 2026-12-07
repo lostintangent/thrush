@@ -1,6 +1,7 @@
+import ThrushApp
 import ThrushServer
 
-/// The app's executable runs as the app, as its server, or as the supervisor of one of the server's terminals.
+/// The app with its benchmark runs as the app does, and plays the motion or launch run its arguments ask for.
 @main
 enum Main {
     @MainActor static func main() {
