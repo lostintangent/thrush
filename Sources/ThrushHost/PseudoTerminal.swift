@@ -74,24 +74,62 @@ final class PseudoTerminal: @unchecked Sendable {
     /// The name of the program in the shell's foreground, such as `vim`, or nil while the shell waits at its prompt.
     func program() -> String? {
         guard !closed else { return nil }
-        let group = tcgetpgrp(fd)
-        guard group > 0, group != supervisor else { return nil }
+        var leader = tcgetpgrp(fd)
+        guard leader > 0, leader != supervisor else { return nil }
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-        if proc_pidinfo(group, PROC_PIDTBSDINFO, 0, &info, size) != size {
+        if proc_pidinfo(leader, PROC_PIDTBSDINFO, 0, &info, size) != size {
             // A pipeline's first program can end before the rest, as `cat file | less` leaves it.
             let width = MemoryLayout<pid_t>.size
             var members = [pid_t](repeating: 0, count: 8)
-            let bytes = proc_listpids(UInt32(PROC_PGRP_ONLY), UInt32(group), &members, Int32(members.count * width))
+            let bytes = proc_listpids(UInt32(PROC_PGRP_ONLY), UInt32(leader), &members, Int32(members.count * width))
             guard bytes >= width, proc_pidinfo(members[0], PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+            leader = members[0]
         }
         // While the shell waits at its prompt, it leads the foreground group itself.
         guard info.pbi_ppid != UInt32(supervisor) else { return nil }
-        func text<Field>(_ field: Field) -> String {
-            withUnsafeBytes(of: field) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-        }
-        let name = text(info.pbi_name)
-        return name.isEmpty ? text(info.pbi_comm) : name
+        if let script = Self.script(of: leader) { return script }
+        let name = Self.text(info.pbi_name)
+        return name.isEmpty ? Self.text(info.pbi_comm) : name
+    }
+
+    /// The name of the script the program `pid` runs, or nil when it runs none. It runs one when its first argument that
+    /// isn't an option is a file whose `#!` line names the program, as `copilot`'s `#!/usr/bin/env node` names node.
+    /// So `vim deploy.sh` only reads a script, and reports vim.
+    private static func script(of pid: pid_t) -> String? {
+        var request = [CTL_KERN, KERN_PROCARGS2, pid], size = 0
+        guard sysctl(&request, 3, nil, &size, nil, 0) == 0 else { return nil }
+        var bytes = [UInt8](repeating: 0, count: size)
+        guard sysctl(&request, 3, &bytes, &size, nil, 0) == 0, size > 4 else { return nil }
+        // The argument count, then the executable's path, zeros up to the arguments, and each argument ending in a zero.
+        let count = Int(bytes.withUnsafeBytes { $0.load(as: Int32.self) })
+        let arguments = bytes[4..<size].drop { $0 != 0 }.drop { $0 == 0 }
+            .split(separator: 0, maxSplits: count, omittingEmptySubsequences: false).prefix(count)
+            .map { String(decoding: $0, as: UTF8.self) }
+        guard let program = arguments.first, let path = arguments.dropFirst().first(where: { !$0.hasPrefix("-") })
+        else { return nil }
+        var folder = proc_vnodepathinfo()
+        let width = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+        if !path.hasPrefix("/") && proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &folder, width) != width { return nil }
+        let file = path.hasPrefix("/") ? path : text(folder.pvi_cdir.vip_path) + "/" + path
+        // Only a regular file opens, so a pipe or a device the program reads never blocks or loses what it holds.
+        var status = stat()
+        guard stat(file, &status) == 0, status.st_mode & S_IFMT == S_IFREG else { return nil }
+        let descriptor = open(file, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else { return nil }
+        defer { close(descriptor) }
+        var line = [UInt8](repeating: 0, count: 512)
+        let read = Darwin.read(descriptor, &line, line.count)
+        guard read > 2, line[0] == UInt8(ascii: "#"), line[1] == UInt8(ascii: "!") else { return nil }
+        func name(_ path: String) -> Substring { path.split(separator: "/").last ?? "" }
+        let words = line[2..<read].prefix { $0 != UInt8(ascii: "\n") }
+            .split { $0 == UInt8(ascii: " ") || $0 == UInt8(ascii: "\t") }
+        guard words.contains(where: { name(String(decoding: $0, as: UTF8.self)) == name(program) }) else { return nil }
+        return String(name(path))
+    }
+
+    private static func text<Field>(_ field: Field) -> String {
+        withUnsafeBytes(of: field) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
     }
 
     func resize(columns: Int, rows: Int) {

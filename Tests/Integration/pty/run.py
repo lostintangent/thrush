@@ -256,7 +256,7 @@ def main():
                     subprocess.run([binary, "--pty", f"{address}/", token, "folder", folder], check=True, timeout=60)
                     subprocess.run([binary, "--pty", f"{address}/", token, "program", root], check=True, timeout=60)
             print("zsh and bash reported each folder they were in", flush=True)
-            print("zsh and bash reported their running program, which kept a detached shell", flush=True)
+            print("zsh and bash reported their running program or script, which kept a detached shell", flush=True)
         except BaseException:
             if log.exists():
                 print(log.read_text()[-4000:], file=sys.stderr)

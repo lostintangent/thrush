@@ -75,7 +75,7 @@ extension Integration {
         if scenario == "directory" { return try await runInDirectory(at: endpoint, directory: directory) }
         if scenario == "exit" { return try await runExit(at: endpoint) }
         if scenario == "folder" { return try await runFolder(at: endpoint, directory: directory) }
-        if scenario == "program" { return try await runProgram(at: endpoint) }
+        if scenario == "program" { return try await runProgram(at: endpoint, directory: directory) }
         let capture = WireCapture(), id = UUID().uuidString
         let size = Terminal.Size(columns: 80, rows: 24)
         let socket = terminalSocket(at: endpoint, id: id)
@@ -193,7 +193,8 @@ extension Integration {
 
     /// The shell says which program runs in it, to a client that takes it over too, and when it's back at its prompt.
     /// On a server that keeps one shell, the running program keeps that shell from ending to make room for another.
-    private static func runProgram(at endpoint: URL) async throws {
+    /// A script names itself rather than its interpreter, while a program that only reads one keeps its own name.
+    private static func runProgram(at endpoint: URL, directory: URL) async throws {
         // The program control makes no event, so a typed space, which the terminal echoes, brings in what came before.
         func expectProgram(_ session: TerminalSession, _ program: String?, _ context: String) async throws {
             let deadline = ContinuousClock.now + .seconds(5)
@@ -229,6 +230,23 @@ extension Integration {
         try await expectProgram(second, "sleep", "once another client takes the shell")
         try await second.actor.send(.text("\u{3}"))
         try await expectProgram(second, nil, "once sleep ends")
+
+        let script = directory.appending(path: "nap")
+        try "#!/bin/sh\nread answer\n".write(to: script, atomically: true, encoding: .utf8)
+        guard chmod(script.path, 0o755) == 0 else { throw Failure("The script could not be made to run") }
+        // Short commands from the script's folder keep the echo, which arrives a character at a time, brief.
+        try await second.actor.send(.text("cd '\(directory.path)'\r"))
+        while await second.workingDirectory?.lastPathComponent != directory.lastPathComponent {
+            try await expectEqual(second.actor.nextEvent(), .output, "An event before the shell reached the script's folder")
+        }
+        try await second.actor.send(.text("./nap\r"))
+        try await expectProgram(second, "nap", "once a script runs")
+        try await second.actor.send(.text("\u{3}"))
+        try await expectProgram(second, nil, "once the script ends")
+        try await second.actor.send(.text("tail -f nap\r"))
+        try await expectProgram(second, "tail", "once tail reads the script")
+        try await second.actor.send(.text("\u{3}"))
+        try await expectProgram(second, nil, "once tail ends")
         await second.close()
     }
 

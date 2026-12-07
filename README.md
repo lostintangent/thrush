@@ -229,7 +229,7 @@ A Mac app can run its own shells with `TerminalHost`, so they outlive its window
 - Each shell is the user's login shell. It starts in their home folder, or in the folder a session's URL names as `directory`.
 - A shell starts with what a login gives every app, such as `HOME`, `TMPDIR`, `LANG` and `SSH_AUTH_SOCK`, and its login builds the rest, so it's the same whoever started the host.
 - zsh, bash and fish report the folder they're in as the session's `workingDirectory`. bash reports it through `PROMPT_COMMAND`, so a bash whose own startup files replace `PROMPT_COMMAND` rather than add to it doesn't.
-- The host reports the program in each shell's foreground as the session's `program`, by the name it ran under, so a script reports its interpreter, such as `node`.
+- The host reports the program in each shell's foreground as the session's `program`, by the name it ran under, such as `vim`. A script that runs through its `#!` line reports its own name rather than its interpreter's, so `copilot` reports `copilot`, not `node`.
 - The host opens only a socket whose URL carries its `secret`, so other users and web pages can't reach the shells.
 - A shell lives until it ends. A client that comes back resumes it, and one that falls behind catches up with a replay.
 - Each shell keeps 1,000 rows of history, or up to 10,000 with the `historyLimit` you pass, and its sessions keep as many.
