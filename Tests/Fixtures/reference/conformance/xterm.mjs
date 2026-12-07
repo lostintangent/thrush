@@ -45,13 +45,13 @@ function markCommands(t) {
       running.set(t, true);
     } else if (letter === 'D' && running.get(t)) {
       running.set(t, false);
-      const status = options[0], marked = promptMarked.get(t);
+      const status = /^[0-9]+$/.test(options[0]) ? Number(options[0]) : undefined, marked = promptMarked.get(t);
       promptMarked.set(t, false);
-      if (!status || !marked) return true;
+      if (status === undefined || !marked) return true;
       let prompt = cursor;
       while (prompt >= 0 && !isPrompt(prompt)) prompt--;
       if (prompt >= 0 && marks.get(line(prompt)) === 'prompt') {
-        marks.set(line(prompt), status === '0' || status === '130' ? 'prompt succeeded' : 'prompt failed');
+        marks.set(line(prompt), status === 0 || status === 130 ? 'prompt succeeded' : 'prompt failed');
       }
     }
     return true;

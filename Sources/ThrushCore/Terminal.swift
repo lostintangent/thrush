@@ -684,7 +684,8 @@ public struct Terminal: Sendable {
     /// - C starts a command, and marks its output's first row unless the output starts on the prompt's row.
     /// - D ends the running command, and whether its exit status says it failed goes to the prompt of the nearest
     ///   command at or above the cursor, unless the prompt's row was erased while the command ran or that prompt has
-    ///   already ended, since then it's another command's. With no command running, D does nothing.
+    ///   already ended, since then it's another command's. A status that isn't a decimal number is none, which says
+    ///   neither. With no command running, D does nothing.
     ///
     /// B, the end of the prompt, and other letters do nothing, as do the options other integrations add. ED erasing
     /// the prompt's row moves or forgets it, as `eraseRows` says. Each command's start and end go to `commandEvents`
@@ -709,14 +710,13 @@ public struct Terminal: Sendable {
             commandRunning = true
         case UInt8(ascii: "D"):
             guard commandRunning else { return }
+            let status = Self.exitStatus(payload.dropFirst(2).prefix { $0 != UInt8(ascii: ";") })
             // A command fails when it ends with a status other than 0, except 130, which ⌃C stops a command with.
-            let status = payload.dropFirst(2).prefix { $0 != UInt8(ascii: ";") }
-            if promptMarked, !status.isEmpty, let prompt = command(from: history.count + screen.row, older: true),
+            if promptMarked, let status, let prompt = command(from: history.count + screen.row, older: true),
                self.row(atAbsoluteIndex: prompt).mark == .prompt(failed: nil) {
-                let failed = !status.elementsEqual("0".utf8) && !status.elementsEqual("130".utf8)
-                screen.mark(prompt, as: .prompt(failed: failed))
+                screen.mark(prompt, as: .prompt(failed: status != 0 && status != 130))
             }
-            commandEvents.append(.end(status: Self.exitStatus(status)))
+            commandEvents.append(.end(status: status))
             (commandRunning, promptMarked) = (false, false)
         default: return
         }

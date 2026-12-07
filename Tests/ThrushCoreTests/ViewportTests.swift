@@ -1287,3 +1287,16 @@ private extension Viewport {
     _ = terminal.write("^C\r\n\(a)$ true\r\n\(c)\u{1b}]133;D\u{7}\(a)$ odd\r\n\(c)\u{1b}]133;D;1x\u{7}".utf8)
     #expect(terminal.commandEvents == [.end(status: nil), .start, .end(status: nil), .start, .end(status: nil)])
 }
+
+@Test func aCommandsEndAndItsPromptReadOneStatus() {
+    // Leading zeros don't change a status, one past the largest saturates, and a field that isn't a number is no
+    // status, which marks the prompt neither way.
+    let statuses: [(field: String, status: Int32?, failed: Bool?)] =
+        [("00", 0, false), ("0130", 130, false), ("x", nil, nil), ("99999999999", .max, true)]
+    for (field, status, failed) in statuses {
+        var terminal = Terminal(size: .init(columns: 20, rows: 4))
+        _ = terminal.write("\u{1b}]133;A\u{7}$ run\r\n\u{1b}]133;C\u{7}\u{1b}]133;D;\(field)\u{7}".utf8)
+        #expect(terminal.commandEvents == [.start, .end(status: status)], "\(field)")
+        #expect(terminal.row(atAbsoluteIndex: 0).mark == .prompt(failed: failed), "\(field)")
+    }
+}

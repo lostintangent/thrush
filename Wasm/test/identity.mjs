@@ -9,10 +9,10 @@ import { compile, input, output, start, startView } from "../src/wasm.ts";
 // exports and makes the same calls this check makes on thrush.wasm, the view's module, and on the module
 // thrush/core carries in module.js, through every program capture in the reference fixtures. After every step
 // they must leave the same reply, replay, layout and frame, byte for byte. A last capture writes numbers too large
-// for WebAssembly's 32-bit Int into every control sequence. Each module keeps its own terminal, and both take each
-// write and resize. The core's terminal has no view or theme, as a server's doesn't, and replays. The view's draws,
-// and its frames end with a staged scroll up through its history. Then the view takes keys, text and a paste,
-// loses focus, draws in the light theme, regains focus and resets.
+// for WebAssembly's 32-bit Int into every control sequence and a command's exit status. Each module keeps its own
+// terminal, and both take each write and resize. The core's terminal has no view or theme, as a server's doesn't,
+// and replays. The view's draws, and its frames end with a staged scroll up through its history. Then the view takes
+// keys, text and a paste, loses focus, draws in the light theme, regains focus and resets.
 // Usage: bun test/identity.mjs <path to NativeReplay>
 
 const fixtures = new URL("../../Tests/Fixtures/reference/", import.meta.url).pathname;
@@ -22,7 +22,7 @@ const captures = readdirSync(fixtures, { recursive: true })
     .map((path) => ({ path, file: join(fixtures, path), ...JSON.parse(readFileSync(join(fixtures, path), "utf8")) }))
     .filter((capture) => capture.events);
 // Each count, alone and twice, ends in every CSI final byte, plain and with each private marker and intermediate the
-// core reads. Each follows a character for REP to repeat, in the middle of the screen.
+// core reads. Each follows a character for REP to repeat, in the middle of the screen. Then a command ends with it.
 const counts = { path: "counts past 32 bits", columns: 80, rows: 24, events: [] };
 for (const count of ["2147483647", "2147483648", "3000000000"]) {
     for (const parameters of [count, `${count};${count}`]) {
@@ -35,6 +35,8 @@ for (const count of ["2147483647", "2147483648", "3000000000"]) {
             }
         }
     }
+    const command = `\x1b]133;A\x07$ \x1b]133;C\x07\x1b]133;D;${count}\x07`;
+    counts.events.push({ bytes: Buffer.from(command).toString("base64") });
 }
 const directory = mkdtempSync(join(tmpdir(), "thrush-identity-"));
 counts.file = join(directory, "counts.capture.json");

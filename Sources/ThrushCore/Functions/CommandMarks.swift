@@ -24,15 +24,17 @@ extension Terminal {
     }
 
     /// The exit status D gives in decimal, saturating at the largest, or nil when it gives none or one that isn't a
-    /// number.
+    /// number. It stays the largest once the next digit would pass it, so it never overflows, on Wasm's 32-bit `Int`
+    /// or anywhere else.
     static func exitStatus(_ digits: ArraySlice<UInt8>) -> Int32? {
         guard !digits.isEmpty else { return nil }
-        var status = 0
+        var status: Int32 = 0
         for byte in digits {
             guard (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) else { return nil }
-            status = min(Int(Int32.max), status * 10 + Int(byte - UInt8(ascii: "0")))
+            let digit = Int32(byte - UInt8(ascii: "0"))
+            status = status > (.max - digit) / 10 ? .max : status * 10 + digit
         }
-        return Int32(status)
+        return status
     }
 
     /// The row the nearest command's prompt starts on, looking from `row` through older rows if `older`, or newer ones
