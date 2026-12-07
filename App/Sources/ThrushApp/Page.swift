@@ -124,7 +124,9 @@ struct PageView: View {
             // page moves below the strip while it shows.
             .safeAreaPadding(.top, page.isFinding ? 0 : strip)
             .padding(.top, page.isFinding ? strip : 0)
-            .onGeometryChange(for: CGFloat.self) { max(0, StripMotion.height - $0.frame(in: .global).minY) } action: {
+            .onGeometryChange(for: CGFloat.self) { [height = StripMotion.height] in
+                max(0, height - $0.frame(in: .global).minY)
+            } action: {
                 strip = $0
             }
             .overlay {
