@@ -61,8 +61,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         }
     }
     /// Whether the background draws opaque whatever the theme's opacity, as it does under Reduce Transparency or
-    /// Increase Contrast.
-    private(set) var drawsOpaque = false { didSet { if drawsOpaque != oldValue { resolveTheme() } } }
+    /// Increase Contrast. The view follows those settings, and a test sets it so the machine's don't reach it.
+    package var drawsOpaque = false { didSet { if drawsOpaque != oldValue { resolveTheme() } } }
     /// Whether the cursor blinks while the view takes typing. ``TerminalView`` turns it on unless the app turns it off.
     var blinksCursor = false {
         didSet { if blinksCursor != oldValue { invalidateFrame() } }

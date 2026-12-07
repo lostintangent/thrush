@@ -494,6 +494,8 @@ func aTranslucentBackgroundShowsTheGridAsTheOpaqueThemeDoes() async throws {
         var glass = theme
         glass.backgroundOpacity = 0.7
         let opaque = try await OffscreenTerminal().draw(terminal, theme: theme)
+        // The machine's Reduce Transparency and Increase Contrast never reach the checks.
+        host.view.drawsOpaque = false
         let clear = try host.draw(terminal, theme: glass)
         // The canvas draws the background at the theme's opacity, and the drawable holds only the grid's cells.
         let backing = try #require(canvasBackground())
@@ -511,9 +513,16 @@ func aTranslucentBackgroundShowsTheGridAsTheOpaqueThemeDoes() async throws {
             }
         }
         #expect(differing == 0)
+
+        // Under either setting, the same theme draws exactly as the opaque one.
+        host.view.drawsOpaque = true
+        let solid = try host.draw(terminal, theme: glass)
+        #expect(canvasBackground()?.alpha == 1 && layerIsOpaque() == true && solid.bytes == opaque.bytes)
     }
 
     // A background the program sets draws opaque, even the theme's own color, once a window shows it.
+    host.view.drawsOpaque = false
+    #expect(host.view.clearColor.alpha == 0 && layerIsOpaque() == false)
     #if os(macOS)
     _ = NSApplication.shared
     let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 402, height: 550), styleMask: [.titled],
