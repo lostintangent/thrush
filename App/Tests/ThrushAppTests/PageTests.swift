@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Network
 import Testing
 @testable import ThrushApp
@@ -78,6 +78,31 @@ import Testing
         #expect(Page.destination(for: "../../.ssh/config", in: folder).lastPathComponent == "config")
         #expect(Page.destination(for: "..", in: folder).lastPathComponent == "Download")
         #expect(Page.destination(for: "", in: folder).lastPathComponent == "Download")
+    }
+
+    @Test func aPageUnderAZoomedSplitIsntShowing() {
+        let behind = Split(id: UUID(), content: .page(Page(URL(string: "about:blank")!)))
+        let zoomed = Split(id: UUID(), content: .page(Page(URL(string: "about:blank")!)))
+        let tab = Tab(behind)
+        tab.insert(zoomed, beside: behind.id, on: .horizontal)
+        tab.focus = zoomed.id
+        #expect(tab.shows(behind.page!) && tab.shows(zoomed.page!))
+        tab.isZoomed = true
+        #expect(!tab.shows(behind.page!), "A page a zoomed split covers shouldn't put its dialogs over that split.")
+        #expect(tab.shows(zoomed.page!))
+    }
+
+    @Test func closingASignInSheetAnswersTheAlertOnIt() {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: .titled,
+                              backing: .buffered, defer: false)
+        let sheet = Page.Sheet(page: Page(URL(string: "about:blank")!), opener: Page(URL(string: "about:blank")!),
+                               size: CGSize(width: 480, height: 360), over: window)
+        window.beginSheet(sheet)
+        var answered = false
+        NSAlert().beginSheetModal(for: sheet) { _ in answered = true }
+        sheet.end()
+        #expect(answered, "The page waits on the alert's answer until it hears one.")
+        #expect(window.sheets.isEmpty && sheet.sheets.isEmpty)
     }
 
     @Test func waitingTriesAgainSoonThenEveryTwoSeconds() {

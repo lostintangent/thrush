@@ -287,6 +287,7 @@ extension Page: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
 
     /// Opens a window a page asks for, which keeps its opener, as Safari does: a tab beside the page, or for a window of
     /// a given size, such as another site's sign-in, a sheet over the page that closes once the window closes itself.
+    /// A page no one sees opens even a sized window as a tab, so it never covers what's in front.
     package func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                          for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         let page = Page(view: WKWebView(frame: .zero, configuration: configuration),
@@ -294,7 +295,7 @@ extension Page: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
         // A window a sign-in opens goes beside the page the sign-in is for, since a sheet holds only one.
         let sheet = webView.window as? Sheet
         if sheet == nil, let width = windowFeatures.width?.doubleValue, let height = windowFeatures.height?.doubleValue,
-           width > 0, height > 0, let window = webView.window {
+           width > 0, height > 0, let window = showingWindow {
             window.beginSheet(Sheet(page: page, opener: self, size: CGSize(width: width, height: height), over: window))
         } else {
             Workspace.shared.open(page, besideTabOf: sheet?.opener ?? self)
@@ -305,7 +306,7 @@ extension Page: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     /// Closes the page's sheet, or its split, once its own script closes its window.
     package func webViewDidClose(_ webView: WKWebView) {
         if let sheet = webView.window as? Sheet {
-            sheet.sheetParent?.endSheet(sheet)
+            sheet.end()
         } else {
             Workspace.shared.close(self)
         }
@@ -393,9 +394,15 @@ extension Page {
             contentView = page.view
         }
 
-        override func cancelOperation(_ sender: Any?) { sheetParent?.endSheet(self) }
+        override func cancelOperation(_ sender: Any?) { end() }
 
-        override func performClose(_ sender: Any?) { sheetParent?.endSheet(self) }
+        override func performClose(_ sender: Any?) { end() }
+
+        /// Closes the sheet, after any alert or open panel its page shows on it, so the page hears their answers.
+        func end() {
+            for sheet in sheets { endSheet(sheet) }
+            sheetParent?.endSheet(self)
+        }
     }
 }
 

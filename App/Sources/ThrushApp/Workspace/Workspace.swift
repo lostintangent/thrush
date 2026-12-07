@@ -159,6 +159,11 @@ import Thrush
     /// Every split in reading order.
     var orderedSplits: [Split] { tree.splits.compactMap { splits[$0] } }
 
+    /// Whether a page is in the tab and no zoomed split covers it.
+    func shows(_ page: Page) -> Bool {
+        isZoomed ? focused.page === page : splits.values.contains { $0.page === page }
+    }
+
     /// What happened in the tab while nobody was looking: the mark of its split that says the most.
     var mark: Split.Mark? { splits.values.compactMap(\.mark).max() }
 
@@ -717,9 +722,9 @@ import Thrush
         }
     }
 
-    /// Whether a page is in the tab its window shows.
+    /// Whether a page is in the tab its window shows, and no zoomed split covers it.
     func shows(_ page: Page) -> Bool {
-        windows.contains { $0.selectedTab.splits.values.contains { $0.page === page } }
+        windows.contains { $0.selectedTab.shows(page) }
     }
 
     /// Closes the split a page is in, as its own script closing its window does.
