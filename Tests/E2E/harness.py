@@ -3,6 +3,7 @@ window, the UI test runner, thrush-server, and captures read in sRGB and checked
 import collections
 from contextlib import contextmanager
 import functools
+import http.server
 from itertools import groupby
 import json
 import os
@@ -11,6 +12,7 @@ import plistlib
 import re
 import shutil
 import signal
+import socketserver
 import struct
 import subprocess
 import sys
@@ -56,6 +58,15 @@ def wait(description, condition, timeout=22, process=None):
 
 def save(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
+
+
+class LoopbackServer(http.server.ThreadingHTTPServer):
+    """An HTTP server for a loopback address. HTTPServer looks up its own name as it binds, and on a hosted Mac that
+    lookup can raise "Allow Python to find devices on local networks?", which then covers every test after it."""
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 @contextmanager

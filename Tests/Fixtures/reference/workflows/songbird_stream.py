@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import signal
+from socketserver import TCPServer
 from threading import Event, Thread
 import time
 
@@ -32,6 +33,15 @@ def published_answer():
     if sorted(entries) != list(range(1, 13)):
         raise ValueError("The published transcript must contain all twelve songbirds")
     return "\n".join(entries[n] for n in sorted(entries))
+
+
+class Server(ThreadingHTTPServer):
+    """A loopback server that binds without looking up its own name, since that lookup can raise macOS's "Allow
+    Python to find devices on local networks?" over a test."""
+
+    def server_bind(self):
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 @contextmanager
@@ -97,7 +107,7 @@ def local_responses(question, model, *, port=0, check_single_answer=True):
             response.update(status="completed", output=[item])
             send("response.completed", response=response)
 
-    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
+    with Server(("127.0.0.1", port), Handler) as server:
         server.answers = 0
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()

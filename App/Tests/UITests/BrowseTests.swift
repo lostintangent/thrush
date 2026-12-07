@@ -55,12 +55,14 @@ import XCTest
         XCTAssertTrue(window.waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
 
-        // The terminal serves the site on a free port.
+        // The terminal serves the site on a free port, with http.server skipping the name lookup it makes as it binds,
+        // which can raise macOS's local network prompt.
         let files = Self.site.map { name, html in "echo \(Data(html.utf8).base64EncodedString()) | base64 -d > $site/\(name); " }
         app.typeText("site=$(mktemp -d); " + files.joined() +
                      "port=$(python3 -c 'import socket; s = socket.socket(); s.bind((\"127.0.0.1\", 0)); " +
                      "print(s.getsockname()[1])'); " +
-                     "python3 -m http.server $port --bind 127.0.0.1 --directory $site 2> /dev/null & " +
+                     "python3 -c 'import runpy, socket; socket.getfqdn = lambda name: name; " +
+                     "runpy.run_module(\"http.server\", run_name=\"__main__\")' $port --bind 127.0.0.1 --directory $site 2> /dev/null & " +
                      "echo \"port=$port.\"\n")
         var port = ""
         XCTAssertTrue(wait(timeout: 20) {

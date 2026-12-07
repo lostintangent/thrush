@@ -39,7 +39,9 @@ import XCTest
         XCTAssertTrue(waiting.waitForExistence(timeout: 20), app.debugDescription)
         save("waiting")
         app.typeKey("1", modifierFlags: .command)
-        app.typeText("python3 -m http.server $port --bind 127.0.0.1 --directory $site 2> /dev/null &\n")
+        // http.server without the name lookup it makes as it binds, which can raise macOS's local network prompt.
+        app.typeText("python3 -c 'import runpy, socket; socket.getfqdn = lambda name: name; " +
+                     "runpy.run_module(\"http.server\", run_name=\"__main__\")' $port --bind 127.0.0.1 --directory $site 2> /dev/null &\n")
         app.typeKey("2", modifierFlags: .command)
         XCTAssertTrue(app.staticTexts["Late page"].waitForExistence(timeout: 30), "The page should load once its server answers.")
         XCTAssertFalse(waiting.exists, "Waiting should end once the page loads.")
