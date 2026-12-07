@@ -34,6 +34,8 @@ import SwiftUI
     /// Counts the frames the springs have moved, so a view that follows them draws each one.
     private var frames = 0
     @ObservationIgnored private var layout: Layout?
+    /// The size the splits were last placed in, which a hidden tab keeps until it shows.
+    var size: CGSize? { layout?.bounds.size }
     @ObservationIgnored private var clock: FrameClock!
 
     init() {

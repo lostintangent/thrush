@@ -13,13 +13,20 @@ struct WindowContent: View {
 
     var body: some View {
         let tab = window.selectedTab
+        let shown = controller.motion(of: tab).size
         ZStack(alignment: .top) {
             WindowMaterial()
             // Each canvas runs up under the strip, and the terminal keeps its grid below it.
-            ZStack {
+            ZStack(alignment: .topLeading) {
                 ForEach(window.tabs.filter { $0.id == window.selection || (joined?.contains($0.id) ?? true) }) { tab in
                     let isSelected = tab.id == window.selection
+                    // A hidden tab keeps the size it was last laid out at, or the shown tab's as it joins, and takes
+                    // none of the stack's, so resizing the window lays out only the tab that shows. A hidden tab
+                    // catches up as it shows.
+                    let held = isSelected ? nil : controller.motion(of: tab).size ?? shown
                     SplitsView(window: window, tab: tab, isActive: isSelected, controller: controller)
+                        .frame(width: held?.width, height: held?.height)
+                        .frame(width: held == nil ? nil : 0, height: held == nil ? nil : 0, alignment: .topLeading)
                         // A tab draws as one group, so its views keep a container of their own as it hides and
                         // shows. Without one, each change of opacity moves them into or out of a container, and
                         // every move lays out the window again.

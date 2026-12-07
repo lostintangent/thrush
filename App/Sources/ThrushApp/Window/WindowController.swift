@@ -15,6 +15,8 @@ import SwiftUI
     package let strip: StripMotion
     /// The command palette over the window.
     package private(set) lazy var palette = Palette(controller: self)
+    /// Where each tab's splits are and where they're going.
+    private var motions: [UUID: SplitsMotion] = [:]
     /// When the app last took a key, click or scroll, in seconds of the system's uptime, which work that can wait keeps
     /// clear of.
     private(set) static var lastInput: TimeInterval = 0
@@ -29,6 +31,20 @@ import SwiftUI
     private var firstResponder: NSKeyValueObservation?
 
     private struct Weak { weak var view: NSView? }
+
+    /// Where a tab's splits are and where they're going, made when its view first asks.
+    func motion(of tab: Tab) -> SplitsMotion {
+        if let motion = motions[tab.id] { return motion }
+        let motion = SplitsMotion()
+        motions[tab.id] = motion
+        return motion
+    }
+
+    /// Lets a tab's motion go once the tab has left the window, closed or moved to another, so a tab that comes back
+    /// starts from where its splits are then.
+    func release(motionOf tab: Tab) {
+        if !model.tabs.contains(where: { $0 === tab }) { motions[tab.id] = nil }
+    }
 
     /// The name the window's frame is saved under.
     static func frameName(_ id: UUID) -> String { "Window \(id)" }

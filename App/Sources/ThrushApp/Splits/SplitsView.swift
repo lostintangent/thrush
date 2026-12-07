@@ -43,8 +43,9 @@ package struct SplitsView: View {
     /// the split as it lands. With Reduce Motion each new place has a new number, so the slab cross-fades rather than
     /// gliding.
     @State private var slab: (id: Int, split: UUID, frame: CGRect, isLanding: Bool)?
-    @State private var motion = SplitsMotion()
-    private var settings = TerminalSettings()
+    /// Where the splits and dividers are and where they're going. The window keeps it, since a view that made its own
+    /// would differ from the last one each time the window builds its tabs, and every hidden tab would run its body.
+    private var motion: SplitsMotion { controller.motion(of: tab) }
 
     private static let space = "splits"
 
@@ -112,9 +113,7 @@ package struct SplitsView: View {
                     // line takes the background of the one before it.
                     if divider.axis == .horizontal, frame.minY > rect.value.minY,
                        let before = terminal(before: rect.value) {
-                        let theme = settings.theme(focused: before == tab.focus)
-                        Color(theme.palette.background)
-                            .animation(.easeInOut(duration: 0.15)) { $0.opacity(theme.backgroundOpacity) }
+                        TerminalBackground(isFocused: before == tab.focus)
                             .frame(width: rect.value.width, height: frame.minY - rect.value.minY)
                             .position(x: rect.value.midX, y: (rect.value.minY + frame.minY) / 2)
                             .allowsHitTesting(false)
@@ -191,7 +190,10 @@ package struct SplitsView: View {
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .coordinateSpace(.named(Self.space))
             .onAppear { motion.attach(to: controller.window?.contentView) }
-            .onDisappear { motion.attach(to: nil) }
+            .onDisappear {
+                motion.attach(to: nil)
+                controller.release(motionOf: tab)
+            }
             .onChange(of: isResizing) { _, isResizing in
                 guard !isResizing else { return }
                 resize = nil
@@ -396,6 +398,19 @@ package struct SplitsView: View {
         guard frame.minY < StripMotion.height else { return frame }
         return CGRect(x: frame.minX, y: StripMotion.height, width: frame.width,
                       height: max(0, frame.maxY - StripMotion.height))
+    }
+}
+
+/// A terminal's background, as its theme draws it. It reads the settings itself, since a view holding them differs
+/// from its last one each time its parent runs, and ``SplitsView`` would then run its body for every hidden tab.
+private struct TerminalBackground: View {
+    let isFocused: Bool
+    private var settings = TerminalSettings()
+
+    var body: some View {
+        let theme = settings.theme(focused: isFocused)
+        Color(theme.palette.background)
+            .animation(.easeInOut(duration: 0.15)) { $0.opacity(theme.backgroundOpacity) }
     }
 }
 
