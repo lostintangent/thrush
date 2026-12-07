@@ -15,6 +15,7 @@ enum Symbol {
     static let increaseFontSize = "textformat.size.larger"
     static let decreaseFontSize = "textformat.size.smaller"
     static let resetFontSize = "textformat.size"
+    static let selectOutput = "selection.pin.in.out"
     static let back = "chevron.left"
     static let forward = "chevron.right"
     static let reload = "arrow.clockwise"

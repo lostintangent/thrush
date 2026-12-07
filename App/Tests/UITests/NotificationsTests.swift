@@ -1,20 +1,15 @@
 import AppKit
 import XCTest
 
-/// Takes Thrush for Mac's marks through tabs nobody is looking at: a long command that finishes, one that fails, the
-/// bell and a program's notification, each of which goes as its tab comes in front.
+/// Takes what the shell's command marks give Thrush for Mac: marks on tabs nobody is looking at, for a long command that
+/// finishes, one that fails, the bell and a program's notification, each of which goes as its tab comes in front, and
+/// Select Output.
 @MainActor final class NotificationsTests: XCTestCase {
     private var app: XCUIApplication!
 
     func testMarks() throws {
-        let env = ProcessInfo.processInfo.environment
-        app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_APP"])))
-        app.launchArguments = ["-server", try XCTUnwrap(env["THRUSH_SERVER"])]
-        app.launch()
+        try launch()
         defer { app.terminate() }
-        let window = app.windows.firstMatch
-        XCTAssertTrue(window.waitForExistence(timeout: 20), app.debugDescription)
-        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
 
         // Four tabs start something that ends a moment later, and a fifth after them is the one in front by then. The
         // server's zsh marks each command's start and end itself.
@@ -41,6 +36,33 @@ import XCTest
         save("seen")
 
         for _ in 0..<5 { app.typeKey("w", modifierFlags: .command) }
+    }
+
+    /// ⇧⌘A selects the last command's output, below its command line, which ⌘C then copies.
+    func testSelectOutput() throws {
+        try launch()
+        defer { app.terminate() }
+        let focused = app.textViews.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        XCTAssertTrue(focused.waitForExistence(timeout: 20), "The terminal should have the keyboard. \(app.debugDescription)")
+        app.typeText("printf 'one\\ntwo\\n'; echo three-$((2 * 2))\n")
+        NSPasteboard.general.clearContents()
+        let copied = { NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) }
+        // The command finishes a moment after it's typed, so select and copy until its output is there.
+        XCTAssertTrue(wait {
+            app.typeKey("a", modifierFlags: [.command, .shift])
+            app.typeKey("c", modifierFlags: .command)
+            return copied() == "one\ntwo\nthree-4"
+        }, "Select Output should take the command's output alone, not \(copied() ?? "nothing").")
+        save("selected-output")
+    }
+
+    private func launch() throws {
+        let env = ProcessInfo.processInfo.environment
+        app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_APP"])))
+        app.launchArguments = ["-server", try XCTUnwrap(env["THRUSH_SERVER"])]
+        app.launch()
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
     }
 
     private func wait(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {

@@ -61,6 +61,15 @@ struct WorkspaceCommands: Commands {
             Button("Clear Recents", systemImage: Symbol.clearRecents) { workspace.clearRecents() }
                 .disabled(workspace.recents.isEmpty)
         }
+        CommandGroup(after: .pasteboard) {
+            // The terminal with the keyboard selects the output of the command at the top of its view, or of the last
+            // one to finish at the latest.
+            Button("Select Output", systemImage: Symbol.selectOutput) {
+                NSApp.sendAction(Selector(("selectOutput:")), to: nil, from: nil)
+            }
+            .keyboardShortcut("a", modifiers: [.command, .shift])
+            .disabled(terminal == nil)
+        }
         CommandGroup(after: .toolbar) {
             // The window's monitor takes ⌘= for ⌘+, since they share a key.
             Button("Increase Font Size", systemImage: Symbol.increaseFontSize) { stepFontSize(1) }
