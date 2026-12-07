@@ -8,18 +8,18 @@ import Foundation
 /// gives three equal columns. The tree is a value, so a tab animates any change to it by placing each split again.
 package struct SplitTree: Equatable, Codable, Sendable {
     /// Which way a stack runs: side by side, or top to bottom.
-    package enum Axis: String, Codable, Sendable { case horizontal, vertical }
+    package enum Axis: Sendable { case horizontal, vertical }
 
     /// Which way focus moves between splits, and which edge of a split another lands on.
     package enum Direction: Sendable { case left, right, up, down }
 
-    enum Node: Equatable, Codable, Sendable {
+    enum Node: Equatable, Sendable {
         case split(UUID)
         case stack(Axis, [Part])
     }
 
     /// A tree in a stack, with its share of the stack's length. A stack's shares add up to one.
-    struct Part: Equatable, Codable, Sendable {
+    struct Part: Equatable, Sendable {
         var node: Node
         var share: Double
     }
@@ -423,5 +423,48 @@ extension SplitTree {
 extension CGRect {
     fileprivate func length(on axis: SplitTree.Axis) -> CGFloat {
         axis == .horizontal ? width : height
+    }
+}
+
+/// A tree saves as its root, a split as `{"split": id}` and a stack as its axis keyed to its parts, each part with its
+/// share beside its node's key.
+extension SplitTree {
+    fileprivate enum Key: String, CodingKey { case split, horizontal, vertical, share }
+
+    package init(from decoder: any Decoder) throws { root = try Node(from: decoder) }
+    package func encode(to encoder: any Encoder) throws { try root.encode(to: encoder) }
+}
+
+extension SplitTree.Node: Codable {
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: SplitTree.Key.self)
+        if let id = try container.decodeIfPresent(UUID.self, forKey: .split) {
+            self = .split(id)
+        } else if let parts = try container.decodeIfPresent([SplitTree.Part].self, forKey: .horizontal) {
+            self = .stack(.horizontal, parts)
+        } else {
+            self = .stack(.vertical, try container.decode([SplitTree.Part].self, forKey: .vertical))
+        }
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: SplitTree.Key.self)
+        switch self {
+        case .split(let id): try container.encode(id, forKey: .split)
+        case .stack(let axis, let parts): try container.encode(parts, forKey: axis == .horizontal ? .horizontal : .vertical)
+        }
+    }
+}
+
+extension SplitTree.Part: Codable {
+    init(from decoder: any Decoder) throws {
+        node = try SplitTree.Node(from: decoder)
+        share = try decoder.container(keyedBy: SplitTree.Key.self).decode(Double.self, forKey: .share)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        try node.encode(to: encoder)
+        var container = encoder.container(keyedBy: SplitTree.Key.self)
+        try container.encode(share, forKey: .share)
     }
 }

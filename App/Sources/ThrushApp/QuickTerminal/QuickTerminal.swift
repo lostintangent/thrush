@@ -223,7 +223,7 @@ import Thrush
     private func stepFontSize(_ step: Double?) {
         guard let split = workspace.quickTerminal else { return }
         let settings = TerminalSettings()
-        split.fontSizeOffset = step.map { settings.offset(split.fontSizeOffset, steppedBy: $0) } ?? 0
+        split.zoom = step.map { settings.zoom(split.zoom, steppedBy: $0) } ?? 0
         workspace.save()
     }
 
@@ -371,8 +371,7 @@ private struct SheetContent: View {
         ZStack(alignment: .bottom) {
             WindowMaterial()
             if let split = workspace.quickTerminal, case .terminal(let client) = split.content {
-                TerminalView(client, isActive: !QuickTerminal.shared.isAway, settings: settings,
-                             fontSizeOffset: split.fontSizeOffset) {
+                TerminalView(client, isActive: !QuickTerminal.shared.isAway, settings: settings, zoom: split.zoom) {
                     QuickTerminal.shared.sheet
                 }
                     .id(split.id)

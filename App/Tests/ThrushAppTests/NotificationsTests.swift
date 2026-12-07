@@ -67,7 +67,7 @@ import Thrush
     @Test func aClosedSplitAsksForNothingUntilItsBroughtBack() async throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }
-        let tabs = (0..<3).map { _ in let id = UUID(); return Workspace.Saved.Tab(id: UUID(), tree: SplitTree(id), focus: id) }
+        let tabs = (0..<3).map { _ in let id = UUID(); return Workspace.Saved.Tab(id: UUID(), focus: id, tree: SplitTree(id), splits: []) }
         let saved = Workspace.Saved(windows: [.init(id: UUID(), tabs: tabs, selection: tabs[0].id)])
         try JSONEncoder().encode(saved).write(to: file)
         let workspace = Workspace(server: URL(string: "ws://127.0.0.1:9/")!, file: file)

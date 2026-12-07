@@ -27,8 +27,8 @@ struct TerminalSettings: DynamicProperty {
     /// The size in points, within the sizes a terminal draws whatever the defaults hold.
     var size: Double { fontSize.isFinite ? fontSize.clamped(to: Self.sizes) : 13 }
 
-    /// The size a split shows, `offset` points from the chosen one.
-    func size(offset: Double) -> Double { (size + offset).clamped(to: Self.sizes) }
+    /// The size a split shows, zoomed `zoom` points from the chosen one.
+    func size(zoom: Double) -> Double { (size + zoom).clamped(to: Self.sizes) }
 
     /// The choices of Option keys that are Meta, each with the name the defaults hold and the one Settings shows.
     static let metaChoices: [(keys: TerminalView.OptionKeys, name: String, title: String)] = [
@@ -39,9 +39,9 @@ struct TerminalSettings: DynamicProperty {
     /// The Option keys that are Meta.
     var optionAsMeta: TerminalView.OptionKeys { Self.metaChoices.first { $0.name == metaChoice }?.keys ?? [] }
 
-    /// The offset that steps a split's size by `step` points from the size it shows.
-    func offset(_ offset: Double, steppedBy step: Double) -> Double {
-        (size(offset: offset) + step).clamped(to: Self.sizes) - size
+    /// The zoom that steps a split's size by `step` points from the size it shows.
+    func zoom(_ zoom: Double, steppedBy step: Double) -> Double {
+        (size(zoom: zoom) + step).clamped(to: Self.sizes) - size
     }
 
     /// The shell Settings names for new terminals, or `nil` for the login shell.
@@ -98,12 +98,12 @@ struct TerminalSettings: DynamicProperty {
 }
 
 extension TerminalView {
-    /// A terminal drawn and typed as Settings say, `fontSizeOffset` points from the Settings size, over the window's
+    /// A terminal drawn and typed as Settings say, zoomed `zoom` points from the Settings size, over the window's
     /// material as the split that takes keys or one stepped back. A paste that would press Return asks first, in a
     /// sheet on the window `window` finds, unless Settings say not to. Every terminal the app shows, in a split or the
     /// quick terminal, is made here, so they all look and type alike.
     init(_ client: TerminalClient, isActive: Bool = true, isFocused: Bool = true, settings: TerminalSettings,
-         fontSizeOffset: Double = 0, window: @escaping @MainActor () -> NSWindow?) {
+         zoom: Double = 0, window: @escaping @MainActor () -> NSWindow?) {
         let family = settings.family
         var confirmPaste: (@MainActor (String) async -> Bool)?
         if settings.asksBeforePasting {
@@ -113,7 +113,7 @@ extension TerminalView {
             }
         }
         self.init(client, isActive: isActive, theme: settings.theme(focused: isFocused), fontFamily: family,
-                  fontSize: settings.size(offset: fontSizeOffset), confirmPaste: confirmPaste,
+                  fontSize: settings.size(zoom: zoom), confirmPaste: confirmPaste,
                   optionAsMeta: settings.optionAsMeta)
     }
 }

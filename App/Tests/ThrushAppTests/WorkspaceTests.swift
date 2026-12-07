@@ -21,10 +21,10 @@ import Testing
         let pinned = UUID(), page = UUID(), terminal = UUID()
         let tree = SplitTree(root: .stack(.vertical, [page, terminal].map { .init(node: .split($0), share: 0.5) }))
         let tabs = [
-            Workspace.Saved.Tab(id: UUID(), tree: SplitTree(pinned), focus: pinned, locations: [pinned: folder],
-                                pinned: true, color: .green),
-            Workspace.Saved.Tab(id: UUID(), tree: tree, focus: terminal, locations: [page: address],
-                                fontSizeOffsets: [terminal: 2], inherited: .green),
+            Workspace.Saved.Tab(id: UUID(), color: .green, pinned: true, focus: pinned, tree: SplitTree(pinned),
+                                splits: [.init(id: pinned, location: folder)]),
+            Workspace.Saved.Tab(id: UUID(), focus: terminal, tree: tree,
+                                splits: [.init(id: page, location: address), .init(id: terminal, zoom: 2)]),
         ]
         let window = Workspace.Saved.Window(id: UUID(), tabs: tabs, selection: tabs[1].id)
         try JSONEncoder().encode(Workspace.Saved(windows: [window], front: window.id)).write(to: file)
@@ -38,9 +38,9 @@ import Testing
         #expect(saved.tabs.map(\.id) == tabs.map(\.id) && saved.selection == tabs[1].id)
         let (first, second) = (saved.tabs[0], saved.tabs[1])
         #expect(first.isPinned && first.color == .green && first.focused.location == Location(folder))
-        #expect(!second.isPinned && second.color == nil && second.inherited == .green)
+        #expect(!second.isPinned && second.color == nil)
         #expect(second.tree == tree && second.focus == terminal)
-        #expect(second.splits[page]?.location?.url == address && second.splits[terminal]?.fontSizeOffset == 2)
+        #expect(second.splits[page]?.location?.url == address && second.splits[terminal]?.zoom == 2)
     }
 }
 
@@ -67,7 +67,7 @@ import Testing
         let ids = (0..<5).map { _ in UUID() }
         func tab(_ id: UUID) -> Workspace.Saved.Tab {
             let split = UUID()
-            return Workspace.Saved.Tab(id: id, tree: SplitTree(split), focus: split, locations: [:])
+            return Workspace.Saved.Tab(id: id, focus: split, tree: SplitTree(split), splits: [])
         }
         let windows = [
             Workspace.Saved.Window(id: UUID(), tabs: [tab(ids[0]), tab(ids[1])], selection: ids[0]),
@@ -99,10 +99,10 @@ import Testing
         let tabs = [UUID(), UUID(), UUID()]
         let windows = [
             Workspace.Saved.Window(id: UUID(), tabs: [
-                Workspace.Saved.Tab(id: tabs[0], tree: SplitTree(a), focus: a, locations: [:]),
-                Workspace.Saved.Tab(id: tabs[1], tree: SplitTree(d), focus: d, locations: [:]),
+                Workspace.Saved.Tab(id: tabs[0], focus: a, tree: SplitTree(a), splits: []),
+                Workspace.Saved.Tab(id: tabs[1], focus: d, tree: SplitTree(d), splits: []),
             ], selection: tabs[0]),
-            Workspace.Saved.Window(id: UUID(), tabs: [Workspace.Saved.Tab(id: tabs[2], tree: row, focus: c, locations: [:])],
+            Workspace.Saved.Window(id: UUID(), tabs: [Workspace.Saved.Tab(id: tabs[2], focus: c, tree: row, splits: [])],
                                    selection: tabs[2]),
         ]
         try JSONEncoder().encode(Workspace.Saved(windows: windows, front: windows[0].id)).write(to: file)

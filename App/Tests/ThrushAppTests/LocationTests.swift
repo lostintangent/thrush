@@ -124,27 +124,3 @@ struct LocationTests {
         }
     }
 }
-
-@MainActor struct SavedLocationTests {
-    /// A tab as Workspace.json saved it before locations, with its pages and its terminals' folders apart.
-    private struct TabBeforeLocations: Codable {
-        var id: UUID
-        var tree: SplitTree
-        var focus: UUID
-        var pages: [UUID: URL]
-        var folders: [UUID: URL]
-    }
-
-    @Test func aSaveFromBeforeLocationsRestoresItsPagesAndFolders() throws {
-        let page = UUID(), terminal = UUID(), home = UUID()
-        let tree = SplitTree(root: .stack(.horizontal, [page, terminal, home].map { .init(node: .split($0), share: 1.0 / 3) }))
-        let before = TabBeforeLocations(id: UUID(), tree: tree, focus: page,
-                                        pages: [page: URL(string: "http://localhost:5173/")!],
-                                        folders: [terminal: URL(filePath: "/tmp/", directoryHint: .isDirectory)])
-        let tab = try JSONDecoder().decode(Workspace.Saved.Tab.self, from: JSONEncoder().encode(before))
-        let locations = tab.savedLocations.mapValues { Location($0) }
-        #expect(locations[page]?.isFolder == false && locations[page]?.text == "localhost:5173")
-        #expect(locations[terminal]?.isFolder == true, "A folder restores as a terminal there.")
-        #expect(locations[home] == nil, "A terminal with no folder restores in the home folder.")
-    }
-}

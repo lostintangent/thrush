@@ -32,7 +32,7 @@ struct SplitView: View {
         switch split.content {
         case .terminal(let client):
             Terminal(client: client, window: window, controller: controller, isActive: isActive,
-                     isFocused: tab.focus == split.id, fontSizeOffset: split.fontSizeOffset)
+                     isFocused: tab.focus == split.id, zoom: split.zoom)
         case .page(let page):
             PageView(page: page)
         }
@@ -49,14 +49,14 @@ extension SplitView {
         let controller: WindowController
         let isActive: Bool
         let isFocused: Bool
-        let fontSizeOffset: Double
+        let zoom: Double
         private var settings = TerminalSettings()
         /// Whether the terminal draws as the focused split, which follows focus a transaction later.
         @State private var looksFocused: Bool?
 
         var body: some View {
             TerminalView(client, isActive: isActive, isFocused: looksFocused ?? isFocused, settings: settings,
-                         fontSizeOffset: fontSizeOffset) { [weak controller] in controller?.window }
+                         zoom: zoom) { [weak controller] in controller?.window }
                 // The glass cross-fades with the handle as focus moves, in a transaction of its own, since an animation
                 // in the one that moves or opens a split would glide its terminal across the tab too.
                 .onChange(of: isFocused, initial: true) { _, focused in

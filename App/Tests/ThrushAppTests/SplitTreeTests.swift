@@ -372,4 +372,20 @@ struct SplitTreeTests {
         #expect(tree.neighbor(of: d, toward: .up) == b)
         #expect(tree.neighbor(of: b, toward: .down) == c)
     }
+
+    @Test func aTreeSavesAsItsStacksAndSplitsWithEachPartsShareBesideIt() throws {
+        let tree = SplitTree(root: .stack(.horizontal, [
+            .init(node: .split(a), share: 0.6),
+            .init(node: .stack(.vertical, [.init(node: .split(b), share: 0.5), .init(node: .split(c), share: 0.5)]),
+                  share: 0.4),
+        ]))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let json = try encoder.encode(tree)
+        #expect(String(decoding: json, as: UTF8.self) == """
+            {"horizontal":[{"share":0.6,"split":"\(a)"},\
+            {"share":0.4,"vertical":[{"share":0.5,"split":"\(b)"},{"share":0.5,"split":"\(c)"}]}]}
+            """)
+        #expect(try JSONDecoder().decode(SplitTree.self, from: json) == tree)
+    }
 }

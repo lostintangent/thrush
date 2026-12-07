@@ -24,9 +24,9 @@ import Thrush
 
     package let id: UUID
     package let content: Content
-    /// The points a terminal's font size steps from the Settings size, from ⌘+ and ⌘−, so a change in Settings
-    /// still moves it.
-    var fontSizeOffset = 0.0
+    /// How far a terminal is zoomed, in points its font size steps from the Settings size with ⌘+ and ⌘−, so a change
+    /// in Settings still moves it.
+    var zoom = 0.0
     var mark: Mark?
     /// Whether a person sees the split: its tab is selected, no zoomed split covers it, its window is key and Thrush is
     /// the active app. The view that shows it keeps it current. As the split comes in front, its mark goes, and so do
@@ -122,10 +122,9 @@ import Thrush
     var focus: UUID
     /// Whether the tab sits with the pinned tabs at the start of the strip, as an icon.
     package var isPinned = false
-    /// The hue a person chose from the tab's menu, or nil for its project's, or else the opener's.
+    /// The hue a person chose from the tab's menu, or nil for its project's. A page takes the one of the tab that
+    /// opened it, since it has no project of its own.
     var color: Tint?
-    /// The tint of the tab that opened this one, which a page keeps since it has no project of its own.
-    var inherited: Tint?
     /// Whether the focused split fills the tab, covering the others.
     package var isZoomed = false
     /// Whether a person is dragging the tab's dividers, which the splits follow at once rather than settling.
@@ -147,14 +146,13 @@ import Thrush
     package var focused: Split { splits[focus]! }
     var title: String { focused.title }
 
-    /// The tab's hue as the strip draws it: the one chosen for it, or its project's, or the one it took from the tab
-    /// that opened it.
+    /// The tab's hue as the strip draws it: its own, or its project's.
     var shownColor: Tint? {
         if let color { return color }
         for split in [focused] + orderedSplits {
             if let tint = Tint.project(of: split.folder) { return tint }
         }
-        return inherited
+        return nil
     }
 
     /// Every split in reading order.
@@ -560,10 +558,10 @@ import Thrush
         newWindow(with: Self.tab(holding: split, from: tab), frame: frame)
     }
 
-    /// A tab for a split that leaves another, where a page keeps the tint it had, since it has no project of its own.
+    /// A tab for a split that leaves another, where a page keeps the hue it had, since it has no project of its own.
     private static func tab(holding split: Split, from tab: Tab) -> Tab {
         let new = Tab(split)
-        if case .page = split.content { new.inherited = tab.shownColor }
+        if case .page = split.content { new.color = tab.shownColor }
         return new
     }
 
@@ -589,7 +587,7 @@ import Thrush
     package func split(_ window: Window, on axis: SplitTree.Axis) {
         let focused = window.selectedTab.focused
         let new = terminal(in: focused.folder)
-        new.fontSizeOffset = focused.fontSizeOffset
+        new.zoom = focused.zoom
         open(new, in: window, inSplit: true, on: axis)
     }
 
@@ -767,7 +765,7 @@ import Thrush
             tab.insert(split, beside: tab.focus, on: axis)
         } else {
             let new = Tab(split)
-            if case .page = split.content { new.inherited = tab.shownColor }
+            if case .page = split.content { new.color = tab.shownColor }
             window.insert(new)
         }
         save()
@@ -778,7 +776,7 @@ import Thrush
         for window in windows {
             guard let index = window.tabs.firstIndex(where: { $0.splits.values.contains { $0.page === opener } }) else { continue }
             let tab = Tab(Split(id: UUID(), content: .page(page)))
-            tab.inherited = window.tabs[index].shownColor
+            tab.color = window.tabs[index].shownColor
             window.insert(tab, at: index + 1)
             return save()
         }
@@ -857,24 +855,18 @@ import Thrush
         }
         struct Tab: Codable {
             var id: UUID
-            var tree: SplitTree
-            var focus: UUID
-            /// Where each split is: a terminal's folder, for a terminal started again after the Mac restarts, or a
-            /// page's address.
-            var locations: [UUID: URL]?
-            /// Where a save from before locations kept its pages and its terminals' folders.
-            var pages: [UUID: URL]?
-            var folders: [UUID: URL]?
-            /// Each terminal's step from the Settings size, for those that have one.
-            var fontSizeOffsets: [UUID: Double]?
-            var pinned: Bool?
             var color: Tint?
-            var inherited: Tint?
-
-            /// Where each split is, from this save or one from before locations.
-            var savedLocations: [UUID: URL] {
-                locations ?? (pages ?? [:]).merging(folders ?? [:]) { page, _ in page }
-            }
+            var pinned: Bool?
+            var focus: UUID
+            var tree: SplitTree
+            var splits: [Split]
+        }
+        /// Where a split is, a terminal's folder or a page's address, and its zoom if it has one. A terminal's folder
+        /// only matters when its shell is gone, as after the Mac restarts.
+        struct Split: Codable {
+            var id: UUID
+            var location: URL?
+            var zoom: Double?
         }
         var windows: [Window]
         /// The window that was in front.
@@ -882,36 +874,27 @@ import Thrush
         var favorites: [Location]?
         var recents: [Location]?
         var quickTerminal: Split?
-
-        /// A split outside every tab, as the quick terminal's is.
-        struct Split: Codable {
-            var id: UUID
-            var location: URL?
-            var fontSizeOffset: Double?
-        }
     }
 
     /// Saves the workspace for the next launch. It's encoded here, where it can't change underneath, and written on
     /// the writer's queue.
     func save() {
+        func saved(_ split: Split) -> Saved.Split {
+            Saved.Split(id: split.id, location: split.location?.url,
+                        zoom: split.zoom == 0 ? nil : split.zoom)
+        }
         let saved = Saved(windows: windows.map { window in
             Saved.Window(id: window.id, tabs: window.tabs.map { tab in
-                var locations: [UUID: URL] = [:], offsets: [UUID: Double] = [:]
-                for split in tab.splits.values {
-                    locations[split.id] = split.location?.url
-                    if split.fontSizeOffset != 0 { offsets[split.id] = split.fontSizeOffset }
-                }
-                return Saved.Tab(id: tab.id, tree: tab.tree, focus: tab.focus, locations: locations,
-                                 fontSizeOffsets: offsets.isEmpty ? nil : offsets, pinned: tab.isPinned ? true : nil,
-                                 color: tab.color, inherited: tab.inherited)
+                Saved.Tab(id: tab.id, color: tab.color, pinned: tab.isPinned ? true : nil, focus: tab.focus,
+                          tree: tab.tree, splits: tab.orderedSplits.map(saved))
             }, selection: window.selection)
-        }, front: mainWindow?.id, favorites: favorites, recents: recents, quickTerminal: quickTerminal.map { split in
-            Saved.Split(id: split.id, location: split.location?.url,
-                        fontSizeOffset: split.fontSizeOffset == 0 ? nil : split.fontSizeOffset)
-        })
+        }, front: mainWindow?.id, favorites: favorites, recents: recents, quickTerminal: quickTerminal.map(saved))
         let file = file
+        // The file reads as it's laid out and in the same order every time, for a person who opens it.
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         do {
-            let data = try JSONEncoder().encode(saved)
+            let data = try encoder.encode(saved)
             writer.async {
                 do { try data.write(to: file, options: .atomic) } catch { print("Thrush couldn't save its windows: \(error)") }
             }
@@ -930,15 +913,14 @@ import Thrush
               let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
         windows = saved.windows.compactMap { window in
             let tabs = window.tabs.map { saved in
-                let locations = saved.savedLocations
                 let tab = Tab(id: saved.id, tree: saved.tree, splits: saved.tree.splits.map { id in
-                    let split = split(id: id, at: locations[id].map { Location($0) })
-                    split.fontSizeOffset = saved.fontSizeOffsets?[id] ?? 0
+                    let savedSplit = saved.splits.first { $0.id == id }
+                    let split = split(id: id, at: savedSplit?.location.map { Location($0) })
+                    split.zoom = savedSplit?.zoom ?? 0
                     return split
                 }, focus: saved.focus)
                 tab.isPinned = saved.pinned ?? false
                 tab.color = saved.color
-                tab.inherited = saved.inherited
                 return tab
             }
             return tabs.isEmpty ? nil : Window(id: window.id, tabs: tabs, selection: window.selection)
@@ -948,7 +930,7 @@ import Thrush
         recents = saved.recents ?? []
         quickTerminal = saved.quickTerminal.map { saved in
             let split = terminal(id: saved.id, in: saved.location)
-            split.fontSizeOffset = saved.fontSizeOffset ?? 0
+            split.zoom = saved.zoom ?? 0
             return split
         }
     }

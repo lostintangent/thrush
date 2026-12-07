@@ -97,7 +97,7 @@ struct WorkspaceCommands: Commands {
                 .disabled(!canStepFontSize(-1))
             Button("Reset Font Size", systemImage: Symbol.resetFontSize) { stepFontSize(nil) }
                 .keyboardShortcut("0")
-                .disabled((terminal?.fontSizeOffset ?? 0) == 0)
+                .disabled((terminal?.zoom ?? 0) == 0)
             // A page's commands act on the window's page, which the quick terminal's sheet covers while it shows.
             if !quickTerminal.isShown, case .page(let page)? = window?.selectedTab.focused.content {
                 Divider()
@@ -194,14 +194,14 @@ struct WorkspaceCommands: Commands {
     /// Steps the focused terminal's font size by `step` points, or back to the Settings size without one.
     private func stepFontSize(_ step: Double?) {
         guard let terminal else { return }
-        terminal.fontSizeOffset = step.map { settings.offset(terminal.fontSizeOffset, steppedBy: $0) } ?? 0
+        terminal.zoom = step.map { settings.zoom(terminal.zoom, steppedBy: $0) } ?? 0
         workspace.save()
     }
 
     private func canStepFontSize(_ step: Double) -> Bool {
         guard let terminal else { return false }
-        let offset = terminal.fontSizeOffset
-        return settings.size(offset: settings.offset(offset, steppedBy: step)) != settings.size(offset: offset)
+        let zoom = terminal.zoom
+        return settings.size(zoom: settings.zoom(zoom, steppedBy: step)) != settings.size(zoom: zoom)
     }
 
     private func newWindow() {
