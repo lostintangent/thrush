@@ -586,6 +586,35 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             return [...heard, text];
         });
         expect("a program that exits", exited, ["connected", "closed", "bye"]);
+        // A PTY whose close fails, at once or in a promise it returns, tells the page, since the program ends anyway.
+        const refused = await tab.evaluate(async () => {
+            const heard: string[] = [];
+            const report = (event: ErrorEvent) => {
+                heard.push((event.error as Error).message);
+                event.preventDefault();
+            };
+            addEventListener("error", report);
+            const fails = [
+                () => {
+                    throw new Error("threw");
+                },
+                () => Promise.reject(new Error("rejected")),
+            ];
+            for (const close of fails) {
+                const client = new window.TerminalClient({ pty: () => ({ write() {}, resize() {}, close }) });
+                const element = document.body.appendChild(document.createElement("div"));
+                Object.assign(element.style, { width: "240px", height: "64px" });
+                const view = new window.TerminalView({ element, client });
+                while (client.status !== "connected") await new Promise((done) => setTimeout(done, 10));
+                client.close();
+                view.dispose();
+                element.remove();
+            }
+            await new Promise((done) => setTimeout(done, 10));
+            removeEventListener("error", report);
+            return heard;
+        });
+        expect("a PTY whose close fails", refused, ["threw", "rejected"]);
         // A client's command goes at its shell's first prompt, with Return and before a key typed while it waited, as
         // the line editor turns on bracketed paste or draws a marked prompt, and after 2 s at a shell that shows
         // neither. A PTY that opens late, at the view's first size, takes it once, with the key after it.

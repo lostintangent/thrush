@@ -588,9 +588,12 @@ export class Driver {
         });
     }
 
-    /** Asks the PTY for the grid the view wants, once the program has reported the grid it took for the last ask. */
+    /**
+     * Asks the PTY for the grid the view wants, once it's open and the program has reported the grid it took for the
+     * last ask.
+     */
     #ask() {
-        if (this.#asking || !this.#wanted) return;
+        if (this.#asking || !this.#wanted || !this.#pty) return;
         const [columns, rows] = this.#wanted;
         this.#wanted = undefined;
         this.#asking = true;
@@ -631,13 +634,12 @@ function answer(count: number): Uint8Array<ArrayBuffer> | undefined {
     return count > 0 ? output(core, count) : undefined;
 }
 
-/** Closes a PTY, whose failure the page hears, since the program has ended either way. */
+/**
+ * Closes a PTY, whose failure, at once or in a promise it returns, the page hears, since the program has ended either
+ * way.
+ */
 function close(pty: PTY) {
-    try {
-        pty.close();
-    } catch (error) {
-        reportError(error);
-    }
+    (async () => pty.close())().catch(reportError);
 }
 
 /** Whether a control's number counts columns or rows. */
