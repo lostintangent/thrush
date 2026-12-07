@@ -16,6 +16,7 @@ import ThrushCore
     private let fontFamily: String?
     private let fontSize: CGFloat?
     private let blinksCursor: Bool
+    private let confirmPaste: (@MainActor (String) async -> Bool)?
     #if os(iOS)
     private var showsKeyRow = true
     #else
@@ -37,23 +38,29 @@ import ThrushCore
     ///   - blinksCursor: Pass `false` to keep the cursor solid while the terminal takes typing. Either way, a block
     ///     cursor draws hollow while it doesn't, and the cursor holds steady when the program asks for a steady one
     ///     or the system's Prefer Non-Blinking Cursor setting is on.
+    ///   - confirmPaste: Asks before a paste or dropped text would press Return, because it holds a line break and the
+    ///     program hasn't turned bracketed paste on, so each line runs as if typed. It gets the text and returns
+    ///     whether to paste it. The default pastes everything straight away.
     public init(_ client: TerminalClient, isActive: Bool = true, theme: TerminalTheme? = nil,
-                fontFamily: String? = nil, fontSize: CGFloat? = nil, blinksCursor: Bool = true) {
+                fontFamily: String? = nil, fontSize: CGFloat? = nil, blinksCursor: Bool = true,
+                confirmPaste: (@MainActor (String) async -> Bool)? = nil) {
         self.client = client
         self.isActive = isActive
         self.theme = theme
         self.fontFamily = fontFamily
         self.fontSize = fontSize
         self.blinksCursor = blinksCursor
+        self.confirmPaste = confirmPaste
     }
 
     #if os(iOS)
     /// Creates a terminal view that shows or hides the key row of Esc, Ctrl, Tab and arrow keys
     /// above the iPhone software keyboard. The row is shown by default.
     public init(_ client: TerminalClient, isActive: Bool = true, theme: TerminalTheme? = nil,
-                fontFamily: String? = nil, fontSize: CGFloat? = nil, blinksCursor: Bool = true, showsKeyRow: Bool) {
+                fontFamily: String? = nil, fontSize: CGFloat? = nil, blinksCursor: Bool = true,
+                confirmPaste: (@MainActor (String) async -> Bool)? = nil, showsKeyRow: Bool) {
         self.init(client, isActive: isActive, theme: theme, fontFamily: fontFamily, fontSize: fontSize,
-                  blinksCursor: blinksCursor)
+                  blinksCursor: blinksCursor, confirmPaste: confirmPaste)
         self.showsKeyRow = showsKeyRow
     }
     #else
@@ -64,9 +71,9 @@ import ThrushCore
     ///   it does in any Mac app. Dead keys on a Meta side are Meta too, and the other Option key keeps typing.
     public init(_ client: TerminalClient, isActive: Bool = true, theme: TerminalTheme? = nil,
                 fontFamily: String? = nil, fontSize: CGFloat? = nil, blinksCursor: Bool = true,
-                optionAsMeta: OptionKeys) {
+                confirmPaste: (@MainActor (String) async -> Bool)? = nil, optionAsMeta: OptionKeys) {
         self.init(client, isActive: isActive, theme: theme, fontFamily: fontFamily, fontSize: fontSize,
-                  blinksCursor: blinksCursor)
+                  blinksCursor: blinksCursor, confirmPaste: confirmPaste)
         self.optionAsMeta = optionAsMeta
     }
 
@@ -379,6 +386,14 @@ import ThrushCore
         }
 
         private func input(_ input: Terminal.Input) {
+            guard case .paste(let text) = input, let confirmPaste = view?.confirmPaste,
+                  view?.client.pastePressesReturn(text) == true else { return send(input) }
+            Task { [weak self] in
+                if await confirmPaste(text) { self?.send(input) }
+            }
+        }
+
+        private func send(_ input: Terminal.Input) {
             guard shown else { return }
             if phase == .displaced {
                 switch input {

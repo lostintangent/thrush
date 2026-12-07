@@ -437,7 +437,8 @@ package actor ClientActor {
         let metadata = TerminalClient.Metadata(title: terminal.title, workingDirectory: terminal.workingDirectory,
                                                 progress: terminal.progress, program: program,
                                                 size: hasScreen ? terminal.size : nil,
-                                                localAddresses: localAddressURLs)
+                                                localAddresses: localAddressURLs,
+                                                bracketsPaste: terminal.modes.bracketedPaste)
         let status = TerminalClient.Status(status, full: state.full)
         let copiedText = copiedText.take()
         let rang = rang, notifications = notifications, commandEvents = commandEvents

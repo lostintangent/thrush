@@ -184,6 +184,34 @@ import ThrushFixtures
     await client.close()
 }
 
+// A paste that would run its lines waits for the app's answer, and one the program brackets goes straight to it.
+@MainActor @Test func aPasteThatWouldPressReturnWaitsForTheApp() async throws {
+    let pty = ControlledPTY()
+    let client = TerminalClient(pty: { _ in pty })
+    var asked: [String] = [], answer = false
+    let (hostingView, window) = mount(TerminalView(client) { asked.append($0); return answer })
+    defer { window.close() }
+    try await waitFor("the mounted view") { metalView(in: hostingView) != nil }
+    let view = try #require(metalView(in: hostingView))
+    try await waitFor("the live shell") { view.acceptsTerminalInput }
+    func written(_ text: String) async -> Bool { await pty.writes.contains(Data(text.utf8)) }
+
+    view.sendInput(.paste("rm -rf build\n"))
+    try await waitFor("the app's question") { asked.count == 1 }
+    view.sendInput(.paste("ls"))
+    answer = true
+    view.sendInput(.paste("one\ntwo"))
+    try await waitFor("the paste the app allowed") { await written("one\rtwo") }
+    await pty.emit("\u{1b}[?2004h$ ")
+    try await waitFor("bracketed paste") { client.bracketsPaste }
+    view.sendInput(.paste("three\n"))
+    try await waitFor("the bracketed paste") { await written("\u{1b}[200~three\r\u{1b}[201~") }
+    #expect(await written("ls"))
+    #expect(await !written("rm -rf build\r"))
+    #expect(asked == ["rm -rf build\n", "one\ntwo"])
+    await client.close()
+}
+
 @MainActor @Test func aWindowHiddenAndShownAgainDrawsAgain() async throws {
     let client = TerminalClient(pty: { _ in ControlledPTY() })
     let (hostingView, window) = mount(TerminalView(client), in: UncoveredWindow.self)

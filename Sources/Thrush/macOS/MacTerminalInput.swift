@@ -51,7 +51,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         setAccessibilityElement(true)
         setAccessibilityRole(.textArea)
         setAccessibilityLabel("Terminal")
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes([.fileURL, .string])
     }
     required init?(coder: NSCoder) { nil }
     override var isFlipped: Bool { true }
@@ -403,25 +403,31 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         return menu
     }
 
-    // MARK: - Dropped files
+    // MARK: - Dropped files and text
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        metalView.acceptsTerminalInput && !Self.files(on: sender.draggingPasteboard).isEmpty ? .copy : []
+        metalView.acceptsTerminalInput && Self.dropped(on: sender.draggingPasteboard) != nil ? .copy : []
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        dropFiles(from: sender.draggingPasteboard)
+        drop(from: sender.draggingPasteboard)
     }
 
-    /// Types the files' paths as a paste, quoted for a shell, with a space after each so the next drop or argument
-    /// stays apart.
-    func dropFiles(from pasteboard: NSPasteboard) -> Bool {
-        let files = Self.files(on: pasteboard)
-        guard metalView.acceptsTerminalInput, !files.isEmpty else { return false }
+    /// Pastes what was dropped and takes the keyboard.
+    func drop(from pasteboard: NSPasteboard) -> Bool {
+        guard metalView.acceptsTerminalInput, let text = Self.dropped(on: pasteboard) else { return false }
         discardComposition()
         metalView.focusInput()
-        metalView.sendInput(.paste(files.map { Self.shellQuoted($0.path) + " " }.joined()))
+        metalView.sendInput(.paste(text))
         return true
+    }
+
+    /// Dropped files' paths, quoted for a shell, with a space after each so the next drop or argument stays apart, or
+    /// else dropped text.
+    private static func dropped(on pasteboard: NSPasteboard) -> String? {
+        let files = files(on: pasteboard)
+        if !files.isEmpty { return files.map { shellQuoted($0.path) + " " }.joined() }
+        return pasteboard.string(forType: .string).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// The files on a pasteboard, leaving out a Finder reference to a file that's gone, which reads as no path.

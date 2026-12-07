@@ -45,7 +45,7 @@ TerminalView(client)
 
 The client opens `url` as you give it, with the shell's ID and grid added to its query, so your server takes the socket at whatever path and query you choose.
 
-The view fits its grid to the space it's given, draws its own padding around it, and runs under bars and the home indicator on its own, with no `.padding()` or `.ignoresSafeArea()`. Links open through SwiftUI's `openURL`, so your app decides where they go. ⌘F finds in history, on the Mac in a bar over the terminal and on iPhone in the system's find navigator, which Find Selection in the edit menu opens too. Files dropped on the Mac view type their paths, quoted for the shell. Each argument after the client is optional.
+The view fits its grid to the space it's given, draws its own padding around it, and runs under bars and the home indicator on its own, with no `.padding()` or `.ignoresSafeArea()`. Links open through SwiftUI's `openURL`, so your app decides where they go. ⌘F finds in history, on the Mac in a bar over the terminal and on iPhone in the system's find navigator, which Find Selection in the edit menu opens too. Files dropped on the Mac view type their paths, quoted for the shell, and dropped text pastes. Each argument after the client is optional.
 
 ```swift
 TerminalView(
@@ -55,9 +55,12 @@ TerminalView(
     fontFamily: "Menlo",            // the system's monospaced font by default
     fontSize: 15,                   // nil is 13 pt, following Dynamic Type on iPhone
     blinksCursor: false,            // keeps the cursor solid while it takes typing
+    confirmPaste: askBeforePasting, // nil pastes without asking
     showsKeyRow: false              // iPhone only. The row is shown by default
 )
 ```
+
+A program that hasn't turned bracketed paste on takes each line of a paste as if it were typed, Return and all, so a paste can run commands. The view calls `confirmPaste` with a paste or dropped text that would, one holding a line break while the program hasn't turned it on, and pastes it once your function returns `true`. Thrush for Mac asks in a sheet.
 
 On the Mac, pass `optionAsMeta: .left`, `.right` or `.both` in place of `showsKeyRow` to make those Option keys Meta, so Option-B reaches the program as Escape and B. Without it, Option types é and ∂ as in any Mac app.
 

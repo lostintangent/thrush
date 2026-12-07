@@ -42,6 +42,8 @@ import UIKit
     /// Whether the program wrote while the ``TerminalView`` was hidden or its window covered, since the view last
     /// showed, so an app can mark the tab. A replay that restores the screen as a view reattaches doesn't count.
     public internal(set) var hasUnseenOutput = false
+    /// Whether the program has turned bracketed paste on, as of the output the app last heard about.
+    @ObservationIgnored var bracketsPaste = false
     /// Called once for each read of output in which the program rang the bell, however many times it rang, so an app
     /// can play a sound, flash or badge the tab. Thrush never sounds or flashes on its own, so an app that leaves this
     /// nil shows nothing. A replay never rings, so a bell rung while no client was attached isn't heard.
@@ -175,6 +177,12 @@ import UIKit
     /// or after 3 seconds when the server or PTY doesn't answer, and the request keeps trying after that.
     public func close() async { await actor.closeShell() }
 
+    /// Whether pasting `text` would press Return: it holds a line break, and the program hasn't turned bracketed paste
+    /// on to hold it, so each line runs as if typed.
+    func pastePressesReturn(_ text: String) -> Bool {
+        !bracketsPaste && text.utf8.contains { $0 == 0x0a || $0 == 0x0d }
+    }
+
     /// What the program set for the app to show beside the terminal, which program runs and the grid.
     struct Metadata: Equatable, Sendable {
         var title = ""
@@ -184,6 +192,7 @@ import UIKit
         var program: String?
         var size: Terminal.Size?
         var localAddresses: [URL] = []
+        var bracketsPaste = false
     }
 
     /// A read can finish after the app releases the client.
@@ -204,6 +213,7 @@ import UIKit
                 if client.program != metadata.program { client.program = metadata.program }
                 if client.size != metadata.size { client.size = metadata.size }
                 if client.localAddresses != metadata.localAddresses { client.localAddresses = metadata.localAddresses }
+                client.bracketsPaste = metadata.bracketsPaste
                 if client.status != status { client.status = status }
             }
             // Like a copy, a bell, a notification or a command happened whether or not a later status overtook it.

@@ -191,9 +191,10 @@ private struct MacInputFixture {
     #expect(writes == ["\u{1b}b", "\u{1b}e", "\u{1b}B", "\u{1b}b", "\u{1b}[98;3u"])
 }
 
-/// Dropped files type their paths as one paste, quoted only where a shell needs it, each followed by a space.
+/// Dropped files type their paths as one paste, quoted only where a shell needs it, each followed by a space, and
+/// dropped text pastes as it is.
 @MainActor
-@Test func appKitDroppedFilesPasteTheirQuotedPaths() throws {
+@Test func appKitDropsPasteFilesQuotedPathsOrText() throws {
     let host = try MacInputFixture()
     var terminal = Terminal(size: .init(columns: 20, rows: 4))
     host.view.display(terminal)
@@ -201,8 +202,6 @@ private struct MacInputFixture {
     host.view.onInput = { writes.append(String(decoding: terminal.encode($0), as: UTF8.self)) }
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }
-    board.setString("not a file", forType: .string)
-    #expect(!host.input.dropFiles(from: board))
 
     // A Finder reference to a file that's gone reads as a URL with no path.
     func gone() -> NSPasteboardItem {
@@ -210,20 +209,24 @@ private struct MacInputFixture {
         item.setString("file:///.file/id=1.99999999", forType: .fileURL)
         return item
     }
-    board.clearContents()
     board.writeObjects([gone()])
-    #expect(!host.input.dropFiles(from: board))
+    #expect(!host.input.drop(from: board))
 
     board.clearContents()
     board.writeObjects(["/tmp/notes-2.txt", "/tmp/It's here", "/tmp/Café $HOME"].map { NSURL(fileURLWithPath: $0) } + [gone()])
     _ = terminal.write("\u{1b}[?2004h".utf8)
-    #expect(host.input.dropFiles(from: board))
+    #expect(host.input.drop(from: board))
     #expect(writes == ["\u{1b}[200~/tmp/notes-2.txt '/tmp/It'\\''s here' '/tmp/Café $HOME' \u{1b}[201~"])
     #expect(host.view.hasInputFocus)
 
+    board.clearContents()
+    board.setString("make\n", forType: .string)
+    #expect(host.input.drop(from: board))
+    #expect(writes.last == "\u{1b}[200~make\r\u{1b}[201~")
+
     host.view.setInputAvailability(.blocked, dismissKeyboard: true)
-    #expect(!host.input.dropFiles(from: board))
-    #expect(writes.count == 1)
+    #expect(!host.input.drop(from: board))
+    #expect(writes.count == 2)
 }
 
 @MainActor
