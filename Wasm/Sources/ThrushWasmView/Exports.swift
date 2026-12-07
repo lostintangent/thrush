@@ -238,8 +238,7 @@ func link(handle: Int, x: Double, y: Double) -> Int {
         let uri = Array(hit.link.uri.utf8)
         var words = [left.bitPattern, top.bitPattern, (metrics.x(upper) - left).bitPattern,
                      Float(viewport.rowHeight).bitPattern]
-        words += repeatElement(0, count: (uri.count + 3) / 4)
-        for (index, byte) in uri.enumerated() { words[4 + index / 4] |= UInt32(byte) << (index % 4 * 8) }
+        appendUTF8(uri, to: &words)
         _ = output.store(words: words)
         return uri.count
     } ?? 0
@@ -385,6 +384,14 @@ func selectionForeground(handle: Int) -> UInt32 {
 
 private func word(_ color: Terminal.RGB) -> UInt32 {
     UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue)
+}
+
+/// Appends the UTF-8 `bytes` to `words`, four to a word with the first in its lowest byte, padded with zeros.
+@inline(never) // Out of line, so the link and the frame share one copy and the module stays smaller.
+private func appendUTF8(_ bytes: [UInt8], to words: inout [UInt32]) {
+    let start = words.count
+    words += repeatElement(0, count: (bytes.count + 3) / 4)
+    for (index, byte) in bytes.enumerated() { words[start + index / 4] |= UInt32(byte) << (index % 4 * 8) }
 }
 
 /// Takes the terminal's latest output into the view and makes its frame at `time`, in seconds on the clock the browser
@@ -664,11 +671,10 @@ private final class View {
             let key = viewport.rows.key(number)
             switch key {
             case .text(let text, let columns, _, let bold, let italic):
-                let bytes = Array(text.utf8), start = words.count + 4
+                let bytes = Array(text.utf8)
                 words += [(bold ? 256 : 0) | (italic ? 512 : 0), UInt32(key.width(in: metrics)),
                           UInt32(GlyphKey.width(of: columns, in: metrics)), UInt32(bytes.count)]
-                words += repeatElement(0, count: (bytes.count + 3) / 4)
-                for (index, byte) in bytes.enumerated() { words[start + index / 4] |= UInt32(byte) << (index % 4 * 8) }
+                appendUTF8(bytes, to: &words)
             case .box(let character, let width):
                 words += [1, UInt32(width), 0]
                 let count = words.count - 1
