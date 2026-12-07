@@ -541,7 +541,7 @@ private final class View {
     /// with the width its columns take, which its tile's width passes when it may draw across the next cell, then
     /// its byte count and its bytes. A box-drawing character follows with its steps' word count, then each step as
     /// 0 to fill at an alpha, x, y, width and height, 1 to move or 2 to draw a line to x and y, 3 for an arc's x1,
-    /// y1, x2, y2 and radius, all floats, or 4 to stroke.
+    /// y1, x2, y2 and radius, 5 for a curve's x1, y1, x2, y2, x and y, all floats, 4 to stroke or 6 to fill the path.
     func frame(metrics: GridMetrics, marksLinks: Bool, showsCursor: Bool, focused: Bool, at time: Double,
                blinksCursor: Bool, reducesMotion: Bool) -> [UInt32] {
         guard let frame = viewport.frame(width: width, height: viewport.height, theme: theme, marksLinks: marksLinks,
@@ -606,7 +606,10 @@ private final class View {
                     case .line(let x, let y): words += [2, Float(x).bitPattern, Float(y).bitPattern]
                     case .arc(let x1, let y1, let x2, let y2, let radius):
                         words += [3] + [x1, y1, x2, y2, radius].map { Float($0).bitPattern }
+                    case .curve(let x1, let y1, let x2, let y2, let x, let y):
+                        words += [5] + [x1, y1, x2, y2, x, y].map { Float($0).bitPattern }
                     case .stroke: words.append(4)
+                    case .fillPath: words.append(6)
                     }
                 }
                 words[count] = UInt32(words.count - count - 1)

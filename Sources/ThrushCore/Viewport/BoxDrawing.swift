@@ -1,8 +1,8 @@
-/// Box-drawing characters, the lines of U+2500–257F and the block elements of U+2580–259F, and the braille patterns of
-/// U+2800–28FF, drawn from the cell's own pixels rather than the font. A font draws them inside its own line height and
-/// advance, so in a taller row or at a fractional advance its bars, bands, boxes and graphs break at every cell. Each
-/// one here fills its cell exactly, so it meets its neighbors on every side, and every line sits at the same thickness
-/// and center in every cell.
+/// Box-drawing characters, the lines of U+2500–257F and the block elements of U+2580–259F, the braille patterns of
+/// U+2800–28FF and Powerline's separators of U+E0B0–E0BF, drawn from the cell's own pixels rather than the font.
+/// A font draws them inside its own line height and advance, so in a taller row or at a fractional advance its bars,
+/// bands, boxes, graphs and prompts break at every cell. Each one here fills its cell exactly, so it meets its
+/// neighbors on every side, and every line sits at the same thickness and center in every cell.
 ///
 /// Each character becomes steps in the cell's pixels, with y running down from its top, and a renderer rasterizes
 /// them into its atlas in white, in order.
@@ -24,15 +24,21 @@ package struct BoxDrawing {
         /// A line toward `(x1, y1)` that rounds through a circle of `radius` into the line from there toward
         /// `(x2, y2)`, like a canvas's `arcTo`.
         case arc(x1: Double, y1: Double, x2: Double, y2: Double, radius: Double)
+        /// A cubic curve toward `(x, y)` that leaves toward `(x1, y1)` and arrives from `(x2, y2)`, like a canvas's
+        /// `bezierCurveTo`.
+        case curve(x1: Double, y1: Double, x2: Double, y2: Double, x: Double, y: Double)
         /// Strokes the path so far a light line wide with flat ends. It strokes in one go, so where its lines cross is
         /// covered once.
         case stroke
+        /// Fills the shape the path so far closes.
+        case fillPath
     }
 
-    /// Whether `scalar` is a character drawn here. Nearly every character a row holds lies below both ranges, so
-    /// one comparison settles it.
+    /// Whether `scalar` is a character drawn here. Nearly every character a row holds lies below all three ranges,
+    /// so one comparison settles it.
     package static func draws(_ scalar: UInt32) -> Bool {
-        scalar >= 0x2500 && (scalar <= 0x259F || (0x2800...0x28FF).contains(scalar))
+        scalar >= 0x2500
+            && (scalar <= 0x259F || (0x2800...0x28FF).contains(scalar) || (0xE0B0...0xE0BF).contains(scalar))
     }
 
     /// The steps that draw `character` in a cell `width` × `height` pixels.
@@ -40,6 +46,7 @@ package struct BoxDrawing {
         let code = Int(character.value)
         var canvas = Canvas(width: width, height: height)
         switch code {
+        case 0xE0B0...0xE0BF: powerline(code, on: &canvas)
         case 0x2800...0x28FF: braille(code, on: &canvas)
         case 0x2580...0x259F: block(code, on: &canvas)
         case 0x2504...0x250B, 0x254C...0x254F: dashes(code, on: &canvas)
@@ -178,6 +185,44 @@ package struct BoxDrawing {
             canvas.steps += [.move(x: -width * reach, y: -height * reach), .line(x: width * (1 + reach), y: height * (1 + reach))]
         }
         canvas.steps.append(.stroke)
+    }
+
+    /// Powerline's separators, which prompts and status lines join their colored segments with. The solid arrows,
+    /// half circles and triangles fill the row's height along their flat side, so a segment's color runs on into
+    /// them with no seam, and their point, curve or slope reaches the far edge. The thin chevrons, arcs and slashes
+    /// split a segment along the same outlines. Those that point or lean left mirror those that point or lean right.
+    private func powerline(_ code: Int, on canvas: inout Canvas) {
+        let width = Double(canvas.width), height = Double(canvas.height), middle = height / 2
+        let mirrored = [0xE0B2, 0xE0B3, 0xE0B6, 0xE0B7, 0xE0BA, 0xE0BE].contains(code)
+        func x(_ x: Double) -> Double { mirrored ? width - x : x }
+        switch code {
+        case 0xE0B0, 0xE0B2:  // Solid arrows
+            canvas.steps += [.move(x: x(0), y: 0), .line(x: x(width), y: middle), .line(x: x(0), y: height), .fillPath]
+        case 0xE0B1, 0xE0B3:  // Thin chevrons, whose arms run on past the cell's corners like the diagonals
+            let reach = Double(light) / (width * width + middle * middle).squareRoot()
+            canvas.steps += [.move(x: x(-width * reach), y: -middle * reach), .line(x: x(width), y: middle),
+                             .line(x: x(-width * reach), y: height + middle * reach), .stroke]
+        case 0xE0B4...0xE0B7:  // Half circles, solid or thin, squeezed to the cell
+            let solid = code == 0xE0B4 || code == 0xE0B6
+            // A thin arc keeps its stroke inside the cell, and two cubic curves that leave along their tangents by
+            // this share of each radius trace the two quarters of an ellipse to within 0.03% of it.
+            let inset = solid ? 0 : Double(light) / 2, across = width - inset, down = middle - inset
+            let pull = 4 * (2.squareRoot() - 1) / 3
+            canvas.steps += [
+                .move(x: x(0), y: inset),
+                .curve(x1: x(pull * across), y1: inset, x2: x(across), y2: middle - pull * down,
+                       x: x(across), y: middle),
+                .curve(x1: x(across), y1: middle + pull * down, x2: x(pull * across), y2: height - inset,
+                       x: x(0), y: height - inset),
+                solid ? .fillPath : .stroke,
+            ]
+        case 0xE0B8, 0xE0BA:  // Lower triangles
+            canvas.steps += [.move(x: x(0), y: 0), .line(x: x(width), y: height), .line(x: x(0), y: height), .fillPath]
+        case 0xE0BC, 0xE0BE:  // Upper triangles
+            canvas.steps += [.move(x: x(0), y: 0), .line(x: x(width), y: 0), .line(x: x(0), y: height), .fillPath]
+        default:  // Slashes, which are the diagonals ╲ and ╱
+            diagonals(code == 0xE0B9 || code == 0xE0BF ? 0x2572 : 0x2571, on: &canvas)
+        }
     }
 
     /// Halves, eighths, quadrants and shades. Eighths split the cell at the same rounded pixels, so ▀ and ▄ or ▌

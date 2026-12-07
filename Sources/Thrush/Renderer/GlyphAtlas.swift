@@ -249,7 +249,11 @@ final class GlyphAtlas {
             case .line(let x, let y): context.addLine(to: CGPoint(x: x, y: y))
             case .arc(let x1, let y1, let x2, let y2, let radius):
                 context.addArc(tangent1End: CGPoint(x: x1, y: y1), tangent2End: CGPoint(x: x2, y: y2), radius: radius)
+            case .curve(let x1, let y1, let x2, let y2, let x, let y):
+                context.addCurve(to: CGPoint(x: x, y: y), control1: CGPoint(x: x1, y: y1),
+                                 control2: CGPoint(x: x2, y: y2))
             case .stroke: context.strokePath()
+            case .fillPath: context.fillPath()
             }
         }
     }

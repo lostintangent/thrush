@@ -299,8 +299,10 @@ function box(
         } else if (kind === 1) context.moveTo(take(), take());
         else if (kind === 2) context.lineTo(take(), take());
         else if (kind === 3) context.arcTo(take(), take(), take(), take(), take());
+        else if (kind === 5) context.bezierCurveTo(take(), take(), take(), take(), take(), take());
         else {
-            context.stroke();
+            if (kind === 4) context.stroke();
+            else context.fill();
             context.beginPath();
         }
     }

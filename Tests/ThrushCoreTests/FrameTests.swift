@@ -220,6 +220,26 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     #expect(cross.count == 5 && cross.last == .stroke && cross.dropLast().allSatisfy { $0 != .stroke })
 }
 
+@Test func powerlineSeparatorsThatPointLeftMirrorThoseThatPointRight() {
+    let box = BoxDrawing(light: 2)
+    #expect(BoxDrawing.draws(0xE0B0) && BoxDrawing.draws(0xE0BF) && !BoxDrawing.draws(0xE0AF) && !BoxDrawing.draws(0xE0C0))
+    func mirrored(_ step: BoxDrawing.Step) -> BoxDrawing.Step {
+        switch step {
+        case .move(let x, let y): .move(x: 9 - x, y: y)
+        case .line(let x, let y): .line(x: 9 - x, y: y)
+        case .curve(let x1, let y1, let x2, let y2, let x, let y): .curve(x1: 9 - x1, y1: y1, x2: 9 - x2, y2: y2, x: 9 - x, y: y)
+        default: step
+        }
+    }
+    // Arrows, chevrons, solid and thin half circles, and the lower and upper triangles.
+    for (right, left) in [(0xE0B0, 0xE0B2), (0xE0B1, 0xE0B3), (0xE0B4, 0xE0B6), (0xE0B5, 0xE0B7), (0xE0B8, 0xE0BA),
+                          (0xE0BC, 0xE0BE)] as [(UInt32, UInt32)] {
+        let steps = box.steps(Unicode.Scalar(right)!, width: 9, height: 17)
+        #expect(steps.contains(.fillPath) != steps.contains(.stroke))
+        #expect(box.steps(Unicode.Scalar(left)!, width: 9, height: 17) == steps.map(mirrored), "\(right)")
+    }
+}
+
 @Test func brailleDotsAreEvenlySpacedSquaresAcrossCellsAndRows() {
     let box = BoxDrawing(light: 2)
     func dots(_ character: Unicode.Scalar, width: Int, height: Int) -> [(x: Range<Int>, y: Range<Int>)] {

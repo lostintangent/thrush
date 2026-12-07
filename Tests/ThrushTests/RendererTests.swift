@@ -496,6 +496,32 @@ func boxDrawingCharactersMeetTheirNeighborsWithNoSeam() async throws {
 
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func powerlineSeparatorsCarryASegmentsColorIntoTheNextWithNoSeam() async throws {
+    let host = try await OffscreenTerminal()
+    let (blue, green) = (pack(.init(red: 0, green: 0, blue: 255)), pack(.init(red: 0, green: 255, blue: 0)))
+    // Blue segments end in an arrow and a half circle, each drawn in blue on the green segment after them, and a
+    // green segment starts with a left arrow drawn in green on the blue before it.
+    let (onBlue, onGreen) = (escape + "48;2;0;0;255m", escape + "48;2;0;255;0m")
+    let (inBlue, inGreen) = (escape + "38;2;0;0;255m", escape + "38;2;0;255;0m")
+    var terminal = Terminal(size: .init(columns: 8, rows: 1))
+    _ = terminal.write((escape + "?25l" + onBlue + " " + inBlue + onGreen + "\u{E0B0} " + onBlue + " " + inBlue
+        + onGreen + "\u{E0B4}" + inGreen + onBlue + "\u{E0B2}" + onGreen + " ").utf8)
+    let shot = try host.draw(terminal.snapshot(), theme: .dark)
+    // Each flat side fills the row's height but its tapered ends, where it meets its own color in the next cell.
+    let flat = (Probe.top + 2)..<(Probe.top + Probe.height - 2)
+    for (x, ink) in [(Probe.edges[1], blue), (Probe.edges[4], blue), (Probe.edges[6] - 1, green)] {
+        #expect(flat.allSatisfy { shot[x, $0] == ink }, "A seam at x = \(x)")
+    }
+    // The arrow's point and the half circle's curve reach the far edge only at the middle of the row.
+    let (top, middle, bottom) = (Probe.top, Probe.top + Probe.height / 2, Probe.top + Probe.height - 1)
+    for x in [Probe.edges[2] - 1, Probe.edges[5] - 1] {
+        #expect(shot[x, middle] != green && shot[x, top] == green && shot[x, bottom] == green, "At x = \(x)")
+    }
+    #expect(shot[Probe.edges[5], middle] != blue && shot[Probe.edges[5], top] == blue)
+}
+
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
 func aGlyphWiderThanItsCellCrossesABlankNextCellOrShrinksIntoItsOwn() async throws {
     let host = try await OffscreenTerminal()
     // A pepper a program counts as one column, before a blank cell and before a letter.
