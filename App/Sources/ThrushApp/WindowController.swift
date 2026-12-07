@@ -9,6 +9,8 @@ import SwiftUI
 /// keyboard to the view that takes it at the split's center.
 @MainActor final class WindowController: NSWindowController, NSWindowDelegate {
     let model: Window
+    /// Where the strip's tabs are and where they're going.
+    let strip = StripMotion()
     private var markers: [UUID: Weak] = [:]
     private var monitor: Any?
     private var pendingFocus: UUID?
@@ -25,13 +27,23 @@ import SwiftUI
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.collectionBehavior.insert(.fullScreenPrimary)
-        window.toolbarStyle = .unifiedCompact
-        window.minSize = CGSize(width: 320, height: 200)
+        // The strip draws the window's whole titlebar, and an empty toolbar seats the window buttons in its row.
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.toolbar = NSToolbar(identifier: "Strip")
+        window.toolbarStyle = .unified
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.minSize = CGSize(width: 420, height: 200)
         super.init(window: window)
         let content = NSHostingController(rootView: WindowContent(window: model, controller: self))
-        content.sceneBridgingOptions = [.title, .toolbars]
+        content.sceneBridgingOptions = [.title]
         content.sizingOptions = []
         window.contentViewController = content
+        // The empty toolbar centers the window buttons in the strip's 52 points but keeps 14 more below them, so the
+        // terminals' grids start right under the strip.
+        let toolbar = window.frame.height - window.contentLayoutRect.maxY
+        content.view.additionalSafeAreaInsets.top = StripMotion.height - toolbar
         // A content view controller sizes the window to its view, which SwiftUI hasn't laid out yet.
         window.setContentSize(CGSize(width: 900, height: 600))
         window.delegate = self

@@ -20,7 +20,7 @@ struct WorkspaceCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Tab") {
                 guard let window else { return newWindow() }
-                withAnimation(.snappy) { workspace.newTab(in: window) }
+                workspace.newTab(in: window)
             }
             .keyboardShortcut("t")
             Button("New Window") { newWindow() }
@@ -36,7 +36,11 @@ struct WorkspaceCommands: Commands {
         CommandGroup(replacing: .saveItem) {
             Button("Close") {
                 guard let window else { return }
-                withAnimation(.snappy) { workspace.close(in: window) }
+                if window.selectedTab.splits.count > 1 {
+                    withAnimation(Motion.animation(Motion.settle)) { workspace.close(in: window) }
+                } else {
+                    workspace.close(in: window)
+                }
             }
             .keyboardShortcut("w")
             .disabled(window == nil)
@@ -44,7 +48,7 @@ struct WorkspaceCommands: Commands {
                 .keyboardShortcut("w", modifiers: [.command, .shift])
                 .disabled(window == nil)
             Button("Reopen Closed Tab") {
-                withAnimation(.snappy) { workspace.reopen(in: window) }
+                withAnimation(Motion.animation(Motion.settle)) { workspace.reopen(in: window) }
             }
             .keyboardShortcut("t", modifiers: [.command, .shift])
             .disabled(!workspace.canReopen)
@@ -52,13 +56,17 @@ struct WorkspaceCommands: Commands {
         CommandGroup(after: .toolbar) {
             if case .page(let page)? = window?.selectedTab.focused.content {
                 Divider()
-                Button("Back") { PageToolbar.goBack(page) }
+                Button("Back") { page.goBack() }
                     .keyboardShortcut("[")
-                Button("Forward") { PageToolbar.goForward(page) }
+                Button("Forward") { page.goForward() }
                     .keyboardShortcut("]")
                 Button("Reload Page") { page.reload() }
                     .keyboardShortcut("r")
             }
+            Divider()
+            Button("Open Location") { window.map { workspace.controller(of: $0)?.strip.isLocating = true } }
+                .keyboardShortcut("l")
+                .disabled(window == nil)
         }
         CommandGroup(before: .windowArrangement) {
             Button("Show Previous Tab") { window?.selectTab(offset: -1) }
@@ -81,6 +89,9 @@ struct WorkspaceCommands: Commands {
                 .keyboardShortcut(.upArrow, modifiers: [.command, .option])
             Button("Focus Split Down") { focus(.down) }
                 .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+            Button(window?.selectedTab.isZoomed == true ? "Unzoom Split" : "Zoom Split") { zoom() }
+                .keyboardShortcut(.return, modifiers: [.command, .shift])
+                .disabled((window?.selectedTab.splits.count ?? 0) < 2)
             Divider()
         }
     }
@@ -91,7 +102,14 @@ struct WorkspaceCommands: Commands {
 
     private func split(_ axis: SplitTree.Axis) {
         guard let window else { return }
-        withAnimation(.snappy) { workspace.split(window, on: axis) }
+        withAnimation(Motion.animation(Motion.settle)) { workspace.split(window, on: axis) }
+    }
+
+    /// Fills the tab with its focused split, whose dividers travel to the tab's edges over the others.
+    private func zoom() {
+        guard let tab = window?.selectedTab, tab.splits.count > 1 else { return }
+        let reduces = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        withAnimation(reduces ? nil : Motion.animation(Motion.settle)) { tab.isZoomed.toggle() }
     }
 
     /// ⌘1 through ⌘8 show those tabs, and ⌘9 shows the last, as in Safari.

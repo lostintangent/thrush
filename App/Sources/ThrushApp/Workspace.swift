@@ -37,6 +37,12 @@ import WebKit
         guard case .terminal(let session) = content, let url = session.workingDirectory, url.isFileURL else { return nil }
         return URL(filePath: url.path(percentEncoded: false), directoryHint: .isDirectory)
     }
+
+    /// How a terminal's shell ended, once it has.
+    var exit: TerminalSession.Exit? {
+        guard case .terminal(let session) = content else { return nil }
+        return session.exit
+    }
 }
 
 /// A window's tab: one split, or several arranged by a tree.
@@ -46,6 +52,14 @@ import WebKit
     private(set) var splits: [UUID: Split]
     /// The split that takes keys.
     var focus: UUID
+    /// Whether the tab sits with the pinned tabs at the start of the strip, as an icon.
+    var isPinned = false
+    /// The tint a person chose from the tab's menu, over the one its project gives it.
+    var color: Tint?
+    /// The tint of the tab that opened this one, which a page keeps since it has no project of its own.
+    var inherited: Tint?
+    /// Whether the focused split fills the tab, covering the others.
+    var isZoomed = false
 
     init(id: UUID = UUID(), tree: SplitTree, splits: [Split], focus: UUID) {
         self.id = id
@@ -61,6 +75,15 @@ import WebKit
     var focused: Split { splits[focus]! }
     var title: String { focused.title }
 
+    /// The tab's hue: the one chosen for it, or its project's, or the one it took from the tab that opened it.
+    var tint: Tint? {
+        if let color { return color }
+        for split in [focused] + orderedSplits {
+            if let tint = Tint.project(of: split.folder) { return tint }
+        }
+        return inherited
+    }
+
     /// Every split in reading order.
     var orderedSplits: [Split] { tree.splits.compactMap { splits[$0] } }
 
@@ -68,6 +91,16 @@ import WebKit
         splits[split.id] = split
         tree.insert(split.id, beside: target, on: axis, after: after)
         focus = split.id
+        isZoomed = false
+    }
+
+    /// Puts a new split in an old one's place, as New Shell does for a shell that ended.
+    func replace(_ old: UUID, with split: Split) {
+        guard splits[old] != nil else { return }
+        tree.replace(old, with: split.id)
+        splits[old] = nil
+        splits[split.id] = split
+        if focus == old { focus = split.id }
     }
 
     /// Takes a split out of the tab and focuses the one that takes its space. The last split stays.
@@ -76,14 +109,15 @@ import WebKit
         tree.remove(id)
         splits[id] = nil
         if focus == id { focus = neighbor.split }
+        isZoomed = false
         return (split, neighbor.split, neighbor.axis, neighbor.after)
     }
 
     func resize(_ divider: SplitTree.Divider, from start: SplitTree, by distance: CGFloat, in bounds: CGRect,
-                spacing: CGFloat, minimum: CGFloat) {
+                spacing: CGFloat, minimum: CGFloat, snap: CGFloat) {
         var tree = start
-        tree.move(divider, by: distance, in: bounds, spacing: spacing, minimum: minimum)
-        self.tree = tree
+        tree.move(divider, by: distance, in: bounds, spacing: spacing, minimum: minimum, snap: snap)
+        if tree != self.tree { self.tree = tree }
     }
 
     func even(_ divider: SplitTree.Divider) {
@@ -105,10 +139,24 @@ import WebKit
 
     var selectedTab: Tab { tabs.first { $0.id == selection } ?? tabs[0] }
 
+    /// How many tabs are pinned, which always come first.
+    var pinnedCount: Int { tabs.prefix { $0.isPinned }.count }
+
+    /// Puts a tab after the selected one, or at `index`, and selects it. A pinned tab stays among the pinned ones,
+    /// and any other after them.
     func insert(_ tab: Tab, at index: Int? = nil) {
         let index = index ?? (tabs.firstIndex { $0.id == selection }.map { $0 + 1 } ?? tabs.count)
-        tabs.insert(tab, at: min(index, tabs.count))
+        let pinned = pinnedCount
+        tabs.insert(tab, at: tab.isPinned ? min(index, pinned) : min(max(index, pinned), tabs.count))
         selection = tab.id
+    }
+
+    /// Moves a tab to `index`, keeping the pinned tabs first.
+    func move(_ tab: Tab, to index: Int) {
+        guard let from = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+        tabs.remove(at: from)
+        let pinned = pinnedCount
+        tabs.insert(tab, at: tab.isPinned ? min(index, pinned) : min(max(index, pinned), tabs.count))
     }
 
     /// Takes a tab out of the window and selects its neighbor, the one after it or, for the last, before it.
@@ -207,8 +255,63 @@ import WebKit
         show(window)
     }
 
+    /// Opens a terminal at the end of the strip, in the selected tab's folder.
     func newTab(in window: Window) {
-        window.insert(Tab(terminal(in: window.selectedTab.focused.folder)))
+        window.insert(Tab(terminal(in: window.selectedTab.focused.folder)), at: window.tabs.count)
+        save()
+    }
+
+    /// Opens a terminal right after a tab, in its folder, as its menu's New Tab After does.
+    func newTab(after tab: Tab, in window: Window) {
+        guard let index = window.tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+        window.insert(Tab(terminal(in: tab.focused.folder)), at: index + 1)
+        save()
+    }
+
+    /// Pins a tab after the pinned ones, or unpins it to the start of the rest.
+    func pin(_ tab: Tab, in window: Window) {
+        let pinned = window.pinnedCount
+        tab.isPinned.toggle()
+        window.move(tab, to: tab.isPinned ? pinned : pinned - 1)
+        save()
+    }
+
+    func color(_ tab: Tab, _ tint: Tint?) {
+        tab.color = tint
+        save()
+    }
+
+    /// Moves a tab out to a window of its own, which opens a step down and across from this one.
+    func moveToNewWindow(_ tab: Tab, from window: Window) {
+        guard window.tabs.count > 1, window.remove(tab) != nil else { return }
+        let new = Window(tabs: [tab])
+        windows.append(new)
+        save()
+        show(new)
+    }
+
+    /// Closes every tab but this one and the pinned ones.
+    func closeOthers(_ tab: Tab, in window: Window) {
+        window.selection = tab.id
+        for other in window.tabs.reversed() where other.id != tab.id && !other.isPinned {
+            if let index = window.remove(other) { bury(.tab(other, window: window.id, index: index)) }
+        }
+        save()
+    }
+
+    /// Starts a new shell where one ended, in the same folder.
+    func newShell(replacing split: Split, in tab: Tab) {
+        tab.replace(split.id, with: terminal(in: split.folder))
+        save()
+    }
+
+    /// Closes the split, tab or window of a shell that exited cleanly. Nothing is left to bring back.
+    func shellExited(_ split: Split, in window: Window) {
+        guard let tab = window.tabs.first(where: { $0.splits[split.id] != nil }) else { return }
+        if tab.remove(split.id) == nil {
+            guard window.tabs.count > 1 else { return closeWindow(window, keepsShells: false) }
+            _ = window.remove(tab)
+        }
         save()
     }
 
@@ -239,14 +342,16 @@ import WebKit
 
     /// Forgets a window a person closed, keeping its shells for a moment so ⇧⌘T can bring it back. Quitting closes
     /// windows too, and leaves them as they are for the next launch.
-    func closeWindow(_ window: Window) {
+    func closeWindow(_ window: Window, keepsShells: Bool = true) {
         guard !isQuitting, let index = windows.firstIndex(where: { $0.id == window.id }) else { return }
         windows.remove(at: index)
         if mainWindow === window { mainWindow = nil }
-        bury(.window(window))
+        if keepsShells { bury(.window(window)) }
         save()
         controllers.removeValue(forKey: window.id)?.close()
     }
+
+    func controller(of window: Window) -> WindowController? { controllers[window.id] }
 
     /// Forgets a window a person closed with its close button, which AppKit is closing already.
     func windowWillClose(_ window: Window) {
@@ -334,9 +439,23 @@ import WebKit
     /// and anything else in the default browser. Returns false for the system to open it.
     func open(_ url: URL, from window: Window, inWebTab forced: Bool) -> Bool {
         guard ["http", "https"].contains(url.scheme?.lowercased()), forced || Self.isLocal(url) else { return false }
-        window.insert(Tab(page(url)))
-        save()
+        openPage(url, in: window)
         return true
+    }
+
+    /// Opens a page in a tab after the selected one, taking its tint.
+    func openPage(_ url: URL, in window: Window) {
+        let tab = Tab(page(url))
+        tab.inherited = window.selectedTab.tint
+        window.insert(tab)
+        save()
+    }
+
+    /// Opens a page or a terminal in a split beside the focused one.
+    func openSplit(_ split: Split, in window: Window) {
+        let tab = window.selectedTab
+        tab.insert(split, beside: tab.focus, on: .horizontal)
+        save()
     }
 
     static func isLocal(_ url: URL) -> Bool {
@@ -360,6 +479,9 @@ import WebKit
             var pages: [UUID: URL]
             /// The folder each terminal was in, for a shell started again after the Mac restarts.
             var folders: [UUID: URL]
+            var pinned: Bool?
+            var color: Tint?
+            var inherited: Tint?
         }
         var windows: [Window]
         /// The window that was in front.
@@ -376,7 +498,8 @@ import WebKit
                     case .terminal: folders[split.id] = split.folder
                     }
                 }
-                return Saved.Tab(id: tab.id, tree: tab.tree, focus: tab.focus, pages: pages, folders: folders)
+                return Saved.Tab(id: tab.id, tree: tab.tree, focus: tab.focus, pages: pages, folders: folders,
+                                 pinned: tab.isPinned ? true : nil, color: tab.color, inherited: tab.inherited)
             }, selection: window.selection)
         }, front: mainWindow?.id)
         do {
@@ -390,10 +513,14 @@ import WebKit
         guard let data = try? Data(contentsOf: Self.file),
               let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
         windows = saved.windows.compactMap { window in
-            let tabs = window.tabs.map { tab in
-                Tab(id: tab.id, tree: tab.tree, splits: tab.tree.splits.map { id in
-                    tab.pages[id].map { page(id: id, $0) } ?? terminal(id: id, in: tab.folders[id])
-                }, focus: tab.focus)
+            let tabs = window.tabs.map { saved in
+                let tab = Tab(id: saved.id, tree: saved.tree, splits: saved.tree.splits.map { id in
+                    saved.pages[id].map { page(id: id, $0) } ?? terminal(id: id, in: saved.folders[id])
+                }, focus: saved.focus)
+                tab.isPinned = saved.pinned ?? false
+                tab.color = saved.color
+                tab.inherited = saved.inherited
+                return tab
             }
             return tabs.isEmpty ? nil : Window(id: window.id, tabs: tabs, selection: window.selection)
         }

@@ -1,0 +1,403 @@
+import AppKit
+import SwiftUI
+
+/// Where a window's tabs, selection and capsule are on the strip, and where they're going.
+///
+/// The window's tabs say what the strip holds, and ``sync(_:width:)`` lays it out again whenever they change. Every
+/// place rides a spring, so the strip draws where things are while clicks land where they're going, which is what
+/// lets a person close several tabs in a row without waiting for any of them. The model knows the strip's geometry,
+/// and the view only draws it.
+@MainActor @Observable final class StripMotion {
+    static let height: CGFloat = 52
+    static let capsuleX: CGFloat = 92
+    static let capsuleY: CGFloat = 8
+    static let capsuleHeight: CGFloat = 36
+    /// How far the tabs sit inside their capsule.
+    static let inset: CGFloat = 4
+    static let tabsX = capsuleX + inset
+    static let tabsY = capsuleY + inset
+    static let tabHeight: CGFloat = 28
+    static let tabWidth: CGFloat = 160
+    static let leastTabWidth: CGFloat = 72
+    static let pinnedWidth: CGFloat = 34
+    static let gap: CGFloat = 2
+    /// What the line after the pinned tabs adds to the gap there.
+    static let hairline: CGFloat = 9
+    /// The space between the capsule, New Tab and the trailing end.
+    static let spacing: CGFloat = 8
+    static let newTabSize: CGFloat = 36
+    /// The row's end the tabs never enter, which holds what the selected tab offers.
+    static let trailing: CGFloat = 128
+    /// How far a pressed tab travels before it lifts.
+    static let liftDistance: CGFloat = 4
+
+    /// A tab's place on the strip.
+    @MainActor @Observable final class Row: Identifiable {
+        let id: UUID
+        let tab: Tab
+        var x: SpringValue
+        var width = SpringValue(0)
+        /// How much of its icon and title show, which fade as it opens and closes.
+        var ink: SpringValue
+        var isPinned: Bool
+        var isClosing = false
+        /// The width a closing tab keeps while it fades in place, with Reduce Motion, as the rest move at once.
+        var fadeWidth: Double?
+
+        init(_ tab: Tab, x: Double = 0, ink: Double = 1) {
+            id = tab.id
+            self.tab = tab
+            self.x = SpringValue(x)
+            self.ink = SpringValue(ink)
+            isPinned = tab.isPinned
+        }
+    }
+
+    private(set) var rows: [Row] = []
+    private(set) var selection: UUID?
+    private(set) var selectionX = SpringValue(0)
+    private(set) var selectionWidth = SpringValue(0)
+    /// The tint the selection's wash is leaving, and how far it has turned to the selected tab's.
+    private(set) var washFrom: Tint?
+    private(set) var wash = SpringValue(1)
+    /// How wide the tabs are together, which the capsule wraps up to the room it has.
+    private(set) var content = SpringValue(0)
+    private(set) var scroll = SpringValue(0)
+    private(set) var width: Double = 0
+    /// The tab under the pointer, which shows its close button.
+    private(set) var hover: UUID?
+    /// The tab a person is dragging, and where.
+    private(set) var held: UUID?
+    private(set) var heldX: Double = 0
+    /// The tab that lifted last, and how far it's lifted, which falls back to nothing after a drop.
+    private(set) var lifted: UUID?
+    private(set) var lift = SpringValue(0)
+    /// Whether the location field is open at the trailing end.
+    var isLocating = false
+    /// Where SwiftUI put the trailing end's controls, which take their own clicks.
+    var trailingFrame = CGRect.zero
+
+    @ObservationIgnored private var pointer: CGPoint?
+    /// Set when a tab arrives until the pointer moves, so a second click on New Tab can't close the new tab.
+    @ObservationIgnored private var quiet = false
+    /// Set by a close while the pointer is on the strip, which keeps every tab and the capsule their size until it
+    /// leaves, so the next tab's close button slides under it.
+    @ObservationIgnored private var holds = false
+    @ObservationIgnored private var heldWidth: Double?
+    @ObservationIgnored private var release: Task<Void, Never>?
+    @ObservationIgnored private var press: (id: UUID, x: Double, grab: Double)?
+    @ObservationIgnored private var clock: FrameClock!
+    /// Called whenever the tabs' places change, for what follows them, such as tooltips.
+    @ObservationIgnored var onLayout: (() -> Void)?
+
+    init() {
+        clock = FrameClock { [weak self] seconds in self?.step(seconds) ?? false }
+    }
+
+    /// Follows the display the strip is on.
+    func attach(to view: NSView) {
+        clock.attach(to: view)
+        if isMoving { clock.start() }
+    }
+
+    private static var reducesMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    // MARK: Geometry
+
+    /// The most width the tabs take before they scroll: the row less the window buttons, New Tab and the trailing end.
+    var room: Double {
+        max(0, width - Self.capsuleX - 2 * Self.inset - Self.spacing - Self.newTabSize - Self.trailing)
+    }
+
+    /// How wide the capsule draws now.
+    var capsuleWidth: Double { min(content.value, room) + 2 * Self.inset }
+    /// How far the tabs can scroll now.
+    var scrollLimit: Double { max(0, content.value - room) }
+    var newTabX: Double { Self.capsuleX + capsuleWidth + Self.spacing }
+
+    /// Where a tab is going, in the strip's coordinates, which is where it takes clicks.
+    func frame(of row: Row) -> CGRect {
+        CGRect(x: Self.tabsX + row.x.target - scroll.target, y: Self.tabsY, width: row.width.target, height: Self.tabHeight)
+    }
+
+    /// Where the tabs show, with the capsule's padding, where they're going.
+    var capsuleFrame: CGRect {
+        CGRect(x: Self.capsuleX, y: Self.capsuleY, width: min(content.target, room) + 2 * Self.inset,
+               height: Self.capsuleHeight)
+    }
+
+    var newTabFrame: CGRect {
+        CGRect(x: capsuleFrame.maxX + Self.spacing, y: Self.capsuleY, width: Self.newTabSize, height: Self.newTabSize)
+    }
+
+    /// The tab under a point, by where tabs are going.
+    func row(at point: CGPoint) -> Row? {
+        let visible = capsuleFrame.insetBy(dx: Self.inset, dy: 0)
+        guard visible.contains(point) else { return nil }
+        return rows.first { !$0.isClosing && frame(of: $0).minX <= point.x && point.x < frame(of: $0).maxX }
+    }
+
+    /// Where a tab's close button takes clicks, around the icon it replaces.
+    func closeFrame(of row: Row) -> CGRect {
+        let frame = frame(of: row)
+        return CGRect(x: frame.minX + 3, y: frame.minY, width: 28, height: frame.height)
+    }
+
+    /// Whether a tab shows a close button under the pointer. A pinned tab has none, and neither has a window's
+    /// last tab.
+    func canClose(_ row: Row) -> Bool {
+        !row.isPinned && rows.lazy.filter { !$0.isClosing }.count > 1
+    }
+
+    // MARK: Following the window
+
+    /// Lays the strip out again for the window's tabs and selection. New tabs grow from the tab before them, closed
+    /// ones close up, and a new selection glides over.
+    func sync(_ window: Window, width: Double) {
+        let reduces = Self.reducesMotion
+        guard !rows.isEmpty else {
+            rows = window.tabs.map { Row($0) }
+            selection = window.selection
+            self.width = width
+            return relayout(nil)
+        }
+        var changed = false
+        let live = Set(window.tabs.map(\.id))
+        for row in rows where !row.isClosing && !live.contains(row.id) {
+            if isPointerOnStrip, !holds {
+                holds = true
+                heldWidth = rows.first { !$0.isPinned && !$0.isClosing }?.width.target
+            }
+            row.isClosing = true
+            row.ink.move(to: 0, on: Motion.fade(reduces ? 0.15 : 0.1))
+            if reduces { row.fadeWidth = row.width.value }
+            changed = true
+        }
+
+        let existing = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
+        var ordered: [Row] = []
+        for tab in window.tabs {
+            if let row = existing[tab.id] {
+                if row.isClosing {
+                    // ⇧⌘T brings back a tab that's still closing, which grows back from where it is.
+                    row.isClosing = false
+                    row.fadeWidth = nil
+                    row.ink.move(to: 1, on: Motion.fade(reduces ? 0.15 : 0.2))
+                    changed = true
+                }
+                if row.isPinned != tab.isPinned {
+                    row.isPinned = tab.isPinned
+                    changed = true
+                }
+                ordered.append(row)
+            } else {
+                // A new tab grows from no width at the trailing edge of the one before it, moving as that edge does.
+                let before = ordered.last
+                let row = Row(tab, x: before.map { $0.x.value + $0.width.value + Self.gap } ?? 0, ink: 0)
+                row.x.start(at: row.x.value, velocity: (before?.x.velocity ?? 0) + (before?.width.velocity ?? 0))
+                row.ink.move(to: 1, on: Motion.fade(reduces ? 0.15 : 0.2))
+                quiet = true
+                ordered.append(row)
+                changed = true
+            }
+        }
+        // A closing tab keeps its place among the rest while it closes.
+        var previous: UUID?
+        for row in rows {
+            if row.isClosing {
+                let index = previous.flatMap { id in ordered.firstIndex { $0.id == id } }.map { $0 + 1 } ?? 0
+                ordered.insert(row, at: index)
+            }
+            previous = row.id
+        }
+        if !changed, ordered.map(\.id) != rows.map(\.id) { changed = true }
+        if changed { rows = ordered }
+
+        var selected = false
+        if selection != window.selection {
+            washFrom = rows.first { $0.id == selection }?.tab.tint
+            wash.jump(to: 0)
+            wash.move(to: 1, on: reduces ? Motion.fade(0.15) : Motion.glide)
+            selection = window.selection
+            selected = true
+        }
+        let resized = width != self.width
+        if resized { self.width = width }
+        if changed {
+            relayout(Motion.slide)
+        } else if selected {
+            relayout(Motion.glide)
+        } else if resized {
+            relayout(nil)
+        }
+    }
+
+    /// Sends every tab, the selection and the capsule to their places on `spring`, or puts them there for nil.
+    private func relayout(_ spring: Spring?) {
+        let spring = Self.reducesMotion ? nil : spring
+        func go(_ value: inout SpringValue, _ target: Double) {
+            if let spring { value.move(to: target, on: spring) } else { value.jump(to: target) }
+        }
+        let live = rows.filter { !$0.isClosing }
+        let pinned = live.count { $0.isPinned }
+        let unpinned = live.count - pinned
+        let separator = pinned > 0 && unpinned > 0 ? Self.hairline : 0
+        let shared = (room - Double(pinned) * Self.pinnedWidth - Self.gap * Double(max(0, live.count - 1)) - separator)
+            / Double(max(1, unpinned))
+        let fitted = min(heldWidth ?? Self.tabWidth, max(Self.leastTabWidth, min(Self.tabWidth, shared)))
+
+        var x = 0.0
+        var afterPinned = false
+        for row in rows {
+            if row.isClosing {
+                go(&row.x, x)
+                go(&row.width, 0)
+                continue
+            }
+            if afterPinned, !row.isPinned { x += separator }
+            afterPinned = row.isPinned
+            let width = row.isPinned ? Self.pinnedWidth : fitted
+            go(&row.x, x)
+            go(&row.width, width)
+            if row.id == selection {
+                go(&selectionX, x)
+                go(&selectionWidth, width)
+            }
+            x += width + Self.gap
+        }
+        let total = max(0, x - Self.gap)
+        go(&content, holds ? max(content.target, total) : total)
+
+        // The selected tab stays in view when the tabs scroll.
+        let visible = min(content.target, room)
+        var offset = scroll.target
+        if let row = live.first(where: { $0.id == selection }) {
+            offset = min(offset, row.x.target)
+            offset = max(offset, row.x.target + row.width.target - visible)
+        }
+        go(&scroll, min(max(0, offset), max(0, total - visible)))
+        updateHover()
+        onLayout?()
+        clock.start()
+    }
+
+    // MARK: The pointer
+
+    private var isPointerOnStrip: Bool {
+        guard let pointer else { return false }
+        return pointer.y >= 0 && pointer.y <= Self.height
+    }
+
+    /// Follows the pointer over the strip, or nil once it leaves.
+    func pointerMoved(to point: CGPoint?) {
+        if let point, point != pointer { quiet = false }
+        pointer = point
+        if isPointerOnStrip {
+            release?.cancel()
+            release = nil
+        } else if holds, release == nil {
+            release = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(0.3))
+                guard !Task.isCancelled, let self else { return }
+                self.holds = false
+                self.heldWidth = nil
+                self.release = nil
+                self.relayout(Motion.slide)
+            }
+        }
+        updateHover()
+    }
+
+    private func updateHover() {
+        var next: UUID?
+        if let pointer, !quiet, held == nil, capsuleFrame.minY <= pointer.y, pointer.y < capsuleFrame.maxY {
+            next = row(at: pointer)?.id
+        }
+        if next != hover { hover = next }
+    }
+
+    // MARK: Dragging
+
+    /// A press on a tab, which may become a drag.
+    func press(_ row: Row, at point: CGPoint) {
+        press = (row.id, point.x, point.x - (Self.tabsX + row.x.value - scroll.value))
+    }
+
+    /// Lifts the pressed tab once it has traveled, then keeps it under the pointer, moving it in the window past each
+    /// neighbor it covers half of.
+    func drag(to point: CGPoint, in window: Window) {
+        guard let press, let row = rows.first(where: { $0.id == press.id }), !row.isClosing else { return }
+        if held == nil {
+            guard abs(point.x - press.x) >= Self.liftDistance else { return }
+            held = row.id
+            lifted = row.id
+            lift.move(to: 1, on: Self.reducesMotion ? Motion.fade(0.15) : Motion.lift)
+            updateHover()
+            clock.start()
+        }
+        // A tab stays among its own, pinned or not.
+        let group = rows.filter { !$0.isClosing && $0.isPinned == row.isPinned }
+        guard let first = group.first, let last = group.last else { return }
+        let width = row.width.target
+        heldX = min(max(first.x.target, point.x - Self.tabsX + scroll.value - press.grab),
+                    last.x.target + last.width.target - width)
+        for _ in 0..<window.tabs.count {
+            let live = rows.filter { !$0.isClosing }
+            guard let index = live.firstIndex(where: { $0.id == row.id }) else { return }
+            let next = index + 1 < live.count ? live[index + 1] : nil
+            let previous = index > 0 ? live[index - 1] : nil
+            let neighbor: Row
+            if let next, next.isPinned == row.isPinned, heldX + width > next.x.target + next.width.target / 2 {
+                neighbor = next
+            } else if let previous, previous.isPinned == row.isPinned,
+                      heldX < previous.x.target + previous.width.target / 2 {
+                neighbor = previous
+            } else {
+                return
+            }
+            guard let to = window.tabs.firstIndex(where: { $0.id == neighbor.id }) else { return }
+            window.move(row.tab, to: to)
+            sync(window, width: width)
+        }
+    }
+
+    /// Ends a press, and returns whether it was a drag, whose tab settles into its place.
+    @discardableResult func endPress() -> Bool {
+        press = nil
+        guard let id = held, let row = rows.first(where: { $0.id == id }) else { return false }
+        row.x.start(at: heldX)
+        if selection == id { selectionX.start(at: heldX) }
+        held = nil
+        lift.move(to: 0, on: Self.reducesMotion ? Motion.fade(0.15) : Motion.lift)
+        relayout(Motion.slide)
+        return true
+    }
+
+    // MARK: Frames
+
+    private var isMoving: Bool {
+        selectionX.isMoving || selectionWidth.isMoving || wash.isMoving || content.isMoving || scroll.isMoving
+            || lift.isMoving || rows.contains { $0.x.isMoving || $0.width.isMoving || $0.ink.isMoving }
+    }
+
+    /// Moves everything one frame on, and returns whether anything still moves.
+    private func step(_ seconds: Double) -> Bool {
+        for row in rows {
+            if row.x.isMoving { row.x.step(seconds) }
+            if row.width.isMoving { row.width.step(seconds) }
+            if row.ink.isMoving { row.ink.step(seconds) }
+        }
+        let closed: (Row) -> Bool = { $0.isClosing && !$0.width.isMoving && !$0.ink.isMoving }
+        if rows.contains(where: closed) { rows.removeAll(where: closed) }
+        if selectionX.isMoving { selectionX.step(seconds) }
+        if selectionWidth.isMoving { selectionWidth.step(seconds) }
+        if wash.isMoving { wash.step(seconds) }
+        if content.isMoving { content.step(seconds) }
+        if scroll.isMoving { scroll.step(seconds) }
+        if lift.isMoving {
+            lift.step(seconds)
+            if !lift.isMoving, held == nil { lifted = nil }
+        }
+        return isMoving
+    }
+}

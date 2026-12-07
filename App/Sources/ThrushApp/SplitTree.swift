@@ -73,9 +73,27 @@ struct SplitTree: Equatable, Codable, Sendable {
         insert(id, beside: target, on: axis, after: after)
     }
 
-    /// Moves a divider `distance` points from where it is in `bounds`, keeping each split at least `minimum` long.
-    mutating func move(_ divider: Divider, by distance: CGFloat, in bounds: CGRect, spacing: CGFloat, minimum: CGFloat) {
-        root = root.moving(divider, by: distance, in: bounds, spacing: spacing, minimum: minimum)
+    /// Moves a divider `distance` points from where it is in `bounds`, keeping each split at least `minimum` long. A
+    /// divider that lands within `snap` points of halving the two splits beside it halves them.
+    mutating func move(_ divider: Divider, by distance: CGFloat, in bounds: CGRect, spacing: CGFloat, minimum: CGFloat,
+                       snap: CGFloat = 0) {
+        root = root.moving(divider, by: distance, in: bounds, spacing: spacing, minimum: minimum, snap: snap)
+    }
+
+    /// Whether the two splits beside a divider share their space equally.
+    func halves(_ divider: Divider) -> Bool {
+        root.halves(divider)
+    }
+
+    /// The axis of the stack that holds a split, or nil for a lone split.
+    func axis(of id: UUID) -> Axis? {
+        root.axis(of: id)
+    }
+
+    /// Puts `new` in `old`'s place, with its share of the space.
+    mutating func replace(_ old: UUID, with new: UUID) {
+        guard contains(old), !contains(new) else { return }
+        root = root.replacing(old, with: new)
     }
 
     /// Gives every part of the divider's stack the same share.
@@ -176,7 +194,7 @@ extension SplitTree.Node {
     }
 
     fileprivate func moving(_ divider: SplitTree.Divider, by distance: CGFloat, in rect: CGRect, spacing: CGFloat,
-                            minimum: CGFloat) -> Self {
+                            minimum: CGFloat, snap: CGFloat) -> Self {
         guard case .stack(let axis, var parts) = self else { return self }
         if axis == divider.axis, let next = parts.firstIndex(where: { $0.node.splits.first == divider.next }), next > 0 {
             let length = rect.length(on: axis) - spacing * CGFloat(parts.count - 1)
@@ -184,16 +202,43 @@ extension SplitTree.Node {
             let pair = parts[next - 1].share + parts[next].share
             let leadingLeast = min(parts[next - 1].node.minimumLength(on: axis, minimum, spacing) / length, pair / 2)
             let trailingLeast = min(parts[next].node.minimumLength(on: axis, minimum, spacing) / length, pair / 2)
-            let leading = min(max(parts[next - 1].share + distance / length, leadingLeast), pair - trailingLeast)
+            var leading = min(max(parts[next - 1].share + distance / length, leadingLeast), pair - trailingLeast)
+            if abs(leading - pair / 2) * length <= snap { leading = pair / 2 }
             parts[next - 1].share = leading
             parts[next].share = pair - leading
             return .stack(axis, parts)
         }
         let rects = SplitTree.rects(of: parts, on: axis, in: rect, spacing: spacing)
         return .stack(axis, zip(parts, rects).map { part, rect in
-            SplitTree.Part(node: part.node.moving(divider, by: distance, in: rect, spacing: spacing, minimum: minimum),
+            SplitTree.Part(node: part.node.moving(divider, by: distance, in: rect, spacing: spacing, minimum: minimum,
+                                                  snap: snap),
                            share: part.share)
         })
+    }
+
+    fileprivate func halves(_ divider: SplitTree.Divider) -> Bool {
+        guard case .stack(let axis, let parts) = self else { return false }
+        if axis == divider.axis, let next = parts.firstIndex(where: { $0.node.splits.first == divider.next }), next > 0 {
+            return abs(parts[next - 1].share - parts[next].share) < 1e-9
+        }
+        return parts.contains { $0.node.halves(divider) }
+    }
+
+    fileprivate func axis(of id: UUID) -> SplitTree.Axis? {
+        guard case .stack(let axis, let parts) = self else { return nil }
+        for part in parts {
+            if part.node == .split(id) { return axis }
+            if let inner = part.node.axis(of: id) { return inner }
+        }
+        return nil
+    }
+
+    fileprivate func replacing(_ old: UUID, with new: UUID) -> Self {
+        switch self {
+        case .split(let id): id == old ? .split(new) : self
+        case .stack(let axis, let parts):
+            .stack(axis, parts.map { SplitTree.Part(node: $0.node.replacing(old, with: new), share: $0.share) })
+        }
     }
 
     fileprivate func evening(_ divider: SplitTree.Divider) -> Self {
