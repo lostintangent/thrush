@@ -97,10 +97,13 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
 }
 
 /// A narrow terminal keeps to its split with find showing, so it never spills over the split beside it. Find's bar
-/// takes width from the field first, then drops the arrows and then Done, and the field keeps what's left. 160 pt is
-/// about the app's least split.
-@MainActor @Test(arguments: zip([320.0, 240, 160], [["next", "previous", "done"], ["done"], []]))
-func macViewKeepsToANarrowSplitWithFindShowing(width: CGFloat, buttons: [String]) throws {
+/// takes width from the field first, then drops the arrows, then Done, then the count, and the field keeps what's
+/// left for the query. 160 pt is about the app's least split.
+@MainActor @Test(arguments: [
+    (320.0, ["next", "previous", "done"], true), (240, ["done"], false), (160, [], false), (140, [], false),
+    (120, [], false),
+])
+func macViewKeepsToANarrowSplitWithFindShowing(width: CGFloat, buttons: [String], showsCount: Bool) throws {
     _ = NSApplication.shared
     let session = TerminalSession { _ in throw URLError(.cannotConnectToHost) }
     let metalView = TerminalMetalView(frame: .zero)
@@ -148,6 +151,21 @@ func macViewKeepsToANarrowSplitWithFindShowing(width: CGFloat, buttons: [String]
     #expect(shown == buttons)
     let field = bar.field.convert(bar.field.bounds, to: bar)
     #expect(field.minX >= 0 && field.width >= min(120, bar.bounds.width - 12) && field.maxX <= end)
+
+    // A long count never takes the query's room or draws over the magnifier, and VoiceOver reads it either way.
+    bar.query = "make"
+    bar.status = "12 of 345"
+    let cell = try #require(bar.field.cell as? NSSearchFieldCell)
+    let text = cell.searchTextRect(forBounds: bar.field.bounds)
+    let count = bar.field.count
+    #expect(count.isHidden == !showsCount)
+    if showsCount {
+        #expect(text.width >= 32 && count.frame.minX >= text.maxX)
+        #expect(count.frame.maxX <= cell.cancelButtonRect(forBounds: bar.field.bounds).minX)
+    } else {
+        #expect(text.width > 0)
+    }
+    #expect(bar.field.accessibilityValueDescription() == "12 of 345")
 }
 
 extension NSView {

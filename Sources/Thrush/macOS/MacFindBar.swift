@@ -208,9 +208,12 @@ extension MacFindBar {
         }
     }
 
-    /// A search field that reads the count at its trailing end, before the clear button, as Safari's does.
+    /// A search field that reads the count at its trailing end, before the clear button, as Safari's does. A field too
+    /// narrow for the count and a few typed characters hides the count, and VoiceOver still reads it.
     final class Field: NSSearchField {
         let count = NSTextField(labelWithString: "")
+        /// Room to type a few characters beside the count.
+        private static let leastTextWidth: CGFloat = 32
 
         init() {
             super.init(frame: .zero)
@@ -226,7 +229,10 @@ extension MacFindBar {
         override func layout() {
             let cell = cell as! FieldCell
             let size = count.intrinsicContentSize
-            cell.reserved = count.stringValue.isEmpty ? 0 : size.width + 4
+            cell.reserved = 0
+            let room = cell.searchTextRect(forBounds: bounds).width
+            count.isHidden = count.stringValue.isEmpty || room < size.width + 4 + Self.leastTextWidth
+            cell.reserved = count.isHidden ? 0 : size.width + 4
             super.layout()
             let end = cell.cancelButtonRect(forBounds: bounds).minX
             count.frame = NSRect(x: end - size.width - 2, y: (bounds.height - size.height) / 2, width: size.width,
