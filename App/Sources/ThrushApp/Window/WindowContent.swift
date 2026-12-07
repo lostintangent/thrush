@@ -17,17 +17,11 @@ struct WindowContent: View {
         ZStack(alignment: .top) {
             WindowMaterial()
             // Each canvas runs up under the strip, and the terminal keeps its grid below it.
-            ZStack(alignment: .topLeading) {
+            TabsLayout {
                 ForEach(window.tabs.filter { $0.id == window.selection || (joined?.contains($0.id) ?? true) }) { tab in
                     // A window whose only tab is in hand shows nothing.
                     let isSelected = tab.id == window.selection && tab.id != controller.strip.torn
-                    // A hidden tab keeps the size it was last laid out at, or the shown tab's as it joins, and takes
-                    // none of the stack's, so resizing the window lays out only the tab that shows. A hidden tab
-                    // catches up as it shows.
-                    let held = isSelected ? nil : controller.motion(of: tab).size ?? shown
                     SplitsView(window: window, tab: tab, isActive: isSelected, controller: controller)
-                        .frame(width: held?.width, height: held?.height)
-                        .frame(width: held == nil ? nil : 0, height: held == nil ? nil : 0, alignment: .topLeading)
                         // A tab draws as one group, so its views keep a container of their own as it hides and
                         // shows. Without one, each change of opacity moves them into or out of a container, and
                         // every move lays out the window again.
@@ -38,6 +32,10 @@ struct WindowContent: View {
                         .accessibilityHidden(!isSelected)
                         .zIndex(isSelected ? 1 : 0)
                         .transition(.identity)
+                        // A hidden tab keeps the size it was last laid out at, or the shown tab's as it joins, and
+                        // catches up as it shows.
+                        .layoutValue(key: HeldSize.self,
+                                     value: isSelected ? nil : controller.motion(of: tab).size ?? shown)
                 }
                 if controller.strip.torn == window.selection { EmptyCanvas(covers: false) }
             }
@@ -65,4 +63,34 @@ struct WindowContent: View {
         let tab: UUID
         let split: UUID
     }
+}
+
+/// A window's tabs over one another at its top leading corner. The shown tab takes the window's size and a hidden one
+/// its held size, so resizing the window lays out only the tab that shows. The layout takes what the window proposes
+/// and has no alignment of its own, so sizing and aligning it asks none of the tabs.
+private struct TabsLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for subview in subviews {
+            subview.place(at: bounds.origin, proposal: ProposedViewSize(subview[HeldSize.self] ?? bounds.size))
+        }
+    }
+
+    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+                           subviews: Subviews, cache: inout ()) -> CGFloat? {
+        nil
+    }
+
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+                           subviews: Subviews, cache: inout ()) -> CGFloat? {
+        nil
+    }
+}
+
+/// The size a hidden tab was last laid out at, or nil for the tab that shows.
+private struct HeldSize: LayoutValueKey {
+    static let defaultValue: CGSize? = nil
 }
