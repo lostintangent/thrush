@@ -121,7 +121,7 @@ These make Thrush for Mac more powerful, and each waits for the app to be a dail
 - **Ligatures,** for fonts that have them.
 - **Shortcuts actions** to open a tab in a folder, run a command or find a tab.
 
-These are out of scope: a config file language, plugins, an AI chat, a browser's extensions and sync, a connection manager for SSH, and tmux's control mode, since terminals that outlive the app do what people use tmux for on their own Mac.
+These are out of scope: a config file language, plugins, an AI chat, a browser's extensions, sync, saved passwords and passkeys, a connection manager for SSH, and tmux's control mode, since terminals that outlive the app do what people use tmux for on their own Mac.
 
 ## How it's built
 
