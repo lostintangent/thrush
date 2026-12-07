@@ -1,0 +1,94 @@
+import AppKit
+import Testing
+@testable import ThrushApp
+
+@MainActor struct PaletteTests {
+    @Test func aMatchAtAWordsStartRanksAboveOneInsideIt() {
+        let match = { (title: String, typed: String) in Palette.match(title, for: typed).map { [$0.rank] + $0.letters } }
+        #expect(match("Split Right", "sp") == [3, 0, 1])
+        #expect(match("Zoom Split", "SP") == [2, 5, 6])
+        #expect(match("thrush-specs", "sp") == [2, 7, 8])
+        #expect(match("TerminalView", "view") == [2, 8, 9, 10, 11])
+        #expect(match("Show Previous Tab", "sp") == [1, 0, 5])
+        #expect(match("Inspect", "sp") == [0, 2, 3])
+        #expect(match("Café", "cafe") == [3, 0, 1, 2, 3])
+        #expect(match("Close", "sp") == nil)
+        #expect(match("Split", "splits") == nil)
+    }
+
+    @Test func theBestMatchComesFirstAndNothingTypedKeepsTheOrder() {
+        func row(_ title: String) -> Palette.Row { Palette.Row(id: title, title: title) { _ in } }
+        let sections = [
+            Palette.Section(title: "Tabs", rows: [row("vite — site"), row("inspect")]),
+            Palette.Section(title: "Actions", rows: [row("Show Previous Tab"), row("Zoom Split"), row("Split Right")]),
+            Palette.Section(title: "Folders", rows: []),
+        ]
+        let titles = { (sections: [Palette.Section]) in sections.map { [$0.title ?? ""] + $0.rows.map(\.title) } }
+        #expect(Palette.rank(sections, for: "sp")[0].rows.map(\.matched) == [[0, 1], [5, 6], [0, 5]])
+        #expect(titles(Palette.rank(sections, for: "sp")) == [
+            ["Actions", "Split Right", "Zoom Split", "Show Previous Tab"],
+            ["Tabs", "inspect"],
+        ])
+        #expect(titles(Palette.rank(sections, for: "")) == [
+            ["Tabs", "vite — site", "inspect"],
+            ["Actions", "Show Previous Tab", "Zoom Split", "Split Right"],
+        ])
+    }
+
+    @Test func theCommandsAreTheMenuBarsEnabledOnesWithTheAppsMenuLast() {
+        let target = Target()
+        func item(_ title: String, _ key: String = "", _ flags: NSEvent.ModifierFlags = .command) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: #selector(Target.run(_:)), keyEquivalent: key)
+            item.keyEquivalentModifierMask = flags
+            item.target = target
+            return item
+        }
+        func menu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
+            let menu = NSMenu(title: title)
+            items.forEach(menu.addItem)
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.submenu = menu
+            return item
+        }
+        let hidden = item("Hidden")
+        hidden.isHidden = true
+        let alternate = item("Alternate", "w", [.command, .option])
+        alternate.isAlternate = true
+        let submenu = menu("Move & Resize", [item("Left")])
+        let other = NSWindow()
+        let window = NSMenuItem(title: "Terminal", action: #selector(NSWindow.makeKeyAndOrderFront(_:)), keyEquivalent: "")
+        window.target = other
+        let bar = NSMenu()
+        bar.addItem(menu("Thrush", [item("Settings…", ","), .separator(), item("Quit Thrush", "q")]))
+        bar.addItem(menu("File", [item("New Tab", "t"), item(Target.disabled, "t", [.command, .shift]), hidden,
+                                  alternate, submenu]))
+        bar.addItem(menu("Window", [item("Show Tab 1", "1"), item("Zoom Split", "\r", [.command, .shift]), window,
+                                    item(Palette.command, "p", [.command, .shift])]))
+        #expect(Palette.commands(in: bar).map(\.title) == ["New Tab", "Zoom Split", "Settings…", "Quit Thrush"])
+        withExtendedLifetime(other) {}
+    }
+
+    @Test func aShortcutReadsAsTheMenuShowsIt() {
+        func shortcut(_ key: String, _ flags: NSEvent.ModifierFlags) -> String? {
+            let item = NSMenuItem(title: "", action: nil, keyEquivalent: key)
+            item.keyEquivalentModifierMask = flags
+            return Palette.shortcut(of: item)
+        }
+        #expect(shortcut("d", [.command, .shift]) == "⇧⌘D")
+        #expect(shortcut("D", .command) == "⇧⌘D")
+        #expect(shortcut("\r", [.command, .shift]) == "⇧⌘↩")
+        #expect(shortcut(String(UnicodeScalar(NSLeftArrowFunctionKey)!), [.command, .option]) == "⌥⌘←")
+        #expect(shortcut("+", .command) == "⌘+")
+        #expect(shortcut("q", [.command, .option, .control]) == "⌃⌥⌘Q")
+        #expect(shortcut("", .command) == nil)
+    }
+
+    /// Runs every command but one, which it disables as SwiftUI disables a command it can't run now.
+    private final class Target: NSObject, NSMenuItemValidation {
+        static let disabled = "Reopen Closed Tab"
+
+        @objc func run(_ sender: Any?) {}
+
+        func validateMenuItem(_ item: NSMenuItem) -> Bool { item.title != Self.disabled }
+    }
+}

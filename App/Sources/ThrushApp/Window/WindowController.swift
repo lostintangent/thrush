@@ -12,6 +12,8 @@ import SwiftUI
     let model: Window
     /// Where the strip's tabs are and where they're going.
     package let strip = StripMotion()
+    /// The command palette over the window.
+    package private(set) lazy var palette = Palette(controller: self)
     /// Puts back what a drag under way holds, which Esc does instead of reaching the terminal.
     var cancelDrag: (() -> Void)?
     /// Where views float over the splits, such as the location field's list, which take their own clicks.
@@ -53,8 +55,9 @@ import SwiftUI
         let hosting = HostingView(rootView: WindowContent(window: model, controller: self))
         hosting.sceneBridgingOptions = [.title]
         hosting.sizingOptions = []
-        window.contentView = ContentView(hosting)
+        window.contentView = ContentView(hosting, palette: PaletteHost(palette))
         window.delegate = self
+        palette.attach(to: window.contentView)
         let name = Self.frameName(model.id)
         if let frame {
             window.setFrame(Self.onScreen(frame), display: false)
@@ -137,6 +140,7 @@ import SwiftUI
         firstResponder = nil
         focusing?.cancel()
         heldKeys = []
+        palette.attach(to: nil)
         Workspace.shared.windowWillClose(model)
         // ⇧⌘T makes a new window under the same name, which only one window can hold at a time.
         window?.setFrameAutosaveName("")
@@ -158,12 +162,7 @@ import SwiftUI
             await Task.yield()
             let deadline = ContinuousClock.now + .seconds(1)
             while pendingFocus == split, !Task.isCancelled {
-                if !hasKeyboard(split), let marker = markers[split]?.view, marker.window === window,
-                   let view = responder(at: middle(belowStrip: marker.convert(marker.bounds, to: nil))),
-                   self.split(holding: view) == split {
-                    window?.makeFirstResponder(view)
-                }
-                if hasKeyboard(split) {
+                if takeKeyboard(split) {
                     pendingFocus = nil
                     releaseKeys()
                 } else if ContinuousClock.now < deadline {
@@ -174,6 +173,16 @@ import SwiftUI
                 }
             }
         }
+    }
+
+    /// Gives the keyboard to a split's own view now, if it's in place, and returns whether the split has it.
+    @discardableResult func takeKeyboard(_ split: UUID) -> Bool {
+        if !hasKeyboard(split), let marker = markers[split]?.view, marker.window === window,
+           let view = responder(at: middle(belowStrip: marker.convert(marker.bounds, to: nil))),
+           self.split(holding: view) == split {
+            window?.makeFirstResponder(view)
+        }
+        return hasKeyboard(split)
     }
 
     /// Whether the keyboard is in a split, which a new terminal can take for itself as it lands.
@@ -192,23 +201,31 @@ import SwiftUI
 
     /// Holds a key typed while the keyboard is on its way to a split, so what someone types right after ⌘T, ⌘D or
     /// Return in the location field reaches the new split, which SwiftUI hasn't placed yet, rather than the window or
-    /// the split they left. Shortcuts go on to the menus.
+    /// the split they left. The palette's field takes the keys typed right after ⇧⌘P the same way. Shortcuts go on to
+    /// the menus.
     private func holds(_ key: NSEvent) -> Bool {
-        guard let split = pendingFocus, !key.modifierFlags.contains(.command) else { return false }
+        guard !key.modifierFlags.contains(.command) else { return false }
+        if palette.isOpen, !palette.hasKeyboard {
+            heldKeys.append(key)
+            return true
+        }
+        guard let split = pendingFocus else { return false }
         if heldKeys.isEmpty, hasKeyboard(split) { return false }
         heldKeys.append(key)
         return true
     }
 
-    private func releaseKeys() {
+    func releaseKeys() {
         let keys = heldKeys
         heldKeys = []
         for key in keys { NSApp.sendEvent(key) }
     }
 
-    /// Focuses the split that took the keyboard, unless the keyboard is on its way to another.
+    /// Focuses the split that took the keyboard, unless the keyboard is on its way to another or in the palette, which
+    /// floats over the splits.
     private func followKeyboard() {
-        guard pendingFocus == nil, let view = window?.firstResponder as? NSView, let split = split(holding: view)
+        guard pendingFocus == nil, !palette.isOpen, let view = window?.firstResponder as? NSView,
+              let split = split(holding: view)
         else { return }
         let tab = model.selectedTab
         if tab.focus != split { tab.focus = split }
@@ -244,10 +261,10 @@ import SwiftUI
     }
 
     /// Focuses the selected tab's split under a click, which takes the keyboard itself. A zoomed split covers the
-    /// rest, so a click there stays with it.
+    /// rest, so a click there stays with it, and the palette covers the window, so a click anywhere is its own.
     private func click(at point: CGPoint) {
         let tab = model.selectedTab
-        guard !tab.isZoomed, let content = window?.contentView else { return }
+        guard !tab.isZoomed, !palette.isShown, let content = window?.contentView else { return }
         let local = content.convert(point, from: nil)
         let point = CGPoint(x: local.x, y: content.isFlipped ? local.y : content.bounds.height - local.y)
         guard !overlays.values.contains(where: { $0.contains(point) }) else { return }
@@ -265,15 +282,18 @@ import SwiftUI
     /// window server moves the window from a press anywhere in it that no view claims. AppKit only counts a view that
     /// takes the keyboard and overrides `mouseDown(with:)`, and SwiftUI leaves the band unclaimed when a view spans the
     /// window's top. So this view claims the whole window and passes every press through, and only the strip's empty
-    /// row moves the window, on its own.
+    /// row moves the window, on its own. The palette floats over it all in a SwiftUI view of its own, so what it
+    /// changes as someone types never lays out the window's splits.
     private final class ContentView: NSView {
         let hosting: HostingView
 
-        init(_ hosting: HostingView) {
+        init(_ hosting: HostingView, palette: PaletteHost) {
             self.hosting = hosting
             super.init(frame: .zero)
-            hosting.autoresizingMask = [.width, .height]
-            addSubview(hosting)
+            for view in [hosting, palette] as [NSView] {
+                view.autoresizingMask = [.width, .height]
+                addSubview(view)
+            }
         }
 
         required init?(coder: NSCoder) { nil }
@@ -299,6 +319,25 @@ import SwiftUI
             let top = StripMotion.height - (safeAreaInsets.top - additionalSafeAreaInsets.top)
             if additionalSafeAreaInsets.top != top { additionalSafeAreaInsets.top = top }
             super.layout()
+        }
+    }
+
+    /// The palette's SwiftUI view over the window, which takes the pointer only while the palette is open.
+    private final class PaletteHost: NSHostingView<PaletteView> {
+        let palette: Palette
+
+        init(_ palette: Palette) {
+            self.palette = palette
+            super.init(rootView: PaletteView(palette: palette))
+            sizingOptions = []
+            palette.host = self
+        }
+
+        required init(rootView: PaletteView) { fatalError() }
+        required init?(coder: NSCoder) { nil }
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            palette.isOpen ? super.hitTest(point) : nil
         }
     }
 

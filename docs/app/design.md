@@ -355,7 +355,7 @@ The quick terminal is one terminal that's a keystroke away from any app. It's a 
 
 ## The command palette
 
-⇧⌘P opens a panel of regular glass over the window that runs every action, goes to any open tab and opens a favorite or recent folder.
+⇧⌘P opens a panel of regular glass over the window that runs every action, goes to any open tab and opens a favorite or recent folder. Its actions are the menu bar's commands, with the symbols and shortcuts the menus show, so a command added to a menu is in the palette too.
 
 | Part | Size |
 | --- | --- |

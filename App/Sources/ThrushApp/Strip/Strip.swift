@@ -191,7 +191,6 @@ struct TabLabel: View {
     let isPinned: Bool
     let isSelected: Bool
     let showsClose: Bool
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         HStack(spacing: 6) {
@@ -222,7 +221,20 @@ struct TabLabel: View {
                 .foregroundStyle(.primary.opacity(0.8))
                 .frame(width: 16, height: 16)
                 .background(Circle().fill(.primary.opacity(0.12)))
-        } else if case .terminal(let client) = tab.focused.content, let progress = client.progress {
+        } else {
+            TabIcon(tab: tab)
+        }
+    }
+}
+
+/// A tab's icon, as the strip and the palette show it: a program's progress, a mark, or its focused split's kind with
+/// a dot when output arrived unseen.
+struct TabIcon: View {
+    let tab: Tab
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        if case .terminal(let client) = tab.focused.content, let progress = client.progress {
             ProgressRing(progress: progress, tint: tab.tint?.color(scheme) ?? .accentColor)
         } else {
             let unseen = tab.hasUnseenOutput

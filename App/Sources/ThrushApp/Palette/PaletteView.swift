@@ -1,0 +1,263 @@
+import AppKit
+import SwiftUI
+
+/// The palette's panel over a window: one sheet of regular glass with the field, and the list under a hairline. It
+/// grows from 96% as it fades in, and only fades with Reduce Motion. A click outside it closes the palette.
+struct PaletteView: View {
+    let palette: Palette
+    @State private var panel = CGRect.zero
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+
+    var body: some View {
+        if palette.isShown {
+            GeometryReader { proxy in
+                Panel(palette: palette, room: proxy.size.height - Palette.top - Palette.fieldHeight - 24)
+                    .frame(width: min(Palette.width, proxy.size.width - 48))
+                    .scaleEffect(scale)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { panel = $0 }
+                    .padding(.top, Palette.top)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+            .coordinateSpace(.named(Self.space))
+            // A click outside the panel closes the palette, and one on the panel between its rows stays with it.
+            .contentShape(Rectangle())
+            .onTapGesture(coordinateSpace: .named(Self.space)) { point in
+                if !panel.contains(point) { palette.cancel() }
+            }
+            .opacity(palette.appearance.value)
+            .allowsHitTesting(palette.isOpen)
+            .ignoresSafeArea()
+        }
+    }
+
+    private nonisolated static let space = "Palette"
+
+    /// The panel grows as it comes in, and only fades as it leaves.
+    private var scale: Double {
+        palette.isOpen && !reducesMotion ? 0.96 + 0.04 * palette.appearance.value : 1
+    }
+}
+
+private struct Panel: View {
+    let palette: Palette
+    /// The most height the list has below the field.
+    let room: CGFloat
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 17))
+                    .foregroundStyle(.secondary)
+                Field(palette: palette)
+            }
+            .padding(.horizontal, 16)
+            .frame(height: Palette.fieldHeight)
+            if !palette.sections.isEmpty {
+                Divider()
+                Rows(palette: palette, room: room)
+            } else if !palette.typed.isEmpty {
+                Divider()
+                Text("No matches")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: Palette.rowHeight)
+                    .padding(Palette.inset)
+            }
+        }
+        .surface(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .shadow(color: .black.opacity(0.2), radius: 24, y: 10)
+    }
+}
+
+/// The list: every row under its header, showing up to nine rows before it scrolls, and scrolling to the selection as
+/// it moves. The pointer never moves the selection, and a click runs a row.
+private struct Rows: View {
+    let palette: Palette
+    let room: CGFloat
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                // Only the rows that show are made, so a list of every command opens in the frame it's asked for.
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(palette.sections) { section in
+                        if let title = section.title {
+                            Text(title)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 10)
+                                .padding(.bottom, 5)
+                                .frame(height: Palette.headerHeight, alignment: .bottomLeading)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        ForEach(section.rows) { row in
+                            RowView(row: row, isSelected: row.id == palette.selection)
+                                .id(row.id)
+                                .onTapGesture {
+                                    palette.act(row, option: NSEvent.modifierFlags.contains(.option))
+                                }
+                        }
+                    }
+                }
+                .padding(Palette.inset)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            // The selection says where the list is, so it never draws a scroller, as a menu doesn't.
+            .scrollIndicators(.never)
+            .frame(height: min(height, max(room, Palette.rowHeight + 2 * Palette.inset)))
+            .onChange(of: palette.selection) { _, id in
+                if let id { proxy.scrollTo(id) }
+            }
+        }
+    }
+
+    /// The height of the first nine rows with the headers above them.
+    private var height: CGFloat {
+        var rows = 0, height = 2 * Palette.inset
+        for section in palette.sections where rows < Palette.visibleRows {
+            if section.title != nil { height += Palette.headerHeight }
+            let shown = min(section.rows.count, Palette.visibleRows - rows)
+            rows += shown
+            height += CGFloat(shown) * Palette.rowHeight
+        }
+        return height
+    }
+}
+
+/// A row: its icon, its title with the letters what's typed matched in bold, and a trailing detail in the secondary
+/// label color. The selected row sits on a quiet fill of the label color, which keeps its text and icon as they are,
+/// so a tab's tint and mark still show. With Increase Contrast the fill is deeper and outlined.
+private struct RowView: View {
+    let row: Palette.Row
+    let isSelected: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        HStack(spacing: 8) {
+            icon
+                .frame(width: 16, height: 16)
+                .foregroundStyle(.secondary)
+            Text(title)
+                .lineLimit(1)
+                .foregroundStyle(.primary)
+                .layoutPriority(1)
+            Spacer(minLength: 12)
+            if let detail = row.detail {
+                Text(detail)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .font(.system(size: 13))
+        .padding(.horizontal, 10)
+        .frame(height: Palette.rowHeight)
+        .background {
+            if isSelected {
+                let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+                if contrast == .increased {
+                    shape.fill(Color.primary.opacity(0.2))
+                        .overlay(shape.strokeBorder(Color.primary.opacity(0.6), lineWidth: 1))
+                } else {
+                    shape.fill(Color.primary.opacity(scheme == .dark ? 0.14 : 0.10))
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.title)
+        .accessibilityValue(row.detail ?? "")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// The title, with the letters what's typed matched in bold, so a row shows why it's there.
+    private var title: AttributedString {
+        var title = AttributedString(row.title)
+        let characters = title.characters
+        for offset in row.matched where offset < characters.count {
+            let start = characters.index(characters.startIndex, offsetBy: offset)
+            title[start..<characters.index(after: start)].font = .system(size: 13, weight: .bold)
+        }
+        return title
+    }
+
+    @ViewBuilder private var icon: some View {
+        switch row.icon {
+        case .symbol(let name):
+            Image(systemName: name).font(.system(size: 13))
+        case .image(let image):
+            Image(nsImage: image).renderingMode(image.isTemplate ? .template : .original)
+        case .tab(let tab):
+            TabIcon(tab: tab)
+        case nil:
+            Color.clear
+        }
+    }
+}
+
+/// The field, which takes the keyboard as it lands in the window. ↑ and ↓ move the selection, Return runs it, ⌥Return
+/// runs it as a split, and Esc closes the palette, as the keyboard leaving it does.
+private struct Field: NSViewRepresentable {
+    let palette: Palette
+
+    func makeNSView(context: Context) -> Editor {
+        let field = Editor()
+        field.palette = palette
+        field.font = .systemFont(ofSize: 17)
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.cell?.isScrollable = true
+        field.cell?.wraps = false
+        field.delegate = context.coordinator
+        palette.field = field
+        return field
+    }
+
+    func updateNSView(_ field: Editor, context: Context) {
+        if field.stringValue != palette.typed { field.stringValue = palette.typed }
+        if let placeholder = palette.list?.placeholder, field.placeholderString != placeholder {
+            field.placeholderString = placeholder
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(palette: palette) }
+
+    final class Editor: NSTextField {
+        weak var palette: Palette?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window, let palette, palette.isOpen else { return }
+            window.makeFirstResponder(self)
+            palette.tookKeyboard()
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        let palette: Palette
+
+        init(palette: Palette) { self.palette = palette }
+
+        func controlTextDidChange(_ notification: Notification) {
+            guard let field = notification.object as? NSTextField else { return }
+            palette.typed = field.stringValue
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            switch selector {
+            case #selector(NSResponder.moveUp(_:)): palette.move(by: -1)
+            case #selector(NSResponder.moveDown(_:)): palette.move(by: 1)
+            case #selector(NSResponder.insertNewline(_:)): palette.act()
+            case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): palette.act(option: true)
+            case #selector(NSResponder.cancelOperation(_:)): palette.cancel()
+            default: return false
+            }
+            return true
+        }
+
+        func controlTextDidEndEditing(_ notification: Notification) { palette.keyboardLeft() }
+    }
+}

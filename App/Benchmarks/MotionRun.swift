@@ -226,6 +226,27 @@ import os
                 await self.play("Type", for: 5) { await self.typeLine() }
             }
             await round {
+                await self.play("Palette") {
+                    self.palette.toggle()
+                    await self.rest(0.2)
+                    return self.paletteField != nil
+                }
+                await self.play("Palette typing") {
+                    guard let field = self.paletteField else { return false }
+                    for (character, code) in [("s", UInt16(1)), ("p", 35)] {
+                        self.press(field, character, code: code)
+                        await self.rest(0.1)
+                    }
+                    return field.string == "sp"
+                }
+                await self.play("Palette closes") {
+                    guard let field = self.paletteField else { return false }
+                    self.press(field, "\u{1B}", code: 53)
+                    await self.rest(0.2)
+                    return self.paletteField == nil
+                }
+            }
+            await round {
                 for (source, destination) in [(3, 0), (0, 3)] {
                     await self.play("Reorder", for: 1.2) {
                         let tab = window.tabs[source]
@@ -491,6 +512,14 @@ import os
         }
 
         /// Hands a key press to the terminal directly, as the pointer's events go to their view.
+        private var palette: Palette { workspace.controller(of: window)!.palette }
+
+        /// The command palette's field, while it has the keyboard.
+        private var paletteField: NSTextView? {
+            guard palette.isOpen, palette.hasKeyboard else { return nil }
+            return nsWindow.firstResponder as? NSTextView
+        }
+
         private func press(_ input: NSResponder, _ characters: String, ignoringModifiers: String? = nil, code: UInt16,
                            flags: NSEvent.ModifierFlags = []) {
             guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,

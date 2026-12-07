@@ -125,6 +125,8 @@ import WebKit
     package var isZoomed = false
     /// Whether a person is dragging the tab's dividers, which the splits follow at once rather than settling.
     @ObservationIgnored package var isResizing = false
+    /// When the tab last came in front, which orders the palette's tabs.
+    @ObservationIgnored var lastShown = Date.distantPast
 
     init(id: UUID = UUID(), tree: SplitTree, splits: [Split], focus: UUID) {
         self.id = id
@@ -224,7 +226,9 @@ import WebKit
 @MainActor @Observable package final class Window: Identifiable {
     package let id: UUID
     package var tabs: [Tab]
-    package var selection: UUID
+    package var selection: UUID {
+        didSet { selectedTab.lastShown = .now }
+    }
 
     init(id: UUID = UUID(), tabs: [Tab], selection: UUID? = nil) {
         self.id = id
@@ -291,7 +295,9 @@ import WebKit
     /// The last pages and folders opened in any window, the latest first.
     private(set) var recents: [Location] = []
     /// The window in front, which the menus act on.
-    package var mainWindow: Window?
+    package var mainWindow: Window? {
+        didSet { mainWindow?.selectedTab.lastShown = .now }
+    }
     @ObservationIgnored private var controllers: [UUID: WindowController] = [:]
     private var closed: [Closed] = []
     /// Set as the app quits, when windows close without closing their terminals.
