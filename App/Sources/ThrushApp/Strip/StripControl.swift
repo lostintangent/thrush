@@ -16,8 +16,6 @@ struct StripControl: NSViewRepresentable {
         let motion: StripMotion
         /// The tab whose close button is pressed, which closes if the press ends on it.
         private var closing: UUID?
-        /// The tab pulled out of the strip, while the pointer carries it.
-        private var move: Move?
 
         init(window: Window, motion: StripMotion) {
             model = window
@@ -93,16 +91,11 @@ struct StripControl: NSViewRepresentable {
 
         override func mouseDragged(with event: NSEvent) {
             guard closing == nil else { return }
-            if let move { return move.drag(to: NSEvent.mouseLocation) }
+            let controller = Workspace.shared.controller(of: model)
+            if let move = controller?.move { return move.drag(to: NSEvent.mouseLocation) }
             motion.drag(to: location(event))
-            guard motion.torn != nil, let controller = Workspace.shared.controller(of: model),
-                  let move = Move(from: controller) else { return }
-            self.move = move
-            controller.cancelDrag = { [weak self, weak controller] in
-                controller?.cancelDrag = nil
-                self?.move = nil
-                move.cancel()
-            }
+            guard motion.torn != nil, let controller, let move = Move(from: controller) else { return }
+            controller.move = move
             move.drag(to: NSEvent.mouseLocation)
         }
 
@@ -116,9 +109,8 @@ struct StripControl: NSViewRepresentable {
                 }
                 return
             }
-            if let move {
-                self.move = nil
-                Workspace.shared.controller(of: model)?.cancelDrag = nil
+            if let controller = Workspace.shared.controller(of: model), let move = controller.move {
+                controller.move = nil
                 return move.end()
             }
             if motion.endPress() { Workspace.shared.save() }

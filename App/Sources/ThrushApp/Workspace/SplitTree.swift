@@ -127,8 +127,14 @@ package struct SplitTree: Equatable, Codable, Sendable {
 
     /// Opens `new` beside `target` on `axis`, after it or before it, in half of `target`'s space.
     mutating func insert(_ new: UUID, beside target: UUID, on axis: Axis, after: Bool = true) {
-        guard contains(target), !contains(new) else { return }
-        root = root.inserting(new, beside: target, on: axis, after: after)
+        insert(SplitTree(new), beside: target, on: axis, after: after)
+    }
+
+    /// Opens another tree's splits beside `target` on `axis`, arranged in half of `target`'s space as they were in
+    /// theirs.
+    mutating func insert(_ tree: SplitTree, beside target: UUID, on axis: Axis, after: Bool = true) {
+        guard contains(target), !tree.splits.contains(where: contains) else { return }
+        root = root.inserting(tree.root, beside: target, on: axis, after: after)
     }
 
     /// Closes a split and shares its space among the rest of its stack, in proportion to what each had. A tab always
@@ -142,9 +148,21 @@ package struct SplitTree: Equatable, Codable, Sendable {
     /// Moves a split onto another's edge, where it takes half that split's space, as dropping it there by its handle
     /// does.
     mutating func move(_ id: UUID, onto target: UUID, at edge: Direction) {
-        guard id != target, contains(target), remove(id) else { return }
-        insert(id, beside: target, on: edge == .left || edge == .right ? .horizontal : .vertical,
-               after: edge == .right || edge == .down)
+        guard contains(id) else { return }
+        move(SplitTree(id), onto: target, at: edge)
+    }
+
+    /// Moves a tree's splits onto a split's edge, where they take half its space arranged as they are in `tree`, as
+    /// dropping a split or a tab there does. Any of them this tree holds leave their places first.
+    mutating func move(_ tree: SplitTree, onto target: UUID, at edge: Direction) {
+        guard !tree.contains(target) else { return }
+        var moved = self
+        for id in tree.splits where moved.contains(id) {
+            guard moved.remove(id) else { return }
+        }
+        moved.insert(tree, beside: target, on: edge == .left || edge == .right ? .horizontal : .vertical,
+                     after: edge == .right || edge == .down)
+        self = moved
     }
 
     /// Whether two trees hold the same splits in the same stacks, whatever share each has.
@@ -236,16 +254,16 @@ extension SplitTree.Node {
         return parts.lazy.compactMap { $0.node.neighbor(takingSpaceOf: id) }.first
     }
 
-    fileprivate func inserting(_ new: UUID, beside target: UUID, on axis: SplitTree.Axis, after: Bool) -> Self {
+    fileprivate func inserting(_ new: Self, beside target: UUID, on axis: SplitTree.Axis, after: Bool) -> Self {
         switch self {
         case .split(let id):
             guard id == target else { return self }
-            let pair = [SplitTree.Part(node: self, share: 0.5), SplitTree.Part(node: .split(new), share: 0.5)]
-            return .stack(axis, after ? pair : pair.reversed())
+            let old = [SplitTree.Part(node: self, share: 0.5)], added = new.parts(on: axis, share: 0.5)
+            return .stack(axis, after ? old + added : added + old)
         case .stack(let own, var parts):
             if own == axis, let index = parts.firstIndex(where: { $0.node == .split(target) }) {
                 parts[index].share /= 2
-                parts.insert(SplitTree.Part(node: .split(new), share: parts[index].share), at: after ? index + 1 : index)
+                parts.insert(contentsOf: new.parts(on: axis, share: parts[index].share), at: after ? index + 1 : index)
                 return .stack(own, parts)
             }
             return .stack(own, parts.map {
@@ -262,15 +280,15 @@ extension SplitTree.Node {
             let kept = parts.compactMap { part in part.node.removing(id).map { SplitTree.Part(node: $0, share: part.share) } }
             guard kept.count > 1 else { return kept.first?.node }
             let total = kept.reduce(0) { $0 + $1.share }
-            return .stack(axis, kept.flatMap { part -> [SplitTree.Part] in
-                let share = part.share / total
-                // A stack left with one tree on this axis joins this one, so stacks keep alternating.
-                if case .stack(axis, let inner) = part.node {
-                    return inner.map { SplitTree.Part(node: $0.node, share: $0.share * share) }
-                }
-                return [SplitTree.Part(node: part.node, share: share)]
-            })
+            return .stack(axis, kept.flatMap { $0.node.parts(on: axis, share: $0.share / total) })
         }
+    }
+
+    /// The node as the parts of a stack on `axis`, sharing `share` of it. A stack on that axis gives its own parts,
+    /// so stacks keep alternating.
+    private func parts(on axis: SplitTree.Axis, share: Double) -> [SplitTree.Part] {
+        guard case .stack(axis, let parts) = self else { return [SplitTree.Part(node: self, share: share)] }
+        return parts.map { SplitTree.Part(node: $0.node, share: $0.share * share) }
     }
 
     /// Moves a divider in the tree that fills `rect`, `covered` being how far the top of `rect` is covered.

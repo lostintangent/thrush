@@ -85,6 +85,39 @@ import Testing
         await workspace.saved()
     }
 
+    /// A tab dropped on a split's edge in another window brings its splits there arranged as they were, and its window
+    /// closes as its last tab leaves. A split dropped on another tab's edge leaves its own tab for that one.
+    @Test func aTabOrSplitDroppedOnAnotherTabsEdgeJoinsThatTab() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let (a, b, c, d) = (UUID(), UUID(), UUID(), UUID())
+        var row = SplitTree(b)
+        row.insert(c, beside: b, on: .horizontal)
+        let tabs = [UUID(), UUID(), UUID()]
+        let windows = [
+            Workspace.Saved.Window(id: UUID(), tabs: [
+                Workspace.Saved.Tab(id: tabs[0], tree: SplitTree(a), focus: a, locations: [:]),
+                Workspace.Saved.Tab(id: tabs[1], tree: SplitTree(d), focus: d, locations: [:]),
+            ], selection: tabs[0]),
+            Workspace.Saved.Window(id: UUID(), tabs: [Workspace.Saved.Tab(id: tabs[2], tree: row, focus: c, locations: [:])],
+                                   selection: tabs[2]),
+        ]
+        try JSONEncoder().encode(Workspace.Saved(windows: windows, front: windows[0].id)).write(to: file)
+        let workspace = Workspace(server: URL(string: "ws://127.0.0.1:9/")!, file: file)
+        let (front, other) = (workspace.windows[0], workspace.windows[1])
+        let (target, beside, moved) = (front.tabs[0], front.tabs[1], other.tabs[0])
+
+        workspace.move(moved, from: other, onto: a, at: .down, in: target)
+        #expect(workspace.windows.map(\.id) == [front.id])
+        #expect(target.tree.root == .stack(.vertical, [.init(node: .split(a), share: 0.5), .init(node: row.root, share: 0.5)]))
+        #expect(target.focus == c && Set(target.splits.keys) == [a, b, c])
+
+        workspace.move(b, from: target, onto: d, at: .left, in: beside)
+        #expect(target.tree.splits == [a, c] && target.splits[b] == nil)
+        #expect(beside.tree.splits == [b, d] && beside.focus == b && beside.splits[b] != nil)
+        await workspace.saved()
+    }
+
     @Test func choosingAnotherTabClosesTheLocationField() {
         let workspace = Workspace(server: URL(string: "ws://127.0.0.1:9/")!,
                                   file: FileManager.default.temporaryDirectory.appending(path: "\(UUID()).json"))

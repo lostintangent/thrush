@@ -176,8 +176,8 @@ import Thrush
         strip.sync(width: 900)
         let tab = Self.tab()
         let between = strip.frame(of: strip.slots[0]).maxX
-        strip.openGap(for: tab, at: between)
-        strip.openGap(for: tab, at: between + 1)
+        strip.openGap(for: tab.id, isPinned: false, at: between)
+        strip.openGap(for: tab.id, isPinned: false, at: between + 1)
         let gap = try #require(strip.gapFrame)
         #expect(strip.gap?.index == 1)
         #expect(gap.minX > strip.frame(of: strip.slots[0]).maxX && gap.maxX < strip.frame(of: strip.slots[1]).minX)

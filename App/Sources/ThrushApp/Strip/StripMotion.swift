@@ -519,9 +519,9 @@ import SwiftUI
         relayout(Motion.slide)
     }
 
-    /// Opens a gap for a tab in hand whose middle is at `x` in the strip, among its own, pinned or not.
-    func openGap(for tab: Tab, at x: Double) {
-        let next = Gap(tab: tab.id, index: index(at: x, isPinned: tab.isPinned), isPinned: tab.isPinned)
+    /// Opens a gap for the tab `id` in hand whose middle is at `x` in the strip, among its own, pinned or not.
+    func openGap(for id: UUID, isPinned: Bool, at x: Double) {
+        let next = Gap(tab: id, index: index(at: x, isPinned: isPinned), isPinned: isPinned)
         guard next != gap else { return }
         gap = next
         relayout(Motion.slide)

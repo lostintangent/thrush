@@ -20,8 +20,9 @@ import SwiftUI
     /// When the app last took a key, click or scroll, in seconds of the system's uptime, which work that can wait keeps
     /// clear of.
     private(set) static var lastInput: TimeInterval = 0
-    /// Puts back what a drag under way holds, which Esc does instead of reaching the terminal.
-    var cancelDrag: (() -> Void)?
+    /// What a drag that started in the window holds, which Esc puts back instead of reaching the terminal. It stays
+    /// until the drag ends, so the rest of a drag Esc ended does nothing.
+    var move: Move?
     private var markers: [UUID: Weak] = [:]
     private var monitor: Any?
     private var pendingFocus: UUID?
@@ -90,8 +91,8 @@ import SwiftUI
                 Self.lastInput = event.timestamp
                 guard let self, event.window === self.window, event.type == .keyDown else { return false }
                 // 53 is Esc.
-                if event.keyCode == 53, let cancelDrag = self.cancelDrag {
-                    cancelDrag()
+                if event.keyCode == 53, let move = self.move, !move.isDone {
+                    move.cancel()
                     return true
                 }
                 return self.holds(event) || Self.increasesFontSize(event)

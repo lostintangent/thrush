@@ -2,8 +2,8 @@ import AppKit
 import XCTest
 
 /// Takes Thrush for Mac's strip through a progress ring, New Tab's click, hold and secondary click, a tab that closes
-/// as its terminal's program ends, the location field over other tabs, opening a folder and running commands, and a
-/// tab torn off into a window of its own and dropped back.
+/// as its terminal's program ends, the location field over other tabs, opening a folder and running commands, a tab
+/// torn off into a window of its own and dropped back, and tabs and splits dropped on edges and off every window.
 final class StripTests: AppTestCase {
 
     func testNewTabAndTheLocationField() throws {
@@ -157,6 +157,39 @@ final class StripTests: AppTestCase {
         XCTAssertTrue(wait { self.app.windows.count == 1 }, "The emptied window should close. \(app.debugDescription)")
         XCTAssertTrue(wait { shows(home) }, "The tab should come back selected. \(app.debugDescription)")
         save("drop-back")
+
+        // Pulled down onto the trailing edge of the tab ⌘4 shows, it joins that tab as a split there.
+        let frame = { (marker: String) in self.terminal(marker)?.frame ?? .zero }
+        app.typeKey("4", modifierFlags: .command)
+        XCTAssertTrue(wait { self.terminal(split) != nil }, app.debugDescription)
+        at(home.minX + 160, home.minY + 26).click(forDuration: 0.3, thenDragTo: at(home.maxX - 30, home.midY),
+                                                  withVelocity: 600, thenHoldForDuration: 0.3)
+        XCTAssertTrue(wait { frame(first).minX >= max(frame(ran).maxX, frame(split).maxX) && frame(first).width > 0 },
+                      "The tab should join the other on its trailing edge. \(app.debugDescription)")
+        save("tab-on-edge")
+
+        // Carried by its handle off every window, the split opens in a window of its own there.
+        let joined = frame(first)
+        at(joined.midX, joined.minY + 5).click(forDuration: 0.3, thenDragTo: at(joined.midX, off),
+                                               withVelocity: 600, thenHoldForDuration: 0.3)
+        XCTAssertTrue(wait { self.app.windows.count == 2 }, "The split should open a window. \(app.debugDescription)")
+        let own = try XCTUnwrap(app.windows.allElementsBoundByIndex.map(\.frame).first { $0 != home })
+        XCTAssertTrue(wait { shows(own) }, "The new window should show the split. \(app.debugDescription)")
+        save("split-off", of: XCUIScreen.main)
+
+        // Its tab, dropped on the leading edge of the first window's tab beside it, joins that tab, and its emptied
+        // window closes.
+        let leading = own.midX > home.midX
+        at(own.minX + 160, own.minY + 26).click(forDuration: 0.3,
+                                                thenDragTo: at(leading ? home.minX + 30 : home.maxX - 30,
+                                                               home.minY + 150),
+                                                withVelocity: 600, thenHoldForDuration: 0.3)
+        XCTAssertTrue(wait { self.app.windows.count == 1 }, "The emptied window should close. \(app.debugDescription)")
+        XCTAssertTrue(wait {
+            leading ? frame(first).maxX <= frame(ran).minX && frame(first).width > 0
+                : frame(first).minX >= frame(split).maxX
+        }, "The tab should join the first window's on its \(leading ? "leading" : "trailing") edge.")
+        save("tab-on-other-window")
     }
 
     /// The strip's pixels before New Tab, which change only when something in it moves.

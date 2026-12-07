@@ -28,36 +28,15 @@ package struct SplitsView: View {
     private static let columnWidth = ("M" as NSString)
         .size(withAttributes: [.font: NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)]).width
 
-    /// The split a person is moving by its handle, where the pointer holds it in the tab's points, and whether it's
-    /// flying back to the handle.
-    @State private var drag: (split: UUID, location: CGPoint, isReturning: Bool)?
     /// Whether a drag on a split's handle is under way, which goes back to false when a drag ends or is cancelled.
     @GestureState private var isMoving = false
-    /// Whether Esc sent the split in hand back, so the rest of its drag does nothing.
-    @State private var isEscaped = false
     /// The dividers a person is dragging by a divider or a corner.
     @State private var resize: Resize?
     /// Whether a drag on a divider or corner is under way, which goes back to false when a drag ends or is cancelled.
     @GestureState private var isResizing = false
-    /// The slab over the half of a canvas a drop there would take, for the split in hand, and whether it's fading into
-    /// the split as it lands. With Reduce Motion each new place has a new number, so the slab cross-fades rather than
-    /// gliding.
-    @State private var slab: (id: Int, split: UUID, frame: CGRect, isLanding: Bool)?
     /// Where the splits and dividers are and where they're going. The window keeps it, since a view that made its own
     /// would differ from the last one each time the window builds its tabs, and every hidden tab would run its body.
     private var motion: SplitsMotion { controller.motion(of: tab) }
-
-    private static let space = "splits"
-
-    /// Where a split dropped by its handle lands.
-    private enum Drop: Equatable {
-        /// On another split's edge, taking half its space.
-        case edge(UUID, SplitTree.Direction)
-        /// In the strip, as a tab before the one at the index.
-        case tab(Int)
-        /// In a window of its own, off every window.
-        case window
-    }
 
     package var body: some View {
         GeometryReader { proxy in
@@ -132,10 +111,10 @@ package struct SplitsView: View {
                     ForEach(motion.canvases.filter { !$0.isClosing }) { canvas in
                         if let split = canvas.split {
                             let frame = Self.belowStrip(canvas.frame.value)
-                            let isHeld = drag?.split == split.id && drag?.isReturning == false
+                            let isHeld = motion.held == split.id
                             SplitHandle(tab: tab, split: split, isHeld: isHeld)
                                 .allowsHitTesting(!tab.isZoomed)
-                                .gesture(moving(split.id, in: bounds))
+                                .gesture(moving(split))
                                 // A press focuses the split, before it moves.
                                 .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in
                                     if tab.focus != split.id { tab.focus = split.id }
@@ -154,43 +133,21 @@ package struct SplitsView: View {
                         }
                     }
                 }
-                if let slab, let split = tab.splits[slab.split] {
-                    Slab(split: split, tint: tab.tint)
+                if let slab = motion.slab {
+                    Slab(split: slab.split, tint: tab.tint)
                         .frame(width: slab.frame.width, height: slab.frame.height)
                         .opacity(slab.isLanding ? 0 : 1)
                         .offset(x: slab.frame.minX, y: slab.frame.minY)
                         .id(slab.id)
-                        .transition(reducesMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
+                        .transition(Motion.reducesMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
                         .zIndex(3)
                         .allowsHitTesting(false)
                 }
-                if let drag, let split = tab.splits[drag.split] {
-                    // The handle grows into the chip, and the chip shrinks back into it.
-                    Chip(tint: tab.tint) {
-                        HStack(spacing: 6) {
-                            SplitIcon(split: split, tint: tab.tint)
-                            Text(split.title)
-                                .font(.system(size: 13, weight: .medium))
-                                .lineLimit(1)
-                                .fadesOut()
-                        }
-                        .padding(.horizontal, 9)
-                    }
-                    .scaleEffect(drag.isReturning && !reducesMotion ? 0.25 : 1)
-                    .opacity(drag.isReturning ? 0 : 1)
-                    .position(drag.location)
-                    .zIndex(4)
-                    .allowsHitTesting(false)
-                    .transition(.asymmetric(
-                        insertion: reducesMotion ? .opacity.animation(.easeInOut(duration: 0.15))
-                            : .opacity.combined(with: .scale(scale: 0.25)),
-                        removal: .opacity))
-                }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
-            .coordinateSpace(.named(Self.space))
             .onAppear { motion.attach(to: controller.window?.contentView) }
             .onDisappear {
+                letGo()
                 motion.attach(to: nil)
                 controller.release(motionOf: tab)
             }
@@ -200,16 +157,15 @@ package struct SplitsView: View {
                 tab.isResizing = false
             }
             .onChange(of: isActive) { _, isActive in
-                // A split can't be carried out of a tab that's no longer showing, so it goes back.
-                guard !isActive, let drag, !drag.isReturning else { return }
-                isEscaped = true
-                cancel(drag.split, in: bounds)
+                // A split can't be carried out of a tab that's no longer showing, so it goes back, and nothing can drop
+                // into one.
+                guard !isActive else { return }
+                motion.hideSlab()
+                if let move = controller.move, move.tab === tab, move.split != nil { move.cancel() }
             }
             .onChange(of: isMoving) { _, isMoving in
-                guard !isMoving else { return }
-                isEscaped = false
                 // A drag that ends without a drop, as when its handle goes, puts the split back.
-                if let drag, !drag.isReturning { cancel(drag.split, in: bounds) }
+                if !isMoving { letGo() }
             }
         }
     }
@@ -254,133 +210,49 @@ package struct SplitsView: View {
 
     // MARK: Moving a split
 
-    private var reducesMotion: Bool { Motion.reducesMotion }
-
-    private func moving(_ id: UUID, in bounds: CGRect) -> some Gesture {
-        DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.space))
+    /// Takes a split in hand as the chip once its handle has moved 4 pt, and lands it where the pointer lets it go.
+    private func moving(_ split: Split) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .global)
             .updating($isMoving) { _, isMoving, _ in isMoving = true }
-            .onChanged { value in
-                guard !isEscaped else { return }
-                if let drag, !drag.isReturning {
-                    self.drag?.location = value.location
-                } else {
-                    withAnimation(Motion.animation(Motion.lift)) { drag = (id, value.location, false) }
-                    controller.cancelDrag = {
-                        isEscaped = true
-                        cancel(id, in: bounds)
-                    }
-                }
-                show(drop(of: id, at: value.location, in: bounds), for: id, in: bounds)
+            .onChanged { _ in
+                if controller.move == nil { controller.move = Move(split, of: tab, from: controller) }
+                controller.move?.drag(to: NSEvent.mouseLocation)
             }
-            .onEnded { value in
-                guard !isEscaped else { return }
-                land(id, on: drop(of: id, at: value.location, in: bounds), in: bounds)
+            .onEnded { _ in
+                guard let move = controller.move, move.tab === tab, move.split != nil else { return }
+                controller.move = nil
+                move.end()
             }
     }
 
-    /// Where a split lands from a point: a tab in the strip, an edge of another canvas, or a window off every window.
-    /// Anywhere else a drop changes nothing.
-    private func drop(of id: UUID, at point: CGPoint, in bounds: CGRect) -> Drop? {
-        guard bounds.contains(point) else {
-            let pointer = NSEvent.mouseLocation
-            return NSApp.windows.contains { $0.isVisible && $0.frame.contains(pointer) } ? nil : .window
-        }
-        if point.y < StripMotion.height { return .tab(tabIndex(at: point.x)) }
-        return Self.edge(for: id, at: point, in: tab.tree, bounds: bounds).map { .edge($0.split, $0.edge) }
+    /// Puts back a split this tab's handle still holds once its drag has gone, as when the handle goes.
+    private func letGo() {
+        guard let move = controller.move, move.tab === tab, move.split != nil else { return }
+        controller.move = nil
+        move.cancel()
     }
 
-    /// The edge of another split whose third of its canvas holds a point, where a drop would put the split `id`. An
-    /// edge counts only if the drop there would change how the splits are arranged and would leave no split narrower
-    /// or shorter than the least a divider leaves it, unless it already was.
-    static func edge(for id: UUID, at point: CGPoint, in tree: SplitTree,
+    /// The edge of another split whose third of its canvas holds a point, where a drop would put the splits `item`
+    /// arranges, which are a split of the tab or another tab's. An edge counts only if the drop there would change how
+    /// the splits are arranged and would leave no split narrower or shorter than the least a divider leaves it, unless
+    /// it already was.
+    static func edge(for item: SplitTree, at point: CGPoint, in tree: SplitTree,
                      bounds: CGRect) -> (split: UUID, edge: SplitTree.Direction)? {
         // The canvases tile the tab with no gap between them, so crossing a divider never drops the slab.
         let tiles = SplitTree.Frames(splits: tree.frames(in: bounds, spacing: 0).splits.mapValues(belowStrip))
-        guard let under = tiles.edge(at: point), under.split != id, let edge = under.edge else { return nil }
+        guard let under = tiles.edge(at: point), !item.contains(under.split), let edge = under.edge else { return nil }
         var moved = tree
-        moved.move(id, onto: under.split, at: edge)
+        moved.move(item, onto: under.split, at: edge)
         guard !moved.isArranged(like: tree) else { return nil }
         let before = tree.frames(in: bounds, spacing: spacing).splits.mapValues(belowStrip)
         let after = moved.frames(in: bounds, spacing: spacing).splits.mapValues(belowStrip)
-        // A split that rounds a point smaller hasn't shrunk.
+        // A split that rounds a point smaller hasn't shrunk, and one from another tab had no size here.
         let shrinks = after.contains { id, frame in
-            guard let old = before[id] else { return false }
+            let old = before[id]?.size ?? CGSize(width: CGFloat.infinity, height: .infinity)
             return frame.width < minimum(on: .horizontal) && frame.width < old.width - 1
                 || frame.height < minimum(on: .vertical) && frame.height < old.height - 1
         }
         return shrinks ? nil : (under.split, edge)
-    }
-
-    /// How many tabs sit before a point in the strip.
-    private func tabIndex(at x: CGFloat) -> Int {
-        let strip = controller.strip
-        return window.tabs.count { tab in
-            strip.slots.first { $0.id == tab.id }.map { strip.frame(of: $0).midX < x } ?? false
-        }
-    }
-
-    /// Fades the slab in over the half of a canvas a drop would take, glides it between edges and fades it out
-    /// where a drop takes no edge.
-    private func show(_ drop: Drop?, for id: UUID, in bounds: CGRect) {
-        guard case .edge(let target, let edge) = drop,
-              let frame = tab.tree.frames(in: bounds, spacing: Self.spacing).splits[target] else {
-            if slab != nil { withAnimation(.easeOut(duration: 0.12)) { slab = nil } }
-            return
-        }
-        let half = SplitTree.half(of: Self.belowStrip(frame), toward: edge).insetBy(dx: 6, dy: 6)
-        guard let current = slab, !current.isLanding else {
-            return withAnimation(.easeOut(duration: 0.12)) { slab = ((slab?.id ?? 0) + 1, id, half, false) }
-        }
-        guard current.frame != half else { return }
-        if reducesMotion {
-            withAnimation(.easeInOut(duration: 0.15)) { slab = (current.id + 1, id, half, false) }
-        } else {
-            withAnimation(Motion.animation(Motion.glide)) { slab?.frame = half }
-        }
-    }
-
-    private func land(_ id: UUID, on drop: Drop?, in bounds: CGRect) {
-        guard let drop else { return cancel(id, in: bounds) }
-        controller.cancelDrag = nil
-        let frame = Self.belowStrip(tab.tree.frames(in: bounds, spacing: Self.spacing).splits[id] ?? bounds)
-        withAnimation(.easeOut(duration: 0.1)) { drag = nil }
-        if case .edge = drop, let landing = slab?.frame {
-            // The slab grows the last of its inset to the split's edges as it fades.
-            withAnimation(.easeOut(duration: 0.2)) {
-                slab?.isLanding = true
-                if !reducesMotion { slab?.frame = landing.insetBy(dx: -6, dy: -6) }
-            } completion: {
-                if slab?.isLanding == true { slab = nil }
-            }
-        } else if slab != nil {
-            withAnimation(.easeOut(duration: 0.12)) { slab = nil }
-        }
-        switch drop {
-        case .edge(let target, let edge):
-            tab.move(id, onto: target, at: edge)
-            Workspace.shared.save()
-        case .tab(let index):
-            Workspace.shared.moveToNewTab(id, from: tab, in: window, at: index)
-        case .window:
-            // The new window is the split's size with a strip of its own, and opens with its tab under the pointer.
-            let size = CGSize(width: max(frame.width, 420), height: max(frame.height + StripMotion.height, 200))
-            let pointer = NSEvent.mouseLocation
-            let origin = CGPoint(x: pointer.x - StripMotion.tabsX - 24, y: pointer.y + StripMotion.height / 2 - size.height)
-            Workspace.shared.moveToNewWindow(id, from: tab, frame: CGRect(origin: origin, size: size))
-        }
-    }
-
-    /// Flies the chip back into the split's handle, or fades it out with Reduce Motion.
-    private func cancel(_ id: UUID, in bounds: CGRect) {
-        controller.cancelDrag = nil
-        if slab != nil { withAnimation(.easeOut(duration: 0.12)) { slab = nil } }
-        let frame = Self.belowStrip(tab.tree.frames(in: bounds, spacing: Self.spacing).splits[id] ?? .zero)
-        withAnimation(reducesMotion ? .easeOut(duration: 0.15) : .spring(Motion.settle)) {
-            if !reducesMotion { drag?.location = CGPoint(x: frame.midX, y: frame.minY + SplitHandle.height / 2) }
-            drag?.isReturning = true
-        } completion: {
-            if drag?.isReturning == true { drag = nil }
-        }
     }
 
     /// The terminal whose canvas ends where a column's divider starts and runs up under the strip.
@@ -393,8 +265,15 @@ package struct SplitsView: View {
         return canvas.id
     }
 
+    /// Where a split's handle takes the pointer, at the top of its canvas below the strip.
+    static func handle(on canvas: CGRect) -> CGRect {
+        let frame = belowStrip(canvas)
+        return CGRect(x: frame.midX - SplitHandle.width / 2, y: frame.minY, width: SplitHandle.width,
+                      height: SplitHandle.height)
+    }
+
     /// A divider's line where it runs below the strip, since the canvases beside it run on up under the strip.
-    private static func belowStrip(_ frame: CGRect) -> CGRect {
+    static func belowStrip(_ frame: CGRect) -> CGRect {
         guard frame.minY < StripMotion.height else { return frame }
         return CGRect(x: frame.minX, y: StripMotion.height, width: frame.width,
                       height: max(0, frame.maxY - StripMotion.height))
@@ -441,6 +320,7 @@ private struct SplitHandle: View {
 
     /// How far down the canvas the handle takes the pointer, which is the grid's padding, so it covers no cell.
     static let height: CGFloat = 10
+    static let width: CGFloat = 64
 
     var body: some View {
         let isFocused = tab.focus == split.id
@@ -453,7 +333,7 @@ private struct SplitHandle: View {
                     .animation(.easeInOut(duration: 0.15)) { $0.opacity(isFocused ? 1 : 0) }
             }
             .frame(width: 36, height: 4)
-            .frame(width: 64, height: Self.height)
+            .frame(width: Self.width, height: Self.height)
             .contentShape(Rectangle())
             .pointerStyle(isHeld ? .grabActive : .grabIdle)
     }

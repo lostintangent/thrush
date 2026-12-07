@@ -166,6 +166,27 @@ struct SplitTreeTests {
         #expect(tree.splits == [a, b, c])
     }
 
+    /// Another tab's splits land on an edge arranged as they were, in half the split's space, and a row of them
+    /// dropped beside a split in a row joins that row.
+    @Test func anotherTabsSplitsLandOnAnEdgeArrangedAsTheyWere() {
+        var other = SplitTree(c)
+        other.insert(d, beside: c, on: .horizontal)
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        var row = tree
+        row.move(other, onto: b, at: .right)
+        #expect(row.root == .stack(.horizontal, [
+            .init(node: .split(a), share: 0.5), .init(node: .split(b), share: 0.25),
+            .init(node: .split(c), share: 0.125), .init(node: .split(d), share: 0.125),
+        ]))
+        tree.move(other, onto: b, at: .down)
+        #expect(tree.root == .stack(.horizontal, [
+            .init(node: .split(a), share: 0.5),
+            .init(node: .stack(.vertical, [.init(node: .split(b), share: 0.5), .init(node: other.root, share: 0.5)]),
+                  share: 0.5),
+        ]))
+    }
+
     @Test func aDropTakesTheEdgeWhoseThirdHoldsItAndNoneInTheMiddle() {
         var tree = SplitTree(a)
         tree.insert(b, beside: a, on: .horizontal)
@@ -193,7 +214,8 @@ struct SplitTreeTests {
         tree.even(.init(axis: .horizontal, next: b))
         var bounds = CGRect(x: 0, y: 0, width: 903, height: 600)
         func edge(_ id: UUID, _ x: CGFloat, _ y: CGFloat) -> String? {
-            SplitsView.edge(for: id, at: CGPoint(x: x, y: y), in: tree, bounds: bounds).map { "\(names[$0.split]!) \($0.edge)" }
+            SplitsView.edge(for: SplitTree(id), at: CGPoint(x: x, y: y), in: tree, bounds: bounds)
+                .map { "\(names[$0.split]!) \($0.edge)" }
         }
         #expect(edge(a, 100, 300) == nil)
         #expect(edge(a, 340, 300) == nil)
@@ -204,6 +226,12 @@ struct SplitTreeTests {
         #expect(edge(a, 790, 570) == "d down")
         // Halving d would leave it and a 150 points wide.
         #expect(edge(a, 880, 300) == nil)
+        // Another tab's split can take b's lower half, but its row of two would be two columns 112 points wide.
+        let (e, f) = (UUID(), UUID())
+        var row = SplitTree(e)
+        row.insert(f, beside: e, on: .horizontal)
+        #expect(SplitsView.edge(for: SplitTree(e), at: CGPoint(x: 340, y: 570), in: tree, bounds: bounds)?.split == b)
+        #expect(SplitsView.edge(for: row, at: CGPoint(x: 340, y: 570), in: tree, bounds: bounds) == nil)
 
         // a / (b | c), where a is already shorter than four rows below the strip.
         tree = SplitTree(a)

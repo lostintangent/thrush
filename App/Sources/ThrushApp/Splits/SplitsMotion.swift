@@ -36,6 +36,12 @@ import SwiftUI
     @ObservationIgnored private var layout: Layout?
     /// The size the splits were last placed in, which a hidden tab keeps until it shows.
     var size: CGSize? { layout?.bounds.size }
+    /// The split whose handle a drag holds as the chip, which shows no handle until it's let go.
+    var held: UUID?
+    /// The glass over the half of a canvas a drop of what's in hand would take, the split it names, and whether it's
+    /// fading into its place as it lands. With Reduce Motion each new place has a new number, so the slab cross-fades
+    /// rather than gliding.
+    private(set) var slab: (id: Int, split: Split, frame: CGRect, isLanding: Bool)?
     @ObservationIgnored private var clock: FrameClock!
 
     init() {
@@ -170,6 +176,40 @@ import SwiftUI
             }
         } while before != (minX, maxX, minY, maxY)
         return CGRect(x: minX, y: minY, width: max(0, maxX - minX), height: max(0, maxY - minY))
+    }
+
+    /// Fades the slab in over the half of `target`'s canvas a drop on its `edge` would take, with `split`'s icon and
+    /// title, or glides it there from another half.
+    func showSlab(_ split: Split, onto target: UUID, at edge: SplitTree.Direction) {
+        guard let layout, let frame = layout.tree.frames(in: layout.bounds, spacing: SplitsView.spacing).splits[target]
+        else { return hideSlab() }
+        let half = SplitTree.half(of: SplitsView.belowStrip(frame), toward: edge).insetBy(dx: 6, dy: 6)
+        guard let current = slab, !current.isLanding else {
+            return withAnimation(.easeOut(duration: 0.12)) { slab = ((slab?.id ?? 0) + 1, split, half, false) }
+        }
+        guard current.frame != half else { return }
+        if Motion.reducesMotion {
+            withAnimation(.easeInOut(duration: 0.15)) { slab = (current.id + 1, split, half, false) }
+        } else {
+            withAnimation(Motion.animation(Motion.glide)) { slab?.frame = half }
+        }
+    }
+
+    /// Fades the slab out, where a drop would take no edge.
+    func hideSlab() {
+        guard let slab, !slab.isLanding else { return }
+        withAnimation(.easeOut(duration: 0.12)) { self.slab = nil }
+    }
+
+    /// Grows the slab the last of its inset to the split's edges as it fades, as a drop on an edge lands.
+    func landSlab() {
+        guard let landing = slab?.frame else { return }
+        withAnimation(.easeOut(duration: 0.2)) {
+            slab?.isLanding = true
+            if !Motion.reducesMotion { slab?.frame = landing.insetBy(dx: -6, dy: -6) }
+        } completion: { [weak self] in
+            if self?.slab?.isLanding == true { self?.slab = nil }
+        }
     }
 
     private var isMoving: Bool {

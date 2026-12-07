@@ -141,8 +141,8 @@ import Thrush
         self.focus = tree.contains(focus) ? focus : tree.splits[0]
     }
 
-    convenience init(_ split: Split) {
-        self.init(tree: SplitTree(split.id), splits: [split], focus: split.id)
+    convenience init(_ split: Split, id: UUID = UUID()) {
+        self.init(id: id, tree: SplitTree(split.id), splits: [split], focus: split.id)
     }
 
     package var focused: Split { splits[focus]! }
@@ -216,6 +216,18 @@ import Thrush
     package func move(_ id: UUID, onto target: UUID, at edge: SplitTree.Direction) {
         tree.move(id, onto: target, at: edge)
         focus = id
+        isZoomed = false
+    }
+
+    /// Takes another tab's splits onto a split's edge, where they take half its space arranged as they were there,
+    /// and focuses the one that was focused there.
+    func take(_ other: Tab, onto target: UUID, at edge: SplitTree.Direction) {
+        var tree = tree
+        tree.move(other.tree, onto: target, at: edge)
+        guard tree != self.tree else { return }
+        splits.merge(other.splits) { $1 }
+        self.tree = tree
+        focus = other.focus
         isZoomed = false
     }
 
@@ -492,6 +504,26 @@ import Thrush
         save()
     }
 
+    /// Moves a tab's splits onto the edge of a split in another tab, where they take half its space arranged as they
+    /// were, as dropping the tab there does. A window whose last tab leaves closes, with nothing for ⇧⌘T to bring back.
+    func move(_ tab: Tab, from source: Window, onto split: UUID, at edge: SplitTree.Direction, in target: Tab) {
+        guard tab !== target, target.tree.contains(split) else { return }
+        if source.tabs.count > 1 {
+            _ = source.remove(tab)
+        } else {
+            closeWindow(source, keepsTerminals: false)
+        }
+        target.take(tab, onto: split, at: edge)
+        save()
+    }
+
+    /// Moves a split out of its tab onto the edge of a split in another tab, as dropping it there by its handle does.
+    func move(_ id: UUID, from tab: Tab, onto split: UUID, at edge: SplitTree.Direction, in target: Tab) {
+        guard tab !== target, target.tree.contains(split), let moved = tab.remove(id) else { return }
+        target.take(Tab(moved), onto: split, at: edge)
+        save()
+    }
+
     /// Moves every other window's tabs to the end of this one and closes those windows, as Merge All Windows does.
     /// The window keeps showing the tab it showed.
     func mergeAllWindows(into window: Window) {
@@ -507,11 +539,11 @@ import Thrush
         save()
     }
 
-    /// Moves a split out of its tab into a tab of its own at `index`, as dropping it in the strip does, and selects
-    /// it.
-    func moveToNewTab(_ id: UUID, from tab: Tab, in window: Window, at index: Int) {
+    /// Moves a split out of its tab into a tab of its own with the id `new` at `index`, as dropping it in the strip
+    /// does, and selects it.
+    func moveToNewTab(_ id: UUID, from tab: Tab, in window: Window, at index: Int, as new: UUID = UUID()) {
         guard let split = tab.remove(id) else { return }
-        window.insert(Self.tab(holding: split, from: tab), at: index)
+        window.insert(Self.tab(holding: split, from: tab, as: new), at: index)
         save()
     }
 
@@ -526,8 +558,8 @@ import Thrush
     }
 
     /// A tab for a split that leaves another, where a page keeps the tint it had, since it has no project of its own.
-    private static func tab(holding split: Split, from tab: Tab) -> Tab {
-        let new = Tab(split)
+    private static func tab(holding split: Split, from tab: Tab, as id: UUID = UUID()) -> Tab {
+        let new = Tab(split, id: id)
         if case .page = split.content { new.inherited = tab.tint }
         return new
     }
