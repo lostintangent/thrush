@@ -118,7 +118,7 @@ extension Split {
 
 /// The glass list under the location field: a row for each location, with its kind's symbol, its text, a page's title,
 /// and a star that keeps it as a favorite. The star shows on favorites, and on the selected row or the one under the
-/// pointer.
+/// pointer. The selected row sits on the palette's quiet fill.
 struct LocationList: View {
     let rows: [Location]
     let selection: Int?
@@ -134,14 +134,14 @@ struct LocationList: View {
                 HStack(spacing: 8) {
                     Image(systemName: row.isFolder ? "folder" : "globe")
                         .frame(width: 16)
-                        .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(.secondary)
                     Text(row.text)
-                        .fontWeight(.medium)
+                        .font(.system(size: 13, weight: .medium))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .layoutPriority(1)
                     Text(row.isFolder ? "New terminal here" : row.title ?? "")
-                        .foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     Button { toggle(row) } label: {
@@ -150,16 +150,13 @@ struct LocationList: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(.secondary)
                     .opacity(isFavorite || isSelected || hovered == row.url ? 1 : 0)
                     .accessibilityLabel(isFavorite ? "Remove from Favorites" : "Add to Favorites")
                 }
-                .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
                 .padding(.horizontal, 8)
-                .frame(height: 28)
-                .background {
-                    if isSelected { RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.accentColor) }
-                }
+                .frame(height: 30)
+                .selection(isSelected, cornerRadius: 10)
                 .contentShape(Rectangle())
                 .onTapGesture { open(row) }
                 .onHover { hovered = $0 ? row.url : (hovered == row.url ? nil : hovered) }
@@ -169,5 +166,7 @@ struct LocationList: View {
         .padding(6)
         .frame(width: StripMotion.fieldWidth)
         .surface(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        // A soft shadow, as the palette's, lifts the list off the terminal beneath it.
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
     }
 }

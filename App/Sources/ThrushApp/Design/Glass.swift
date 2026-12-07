@@ -106,3 +106,32 @@ private func contrast(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) /
 private func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
 
 private func encoded(_ v: Double) -> Double { v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1 / 2.4) - 0.055 }
+
+extension View {
+    /// Marks a list's selected row with a quiet fill of the label color, which keeps the row's text and icon as they
+    /// are, so a tint or a mark on it still reads. With Increase Contrast the fill is deeper and outlined, so the
+    /// selection never rests on a faint fill alone.
+    func selection(_ isSelected: Bool, cornerRadius: CGFloat) -> some View {
+        modifier(Selection(isSelected: isSelected, cornerRadius: cornerRadius))
+    }
+}
+
+private struct Selection: ViewModifier {
+    let isSelected: Bool
+    let cornerRadius: CGFloat
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        content.background {
+            if isSelected {
+                let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                if contrast == .increased {
+                    shape.fill(Color.primary.opacity(0.2)).overlay(shape.strokeBorder(Color.primary.opacity(0.6)))
+                } else {
+                    shape.fill(Color.primary.opacity(scheme == .dark ? 0.14 : 0.10))
+                }
+            }
+        }
+    }
+}

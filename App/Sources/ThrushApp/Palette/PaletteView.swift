@@ -149,8 +149,6 @@ private struct Rows: View {
 private struct RowView: View {
     let row: Palette.Row
     let isSelected: Bool
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         HStack(spacing: 8) {
@@ -174,17 +172,7 @@ private struct RowView: View {
         .font(.system(size: 13))
         .padding(.horizontal, 10)
         .frame(height: Palette.rowHeight)
-        .background {
-            if isSelected {
-                let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
-                if contrast == .increased {
-                    shape.fill(Color.primary.opacity(0.2))
-                        .overlay(shape.strokeBorder(Color.primary.opacity(0.6), lineWidth: 1))
-                } else {
-                    shape.fill(Color.primary.opacity(scheme == .dark ? 0.14 : 0.10))
-                }
-            }
-        }
+        .selection(isSelected, cornerRadius: 7)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.title)
