@@ -34,7 +34,8 @@ import SwiftUI
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.level = .floating
+        // The chip is what's being dragged, so it floats where a drag's image does, over the Dock and the menu bar.
+        panel.level = NSWindow.Level(Int(CGWindowLevelForKey(.draggingWindow)))
         panel.ignoresMouseEvents = true
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
