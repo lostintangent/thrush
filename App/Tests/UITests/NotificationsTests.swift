@@ -1,9 +1,9 @@
 import AppKit
 import XCTest
 
-/// Takes what the shell's command marks give Thrush for Mac: marks on tabs nobody is looking at, for a long command that
-/// finishes, one that fails, the bell and a program's notification, each of which goes as its tab comes in front, and
-/// Select Output.
+/// Takes what the shell's command marks give Thrush for Mac: marks on tabs nobody is looking at, for a long command
+/// that finishes, one that fails, the bell, a program's notification and output, each of which goes as its tab comes
+/// in front, and Select Output.
 final class NotificationsTests: AppTestCase {
 
     func testMarks() throws {
@@ -11,9 +11,10 @@ final class NotificationsTests: AppTestCase {
         defer { app.terminate() }
         let window = app.windows.firstMatch
 
-        // Four tabs start something that ends a moment later, and a fifth after them is the one in front by then. The
+        // Five tabs start something that ends a moment later, and a sixth after them is the one in front by then. The
         // server's zsh marks each command's start and end itself.
-        for command in ["sleep 14",
+        for command in ["sleep 6; echo later",
+                        "sleep 14",
                         "sleep 6; false",
                         "sleep 6; printf '\\a'",
                         "sleep 6; printf '\\e]9;Build finished\\a'"] {
@@ -25,6 +26,8 @@ final class NotificationsTests: AppTestCase {
         let bells = app.images.matching(NSPredicate(format: "label == 'Bell'"))
         XCTAssertTrue(wait(timeout: 10) { bells.count == 2 && self.app.images["Failed"].exists },
                       "The bell, a program's notification and a failed command should mark their tabs. \(app.debugDescription)")
+        XCTAssertTrue(app.images["Activity"].waitForExistence(timeout: 5),
+                      "Output should mark its tab. \(app.debugDescription)")
         XCTAssertTrue(app.images["Finished"].waitForExistence(timeout: 15),
                       "A command that ran for 10 s should mark its tab as it finishes. \(app.debugDescription)")
         save("marks")
@@ -35,7 +38,7 @@ final class NotificationsTests: AppTestCase {
         XCTAssertTrue(wait { bells.count == 1 }, "A tab's mark should go as it comes in front. \(app.debugDescription)")
         save("seen")
 
-        for _ in 0..<5 { app.typeKey("w", modifierFlags: .command) }
+        for _ in 0..<6 { app.typeKey("w", modifierFlags: .command) }
     }
 
     /// ⇧⌘A selects the last command's output, below its command line, which ⌘C then copies.

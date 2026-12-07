@@ -242,8 +242,8 @@ struct TabLabel: View {
     }
 }
 
-/// A tab's icon, as the strip and the palette show it: a program's progress, a mark, or its focused split's kind with
-/// a dot when output arrived unseen.
+/// A tab's icon, as the strip and the palette show it: a program's progress, a mark, a dot when output arrived unseen,
+/// or its focused split's kind.
 struct TabIcon: View {
     let tab: Tab
     @Environment(\.colorScheme) private var scheme
@@ -257,11 +257,10 @@ struct TabIcon: View {
             ZStack {
                 if let mark {
                     MarkIcon(mark: mark).id(mark)
+                } else if unseen {
+                    ActivityDot(tint: tab.tint?.color(scheme) ?? .accentColor)
                 } else {
                     SplitIcon(split: tab.focused, tint: tab.tint)
-                        .overlay(alignment: .topTrailing) {
-                            if unseen { ActivityDot(tint: tab.tint?.color(scheme) ?? .accentColor) }
-                        }
                 }
             }
             .animation(.easeOut(duration: 0.2), value: unseen)
@@ -339,20 +338,19 @@ extension View {
     }
 }
 
-/// The mark of output that arrived in a tab nobody was looking at, a dot at its icon's corner that grows in as it
-/// arrives, or fades in with Reduce Motion.
+/// The mark of output that arrived in a tab nobody was looking at, a plain dot in the tint in its icon's place, as an
+/// unread message has. It grows in as it arrives, or fades in with Reduce Motion.
 private struct ActivityDot: View {
     let tint: Color
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     var body: some View {
-        let theme = Gallery.shared.inUse.original(scheme)
         Circle()
             .fill(tint)
-            .frame(width: 6, height: 6)
-            .overlay(Circle().stroke(Color(theme.palette.background).opacity(0.9), lineWidth: 1.5))
-            .offset(x: 2.5, y: -2)
+            .frame(width: 7, height: 7)
+            .frame(width: 16, height: 16)
+            .accessibilityLabel("Activity")
+            .accessibilityAddTraits(.isImage)
             .transition(reducesMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
     }
 }

@@ -98,7 +98,7 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 | Failed | A command [failed](#commands) in a tab you weren't looking at | `exclamationmark.circle.fill` in the theme's red |
 | Bell | The program rang the bell or posted a notification in a tab you weren't looking at | `bell.fill` in the theme's yellow, which swings twice as it arrives |
 | Finished | A command that ran for 10 s or more ended without failing in a tab you weren't looking at | `checkmark.circle.fill` in the theme's green |
-| Activity | Output arrived in a tab you weren't looking at | A 6 pt dot in the tint at the icon's corner |
+| Activity | Output arrived in a tab you weren't looking at | A plain 7 pt dot in the tint, as an unread message has, with no ring |
 
 **Pinned tabs** sit first, as icons 34 pt wide, with a hairline between them and the rest. They keep their marks and have no close button.
 
