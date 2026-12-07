@@ -200,6 +200,7 @@ function referenceDivergences({ steps, size, palette, unicode }, { replays, show
       const now = shownAfter(resumed, perform(resumed, steps[index]), index, replies);
       const later = unexplained([thrushSteps.get(index)], [shown.get(index)], [now], carried);
       if (later.length) return { at: `step ${index}`, differences: later };
+      keepCarried(carried, now, shown.get(index));
     }
     const atEnd = unexplained(thrushEnd, end, finish(resumed, replies), carried);
     if (atEnd.length) return { at: 'end', differences: atEnd };
@@ -220,7 +221,7 @@ function unexplained(thrush, reference, resumed, carried = new Map()) {
     const part = checkpoint.name.startsWith('probe') ? `${checkpoint.name} ` : '';
     return [...new Set([...t.keys(), ...r.keys()])]
       .filter(place => r.get(place) !== t.get(place) && (!x || !shows(reference[index], place) || x.get(place) === t.get(place)))
-      .filter(place => !carried.has(place) || carried.get(place) !== r.get(place))
+      .filter(place => !carried.has(place) || carried.get(place).resumed !== r.get(place))
       .map(place => `${part}${place}: live ${shownAt(place, t)}, resumed ${shownAt(place, r)}`
         + (x ? `, reference ${shownAt(place, x)}` : ''));
   });
@@ -268,14 +269,26 @@ function places({ name, cursor, modes, replies = '', active, normal, links = [],
 
 /**
  * The places where the live reference differed from ThrushCore when a replay was taken, each with ThrushCore's
- * value, which the replay gave the resumed reference. ThrushCore can change one later where the reference leaves
- * it alone, as when erasing a row ends the next row's join, so the resumed reference can keep it.
+ * value, which the replay gave the resumed reference, and the live reference's. ThrushCore can change one later
+ * where the reference leaves it alone, as when erasing a row ends the next row's join, so the resumed reference
+ * can keep it.
  */
 function carriedFrom(thrush, reference) {
   const [t, x] = [thrush, reference].map(places);
   return new Map([...new Set([...t.keys(), ...x.keys()])]
     .filter(place => shows(reference, place) && t.get(place) !== x.get(place))
-    .map(place => [place, t.get(place)]));
+    .map(place => [place, { resumed: t.get(place), live: x.get(place) }]));
+}
+
+/**
+ * Drops each carried place where either reference now shows something else, such as a row that scrolled,
+ * so a later value that only matches by chance is never taken for one the replay carried.
+ */
+function keepCarried(carried, resumed, live) {
+  const [r, x] = [resumed, live].map(places);
+  for (const [place, { resumed: value, live: before }] of carried) {
+    if ((shows(resumed, place) && r.get(place) !== value) || (shows(live, place) && x.get(place) !== before)) carried.delete(place);
+  }
 }
 
 /** Whether a checkpoint covers a place, since one taken after a step shows only the visible rows. */
