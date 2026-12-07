@@ -164,8 +164,8 @@ Links need nothing new. `TerminalView` opens them through SwiftUI's `openURL`, s
 
 ## Milestones
 
-1. **Live in it.** The bundled server with login shells that outlive the app, windows, tabs and splits for terminals and web pages with their full motion, glass, fonts and themes, larger history, folders for new tabs, Option as Meta, and a signed build the team installs.
-2. **Love it.** Prompt marks and the commands around them, notifications, the quick terminal, the command palette, Finder and Dock, paste protection and self-update. The first public release follows two weeks of use.
+1. **Live in it.** The bundled server with login shells that outlive the app, windows, tabs and splits for terminals and web pages with their full motion, glass, fonts, Thrush's light and dark themes, larger history, folders for new tabs, Option as Meta, and a signed build the team installs.
+2. **Love it.** Prompt marks and the commands around them, notifications, the quick terminal, the command palette, the theme gallery, Finder and Dock, paste protection and self-update. The first public release follows two weeks of use.
 3. **Everywhere.** Update without losing a shell, your shells in any browser, and then on iPhone.
 
 ## Decisions for the user
