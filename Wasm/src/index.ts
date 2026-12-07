@@ -953,7 +953,7 @@ export class TerminalView {
      */
     #pass(distance: number, x: number, y: number, flags = 0): boolean {
         const count = core.thrush_wheel(this.#handle, distance, flags, x, y);
-        if (count >= 0) this.#send(count);
+        if (count >= 0) this.#driver.input(count);
         return count >= 0;
     }
 
@@ -1090,7 +1090,7 @@ export class TerminalView {
             this.#keyRow.style.setProperty(name, hex(color));
         }
         this.#scroller.style.colorScheme = result & 1 ? "dark" : "light";
-        this.#send(result >> 1);
+        this.#driver.input(result >> 1);
         this.#requestFrame();
     }
 
@@ -1200,7 +1200,7 @@ export class TerminalView {
      * draws only when that changed the picture, so the echo's frame is the next one.
      */
     #typed(count: number, encode: () => number) {
-        this.#send(count, encode);
+        this.#driver.input(count, encode);
         this.#resting = false;
         this.#stopGlide();
         this.#follow(this.#place.latest);
@@ -1250,7 +1250,7 @@ export class TerminalView {
         const cursor = result & 16 ? "pointer" : result & 32 ? "default" : "text";
         if (this.#element.style.cursor !== cursor) this.#element.style.cursor = cursor;
         this.#opens = (result & 7) === 4;
-        this.#send(result >> 6);
+        this.#driver.input(result >> 6);
         this.#cover(x, y);
         return result;
     }
@@ -1339,7 +1339,7 @@ export class TerminalView {
         this.#focused = focused;
         if (!focused) this.#arm(0);
         this.#showKeys();
-        this.#send(core.thrush_focus(this.#handle, focused ? 1 : 0));
+        this.#driver.input(core.thrush_focus(this.#handle, focused ? 1 : 0));
         if (focused) core.thrush_restart_cursor_blink(this.#handle, performance.now() / 1000);
         this.#requestFrame();
     }
@@ -1399,18 +1399,6 @@ export class TerminalView {
             seen = keyRow.getBoundingClientRect(),
             keys = row.isConnected ? row.getBoundingClientRect().top : seen.bottom;
         return { top: Math.max(0, seen.top - view.top), bottom: Math.max(0, view.bottom - keys) };
-    }
-
-    /** Sends the `count` bytes of input the core left in its output buffer, and how to encode typed input again. */
-    #send(count: number, encode?: () => number) {
-        if (!count) return;
-        const bytes = output(core, count);
-        this.#driver.input(bytes, encode && (() => this.#output(encode())));
-    }
-
-    /** A copy of the `count` bytes the core left in its output buffer, or nothing for none. */
-    #output(count: number): Uint8Array<ArrayBuffer> | undefined {
-        return count > 0 ? output(core, count) : undefined;
     }
 }
 

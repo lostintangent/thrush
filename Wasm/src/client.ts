@@ -171,7 +171,7 @@ export interface View {
 }
 
 /** Encodes what a person typed again, under the modes the program set by now. */
-type Encode = () => Uint8Array<ArrayBuffer> | undefined;
+type Encode = () => number;
 
 /** The client's state in the module, and its terminal's handle, or -1 while it has none. */
 type Handles = { state: number; terminal: number };
@@ -305,9 +305,9 @@ export class Driver {
         this.#handle(Event.show, 1);
     }
 
-    /** Input for the program, and for what a person typed, how to encode it again. */
-    input(bytes: Uint8Array<ArrayBuffer>, encode?: Encode) {
-        this.#handle(Event.input, bytes.length, encode ? 1 : 0, 0, bytes, encode);
+    /** Takes `count` input bytes from the module now, or, for a held key, encodes it again when the program opens. */
+    input(count: number, encode?: Encode) {
+        if (count > 0) this.#handle(Event.input, count, encode ? 1 : 0, 0, output(core, count), encode);
     }
 
     close() {
@@ -344,7 +344,7 @@ export class Driver {
                 break;
             case 5: // release
                 // The program's modes by now decide each key's bytes.
-                for (const encode of this.#held) this.#send(encode());
+                for (const encode of this.#held) this.#send(answer(encode()));
                 this.#held = [];
                 break;
             case 6: // discard
