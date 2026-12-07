@@ -2,7 +2,8 @@ import AppKit
 import XCTest
 
 /// Takes a web tab through what browsing asks of it: a link that opens a window opens a tab beside its page, a sign-in
-/// window opens over its page, answers its opener and closes itself, and a download lands quarantined in Downloads.
+/// window opens over its page, answers its opener and closes itself, a download lands quarantined in Downloads, a site
+/// asks before it uses the person's location, a video can fill the screen, and protected media can play.
 @MainActor final class BrowseTests: XCTestCase {
     private var app: XCUIApplication!
 
@@ -13,7 +14,20 @@ import XCTest
             <button onclick="window.open('signin.html', 'signin', 'width=480,height=360')">Sign in</button>
             <a href="notes.txt" download>Download notes</a>
             <p id="status">Signed out</p>
-            <script>addEventListener('message', event => document.getElementById('status').textContent = event.data)</script>
+            <button onclick="navigator.geolocation.getCurrentPosition(() => show('place', 'Located'),
+                error => show('place', 'Location answered ' + error.code))">Locate</button>
+            <p id="place">Not located</p>
+            <button onclick="document.documentElement.requestFullscreen()">Fill the screen</button>
+            <p id="screen">Windowed</p>
+            <p id="drm">FairPlay unknown</p>
+            <script>
+            const show = (id, text) => document.getElementById(id).textContent = text
+            addEventListener('message', event => show('status', event.data))
+            document.addEventListener('fullscreenchange', () => show('screen', document.fullscreenElement ? 'Full screen' : 'Windowed'))
+            navigator.requestMediaKeySystemAccess('com.apple.fps', [{initDataTypes: ['sinf'],
+                videoCapabilities: [{contentType: 'video/mp4; codecs="avc1.42E01E"'}]}])
+                .then(() => show('drm', 'FairPlay ready'), error => show('drm', 'FairPlay ' + error.name))
+            </script>
             """,
         "other.html": "<title>Other</title><h1>Other page</h1>",
         "notes.txt": "Notes to download",
@@ -87,6 +101,27 @@ import XCTest
             return !quarantined.isEmpty
         }, app.debugDescription)
         XCTAssertEqual(quarantined, "yes", "A download should land in Downloads with Gatekeeper's quarantine.")
+        app.typeKey("2", modifierFlags: .command)
+
+        // Protected media can play: WebKit offers FairPlay to the page.
+        XCTAssertTrue(app.webViews.staticTexts["FairPlay ready"].firstMatch.waitForExistence(timeout: 20),
+                      "A page should be offered FairPlay. \(app.webViews.staticTexts.allElementsBoundByIndex.map(\.label))")
+
+        // A site asks before it uses the person's location.
+        app.webViews.buttons["Locate"].firstMatch.click()
+        let deny = app.buttons.matching(NSPredicate(format: "title BEGINSWITH 'Don' OR label BEGINSWITH 'Don'")).firstMatch
+        XCTAssertTrue(deny.waitForExistence(timeout: 20), "A site should ask before it uses the location. \(app.debugDescription)")
+        save("location")
+        deny.click()
+        XCTAssertTrue(app.webViews.staticTexts["Location answered 1"].firstMatch.waitForExistence(timeout: 20),
+                      "Denying should tell the site no. \(app.debugDescription)")
+
+        // A page can fill the screen, and Esc gives the window back.
+        app.webViews.buttons["Fill the screen"].firstMatch.click()
+        XCTAssertTrue(app.webViews.staticTexts["Full screen"].firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+        save("full-screen", screen: true)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.webViews.staticTexts["Windowed"].firstMatch.waitForExistence(timeout: 20), app.debugDescription)
     }
 
     /// Opens an address with ⌘L.
@@ -107,10 +142,10 @@ import XCTest
         return condition()
     }
 
-    private func save(_ name: String) {
+    private func save(_ name: String, screen: Bool = false) {
         Thread.sleep(forTimeInterval: 0.4)
-        let attachment = XCTAttachment(data: app.windows.firstMatch.screenshot().pngRepresentation,
-                                       uniformTypeIdentifier: "public.png")
+        let shot = screen ? XCUIScreen.main.screenshot() : app.windows.firstMatch.screenshot()
+        let attachment = XCTAttachment(data: shot.pngRepresentation, uniformTypeIdentifier: "public.png")
         attachment.name = "thrush-e2e__app-browse-\(name)__"
         attachment.lifetime = .keepAlways
         add(attachment)

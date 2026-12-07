@@ -40,6 +40,8 @@ import WebKit
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
         configuration.applicationNameForUserAgent = Self.safari
+        // A video can fill the screen, as in Safari.
+        configuration.preferences.isElementFullscreenEnabled = true
         self.init(view: WKWebView(frame: .zero, configuration: configuration), address: address)
         load(address)
     }

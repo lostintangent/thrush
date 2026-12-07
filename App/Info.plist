@@ -46,15 +46,15 @@
 	<key>NSCalendarsUsageDescription</key>
 	<string>A program running in Thrush would like to use your calendars.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>A program running in Thrush would like to use the camera.</string>
+	<string>A program or a page in Thrush would like to use the camera.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>A program running in Thrush would like to use your contacts.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>A program running in Thrush would like to find and reach devices on your local network.</string>
 	<key>NSLocationUsageDescription</key>
-	<string>A program running in Thrush would like to use your location.</string>
+	<string>A program or a page in Thrush would like to use your location.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>A program running in Thrush would like to use the microphone.</string>
+	<string>A program or a page in Thrush would like to use the microphone.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>A program running in Thrush would like to use your photos.</string>
 	<key>NSRemindersUsageDescription</key>
