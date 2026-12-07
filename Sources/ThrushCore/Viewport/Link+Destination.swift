@@ -63,8 +63,10 @@ extension Terminal.Link {
         if isHost("0.0.0.0") || isHost("[::]") {
             return String(decoding: bytes[..<start] + Array("localhost".utf8) + bytes[hostEnd...], as: UTF8.self)
         }
-        // A web host whose last label starts with a digit is a dotted quad.
-        let isLoopback = host.starts(with: "127.".utf8) && isDigit(host[(host.lastIndex(of: UInt8(ascii: "."))! + 1)])
+        // A web host whose last label starts with a digit is a dotted quad, while a name such as `127.example.` may
+        // end in a dot.
+        let isLoopback = host.starts(with: "127.".utf8)
+            && host.split(separator: UInt8(ascii: ".")).last?.first.map(isDigit) == true
         let isLocal = isHost("localhost") || host.reversed().starts(with: ".localhost".utf8.reversed())
             || isLoopback || isHost("[::1]")
         return isLocal ? uri : nil

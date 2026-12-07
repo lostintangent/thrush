@@ -395,7 +395,8 @@ private func link(_ uri: String) -> Terminal.Link { Terminal.Link(id: nil, uri: 
         #expect(link(uri).localAddress == address, "\(uri)")
     }
     for uri in ["http://192.168.1.20:3000", "https://example.com", "http://localhost.example.com/", "http://127.evil.com/",
-                "http://127.1/", "https://user@localhost/", "ssh://localhost", "file://localhost/tmp", "localhost:3000"] {
+                "http://127.evil.com./", "http://127.1/", "https://user@localhost/", "ssh://localhost",
+                "file://localhost/tmp", "localhost:3000"] {
         #expect(link(uri).localAddress == nil, "\(uri)")
     }
 }
