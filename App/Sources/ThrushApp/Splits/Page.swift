@@ -35,6 +35,7 @@ import WebKit
         self.address = address
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
+        configuration.applicationNameForUserAgent = Self.safari
         view = WKWebView(frame: .zero, configuration: configuration)
         super.init()
         view.isInspectable = true
@@ -123,6 +124,14 @@ import WebKit
         icon = nil
         problem = Self.waits(on: error, at: address) ? .waiting : .failed(error.localizedDescription)
     }
+
+    /// What a page's user agent ends with, so sites see the Safari on this Mac. Some sites turn away a browser they
+    /// don't recognize, and WebKit alone names no browser.
+    static let safari: String = {
+        let info = NSDictionary(contentsOfFile: "/Applications/Safari.app/Contents/Info.plist")
+        let version = info?["CFBundleShortVersionString"] as? String ?? "26.0"
+        return "Version/\(version) Safari/605.1.15"
+    }()
 
     /// Whether a failure is a local server that isn't up yet, which is worth waiting for.
     static func waits(on error: NSError, at address: URL) -> Bool {

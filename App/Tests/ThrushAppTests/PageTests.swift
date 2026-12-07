@@ -48,6 +48,15 @@ import Testing
         #expect(page.address.path() == "/inbox", "A single-page app's own move should be the address the field and save show.")
     }
 
+    @Test func sitesSeeSafari() async throws {
+        let site = try await Site(["/": Data("<script>document.title = navigator.userAgent</script>".utf8)])
+        let page = Page(site.address)
+        try await settle(page) { page.title.contains("Safari") }
+        #expect(page.title.hasPrefix("Mozilla/5.0 (Macintosh;") && page.title.contains(" Version/"),
+                "A page's user agent should read as Safari's: \(page.title)")
+        #expect(page.title.hasSuffix(" Safari/605.1.15"))
+    }
+
     @Test func waitingTriesAgainSoonThenEveryTwoSeconds() {
         #expect((0..<6).map(Page.delay(afterTries:)) ==
                     [.milliseconds(250), .milliseconds(500), .seconds(1), .seconds(2), .seconds(2), .seconds(2)])
