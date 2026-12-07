@@ -67,10 +67,11 @@ extension Integration {
     /// Runs one numbered log through a real shell and writes the wire capture beside the producer's report.
     static func runPTY(at endpoint: URL, token: String, scenario: String, directory: URL) async throws {
         let scenarios = ["paced", "live", "suspended", "resize", "full", "no-id", "directory", "shell", "exit",
-                         "folder", "program", "command", "command-wait", "marks", "prompt-marks"]
+                         "folder", "program", "command", "command-wait", "marks", "prompt-marks", "prompt-resize"]
         guard UUID(uuidString: token) != nil, scenarios.contains(scenario)
         else { throw Failure("Run scripts/test-integration.sh pty") }
         if scenario == "resize" { return try await runResize(at: endpoint, token: token, directory: directory) }
+        if scenario == "prompt-resize" { return try await runPromptResize(at: endpoint) }
         if scenario == "full" { return try await runFull(at: endpoint) }
         if scenario == "no-id" { return try await runWithNoID(at: endpoint, token: token, directory: directory) }
         if scenario == "directory" { return try await runInDirectory(at: endpoint, directory: directory) }
@@ -357,6 +358,49 @@ extension Integration {
         rows = try await type("false\r", until: 2)
         try expectEqual(rows.first?.mark, .prompt(failed: starts ? true : nil), "The mark ⌃L moved, after false ran")
         await client.close()
+    }
+
+    /// zsh draws its whole prompt again when the grid resizes, moving up the rows it took at the old width, and its
+    /// mark says so. So the prompt shows once, with the output above it intact, as the grid narrows, at a fresh
+    /// client's replay and as that client widens it again.
+    private static func runPromptResize(at endpoint: URL) async throws {
+        let socket = terminalSocket(at: endpoint, id: UUID().uuidString)
+        var client = await ClientActor(size: .init(columns: 80, rows: 24), makeSocket: socket)
+        try await expectEqual(client.nextEvent(), .ready(resumed: false), "The first event")
+        // The prompt's first line is 53 columns, which the command's echo doesn't show.
+        let line = String(repeating: "=", count: 50) + "top"
+        try await client.send(.text("PROMPT=\"$(printf '=%.0s' {1..50})top\"$'\\n%# '; print -l out-{1..3}\r"))
+        func shows(_ prompt: [String], at grid: Terminal.Size) async throws -> [String] {
+            let actor = client
+            @Sendable func rows() async -> [String] {
+                await actor.snapshot().rows.map { String($0.text.reversed().drop { $0 == " " }.reversed()) }
+            }
+            return try await waiting(for: "the prompt \(prompt) at \(grid.columns)x\(grid.rows)",
+                                     seen: { "The rows are \(await rows().filter { !$0.isEmpty })" }) {
+                while true {
+                    let terminal = await actor.snapshot(), rows = await rows()
+                    if terminal.size == grid, terminal.promptMarked, terminal.cursorColumn > 0,
+                       let out = rows.lastIndex(of: "out-3"), out >= 2,
+                       rows[(out - 2)...out] == ["out-1", "out-2", "out-3"],
+                       Array(rows[(out + 1)...].prefix { !$0.isEmpty }) == prompt { return rows }
+                    try await expectEqual(actor.nextEvent(), .output, "An event before the prompt at \(grid.columns)x\(grid.rows)")
+                }
+            }
+        }
+        _ = try await shows([line, "%"], at: .init(columns: 80, rows: 24))
+        let narrow = Terminal.Size(columns: 40, rows: 24)
+        let narrowed = [String(line.prefix(40)), String(line.dropFirst(40)), "%"]
+        try await client.sendResize(to: narrow)
+        let rows = try await shows(narrowed, at: narrow)
+
+        await client.hide()
+        client = await ClientActor(size: narrow, makeSocket: socket)
+        try await expectEqual(client.nextEvent(), .ready(resumed: true), "The first event for a fresh client")
+        try await expectEqual(client.nextEvent(), .replay, "The event after a fresh client's ready")
+        try await expectEqual(shows(narrowed, at: narrow), rows, "The replay of the narrowed rows")
+        try await client.sendResize(to: .init(columns: 80, rows: 24))
+        _ = try await shows([line, "%"], at: .init(columns: 80, rows: 24))
+        await client.closeShell()
     }
 
     /// A shell closes its client however it ends, whether it exits with a failure or a signal ends it.

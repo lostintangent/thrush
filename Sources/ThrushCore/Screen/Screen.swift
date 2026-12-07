@@ -666,10 +666,11 @@ extension Terminal {
             }
         }
 
-        mutating func resize(to size: Size) {
+        /// Keeps `prompt` rows above the active screen's cursor as they are, with the cursor's line.
+        mutating func resize(to size: Size, keepingRowsAbove prompt: Int) {
             guard size != active.size else { return }
-            active.resize(to: size, revision: &revision)
-            inactive.resize(to: size, revision: &revision)
+            active.resize(to: size, keepingRowsAbove: prompt, revision: &revision)
+            inactive.resize(to: size, keepingRowsAbove: 0, revision: &revision)
         }
 
         /// Leaves both buffers only the history a resize to `size` can bring onto their screens.

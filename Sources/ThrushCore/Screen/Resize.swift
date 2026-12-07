@@ -18,7 +18,8 @@ extension Terminal.Buffer {
         return cursorRow == oldRows - 1 ? -min(history, newRows - oldRows) : 0
     }
 
-    mutating func resize(to newSize: Terminal.Size, revision: inout UInt64) {
+    /// Keeps `prompt` rows above the cursor as they are, with the cursor's line, as `reflowWider` says.
+    mutating func resize(to newSize: Terminal.Size, keepingRowsAbove prompt: Int, revision: inout UInt64) {
         // A saved cursor stays on the screen, since a replay can only save it there. It's all an inactive
         // alternate screen has to resize.
         defer {
@@ -27,7 +28,7 @@ extension Terminal.Buffer {
         }
         guard !rows.isEmpty else { return }
         guard history.previousShellCount > 0 else {
-            resizeCurrentShell(to: newSize, revision: &revision)
+            resizeCurrentShell(to: newSize, keepingRowsAbove: prompt, revision: &revision)
             return
         }
         // The new program can draw only on its own screen. A taller viewport must never
@@ -35,7 +36,7 @@ extension Terminal.Buffer {
         let previousShells = history.retainingPreviousShells()
         history = Terminal.History(Array(history.dropFirst(previousShells.count)), limit: history.limit)
         let oldColumns = size.columns
-        resizeCurrentShell(to: newSize, revision: &revision)
+        resizeCurrentShell(to: newSize, keepingRowsAbove: prompt, revision: &revision)
         prependPreviousShells(previousShells, fromColumns: oldColumns, revision: &revision)
     }
 
@@ -59,7 +60,8 @@ extension Terminal.Buffer {
             // A blank live row leaves every line of the old transcript eligible for reflow.
             var transcript = Self(size: .init(columns: columns, rows: 1))
             transcript.history = previousShells
-            transcript.resizeCurrentShell(to: .init(columns: size.columns, rows: 1), revision: &revision)
+            transcript.resizeCurrentShell(to: .init(columns: size.columns, rows: 1), keepingRowsAbove: 0,
+                                          revision: &revision)
             combined = transcript.history
         }
         combined.markPreviousShells()
@@ -67,7 +69,8 @@ extension Terminal.Buffer {
         history = combined
     }
 
-    private mutating func resizeCurrentShell(to newSize: Terminal.Size, revision: inout UInt64) {
+    private mutating func resizeCurrentShell(to newSize: Terminal.Size, keepingRowsAbove prompt: Int,
+                                             revision: inout UInt64) {
         let generation = revision
         let oldSize = size
         let blank = Terminal.Row(columns: newSize.columns, generation: generation)
@@ -99,10 +102,10 @@ extension Terminal.Buffer {
                 // and a wider one shows blanks there until the program redraws.
                 for index in lines.indices { lines[index].truncate(to: newSize.columns) }
             } else if newSize.columns < oldSize.columns {
-                reflowNarrower(&lines, base: base, oldWidth: oldSize.columns, newSize: newSize,
+                reflowNarrower(&lines, base: base, prompt: prompt, oldWidth: oldSize.columns, newSize: newSize,
                                maxCount: maxCount, generation: generation)
             } else {
-                reflowWider(&lines, base: base, oldWidth: oldSize.columns, newWidth: newSize.columns,
+                reflowWider(&lines, base: base, prompt: prompt, oldWidth: oldSize.columns, newWidth: newSize.columns,
                             generation: generation)
             }
         }
@@ -129,13 +132,15 @@ extension Terminal.Buffer {
 
     /// A logical line comprises its first physical row and all immediately following soft wraps.
     /// Widening joins each logical line's rows and drops the rows it empties. Neither widening nor
-    /// narrowing rewraps the cursor's line, which the program writing it redraws at the new width.
+    /// narrowing rewraps the cursor's line, which the program writing it redraws at the new width, or the lines
+    /// on the `prompt` rows above it, which a shell that draws its whole prompt again redraws from their top.
     /// The cursor stays on its line. The rows lines above it give up pull history down, and then the cursor
     /// up, and blank rows at the bottom take the place of the ones lines below it give up.
     private mutating func reflowWider(
-        _ lines: inout [Terminal.Row], base: Int, oldWidth: Int, newWidth: Int, generation: UInt64
+        _ lines: inout [Terminal.Row], base: Int, prompt: Int, oldWidth: Int, newWidth: Int, generation: UInt64
     ) {
         let cursor = base + row
+        let top = cursor - prompt
         var result: [Terminal.Row] = []
         result.reserveCapacity(lines.count)
         var removedAbove = 0
@@ -147,7 +152,7 @@ extension Terminal.Buffer {
             while end < lines.count, lines[end].isWrapped { end += 1 }
             let group = start..<end
             start = end
-            if group.count == 1 || group.contains(cursor) {
+            if group.count == 1 || group.lowerBound <= cursor && group.upperBound > top {
                 for var line in lines[group] {
                     line.truncate(to: newWidth)
                     result.append(line)
@@ -177,10 +182,11 @@ extension Terminal.Buffer {
     /// far as the bottom row. The rows lines below it add push rows off the bottom, as a shorter screen discards
     /// rows below the cursor, and the program redraws them.
     private mutating func reflowNarrower(
-        _ lines: inout [Terminal.Row], base: Int, oldWidth: Int, newSize: Terminal.Size,
+        _ lines: inout [Terminal.Row], base: Int, prompt: Int, oldWidth: Int, newSize: Terminal.Size,
         maxCount: Int, generation: UInt64
     ) {
         let cursor = base + row
+        let top = cursor - prompt
         // A line's rows past its old ones wait in `added` until every line is done.
         var insertions: [(boundary: Int, rows: Range<Int>)] = []
         var added: [Terminal.Row] = []
@@ -197,7 +203,7 @@ extension Terminal.Buffer {
             let group = start..<end
             end = start
             guard lines[last].isWrapped || lines[last].trimmedLength > newSize.columns,
-                  !group.contains(cursor) else { continue }
+                  group.lowerBound > cursor || group.upperBound <= top else { continue }
 
             // A narrower line never needs fewer rows, so its first rows take the place of the old ones.
             wrapped.removeAll(keepingCapacity: true)

@@ -122,6 +122,13 @@ private struct ReplayFailure: Error, CustomStringConvertible {
     }
 }
 
+/// A resumed terminal keeps the rows of a prompt the shell redraws through a resize, as the live one does.
+@Test func aPromptTheShellRedrawsResizesAlikeAfterReplay() {
+    let prompt = "out\r\n\u{1b}]133;A;redraw=1\u{7}info-line\r\n% "
+    assertContinuation(.init(columns: 12, rows: 5), prefix: Array(prompt.utf8),
+                       thenResizedTo: .init(columns: 6, rows: 5), suffix: Array("x".utf8))
+}
+
 /// A terminal keeps only the tab stops on its screen, as a resumed one does, so the two continue the
 /// default interval from the same stop when they widen.
 @Test func tabStopsWidenAlikeAfterReplay() {

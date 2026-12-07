@@ -60,6 +60,10 @@ Resizing the normal screen can reflow its history even while Vim’s alternate s
 | Normal | 80 × 14 → 80 × 24 | 0.071 |
 | Alternate | 80 × 24 → 40 × 32 | 0.662 |
 | Alternate | 40 × 32 → 80 × 14 | 0.285 |
+| Normal, at zsh’s prompt | 80 × 24 → 40 × 32 | 0.298 |
+| Normal, at zsh’s prompt | 40 × 32 → 80 × 14 | 0.197 |
+
+The last two rows resize at a two-line zsh prompt marked `redraw=1` under 1,100 lines of build output, where the resize keeps the prompt’s rows for zsh to draw again. After each resize the runner plays zsh’s redraw, untimed, and checks that the prompt shows once below the output. They ran later than the rest, with a load near 300.
 
 ## Recorded interaction measurements
 
@@ -194,7 +198,7 @@ A client lists the pages on the shell's computer that programs print, such as a 
 
 ## Run the benchmark
 
-From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection didn't change, or find misses a match a copy holds or its matches after output differ from a new viewport's, or a jump between prompts misses a prompt or a stop selects no output, or a move beside the build's output doesn't find the build, or the log's accessible text doesn't read as a copy of it does, or the OSC 52 copy doesn't reach the app whole, or a bell or notification in the build log doesn't reach it in order.
+From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if zsh's redrawn prompt doesn't show once after a resize, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection didn't change, or find misses a match a copy holds or its matches after output differ from a new viewport's, or a jump between prompts misses a prompt or a stop selects no output, or a move beside the build's output doesn't find the build, or the log's accessible text doesn't read as a copy of it does, or the OSC 52 copy doesn't reach the app whole, or a bell or notification in the build log doesn't reach it in order.
 
 To record a result, build the Release executable once and collect five consecutive runs.
 

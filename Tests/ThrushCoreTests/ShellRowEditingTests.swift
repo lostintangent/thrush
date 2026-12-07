@@ -199,6 +199,42 @@ func aCommandZshWrapsAtTheMarginReflowsAsOneLine(erase: String) {
     #expect(rows == ["{\"ok\":true}%" + String(repeating: " ", count: 8), "%" + String(repeating: " ", count: 10), ""])
 }
 
+// On a resize zsh moves up by the rows its prompt took at the old width, then erases below and draws the prompt
+// again, with a new line of its own after one that exactly fills a row. So the prompt's rows keep their count.
+@Test func aResizeKeepsThePromptRowsAShellRedrawsSoItsRedrawLandsOnThem() {
+    func zsh(_ terminal: inout Terminal, up rows: Int, _ prompt: String) {
+        _ = terminal.write(("\r" + csi + "\(rows)A" + csi + "J" + prompt).utf8)
+    }
+    let mark = "\u{1b}]133;A;redraw=1\u{7}"
+
+    var filled = Terminal(size: .init(columns: 10, rows: 5))
+    _ = filled.write(("out\r\n" + mark + "0123456789\r\n" + csi + "K").utf8)
+    filled.resize(to: .init(columns: 8, rows: 5))
+    #expect(filled.snapshot().rows.map(\.text) == ["out", "01234567", "", "", ""])
+    zsh(&filled, up: 1, "0123456789")
+    #expect(filled.snapshot().rows.map(\.text) == ["out", "01234567", "89", "", ""])
+
+    var twoLines = Terminal(size: .init(columns: 12, rows: 5))
+    _ = twoLines.write(("out\r\n" + mark + "info-line\r\n% ").utf8)
+    twoLines.resize(to: .init(columns: 6, rows: 5))
+    zsh(&twoLines, up: 1, "info-line\r\n% ")
+    #expect(twoLines.snapshot().rows.map(\.text) == ["out", "info-l", "ine", "% ", ""])
+    twoLines.resize(to: .init(columns: 12, rows: 5))
+    zsh(&twoLines, up: 2, "info-line\r\n% ")
+    #expect(twoLines.snapshot().rows.map(\.text) == ["out", "info-line", "% ", "", ""])
+    #expect(twoLines.snapshot().rows.map(\.mark) == [nil, .prompt(failed: nil), nil, nil, nil])
+}
+
+// Without redraw=1, as bash marks a prompt it draws again only from its last line, and once a command runs, the
+// rows above the cursor's line reflow.
+@Test(arguments: ["\u{1b}]133;A\u{7}", "\u{1b}]133;A;redraw=1\u{7}\u{1b}]133;C\u{7}"])
+func aResizeReflowsThePromptOfAShellThatDoesntRedrawIt(mark: String) {
+    var terminal = Terminal(size: .init(columns: 12, rows: 5))
+    _ = terminal.write(("out\r\n" + mark + "info-line\r\n% ").utf8)
+    terminal.resize(to: .init(columns: 6, rows: 5))
+    #expect(terminal.snapshot().rows.map(\.text) == ["out", "info-l", "ine", "% ", ""])
+}
+
 @Test(arguments: ["K", "2K"])
 func erasingARowToItsEndEndsItsJoinWithTheRowBelow(erase: String) {
     var wrapped = Terminal(size: .init(columns: 5, rows: 3))

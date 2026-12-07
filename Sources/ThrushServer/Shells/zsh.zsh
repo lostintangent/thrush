@@ -5,10 +5,11 @@
 if [[ -o interactive ]]; then
     # Before each prompt, ends the last command with its exit status and marks where the prompt starts, in OSC 133,
     # and reports the folder as a percent-encoded file URL in OSC 7. zsh gives every precmd hook the command's status.
+    # The mark's redraw=1 says zsh draws the whole prompt again when the window resizes.
     __thrush_precmd() {
         local s=$?
         emulate -L zsh -o extended_glob -o no_multibyte
-        printf '\e]133;D;%s\a\e]133;A\a\e]7;file://%s%s\a' $s $HOST \
+        printf '\e]133;D;%s\a\e]133;A;redraw=1\a\e]7;file://%s%s\a' $s $HOST \
             ${PWD//(#m)[^A-Za-z0-9\/._~-]/%${(l:2::0:)$(([##16] #MATCH))}}
     }
     # Marks where a command's output starts, once zsh has read the command and before it runs.

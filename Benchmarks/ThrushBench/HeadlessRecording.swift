@@ -10,6 +10,57 @@ struct ResizeTiming: Encodable {
     let historyRowsBefore: Int
     let normalHistoryRowsBefore: Int
     let timing: Timing
+
+    /// A person resizes the window while zsh waits at its two-line prompt, marked redraw=1, below 1,000 rows of
+    /// build output in history, through the grids the recordings resize to. After each resize zsh moves up by the
+    /// rows its prompt took at the old width and draws the prompt whole, untimed, and it must land on those rows.
+    static func atPrompt() throws -> [ResizeTiming] {
+        let warmups = 3, measured = 25
+        let output = (1...1_100).map {
+            "compiling Sources/ThrushCore/File\($0).swift" + String(repeating: " ok", count: $0 % 40)
+        }
+        let path = "~/Desktop/thrush/Sources/ThrushCore on main via swift 6.2", command = "% swift build"
+        let prompt = path + "\r\n" + command
+        let session = Array((output.joined(separator: "\r\n") + "\r\n\u{1b}]133;A;redraw=1\u{7}" + prompt).utf8)
+        let grids: [BenchmarkGrid] = [.portrait, .landscape, .desktop]
+        var samples = [[UInt64]](repeating: [], count: grids.count), starts: [(BenchmarkGrid, Int)] = []
+        for pass in 0..<(warmups + measured) {
+            var terminal = Terminal(size: BenchmarkGrid.desktop.size)
+            guard terminal.write(session).isEmpty, terminal.history.count == 1_000 else {
+                throw BenchmarkError("The build at a zsh prompt must fill 1000 history rows without a reply.")
+            }
+            starts = []
+            for (index, grid) in grids.enumerated() {
+                let from = BenchmarkGrid(columns: terminal.size.columns, rows: terminal.size.rows)
+                starts.append((from, terminal.history.count))
+                let start = DispatchTime.now().uptimeNanoseconds
+                terminal.resize(to: grid.size)
+                if pass >= warmups { samples[index].append(DispatchTime.now().uptimeNanoseconds - start) }
+                let above = (path.count + from.columns - 1) / from.columns
+                _ = terminal.write(Array("\r\u{1b}[\(above)A\u{1b}[J\(prompt)".utf8))
+                let rows = terminal.rows.map(\.text), last = terminal.cursorRow
+                let drawn = stride(from: 0, to: path.count, by: grid.columns).map {
+                    String(path.dropFirst($0).prefix(grid.columns))
+                } + [command]
+                guard last >= drawn.count, Array(rows[(last + 1 - drawn.count)...last]) == drawn,
+                      rows[last - drawn.count].hasSuffix(" ok"), rows.filter({ $0 == command }).count == 1 else {
+                    throw BenchmarkError("zsh's prompt at \(grid) must draw again once, below the build's output.")
+                }
+            }
+        }
+        let resizes = zip(grids, zip(starts, samples)).map { grid, measurement in
+            ResizeTiming(from: measurement.0.0, requested: grid, to: grid, alternate: false,
+                         historyRowsBefore: measurement.0.1, normalHistoryRowsBefore: measurement.0.1,
+                         timing: Timing(measurement.1))
+        }
+        let frame = HeadlessRecording.displayIntervalNanoseconds
+        if let slow = resizes.first(where: { $0.timing.p95Nanoseconds > frame }) {
+            let p95 = (Double(slow.timing.p95Nanoseconds) / 1e3).rounded() / 1e3
+            throw BenchmarkError("A zsh prompt resized \(slow.from) → \(slow.to) in \(p95) ms at p95, "
+                                 + "over one 120 Hz frame of 8.333 ms.")
+        }
+        return resizes
+    }
 }
 
 struct HeadlessRecording: Encodable {

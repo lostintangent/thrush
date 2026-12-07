@@ -133,6 +133,9 @@ public struct Terminal: Sendable {
     /// Whether the prompt the shell last started still holds its mark, from A until the command's end, so the end can
     /// say there whether the command failed. Erasing the prompt's row while its command runs clears it.
     package private(set) var promptMarked = false
+    /// Whether the shell draws its whole prompt again at a new width, as zsh does, which its last A said with
+    /// redraw=1. A resize then keeps the prompt's rows for it, as `resize(to:)` says.
+    private(set) var shellRedrawsPrompt = false
     /// Text the program copied with OSC 52 that the app hasn't put on the pasteboard yet. Each copy
     /// replaces the one before, so the app takes it after applying output, before a reader's copy can keep it alive.
     package var copiedText: String?
@@ -233,9 +236,17 @@ public struct Terminal: Sendable {
     /// Resizes the grid, reflowing normal-screen history at soft wraps and clipping the alternate screen.
     ///
     /// Send the same effective size to the PTY so the shell can redraw at the new dimensions.
+    /// While the shell waits at a prompt it draws again whole, the rows from the prompt's start down to the cursor
+    /// keep their count and only their cells are cut or extended. zsh moves up by the rows its prompt took at the old
+    /// width before it draws it again, so a reflowed prompt would send it onto the wrong row.
     package mutating func resize(to size: Size) {
         guard size != screen.size else { return }
-        screen.resize(to: size)
+        let cursor = history.count + screen.row
+        var prompt = 0
+        if shellRedrawsPrompt, promptMarked, !commandRunning, let start = command(from: cursor, older: true) {
+            prompt = cursor - start
+        }
+        screen.resize(to: size, keepingRowsAbove: prompt)
         // Narrowing can clamp the cursor and reflow can move its line, so the run of text continues only where
         // printing could have left it, with a character in the pen and character set ending at the cursor.
         // A replay prints it again.
@@ -687,9 +698,10 @@ public struct Terminal: Sendable {
     ///   already ended, since then it's another command's. A status that isn't a decimal number is none, which says
     ///   neither. With no command running, D does nothing.
     ///
-    /// B, the end of the prompt, and other letters do nothing, as do the options other integrations add. ED erasing
-    /// the prompt's row moves or forgets it, as `eraseRows` says. Each command's start and end go to `commandEvents`
-    /// once, so a second C or a stray D adds nothing.
+    /// A's option redraw=1 says the shell draws its whole prompt again at a new width, as zsh does, so a resize keeps
+    /// the prompt's rows for it. B, the end of the prompt, and other letters do nothing, as do the other options
+    /// integrations add. ED erasing the prompt's row moves or forgets it, as `eraseRows` says. Each command's start
+    /// and end go to `commandEvents` once, so a second C or a stray D adds nothing.
     private mutating func markCommand(_ payload: [UInt8]) {
         guard let letter = payload.first, payload.count == 1 || payload[1] == UInt8(ascii: ";") else { return }
         switch letter {
@@ -703,6 +715,7 @@ public struct Terminal: Sendable {
             if commandRunning { commandEvents.append(.end(status: nil)) }
             commandRunning = false
             promptMarked = true
+            shellRedrawsPrompt = payload.dropFirst(2).prefix { $0 != UInt8(ascii: ";") }.elementsEqual("redraw=1".utf8)
         case UInt8(ascii: "C"):
             let row = history.count + screen.row
             if self.row(atAbsoluteIndex: row).mark?.isPrompt != true { screen.mark(row, as: .output) }

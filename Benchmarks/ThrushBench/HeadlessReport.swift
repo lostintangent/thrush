@@ -32,6 +32,7 @@ struct HeadlessReport: Encodable {
     let largeCopy: LargeCopy
     let bellsAndNotifications: BellsAndNotifications
     let recordings: [HeadlessRecording]
+    let promptResizes: [ResizeTiming]
     let shellTransitions: ShellTransitions
     let replays: [ReplayTiming]
     let drawings: [DrawingTiming]
@@ -65,6 +66,7 @@ struct HeadlessReport: Encodable {
             throw BenchmarkError("Every queue bound must fill, but the recordings queued at most \(slots) of "
                                  + "\(limits.queueSlotLimit) slots and \(bytes) of \(limits.queueByteLimit) bytes.")
         }
+        promptResizes = try ResizeTiming.atPrompt()
         shellTransitions = try ShellTransitions.measure()
         replays = try ReplayTiming.measure()
         drawings = try DrawingTiming.measure()
@@ -107,9 +109,9 @@ struct HeadlessReport: Encodable {
             }
         }
         print("\nResize              Screen       From → To          Active history   Normal history   p50 ms   p95 ms")
-        for recording in recordings {
-            for resize in recording.resizes {
-                let name = recording.name.padding(toLength: 20, withPad: " ", startingAt: 0)
+        for (name, resizes) in recordings.map({ ($0.name, $0.resizes) }) + [("zsh prompt", promptResizes)] {
+            for resize in resizes {
+                let name = name.padding(toLength: 20, withPad: " ", startingAt: 0)
                 let screen = resize.alternate ? "alternate    " : "normal       "
                 let grid = "\(resize.from) → \(resize.to)".padding(toLength: 18, withPad: " ", startingAt: 0)
                 print(name + screen + grid + String(format: "%14d %16d %8.3f %8.3f", resize.historyRowsBefore,
