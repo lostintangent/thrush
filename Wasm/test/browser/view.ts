@@ -495,7 +495,23 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
 
         // Below 1, a theme's background opacity leaves the canvas clear but for the grid's cells, which stay opaque,
         // and the element draws the background at that opacity. Over the theme's background, the page shows what the
-        // opaque theme does, within a level. A background the program sets draws opaque.
+        // opaque theme does, within a level. A background the program sets draws opaque, and so does any while the
+        // system asks for reduced transparency or more contrast. The checks set both as a person would in the
+        // system's settings, so a machine with either on passes too. Chromium emulates both, and WebKit, which
+        // doesn't read reduced transparency, emulates contrast.
+        const media = browser.browserType().name() === "chromium" ? await tab.context().newCDPSession(tab) : undefined;
+        const settings = async (opaque: boolean) => {
+            const contrast = opaque ? "more" : "no-preference";
+            if (!media) return tab.emulateMedia({ contrast });
+            await media.send("Emulation.setEmulatedMedia", {
+                features: [
+                    { name: "prefers-color-scheme", value: "light" },
+                    { name: "prefers-contrast", value: contrast },
+                    { name: "prefers-reduced-transparency", value: opaque ? "reduce" : "no-preference" },
+                ],
+            });
+        };
+        await settings(false);
         const glass = await tab.evaluate(async () => {
             const theme = window.TerminalTheme.dark;
             const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -559,6 +575,21 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             [opaqueShot!, glassShot!],
         );
         expect("a translucent background over the theme's, against the opaque theme", differs, 0);
+        /** The translucent view's background after the system's settings change, and the opaque theme's. */
+        const backgrounds = async (opaque: boolean) => {
+            await settings(opaque);
+            return tab.evaluate(async () => {
+                await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+                return ["glass1", "glass0"].map(
+                    (name) => getComputedStyle(document.getElementById(name)!.firstElementChild!).backgroundColor,
+                );
+            });
+        };
+        const [opaqueGlass, opaqueTheme] = await backgrounds(true);
+        expect("a translucent background's element with the system's settings on", opaqueGlass, opaqueTheme);
+        expect("a translucent background's canvas with the system's settings on", await alphas(), [255, 255]);
+        await backgrounds(false);
+        expect("a translucent background's canvas with the system's settings off again", await alphas(), [0, 255]);
         await tab.evaluate(async () => {
             const background = window.TerminalTheme.dark.background;
             window.views.glass1!.view.write(new TextEncoder().encode(`\x1b]11;${background}\x07`));
