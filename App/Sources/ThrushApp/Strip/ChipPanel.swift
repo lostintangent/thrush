@@ -9,24 +9,22 @@ import SwiftUI
     static let shared = ChipPanel()
 
     /// The small window's size and corners, and how far its chip sits from its top leading corner.
-    static let windowSize = CGSize(width: 240, height: 150)
-    static let windowCorner: CGFloat = 12
-    static let windowInset: CGFloat = 6
+    private static let windowSize = CGSize(width: 240, height: 150)
+    private static let windowCorner: CGFloat = 12
+    private static let windowInset: CGFloat = 6
     /// A split's chip, as wide as a tab in a strip.
-    static let splitSize = CGSize(width: StripMotion.tabWidth, height: StripMotion.tabHeight)
-    /// A lifted tab's scale, which a torn off tab keeps as its chip.
-    private static let lift = 1.04
+    private static let splitSize = CGSize(width: StripMotion.tabWidth, height: StripMotion.tabHeight)
     /// Room around what's drawn for the shadows.
     private static let margin: CGFloat = 32
 
-    /// The chip's size, as a tab in a strip would take it.
-    private(set) var size = splitSize
     private let panel: NSPanel
     private let state = State()
     /// Where the chip's top leading corner sits from the pointer.
     private var grab = CGSize.zero
     /// Counts each pick up, so a motion that ends after the next pick up leaves it alone.
     private var pickUps = 0
+    /// What the motion playing now does as it ends, which letting go or the next pick up does at once.
+    private var then: (@MainActor () -> Void)?
 
     private init() {
         panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
@@ -48,44 +46,41 @@ import SwiftUI
     /// Whether something is in hand.
     var isShown: Bool { state.tab != nil }
 
-    /// The chip's frame on screen.
+    /// The chip's frame on screen, at the size a tab takes in a strip, before its scale.
     var chipFrame: CGRect { screen(state.chip) }
 
-    /// Takes a tab, or one of its splits, in hand. A split's handle, at `from`, grows into its chip centered under
-    /// the pointer. A torn off tab's chip starts as the lifted tab it replaces, at `from`, and keeps the pointer where
-    /// it was in it.
-    func pickUp(_ tab: Tab, split: Split?, from: CGRect, at pointer: CGPoint) {
+    /// Takes a tab, or one of its splits, in hand. A torn off tab's chip starts as the lifted tab it replaces, at
+    /// `frame` drawn at `scale` around its center, and keeps the pointer where it was in it. A split's handle grows
+    /// into its chip centered under the pointer.
+    func pickUp(_ tab: Tab, split: Split? = nil, from frame: CGRect? = nil, scale: Double = 1, at pointer: CGPoint) {
+        finish()
         pickUps += 1
-        let reduces = Motion.reducesMotion
-        let scale = split == nil && !reduces ? Self.lift : 1
-        size = split == nil ? CGSize(width: from.width / scale, height: from.height / scale) : Self.splitSize
-        let chip = split == nil ? from
-            : CGRect(x: pointer.x - size.width / 2, y: pointer.y - size.height / 2, width: size.width,
-                     height: size.height)
+        let size = Self.splitSize, grows = frame == nil && !Motion.reducesMotion
+        let chip = frame ?? CGRect(x: pointer.x - size.width / 2, y: pointer.y - size.height / 2, width: size.width,
+                                   height: size.height)
         grab = CGSize(width: chip.minX - pointer.x, height: chip.maxY - pointer.y)
         withTransaction(Transaction(animation: nil)) {
             state.tab = tab
             state.split = split
-            state.scale = scale
+            state.scale = grows ? 0.25 : scale
+            state.opacity = frame == nil ? 0 : 1
             state.showsWindow = false
-            state.opacity = split == nil ? 1 : 0
-            state.grow = split == nil || reduces ? 1 : 0.25
         }
         place(chip)
         panel.orderFrontRegardless()
-        if split != nil {
-            withAnimation(reduces ? .easeInOut(duration: 0.15) : .spring(Motion.lift)) {
-                state.opacity = 1
-                state.grow = 1
-            }
+        guard frame == nil else { return }
+        withAnimation(grows ? .spring(Motion.lift) : .easeInOut(duration: 0.15)) {
+            state.opacity = 1
+            state.scale = 1
         }
     }
 
     /// Keeps the chip under the pointer, with the small window under it while it's off every window.
     func move(to pointer: CGPoint, offWindows: Bool) {
         guard isShown else { return }
-        place(CGRect(origin: CGPoint(x: pointer.x + grab.width, y: pointer.y + grab.height - size.height * state.scale),
-                     size: CGSize(width: size.width * state.scale, height: size.height * state.scale)))
+        let size = state.chip.size
+        place(CGRect(x: pointer.x + grab.width, y: pointer.y + grab.height - size.height, width: size.width,
+                     height: size.height))
         guard state.showsWindow != offWindows else { return }
         withAnimation(Motion.reducesMotion ? .easeInOut(duration: 0.15) : .spring(Motion.lift)) {
             state.showsWindow = offWindows
@@ -98,11 +93,13 @@ import SwiftUI
     func settle(into frame: CGRect, sliding: Bool, then: @escaping @MainActor () -> Void) {
         guard isShown else { return then() }
         let current = pickUps
+        self.then = then
         let reduces = Motion.reducesMotion
         // Back to its handle, the chip keeps its size until it's shrunk away.
+        let size = state.chip.size
         let target = sliding ? frame
-            : CGRect(x: frame.midX - chipFrame.width / 2, y: frame.midY - chipFrame.height / 2,
-                     width: chipFrame.width, height: chipFrame.height)
+            : CGRect(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2, width: size.width,
+                     height: size.height)
         cover([target])
         let animation: Animation = reduces ? .easeOut(duration: 0.15) : .spring(sliding ? Motion.slide : Motion.settle)
         withAnimation(animation) {
@@ -111,17 +108,11 @@ import SwiftUI
                 state.opacity = 0
             } else {
                 state.chip = local(target)
-                if sliding {
-                    state.scale = 1
-                } else {
-                    state.grow = 0.25
-                    state.opacity = 0
-                }
+                state.scale = sliding ? 1 : 0.25
+                if !sliding { state.opacity = 0 }
             }
         } completion: { [weak self] in
-            guard let self, self.pickUps == current else { return }
-            hide()
-            then()
+            if self?.pickUps == current { self?.hide() }
         }
     }
 
@@ -141,16 +132,17 @@ import SwiftUI
     /// the chip settles into its first tab, then calls `then` with the window's frame, where the window takes its
     /// place. With Reduce Motion the window fades in at once.
     func open(_ size: CGSize, then: @escaping @MainActor (CGRect) -> Void) {
-        let chip = chipFrame
         let frame = windowFrame(size)
         guard isShown, !Motion.reducesMotion else {
             hide()
             return then(frame)
         }
         let current = pickUps
-        let tab = CGRect(x: frame.minX + StripMotion.tabsX, y: frame.maxY - StripMotion.tabsY - self.size.height,
-                         width: self.size.width, height: self.size.height)
-        cover([screen(state.window), chip, frame, tab])
+        self.then = { then(frame) }
+        let chip = state.chip.size
+        let tab = CGRect(x: frame.minX + StripMotion.tabsX, y: frame.maxY - StripMotion.tabsY - chip.height,
+                         width: chip.width, height: chip.height)
+        cover([frame, tab])
         withAnimation(.spring(duration: 0.4, bounce: 0.1)) {
             state.showsWindow = true
             state.window = local(frame)
@@ -158,19 +150,26 @@ import SwiftUI
             state.chip = local(tab)
             state.scale = 1
         } completion: { [weak self] in
-            guard let self, self.pickUps == current else { return }
-            then(frame)
+            guard let self, pickUps == current else { return }
+            finish()
             // The window is in place once its first frame draws, and the glass goes then.
             DispatchQueue.main.async { if self.pickUps == current { self.hide() } }
         }
     }
 
-    /// Lets go of what's in hand at once.
+    /// Lets go of what's in hand at once, and does what its motion would have as it ended.
     func hide() {
         panel.orderOut(nil)
         state.tab = nil
         state.split = nil
         state.corner = Self.windowCorner
+        finish()
+    }
+
+    private func finish() {
+        let then = self.then
+        self.then = nil
+        then?()
     }
 
     // MARK: Where things are
@@ -207,7 +206,8 @@ import SwiftUI
         }
     }
 
-    /// Grows the panel to hold every frame on screen, keeping what it draws where it is.
+    /// Grows the panel to hold every frame on screen beside the chip and the small window, keeping what it draws where
+    /// it is.
     private func cover(_ frames: [CGRect]) {
         let chip = chipFrame, window = screen(state.window)
         let frame = frames.reduce(chip.union(window)) { $0.union($1) }.insetBy(dx: -Self.margin, dy: -Self.margin)
@@ -235,12 +235,11 @@ import SwiftUI
     @Observable @MainActor fileprivate final class State {
         var tab: Tab?
         var split: Split?
-        /// The chip's frame at its scale, and the small window's, in the panel's points.
+        /// The chip's frame at the size a tab takes in a strip, and the small window's, in the panel's points.
         var chip = CGRect.zero
         var window = CGRect.zero
+        /// The chip's scale around its center: lifted as a dragged tab is, or grown out of its split's handle.
         var scale = 1.0
-        /// How far the chip has grown out of its handle, or shrunk back into it.
-        var grow = 1.0
         var opacity = 1.0
         var showsWindow = false
         var corner = ChipPanel.windowCorner
@@ -261,7 +260,7 @@ import SwiftUI
                         .frame(width: window.width, height: window.height)
                         .offset(x: window.minX, y: window.minY)
                         .opacity(state.showsWindow ? 1 : 0)
-                    Chip(tint: tab.tint, width: state.chip.width / state.scale,
+                    Chip(tint: tab.tint, width: state.chip.width,
                          alignment: tab.isPinned && state.split == nil ? .center : .leading) {
                         if let split = state.split {
                             HStack(spacing: 6) {
@@ -276,9 +275,7 @@ import SwiftUI
                             TabLabel(tab: tab, isPinned: tab.isPinned, isSelected: true, showsClose: false)
                         }
                     }
-                    .scaleEffect(state.scale, anchor: .topLeading)
-                    .frame(width: state.chip.width, height: state.chip.height, alignment: .topLeading)
-                    .scaleEffect(state.grow)
+                    .scaleEffect(state.scale)
                     .offset(x: state.chip.minX, y: state.chip.minY)
                     .opacity(state.opacity)
                 }

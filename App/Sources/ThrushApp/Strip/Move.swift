@@ -34,17 +34,14 @@ import SwiftUI
     convenience init?(_ torn: (tab: Tab, frame: CGRect, scale: Double, grab: CGPoint), from source: WindowController) {
         guard let window = source.window else { return nil }
         self.init(torn.tab, split: nil, from: source)
-        let grow = torn.scale - 1, frame = torn.frame
-        chip.pickUp(torn.tab, split: nil,
-                    from: Self.screen(frame.insetBy(dx: -frame.width * grow / 2, dy: -frame.height * grow / 2), in: window),
+        chip.pickUp(torn.tab, from: Self.screen(torn.frame, in: window), scale: torn.scale,
                     at: Self.screen(CGRect(origin: torn.grab, size: .zero), in: window).origin)
     }
 
     /// Takes a split in hand by its handle.
-    convenience init?(_ split: Split, of tab: Tab, from source: WindowController) {
+    convenience init(_ split: Split, of tab: Tab, from source: WindowController) {
         self.init(tab, split: split, from: source)
-        guard let handle, let window = source.window else { return nil }
-        chip.pickUp(tab, split: split, from: Self.screen(handle, in: window), at: NSEvent.mouseLocation)
+        chip.pickUp(tab, split: split, at: NSEvent.mouseLocation)
         withAnimation(Motion.animation(Motion.lift)) { source.motion(of: tab).held = split.id }
     }
 
