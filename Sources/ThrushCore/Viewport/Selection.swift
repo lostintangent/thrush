@@ -23,6 +23,16 @@ package struct Selection: Equatable, Sendable {
         self.init(anchorRow: anchor.row, anchorColumn: anchor.column, headRow: head.row, headColumn: head.column)
     }
 
+    /// The cells between two edges, from the anchor's to the head's, or nil when they're the same edge. An edge is the
+    /// cell after it, as ``Viewport/edge(at:)`` finds it, so a selection that runs to a row's start takes the line
+    /// break before it.
+    package init?(from anchor: Viewport.Cell, to head: Viewport.Cell) {
+        guard anchor != head else { return nil }
+        let forward = anchor < head ? 1 : 0
+        self.init(anchorRow: anchor.row, anchorColumn: anchor.column + forward - 1, headRow: head.row,
+                  headColumn: head.column - forward)
+    }
+
     package var anchor: Viewport.Cell { .init(row: anchorRow, column: anchorColumn) }
     package var head: Viewport.Cell { .init(row: headRow, column: headColumn) }
 
@@ -39,13 +49,16 @@ package struct Selection: Equatable, Sendable {
         return lo <= hi ? lo..<(hi + 1) : nil
     }
 
-    /// The columns the selection covers in `row` of `terminal`, with a wide glyph at either end whole.
+    /// The columns the selection covers in `row` of `terminal`, with a wide glyph at either end whole. Out of line, so
+    /// its callers share one copy.
+    @inline(never)
     package func columns(in row: Int, of terminal: Terminal) -> Range<Int>? {
         let width = terminal.size.columns
         guard let selected = columns(in: row, width: width) else { return nil }
         let cells = terminal.row(atAbsoluteIndex: row)
-        let lower = selected.lowerBound > 0 && cells[selected.lowerBound - 1].width == 2 ? selected.lowerBound - 1 : selected.lowerBound
-        let upper = cells[selected.upperBound - 1].width == 2 ? min(width, selected.upperBound + 1) : selected.upperBound
+        let lower = selected.lowerBound > 0 && cells.stored(at: selected.lowerBound - 1).width == 2
+            ? selected.lowerBound - 1 : selected.lowerBound
+        let upper = cells.stored(at: selected.upperBound - 1).width == 2 ? min(width, selected.upperBound + 1) : selected.upperBound
         return lower..<upper
     }
 }
@@ -73,6 +86,13 @@ extension Terminal {
             }
         }
         return result
+    }
+
+    /// The edges before a selection's first cell and after its last, with a wide glyph whole, as the cells after them.
+    package func edges(of selection: Selection) -> (start: Viewport.Cell, end: Viewport.Cell) {
+        let first = min(selection.anchor, selection.head), last = max(selection.anchor, selection.head)
+        return (Viewport.Cell(row: first.row, column: selection.columns(in: first.row, of: self)?.lowerBound ?? size.columns),
+                Viewport.Cell(row: last.row, column: selection.columns(in: last.row, of: self)?.upperBound ?? 0))
     }
 
     /// The logical line through `row`, from its first cell to the end of its text. Out of line, so its callers share

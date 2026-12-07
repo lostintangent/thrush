@@ -23,7 +23,7 @@ extension Viewport {
 
     /// The left button's press that the reader keeps, from press to release.
     struct Press {
-        /// The cell a drag extends from, in absolute rows.
+        /// The edge a drag by character extends from, as ``edge(at:)`` finds it, in absolute rows.
         var anchor: Cell
         let clicks: Int
         /// The word or line the press selected, which a drag keeps whole as it extends either way from it.
@@ -32,6 +32,7 @@ extension Viewport {
         let link: UInt32?
         /// One click with no modifiers, which may end as a click.
         let plain: Bool
+        /// Whether a drag has reached an edge other than the anchor.
         var moved = false
         /// Whether the pointer is over the press's link.
         var onLink = true
@@ -70,6 +71,19 @@ extension Viewport {
         return Cell(row: top + min(max(row, firstRowOnCanvas), shownCount - 1), column: column)
     }
 
+    /// The edge between cells nearest a point, as the cell after it, so its column runs from 0 at a row's start to the
+    /// columns at its end. An edge never falls within a wide glyph, and one past the end of a row's text, where a copy
+    /// stops, is that end.
+    package func edge(at point: (x: Double, y: Double)) -> Cell? {
+        guard let metrics, let box, var edge = cell(at: point) else { return nil }
+        let cells = box.terminal.row(atAbsoluteIndex: edge.row)
+        if edge.column > 0, cells.stored(at: edge.column - 1).width == 2 { edge.column -= 1 }
+        let after = edge.column + max(1, cells.stored(at: edge.column).width)
+        if point.x >= Double(metrics.x(edge.column) + metrics.x(after)) / 2 { edge.column = after }
+        if edge.column > cells.trimmedLength { edge.column = min(edge.column, box.terminal.textEnd(in: edge.row)) }
+        return edge
+    }
+
     /// The link whose text is under a point. Unlike ``cell(at:)``, the point must be inside one of the link's cells,
     /// so the margins and the space beside a link aren't part of it.
     package mutating func link(at point: (x: Double, y: Double)) -> (number: UInt32, link: Terminal.Link)? {
@@ -98,10 +112,10 @@ extension Viewport {
     /// A button comes down `clicks` times in quick succession. With the link modifier, a left press on a link holds
     /// it down. A program that tracks the pointer gets the press unless Shift is held, and then that button's drags and
     /// release. Otherwise a secondary press asks for the menu, and a left press selects: one click clears the
-    /// selection, two select a word and three a line, and Shift extends the selection there is.
+    /// selection, two select a word and three a line, and Shift extends the selection there is to the nearest edge.
     package mutating func press(_ button: Terminal.Input.Pointer.Button, clicks: Int, modifiers: Terminal.Input.Modifiers,
                                 linkModifier: Bool, at point: (x: Double, y: Double)) -> PointerOutcome {
-        guard let box, let cell = cell(at: point) else { return .none }
+        guard let box, let cell = cell(at: point), let edge = edge(at: point) else { return .none }
         if button == .left { endPress() }
         if button == .left, linkModifier, let hit = link(at: point) {
             press = Press(anchor: cell, clicks: clicks, link: hit.number, plain: false)
@@ -114,8 +128,10 @@ extension Viewport {
         }
         guard button == .left else { return button == .right ? .menu : .none }
         if modifiers.contains(.shift), let extended = selection {
-            selection = Selection(anchor: extended.anchor, head: cell)
-            press = Press(anchor: extended.anchor, clicks: 1, link: nil, plain: false)
+            let ends = box.terminal.edges(of: extended)
+            let anchor = extended.anchor <= extended.head ? ends.start : ends.end
+            selection = Selection(from: anchor, to: edge)
+            press = Press(anchor: anchor, clicks: 1, link: nil, plain: false)
             return .select
         }
         switch clicks {
@@ -124,39 +140,42 @@ extension Viewport {
         default: selection = box.terminal.line(through: cell.row)
         }
         let plain = clicks == 1 && modifiers.isEmpty && !linkModifier
-        press = Press(anchor: cell, clicks: clicks, initial: selection, link: nil, plain: plain)
+        press = Press(anchor: edge, clicks: clicks, initial: selection, link: nil, plain: plain)
         return .select
     }
 
     /// The pointer moves with a button down. A press on a link stays pressed while the pointer is over it. A left
-    /// press extends the selection by character, word or line, as many times as it was clicked. A press that selected
-    /// a word or line keeps it whole, and extends from its far end to the cell, word or line under the pointer. Past
-    /// the rows' top or bottom, history scrolls as ``scrollSelection(at:)`` says.
+    /// press extends the selection by character, word or line, as many times as it was clicked. By character, it
+    /// runs between the press's edge and the one nearest the pointer, so a click's drag selects nothing until the
+    /// pointer crosses half a cell, while a drag by Shift or a handle keeps its last cells where the two meet. A press
+    /// that selected a word or line keeps it whole, and extends from its far end to the edge, word or line under the
+    /// pointer. Past the rows' top or bottom, history scrolls as ``scrollSelection(at:)`` says.
     package mutating func drag(_ button: Terminal.Input.Pointer.Button, modifiers: Terminal.Input.Modifiers,
                                at point: (x: Double, y: Double)) -> PointerOutcome {
         if button == .left, var press {
-            press.moved = true
             if let number = press.link {
                 press.onLink = link(at: point)?.number == number
                 self.press = press
                 engage(press.engaged)
                 return .none
             }
-            self.press = press
             dragged = (point.x, point.y - Double(lift), dragged?.scrolled)
-            guard let box, let cell = cell(at: point) else { return .none }
+            guard let box, let cell = cell(at: point), let edge = edge(at: point) else { return .none }
+            if edge != press.anchor { self.press?.moved = true }
             let before = selection
             if let initial = press.initial {
+                let ends = box.terminal.edges(of: initial)
                 let extent = switch press.clicks {
-                case ...1: Selection(anchor: cell, head: cell)
-                case 2: box.terminal.word(row: cell.row, column: cell.column)
-                default: box.terminal.line(through: cell.row)
+                case ...1: (start: edge, end: edge)
+                case 2: box.terminal.edges(of: box.terminal.word(row: cell.row, column: cell.column))
+                default: box.terminal.edges(of: box.terminal.line(through: cell.row))
                 }
-                let first = min(initial.anchor, initial.head), last = max(initial.anchor, initial.head)
-                selection = cell < first ? Selection(anchor: last, head: extent.anchor)
-                    : cell > last ? Selection(anchor: first, head: extent.head) : initial
-            } else {
-                selection = Selection(anchor: press.anchor, head: cell)
+                selection = extent.start < ends.start ? Selection(from: ends.end, to: extent.start)
+                    : extent.end > ends.end ? Selection(from: ends.start, to: extent.end) : initial
+            } else if let between = Selection(from: press.anchor, to: edge) {
+                selection = between
+            } else if press.plain {
+                selection = nil
             }
             return selection == before ? .none : .select
         }

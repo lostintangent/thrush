@@ -128,15 +128,15 @@ Text on the theme's colors [keeps its contrast](../docs/design/README.md#colors-
 A drag moves the selection's head to what's under the pointer or finger at every move and draws whenever the selection changes. The first two gestures cross the 200 × 60 build log above through every eighth column of every row, 1,501 moves each way, and the table gives p50 and p95 for one move or step with its drawing, over every move of 10 passes after two warmups.
 
 - **Double click** selects the log's first word and drags by word to its last cell, asking the viewport for the word under the pointer at every move. Each pass must select the first word, then the whole log, and a move's drawing must rebuild no more than the row the selection's head left and the one it reached.
-- **Long press** holds the first word with history full and drags by cell to the last cell, while the program prints a line each time the finger reaches another row. Each line drops history's oldest row, so the press moves up with its word. Then the selection's end handle drags back to the first cell. The press must keep its word through all 59 lines, and a move must rebuild no more than the three rows a head crosses when output moves it up before the finger reaches the next row.
+- **Long press** holds the first word with history full and drags by cell to the last cell, while the program prints a line as wide as the grid each time the finger reaches another row. Each line drops history's oldest row, so the press moves up with its word. Then the selection's end handle drags back to the first cell. The press must keep its word through all 59 lines, and a move must rebuild no more than the three rows a head crosses when output moves it up before the finger reaches the next row.
 - **Past the edge** presses mid-log with history full and holds the drag 30 rows' height above the top, stepping at 120 Hz until the oldest line shows, then 30 rows' height below the bottom until the latest shows again. Each step scrolls the whole rows due, two or three after the first, and draws. The selection must reach the oldest line and then the screen's last row, and a step must rebuild no more than the rows it scrolls in and the row the head left.
 
-These ran on the Mac above with a one-minute load near 29, so the times are rough. Past the edge ran with a load near 500, so its times are rougher still.
+These ran on the Mac above with a one-minute load near 29, so the times are rough. Past the edge ran with a load near 500, and Long press, once its lines grew as wide as the grid, with a load near 260, so their times are rougher still.
 
 | Gesture | Grid | Moves | Drawn | Most rows built | Move p50 (µs) | Move p95 (µs) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | Double click | 200 × 60 | 1,501 | 757 | 2 | 36.375 | 41.791 |
-| Long press | 200 × 60 | 3,002 | 3,000 | 3 | 17.959 | 29.875 |
+| Long press | 200 × 60 | 3,002 | 2,994 | 3 | 21.125 | 32.500 |
 | Past the edge | 200 × 60 | 771 | 771 | 4 | 45.125 | 61.167 |
 
 ## Finding

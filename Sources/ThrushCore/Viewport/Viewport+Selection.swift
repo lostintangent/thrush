@@ -24,20 +24,18 @@ extension Viewport {
         selection = box?.terminal.line(through: row)
     }
 
-    /// Drags one end of the selection to the cell under a point, its start if `movingStart`, while the other end stays.
-    /// An end dragged past the other becomes the other end. The other end holds as the left button's press's anchor
-    /// until ``endPress()``, so a drag past the rows' top or bottom scrolls history as a press's drag does. Returns
-    /// whether the start moves now.
+    /// Drags one end of the selection to the edge nearest a point, its start if `movingStart`, while the other end
+    /// stays. An end dragged past the other becomes the other end, and one dragged onto it leaves the selection as it
+    /// was. The other end holds as the left button's press's anchor until ``endPress()``, so a drag past the rows' top
+    /// or bottom scrolls history as a press's drag does. Returns whether the start moves now.
     package mutating func moveSelectionEnd(movingStart: Bool, to point: (x: Double, y: Double)) -> Bool {
-        // The end's handle sits on the boundary after the last cell, so it takes the cell half a point before it, and
-        // a handle dragged straight down stays in its column.
-        let x = movingStart ? point.x : point.x - 0.5 * (metrics?.scale ?? 1)
-        guard let range = selection, let cell = cell(at: (x, point.y)) else { return movingStart }
-        let fixed = press?.anchor ?? (movingStart ? max(range.anchor, range.head) : min(range.anchor, range.head))
+        guard let range = selection, let box, let edge = edge(at: point) else { return movingStart }
+        let ends = box.terminal.edges(of: range)
+        let fixed = press?.anchor ?? (movingStart ? ends.end : ends.start)
         if press == nil { press = Press(anchor: fixed, clicks: 1, link: nil, plain: false) }
-        dragged = (x, point.y - Double(lift), dragged?.scrolled)
-        selection = Selection(anchor: fixed, head: cell)
-        return cell == fixed ? movingStart : cell < fixed
+        dragged = (point.x, point.y - Double(lift), dragged?.scrolled)
+        selection = Selection(from: fixed, to: edge) ?? range
+        return edge == fixed ? movingStart : edge < fixed
     }
 
     /// Whether the cell under a point is selected.
@@ -51,13 +49,13 @@ extension Viewport {
     package func selectionEdges() -> (start: (x: Double, top: Double, bottom: Double)?,
                                       end: (x: Double, top: Double, bottom: Double)?) {
         guard let selection, let box, let metrics else { return (nil, nil) }
-        func edge(_ row: Int, after: Bool) -> (x: Double, top: Double, bottom: Double)? {
-            guard rowsOnCanvas.contains(row), let columns = selection.columns(in: row, of: box.terminal) else { return nil }
-            let y = Double(metrics.y(row - top)) - Double(part)
-            return (Double(metrics.x(after ? columns.upperBound : columns.lowerBound)), y, y + Double(rowHeight))
+        func place(_ edge: Cell) -> (x: Double, top: Double, bottom: Double)? {
+            guard rowsOnCanvas.contains(edge.row) else { return nil }
+            let y = Double(metrics.y(edge.row - top)) - Double(part)
+            return (Double(metrics.x(edge.column)), y, y + Double(rowHeight))
         }
-        return (edge(min(selection.anchorRow, selection.headRow), after: false),
-                edge(max(selection.anchorRow, selection.headRow), after: true))
+        let ends = box.terminal.edges(of: selection)
+        return (place(ends.start), place(ends.end))
     }
 
     /// The bounds of a selection's cells on the canvas, with wide glyphs whole, or nil when none are on it. A host

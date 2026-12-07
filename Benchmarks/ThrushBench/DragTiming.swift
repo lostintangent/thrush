@@ -4,11 +4,11 @@ import ThrushCore
 /// A reader drags a selection over the linked log, as a pointer or finger reports a move every few columns, and a
 /// move that changes the selection draws, as every view does. A double click drags by word from the log's first word
 /// to its last cell. A long press holds the first word and drags by cell to the last cell while the program prints a
-/// line each time the finger reaches another row. History is full, so each line drops the oldest row and the press
-/// moves up with its word. Then the selection's end handle drags back to the first cell. Past the edge, a drag held 30
-/// rows above the full log's top scrolls history to its oldest line a refresh at a time at 120 Hz, and held 30 rows
-/// below its bottom scrolls back to the latest. The report gives p50 and p95 for one move or step with its frame, over
-/// every move of every measured pass.
+/// line as wide as the grid each time the finger reaches another row. History is full, so each line drops the oldest
+/// row and the press moves up with its word. Then the selection's end handle drags back to the first cell. Past the
+/// edge, a drag held 30 rows above the full log's top scrolls history to its oldest line a refresh at a time at
+/// 120 Hz, and held 30 rows below its bottom scrolls back to the latest. The report gives p50 and p95 for one move or
+/// step with its frame, over every move of every measured pass.
 struct DragTiming: Encodable {
     let gesture: String
     let grid: BenchmarkGrid
@@ -29,8 +29,9 @@ struct DragTiming: Encodable {
         stride(from: 0, to: grid.columns, by: 8).map { (row: row, column: $0) }
     } + [(row: grid.rows - 1, column: grid.columns - 1)]
 
+    /// Three quarters across a cell, so the edge nearest it is the one after the cell and a drag takes the cell.
     private static func point(_ cell: (row: Int, column: Int)) -> (x: Double, y: Double) {
-        (Double(metrics.x(cell.column)) + metrics.advancePixels / 2,
+        (Double(metrics.x(cell.column)) + metrics.advancePixels * 3 / 4,
          Double(metrics.y(cell.row)) + Double(metrics.rowHeightPixels) / 2)
     }
 
@@ -114,7 +115,8 @@ struct DragTiming: Encodable {
             var moves = Moves(measuring: pass >= warmups)
             for cell in points {
                 if cell.row > 0, cell.column == 0 {
-                    _ = terminal.write(Array("\r\noutput \(cell.row)".utf8))
+                    let line = "output \(cell.row) "
+                    _ = terminal.write(Array("\r\n\(line)\(String(repeating: "-", count: grid.columns - line.count))".utf8))
                     viewport.display(terminal.snapshot())
                     _ = viewport.frame(width: width, height: height, theme: .dark)
                 }
@@ -160,14 +162,15 @@ struct DragTiming: Encodable {
         for pass in 0..<(warmups + measured) {
             var viewport = viewport(showing: log)
             let (latest, top) = (viewport.position, viewport.top)
-            let anchor = Viewport.Cell(row: top + grid.rows / 2, column: 0)
+            // The press takes the edge after its cell, and history's blank oldest row ends at its start.
+            let anchor = Viewport.Cell(row: top + grid.rows / 2, column: 1)
             guard case .select = viewport.press(.left, clicks: 1, modifiers: [], linkModifier: false,
                                                 at: point((grid.rows / 2, 0))) else {
                 throw BenchmarkError("A press on the linked \(grid) log must select.")
             }
             var moves = Moves(measuring: pass >= warmups), time = 0.0
             steps = 0
-            for (y, end) in zip(past, [Viewport.Cell(row: 0, column: 4), .init(row: top + grid.rows - 1, column: 4)]) {
+            for (y, end) in zip(past, [Viewport.Cell(row: 0, column: 0), .init(row: top + grid.rows - 1, column: 5)]) {
                 _ = viewport.drag(.left, modifiers: [], at: (point((0, 4)).x, y))
                 _ = viewport.frame(width: width, height: height, theme: .dark)
                 while viewport.scrollsSelection {
@@ -176,7 +179,7 @@ struct DragTiming: Encodable {
                     moves.time(&viewport) { $0.scrollSelection(at: time) }
                 }
                 guard viewport.position == (end.row == 0 ? 0 : latest),
-                      viewport.selection == Selection(anchor: anchor, head: end) else {
+                      viewport.selection == Selection(from: anchor, to: end) else {
                     throw BenchmarkError("A selection dragged past the linked \(grid) log's top must scroll to its "
                                          + "oldest line and select through it, and past its bottom back to the latest.")
                 }

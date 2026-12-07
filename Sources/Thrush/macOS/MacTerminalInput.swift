@@ -654,7 +654,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
 
     override func mouseDragged(with event: NSEvent) {
-        cancelDisplacedClick()
+        // A drag within half a cell is still a click, which may reclaim a displaced terminal, so the release decides.
         let outcome = drag(.left, event)
         // A press that moves is no click on a command's bar.
         hover(at: convert(event.locationInWindow, from: nil))

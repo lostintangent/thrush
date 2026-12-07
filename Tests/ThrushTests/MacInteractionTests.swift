@@ -237,7 +237,8 @@ private struct MacInputFixture {
     host.view.display(terminal)
     try host.mouse(.leftMouseDown, row: 0, column: 7, clicks: 2)
     #expect(host.view.selectedText == "wrapped")
-    try host.mouse(.leftMouseDown, row: 0, column: 5)
+    // A drag runs between the edges nearest the pointer, and the middle of a cell is nearest the edge after it.
+    try host.mouse(.leftMouseDown, row: 0, column: 4)
     try host.mouse(.leftMouseDragged, row: 1, column: 3)
     try host.mouse(.leftMouseUp, row: 1, column: 3)
     #expect(host.view.selectedText == "a wrapp")
@@ -267,10 +268,26 @@ private struct MacInputFixture {
     #expect(sent == String(repeating: "\u{1b}OD", count: 6))
 
     sent = ""
-    try host.mouse(.leftMouseDown, row: 0, column: 3)
+    try host.mouse(.leftMouseDown, row: 0, column: 2)
     try host.mouse(.leftMouseDragged, row: 0, column: 5)
     try host.mouse(.leftMouseUp, row: 0, column: 5)
     #expect(sent.isEmpty && host.view.selectedText == "cho")
+}
+
+/// A click whose pointer wobbles within half a cell is still a click, so it reclaims a displaced terminal.
+@MainActor
+@Test func appKitClickThatWobblesReclaimsADisplacedTerminal() async throws {
+    let host = try MacInputFixture()
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write("shared".utf8)
+    host.view.display(terminal)
+    var reclaimed = false
+    host.view.onDisplacedTap = { reclaimed = true }
+    try host.mouse(.leftMouseDown, row: 0, column: 2)
+    try host.mouse(.leftMouseDragged, row: 0, column: 2)
+    try host.mouse(.leftMouseUp, row: 0, column: 2)
+    #expect(host.view.selectedText == nil)
+    try await waitFor("the click reclaiming the terminal") { reclaimed }
 }
 
 /// A drag held above the rows scrolls history at each refresh, selecting the lines that move under the pointer, until
@@ -302,9 +319,9 @@ private struct MacInputFixture {
     }
     let cell = view.cellRect(row: 2, column: 1)
     try mouse(.leftMouseDown, at: CGPoint(x: cell.midX, y: cell.midY))
-    try mouse(.leftMouseDragged, at: CGPoint(x: cell.midX, y: -cell.height))
+    try mouse(.leftMouseDragged, at: CGPoint(x: cell.minX, y: -cell.height))
     try await waitFor("history scrolling to its oldest line under the held drag") { view.viewport.position == 0 }
-    try mouse(.leftMouseUp, at: CGPoint(x: cell.midX, y: -cell.height))
+    try mouse(.leftMouseUp, at: CGPoint(x: cell.minX, y: -cell.height))
     #expect(view.selectedText?.hasPrefix("ine 1\nLine 2\n") == true)
     #expect(view.selectedText?.hasSuffix("\nLine 38\nLi") == true)
 }

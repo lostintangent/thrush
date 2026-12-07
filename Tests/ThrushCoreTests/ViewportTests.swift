@@ -626,6 +626,9 @@ private func mac(_ terminal: Terminal) -> Viewport {
 /// The middle of the cell at a row and column on the canvas.
 private func at(_ row: Int, _ column: Int) -> (x: Double, y: Double) { (Double(column * 10 + 5), Double(row * 10 + 5)) }
 
+/// The edge before the cell at a row and column on the canvas, halfway down the row.
+private func before(_ row: Int, _ column: Int) -> (x: Double, y: Double) { (Double(column * 10), Double(row * 10 + 5)) }
+
 /// What an outcome asks the host to do, as a test names it.
 private func named(_ outcome: Viewport.PointerOutcome) -> String {
     switch outcome {
@@ -742,8 +745,8 @@ private extension Viewport {
     _ = viewport.drag(at(0, 8), modifiers: .shift)
     #expect(selectedText(viewport) == "bet")
     _ = viewport.release(at(0, 8), modifiers: .shift)
-    _ = viewport.press(2, at(0, 0), modifiers: .shift)
-    #expect(selectedText(viewport) == "alpha b")
+    _ = viewport.press(2, before(0, 0), modifiers: .shift)
+    #expect(selectedText(viewport) == "alpha ")
 
     _ = viewport.press(1, at(0, 0))
     #expect(viewport.selection == nil)
@@ -764,7 +767,7 @@ private extension Viewport {
     var terminal = Terminal(size: .init(columns: 20, rows: 4))
     for i in 0..<5 { _ = terminal.write("row \(i)\r\n".utf8) }
     var viewport = mac(terminal)
-    _ = viewport.press(1, at(0, 0))
+    _ = viewport.press(1, before(0, 0))
     #expect(viewport.source?.row(atAbsoluteIndex: viewport.top).text == "row 2")
     _ = terminal.write("row 5\r\nrow 6\r\n".utf8)
     viewport.display(terminal.snapshot())
@@ -785,7 +788,7 @@ private extension Viewport {
     viewport.scroll(by: -viewport.position)
     #expect(viewport.top == 0)
     let first = viewport.source?.row(atAbsoluteIndex: viewport.top + 1).text
-    _ = viewport.press(1, at(1, 0))
+    _ = viewport.press(1, before(1, 0))
     _ = terminal.write("next\r\n".utf8)
     viewport.display(terminal.snapshot())
     _ = viewport.drag(at(3, 2))
@@ -877,8 +880,8 @@ private extension Viewport {
     _ = viewport.press(1, at(0, 1))
     #expect(named(viewport.release(at(0, 1))) == "click")
     _ = viewport.press(1, at(0, 1))
-    _ = viewport.drag(at(0, 1))
-    #expect(named(viewport.release(at(0, 1))) == "none")
+    _ = viewport.drag(at(1, 1))
+    #expect(named(viewport.release(at(1, 1))) == "none")
     _ = viewport.press(1, at(0, 1))
     #expect(named(viewport.release(at(0, 1), cancelled: true)) == "none")
     _ = viewport.press(1, at(0, 1))
@@ -889,6 +892,61 @@ private extension Viewport {
     #expect(named(viewport.release(at(0, 1))) == "none")
     _ = viewport.press(1, at(0, 1), linkModifier: true)
     #expect(named(viewport.release(at(0, 1))) == "none")
+}
+
+@Test func aDragSelectsBetweenEdgesSoAClickThatWobblesWithinHalfACellSelectsNothing() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 3))
+    _ = terminal.write("alpha beta\r\nab翼cd".utf8)
+    var viewport = mac(terminal)
+    // A move that stays nearest the press's edge, or doesn't move at all, selects nothing and ends as a click.
+    _ = viewport.press(1, (12, 5))
+    #expect(named(viewport.drag((12, 5))) == "none" && named(viewport.drag((14.9, 8))) == "none")
+    #expect(viewport.selection == nil && named(viewport.release((14.9, 8))) == "click")
+
+    // Past the middle of a cell, the drag selects it, and back at the press's edge it selects nothing but isn't a click.
+    _ = viewport.press(1, (12, 5))
+    #expect(named(viewport.drag((15, 5))) == "select" && selectedText(viewport) == "l")
+    _ = viewport.drag((8, 5))
+    #expect(viewport.selection == nil && named(viewport.release((8, 5))) == "none")
+    _ = viewport.press(1, (16, 5))
+    _ = viewport.drag((4, 5))
+    #expect(selectedText(viewport) == "al")
+
+    // A wide glyph's edges are on either side of it.
+    _ = viewport.press(1, before(1, 0))
+    _ = viewport.drag((29, 15))
+    #expect(selectedText(viewport) == "ab")
+    _ = viewport.drag((31, 15))
+    #expect(selectedText(viewport) == "ab翼")
+}
+
+@Test func blankCellsPastARowsTextAreItsEnd() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write("alpha beta\r\nab\r\n\r\ngamma".utf8)
+    var viewport = mac(terminal)
+    // A press and a drag that both stay past the end select nothing and end as a click.
+    _ = viewport.press(1, at(0, 12))
+    _ = viewport.drag(at(0, 18))
+    #expect(viewport.selection == nil && named(viewport.release(at(0, 18))) == "click")
+
+    // From past the end, a drag onto the text selects from the line's end, and one onto the next row takes its break.
+    _ = viewport.press(1, at(0, 12))
+    _ = viewport.drag(before(0, 6))
+    #expect(selectedText(viewport) == "beta")
+    _ = viewport.drag(at(1, 0))
+    #expect(selectedText(viewport) == "\na")
+
+    // A drag that ends past a row's end stops at its text, so no blank cells past it light up.
+    _ = viewport.press(1, before(0, 6))
+    _ = viewport.drag(at(1, 15))
+    #expect(selectedText(viewport) == "beta\nab" && viewport.selection?.columns(in: viewport.top + 1, width: 20) == 0..<2)
+    _ = viewport.drag(at(2, 15))
+    #expect(selectedText(viewport) == "beta\nab\n" && viewport.selection?.columns(in: viewport.top + 2, width: 20) == nil)
+
+    // Up past an earlier row's end, the selection starts at that end and takes its break.
+    _ = viewport.press(1, before(3, 2))
+    _ = viewport.drag(at(1, 15))
+    #expect(selectedText(viewport) == "\n\nga")
 }
 
 @Test func aProgramHearsThePointerOnItsScreenOncePerCellUnlessShiftKeepsItForTheReader() {
@@ -1020,7 +1078,7 @@ private extension Viewport {
     viewport.display(terminal.snapshot())
     let outcome = viewport.drag(.left, modifiers: [], at: at(0, 12))
     #expect(named(outcome) == "select" && selectedText(viewport) == "beta ga")
-    _ = viewport.drag(.left, modifiers: [], at: at(0, 2))
+    _ = viewport.drag(.left, modifiers: [], at: before(0, 2))
     #expect(selectedText(viewport) == "pha beta")
     _ = viewport.drag(.left, modifiers: [], at: at(0, 8))
     #expect(selectedText(viewport) == "beta")
@@ -1042,13 +1100,14 @@ private extension Viewport {
     #expect(!start && selectedText(viewport) == "beta gamma\ndelta epsi")
     start = viewport.moveSelectionEnd(movingStart: false, to: at(0, 12))
     #expect(!start && selectedText(viewport) == "beta ga")
-    start = viewport.moveSelectionEnd(movingStart: false, to: at(0, 2))
-    #expect(start && selectedText(viewport) == "pha b")
-    start = viewport.moveSelectionEnd(movingStart: true, to: at(0, 4))
-    #expect(start && selectedText(viewport) == "a b")
-    start = viewport.moveSelectionEnd(movingStart: true, to: at(0, 6))
-    #expect(start && selectedText(viewport) == "b")
-    start = viewport.moveSelectionEnd(movingStart: true, to: at(0, 9))
+    start = viewport.moveSelectionEnd(movingStart: false, to: before(0, 2))
+    #expect(start && selectedText(viewport) == "pha ")
+    start = viewport.moveSelectionEnd(movingStart: true, to: before(0, 4))
+    #expect(start && selectedText(viewport) == "a ")
+    // On the other end's edge, it leaves the selection as it was.
+    start = viewport.moveSelectionEnd(movingStart: true, to: before(0, 6))
+    #expect(start && selectedText(viewport) == "a ")
+    start = viewport.moveSelectionEnd(movingStart: true, to: before(0, 10))
     #expect(!start && selectedText(viewport) == "beta")
     #expect(viewport.isSelected(at: at(0, 6)) && viewport.isSelected(at: at(0, 9)))
     #expect(!viewport.isSelected(at: at(0, 5)) && !viewport.isSelected(at: at(0, 10)))
@@ -1078,7 +1137,7 @@ private extension Viewport {
     // waits for the next, and the selection takes the rows that move under the pointer.
     var distances: [Int] = []
     for (y, time) in [(-10.0, 1.0), (-10, 1.05), (-10, 3), (-20, 3.05), (-30, 3.1)] {
-        _ = viewport.drag((45, y))
+        _ = viewport.drag((42, y))
         let before = viewport.position
         #expect(viewport.scrollsSelection)
         scrolls = viewport.scrollSelection(at: time)
@@ -1092,10 +1151,10 @@ private extension Viewport {
     #expect(viewport.position == 0 && selectedText(viewport)?.hasPrefix("0\nrow 1\n") == true)
     #expect(selectedText(viewport)?.hasSuffix("row 97\nrow") == true)
 
-    _ = viewport.drag((45, 50))
+    _ = viewport.drag((42, 50))
     steps = 0
     while viewport.scrollSelection(at: time), steps < 200 { (time, steps) = (time + 0.05, steps + 1) }
-    #expect(viewport.position == latest && viewport.selection?.head == .init(row: viewport.top + 3, column: 4))
+    #expect(viewport.position == latest && selectedText(viewport) == " 98\nrow 99\n")
     _ = viewport.release(at(3, 4))
     #expect(!viewport.scrollsSelection)
 
@@ -1123,7 +1182,7 @@ private extension Viewport {
     for i in 0..<10 { _ = terminal.write("row \(i)\r\n".utf8) }
     var viewport = mac(terminal)
     viewport.selectWord(at: at(1, 1))
-    var start = viewport.moveSelectionEnd(movingStart: true, to: (5, -10))
+    var start = viewport.moveSelectionEnd(movingStart: true, to: (2, -10))
     _ = viewport.scrollSelection(at: 0)
     var scrolls = viewport.scrollSelection(at: 0.05)
     #expect(start && scrolls && selectedText(viewport) == "row 6\nrow 7\nrow")
@@ -1132,7 +1191,7 @@ private extension Viewport {
     start = viewport.moveSelectionEnd(movingStart: true, to: (25, 50))
     scrolls = viewport.scrollSelection(at: 0.1)
     #expect(!start && scrolls)
-    #expect(viewport.selection == .init(anchor: .init(row: 8, column: 2), head: .init(row: 10, column: 2)))
+    #expect(selectedText(viewport) == " 8\nrow 9\n")
     scrolls = viewport.scrollSelection(at: 0.15)
     #expect(!scrolls)
     _ = viewport.moveSelectionEnd(movingStart: false, to: (5, -10))

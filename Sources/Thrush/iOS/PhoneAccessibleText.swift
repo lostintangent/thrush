@@ -68,7 +68,9 @@ final class PhoneAccessibleText {
             element.accessibilityTraits = [.staticText, .selected]
             if let selection = metalView.selection {
                 let endpoint = max(0, min(metalView.viewport.shownCount - 1, selection.headRow))
-                element.accessibilityFrameInContainerSpace = view.convert(metalView.cellRect(row: endpoint, column: selection.headColumn),
+                // A selection that ends on a row's edge has its head just outside the grid.
+                let column = max(0, min((metalView.gridSize?.columns ?? 1) - 1, selection.headColumn))
+                element.accessibilityFrameInContainerSpace = view.convert(metalView.cellRect(row: endpoint, column: column),
                                                                           from: metalView)
             }
             element.accessibilityCustomActions = [
