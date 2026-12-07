@@ -4,9 +4,9 @@ import Foundation
 
 extension TerminalHost {
     /// What a login gives every app, which the user's login shell builds on, so a shell looks the same whoever
-    /// started the host.
-    static func loginEnvironment(shell: String) -> [String: String] {
-        let process = ProcessInfo.processInfo.environment
+    /// started the host. It keeps only the agent's socket, the text encoding and a language from `process`.
+    package static func loginEnvironment(shell: String, from process: [String: String] = ProcessInfo.processInfo.environment)
+        -> [String: String] {
         var environment = process.filter { $0.key == "SSH_AUTH_SOCK" || $0.key == "__CF_USER_TEXT_ENCODING" }
         if let user = getpwuid(getuid())?.pointee {
             environment["HOME"] = String(cString: user.pw_dir)
@@ -22,7 +22,7 @@ extension TerminalHost {
         environment["SHELL"] = shell
         environment["TERM"] = "xterm-256color"
         environment["COLORTERM"] = "truecolor"
-        environment["LANG"] = process["LANG"] ?? language
+        environment["LANG"] = process["LANG"].flatMap { $0.isEmpty ? nil : $0 } ?? language
         return environment
     }
 
@@ -37,8 +37,8 @@ extension TerminalHost {
     }
 
     /// `environment` with what makes zsh or bash report its working folder before each prompt, as fish does on its
-    /// own. zsh starts with `ZDOTDIR` at a folder whose `.zshenv` puts back the user's startup files, and bash runs
-    /// `PROMPT_COMMAND` unless the user's own startup files replace it.
+    /// own. zsh starts with `ZDOTDIR` at a folder whose `.zshenv` puts back the user's startup files, along with any
+    /// `ZDOTDIR` that came in, and bash runs `PROMPT_COMMAND` unless the user's own startup files replace it.
     static func reportingFolder(_ environment: [String: String], shell: String) -> [String: String] {
         var environment = environment
         switch URL(filePath: shell).lastPathComponent {
@@ -52,6 +52,7 @@ extension TerminalHost {
                     try Data(zshenv.utf8).write(to: file, options: .atomic)
                 } catch { return environment }
             }
+            if let folder = environment["ZDOTDIR"] { environment["THRUSH_ZDOTDIR"] = folder }
             environment["ZDOTDIR"] = zsh.path
         case "bash":
             environment["PROMPT_COMMAND"] = promptCommand
@@ -64,27 +65,37 @@ extension TerminalHost {
     /// Where zsh finds the `.zshenv` below, rewritten when the system clears temporary files.
     private static var zsh: URL { FileManager.default.temporaryDirectory.appending(path: "thrush-zsh") }
 
-    /// Runs first in zsh. It leaves `ZDOTDIR` as the user's own `.zshenv` sets it, so zsh reads the rest of their
-    /// startup files from there or from home, and reports the folder as a percent-encoded `file` URL in OSC 7.
+    /// Runs first in zsh, and reports the folder as a percent-encoded `file` URL in OSC 7. It hooks the report without
+    /// `autoload`, before the user's own `.zshenv` runs, so that file's `fpath` or aliases can't stop it. Then it puts
+    /// back the `ZDOTDIR` that came in, or none, and leaves it as their `.zshenv` sets it, so zsh reads the rest of
+    /// their startup files from there or from home.
     private static let zshenv = #"""
-        unset ZDOTDIR
-        [[ -r ~/.zshenv ]] && source ~/.zshenv
         if [[ -o interactive ]]; then
             __thrush_report_folder() {
                 emulate -L zsh -o extended_glob -o no_multibyte
                 printf '\e]7;file://%s%s\a' $HOST ${PWD//(#m)[^A-Za-z0-9\/._~-]/%${(l:2::0:)$(([##16] #MATCH))}}
             }
-            autoload -Uz add-zsh-hook && add-zsh-hook precmd __thrush_report_folder
+            precmd_functions+=(__thrush_report_folder)
         fi
+        if (( ${+THRUSH_ZDOTDIR} )); then
+            ZDOTDIR=$THRUSH_ZDOTDIR
+            unset THRUSH_ZDOTDIR
+        else
+            unset ZDOTDIR
+        fi
+        [[ -r ${ZDOTDIR:-$HOME}/.zshenv ]] && source ${ZDOTDIR:-$HOME}/.zshenv
 
         """#
 
     /// Reports the folder as zsh does, in a subshell that keeps every variable and `$?` as the user left them, and
-    /// in bash 3.2, which macOS ships.
+    /// in bash 3.2, which macOS ships. A subshell still inherits the user's `set -u`, `readonly` and `declare -i`, so
+    /// it names its own variables and reads `HOSTNAME` with a default.
     private static let promptCommand = #"""
-        (s=$? LC_ALL=C p=; for ((i = 0; i < ${#PWD}; i++)); do c=${PWD:i:1}; case $c in [-A-Za-z0-9/._~]) p+=$c ;; \#
-        *) printf -v c %d "'$c"; printf -v c %%%02X $((c & 255)); p+=$c ;; esac; done; \#
-        printf '\e]7;file://%s%s\a' "$HOSTNAME" "$p"; exit $s)
+        (__thrush_s=$? LC_ALL=C __thrush_p=; for ((__thrush_i = 0; __thrush_i < ${#PWD}; __thrush_i++)); do \#
+        __thrush_c=${PWD:__thrush_i:1}; case $__thrush_c in [-A-Za-z0-9/._~]) __thrush_p+=$__thrush_c ;; \#
+        *) printf -v __thrush_c %d "'$__thrush_c"; printf -v __thrush_c %%%02X $((__thrush_c & 255)); \#
+        __thrush_p+=$__thrush_c ;; esac; done; printf '\e]7;file://%s%s\a' "${HOSTNAME:-}" "$__thrush_p"; \#
+        exit $__thrush_s)
         """#
 }
 #endif

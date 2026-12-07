@@ -246,11 +246,18 @@ def main():
                     raise RuntimeError("The server didn't open only a socket that carried its secret")
                 print("The server opened only a socket that carried its secret", flush=True)
             # zsh and bash report their folder through what the server adds to their startup, and each shell's
-            # running program from its foreground.
+            # running program from its foreground. The user's own startup files can't stop the report, whether they
+            # break autoload in zsh or set -u and take its working names in bash.
+            startup = {
+                "zsh": (".zshenv", "fpath=()\nalias autoload=false\nsetopt nounset\n"),
+                "bash": (".bashrc", "set -u\nunset HOSTNAME\nreadonly s=1 p=x\ndeclare -i c=0\n"),
+            }
             for shell in ("/bin/zsh", "/bin/bash"):
                 log = root / f"{Path(shell).name}.log"
                 with server(binary.with_name("ThrushServer"), root / Path(shell).name, shell, log,
                             "--limit", "1") as address:
+                    name, text = startup[Path(shell).name]
+                    (root / Path(shell).name / "home" / name).write_text(text)
                     folder = (root / f"{Path(shell).name} folder").resolve()
                     (folder / "a b%é#?").mkdir(parents=True)
                     subprocess.run([binary, "--pty", f"{address}/", token, "folder", folder], check=True, timeout=60)
