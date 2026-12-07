@@ -53,16 +53,21 @@ package enum Server {
     /// won't run that.
     static func start() {
         guard override == nil, !isRunning else { return }
-        let agent = SMAppService.agent(plistName: (Bundle.main.bundleIdentifier ?? "") + ".server.plist")
+        let label = (Bundle.main.bundleIdentifier ?? "") + ".server"
+        let agent = SMAppService.agent(plistName: label + ".plist")
         Task.detached {
             // launchd starts the login item as it's registered, at login and after a crash, but not after it has closed
-            // its terminals. Then the app starts it until the next login.
-            if agent.status != .enabled {
-                do { try agent.register() } catch {
-                    FileHandle.standardError.write(Data("Thrush couldn't add its server as a login item: \(error)\n".utf8))
-                }
-                if agent.status == .enabled { return }
+            // its terminals. Then the app asks launchd to start it, since a server the app started itself would count
+            // as the app's, and the Dock would show the app running in the background after it quits.
+            if agent.status == .enabled {
+                if kickstart(label), await serves() { return }
+                // launchd runs only the build that registered the login item, so another build registers it again.
+                try? await agent.unregister()
             }
+            do { try agent.register() } catch {
+                FileHandle.standardError.write(Data("Thrush couldn't add its server as a login item: \(error)\n".utf8))
+            }
+            if agent.status == .enabled, await serves() { return }
             try? spawn()
         }
     }
@@ -100,6 +105,27 @@ package enum Server {
         let count = buffer.withUnsafeBytes { Int($0.loadUnaligned(as: Int32.self)) }
         // The count, the executable's path, then each argument, every string ending in zeros.
         return buffer[4..<size].split(separator: 0).dropFirst().prefix(count).map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    /// Asks launchd to start a login item, and whether it took the request.
+    private static func kickstart(_ label: String) -> Bool {
+        let launchctl = Process()
+        launchctl.executableURL = URL(filePath: "/bin/launchctl")
+        launchctl.arguments = ["kickstart", "gui/\(getuid())/\(label)"]
+        launchctl.standardOutput = FileHandle.nullDevice
+        launchctl.standardError = FileHandle.nullDevice
+        guard (try? launchctl.run()) != nil else { return false }
+        launchctl.waitUntilExit()
+        return launchctl.terminationStatus == 0
+    }
+
+    /// Whether a server records its process within a few seconds, which a start at login can take.
+    private static func serves() async -> Bool {
+        for _ in 0..<100 {
+            if isRunning { return true }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return isRunning
     }
 
     private static func spawn() throws {
