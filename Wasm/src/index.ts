@@ -852,8 +852,9 @@ export class TerminalView {
     #show(near: boolean) {
         if (near !== this.#hidden) return;
         this.#hidden = !near;
-        if (near) this.#layout();
-        else this.#renderer.release();
+        if (near) return this.#layout();
+        core.thrush_stop_blinking(this.#handle);
+        this.#renderer.release();
     }
 
     /** Lays the view out on its canvas and draws it at once, since sizing the canvas cleared it. */

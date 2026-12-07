@@ -303,6 +303,7 @@ package struct RowBuilder {
         // Each row of the match's cells again, as the row draws them, grown by `scale` about their middle. A row at
         // the top or bottom grows into the padding.
         func pop(_ match: Selection, scale: Float) {
+            guard !frame.clip.isEmpty else { return }
             let growth = Int((Float(metrics.rowHeightPixels) * (scale - 1) / 2).rounded(.up))
             let clip = max(0, frame.clip.lowerBound - growth)..<min(height, frame.clip.upperBound + growth)
             for y in drawn {

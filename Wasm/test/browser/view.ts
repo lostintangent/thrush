@@ -369,6 +369,29 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             return [...hidden, contrast > 200];
         }, doubled[0] * doubled[1]);
         expect("hiding a view, writing to it, then showing it", hiding, [true, 0, true]);
+        // Hiding stops find's pop and a copy's glow, so neither plays out late once the view shows again.
+        const replays = await tab.evaluate(async () => {
+            const element = document.getElementById("first")!;
+            const { view } = window.views.main!;
+            const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+            view.findNext("line");
+            view.endFind();
+            element
+                .querySelector("textarea")!
+                .dispatchEvent(
+                    new ClipboardEvent("copy", { bubbles: true, cancelable: true, clipboardData: new DataTransfer() }),
+                );
+            await frames();
+            element.style.display = "none";
+            await frames();
+            element.style.display = "";
+            await frames();
+            await frames();
+            window.drew = false;
+            await new Promise((done) => setTimeout(done, 100));
+            return window.drew;
+        });
+        expect("showing a view that hid while its pop and glow played", replays, false);
 
         await tab.evaluate(() => window.views.main!.view.dispose());
         const disposed = await tab.evaluate(() => {

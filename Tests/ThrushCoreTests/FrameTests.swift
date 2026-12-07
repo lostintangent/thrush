@@ -421,9 +421,9 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     let match = Selection(anchorRow: 0, anchorColumn: 2, headRow: 0, headColumn: 2)
     let canvas = metrics.canvas(for: terminal.size)
     var builder = RowBuilder()
-    func frame(at time: Double) -> Viewport.Frame {
+    func frame(at time: Double, height: Int = canvas.height) -> Viewport.Frame {
         builder.frame(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width,
-                      height: canvas.height, metrics: metrics, theme: .dark, matches: [match], currentMatch: match,
+                      height: height, metrics: metrics, theme: .dark, matches: [match], currentMatch: match,
                       at: time)
     }
     // Find shows the match before the view's first frame, which builds the row and its arrow, which draws across
@@ -437,6 +437,8 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
         #expect(pop.clip.lowerBound < grown.clip.lowerBound && pop.clip.upperBound > grown.clip.upperBound)
         #expect(pop.clip.lowerBound >= 0 && pop.clip.upperBound <= canvas.height)
     }
+    // A split's drag can leave a canvas shorter than the padding above its rows, where there's nothing to pop.
+    #expect(frame(at: 5 / 60, height: 2).overlays.isEmpty)
 }
 
 @Test func anAnimationPausesThroughAStallRatherThanPlayingOutUnseen() {

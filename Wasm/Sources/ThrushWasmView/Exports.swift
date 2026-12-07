@@ -448,6 +448,13 @@ func resetRows(handle: Int) {
     views[handle]?.viewport.rows.reset()
 }
 
+/// Stops both blinks and the animations as the view hides, so it shows again with its cursor shown and nothing left
+/// to play.
+@_expose(wasm, "thrush_stop_blinking")
+func stopBlinking(handle: Int) {
+    views[handle]?.viewport.rows.stopBlinking()
+}
+
 // MARK: Scrolling
 
 // A person scrolls the view through the terminal's lines on the page's own scroller, which only moves the view, as
