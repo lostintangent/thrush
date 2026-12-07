@@ -332,6 +332,44 @@ import ThrushCore
     #expect(peer.opens == 1)
 }
 
+/// A view that shows the session while the view it replaces still waits on the shell hears the shell's next output,
+/// and the replaced view's read ends.
+@MainActor @Test func aShowWhileAnotherViewReadsTakesTheShellsNextOutput() async throws {
+    let peer = try ShellTestPeer()
+    defer { peer.stop() }
+    let url = try await endpoint(of: peer)
+    let sockets = URLSession(configuration: .ephemeral)
+    defer { sockets.invalidateAndCancel() }
+    let session = TerminalSession { _ in sockets.webSocketTask(with: url) }
+    defer { await session.close() }
+    let theme = TerminalTheme.light
+    _ = await session.actor.show(userInitiated: false, palette: theme.palette, cursor: theme.cursor)
+    #expect(try await session.actor.nextEvent() == .ready(resumed: false))
+
+    // The second read proves the first one is waiting on the shell.
+    var waiting = false
+    var ended = false
+    let removed = (0..<2).map { _ in
+        Task {
+            do { _ = try await session.actor.nextEvent() } catch SessionActor.TransportError.concurrentRead {
+                waiting = true
+            } catch is CancellationError {
+                ended = true
+            }
+        }
+    }
+    defer { for reader in removed { reader.cancel() } }
+    try await waitFor("The first view must be waiting on the shell.") { waiting }
+
+    _ = await session.actor.show(userInitiated: false, palette: theme.palette, cursor: theme.cursor)
+    var events: [SessionActor.Event] = []
+    let current = Task { events.append(try await session.actor.nextEvent()) }
+    defer { current.cancel() }
+    try peer.send("after the second show", opcode: .binary)
+    try await waitFor("The second view must read the output.") { events == [.output] && ended }
+    #expect(await session.actor.text(inRow: 0).hasPrefix("after the second show"))
+}
+
 @MainActor private func endpoint(of peer: ShellTestPeer) async throws -> URL {
     try await waitFor("The loopback peer must be listening.") { peer.port != nil }
     let port = try #require(peer.port)

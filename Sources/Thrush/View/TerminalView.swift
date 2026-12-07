@@ -410,7 +410,8 @@ import ThrushCore
                         return await apply(update, stamp: stamp)
                     }
                 } catch {
-                    guard let self, !Task.isCancelled, lifetime == stamp else { return }
+                    // A view that showed the session since ended this one's read.
+                    guard let self, !Task.isCancelled, lifetime == stamp, !(error is CancellationError) else { return }
                     presentOutput()
                     await handleError(stamp: stamp)
                 }

@@ -21,6 +21,9 @@ final class WebSocketTransport: SessionActor.Transport {
 
     private let makeSocket: Factory
     fileprivate var socket: URLSessionWebSocketTask?
+    /// The one read waiting on a socket. A view that shows the session while another view's read still waits shares
+    /// it, so each message reaches the session once and the newest view hears it.
+    private var pending: (socket: URLSessionWebSocketTask, read: Task<URLSessionWebSocketTask.Message, Error>)?
     private var attachment = 0
     /// Set once the session sends exit, so letting go of the socket waits for that write.
     private var exiting = false
@@ -92,9 +95,18 @@ final class WebSocketTransport: SessionActor.Transport {
     func receive(in session: isolated SessionActor) async throws {
         guard let current = socket else { throw SessionActor.TransportError.inactiveTransport }
         let attachment = attachment
+        let read: Task<URLSessionWebSocketTask.Message, Error>
+        if let pending, pending.socket === current { read = pending.read } else {
+            read = Task { try await current.receive() }
+            pending = (current, read)
+        }
+        let result = await read.result
+        // Another view's read already handed this message to the session.
+        guard pending?.read == read else { return }
+        pending = nil
         let message: URLSessionWebSocketTask.Message
         do {
-            message = try await current.receive()
+            message = try result.get()
         } catch {
             guard socket === current else { return }
             socket = nil
