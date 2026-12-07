@@ -81,9 +81,11 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 
 **The selected tab** has a brighter fill inside the glass, as the selected segment of a segmented control does, washed with the tab's tint. That fill is the selection. In Light it has a hairline edge and a soft shadow, so it reads over a white page too. Its title is the primary label color at medium weight, and the others are secondary at regular weight.
 
+**A window's only tab has no fill.** The capsule around it already says it's the tab you're in, and a fill inside it would be a pill within a pill on the first window a new install shows. Its icon and title are a selected tab's. As a second tab opens, the fill fades in over 0.15 s on the tab that's selected, and it fades out as the tabs go back to one.
+
 **Icons.** A terminal's icon is a chevron in its tint, and a page's is its favicon, or `globe` until it has one. A tab's title is the spec's: the program's title, or the running program and its folder. Resting the pointer shows the full title and folder or address.
 
-**Tint.** A tab takes one of six hues, the theme's blue, magenta, green, cyan, red and yellow, so the chrome always belongs to the terminal's palette and follows a theme change. The hue comes from the tab's project, which is the nearest folder above it with a `.git`, hashed, so a project keeps its color across tabs, windows and launches. Tabs in the home folder have no tint, and a page takes the tint of the tab that opened it. Tab Color in a tab's menu sets one by hand or clears it. The tint colors only the icon, the selection's wash at 16% in Dark and 10% in Light, the handle of a focused split, and the slab that shows where a split will land.
+**Tint.** A tab's hue is one of the theme's own, so the chrome always belongs to the terminal's palette and follows a theme change. It comes from the tab's project, which is the nearest folder above it with a `.git`, hashed over the theme's blue, magenta, green and cyan, so a project keeps its color across tabs, windows and launches. A project is never red or yellow, because in the strip those mean Failed and Bell, and a red chevron would read as an alarm on a tab where nothing is wrong. Tabs in the home folder have no tint, and a page takes the tint of the tab that opened it. Tab Color in a tab's menu sets any of the six by hand, red and yellow included, or goes back to the project's. The tint colors only the icon, the selection's wash at 16% in Dark and 10% in Light, the handle of a focused split, and the slab that shows where a split will land.
 
 **Marks** take the icon's place, and the icon returns when the tab is selected and seen. A tab shows the first of these that applies.
 
@@ -100,7 +102,19 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 
 **A local address.** When a terminal in the selected tab prints an address on this Mac, such as a dev server's `http://localhost:5173/`, the strip's trailing end offers it as a glass button with `globe` and the host and port. A click opens it in a tab beside the terminal and an Option-click opens it in a split. The button leaves once the page is open or the server stops answering, and it shows the globe alone when the row is short of room.
 
-**A tab's menu** has New Tab After, Split Right, Split Down, Pin Tab, Tab Color, Add to Favorites, Move Tab to New Window, Close Tab and Close Other Tabs.
+**A tab's menu** is the system's menu. Each action in it shows the symbol that action has everywhere it appears, in the menu bar, in New Tab's menu and in [the palette](#the-command-palette), and the app keeps one symbol for each action so those places can't drift apart. It shows no shortcuts, as a contextual menu on the Mac doesn't.
+
+| Item | Symbol |
+| --- | --- |
+| New Tab After | `plus` |
+| Split Right and Split Down | `rectangle.split.2x1` and `rectangle.split.1x2` |
+| Pin Tab, or Unpin Tab | `pin`, or `pin.slash` |
+| Tab Color | `paintpalette`, with a submenu of Project and the six hues, each beside a dot of its color, with a checkmark on the one in use |
+| Add to Favorites, or Remove from Favorites | `star`, or `star.slash` |
+| Move Tab to New Window | `macwindow.on.rectangle` |
+| Close Tab and Close Other Tabs | `xmark` on Close Tab, which stands for both |
+
+A divider follows New Tab After, Split Down, the favorite and Move Tab to New Window.
 
 ## Tabs in motion
 
@@ -138,9 +152,20 @@ A page has no second row either, and its tab is a tab like any other, with the p
 
 The capsule stays out of the way, so over a page the strip shows only its tabs. It fades in over 0.15 s when the pointer enters the strip's row, and fades out 0.5 s after the pointer leaves, so passing through on the way to a tab doesn't flicker it. It also shows while the page loads, with reload turned to stop and a 2 pt line in the accent color filling along its bottom edge, so a click on a link always answers. No tab moves for it, and with Reduce Motion it still fades. VoiceOver and Full Keyboard Access reach its buttons whether it shows or not, and it shows while one of them has the keyboard. In a tab of several splits it belongs to the focused split, so it acts on the page that has the keyboard, and the pointer over another split changes nothing.
 
-The page fills the window and scrolls under the strip, with the system's scroll edge effect keeping the tabs readable over it. At rest its content starts below the strip.
+The page fills the window and scrolls under the strip, with the system's scroll edge effect keeping the tabs readable over it. At rest its content starts below the strip, and the strip's row shows the page's own background, as Safari's does. A page that sets no background shows the canvas there, never a gray of the system's, so the strip doesn't change color between a terminal and a bare page.
 
-A local address that doesn't answer yet is common, since the page often opens before its server is up. The tab then shows the glass canvas with "Waiting for localhost:5173" and a spinner in its middle, and loads the moment the server answers. Any other failure shows the reason and Try Again.
+A local address that doesn't answer yet is common, since the page often opens before its server is up. The tab then shows the canvas a terminal has, the theme's background over the window's glass, with the system's small spinner in its middle and "Waiting for localhost:5173" 12 pt below it, at 13 pt in the secondary label color. It loads the moment the server answers.
+
+Any other failure shows on the same canvas, centered in the same place, and nothing in it is colored, because a page that didn't load isn't an alarm.
+
+| Part | Looks like |
+| --- | --- |
+| The symbol | `exclamationmark.triangle` at 28 pt in the secondary label color |
+| The title | "Can't open" and the address's host, 10 pt below, at 15 pt semibold in the label color |
+| The reason | The system's own words for the failure, such as "A server with the specified hostname could not be found.", 4 pt below, at 13 pt in the secondary label color, centered and wrapped at 360 pt |
+| Try Again | The system's glass button at its regular size, 14 pt below. ⌘R does the same. |
+
+The tab keeps `globe` and shows the address's host as its title. In a split too narrow for 360 pt the text wraps 16 pt inside the split's edges.
 
 ⌘F shows the system's find bar along the page's top, below the strip, since WebKit's public find reports no count and highlights only one match, so it can't drive the terminal's find bar. Safari's Develop menu inspects the page, since an app can't open the Web Inspector itself.
 
@@ -157,7 +182,7 @@ A local address that doesn't answer yet is common, since the page often opens be
 - Recents are the last 50 pages and folders opened in any window, kept across launches. Clear Recents, in the File menu and the palette, forgets them and keeps your favorites.
 - Esc closes the field and gives the keyboard back.
 
-Holding New Tab, or a secondary click on it, shows a menu with New Terminal Tab, Open Location, your favorites and the five pages and folders opened last. New Tab stays one circle with no chevron, as a Mac toolbar button with a menu does, and its tooltip, “New Tab. Hold for more”, tells people the menu is there.
+Holding New Tab, or a secondary click on it, shows a menu with New Terminal Tab, Open Location, your favorites and the five pages and folders opened last. New Terminal Tab has `plus` and Open Location has `globe`, as they do in the menu bar. Favorites and Recents each sit under the system's section header, and each row shows the icon it has in the field's list: a page's own icon or `globe`, and `folder`. New Tab stays one circle with no chevron, as a Mac toolbar button with a menu does, and its tooltip, “New Tab. Hold for more”, tells people the menu is there.
 
 The field grows from the trailing edge with Glide, or out of the page's controls when they're showing, and the list fades in 0.12 s. No tab moves for it. If the row lacks room, the tabs it would cover fade out while it's open. With Reduce Motion it fades in at full width.
 
