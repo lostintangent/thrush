@@ -1,7 +1,8 @@
 #!/bin/bash
 # Build the sample app, Thrush for Mac, or the end-to-end test app that mounts the sample's window, and wrap it in a
-# launchable application. A package's Info.plist adds to the bundle's, and its Thrush.entitlements signs it under the
-# hardened runtime, as notarization requires, in every build. A release names its Developer ID in CODESIGN_IDENTITY.
+# launchable application. A package's Info.plist adds to the bundle's, its Resources folder joins the bundle's, and its
+# Thrush.entitlements signs it under the hardened runtime, as notarization requires, in every build. A release names its
+# Developer ID in CODESIGN_IDENTITY.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 usage="Usage: scripts/build-app.sh sample|e2e mac|simulator, or scripts/build-app.sh app mac"
@@ -65,6 +66,7 @@ else
 fi
 mkdir -p "$executable" "$resources"
 cp "$bin/$product" "$executable/$name"
+if [[ -d "$package/Resources" ]]; then cp -R "$package/Resources/." "$resources/"; fi
 if [[ "$platform" == mac ]]; then
     sips -s format icns docs/Thrush-app-icon.png --out "$resources/Thrush.icns" >/dev/null
     if [[ -d "$package/LaunchAgents" ]]; then mkdir -p "$bundle/Library" && cp -R "$package/LaunchAgents" "$bundle/Library/"; fi
