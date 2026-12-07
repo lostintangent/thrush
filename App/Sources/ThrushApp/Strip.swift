@@ -105,7 +105,7 @@ private struct SelectionFill: View {
 }
 
 /// The fill of a selected tab: white inside the glass, as a segmented control's selected segment, washed with a tint.
-private struct TabFill: View {
+struct TabFill: View {
     var from: Tint?
     var to: Tint?
     var wash = 1.0
@@ -197,14 +197,7 @@ struct TabLabel: View {
         HStack(spacing: 6) {
             icon.opacity(ended && !showsClose ? 0.5 : 1)
             if !isPinned {
-                ViewThatFits(in: .horizontal) {
-                    title(ended).fixedSize()
-                    title(ended).fixedSize()
-                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                        .clipped()
-                        .mask(LinearGradient(stops: [.init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
-                                             startPoint: .leading, endPoint: .trailing))
-                }
+                title(ended).fadesOut()
                 if tab.isZoomed {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: 9, weight: .semibold))
@@ -233,26 +226,47 @@ struct TabLabel: View {
             ProgressRing(progress: progress, tint: tab.tint?.color(scheme) ?? .accentColor)
         } else {
             let unseen = tab.hasUnseenOutput
-            kind
+            SplitIcon(split: tab.focused, tint: tab.tint)
                 .overlay(alignment: .topTrailing) {
                     if unseen { ActivityDot(tint: tab.tint?.color(scheme) ?? .accentColor) }
                 }
                 .animation(.easeOut(duration: 0.2), value: unseen)
         }
     }
+}
 
-    @ViewBuilder private var kind: some View {
-        switch tab.focused.content {
+/// A split's kind: a prompt in its tab's tint for a terminal, or a globe for a page.
+struct SplitIcon: View {
+    let split: Split
+    let tint: Tint?
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        switch split.content {
         case .terminal:
             Image(systemName: "chevron.right")
                 .font(.system(size: 10.5, weight: .heavy))
-                .foregroundStyle(tab.tint.map { AnyShapeStyle($0.color(scheme)) } ?? AnyShapeStyle(.secondary))
+                .foregroundStyle(tint.map { AnyShapeStyle($0.color(scheme)) } ?? AnyShapeStyle(.secondary))
                 .frame(width: 16, height: 16)
         case .page:
             Image(systemName: "globe")
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(.secondary)
                 .frame(width: 16, height: 16)
+        }
+    }
+}
+
+extension View {
+    /// Shows a line of text whole, or fades it out at its end where it doesn't fit.
+    func fadesOut() -> some View {
+        ViewThatFits(in: .horizontal) {
+            fixedSize()
+            fixedSize()
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .clipped()
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
+                                     startPoint: .leading, endPoint: .trailing))
         }
     }
 }

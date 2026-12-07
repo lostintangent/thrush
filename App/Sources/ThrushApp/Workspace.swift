@@ -121,6 +121,13 @@ import WebKit
         return (split, neighbor.split, neighbor.axis, neighbor.after)
     }
 
+    /// Moves a split onto another's edge, where it takes half that split's space, and focuses it.
+    func move(_ id: UUID, onto target: UUID, at edge: SplitTree.Direction) {
+        tree.move(id, onto: target, at: edge)
+        focus = id
+        isZoomed = false
+    }
+
     func resize(_ divider: SplitTree.Divider, from start: SplitTree, by distance: CGFloat, in bounds: CGRect,
                 spacing: CGFloat, minimum: CGFloat, snap: CGFloat) {
         var tree = start
@@ -248,9 +255,9 @@ import WebKit
         show(front)
     }
 
-    /// Opens a window, or brings it to the front.
-    func show(_ window: Window) {
-        let controller = controllers[window.id] ?? WindowController(window: window)
+    /// Opens a window, or brings it to the front. A new window fills `frame` on the screen when there is one.
+    func show(_ window: Window, frame: CGRect? = nil) {
+        let controller = controllers[window.id] ?? WindowController(window: window, frame: frame)
         controllers[window.id] = controller
         controller.showWindow(nil)
     }
@@ -296,6 +303,31 @@ import WebKit
         windows.append(new)
         save()
         show(new)
+    }
+
+    /// Moves a split out of its tab into a tab of its own at `index`, as dropping it in the strip does, and selects
+    /// it.
+    func moveToNewTab(_ id: UUID, from tab: Tab, in window: Window, at index: Int) {
+        guard let removed = tab.remove(id) else { return }
+        window.insert(Self.tab(holding: removed.split, from: tab), at: index)
+        save()
+    }
+
+    /// Moves a split out of its tab into a window of its own that fills `frame` on the screen, as dropping it in the
+    /// middle of a canvas or on the desktop does.
+    func moveToNewWindow(_ id: UUID, from tab: Tab, frame: CGRect) {
+        guard let removed = tab.remove(id) else { return }
+        let new = Window(tabs: [Self.tab(holding: removed.split, from: tab)])
+        windows.append(new)
+        save()
+        show(new, frame: frame)
+    }
+
+    /// A tab for a split that leaves another, where a page keeps the tint it had, since it has no project of its own.
+    private static func tab(holding split: Split, from tab: Tab) -> Tab {
+        let new = Tab(split)
+        if case .page = split.content { new.inherited = tab.tint }
+        return new
     }
 
     /// Closes every tab but this one and the pinned ones.

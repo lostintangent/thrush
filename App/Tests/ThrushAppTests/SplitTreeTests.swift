@@ -132,16 +132,37 @@ struct SplitTreeTests {
         #expect(tree.root == .stack(.horizontal, [a, b, c].map { .init(node: .split($0), share: 1.0 / 3) }))
     }
 
-    @Test func movingASplitClosesItWhereItWasAndOpensItBesideTheTarget() {
+    @Test func movingASplitClosesItWhereItWasAndOpensItOnTheTargetsEdge() {
         var tree = SplitTree(a)
         tree.insert(b, beside: a, on: .horizontal)
         tree.insert(c, beside: b, on: .horizontal)
-        tree.move(a, beside: c, on: .vertical, after: false)
+        tree.move(a, onto: c, at: .up)
         #expect(tree.root == .stack(.horizontal, [
             .init(node: .split(b), share: 0.5),
             .init(node: .stack(.vertical, [.init(node: .split(a), share: 0.5), .init(node: .split(c), share: 0.5)]),
                   share: 0.5),
         ]))
+        tree.move(a, onto: b, at: .left)
+        #expect(tree.splits == [a, b, c])
+        tree.move(a, onto: a, at: .right)
+        #expect(tree.splits == [a, b, c])
+    }
+
+    @Test func aDropTakesTheEdgeWhoseThirdHoldsItAndNoneInTheMiddle() {
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        let frames = tree.frames(in: CGRect(x: 0, y: 0, width: 600, height: 300), spacing: 0)
+        func edge(_ x: CGFloat, _ y: CGFloat) -> String? {
+            frames.edge(at: CGPoint(x: x, y: y)).map { "\($0.split == a ? "a" : "b") \($0.edge.map { "\($0)" } ?? "middle")" }
+        }
+        #expect(edge(20, 150) == "a left")
+        #expect(edge(280, 150) == "a right")
+        #expect(edge(150, 150) == "a middle")
+        #expect(edge(30, 20) == "a up")
+        #expect(edge(450, 280) == "b down")
+        #expect(edge(700, 10) == nil)
+        #expect(SplitTree.half(of: frames.splits[b]!, toward: .right) == CGRect(x: 450, y: 0, width: 150, height: 300))
+        #expect(SplitTree.half(of: frames.splits[b]!, toward: .down) == CGRect(x: 300, y: 150, width: 300, height: 150))
     }
 
     @Test func focusMovesToTheNearestSplitItOverlapsMost() {

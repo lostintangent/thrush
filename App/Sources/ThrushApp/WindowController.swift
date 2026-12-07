@@ -20,7 +20,7 @@ import SwiftUI
     /// The name the window's frame is saved under.
     static func frameName(_ id: UUID) -> String { "Window \(id)" }
 
-    init(window model: Window) {
+    init(window model: Window, frame: CGRect? = nil) {
         self.model = model
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 600),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -36,19 +36,21 @@ import SwiftUI
         window.backgroundColor = .clear
         window.minSize = CGSize(width: 420, height: 200)
         super.init(window: window)
-        let content = NSHostingController(rootView: WindowContent(window: model, controller: self))
+        let content = ContentView(rootView: WindowContent(window: model, controller: self))
         content.sceneBridgingOptions = [.title]
         content.sizingOptions = []
-        window.contentViewController = content
+        window.contentView = content
         // The empty toolbar centers the window buttons in the strip's 52 points but keeps 14 more below them, so the
         // terminals' grids start right under the strip.
         let toolbar = window.frame.height - window.contentLayoutRect.maxY
-        content.view.additionalSafeAreaInsets.top = StripMotion.height - toolbar
-        // A content view controller sizes the window to its view, which SwiftUI hasn't laid out yet.
-        window.setContentSize(CGSize(width: 900, height: 600))
+        content.additionalSafeAreaInsets.top = StripMotion.height - toolbar
         window.delegate = self
         let name = Self.frameName(model.id)
-        if !window.setFrameUsingName(name) { place(window) }
+        if let frame {
+            window.setFrame(Self.onScreen(frame), display: false)
+        } else if !window.setFrameUsingName(name) {
+            place(window)
+        }
         window.setFrameAutosaveName(name)
         monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             MainActor.assumeIsolated {
@@ -67,6 +69,18 @@ import SwiftUI
         window.setFrameTopLeftPoint(front.cascadeTopLeft(from: CGPoint(x: front.frame.minX, y: front.frame.maxY)))
     }
 
+    /// Moves a frame inside the visible part of the screen its top leading corner is on.
+    private static func onScreen(_ frame: CGRect) -> CGRect {
+        let corner = CGPoint(x: frame.minX, y: frame.maxY)
+        guard let visible = (NSScreen.screens.first { $0.frame.contains(corner) } ?? NSScreen.main)?.visibleFrame
+        else { return frame }
+        var frame = frame
+        frame.size = CGSize(width: min(frame.width, visible.width), height: min(frame.height, visible.height))
+        frame.origin = CGPoint(x: min(max(frame.minX, visible.minX), visible.maxX - frame.width),
+                               y: min(max(frame.minY, visible.minY), visible.maxY - frame.height))
+        return frame
+    }
+
     func windowDidBecomeMain(_ notification: Notification) {
         Workspace.shared.mainWindow = model
     }
@@ -78,7 +92,7 @@ import SwiftUI
         // ⇧⌘T makes a new window under the same name, which only one window can hold at a time.
         window?.setFrameAutosaveName("")
         // The window's views hold its controller, so they go with it.
-        window?.contentViewController = nil
+        window?.contentView = nil
     }
 
     // MARK: Focus
@@ -115,6 +129,13 @@ import SwiftUI
         markers = markers.filter { $0.value.view != nil }
         markers[split] = Weak(view: view)
         if pendingFocus == split { focus(split) }
+    }
+
+    /// The window's SwiftUI content, which takes every press itself. The toolbar's band reaches 14 points below the
+    /// strip, where a press would otherwise move the window rather than a split's handle or a divider. The strip's
+    /// empty row moves the window on its own.
+    private final class ContentView: NSHostingView<WindowContent> {
+        override var mouseDownCanMoveWindow: Bool { false }
     }
 
     /// A view behind a split that marks where it is in the window.

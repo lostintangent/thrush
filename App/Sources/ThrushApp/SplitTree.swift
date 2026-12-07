@@ -10,7 +10,7 @@ struct SplitTree: Equatable, Codable, Sendable {
     /// Which way a stack runs: side by side, or top to bottom.
     enum Axis: String, Codable, Sendable { case horizontal, vertical }
 
-    /// Which way focus moves between splits.
+    /// Which way focus moves between splits, and which edge of a split another lands on.
     enum Direction: Sendable { case left, right, up, down }
 
     enum Node: Equatable, Codable, Sendable {
@@ -35,6 +35,29 @@ struct SplitTree: Equatable, Codable, Sendable {
     struct Frames: Equatable {
         var splits: [UUID: CGRect] = [:]
         var dividers: [Divider: CGRect] = [:]
+
+        /// The split under a point, and the edge whose third of the split holds it, the nearest edge in a corner. The
+        /// middle third has no edge.
+        func edge(at point: CGPoint) -> (split: UUID, edge: Direction?)? {
+            guard let (id, frame) = splits.first(where: { $0.value.contains(point) }) else { return nil }
+            let distances: [(edge: Direction, distance: CGFloat)] = [
+                (.left, (point.x - frame.minX) / frame.width), (.right, (frame.maxX - point.x) / frame.width),
+                (.up, (point.y - frame.minY) / frame.height), (.down, (frame.maxY - point.y) / frame.height),
+            ]
+            let nearest = distances.min { $0.distance < $1.distance }!
+            return (id, nearest.distance < 1.0 / 3 ? nearest.edge : nil)
+        }
+    }
+
+    /// The half of a split's frame that another split dropped on its edge takes.
+    static func half(of frame: CGRect, toward edge: Direction) -> CGRect {
+        let (width, height) = (frame.width / 2, frame.height / 2)
+        return switch edge {
+        case .left: CGRect(x: frame.minX, y: frame.minY, width: width, height: frame.height)
+        case .right: CGRect(x: frame.minX + width, y: frame.minY, width: width, height: frame.height)
+        case .up: CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: height)
+        case .down: CGRect(x: frame.minX, y: frame.minY + height, width: frame.width, height: height)
+        }
     }
 
     private(set) var root: Node
@@ -67,10 +90,12 @@ struct SplitTree: Equatable, Codable, Sendable {
         return true
     }
 
-    /// Moves a split beside another, as dragging it by its handle onto that split's edge does.
-    mutating func move(_ id: UUID, beside target: UUID, on axis: Axis, after: Bool) {
+    /// Moves a split onto another's edge, where it takes half that split's space, as dropping it there by its handle
+    /// does.
+    mutating func move(_ id: UUID, onto target: UUID, at edge: Direction) {
         guard id != target, contains(target), remove(id) else { return }
-        insert(id, beside: target, on: axis, after: after)
+        insert(id, beside: target, on: edge == .left || edge == .right ? .horizontal : .vertical,
+               after: edge == .right || edge == .down)
     }
 
     /// Moves a divider `distance` points from where it is in `bounds`, keeping each split at least `minimum` long. A
