@@ -21,7 +21,7 @@ struct TrailingEnd: View {
                     .transition(.opacity)
             } else if case .page(let page) = split.content {
                 // A page's controls stay out of sight until the pointer comes to the strip, or while it loads.
-                PageControls(page: page, isCompact: room < PageControls.width) { motion.isLocating = true }
+                PageControls(page: page, room: room) { motion.isLocating = true }
                     .opacity(motion.isPointerNear || page.isLoading ? 1 : 0)
                     .animation(.easeInOut(duration: 0.15), value: motion.isPointerNear || page.isLoading)
                     .transition(.opacity)
@@ -118,12 +118,16 @@ private struct LocalAddressButton: View {
 /// bottom.
 private struct PageControls: View {
     let page: Page
-    let isCompact: Bool
+    /// How wide the strip's row leaves the capsule.
+    let room: CGFloat
     let showsField: () -> Void
 
+    /// The widest the capsule gets, and the narrowest it gets with the address.
     static let width: CGFloat = 268
+    static let narrowest: CGFloat = 200
 
     var body: some View {
+        let isCompact = room < Self.narrowest
         HStack(spacing: 0) {
             control("Back", "chevron.left", enabled: page.canGoBack, action: page.goBack)
             control("Forward", "chevron.right", enabled: page.canGoForward, action: page.goForward)
@@ -133,7 +137,7 @@ private struct PageControls: View {
                         PageIcon(page: page)
                         Text(page.address.host(percentEncoded: false) ?? "")
                             .font(.system(size: 13, weight: .medium))
-                            .lineLimit(1)
+                            .fadesOut()
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
@@ -148,7 +152,7 @@ private struct PageControls: View {
             }
         }
         .padding(.horizontal, 6)
-        .frame(width: isCompact ? nil : Self.width, height: StripMotion.capsuleHeight)
+        .frame(width: isCompact ? nil : min(Self.width, room), height: StripMotion.capsuleHeight)
         .overlay(alignment: .bottomLeading) { Progress(page: page) }
         .clipShape(Capsule())
         .surface(Capsule())
