@@ -154,6 +154,12 @@ package struct SplitsView: View {
                 resize = nil
                 tab.isResizing = false
             }
+            .onChange(of: isActive) { _, isActive in
+                // A split can't be carried out of a tab that's no longer showing, so it goes back.
+                guard !isActive, let drag, !drag.isReturning else { return }
+                isEscaped = true
+                cancel(drag.split, in: bounds)
+            }
             .onChange(of: isMoving) { _, isMoving in
                 guard !isMoving else { return }
                 isEscaped = false
@@ -329,7 +335,7 @@ package struct SplitsView: View {
         controller.cancelDrag = nil
         if slab != nil { withAnimation(.easeOut(duration: 0.12)) { slab = nil } }
         let frame = Self.belowStrip(tab.tree.frames(in: bounds, spacing: Self.spacing).splits[id] ?? .zero)
-        withAnimation(Motion.animation(Motion.settle)) {
+        withAnimation(reducesMotion ? .easeOut(duration: 0.15) : .spring(Motion.settle)) {
             if !reducesMotion { drag?.location = CGPoint(x: frame.midX, y: frame.minY + SplitHandle.height / 2) }
             drag?.isReturning = true
         } completion: {
