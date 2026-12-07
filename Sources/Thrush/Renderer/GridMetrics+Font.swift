@@ -39,7 +39,7 @@ extension GridMetrics {
         var letter = glyph("l")
         var bar: UniChar = 0x2502
         var stem: CGGlyph = 0
-        self.init(scale: scale, fontFamily: family, pointSize: size, lineHeight: lineHeight, padding: padding,
+        self.init(scale: scale, pointSize: size, lineHeight: lineHeight, padding: padding,
                   advance: CTFontGetAdvancesForGlyphs(font, .horizontal, &digit, nil, 1),
                   ascent: CTFontGetAscent(font), xHeight: CTFontGetXHeight(font),
                   ascender: CTFontGetBoundingRectsForGlyphs(font, .horizontal, &letter, nil, 1).maxY,
@@ -49,18 +49,22 @@ extension GridMetrics {
                       ? CTFontGetBoundingRectsForGlyphs(font, .horizontal, &stem, nil, 1).width : nil)
     }
 
-    /// The family's regular or bold face. A family that's `nil`, isn't installed or can't draw the digit and letter
-    /// the grid is measured by takes the system's monospaced font. Its bold is the font's bold weight, as Terminal.app
+    /// The family's face in a style. A family that's `nil`, isn't installed or can't draw the digit and letter the
+    /// grid is measured by takes the system's monospaced font. Its bold is the font's bold weight, as Terminal.app
     /// and Safari draw it, rather than the semibold Core Text's bold trait picks for it.
-    static func font(family: String?, size: CGFloat, bold: Bool = false) -> CTFont {
-        if let family, let font = installedFont(family: family, size: size) {
-            return bold ? CTFontCreateCopyWithSymbolicTraits(font, 0, nil, .traitBold, .traitBold) ?? font : font
+    static func font(family: String?, size: CGFloat, bold: Bool = false, italic: Bool = false) -> CTFont {
+        let font: CTFont
+        if let family, let installed = installedFont(family: family, size: size) {
+            font = bold ? CTFontCreateCopyWithSymbolicTraits(installed, 0, nil, .traitBold, .traitBold) ?? installed
+                : installed
+        } else {
+            #if os(macOS)
+            font = NSFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular) as CTFont
+            #else
+            font = UIFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular) as CTFont
+            #endif
         }
-        #if os(macOS)
-        return NSFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular) as CTFont
-        #else
-        return UIFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular) as CTFont
-        #endif
+        return italic ? CTFontCreateCopyWithSymbolicTraits(font, 0, nil, .traitItalic, .traitItalic) ?? font : font
     }
 
     /// Core Text answers a family it doesn't have with another font, so the family must be the one asked for.
@@ -71,12 +75,6 @@ extension GridMetrics {
         guard (CTFontCopyFamilyName(font) as String).caseInsensitiveCompare(family) == .orderedSame,
               CTFontGetGlyphsForCharacters(font, &characters, &glyphs, 2) else { return nil }
         return font
-    }
-
-    /// The font in a style.
-    func font(bold: Bool, italic: Bool) -> CTFont {
-        let font = Self.font(family: fontFamily, size: pointSize, bold: bold)
-        return italic ? CTFontCreateCopyWithSymbolicTraits(font, 0, nil, .traitItalic, .traitItalic) ?? font : font
     }
 
     /// The grid that fits `bounds` above the `inset` that covers its bottom.

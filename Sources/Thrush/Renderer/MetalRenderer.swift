@@ -48,16 +48,17 @@ final class MetalRenderer {
     func discardResources() { discardGeometry(); atlas = nil }
 
     /// Encode `frame`, made for `pass`'s target since the renderer last started over, or a blank frame, and return
-    /// its command buffer and how many glyphs it uploads. `keys` names each glyph number the frame gives. Blinking ink takes the frame's opacity and the cursor has its own draw, so neither blink
+    /// its command buffer and how many glyphs it uploads. `keys` names each glyph number the frame gives, and they
+    /// draw in `fontFamily`, which `metrics` measured. Blinking ink takes the frame's opacity and the cursor has its own draw, so neither blink
     /// builds a row again.
-    func encode(_ frame: Viewport.Frame?, keys: (UInt32) -> GlyphKey, metrics: GridMetrics,
+    func encode(_ frame: Viewport.Frame?, keys: (UInt32) -> GlyphKey, metrics: GridMetrics, fontFamily: String?,
                 pass: MTLRenderPassDescriptor) throws -> (buffer: any MTLCommandBuffer, glyphUploads: Int) {
         guard let target = pass.colorAttachments[0].texture else { throw RendererFailure.missingRenderTarget }
         let viewport = CGSize(width: target.width, height: target.height)
-        // New metrics start the frame's rows and glyph numbers over too.
-        if atlas?.metrics != metrics {
+        // A new font or metrics start the frame's rows and glyph numbers over too.
+        if atlas?.metrics != metrics || atlas?.fontFamily != fontFamily {
             discardResources()
-            atlas = try GlyphAtlas.shared(on: device, for: metrics)
+            atlas = try GlyphAtlas.shared(on: device, for: metrics, fontFamily: fontFamily)
         }
         guard let atlas, let buffer = queue.makeCommandBuffer() else { throw RendererFailure.allocation }
         let initialUploads = atlas.uploadCount

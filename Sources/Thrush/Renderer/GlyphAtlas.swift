@@ -25,6 +25,8 @@ final class GlyphAtlas {
 
     private let device: any MTLDevice
     let metrics: GridMetrics
+    /// The family the atlas draws with, which `metrics` measured, or `nil` for the system's monospaced font.
+    let fontFamily: String?
     private let fonts: [CTFont]
     private let dimension: Int
     private(set) var page: any MTLTexture
@@ -39,16 +41,19 @@ final class GlyphAtlas {
     /// thickens white. The shader looks up its ink's step here to mix a text tile's coverages.
     let smoothing: [Float]
 
-    init(device: any MTLDevice, metrics: GridMetrics, dimension: Int = 1024) throws {
+    init(device: any MTLDevice, metrics: GridMetrics, fontFamily: String? = nil, dimension: Int = 1024) throws {
         guard dimension > 0, dimension <= 16384 else { throw RendererFailure.invalidDimensions }
         self.dimension = dimension
         self.device = device
         self.metrics = metrics
+        self.fontFamily = fontFamily
         boxDrawing = BoxDrawing(light: metrics.boxStrokePixels)
         self.page = try Self.makePage(device: device, dimension: dimension)
         // Attributed strings may include combining marks in a different fallback face.
         // Shape with the Core Text cascade for each variant.
-        fonts = (0..<4).map { metrics.font(bold: $0 & 1 != 0, italic: $0 & 2 != 0) }
+        fonts = (0..<4).map {
+            GridMetrics.font(family: fontFamily, size: metrics.pointSize, bold: $0 & 1 != 0, italic: $0 & 2 != 0)
+        }
         #if os(macOS)
         // The digits in the gray of each step, at a luminance of each quarter, a row apart from the top down.
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: "0123456789", attributes: [
@@ -76,13 +81,14 @@ final class GlyphAtlas {
         #endif
     }
 
-    /// The atlas the renderers on `device` share for `metrics`. It lives while a renderer holds it.
-    @MainActor static func shared(on device: any MTLDevice, for metrics: GridMetrics) throws -> GlyphAtlas {
+    /// The atlas the renderers on `device` share for `metrics` in `fontFamily`. It lives while a renderer holds it.
+    @MainActor static func shared(on device: any MTLDevice, for metrics: GridMetrics,
+                                  fontFamily: String? = nil) throws -> GlyphAtlas {
         inUse.removeAll { $0() == nil }
         if let atlas = inUse.lazy.compactMap({ $0() }).first(where: {
-            $0.device.registryID == device.registryID && $0.metrics == metrics
+            $0.device.registryID == device.registryID && $0.metrics == metrics && $0.fontFamily == fontFamily
         }) { return atlas }
-        let atlas = try GlyphAtlas(device: device, metrics: metrics)
+        let atlas = try GlyphAtlas(device: device, metrics: metrics, fontFamily: fontFamily)
         inUse.append { [weak atlas] in atlas }
         return atlas
     }

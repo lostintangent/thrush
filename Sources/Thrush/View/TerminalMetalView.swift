@@ -193,6 +193,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// The theme the view currently draws, including any explicit override.
     package private(set) var resolvedTheme: TerminalTheme = .dark
     private(set) var metrics: GridMetrics?
+    /// The family `metrics` measured, which the view draws and composes text in until it measures `fontFamily`.
+    private(set) var measuredFamily: String?
     /// The colors the displayed program set over the theme.
     private var programColors = Terminal.ProgramColors()
     private var lastViewport = CGSize.zero
@@ -295,8 +297,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         let nextSize = fontSize ?? GridMetrics.defaultPointSize(for: traitCollection.preferredContentSizeCategory)
         #endif
         var needsGeometry = false
-        if metrics?.scale != scale || metrics?.pointSize != nextSize || metrics?.fontFamily != fontFamily {
+        if metrics?.scale != scale || metrics?.pointSize != nextSize || measuredFamily != fontFamily {
             metrics = GridMetrics(scale: scale, fontFamily: fontFamily, pointSize: nextSize)
+            measuredFamily = fontFamily
             renderer?.discardResources()
             needsGeometry = true
         }
@@ -991,7 +994,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                                            blinksCursor: blinksCursor && !prefersNonBlinkingCursor,
                                            reducesMotion: reducesMotion)
         do {
-            let buffer = try renderer.encode(viewportFrame, keys: viewport.rows.key, metrics: metrics, pass: pass).buffer
+            let buffer = try renderer.encode(viewportFrame, keys: viewport.rows.key, metrics: metrics,
+                                             fontFamily: measuredFamily, pass: pass).buffer
             let submitted = CACurrentMediaTime()
             let finalRevision = finalFrameWaiter == nil ? nil : finalFrameRevision
             let report = onFrame

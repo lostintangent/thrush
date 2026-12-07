@@ -52,6 +52,8 @@ private final class OffscreenTerminal {
     let view: TerminalMetalView
     /// What the view's viewport keeps for its renderer.
     var rows = RowBuilder()
+    /// The family the last frame drew in. Like the view, the host starts over when it changes.
+    var fontFamily: String?
 
     init() async throws {
         device = try #require(MTLCreateSystemDefaultDevice())
@@ -64,7 +66,7 @@ private final class OffscreenTerminal {
               width: Int = Probe.canvasWidth, height: Int = Probe.canvasHeight, part: Int = 0, selection: Selection? = nil,
               links: [RowLinks] = [], matches: [Selection] = [], currentMatch: Selection? = nil,
               showsCursor: Bool = true, focused: Bool = true, at time: Double = 0, blinksCursor: Bool = false,
-              reducesMotion: Bool = false, background: Terminal.RGB? = nil) throws -> Pixels {
+              reducesMotion: Bool = false, background: Terminal.RGB? = nil, fontFamily: String? = nil) throws -> Pixels {
         view.theme = theme
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width,
                                                                  height: height, mipmapped: false)
@@ -79,6 +81,10 @@ private final class OffscreenTerminal {
         attachment.clearColor = background.map {
             MTLClearColor(red: Double($0.red) / 255, green: Double($0.green) / 255, blue: Double($0.blue) / 255, alpha: 1)
         } ?? view.clearColor
+        if fontFamily != self.fontFamily {
+            self.fontFamily = fontFamily
+            renderer.discardResources()
+        }
         if renderer.startedOver { rows.reset() }
         // Like the viewport, a frame with nothing to show stops the blinks.
         if terminal == nil { rows.stopBlinking() }
@@ -88,7 +94,8 @@ private final class OffscreenTerminal {
                       showsCursor: showsCursor, focused: focused, at: time,
                       blinksCursor: blinksCursor, reducesMotion: reducesMotion)
         }
-        let (buffer, uploads) = try renderer.encode(frame, keys: rows.key, metrics: metrics, pass: pass)
+        let (buffer, uploads) = try renderer.encode(frame, keys: rows.key, metrics: metrics, fontFamily: fontFamily,
+                                                     pass: pass)
 
         let size = width * height * 4
         let memory = try #require(device.makeBuffer(length: size, options: .storageModeShared))
@@ -166,17 +173,21 @@ func aFontFamilyDrawsInItsOwnFacesAndOneItCantUseDrawsTheSystemFont() async thro
     let snapshot = terminal.snapshot()
     // A size no other test draws at, so no other renderer has filled these atlases.
     let system = GridMetrics(scale: 2, pointSize: 19), menlo = GridMetrics(scale: 2, fontFamily: "Menlo", pointSize: 19)
-    #expect(CTFontCopyPostScriptName(menlo.font(bold: true, italic: false)) as String == "Menlo-Bold")
-    let host = try await OffscreenTerminal()
-    let systemDrawing = try host.draw(snapshot, theme: .dark, metrics: system)
-    // Each family keeps its own atlas, so drawing Menlo next rasterizes every glyph in it.
-    let menloDrawing = try host.draw(snapshot, theme: .dark, metrics: menlo)
+    #expect(CTFontCopyPostScriptName(GridMetrics.font(family: "Menlo", size: 19, bold: true)) as String == "Menlo-Bold")
+    // The system font's view holds its atlas while the other view draws.
+    let systemView = try await OffscreenTerminal(), host = try await OffscreenTerminal()
+    let systemDrawing = try systemView.draw(snapshot, theme: .dark, metrics: system)
+    // Each family keeps its own atlas, so drawing Menlo rasterizes every glyph in it.
+    let menloDrawing = try host.draw(snapshot, theme: .dark, metrics: menlo, fontFamily: "Menlo")
     #expect(systemDrawing.uploads == 6 && menloDrawing.uploads == 6)
     #expect(menloDrawing.bytes != systemDrawing.bytes)
+    // A family that measures as another does, as a patched copy of a font does, still draws its own glyphs.
+    #expect(try host.draw(snapshot, theme: .dark, metrics: system, fontFamily: "Menlo").uploads == 6)
     // One family isn't installed, and the other can't draw the digit and letter the grid is measured by.
     for family in ["No Such Mono", "Geeza Pro"] {
         let fallback = GridMetrics(scale: 2, fontFamily: family, pointSize: 19)
-        #expect(try host.draw(snapshot, theme: .dark, metrics: fallback).bytes == systemDrawing.bytes)
+        #expect(fallback == system)
+        #expect(try host.draw(snapshot, theme: .dark, metrics: fallback, fontFamily: family).bytes == systemDrawing.bytes)
     }
 }
 
@@ -1122,7 +1133,7 @@ func writesTheBrowserViewsReferences() async throws {
     let output = URL(filePath: try #require(browserReferences))
     let metrics = GridMetrics(scale: 2)
     let faces = [(false, false), (true, false), (false, true), (true, true)].map { bold, italic in
-        let font = metrics.font(bold: bold, italic: italic)
+        let font = GridMetrics.font(family: nil, size: metrics.pointSize, bold: bold, italic: italic)
         // The system font doesn't say where its files are, and these are the ones in /System/Library/Fonts.
         let file = italic ? "SFNSMonoItalic.ttf" : "SFNSMono.ttf"
         let axes = (CTFontCopyVariation(font) as? [NSNumber: NSNumber] ?? [:]).map { axis, value in
