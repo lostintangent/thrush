@@ -137,7 +137,7 @@ The app picks the server's port and secret the first time it runs and keeps them
 | Gap | What the library adds | Owner |
 | --- | --- | --- |
 | Glass | `TerminalView` draws its grid over the window's material and keeps text legible over it | Renderer |
-| Fonts | A font family on `TerminalView`, with symbols for Powerline and Nerd Font icons built in | Renderer |
+| Fonts | A font family on `TerminalView`, with Powerline separators built in and Nerd Font icons drawn from Symbols Nerd Font Mono when the font lacks them. The library finds that font by name, and Thrush for Mac bundles it with its notices | Renderer |
 | Live resize | A divider or window drag reflows the grid on every frame with no stretched or blank frame, the program hears sizes at a pace it can follow, and the session reports the grid's size as it changes | Renderer and Connection |
 | History | A history limit an app sets, in place of the fixed 1,000 rows, inside the memory and resize budgets | Core and Perf |
 | Prompts | OSC 133 prompt and command marks, which the viewport jumps between and selects output by | Core |
