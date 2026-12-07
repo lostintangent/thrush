@@ -5,7 +5,7 @@ drives Thrush for Mac against a server and a local page of its own. Each test ru
 Reduce Transparency and Reduce Motion off, or Reduce Transparency on with --reduce-transparency, and with --appearance in
 Dark or Light, and this Mac goes back after."""
 import argparse
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 import functools
 import http.server
 import json
@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 # Runners in mac/ and iphone/ import their modules from Tests/E2E.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -112,14 +113,24 @@ def feed(bundle, work, signing):
 def page():
     """Serves a page headed "Thrush page" on a loopback port, for a terminal's link to open in a web tab."""
     body = b"<!doctype html><title>Thrush page</title><h1>Thrush page</h1>"
+    # The design run's page sets its own background in each appearance, as the design's frame of a web tab does.
+    design = b"""<!doctype html><meta name="color-scheme" content="light dark"><title>Thrush</title><style>
+:root { --page: #FBFDFE; --ink: #233442; --quiet: #586D7B; --amber: #995500 }
+@media (prefers-color-scheme: dark) { :root { --page: #0E1620; --ink: #E3EAF0; --quiet: #8697A4; --amber: #FD9A01 } }
+html, body { background: var(--page); color: var(--ink); font: 15px -apple-system, system-ui; margin: 0 }
+main { padding: 28px } h1 { font-size: 34px; letter-spacing: -0.6px; line-height: 1.1; margin: 34px 0 12px }
+h1 b { color: var(--amber) } p { color: var(--quiet); max-width: 460px }
+</style><main><b>Thrush</b><h1>A terminal for <b>Swift</b> apps<br>and web apps.</h1>
+<p>One emulator core, written in Swift, with a Metal view for Mac and iPhone and a WebGL view for the browser.</p></main>"""
 
     class Page(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
+            sent = design if self.path.startswith("/design") else body
+            self.send_header("Content-Length", str(len(sent)))
             self.end_headers()
-            self.wfile.write(body)
+            self.wfile.write(sent)
 
         def log_message(self, *args):
             pass
@@ -188,6 +199,71 @@ def persons_mac(appearance, reduces_transparency=False):
             system_events(f'set picture of every desktop to "{BLACK}"')
 
 
+def design_setup(shell_home):
+    """Gives the design run's shells the design's prompt, projects and programs. It writes to the real home folder,
+    because a tab's tint comes from a project there, so it only runs on a disposable hosted Mac."""
+    home = Path.home()
+    for folder in ["thrush/.git", "thrush/site", "toy-box/.git"]:
+        (home / folder).mkdir(parents=True, exist_ok=True)
+    # The test server gives its shells a home of their own. The design's shells live in the real one.
+    (shell_home / ".zshrc").write_text(
+        f"export HOME='{home}'\nPROMPT='%F{{cyan}}%~%f %F{{8}}%#%f '\n[[ $PWD == */data/work ]] && cd ~/thrush\n")
+    (home / ".vimrc").write_text("set number\nset laststatus=2\nset ruler\nset noswapfile\nsyntax on\n")
+    e = "\\033["
+    build = "#!/bin/sh\nprintf 'Building for debug\\n\\n'\n"
+    compiles = ["Terminal.swift", "Screen.swift", "Input.swift", "TerminalView.swift", "GlyphAtlas.swift", "ShaderPipeline.swift"]
+    for index, name in enumerate(compiles, 1):
+        build += f"printf '{e}90m%03d{e}0m  {e}32mcompile{e}0m   {name}\\n' {index}\n"
+    build += f"printf '{e}90m007{e}0m  {e}35mlink{e}0m      Thrush\\n\\n'\n"
+    for index, check in enumerate(["prompt and reply", "cursor keys", "wide text", "soft wraps", "selection and copy"], 8):
+        build += f"printf '{e}90m%03d{e}0m  {e}32mcheck{e}0m     {check}\\n' {index}\n"
+    build += f"printf '{e}32mBuild complete.{e}0m\\n\\n'\n"
+    build += (f"printf '{e}31m M{e}0m Sources/Thrush/View/TerminalView.swift\\n{e}31m M{e}0m docs/app/design.md\\n"
+              f"{e}31m??{e}0m docs/app/window-dark.png\\n'\n")
+    serve = f"#!/bin/sh\nprintf '\\n{e}90m> site@0.1.0 dev\\n> vite{e}0m\\n\\n'\n"
+    serve += f"printf '  {e}1;32mVITE{e}0;32m v7.2.4{e}0m  {e}90mready in {e}0;1m212 ms{e}0m\\n\\n'\n"
+    serve += f"printf '  {e}32m➜{e}0m  {e}1mLocal:{e}0m   {e}36mhttp://localhost:5173/{e}0m\\n'\n"
+    serve += f"printf '  {e}32m➜{e}0m  {e}90mNetwork: use {e}0;1m--host{e}0;90m to expose{e}0m\\n\\n'\n"
+    serve += f"printf '{e}90m12:41:07 {e}1;36m[vite] {e}0;32mhmr update {e}90m/src/App.tsx{e}0m\\n'\n"
+    serve += f"printf '{e}90m12:41:32 {e}1;36m[vite] {e}0;32mhmr update {e}90m/src/Hero.tsx{e}0m\\n'\nsleep 900\n"
+    prompt = """// Format the current shell prompt.
+struct Prompt {
+    let path: String
+    let isRoot: Bool
+    let width = 24
+
+    var text: String {
+        let cwd = path.suffix(width)
+        let mark = isRoot ? "#" : "$"
+        return "\\(cwd) \\(mark) "
+    }
+}
+"""
+    for path, text in [("thrush/build.sh", build), ("thrush/site/serve.sh", serve), ("thrush/Prompt.swift", prompt)]:
+        (home / path).write_text(text)
+        (home / path).chmod(0o755)
+
+
+def design_look(dark, reduced):
+    """Sets the hosted Mac's appearance, Reduce Motion and Reduce Transparency, and forgets what the app saved, so
+    each pass starts as a first launch. A hosted Mac comes with both reduced, which isn't what a person has."""
+    subprocess.run(["osascript", "-e", "tell application \"System Events\" to tell appearance preferences to set dark mode to "
+                    + ("true" if dark else "false")], check=False, capture_output=True, timeout=30)
+    if dark:
+        subprocess.run(["defaults", "write", "-g", "AppleInterfaceStyle", "Dark"], check=True)
+    else:
+        subprocess.run(["defaults", "delete", "-g", "AppleInterfaceStyle"], check=False, capture_output=True)
+    for key in ["reduceMotion", "reduceTransparency"]:
+        before = subprocess.run(["defaults", "read", "com.apple.universalaccess", key], capture_output=True, text=True)
+        wrote = subprocess.run(["defaults", "write", "com.apple.universalaccess", key, "-bool", "true" if reduced else "false"],
+                               capture_output=True, text=True)
+        after = subprocess.run(["defaults", "read", "com.apple.universalaccess", key], capture_output=True, text=True)
+        print(f"design: {key} was {before.stdout.strip() or before.stderr.strip()}, "
+              f"is {after.stdout.strip() or after.stderr.strip()} {wrote.stderr.strip()}", flush=True)
+    forget_e2e_app()
+    time.sleep(3)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("test", nargs="?", help="Leave it out with --build-only to compile every Mac UI test.")
@@ -220,17 +296,18 @@ def main():
         plan = harness.build_test_runner(work, out, source, mac=True)
         if args.build_only:
             return
-        result = work / "result.xcresult"
-
-        def run():
+        def run(only=None, name=args.test, mac=None):
+            result = work / (name + ".xcresult")
             try:
-                with persons_mac(args.appearance, args.reduce_transparency):
+                with mac or persons_mac(args.appearance, args.reduce_transparency):
                     harness.run_logged(["xcodebuild", "test-without-building", "-xctestrun", plan,
                                         "-destination", "platform=macOS", "-parallel-testing-enabled", "NO",
-                                        "-resultBundlePath", result], out / (args.test + ".log"), 900)
+                                        "-resultBundlePath", result, *(["-only-testing:" + only] if only else [])],
+                                       out / (name + ".log"), 900)
             finally:
                 if result.exists():
                     harness.export_attachments(result, out, work)
+                    shutil.rmtree(work / "attachments", ignore_errors=True)
 
         if args.app:
             # A copy under its own bundle ID keeps its own windows, defaults and saved state. Without the login item,
@@ -246,14 +323,28 @@ def main():
                 signing = stack.enter_context(throwaway_identity(work)) if updates else ["--sign", "-"]
                 subprocess.run(["codesign", "--force", *signing, "--options", "runtime", "--entitlements",
                                 ENTITLEMENTS, bundle], check=True, capture_output=True)
-                server = stack.enter_context(harness.server(harness.build_server(out), work / "data", "/bin/zsh",
-                                                            out / "server.log"))
+                executable = harness.build_server(out)
                 address = stack.enter_context(page())
                 update = stack.enter_context(feed(bundle, work, signing)) if updates else {}
-                harness.configure(plan, THRUSH_APP=str(bundle), THRUSH_SERVER=server, THRUSH_PAGE=address, **update)
+                harness.configure(plan, THRUSH_APP=str(bundle), THRUSH_PAGE=address,
+                                  THRUSH_HOSTED=os.environ.get("GITHUB_ACTIONS", ""), **update)
                 # The recording is how the app's motion is judged without a Mac to drive.
                 harness.keep_recording(plan)
-                run()
+                if args.test == "design" and os.environ.get("GITHUB_ACTIONS") == "true":
+                    # Each pass sets the Mac's look itself, in both appearances and again with both reductions on. Its
+                    # shells outlive the app, so each pass has a server of its own and none runs out of shells.
+                    for look in ["Dark", "Light", "DarkReduced", "LightReduced"]:
+                        data = work / look.lower() / "data"
+                        data.parent.mkdir()
+                        with harness.server(executable, data, "/bin/zsh", out / f"server-{look.lower()}.log") as server:
+                            design_setup(data / "home")
+                            harness.configure(plan, THRUSH_SERVER=server)
+                            design_look(look.startswith("Dark"), look.endswith("Reduced"))
+                            run("DesignTests/DesignTests/test" + look, "design-" + look.lower(), nullcontext())
+                else:
+                    server = stack.enter_context(harness.server(executable, work / "data", "/bin/zsh", out / "server.log"))
+                    harness.configure(plan, THRUSH_SERVER=server)
+                    run()
         else:
             bundle = harness.mac_app(out)
             with harness.mock_server(out) as endpoint:
