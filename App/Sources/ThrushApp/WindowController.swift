@@ -6,7 +6,7 @@ import SwiftUI
 /// splits.
 ///
 /// Each split marks its place with a ``Marker``. A click inside a split focuses it, and focusing a split gives the
-/// keyboard to the view that takes it at the split's center.
+/// keyboard to the view that takes it at the split's center, below the strip.
 @MainActor final class WindowController: NSWindowController, NSWindowDelegate {
     let model: Window
     /// Where the strip's tabs are and where they're going.
@@ -14,6 +14,7 @@ import SwiftUI
     private var markers: [UUID: Weak] = [:]
     private var monitor: Any?
     private var pendingFocus: UUID?
+    private var focusing: Task<Void, Never>?
 
     private struct Weak { weak var view: NSView? }
 
@@ -97,22 +98,42 @@ import SwiftUI
 
     // MARK: Focus
 
-    /// Gives the keyboard to a split once it's laid out.
+    /// Gives the keyboard to a split once it's in place. SwiftUI places a new split's views after this update, and
+    /// the splits around it may still be moving aside over it, so the keyboard waits up to a second for the split's
+    /// own view to come out on top.
     func focus(_ split: UUID) {
         pendingFocus = split
-        Task { @MainActor in
-            // SwiftUI places the split's views after this update, so the keyboard moves on the next turn.
+        focusing?.cancel()
+        focusing = Task { @MainActor in
             await Task.yield()
-            guard pendingFocus == split, let window, let content = window.contentView,
-                  let marker = markers[split]?.view, marker.window === window else { return }
-            let frame = marker.convert(marker.bounds, to: nil)
-            let center = CGPoint(x: frame.midX, y: frame.midY)
-            var view = content.hitTest(content.superview?.convert(center, from: nil) ?? center)
-            while let candidate = view, !candidate.acceptsFirstResponder { view = candidate.superview }
-            guard let view, view !== content else { return }
-            if window.firstResponder !== view { window.makeFirstResponder(view) }
-            pendingFocus = nil
+            let deadline = ContinuousClock.now + .seconds(1)
+            while pendingFocus == split, !Task.isCancelled {
+                if let view = responder(in: split) {
+                    if window?.firstResponder !== view { window?.makeFirstResponder(view) }
+                    pendingFocus = nil
+                } else if ContinuousClock.now < deadline {
+                    try? await Task.sleep(for: .milliseconds(16))
+                } else {
+                    return
+                }
+            }
         }
+    }
+
+    /// The view that takes the keyboard at the middle of a split's part below the strip, once it lies inside the
+    /// split.
+    private func responder(in split: UUID) -> NSView? {
+        guard let window, let content = window.contentView, let marker = markers[split]?.view,
+              marker.window === window else { return nil }
+        let frame = marker.convert(marker.bounds, to: nil)
+        let below = frame.divided(atDistance: max(0, frame.maxY - (content.frame.maxY - StripMotion.height)),
+                                  from: .maxYEdge).remainder
+        let center = CGPoint(x: below.midX, y: below.midY)
+        var view = content.hitTest(content.superview?.convert(center, from: nil) ?? center)
+        while let candidate = view, !candidate.acceptsFirstResponder { view = candidate.superview }
+        guard let view, view !== content, frame.insetBy(dx: -1, dy: -1).contains(view.convert(view.bounds, to: nil))
+        else { return nil }
+        return view
     }
 
     /// Focuses the selected tab's split under a click, which takes the keyboard itself. A zoomed split covers the

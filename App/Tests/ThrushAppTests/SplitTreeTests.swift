@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Testing
+import Thrush
 @testable import ThrushApp
 
 struct SplitTreeTests {
@@ -122,6 +123,37 @@ struct SplitTreeTests {
         #expect(SplitTree(a).axis(of: a) == nil)
         tree.replace(a, with: c)
         #expect(tree.splits == [a, d, c])
+    }
+
+    @MainActor @Test func reopeningASplitBringsBackTheTreeItClosedFromUnlessTheTabChanged() {
+        let splits = [a, b, c, d].map { id in
+            Split(id: id, content: .terminal(TerminalSession(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)))
+        }
+        let tab = Tab(splits[0])
+        tab.insert(splits[1], beside: a, on: .horizontal)
+        tab.insert(splits[2], beside: b, on: .vertical)
+        let tree = tab.tree
+        #expect(tab.remove(a) === splits[0])
+        #expect(tab.reopen(splits[0], from: tree))
+        #expect(tab.tree == tree)
+        #expect(tab.focus == a)
+
+        // Once the tab changes, the split opens beside the one that took its space.
+        _ = tab.remove(a)
+        tab.insert(splits[3], beside: c, on: .horizontal)
+        #expect(tab.reopen(splits[0], from: tree))
+        #expect(tab.tree.root == .stack(.vertical, [
+            .init(node: .stack(.horizontal, [.init(node: .split(a), share: 0.5), .init(node: .split(b), share: 0.5)]),
+                  share: 0.5),
+            .init(node: .stack(.horizontal, [.init(node: .split(c), share: 0.5), .init(node: .split(d), share: 0.5)]),
+                  share: 0.5),
+        ]))
+
+        // With that one gone too, it has nowhere to go back to.
+        _ = tab.remove(a)
+        _ = tab.remove(b)
+        #expect(!tab.reopen(splits[0], from: tree))
+        #expect(tab.splits[a] == nil)
     }
 
     @Test func eveningAStackGivesEachPartTheSameShare() {

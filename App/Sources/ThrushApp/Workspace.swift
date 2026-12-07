@@ -112,13 +112,32 @@ import WebKit
     }
 
     /// Takes a split out of the tab and focuses the one that takes its space. The last split stays.
-    func remove(_ id: UUID) -> (split: Split, neighbor: UUID, axis: SplitTree.Axis, after: Bool)? {
+    func remove(_ id: UUID) -> Split? {
         guard let neighbor = tree.neighbor(takingSpaceOf: id), let split = splits[id] else { return nil }
         tree.remove(id)
         splits[id] = nil
         if focus == id { focus = neighbor.split }
         isZoomed = false
-        return (split, neighbor.split, neighbor.axis, neighbor.after)
+        return split
+    }
+
+    /// Brings back a split that closed from `tree`, and focuses it. When nothing in the tab has changed since, `tree`
+    /// comes back whole, and otherwise the split opens beside the one that took its space. Returns false when that
+    /// one is gone too.
+    func reopen(_ split: Split, from tree: SplitTree) -> Bool {
+        var left = tree
+        left.remove(split.id)
+        if left == self.tree {
+            self.tree = tree
+        } else if let neighbor = tree.neighbor(takingSpaceOf: split.id), self.tree.contains(neighbor.split) {
+            self.tree.insert(split.id, beside: neighbor.split, on: neighbor.axis, after: neighbor.after)
+        } else {
+            return false
+        }
+        splits[split.id] = split
+        focus = split.id
+        isZoomed = false
+        return true
     }
 
     /// Moves a split onto another's edge, where it takes half that split's space, and focuses it.
@@ -212,7 +231,8 @@ import WebKit
 
     private struct Closed {
         enum Item {
-            case split(Split, tab: UUID, beside: UUID, axis: SplitTree.Axis, after: Bool)
+            /// A split, with its tab's tree before it closed.
+            case split(Split, tab: UUID, tree: SplitTree)
             case tab(Tab, window: UUID, index: Int)
             case window(Window)
         }
@@ -308,16 +328,16 @@ import WebKit
     /// Moves a split out of its tab into a tab of its own at `index`, as dropping it in the strip does, and selects
     /// it.
     func moveToNewTab(_ id: UUID, from tab: Tab, in window: Window, at index: Int) {
-        guard let removed = tab.remove(id) else { return }
-        window.insert(Self.tab(holding: removed.split, from: tab), at: index)
+        guard let split = tab.remove(id) else { return }
+        window.insert(Self.tab(holding: split, from: tab), at: index)
         save()
     }
 
     /// Moves a split out of its tab into a window of its own that fills `frame` on the screen, as dropping it in the
     /// middle of a canvas or on the desktop does.
     func moveToNewWindow(_ id: UUID, from tab: Tab, frame: CGRect) {
-        guard let removed = tab.remove(id) else { return }
-        let new = Window(tabs: [Self.tab(holding: removed.split, from: tab)])
+        guard let split = tab.remove(id) else { return }
+        let new = Window(tabs: [Self.tab(holding: split, from: tab)])
         windows.append(new)
         save()
         show(new, frame: frame)
@@ -364,8 +384,9 @@ import WebKit
     /// Closes the focused split, or its tab when it's the tab's only one, or the window with its last tab.
     func close(in window: Window) {
         let tab = window.selectedTab
-        if let removed = tab.remove(tab.focus) {
-            bury(.split(removed.split, tab: tab.id, beside: removed.neighbor, axis: removed.axis, after: removed.after))
+        let tree = tab.tree
+        if let split = tab.remove(tab.focus) {
+            bury(.split(split, tab: tab.id, tree: tree))
         } else if window.tabs.count > 1, let index = window.remove(tab) {
             bury(.tab(tab, window: window.id, index: index))
         } else {
@@ -403,10 +424,10 @@ import WebKit
     func reopen(in current: Window?) {
         guard let last = closed.popLast() else { return }
         switch last.item {
-        case .split(let split, let tabID, let beside, let axis, let after):
-            if let tab = windows.lazy.flatMap(\.tabs).first(where: { $0.id == tabID }), tab.tree.contains(beside) {
-                tab.insert(split, beside: beside, on: axis, after: after)
-                windows.first { $0.tabs.contains { $0 === tab } }?.selection = tab.id
+        case .split(let split, let tabID, let tree):
+            if let window = windows.first(where: { $0.tabs.contains { $0.id == tabID } }),
+               let tab = window.tabs.first(where: { $0.id == tabID }), tab.reopen(split, from: tree) {
+                window.selection = tab.id
             } else {
                 place(Tab(split), in: current)
             }
@@ -451,7 +472,7 @@ import WebKit
 
     private static func closeShells(of entry: Closed) async {
         let splits: [Split] = switch entry.item {
-        case .split(let split, _, _, _, _): [split]
+        case .split(let split, _, _): [split]
         case .tab(let tab, _, _): Array(tab.splits.values)
         case .window(let window): window.tabs.flatMap { $0.splits.values }
         }
