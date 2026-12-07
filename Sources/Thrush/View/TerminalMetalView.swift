@@ -814,6 +814,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         updateCursorSpinner()
         show(synchronizedOutput.setActive(visible && isInOpenWindow, at: CACurrentMediaTime()))
         if visible {
+            // A view that let go of its copy shows the newest output at once, as a new view does, rather than nothing
+            // while a synchronized update finishes.
+            if viewport.source == nil { show(synchronizedOutput.release(at: .infinity)) }
             invalidateFrame()
         } else {
             #if os(iOS)
@@ -823,6 +826,15 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             framePacer.stop()
             releaseDrawables()
         }
+    }
+
+    /// A hidden view lets go of its copies of the terminal, the one it shows and any it keeps for when it shows, so
+    /// the program's writes don't keep old rows alive. Its host calls this only while newer output waits for the
+    /// view to take as it shows.
+    func releaseTerminal() {
+        guard !active else { return }
+        forgetSynchronizedOutput()
+        viewport.release()
     }
 
     private func prepareRenderer() {

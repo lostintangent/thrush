@@ -48,6 +48,31 @@ private func selectedText(_ viewport: Viewport) -> String? { viewport.selection.
     #expect(viewport.historyCount == 0)
 }
 
+@Test func aReleasedViewportShowsTheNextContentAtTheLatestUnlessAPlaceASelectionOrFindIsInIt() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    for i in 0..<20 { _ = terminal.write("row \(i)\r\n".utf8) }
+    var viewport = Viewport()
+    viewport.display(terminal.snapshot())
+    viewport.release()
+    #expect(viewport.source == nil)
+    for i in 20..<40 { _ = terminal.write("row \(i)\r\n".utf8) }
+    viewport.display(terminal.snapshot())
+    #expect(viewport.isAtLatest && viewport.shown[0].text == "row 37")
+
+    viewport.scroll(by: -5)
+    viewport.release()
+    #expect(viewport.source != nil)
+    viewport.scrollToLatest()
+    viewport.selection = viewport.source?.line(through: viewport.top)
+    viewport.release()
+    #expect(viewport.source != nil)
+    viewport.selection = nil
+    viewport.findNext("row 3", matchCase: false)
+    viewport.scrollToLatest()
+    viewport.release()
+    #expect(viewport.source != nil)
+}
+
 @Test func reflowPreservesReaderAndCopyAcrossTheNewWraps() {
     var terminal = Terminal(size: .init(columns: 18, rows: 4))
     _ = terminal.write("build log\r\n0128  units/café/界/long-source-path\r\nok\r\nnext\r\ndone\r\n$ ".utf8)

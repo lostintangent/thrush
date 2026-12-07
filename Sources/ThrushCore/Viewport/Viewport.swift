@@ -146,6 +146,14 @@ package struct Viewport {
         self = next
     }
 
+    /// Lets go of the content, so a hidden view's copy doesn't keep rows alive that the program has since written
+    /// over. It keeps a copy the reader's place, a selection or find is in, since they find their text again in it.
+    /// The next content shows at the latest, as the first content does.
+    package mutating func release() {
+        guard !holdsPlace, selection == nil, query.isEmpty else { return }
+        box = nil
+    }
+
     /// The canvas, the text size or the inset changes. They change together, so a turn that brings a new height
     /// and a new inset settles once.
     package mutating func layout(height: Int, metrics: GridMetrics, inset: Int) {

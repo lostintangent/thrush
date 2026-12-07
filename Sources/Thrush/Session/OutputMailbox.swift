@@ -26,6 +26,9 @@ final class OutputMailbox: Sendable {
         }
     }
 
+    /// Whether output waits to be taken with bytes from the wire.
+    var carriesBytes: Bool { state.withLock { $0.output?.carriesBytes == true } }
+
     /// A draw or an ordered control can take the output before the queued wakeup arrives.
     func take(notification: Bool = false) -> Output? {
         state.withLock { state in

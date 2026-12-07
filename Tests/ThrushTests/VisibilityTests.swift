@@ -69,6 +69,14 @@ import ThrushCore
     #expect(metalView.viewport.shownRows.first?.text == "written while hidden")
     try await waitFor("the shown tab's first frame") { metalView.submissionCount > 0 }
 
+    // A tab hidden after it showed lets go of its copy, so the shell's writes don't keep its old rows alive.
+    update(selected: false)
+    try peer.send("\r\nwritten after hiding", opcode: .binary)
+    try await waitFor("the unseen output") { session.hasUnseenOutput }
+    #expect(metalView.viewport.source == nil)
+    update()
+    #expect(metalView.viewport.shownRows.contains { $0.text == "written after hiding" })
+
     update(selected: false)
     update(visible: false)
     try await Task.sleep(for: .milliseconds(350))

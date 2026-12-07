@@ -395,12 +395,12 @@ import ThrushCore
                 defer { if self?.lifetime == stamp { self?.reader = nil } }
                 do {
                     try await actor.readUpdates(into: mailbox) { [weak self] in
-                        // Output a hidden view holds stays in the mailbox, which wakes the view no more until it shows.
-                        guard let self, lifetime == stamp, output === mailbox, !holdsOutput else { return }
-                        presentOutput(notification: true)
+                        guard let self, lifetime == stamp, output === mailbox else { return }
+                        if drawingVisible || !mailbox.carriesBytes { presentOutput(notification: true) } else { holdOutput() }
                     } deliver: { [weak self] update in
                         guard let self, lifetime == stamp, output === mailbox else { return false }
-                        presentOutput()
+                        // Taking output a hidden view held lets the next output wake it again.
+                        presentOutput(notification: !drawingVisible)
                         return await apply(update, stamp: stamp)
                     }
                 } catch {
@@ -411,10 +411,13 @@ import ThrushCore
             }
         }
 
-        /// Whether ordinary output waits in the mailbox until the view shows. A hidden view takes the first output,
-        /// which marks the session unseen, and the session wakes it no more after that, so a streaming hidden
-        /// terminal costs the main actor nothing.
-        private var holdsOutput: Bool { !drawingVisible && view?.session.hasUnseenOutput == true }
+        /// A hidden view leaves the program's output in the mailbox, which wakes it no more until the view takes the
+        /// newest as it shows, so a streaming hidden terminal costs the main actor nothing. The view lets go of its own
+        /// copies meanwhile, so the program's writes don't keep old rows alive.
+        private func holdOutput() {
+            noteOutput()
+            metalView?.releaseTerminal()
+        }
 
         private func presentOutput(notification: Bool = false) {
             if let frame = output?.take(notification: notification) { present(frame) }
@@ -423,7 +426,11 @@ import ThrushCore
         private func present(_ output: Output) {
             metalView?.display(output.screen)
             hasScreen = true
-            guard output.carriesBytes else { return }
+            if output.carriesBytes { noteOutput() }
+        }
+
+        /// The program wrote, which a hidden view marks unseen.
+        private func noteOutput() {
             probe.observe?(.output)
             if !drawingVisible, let session = view?.session, !session.hasUnseenOutput { session.hasUnseenOutput = true }
         }
