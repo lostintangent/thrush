@@ -88,8 +88,9 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 | --- | --- | --- |
 | Close | The pointer is over a tab that isn't pinned or the window's only one | `xmark` in a 16 pt circle, where the icon was |
 | Progress | The program reports progress with OSC 9;4 | A 12 pt ring in the tint, filling clockwise. An error turns it red, and indeterminate progress turns it. |
-| Failed | A command ended with an error in a tab you weren't looking at | `exclamationmark.circle.fill` in the theme's red |
-| Bell | The program rang the bell in a tab you weren't looking at | `bell.fill` in the theme's yellow, which swings twice as it arrives |
+| Failed | A command [failed](#commands) in a tab you weren't looking at | `exclamationmark.circle.fill` in the theme's red |
+| Bell | The program rang the bell or posted a notification in a tab you weren't looking at | `bell.fill` in the theme's yellow, which swings twice as it arrives |
+| Finished | A command that ran for 10 s or more ended without failing in a tab you weren't looking at | `checkmark.circle.fill` in the theme's green |
 | Activity | Output arrived in a tab you weren't looking at | A 6 pt dot in the tint at the icon's corner |
 | Ended | The tab's shell ended | The icon and title drop to the tertiary label color |
 
@@ -235,6 +236,51 @@ A shell you end closes its tab or split, as it does in any terminal: when a shel
 
 A glass bar 40 pt tall sits 18 pt above the canvas's bottom edge, centered. It says how the shell ended, as "The shell ended with exit status 1" or "The shell was ended by signal 9", and holds one accent button, New Shell. Return presses it, and the new shell starts in the same folder in the same tab. ⌘W closes the tab instead. The bar rises 8 pt as it fades in over 0.2 s, once the last output has drawn, and only fades with Reduce Motion.
 
+## Commands
+
+A shell that marks its prompts gives the app each command as one thing: its prompt, what was typed and what it printed. The app uses that to jump between commands, to select one's output and to show which failed. All of it is quiet. A terminal where nothing failed and the pointer is elsewhere looks exactly as it does without the marks.
+
+**The bar** is the only thing drawn. It sits in the grid's leading padding, 3 pt wide with round ends and 4 pt from the canvas's edge, and runs beside a command from 2 pt inside the top of its prompt's first row to 2 pt inside the bottom of its last row of output. It takes no cell and moves no text.
+
+| When | The bar |
+| --- | --- |
+| At rest | Nothing shows |
+| The command failed | The part beside the prompt's first row shows in the theme's red for as long as the row lasts, in history and after a resume too. Resting the pointer on it shows the status, as "Exit status 1". |
+| The pointer is in the padding beside a finished command | The whole bar shows in the label color at 22%, as an unfocused split's handle does, and the pointer is the arrow. It fades in over 0.1 s and out over 0.15 s. |
+| ⌘↑ or ⌘↓ landed on the command | The whole bar shows in the tab's tint for 1 s, then fades over 0.25 s |
+
+**Failed** means the command ended with a status other than 0. A command you stopped with ⌃C, which ends with 130, isn't marked, and neither is a prompt you abandoned, which has no status. The same rule sets a tab's [Failed mark](#the-strip).
+
+**Jumping.** ⌘↑ scrolls to the nearest prompt above the top row and ⌘↓ to the nearest below it, and the prompt lands on the top row, below the strip. It's the animated scroll Latest makes, and a jump with Reduce Motion. Past the last prompt, ⌘↓ goes to the latest. The tinted bar shows the whole command the press landed on, and a press during the scroll goes on from where the scroll was headed.
+
+**Selecting output.** A click on a finished command's bar selects its output: every row after the command line through the last row before the next prompt, rows outside the view included, in the selection's colors. ⌘C copies it. The bar runs the height of the command, so the click works beside any row of it, with the prompt scrolled far out of view. A press that drags selects text as it always does. Select Output in the Edit menu, ⇧⌘A, selects the output of the command at the top of the view, or of the last finished command when the view is at the latest. A right-click in a finished command offers Select Output and Copy Output above Copy.
+
+A command that's still running has no bar to click, and one that printed nothing selects nothing. A full-screen program has no prompts, so the keys and the padding do nothing there, and the same goes for a shell that sends no marks.
+
+## Notifications
+
+A terminal asks for attention three ways: its program rings the bell, its program posts a notification with OSC 9 or OSC 777, or a command that ran for 10 s or more ends. What the app does depends only on whether the split is in front of you, which means its tab is selected, no zoomed split covers it, its window is key and Thrush is the active app.
+
+| What happened | In front of you | Anywhere else |
+| --- | --- | --- |
+| **The bell** | The system's alert sound, at most once a second | The tab's Bell mark. With Thrush active, the alert sound as well. With another app active, a notification. |
+| **A program's notification** | Nothing | The tab's Bell mark and a notification |
+| **A long command ended** | Nothing | The tab's Finished or Failed mark and a notification |
+
+The alert sound is `NSSound.beep()`, so it's the sound and volume the Mac is set to, and it flashes the screen for people who've asked for that. A notification is the system's too, so its banner, its sound and Focus are set where every app's are.
+
+| Notification | Title | Body |
+| --- | --- | --- |
+| The bell | The split's title, as its tab would show it | "Bell" |
+| A program's | The program's title, with the split's title as the subtitle. When the program gives none, the split's title. | The program's text |
+| A long command | The title the split had while the command ran, such as "swift — thrush" | "Finished in 2 min 14 s", or "Failed with exit status 1 after 2 min 14 s" |
+
+**A click** on a notification brings its window forward, selects its tab and gives its split the keyboard, ending a zoom that covers it.
+
+**Nothing lingers.** A split's notifications stack together in Notification Center, and a newer one of the same kind replaces the last. When the split comes in front of you, its notifications leave Notification Center as its tab's mark goes. The Dock icon's badge counts the tabs showing a Bell, Finished or Failed mark.
+
+The app asks to send notifications the first time it has one to send, never at launch. Without permission the marks, the badge and the alert sound still work.
+
 ## What this needs from Thrush
 
 The app uses only Thrush's public API, so each of these is a library feature that every app gets. The first four are among [the spec's gaps](README.md#how-its-built).
@@ -243,10 +289,13 @@ The app uses only Thrush's public API, so each of these is a library feature tha
 | --- | --- |
 | `TerminalTheme.backgroundOpacity`, which draws the theme's background below full opacity over whatever is behind the view and keeps every other color opaque | Glass, and the denser glass of an unfocused split |
 | A grid that reflows on every frame of a divider's travel | Creating, resizing and closing splits |
-| Output arriving and the bell, for a tab that isn't showing | Activity and bell marks |
-| The running program | Titles and the failed mark |
+| Output arriving, for a tab that isn't showing | The Activity mark |
+| The running program | Titles, a long command's notification among them |
 | How a shell ended, as an exit status or a signal | Closing a tab on a clean exit, and the bar |
 | The local addresses a terminal shows | The address button and the field's list |
 | The grid's size as it changes | The size badge |
+| Command marks drawn and acted on by the view: the bar in the padding, the jump between prompts and the selection of a command's output | [Commands](#commands) |
+| A command's start, and its end with its status, as each happens | The Failed and Finished marks, and a long command's notification |
+| The bell and a program's notifications, as each happens | The Bell mark and [notifications](#notifications) |
 
 Settings, the quick terminal, the command palette, the theme gallery and the sheet that asks before closing a running program aren't designed here yet.
