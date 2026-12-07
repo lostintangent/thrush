@@ -127,6 +127,8 @@ These are out of scope: a config file language, plugins, an AI chat, a browser's
 
 The app is a separate Swift package in `App`, beside the sample. It imports only Thrush's public products, as any app would, so anything it needs from Thrush becomes a library feature that every app gets. CI checks that it imports nothing else from Thrush.
 
+**macOS 27 and nothing older.** The app requires macOS 27 and checks for no earlier version. Wherever macOS already does something, such as glass, scroll edge effects, a page's safe area under the toolbar, the find bar, menus, settings, restoration and VoiceOver, the app uses the system's own API and behavior, so it feels like the best Mac apps do. It builds its own only where the system offers nothing, and says why where it does.
+
 **One app, two processes.** The app's executable is also its server. Launched normally, it shows windows. Registered as a login item with `SMAppService`, the same executable runs as the server, so terminals keep running when the windows quit. The app talks to its server over loopback, with a secret only the user's files hold.
 
 The app picks the server's port and secret the first time it runs and keeps them in `Server.json`, so its windows attach at once and their clients retry until the server answers. launchd starts the login item at login and after a crash, but not after Quit and Close All Terminals, so the next launch starts it again. When the system won't run the login item, as in a development build, the app runs the server as a process of its own that outlives it. Programs run under Thrush's name, so a program that opens a folder macOS protects, such as Desktop, waits on the system's prompt to allow it.
