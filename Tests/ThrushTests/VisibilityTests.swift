@@ -176,6 +176,19 @@ import ThrushCore
     #expect(targets.count == drawn + 1 && shown.presentsWithTransaction)
     #expect(shown.width == Int(view.bounds.width * window.backingScaleFactor))
     #expect(view.viewport.shownRows.contains { $0.text == "Written while hidden" })
+
+    // Shown again at once, as ⌘1 ⌘2 ⌘1 does, before its clear pixel presents, it draws the same way. Hidden once
+    // more, it still gives up every surface, whenever the earlier pixel reports it presented.
+    try await waitFor("the shown frame to finish") { view.inFlight == 0 }
+    view.setDrawingVisible(false)
+    view.releaseSurfaces()
+    let hidden = targets.count
+    view.setDrawingVisible(true)
+    let reshown = try #require(targets.last)
+    #expect(targets.count == hidden + 1 && reshown.presentsWithTransaction && reshown.width == shown.width)
+    view.setDrawingVisible(false)
+    view.releaseSurfaces()
+    try await waitFor("the surfaces to go again") { targets.allSatisfy { $0.texture == nil } }
 }
 #endif
 
