@@ -22,9 +22,21 @@ TESTS = {"links": harness.HERE / "UITests" / "MacLinkTests.swift"}
 # Each of Thrush for Mac's, named for its file, so WorkspaceTests.swift is `workspace`.
 APP_TESTS = {source.stem.removesuffix("Tests").lower(): source
              for source in sorted((harness.ROOT / "App/Tests/UITests").glob("*Tests.swift"))}
+# The bundle ID of the app tests' copy of Thrush for Mac, which keeps its windows, settings and pages apart.
+E2E_APP = "dev.thrush.desktop.e2e"
 # The desktop GitHub's image sets, and the picture a run shows in its place.
 BLACK = "/System/Library/Desktop Pictures/Solid Colors/Black.png"
 PICTURE = "/System/Library/Desktop Pictures/Sonoma.heic"
+
+
+def forget_e2e_app():
+    """Forgets everything the app tests' copy saved, its windows, settings, favorites and sites' data, so each test starts
+    as a first launch does, even after another test on the same Mac."""
+    subprocess.run(["defaults", "delete", E2E_APP], capture_output=True)
+    library = Path.home() / "Library"
+    for folder in (f"Application Support/{E2E_APP}", f"Saved Application State/{E2E_APP}.savedState",
+                   f"WebKit/{E2E_APP}", f"HTTPStorages/{E2E_APP}", f"Caches/{E2E_APP}"):
+        shutil.rmtree(library / folder, ignore_errors=True)
 
 
 @contextmanager
@@ -153,8 +165,9 @@ def main():
             bundle = work / "Thrush.app"
             shutil.copytree(harness.mac_app(out, "app"), bundle, symlinks=True)
             shutil.rmtree(bundle / "Contents/Library/LaunchAgents", ignore_errors=True)
-            subprocess.run(["plutil", "-replace", "CFBundleIdentifier", "-string", "dev.thrush.desktop.e2e",
+            subprocess.run(["plutil", "-replace", "CFBundleIdentifier", "-string", E2E_APP,
                             bundle / "Contents/Info.plist"], check=True)
+            forget_e2e_app()
             subprocess.run(["codesign", "--force", "--sign", "-", "--options", "runtime", "--entitlements",
                             harness.ROOT / "App/Thrush.entitlements", bundle], check=True, capture_output=True)
             with harness.server(harness.build_server(out), work / "data", "/bin/zsh", out / "server.log") as server, \
