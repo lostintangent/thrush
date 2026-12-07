@@ -160,7 +160,7 @@ struct SplitTreeTests {
             == [column.key, row.key])
     }
 
-    /// A divider's end at the window's edge or the strip stops short, and one that meets another divider joins it.
+    /// A divider's end at the window's edge stops short, and one that meets another divider joins it.
     @Test func aDividerJoinsOnlyTheDividersItMeets() throws {
         var tree = SplitTree(a)
         tree.insert(b, beside: a, on: .horizontal)
