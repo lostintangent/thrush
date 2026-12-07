@@ -141,7 +141,11 @@ import SwiftUI
     }
 
     /// How wide the capsule draws now, which leaves room for the field as wide as it draws.
-    package var capsuleWidth: Double { min(content.value, room(field: field.value)) + 2 * Self.inset }
+    package var capsuleWidth: Double { Self.capsule(around: min(content.value, room(field: field.value))) }
+
+    /// The capsule's width around tabs this wide, whose padding closes with them, so a window whose only tab is in
+    /// hand keeps no sliver of glass.
+    private static func capsule(around tabs: Double) -> Double { max(0, tabs) + min(max(0, tabs), 2 * inset) }
     /// How far the tabs can scroll now.
     var scrollLimit: Double { max(0, content.value - room(field: field.value)) }
     var newTabX: Double { Self.capsuleX + capsuleWidth + Self.spacing }
@@ -153,7 +157,7 @@ import SwiftUI
 
     /// Where the tabs show, with the capsule's padding, where they're going.
     var capsuleFrame: CGRect {
-        CGRect(x: Self.capsuleX, y: Self.capsuleY, width: min(content.target, room) + 2 * Self.inset,
+        CGRect(x: Self.capsuleX, y: Self.capsuleY, width: Self.capsule(around: min(content.target, room)),
                height: Self.capsuleHeight)
     }
 

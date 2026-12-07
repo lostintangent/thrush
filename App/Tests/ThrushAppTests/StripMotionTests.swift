@@ -175,8 +175,11 @@ import Thrush
         #expect(try #require(strip.slots.last).width.target == 0)
         let shown = tear(1, of: 3, selected: 1)
         #expect(shown.0.selection == shown.1[2].id)
-        let (only, onlyTabs, _) = tear(0, of: 1, selected: 0)
+        let (only, onlyTabs, emptied) = tear(0, of: 1, selected: 0)
         #expect(only.selection == onlyTabs[0].id)
+        // Its capsule closes all the way.
+        while emptied.step(1.0 / 120) {}
+        #expect(emptied.capsuleWidth == 0 && emptied.capsuleFrame.width == 0)
 
         // A cancel puts it back where it was, selected again.
         let frame = try #require(strip.putBack(at: nil))
