@@ -68,6 +68,7 @@ def main():
     parser.add_argument("--build-runner-only", action="store_true", help="Compile the gesture runner without booting a simulator.")
     parser.add_argument("--links-only", action="store_true",
                         help="Long-press and open the web link Claude Code's trust prompt sends.")
+    parser.add_argument("--bar", action="store_true", help="Dogfood the command bar over a real zsh.")
     options = parser.parse_args()
     os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
     out = options.output.resolve()
@@ -77,7 +78,8 @@ def main():
     harness.report_failures(out)
     with tempfile.TemporaryDirectory(prefix="thrush-iphone-interactions-") as scratch:
         work = Path(scratch)
-        source = HERE / "UITests" / ("PhoneLinkTests.swift" if options.links_only else "PhoneInteractionTests.swift")
+        source = HERE / "UITests" / ("PhoneBarTests.swift" if options.bar else
+                                     "PhoneLinkTests.swift" if options.links_only else "PhoneInteractionTests.swift")
         plan = harness.build_test_runner(work, out, source)
         if options.build_runner_only:
             print("Compiled the native iPhone interaction runner.")
@@ -88,6 +90,18 @@ def main():
         info = plistlib.loads((app / "Info.plist").read_bytes())
         harness.save(out / "source.json", dict(commit=info["ThrushGitCommit"], dirty=info["ThrushWorktreeDirty"],
                                                        toolchain=info["ThrushToolchain"]))
+        if options.bar:
+            with harness.server(harness.build_server(out), work / "data", "/bin/zsh", out / "server.log") as server, \
+                    simulator.disposable_phone(out) as device:
+                simulator.install_and_locate_app(device, app)
+                harness.configure(plan, THRUSH_SERVER=server)
+                result = work / "bar.xcresult"
+                try:
+                    run_runner(plan, device, result, out / "ui-bar.log")
+                finally:
+                    if result.exists():
+                        export_attachments(result, out, work)
+            return
         with harness.mock_server(out) as endpoint, simulator.disposable_phone(out) as device:
             phone = simulator.Phone(device, endpoint, app, out, work)
             failures = {}

@@ -66,6 +66,7 @@ case "$platform $test" in
     "app "*) run=(python3 -B Tests/E2E/mac/ui-test.py --app "$test") ;;
     "iphone interactions") run=(python3 -B Tests/E2E/iphone/interactions.py) ;;
     "iphone links") run=(python3 -B Tests/E2E/iphone/interactions.py --links-only) ;;
+    "iphone bar") run=(python3 -B Tests/E2E/iphone/interactions.py --bar) ;;
     "iphone "*) run=(python3 -B Tests/E2E/iphone/simulator.py --test "$test") ;;
     "live mac" | "live simulator")
         programs
