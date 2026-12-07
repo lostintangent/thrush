@@ -52,19 +52,34 @@ done
 grep -q "\"process\":$server" "$folder/Server.json" || { echo "The benchmark's server didn't start." >&2; exit 1; }
 
 echo "Playing the motion run. Each motion's name and start follow."
+load=$(sysctl -n vm.loadavg)
 "$executable" --motion-run "$bench/motions.json" ${forms[@]+"${forms[@]}"} </dev/null
 
-python3 - "$bench/motions.json" "$reports/app.json" <<'PY'
+python3 - "$bench/motions.json" "$reports/app.json" "$load" <<'PY'
 import json
+import os
+import platform
+import subprocess
 import sys
 from pathlib import Path
 
-source, destination = sys.argv[1:]
+source, destination, load = sys.argv[1:]
 report = json.loads(Path(source).read_text())
+output = lambda *command: subprocess.run(command, capture_output=True, text=True).stdout.strip()
+before, after = float(load.strip("{} ").split()[0]), os.getloadavg()[0]
+report["environment"] = {
+    "commit": output("git", "rev-parse", "HEAD"),
+    "worktreeDirty": bool(output("git", "status", "--porcelain")),
+    "processor": output("sysctl", "-n", "machdep.cpu.brand_string"),
+    "coreCount": os.cpu_count(),
+    "os": platform.mac_ver()[0],
+    "loadAverage": {"before": before, "after": after},
+}
 budget = 1000 / 120
 print(f"\nFrames at {1000 / report['frameInterval']:.0f} Hz. Each frame's main-thread work stays under {budget:.1f} ms, "
       "and the display shows no frame twice.\nWork is the main thread's processor time, awake is its wall time, and "
-      "other is the processor time of the app's other threads, in ms.\n")
+      "other is the processor time of the app's other threads, in ms. The one-minute load average was "
+      f"{before:.0f} before the run and {after:.0f} after.\n")
 print(f"{'Motion':<16} {'Frames':>6} {'Missed':>6}  {'Work p95':>8} {'max':>6}  {'Awake p95':>9} {'max':>6}  "
       f"{'Other p95':>9} {'max':>6}")
 met = True
