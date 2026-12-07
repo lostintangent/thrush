@@ -9,7 +9,7 @@ It's also Thrush's most demanding consumer. Living in it every day finds what no
 Every Mac terminal runs programs in a window. Thrush for Mac is built around what only Thrush does.
 
 - **Your terminals outlive the app.** The bundled server keeps every terminal running when you quit, when the app crashes and when it updates. Open the app again and every window, tab and split comes back with its terminal still running, its history included, through [replay](../emulator.md). You get what tmux gives you without learning tmux.
-- **A workspace, not just a terminal.** A tab is a terminal or a web page. Run a dev server in one tab and its page opens in the next, or beside it in a split. A link a program prints opens in a tab of the same window, and the address a dev server prints becomes a button that opens it.
+- **A workspace, not just a terminal.** A tab holds terminals and web pages, so the web apps you use and the pages you read live beside your terminals. Run a dev server in one tab and its page opens in the next, or beside it in a split. A link a program prints opens in a tab of the same window, and the address a dev server prints becomes a button that opens it.
 - **Fast everywhere it counts.** Thrush's core outruns the cores other terminals use. The app launches straight into live terminals, scrolls at the display's rate and sits at zero frames when nothing changes.
 - **Motion that means something.** Copied text glows, a find match pops and deleted text fades, so you see what happened without looking for it. Tabs move like things you can hold.
 - **Your terminals anywhere, later.** The same server can show your Mac's terminals in any browser, through Thrush's browser view, and on your iPhone. That comes after the Mac app is a daily driver.
@@ -38,6 +38,7 @@ These define what's correct for the app, as the shell, Vim and Codex workflows d
 4. **Arrange the work.** Open a dozen tabs across two windows, reorder them, drag one out into its own window and back, split two side by side, close the ones you're done with and bring back one you closed by mistake.
 5. **Come back.** Quit, or restart the app for an update, with a build running. Open it again and the build is still running, with all its output.
 6. **Restart the Mac.** Log back in and every window, tab and split returns in the folder it was in, with a fresh login shell in each terminal and the last history it showed.
+7. **Use the web.** Keep the web apps you use, such as mail, chat and music, in tabs beside your terminals, and stay signed in across quits and restarts. Follow a link that opens a new window, sign in through another site's window, download a file, join a call with your camera and play music from a streaming service.
 
 ## Version one
 
@@ -96,6 +97,8 @@ Every motion is interruptible, keeps up with the pointer, and becomes a cross-fa
 ### The web tab
 
 - WebKit, with back, forward, reload and the address in the toolbar, out of the way until the pointer reaches it, and the Web Inspector one shortcut away.
+- It browses as Safari does. Sites see Safari, sign-ins last across quits and restarts, a link that opens a window opens a tab beside its page, and a sign-in window opens over its page and closes when it's done.
+- Downloads go to the Downloads folder, a site asks before it uses the camera, microphone or location, video plays full screen, and protected music and video play.
 - A terminal opens a link on ⌘-click. `localhost` links and addresses open in a web tab of the same window. Other links open in the default browser, and ⇧⌘-click opens them in a web tab instead.
 - A web tab beside the terminal that serves it reloads on demand, without taking focus from the terminal.
 
@@ -118,7 +121,7 @@ These make Thrush for Mac more powerful, and each waits for the app to be a dail
 - **Ligatures,** for fonts that have them.
 - **Shortcuts actions** to open a tab in a folder, run a command or find a tab.
 
-These are out of scope: a config file language, plugins, an AI chat, a connection manager for SSH, and tmux's control mode, since terminals that outlive the app do what people use tmux for on their own Mac.
+These are out of scope: a config file language, plugins, an AI chat, a browser's extensions and sync, a connection manager for SSH, and tmux's control mode, since terminals that outlive the app do what people use tmux for on their own Mac.
 
 ## How it's built
 
@@ -168,7 +171,7 @@ Links need nothing new. `TerminalView` opens them through SwiftUI's `openURL`, s
 ## Milestones
 
 1. **Live in it.** The bundled server with terminals that outlive the app, windows, tabs and splits for terminals and web pages with their full motion, glass, fonts, Thrush's light and dark themes, larger history, folders for new tabs, Option as Meta, and a local build the team installs.
-2. **Love it.** Commands to jump between and select, notifications, the quick terminal, the command palette, the theme gallery, Finder and Dock, and paste protection. After it the app is signed and notarized and updates itself, and the first public release follows two weeks of use.
+2. **Love it.** Web tabs that browse as Safari does, commands to jump between and select, notifications, the quick terminal, the command palette, the theme gallery, Finder and Dock, and paste protection. After it the app is signed and notarized and updates itself, and the first public release follows two weeks of use.
 3. **Everywhere.** Update without losing a terminal, your terminals in any browser, and then on iPhone.
 
 ## Decisions for the user
