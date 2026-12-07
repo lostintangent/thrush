@@ -285,10 +285,11 @@ private struct MacInputFixture {
     var terminal = Terminal(size: .init(columns: 12, rows: 4))
     _ = terminal.write((1...10).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
     host.view.display(terminal)
-    let bar = try #require(host.input.subviews.compactMap { $0 as? MacFindBar }.first)
-    #expect(bar.isHidden)
+    // The bar is built the first time find shows it.
+    #expect(!host.input.subviews.contains { $0 is MacFindBar })
 
     try host.key(3, characters: "f", flags: .command)
+    let bar = try #require(host.input.subviews.compactMap { $0 as? MacFindBar }.first)
     let editor = try #require(host.window.firstResponder as? NSTextView)
     #expect(!bar.isHidden && bar.field.currentEditor() === editor)
     // The bar floats in the top trailing corner, clear of the scroller, and moves nothing until the person types.
@@ -321,12 +322,13 @@ private struct MacInputFixture {
     var terminal = Terminal(size: .init(columns: 20, rows: 4))
     _ = terminal.write("Error\r\nerror\r\nERROR".utf8)
     host.view.display(terminal)
-    let bar = try #require(host.input.subviews.compactMap { $0 as? MacFindBar }.first)
     try host.mouse(.leftMouseDown, row: 1, column: 1, clicks: 2)
     try host.mouse(.leftMouseUp, row: 1, column: 1, clicks: 2)
     try host.key(14, characters: "e", flags: .command)
-    #expect(host.input.findPasteboard.string(forType: .string) == "error" && bar.isHidden)
+    #expect(host.input.findPasteboard.string(forType: .string) == "error")
+    #expect(!host.input.subviews.contains { $0 is MacFindBar })
     try host.key(5, characters: "g", flags: .command)
+    let bar = try #require(host.input.subviews.compactMap { $0 as? MacFindBar }.first)
     #expect(!bar.isHidden && host.view.hasInputFocus && bar.status == "1 of 3")
 
     func menu(_ action: NSTextFinder.Action) -> NSMenuItem {

@@ -93,7 +93,6 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
         host.layoutSubtreeIfNeeded()
         #expect(view.viewport.isAtLatest, "\(frame)")
     }
-    let latest = try #require(view.subviews.lazy.flatMap(\.subviews).compactMap { $0 as? MacLatestControl }.first)
-    #expect(latest.isHidden)
+    #expect(!view.subviews.lazy.flatMap(\.subviews).contains { $0 is MacLatestControl && !$0.isHidden })
 }
 #endif

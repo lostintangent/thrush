@@ -14,8 +14,9 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private var displacedClick: TimeInterval?
     private var singleClick: Task<Void, Never>?
     private let history = MacHistoryScrollView()
-    private let latest = MacLatestControl()
-    private lazy var findBar = MacFindBar(input: self)
+    /// Latest and find's bar, each built the first time it shows, so a new terminal costs neither.
+    private var latest: MacLatestControl?
+    private var findBar: MacFindBar?
     /// The query and Match Case the viewport last found, until find ends.
     private var found: (query: String, matchesCase: Bool)?
     /// Where find shares its query with Safari, Xcode and the other apps that find.
@@ -56,22 +57,6 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         NotificationCenter.default.addObserver(self, selector: #selector(liveScrollEnded),
                                                name: NSScrollView.didEndLiveScrollNotification, object: history)
         addSubview(history)
-        (latest.target, latest.action) = (self, #selector(scrollToLatest))
-        latest.isHidden = true
-        latest.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(latest)
-        NSLayoutConstraint.activate([
-            latest.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
-            latest.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
-        ])
-        findBar.isHidden = true
-        findBar.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(findBar)
-        NSLayoutConstraint.activate([
-            findBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
-            findBar.topAnchor.constraint(equalTo: topAnchor, constant: 8),
-            findBar.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 16),
-        ])
     }
     required init?(coder: NSCoder) { nil }
     override var isFlipped: Bool { true }
@@ -100,8 +85,8 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         if let readingCaret, metalView.selection != nil || accessible.text.index(of: readingCaret) == nil {
             self.readingCaret = nil
         }
-        if !latest.isHidden { latest.apply(metalView.resolvedTheme) }
-        if !findBar.isHidden { showMatches() }
+        if let latest, !latest.isHidden { latest.apply(metalView.resolvedTheme) }
+        if findBar?.isHidden == false { showMatches() }
         let cursor = metalView.cursorRect
         if cursor != previousCursor || preview != nil {
             previousCursor = cursor
@@ -425,7 +410,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         switch action {
         case .showFindInterface, .nextMatch, .previousMatch: return true
         case .setSearchString: return metalView.findableSelection != nil
-        case .hideFindInterface: return !findBar.isHidden
+        case .hideFindInterface: return findBar?.isHidden == false
         default: return false
         }
     }
@@ -433,18 +418,17 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private func find(_ action: NSTextFinder.Action) {
         switch action {
         case .showFindInterface:
-            showFindBar()
-            window?.makeFirstResponder(findBar.field)
-            findBar.field.selectText(nil)
+            let bar = showFindBar()
+            window?.makeFirstResponder(bar.field)
+            bar.field.selectText(nil)
         case .nextMatch, .previousMatch:
-            showFindBar()
-            guard !findBar.query.isEmpty else { return find(.showFindInterface) }
+            guard !showFindBar().query.isEmpty else { return find(.showFindInterface) }
             step(next: action == .nextMatch)
         case .setSearchString:
             guard let text = metalView.findableSelection else { return }
-            findBar.query = text
+            findBar?.query = text
             share(text)
-            if !findBar.isHidden { findQuery() }
+            if findBar?.isHidden == false { findQuery() }
         case .hideFindInterface: endFind()
         default: break
         }
@@ -452,17 +436,34 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     /// Shows the bar with the find pasteboard's query, which Safari and Xcode share. Nothing on the canvas moves
     /// until the person types or steps.
-    private func showFindBar() {
-        guard findBar.isHidden else { return }
+    @discardableResult private func showFindBar() -> MacFindBar {
+        let findBar = self.findBar ?? addFindBar()
+        guard findBar.isHidden else { return findBar }
         if let shared = findPasteboard.string(forType: .string), !shared.isEmpty { findBar.query = shared }
         findBar.apply(metalView.resolvedTheme)
         findBar.isHidden = false
         layoutSubtreeIfNeeded()
         showMatches()
+        return findBar
+    }
+
+    private func addFindBar() -> MacFindBar {
+        let findBar = MacFindBar(input: self)
+        findBar.isHidden = true
+        findBar.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(findBar)
+        NSLayoutConstraint.activate([
+            findBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            findBar.topAnchor.constraint(equalTo: topAnchor, constant: 8),
+            findBar.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 16),
+        ])
+        self.findBar = findBar
+        return findBar
     }
 
     /// Finds the query as it changes, from where the person is looking.
     @objc func findQuery() {
+        guard let findBar else { return }
         let query = (findBar.query, findBar.matchesCase)
         // The field sends its action again as it ends editing, after find ends.
         guard !findBar.isHidden, found.map({ $0 != query }) ?? true else { return }
@@ -474,7 +475,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     /// Goes to the next match or the previous one.
     func step(next: Bool) {
-        guard !findBar.query.isEmpty else { return }
+        guard let findBar, !findBar.query.isEmpty else { return }
         found = (findBar.query, findBar.matchesCase)
         metalView.find(findBar.query, matchCase: findBar.matchesCase, next: next, barHeight: findBar.frame.maxY)
         share(findBar.query)
@@ -484,7 +485,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     /// Ends find: the current match becomes the selection, and the terminal takes the keyboard back.
     @objc func endFind() {
-        guard !findBar.isHidden else { return }
+        guard let findBar, !findBar.isHidden else { return }
         if found != nil {
             metalView.endFind()
             selectionDidChange()
@@ -496,6 +497,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
 
     private func showMatches() {
+        guard let findBar else { return }
         findBar.apply(metalView.resolvedTheme)
         findBar.status = found.map { metalView.matchStatus(query: $0.query) } ?? ""
     }
@@ -880,8 +882,22 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             history.contentView.scroll(to: NSPoint(x: 0, y: CGFloat(viewport.position) / scale))
             history.reflectScrolledClipView(history.contentView)
         }
-        if latest.isHidden, !viewport.isAtLatest { latest.apply(metalView.resolvedTheme) }
-        latest.isHidden = viewport.isAtLatest
+        if !viewport.isAtLatest, latest?.isHidden != false { (latest ?? addLatest()).apply(metalView.resolvedTheme) }
+        latest?.isHidden = viewport.isAtLatest
+    }
+
+    private func addLatest() -> MacLatestControl {
+        let latest = MacLatestControl()
+        (latest.target, latest.action) = (self, #selector(scrollToLatest))
+        latest.isHidden = true
+        latest.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(latest)
+        NSLayoutConstraint.activate([
+            latest.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            latest.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
+        ])
+        self.latest = latest
+        return latest
     }
 
     @objc private func historyDidScroll() {
