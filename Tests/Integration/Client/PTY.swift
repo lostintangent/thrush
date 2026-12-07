@@ -299,9 +299,16 @@ extension Integration {
     private static func runResize(at endpoint: URL, token: String, directory: URL) async throws {
         let socket = terminalSocket(at: endpoint, id: UUID().uuidString)
         var live = await SessionActor(size: .init(columns: 80, rows: 24), makeSocket: socket)
-        func pump(fileID: String = #fileID, line: Int = #line, until done: () async -> Bool) async throws {
-            while !(await done()) {
-                try await expectEqual(live.nextEvent(), .output, "The next event", fileID: fileID, line: line)
+        func pump(_ what: String, fileID: String = #fileID, line: Int = #line, until done: () async -> Bool) async throws {
+            let session = live
+            try await waiting(for: what, seen: {
+                let screen = await session.snapshot()
+                return "The screen is \(screen.size.columns)x\(screen.size.rows): " +
+                    screen.rows.map(\.text).filter { !$0.isEmpty }.joined(separator: " | ")
+            }) {
+                while !(await done()) {
+                    try await expectEqual(session.nextEvent(), .output, "The next event", fileID: fileID, line: line)
+                }
             }
         }
         func shows(_ text: String, at grid: Terminal.Size? = nil) async -> Bool {
@@ -309,9 +316,9 @@ extension Integration {
             return (grid == nil || snapshot.size == grid) && snapshot.rows.contains { $0.text.hasSuffix(text) }
         }
         try await expectEqual(live.nextEvent(), .ready(resumed: false), "The first event")
-        try await pump { await shows("THRUSH-\(token)") }
+        try await pump("the shell's nonce") { await shows("THRUSH-\(token)") }
         try await live.send(.text("stty -echo && exec /usr/bin/python3 producer.py paint\r"))
-        try await pump { await shows(", frame 0") }
+        try await pump("the painter's first frame") { await shows(", frame 0") }
 
         // The second step resizes twice before the first answer.
         let steps: [[Terminal.Size]] = [[.init(columns: 40, rows: 12)],
@@ -327,7 +334,10 @@ extension Integration {
             let painted = await live.terminal.size
             for grid in grids { try await live.sendResize(to: grid) }
             try await expectEqual(live.terminal.size, painted, "The grid before the server answers")
-            try await pump { await shows("of \(painted.columns)x\(painted.rows), frame \(index + 1)", at: grids.last!) }
+            let expected = "of \(painted.columns)x\(painted.rows), frame \(index + 1)"
+            try await pump("\"\(expected)\" on a \(grids.last!.columns)x\(grids.last!.rows) screen at resize step \(index + 1)") {
+                await shows(expected, at: grids.last!)
+            }
             rows = await live.snapshot().rows.map(\.text)
 
             await live.hide()
@@ -337,7 +347,10 @@ extension Integration {
             try await expectEqual(live.snapshot().rows.map(\.text), rows, "The replay of the live rows at resize step \(index + 1)")
         }
         try await live.send(.text("done\r"))
-        while try await live.nextEvent() == .output {}
+        let session = live
+        try await waiting(for: "the session to close once the painter ends", seen: { "The session is \(await session.status)." }) {
+            while try await session.nextEvent() == .output {}
+        }
         try await expectEqual(live.status, .closed, "The state after the painter's last output")
         let grids = [Terminal.Size(columns: 80, rows: 24)] + steps.joined()
         try JSONEncoder().encode(["grids": grids.map { "\($0.columns)x\($0.rows)" }, "rows": rows])

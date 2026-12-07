@@ -185,7 +185,12 @@ def exercise(binary, endpoint, token, work, scenario):
 def rotate(binary, endpoint, token, work):
     run = work / "resize"
     run.mkdir()
-    subprocess.run([binary, "--pty", endpoint, token, "resize", run], check=True, timeout=60)
+    try:
+        subprocess.run([binary, "--pty", endpoint, token, "resize", run], check=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("The Swift client's resize scenario was still running after 60 s, though each of its waits "
+                           "gives up after 20 s and says what it waited for. So it hung outside a wait, such as in "
+                           "attaching or in a resize's send.") from None
     return read_json(run / "client.json")
 
 

@@ -10,6 +10,19 @@ struct Failure: Error, CustomStringConvertible {
     }
 }
 
+/// Runs `body`, and ends the client after `seconds` if it's still waiting, saying what it waited for and what `seen`
+/// shows then. A wait on the server would otherwise hang until whatever runs the client gives up without saying why.
+func waiting<Value>(for what: String, seconds: Int = 20, seen: @escaping @Sendable () async -> String,
+                    _ body: () async throws -> Value) async throws -> Value {
+    let watchdog = Task {
+        try await Task.sleep(for: .seconds(seconds))
+        FileHandle.standardError.write(Data("Gave up after \(seconds) s waiting for \(what). \(await seen())\n".utf8))
+        exit(EXIT_FAILURE)
+    }
+    defer { watchdog.cancel() }
+    return try await body()
+}
+
 /// Fails unless `actual` equals `expected`, printing both. Bytes, and strings with control
 /// characters, read the way the recordings do, such as ESCOA.
 func expectEqual<Value: Equatable>(_ actual: Value, _ expected: Value, _ message: @autoclosure () -> String,
