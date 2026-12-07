@@ -501,14 +501,9 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private func addFindBar() -> MacFindBar {
         let findBar = MacFindBar(input: self)
         findBar.isHidden = true
-        findBar.translatesAutoresizingMaskIntoConstraints = false
         addSubview(findBar)
-        NSLayoutConstraint.activate([
-            findBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
-            findBar.topAnchor.constraint(equalTo: topAnchor, constant: 8),
-            findBar.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 16),
-        ])
         self.findBar = findBar
+        placeControls()
         return findBar
     }
 
@@ -664,6 +659,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         syncingHistory = true
         super.resizeSubviews(withOldSize: oldSize)
         syncingHistory = false
+        placeControls()
         syncHistory()
     }
 
@@ -941,14 +937,27 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         let latest = MacLatestControl()
         (latest.target, latest.action) = (self, #selector(scrollToLatest))
         latest.isHidden = true
-        latest.translatesAutoresizingMaskIntoConstraints = false
         addSubview(latest)
-        NSLayoutConstraint.activate([
-            latest.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
-            latest.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
-        ])
         self.latest = latest
+        placeControls()
         return latest
+    }
+
+    /// Latest rests 16 pt in from the bottom trailing corner. Find's bar floats 8 pt below the top and 16 pt in from
+    /// the trailing edge, and a terminal too narrow for it takes the width from its field, so the bar stays 16 pt in
+    /// from the leading edge too. Both lay out by frame, so neither asks the terminal for room.
+    private func placeControls() {
+        if let latest {
+            let size = latest.intrinsicContentSize
+            latest.frame = latest.frame(forAlignmentRect: NSRect(x: bounds.maxX - 16 - size.width,
+                                                                 y: bounds.maxY - 16 - size.height, width: size.width,
+                                                                 height: size.height))
+        }
+        if let findBar {
+            let size = findBar.idealSize
+            let width = min(size.width, max(0, bounds.width - 32))
+            findBar.frame = NSRect(x: bounds.maxX - 16 - width, y: 8, width: width, height: size.height)
+        }
     }
 
     @objc private func historyDidScroll() {

@@ -616,6 +616,10 @@ extension TerminalView {
             let openURL = environment.openURL
             (canvas as? CanvasView)?.metalView.openURL = { openURL($0) }
         }
+
+        /// A terminal takes whatever size it's offered, and the grid is whatever fits. So SwiftUI never measures the
+        /// canvas's views, and nothing in them can make a terminal wider than its split.
+        func size(_ proposal: ProposedViewSize) -> CGSize { proposal.replacingUnspecifiedDimensions(by: .zero) }
     }
 }
 
@@ -623,6 +627,7 @@ extension TerminalView {
 extension TerminalView.Representable: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { view.makeCanvas(coordinator, probe: context.environment.terminalProbe) }
     func updateNSView(_ canvas: NSView, context: Context) { update(canvas, context.environment) }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSView, context: Context) -> CGSize? { size(proposal) }
     static func dismantleNSView(_ canvas: NSView, coordinator: TerminalView.Coordinator) { coordinator.dismantle(canvas) }
 }
 #else
@@ -632,6 +637,10 @@ extension TerminalView.Representable: UIViewControllerRepresentable {
     }
     func updateUIViewController(_ controller: PhoneCanvasController, context: Context) {
         update(controller.view, context.environment)
+    }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiViewController: PhoneCanvasController,
+                      context: Context) -> CGSize? {
+        size(proposal)
     }
     static func dismantleUIViewController(_ controller: PhoneCanvasController, coordinator: TerminalView.Coordinator) {
         coordinator.dismantle(controller.view)

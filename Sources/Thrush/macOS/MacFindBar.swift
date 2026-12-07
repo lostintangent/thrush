@@ -4,14 +4,18 @@ import ThrushCore
 
 /// Find's bar: a search field whose magnifier menu has Match Case and which reads the count at its trailing end,
 /// arrows to the next and previous match, and Done, on regular glass. Reduce Transparency gives it the theme's
-/// opaque backing, as it does Latest.
+/// opaque backing, as it does Latest. The bar lays out by frame, so a narrow terminal takes width from the field
+/// rather than growing to fit it.
 final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
     private weak var input: MacTerminalInput?
     let field: Field
     private(set) var matchesCase = false
     private let glass = NSGlassEffectView()
-    private let content: NSStackView
+    private let content: Row
     private var theme = TerminalTheme.dark
+
+    /// The bar's size with the field at its full width.
+    var idealSize: NSSize { content.idealSize }
 
     var query: String {
         get { field.stringValue }
@@ -37,7 +41,7 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
         let next = Self.arrow("chevron.up", "Next Match")
         let previous = Self.arrow("chevron.down", "Previous Match")
         let done = NSButton(title: "Done", target: input, action: #selector(MacTerminalInput.endFind))
-        content = NSStackView(views: [field, next, previous, done])
+        content = Row(field: field, arrows: [next, previous], done: done)
         super.init(frame: .zero)
         wantsLayer = true
         setAccessibilityElement(true)
@@ -61,18 +65,9 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
         for (button, identifier) in [(next, "next"), (previous, "previous"), (done, "done")] {
             button.setAccessibilityIdentifier("terminal.find.\(identifier)")
         }
-        content.orientation = .horizontal
-        content.spacing = 4
-        content.setCustomSpacing(8, after: previous)
-        content.edgeInsets = NSEdgeInsets(top: 6, left: 6, bottom: 6, right: 6)
-        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let width = field.widthAnchor.constraint(equalToConstant: 180)
-        width.priority = .defaultHigh
-        width.isActive = true
-        field.widthAnchor.constraint(greaterThanOrEqualToConstant: 80).isActive = true
 
+        glass.autoresizingMask = [.width, .height]
         addSubview(glass)
-        Self.pin(glass, to: self)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(updateMaterial),
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         updateMaterial()
@@ -99,30 +94,22 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
     @objc private func updateMaterial() {
         let opaque = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         appearance = NSAppearance(named: theme.palette.background.isDark ? .darkAqua : .aqua)
-        // Hidden glass hides what it holds, so under Reduce Transparency the controls sit on the bar itself.
+        // Hidden glass hides what it holds, so under Reduce Transparency the controls sit on the bar itself. The
+        // glass sizes its content itself.
         if opaque, content.superview !== self {
             glass.contentView = nil
+            content.translatesAutoresizingMaskIntoConstraints = true
+            content.autoresizingMask = [.width, .height]
+            content.frame = bounds
             addSubview(content)
-            Self.pin(content, to: self)
         } else if !opaque, glass.contentView !== content {
             content.removeFromSuperview()
             glass.contentView = content
-            Self.pin(content, to: glass)
         }
         glass.isHidden = opaque
         layer?.backgroundColor = opaque ? NSColor(terminal: theme.opaqueBacking).cgColor : nil
         layer?.borderColor = NSColor(terminal: theme.palette.ansi[8]).cgColor
         layer?.borderWidth = opaque ? 1 : 0
-    }
-
-    private static func pin(_ view: NSView, to container: NSView) {
-        view.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            view.topAnchor.constraint(equalTo: container.topAnchor),
-            view.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-        ])
     }
 
     private static func arrow(_ symbol: String, _ label: String) -> NSButton {
@@ -131,7 +118,6 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
         button.isBordered = false
         button.toolTip = label
         button.setAccessibilityLabel(label)
-        button.widthAnchor.constraint(equalToConstant: 24).isActive = true
         return button
     }
 
@@ -165,6 +151,52 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
 }
 
 extension MacFindBar {
+    /// The field, then the arrows and Done, each centered on the row. The field is 180 pt wide where there's room,
+    /// and gives way to keep the buttons whole.
+    private final class Row: NSView {
+        let field: Field
+        let arrows: [NSButton]
+        let done: NSButton
+        private static let inset: CGFloat = 6
+        private static let fieldWidth: CGFloat = 180
+
+        init(field: Field, arrows: [NSButton], done: NSButton) {
+            (self.field, self.arrows, self.done) = (field, arrows, done)
+            super.init(frame: .zero)
+            for view in [field] + arrows + [done] { addSubview(view) }
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        /// What follows the field, each with its width and the space before it.
+        private var trailing: [(view: NSView, width: CGFloat, space: CGFloat)] {
+            arrows.map { ($0, 24, 4) } + [(done, done.intrinsicContentSize.width, 8)]
+        }
+
+        var idealSize: NSSize {
+            let height = ([field] + arrows + [done]).map(\.intrinsicContentSize.height).max() ?? 0
+            let width = trailing.reduce(2 * Self.inset + Self.fieldWidth) { $0 + $1.width + $1.space }
+            return NSSize(width: width, height: height)
+        }
+
+        override func layout() {
+            super.layout()
+            var x = bounds.width - Self.inset
+            for (view, width, space) in trailing.reversed() {
+                x -= width
+                place(view, x: x, width: width)
+                x -= space
+            }
+            place(field, x: Self.inset, width: max(0, x - Self.inset))
+        }
+
+        private func place(_ view: NSView, x: CGFloat, width: CGFloat) {
+            let height = view.intrinsicContentSize.height
+            view.frame = view.frame(forAlignmentRect: NSRect(x: x, y: (bounds.height - height) / 2, width: width,
+                                                              height: height))
+        }
+    }
+
     /// A search field that reads the count at its trailing end, before the clear button, as Safari's does.
     final class Field: NSSearchField {
         let count = NSTextField(labelWithString: "")

@@ -95,4 +95,50 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     }
     #expect(!view.subviews.lazy.flatMap(\.subviews).contains { $0 is MacLatestControl && !$0.isHidden })
 }
+
+/// A terminal in a 200 pt split keeps to its split with find showing, so it never spills over the split beside it.
+/// Find's bar takes its width from the field and keeps its buttons whole.
+@MainActor @Test func macViewKeepsToANarrowSplitWithFindShowing() throws {
+    _ = NSApplication.shared
+    let session = TerminalSession { _ in throw URLError(.cannotConnectToHost) }
+    let metalView = TerminalMetalView(frame: .zero)
+    let root = HStack(spacing: 0) {
+        TerminalView(session, isActive: false, theme: .dark)
+            .environment(\.terminalProbe, .init(metalView: metalView))
+            .frame(width: 200)
+        Color.clear
+    }
+    let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: 600, height: 300),
+                          styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let hosting = NSHostingView(rootView: root)
+    hosting.sizingOptions = []
+    window.contentView = hosting
+    window.orderFront(nil)
+    defer { window.close() }
+    hosting.layoutSubtreeIfNeeded()
+    var terminal = Terminal(size: try #require(metalView.gridSize))
+    _ = terminal.write("Line".utf8)
+    metalView.display(terminal)
+
+    let input = try #require(metalView.subviews.compactMap { $0 as? MacTerminalInput }.first)
+    let find = NSMenuItem(title: "", action: #selector(NSResponder.performTextFinderAction(_:)), keyEquivalent: "")
+    find.tag = NSTextFinder.Action.showFindInterface.rawValue
+    input.performTextFinderAction(find)
+    hosting.layoutSubtreeIfNeeded()
+    let bar = try #require(input.subviews.compactMap { $0 as? MacFindBar }.first)
+    let canvas = try #require(metalView.superview)
+    #expect(!bar.isHidden)
+    #expect(canvas.convert(canvas.bounds, to: nil) == CGRect(x: 0, y: 0, width: 200, height: hosting.bounds.height))
+    #expect(input.convert(input.bounds, to: nil).width == 200)
+    #expect(bar.frame == CGRect(x: 16, y: 8, width: 168, height: bar.idealSize.height))
+    let done = try #require(bar.descendants.compactMap { $0 as? NSButton }.first { $0.title == "Done" })
+    let field = bar.field.convert(bar.field.bounds, to: bar), button = done.convert(done.bounds, to: bar)
+    #expect(field.minX >= 0 && field.width > 0 && field.width < 180 && field.maxX < button.minX)
+    #expect(button.maxX <= bar.bounds.maxX)
+}
+
+extension NSView {
+    fileprivate var descendants: [NSView] { subviews + subviews.flatMap(\.descendants) }
+}
 #endif
