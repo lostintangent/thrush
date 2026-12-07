@@ -67,14 +67,22 @@ extension GridMetrics {
         return italic ? CTFontCreateCopyWithSymbolicTraits(font, 0, nil, .traitItalic, .traitItalic) ?? font : font
     }
 
-    /// Core Text answers a family it doesn't have with another font, so the family must be the one asked for.
+    /// Symbols Nerd Font Mono, which draws the icons prompts take from Nerd Fonts, when the app bundles it or the
+    /// person installed it.
+    static func symbolsFont(size: CGFloat) -> CTFont? { font(named: "Symbols Nerd Font Mono", size: size) }
+
     private static func installedFont(family: String, size: CGFloat) -> CTFont? {
-        let attributes = [kCTFontFamilyNameAttribute: family] as CFDictionary
-        let font = CTFontCreateWithFontDescriptor(CTFontDescriptorCreateWithAttributes(attributes), size, nil)
         var characters: [UniChar] = [0x30, 0x6C], glyphs: [CGGlyph] = [0, 0]
-        guard (CTFontCopyFamilyName(font) as String).caseInsensitiveCompare(family) == .orderedSame,
+        guard let font = font(named: family, size: size),
               CTFontGetGlyphsForCharacters(font, &characters, &glyphs, 2) else { return nil }
         return font
+    }
+
+    /// Core Text answers a family it doesn't have with another font, so the family must be the one asked for.
+    private static func font(named family: String, size: CGFloat) -> CTFont? {
+        let attributes = [kCTFontFamilyNameAttribute: family] as CFDictionary
+        let font = CTFontCreateWithFontDescriptor(CTFontDescriptorCreateWithAttributes(attributes), size, nil)
+        return (CTFontCopyFamilyName(font) as String).caseInsensitiveCompare(family) == .orderedSame ? font : nil
     }
 
     /// The grid that fits `bounds` above the `inset` that covers its bottom.

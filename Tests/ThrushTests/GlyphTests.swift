@@ -1,3 +1,5 @@
+import CoreText
+import Foundation
 import Metal
 import Testing
 import ThrushCore
@@ -104,3 +106,29 @@ func fontRenditionsAndCombiningMarksReachTheAtlas() throws {
     #expect(rasters[5] != rasters[6]) // The CJK fallback produced a defined glyph.
 }
 
+
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func privateUseIconsTheFontLacksDrawFromTheSymbolsFont() throws {
+    let device = try #require(MTLCreateSystemDefaultDevice())
+    // A size no other test draws at.
+    let metrics = GridMetrics(scale: 2, pointSize: 21)
+    func key(_ text: String) -> GlyphKey { .text(text, columns: 1, room: 1, bold: false, italic: false) }
+    func raster(_ text: String, in atlas: GlyphAtlas) throws -> [UInt8] {
+        try read(atlas.glyph(for: key(text)), width: key(text).width(in: metrics), after: atlas, device: device)
+    }
+    let plain = try GlyphAtlas(device: device, metrics: metrics)
+    let font = URL(filePath: #filePath).deletingLastPathComponent()
+        .appending(path: "../../App/Resources/Fonts/SymbolsNerdFontMono-Regular.ttf") as CFURL
+    // The font is the one Thrush for Mac bundles, unless this Mac has it installed already.
+    let registered = CTFontManagerRegisterFontsForURL(font, .process, nil)
+    defer { if registered { CTFontManagerUnregisterFontsForURL(font, .process, nil) } }
+    try #require(GridMetrics.symbolsFont(size: metrics.pointSize) != nil)
+    let atlas = try GlyphAtlas(device: device, metrics: metrics)
+    // Nerd Fonts' git branch, GitHub and, past the Basic Multilingual Plane, Material Design's Apple each draw their
+    // own icon, where the system font alone draws the same box for each.
+    let icons = try ["\u{E0A0}", "\u{F09B}", "\u{F0035}"].map { try raster($0, in: atlas) }
+    #expect(Set(icons).count == 3)
+    #expect(icons.allSatisfy { bytes in stride(from: 3, to: bytes.count, by: 4).contains { bytes[$0] > 100 } })
+    // A private-use character the font has, as the system font has Apple's logo, keeps the font's.
+    #expect(try raster("\u{F8FF}", in: atlas) == raster("\u{F8FF}", in: plain))
+}

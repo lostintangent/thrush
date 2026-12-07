@@ -28,6 +28,8 @@ final class GlyphAtlas {
     /// The family the atlas draws with, which `metrics` measured, or `nil` for the system's monospaced font.
     let fontFamily: String?
     private let fonts: [CTFont]
+    /// The font for a private-use character the family lacks, where Nerd Fonts keeps its icons.
+    private let symbols: CTFont?
     private let dimension: Int
     private(set) var page: any MTLTexture
     private var nextX = 0
@@ -54,6 +56,7 @@ final class GlyphAtlas {
         fonts = (0..<4).map {
             GridMetrics.font(family: fontFamily, size: metrics.pointSize, bold: $0 & 1 != 0, italic: $0 & 2 != 0)
         }
+        symbols = GridMetrics.symbolsFont(size: metrics.pointSize)
         #if os(macOS)
         // The digits in the gray of each step, at a luminance of each quarter, a row apart from the top down.
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: "0123456789", attributes: [
@@ -194,7 +197,14 @@ final class GlyphAtlas {
     /// tile allows, and otherwise shrinks about the row's middle until its ink fits.
     private func rasterize(_ text: String, bold: Bool, italic: Bool, width: Int,
                            room: Int) throws -> (pixels: [UInt8], isColor: Bool) {
-        let font = fonts[(bold ? 1 : 0) + (italic ? 2 : 0)], height = metrics.rowHeightPixels
+        var font = fonts[(bold ? 1 : 0) + (italic ? 2 : 0)]
+        let height = metrics.rowHeightPixels
+        // Core Text falls back to no other font for most private-use characters, so an icon the family lacks takes
+        // the symbols font.
+        if let symbols, let first = text.unicodeScalars.first, first.properties.generalCategory == .privateUse {
+            var units = Array(String(first).utf16), glyphs = [CGGlyph](repeating: 0, count: units.count)
+            if !CTFontGetGlyphsForCharacters(font, &units, &glyphs, units.count) { font = symbols }
+        }
         let attributes: [NSAttributedString.Key: Any] = [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
             NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true
