@@ -85,6 +85,8 @@ import ThrushCore
 
     update(shown: false)
     try await waitFor("the removed view's detach") { await session.actor.status == .idle && peer.closes == 1 }
+    // A session still open when the test's URL session is invalidated would make its next socket there.
+    await session.close()
 }
 
 /// A closed window the app keeps to show again, as a SwiftUI `Window` scene does, keeps its shell and draws nothing.
@@ -120,6 +122,7 @@ import ThrushCore
     }
     #expect(!window.isKeyWindow)
     #expect(peer.opens == 1 && peer.closes == 0)
+    await session.close()
 }
 #endif
 
