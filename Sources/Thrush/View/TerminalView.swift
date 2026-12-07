@@ -40,7 +40,8 @@ import ThrushCore
     ///     or the system's Prefer Non-Blinking Cursor setting is on.
     ///   - confirmPaste: Asks before a paste or dropped text would press Return, because it holds a line break and the
     ///     program hasn't turned bracketed paste on, so each line runs as if typed. It gets the text and returns
-    ///     whether to paste it. The default pastes everything straight away.
+    ///     whether to paste it. An answer that comes back after the view shows another client, or its shell is
+    ///     replaced, is discarded. The default pastes everything straight away.
     public init(_ client: TerminalClient, isActive: Bool = true, theme: TerminalTheme? = nil,
                 fontFamily: String? = nil, fontSize: CGFloat? = nil, blinksCursor: Bool = true,
                 confirmPaste: (@MainActor (String) async -> Bool)? = nil) {
@@ -388,8 +389,10 @@ import ThrushCore
         private func input(_ input: Terminal.Input) {
             guard case .paste(let text) = input, let confirmPaste = view?.confirmPaste,
                   view?.client.pastePressesReturn(text) == true else { return send(input) }
+            let stamp = lifetime, revision = shellRevision
             Task { [weak self] in
-                if await confirmPaste(text) { self?.send(input) }
+                guard await confirmPaste(text), let self, lifetime == stamp, shellRevision == revision else { return }
+                send(input)
             }
         }
 

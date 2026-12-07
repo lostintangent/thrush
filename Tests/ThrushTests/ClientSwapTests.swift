@@ -17,7 +17,8 @@ import ThrushFixtures
 
 @MainActor private struct ClientTab: View {
     let selected: SelectedClient
-    var body: some View { TerminalView(selected.client) }
+    let confirmPaste: @MainActor (String) async -> Bool
+    var body: some View { TerminalView(selected.client, confirmPaste: confirmPaste) }
 }
 
 @MainActor @Test func switchingClientsReusesTheMetalViewAndRoutesNewInput() async throws {
@@ -30,7 +31,12 @@ import ThrushFixtures
     let a = TerminalClient(pty: { _ in first })
     let b = TerminalClient(pty: { _ in second })
     let selected = SelectedClient(a)
-    let tab = ClientTab(selected: selected)
+    var answer: CheckedContinuation<Bool, Never>?
+    let tab = ClientTab(selected: selected) { _ in
+        let approved = await withCheckedContinuation { answer = $0 }
+        answer = nil
+        return approved
+    }
     let rect = CGRect(x: 0, y: 0, width: 440, height: 300)
     #if os(macOS)
     _ = NSApplication.shared
@@ -76,6 +82,8 @@ import ThrushFixtures
     try await waitFor("Input reached the first shell.") { await first.writes == [Data("a".utf8)] }
     view.selection = Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 4)
     #expect(view.selectedText == "first")
+    view.sendInput(.paste("for A\n"))
+    try await waitFor("The paste question for A.") { answer != nil }
 
     selected.client = b
     await second.emit("second shell")
@@ -87,8 +95,12 @@ import ThrushFixtures
     // Output arriving on the old, still-owned PTY cannot change the selected tab.
     await first.emit("\u{1b}]2;hidden output\u{7} only in A")
     try await waitFor("The hidden shell received the late output.") { a.title == "hidden output" }
+    answer?.resume(returning: true)
+    try await waitFor("The app answered the old shell's paste question.") { answer == nil }
     type("b")
-    try await waitFor("Input reached the second shell.") { await second.writes == [Data("b".utf8)] }
+    try await waitFor("Input reached the second shell.") { await second.writes.contains(Data("b".utf8)) }
+    let received = await second.writes.map { String(decoding: $0, as: UTF8.self) }
+    #expect(received == ["b"])
     #expect(await first.writes == [Data("a".utf8)])
     #expect(view.viewport.shownRows.first?.text == "second shell")
     await a.close()
