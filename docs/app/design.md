@@ -4,7 +4,7 @@
 
 ![A terminal tab in Dark and Light. One strip of glass holds the window buttons, four tabs and New Tab over a canvas that takes a soft wash of color from the desktop behind it.](window.png)
 
-Every image here is a capture of a native prototype on macOS 27.2, drawing the system's own materials, glass and window, with a mock grid in the library's metrics. The desktop behind each window is a stand-in wallpaper. The same prototype plays every motion below, and its numbers were settled by stepping recordings of it frame by frame. [A moving split](#moving), [a command's bar](#commands), [the close sheet](#closing-a-running-program), [the quick terminal](#the-quick-terminal) and [the command palette](#the-command-palette) are the exceptions. The prototype draws their boards offscreen, where the system gives it no material and no glass, so both are imitated there with a blur of what's beneath, a rim and a shadow, and their timings haven't been stepped in a recording.
+Every image here is a capture of a native prototype on macOS 27.2, drawing the system's own materials, glass and window, with a mock grid in the library's metrics. The desktop behind each window is a stand-in wallpaper. The same prototype plays every motion below, and its numbers were settled by stepping recordings of it frame by frame. [A moving split](#moving), [a command's bar](#commands), [the close sheet](#closing-a-running-program), [the quick terminal](#the-quick-terminal), [the command palette](#the-command-palette), [the list of themes](#themes) and [the paste sheet](#pasting) are the exceptions. The prototype draws their boards offscreen, where the system gives it no material and no glass, so both are imitated there with a blur of what's beneath, a rim and a shadow, and their timings haven't been stepped in a recording.
 
 Four rules shape the rest.
 
@@ -33,10 +33,12 @@ That band bounds the canvas, so the worst case can be measured. These are captur
 | Canvas over saturated colors | `#132D25` to `#271E33` | `#E9F3EB` to `#F3ECF5` |
 | Worst case for contrast | white window | black window |
 | Default text, opaque and worst case | 14.03:1 and 11.66:1 | 12.54:1 and 10.81:1 |
-| Lowest ink, opaque and worst case | bright black, 5.66:1 and 4.70:1 | bright black, 5.29:1 and 4.56:1 |
+| Lowest ink, opaque and worst case | bright black, 5.66:1 and 4.70:1 | bright white, 4.52:1, and 4.50:1 once deepened |
 | Cursor on the worst canvas | 6.61:1 | 4.86:1 |
 
-**Every ink keeps at least 4.5:1 over anything a desktop can put behind the window.** In Dark the library's theme does that unchanged. In Light the two white inks sit at 4.5:1 on the opaque background, with no room to give, so the app's glass theme deepens them: white from `#6D767C` to `#626B71` and bright white from `#757575` to `#696969`, for 4.60:1 and 4.64:1 in the worst case. Below 65% Dark's bright black falls under 4.5:1, so 70% is the most glass the palette affords with a margin.
+**Glass never costs an ink its contrast.** Over the worst a desktop can put behind the window, every ink keeps 4.5:1, or all the contrast it has on its theme's opaque background where that's less. One rule holds every theme to that as it loads. A theme's worst canvas is its background at 70% over the far end of the material's band, `#4E4E4E` under a dark background and `#C6C4C4` under a light one. An ink that falls short against it moves toward white in a dark theme and toward black in a light one, just far enough.
+
+Thrush's Dark comes through unchanged. In Light the two white inks sit at 4.5:1 on the opaque background, with no room to give, so the rule deepens them: white from `#6D767C` to `#646C72` and bright white from `#757575` to `#6B6B6B`. Below 65% Dark's bright black falls under 4.5:1 too, so 70% is the most glass the palette affords with a margin.
 
 A split that doesn't take keys draws its background at 86%, as [focus](#focus) describes.
 
@@ -183,13 +185,13 @@ Split motions use one more spring, Settle, at 0.30 s with no bounce. A divider m
 
 | Moment | What moves | Reduce Motion |
 | --- | --- | --- |
-| **Split** with ⌘D or ⇧⌘D | The divider enters at the focused split's trailing or bottom edge and travels to the middle. Settle. The new split's terminal starts at its final size, so the divider uncovers a grid that never resizes. The old terminal reflows on every frame as it narrows, anchored at its top leading corner, and never scales. Focus moves to the new split. | The split appears at its size and fades in |
+| **Split** with ⌘D or ⇧⌘D | The divider enters at the focused split's trailing or bottom edge and travels to the middle. Settle. The new split's terminal starts at its final size, so the divider uncovers a grid that never resizes. The old terminal reflows on every frame as it narrows, anchored at its top leading corner, and never scales. Focus moves to the new split. | The split appears at once, at its size |
 | **Drag a divider** | The divider stays under the pointer on every frame, with no easing. Its hit area is 9 pt wide and shows the resize pointer. Both sides reflow each frame, as the spec's live resize provides. | The same |
 | **Snap** | Within 8 pt of giving the splits on its two sides equal room, the divider holds there, a trackpad gives the alignment tick, and the line turns the accent color at 2 pt until the pointer pulls away. Holding ⌘ turns snapping off. | The same |
 | **Where dividers meet** | The 15 pt square where a row's divider ends at a column's takes both. The pointer becomes four arrows, and a drag moves every divider that meets there along its own axis, each snapping on its own. A double click evens them all. | The same |
 | **Size** | While a divider or the window's edge is dragged, a glass badge in the middle of each terminal that's changing reads its size, such as 54 × 32, in SF Mono. It fades in over 0.1 s, and out over 0.25 s once the size has held for 0.6 s. Opening, closing and zooming a split show no badge. | The same |
 | **Even** | A double click on a divider evens every split along it. Settle. | They change at once |
-| **Close** | The split's text fades in 0.1 s while its canvas stays, and its neighbors' dividers travel across it. Settle. Focus moves to the neighbor that took the most. | The neighbors change at once |
+| **Close** | The split's text fades in 0.1 s while its canvas stays, and its neighbors' dividers travel across it. Settle. Focus moves to the neighbor that took the most. | The split goes and its neighbors change at once |
 
 A split is never narrower than 20 columns or shorter than 4 rows, counted below the strip, and a divider stops there.
 
@@ -341,14 +343,17 @@ Thrush's own light and dark themes follow the system, and they're what a new ins
 
 | Part | Is |
 | --- | --- |
+| The field | The palette's, with the placeholder "Theme" |
 | A row | The palette's 32 pt row, with a 16 pt swatch of the theme's background, its name, and six 8 pt dots in its red, yellow, green, cyan, blue and magenta |
 | A theme with a light and a dark | Follows the system as Thrush's does. Its swatch is cut corner to corner, light above and dark below. |
-| A theme with one appearance | Gives its windows that appearance while it's in use, so the strip's glass, a sheet and a page all match the canvas |
+| A theme with one appearance | Gives its windows that appearance while it's in use, whatever the system's is, so the strip's glass, a sheet and a page all match the canvas |
 | The list | Thrush first, then the themes with both appearances, then the rest, each group by name. The selection starts on the theme in use, so opening the list changes nothing. |
+
+![The palette as the list of themes over a tab of three splits, in Dark and Light. Each row has a swatch cut corner to corner, the theme's name and six dots of its hues, and Dracula's swatch is one dark square. Gruvbox is selected, and the terminals behind are already drawn in it.](themes.png)
 
 **The preview is your own terminals.** As ↑ and ↓ move the selection, or typing narrows the list to its first match, every terminal in every window redraws in the selected theme in the same frame, and each tab takes its tint from that theme's hues. No thumbnail shows a theme as well as the build you were just reading. Return keeps the theme. Esc, ⇧⌘P or a click outside puts back the one you had.
 
-Every theme draws over the glass as Thrush's do, with its background at the same 70%, and keeps [the glass's rule](#glass): every ink at 4.5:1 over anything a desktop can put behind the window. Where a theme's own ink falls short there, the gallery's copy deepens it just enough, as Thrush's Light does its two whites. With Reduce Transparency or Increase Contrast the theme is opaque and its inks are its own.
+Every theme draws over the glass as Thrush's do, with its background at the same 70%, and its colors are its own. [The glass's rule](#glass) holds each one as it loads, so glass costs no theme its contrast: an ink the worst desktop would leave short is deepened just enough to keep what its theme gave it. With Reduce Transparency or Increase Contrast the theme is opaque and every ink is the original.
 
 ## Pasting
 
@@ -356,11 +361,13 @@ A paste goes straight to a program that has turned bracketed paste on, since it 
 
 | Part | Says |
 | --- | --- |
-| Title | "Paste 12 lines into bash?", with the program's name as its tab shows it. For one line that ends with a new line, "Paste into bash and press Return?" |
+| Title | "Paste 12 lines into bash?", naming the program that would take them, as the close sheet names what's running. For one line that ends with a new line, "Paste into bash and press Return?" |
 | Text | "bash takes each line as if you'd typed it and pressed Return." |
 | The paste | Under the text, in the terminal's font at 12 pt, in a box 8 lines tall that scrolls. Lines don't wrap. A character that wouldn't show, such as an escape, is drawn as its control picture, such as ␛, so nothing in a paste is hidden. |
 | Buttons | Paste and Cancel. Cancel is the default, which Return and Esc press, because a Return typed out of habit after ⌘V mustn't run anything. ⌘V again presses Paste. |
 | Checkbox | The alert's own, "Don't ask again". Settings turns it back on with "Ask before pasting several lines". |
+
+![A terminal at a bash prompt in Dark and Light under the system's alert. The window is dimmed, and the alert shows Thrush's icon, the title Paste 12 lines into bash?, what bash would do with them, the paste's first eight lines in a box in the terminal's font with each escape drawn as a small ESC, a "Don't ask again" checkbox, Paste, and Cancel in the accent color.](pasting.png)
 
 ## Updates
 
@@ -385,7 +392,7 @@ The tab arrives as any new tab does, at the end of the capsule. The Dock icon's 
 
 ## Settings
 
-Settings is the system's settings window with one pane, a grouped form. Its sections are Theme, with a pop-up button of the gallery's themes and their swatches, Font, with the family and size, Keyboard, with Option as Meta and the quick terminal's hotkey, and General, with the menu bar item, updating automatically, and asking before closing a running program and before pasting several lines. Every open terminal follows a change as it's made, so the terminals behind the window are the preview. It opens with nothing focused, so a stray key can't change the size of every terminal.
+Settings is the system's settings window with one pane, a grouped form. Its sections are Theme, with a pop-up button of the gallery's themes and their swatches, Font, with the family and size, Keyboard, with Option as Meta and the quick terminal's hotkey, and General, with the shell, the menu bar item, updating automatically, and asking before closing a running program and before pasting several lines. Shell is a pop-up button of your login shell, which is the default, the other shells in `/etc/shells`, and Other, which picks one in the system's open panel. The next terminal that opens starts it, and the ones already open keep theirs. Every open terminal follows a change as it's made, so the terminals behind the window are the preview. It opens with nothing focused, so a stray key can't change the size of every terminal.
 
 ## What this needs from Thrush
 
